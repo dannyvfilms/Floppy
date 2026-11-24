@@ -142,7 +142,7 @@ function Steps({ steps = [], copy, colors, buttonPalette, labels, copyState, cop
   return <View accessibilityRole="list" style={styles.steps}>
     {steps.map((step, index) => {
       const parts = Array.isArray(step) ? step : step.parts || [];
-      return <View key={index} accessibilityRole="listitem" style={styles.step}>
+      return <View key={index} role="listitem" style={styles.step}>
         <View style={[styles.number, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Text style={[styles.numberText, { color: colors.text }]}>{index + 1}</Text>
         </View>
