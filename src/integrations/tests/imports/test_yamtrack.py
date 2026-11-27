@@ -433,6 +433,15 @@ class ImportYamtrackRaggedRows(TestCase):
             datetime(2023, 1, 9, 5, 0, 0, tzinfo=UTC),
         )
 
+    def test_source_receipts_need_only_the_count_and_import_passes(self):
+        data = BytesIO(b"row_type,source_playback_data\nsource_playback_event,{}\n")
+        importer = yamtrack.YamtrackImporter(data, self.user, "new")
+        with patch.object(importer, "_iter_rows", wraps=importer._iter_rows) as scans:
+            _, warnings = importer.import_data()
+
+        self.assertEqual(scans.call_count, 2)
+        self.assertEqual(warnings, "Skipped a malformed playback source observation.")
+
     def test_manual_receipt_warnings_still_precede_source_receipt_warnings(self):
         data = BytesIO(
             b"row_type,manual_play_data,source_playback_data\n"

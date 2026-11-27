@@ -657,6 +657,7 @@ class ExportCSVTest(TestCase):
         with CaptureQueriesContext(connection) as five_shows:
             csv_rows = "".join(exports.generate_rows(owner, ["tv"], False, False))
 
+        self.assertEqual(len(one_show), len(five_shows))
         for queries in (one_show, five_shows):
             history_queries = [
                 query

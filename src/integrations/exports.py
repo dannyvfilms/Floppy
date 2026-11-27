@@ -30,6 +30,7 @@ from app.models import (
     MediaTypes,
     Movie,
     MoviePlay,
+    Season,
     Sources,
     Status,
 )
@@ -165,8 +166,6 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
             else {"user": user}
         )
 
-        # Avoid prefetching seasons and episodes, which tripled the episode
-        # load and caused exports to time out (issue #618).
         manager = (
             model.all_objects
             if media_type == MediaTypes.EPISODE.value
@@ -186,6 +185,14 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
                 queryset.select_related("active_episode_order__show")
                 .defer("active_episode_order__show__watch_providers")
                 .prefetch_related(
+                    # The show's progress and dates reuse these seasons. Leave episode
+                    # histories out of the batch so large shows still stream (#618).
+                    Prefetch(
+                        "seasons",
+                        queryset=Season.objects.select_related("item").only(
+                            "related_tv", "status", "rewatch_started_at", "item__season_number",
+                        ),
+                    ),
                     Prefetch(
                         "episodeorderchange_set",
                         queryset=EpisodeOrderChange.objects.filter(user=user)

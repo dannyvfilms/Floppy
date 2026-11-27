@@ -5,7 +5,6 @@ from collections import defaultdict
 from csv import DictReader
 from decimal import Decimal, InvalidOperation
 from io import TextIOWrapper
-from tempfile import TemporaryFile
 
 from billiard.exceptions import SoftTimeLimitExceeded
 from django.apps import apps
@@ -55,6 +54,23 @@ _MEDIA_IMPORT_TYPES = (
     "music_artist",
     "music_album",
 )
+_LIST_PHASES = ("list", "list_item")
+_ARCHIVE_PHASES = (*_LIST_PHASES, "collection_schema", "collection", "episode_evidence")
+_RECEIPT_PHASES = ("manual_play", "source_playback_event")
+
+
+def _row_phases(row):
+    """Identify the ordered import work a row participates in."""
+    row_type = (row.get("row_type") or "").strip().lower()
+    if row_type in ("", "media"):
+        media_type = (row.get("media_type") or "").strip().lower()
+        if row.get("manual_play_data"):
+            phases = ("manual_media", "manual_play")
+            return phases if media_type in _MEDIA_IMPORT_TYPES else ("unknown", *phases)
+        return (media_type,) if media_type in _MEDIA_IMPORT_TYPES else ("unknown",)
+    if row_type in _ARCHIVE_PHASES or row_type in _RECEIPT_PHASES:
+        return (row_type,)
+    return ("unknown",)
 
 
 def _parse_bool(value):
@@ -278,30 +294,29 @@ class YamtrackImporter:
 
     def import_data(self):
         """Import all user data from the CSV file."""
-        self.total_rows = self._count_rows()
-        if self.lists_only:
-            self._process_phase("list")
-            self._process_phase("list_item")
-        else:
-            # A Floppy export writes media in dependency order, but imported
-            # Yamtrack CSVs are not required to do so. Re-reading the staged
-            # file by phase preserves the old dependency behavior without
-            # retaining the entire decoded CSV in memory.
-            for media_type in _MEDIA_IMPORT_TYPES:
-                self._process_phase("media", media_type=media_type)
-            self._process_phase("list")
-            self._process_phase("list_item")
-            self._process_phase("collection_schema")
-            self._process_phase("collection")
-            self._process_phase("episode_evidence")
-            self._process_unknown_rows()
+        # The progress count also tells us which passes this archive needs.
+        present = set()
+        self.total_rows = 0
+        for row in self._iter_rows():
+            self.total_rows += 1
+            present.update(_row_phases(row))
+
+        phases = _LIST_PHASES if self.lists_only else (
+            *_MEDIA_IMPORT_TYPES, *_ARCHIVE_PHASES, "unknown",
+        )
+        for phase in phases:
+            if phase in present:
+                self._process_phase(phase)
 
         self._flush_media_batch()
         self._cleanup_pending_overwrite()
         if not self.lists_only:
-            self._process_phase("manual_media")
-            self._flush_media_batch()
-            self._process_playback_receipts()
+            if "manual_media" in present:
+                self._process_phase("manual_media")
+                self._flush_media_batch()
+            for phase in _RECEIPT_PHASES:
+                if phase in present:
+                    self._process_phase(phase)
         self.warnings.extend(
             helpers.backfill_completed_seasons(self.completed_season_ids),
         )
@@ -336,62 +351,28 @@ class YamtrackImporter:
             # detach here so a wrapper created for a pass does not close it.
             text_file.detach()
 
-    def _count_rows(self):
-        """Count CSV rows in a streaming pass for progress reporting."""
-        return sum(1 for _ in self._iter_rows())
-
-    def _process_phase(self, phase, *, media_type=None):
+    def _process_phase(self, phase):
         """Process one dependency-safe row phase from the staged CSV."""
         if self.time_limited:
             return
         chunk = []
+        batch_media = phase in _MEDIA_IMPORT_TYPES or phase == "manual_media"
         for row_number, row in enumerate(self._iter_rows(), start=1):
             if self.time_limited:
                 break
-            row_type = (row.get("row_type") or "").strip().lower()
-            if phase in ("media", "manual_media"):
-                row_media_type = (row.get("media_type") or "").strip().lower()
-                if row_type not in ("", "media"):
-                    continue
-                has_manual = bool(row.get("manual_play_data"))
-                if phase == "media" and (row_media_type != media_type or has_manual):
-                    continue
-                if phase == "manual_media" and not has_manual:
-                    continue
+            if phase not in _row_phases(row):
+                continue
+            if batch_media:
                 chunk.append((row_number, row))
                 if len(chunk) >= YAMTRACK_IMPORT_BATCH_SIZE:
                     self._process_media_chunk(chunk)
                     chunk = []
-            elif row_type != phase:
-                continue
             else:
+                if phase == "manual_play":
+                    row["row_type"] = phase
                 self._process_row_with_error_handling(row, row_number)
         if chunk:
             self._process_media_chunk(chunk)
-
-    def _process_playback_receipts(self):
-        if self.time_limited:
-            return
-        # Preserve receipt phase order with one CSV pass and bounded memory.
-        with TemporaryFile(mode="w+", encoding="utf-8") as source_rows:
-            for row_number, row in enumerate(self._iter_rows(), start=1):
-                if self.time_limited:
-                    return
-                row_type = (row.get("row_type") or "").strip().lower()
-                if row_type == "source_playback_event":
-                    # Encode pairs to preserve DictReader's None key on extra columns.
-                    source_rows.write(json.dumps((row_number, list(row.items()))) + "\n")
-                elif row_type == "manual_play":
-                    self._process_row_with_error_handling(row, row_number)
-                elif row_type in ("", "media") and row.get("manual_play_data"):
-                    row["row_type"] = "manual_play"
-                    self._process_row_with_error_handling(row, row_number)
-            source_rows.seek(0)
-            for line in source_rows:
-                if self.time_limited:
-                    return
-                row_number, pairs = json.loads(line)
-                self._process_row_with_error_handling(dict(pairs), row_number)
 
     def _process_media_chunk(self, chunk):
         """Resolve the chunk's Items together, then process its rows."""
@@ -452,30 +433,6 @@ class YamtrackImporter:
             and spec["media_type"] in MediaTypes.values
         ]
         self._item_cache = helpers.bulk_resolve_items(specs)
-
-    def _process_unknown_rows(self):
-        """Preserve warnings for row types not handled by known phases."""
-        known_types = {
-            "",
-            "media",
-            "list",
-            "list_item",
-            "collection_schema",
-            "collection",
-            "episode_evidence",
-            "source_playback_event",
-            "manual_play",
-        }
-        known_media_types = set(_MEDIA_IMPORT_TYPES)
-        for row_number, row in enumerate(self._iter_rows(), start=1):
-            if self.time_limited:
-                break
-            row_type = (row.get("row_type") or "").strip().lower()
-            row_media_type = (row.get("media_type") or "").strip().lower()
-            if row_type not in known_types or (
-                row_type in ("", "media") and row_media_type not in known_media_types
-            ):
-                self._process_row_with_error_handling(row, row_number)
 
     def _process_row_with_error_handling(self, row, row_number):
         """Process a row and retain the importer's existing error messages."""
