@@ -53,3 +53,28 @@ test("bodies without form headings get nothing", () => {
   assert.deepEqual(classifyIssueBody("### Describe the bug\n\nold form"), { type: null, labels: [] });
   assert.deepEqual(classifyIssueBody(null), { type: null, labels: [] });
 });
+
+const { needsTitleFix, hasBuildIdentity, needsVersionFix } = createRequire(import.meta.url)("../.github/scripts/issue-quality.cjs");
+
+test("meaningful short and historical false-positive titles pass", () => {
+  for (const title of ["[Feature Request] Gonic Integration","[Feature Request] Auto Update!","[Feature Request] Network View Option","[Feature Request] Media Status Colors","[Feature Request] Editing existing Collection-Entrys","[BUG] Audiobookshelf Integration Issue","[BUG] Conflicting migrations","[BUG] Slow performance","[Feature Request] Favourites ❤️","[BUG] UI","[BUG] 500"]) assert.equal(needsTitleFix(title), false, title);
+});
+test("only empty or clearly placeholder titles fail", () => {
+  for (const title of ["[BUG]","[Feature Request] ","[BUG] error in logs","[BUG] not working","[BUG] Test","...","[BUG] help"]) assert.equal(needsTitleFix(title), true, title);
+});
+const goodIdentities = ["Version: v26.11.26-4-g4a61a7ac0 | Commit: 4a61a7a","VERSION=v26.11.26\nCOMMIT_SHA=4a61a7ac009f132be6510343a8c072fb64526e80","[entrypoint] Floppy runtime: version=v26.11.26 commit=4a61a7a hostname=x"];
+test("build identities accept UI, CLI and runtime logs, not moving tags", () => {
+  for (const value of goodIdentities) assert.equal(hasBuildIdentity(value), true, value);
+  for (const value of ["latest","release","v26.11.26","Not sure","Version: latest | Commit: 4a61a7a","Version: v26.11.26 | Commit: unknown","Version: v26.11.26 | Commit: 123"]) assert.equal(hasBuildIdentity(value), false, value);
+});
+const bugBody = (x,heading="Floppy version & commit",logs="n/a")=>`### What went wrong?\n\nBug\n\n### ${heading}\n\n${x}\n\n### Logs & diagnostics\n\n${logs}`;
+test("version checks target new bug forms and already flagged reports", () => {
+  assert.equal(needsVersionFix({body:bugBody("latest")}, "opened"), true);
+  assert.equal(needsVersionFix({body:bugBody(goodIdentities[0])}, "opened"), false);
+  assert.equal(needsVersionFix({body:bugBody("latest", "Floppy version & commit", goodIdentities[2])}, "opened"), false);
+  assert.equal(needsVersionFix({body:bugBody("latest", "Floppy version")}, "edited"), false);
+  assert.equal(needsVersionFix({body:bugBody("latest", "Floppy version"), labels:[{name:"needs-version-info"}]}, "edited"), true);
+  assert.equal(needsVersionFix({body:"### What would you like Floppy to do?\n\nAdd something"}, "opened"), false);
+  assert.equal(needsVersionFix({body:bugBody("latest", "Floppy version")}, "opened"), true);
+  assert.equal(needsVersionFix({body:bugBody(goodIdentities[0]), labels:[{name:"needs-version-info"}]}, "edited"), false);
+});

@@ -56,4 +56,4 @@ function classifyIssueBody(body) {
   return { type, labels };
 }
 
-module.exports = { labelsFromIssueBody, classifyIssueBody };
+module.exports = { answerFor, labelsFromIssueBody, classifyIssueBody };
