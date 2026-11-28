@@ -1,5 +1,3 @@
-"""Manual watches and viewer-scoped playback reads for permanent catalog addresses."""
-
 from collections import defaultdict
 from contextlib import contextmanager
 from uuid import UUID
@@ -86,7 +84,6 @@ def effective_play_item(fallback):
 
 
 def _addressed_play_queryset(queryset, members, *, fallback):
-    """Filter plays matching either an explicit member identity or an effective item."""
     from integrations.external_references import source_playback_item_id
 
     return queryset.annotate(
@@ -147,7 +144,6 @@ def episode_row_watch_summaries(viewer, items):
 
 
 def _grouped_episode_watches(viewer, *, exclude_rating_only=False):
-    """Annotate completed episode plays with their effective viewer identity group."""
     filters = {
         "related_season__user_id": viewer if isinstance(viewer, int) else viewer.pk
     }
@@ -180,8 +176,6 @@ def episode_watch_summary(viewer, item_ids, *, include_latest=False):
         history_group__in=set(groups.values())
     )
     if include_latest:
-        # Count every true play, but take date and note presence from the same
-        # newest play, breaking equal dates by creation time and primary key.
         grouping = {"partition_by": F("history_group")}
         latest = (
             rows.annotate(
@@ -238,22 +232,22 @@ def completed_addresses(tv, *, listed=(), focus_season=None):
         media_id=tv.tracking_media_id,
         episode_order_id=tv.active_episode_order_id,
     ) & (anime if tv.item.library_media_type == MediaTypes.ANIME.value else ~anime)
-    # A tracker can retain plays from its original order after selecting a new one.
-    direct_items = completed.filter(
+    retained_tracker_play_items = completed.filter(
         related_season__related_tv_id=tv.pk,
         watched_item_id=F("item_id"),
     ).values("watched_item_id")
     watched = Q(identity_group__in=Subquery(completed.values("history_group")))
-    direct = Q(pk__in=Subquery(direct_items))
+    retained_tracker_plays = Q(pk__in=Subquery(retained_tracker_play_items))
     coordinates = list(
         Item.objects.annotate(identity_group=identity_group_expression(viewer_id))
         .filter(
             (target_catalog & (watched | Q(floppy_identity__has_relationships=True)))
-            | direct
+            | retained_tracker_plays
         )
         .annotate(
             completed=Case(
-                When(watched | direct, then=Value(True)), default=Value(False)
+                When(watched | retained_tracker_plays, then=Value(True)),
+                default=Value(False),
             )
         )
         .order_by()
@@ -348,7 +342,6 @@ def season_for_address(actor, item):
 
 
 def _find_watch_by_operation(actor, operation_id):
-    """Find an already persisted watch claimed by operation_id and verify its owner."""
     lookups = (
         (
             MoviePlay.objects.filter(
@@ -393,8 +386,6 @@ def record_addressed_watch(
             raise IdentityWatchError(WATCH_CONFLICT) from exc
     at = played_at or timezone.now()
     with addressed_watch_transaction(actor):
-        # Claim a retry before reading today's relationships. A legitimate split
-        # between deliveries must not cause another watch on a different edition.
         if operation_id and (prior := _find_watch_by_operation(actor, operation_id)):
             if prior.addressed_identity_id != identity.pk or (
                 edition and edition.pk != prior.selected_edition_id
@@ -433,7 +424,6 @@ def record_addressed_watch(
             raise IdentityWatchError(INVALID_ENTRY)
 
         if identity.kind == "movie" and item.media_type == "anime":
-            # Flat anime stores one consumption per Anime row.
             play = Anime.objects.create(
                 user=actor,
                 item=item,

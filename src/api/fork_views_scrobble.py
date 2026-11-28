@@ -146,7 +146,6 @@ def _resolve_live_playback_media_id(media_type, ids):
 
 
 def _scrobble_episode_address(data, user):
-    """Scrobble also accepts directly identified episodes in its legacy ids object."""
     ids = data["ids"]
     season, episode = int(data["season_number"]), int(data["episode_number"])
     source = data.get("coordinate_source")
@@ -462,7 +461,6 @@ class ScrobbleView(drf_views.APIView):
         return execute_with_receipt(request, _execute)
 
     def _apply_verified_episode(self, request, data, address):
-        """Write every part of a translated scrobble against the same physical item."""
         user = request.user
         unwatch = data["action"] == "unwatch"
         item = address.item(user, create=not unwatch)

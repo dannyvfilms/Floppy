@@ -618,7 +618,6 @@ class ListDetailViewTests(TestCase):
                 )
 
     def test_public_list_exposes_kometa_episode_identity(self):
-        """Keep the TVDB scraper anchor alongside the permanent visible episode link."""
         self.custom_list.visibility = "public"
         self.custom_list.save(update_fields=["visibility"])
         self.tv_item.provider_external_ids = {"tvdb_id": "81189"}

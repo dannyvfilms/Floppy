@@ -1,5 +1,3 @@
-"""Match native identities asserted by the current, parent-scoped provider catalogs."""
-
 from collections import defaultdict
 from itertools import batched
 
@@ -174,7 +172,6 @@ def match_season(source, target, season_number):
 
 
 def _catalogues(addresses, *, peers=("imdb", "tvdb", "tmdb"), reported_ids=None):
-    """Read requested rows and competing claims; leave unrelated episode bodies in SQL."""
     seasons = defaultdict(set)
     natives = defaultdict(set)
     for provider, series, season, episode, native in addresses:
@@ -346,8 +343,6 @@ def _verified_episode_ids(items):
     )
     target_addresses = set(destinations)
     targets = _catalogues(target_addresses)
-    # A reverse-only match can still conflict with a different source episode
-    # claiming that destination. Read these claims together once its IDs are known.
     target_natives = defaultdict(set)
     for provider, series, _season, _episode, native in target_addresses:
         target_natives[provider, series].add(native)

@@ -1,5 +1,3 @@
-"""Export and restore owner-scoped watches and source receipts."""
-
 import hashlib
 import json
 import re
@@ -50,7 +48,6 @@ def _address(identity, *, source_receipt=False):
     if identity is None:
         return None
     fields = {name: getattr(identity, name) for name in ADDRESS_FIELDS}
-    # Keep the existing field order of both portable formats.
     identifier = str(identity.pk)
     return (
         {**fields, "id": identifier} if source_receipt else {"id": identifier, **fields}
@@ -190,13 +187,20 @@ def _timestamp(value):
     return bool(parsed and parsed.tzinfo)
 
 
+def _is_synthetic_order_media_id(address):
+    return bool(
+        address["order_key"]
+        and address["order_revision"]
+        and address["order_series_id"]
+        and address["media_id"].startswith("order_")
+    )
+
+
 def existing_portable_identity(user, address):
     """Resolve a known UUID or a unique accessible matching native address."""
     if not address:
         return None
     fields = {key: address[key] for key in ADDRESS_FIELDS}
-    # An unfamiliar UUID can be from another Floppy installation. Match its
-    # complete native tuple only when exactly one accessible record has it.
     exact = FloppyIdentity.objects.filter(pk=address["id"]).first()
     if exact:
         return (
@@ -207,13 +211,7 @@ def existing_portable_identity(user, address):
         )
     if address["media_type"] == "episode" and not address["provider_episode_id"]:
         return None
-    if (
-        address["order_key"]
-        and address["order_revision"]
-        and address["order_series_id"]
-        and address["media_id"].startswith("order_")
-    ):
-        # order_<pk> is the exporting database's local dispatch ID; the immutable provider catalogue is portable.
+    if _is_synthetic_order_media_id(address):
         fields.pop("media_id")
         fields["item__episode_order__isnull"] = False
     records = FloppyIdentity.objects.filter(**fields, item__isnull=False)
@@ -564,7 +562,6 @@ def confirmed_selections(user, payload):
 
 
 def _refresh_watch_days(user_id, play, updates):
-    """Refresh the dated cards whose title or watch representation just changed."""
     dates = [play.end_date or getattr(play, "start_date", None)]
     if (
         isinstance(play, Anime)

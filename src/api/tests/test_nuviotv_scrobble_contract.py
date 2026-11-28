@@ -127,7 +127,6 @@ class NuvioTvScrobbleContractTests(FloppyApiTestCase):
         self.assertTrue(self._matrix().exists())
 
     def test_an_episode_stop_carries_what_floppy_needs_to_find_it(self):
-        """An installed NuvioTV client can finish an IMDb-only show on a TMDB-only server."""
         series = "95396"
         metadata = {
             "media_id": series,

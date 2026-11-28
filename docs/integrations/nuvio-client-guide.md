@@ -314,12 +314,12 @@ a Planning entry into Completed, and does not retract a play.
 ### Episode resume coordinates
 
 For episode resume writes, send the **series** IDs in `ids`. The season and
-episode numbers use a provider’s default order. A TMDB-only or TVDB-only series
-ID selects that provider’s order. With multiple catalog IDs, send
+episode numbers use a provider's default order. A TMDB-only or TVDB-only series
+ID selects that provider's order. With multiple catalog IDs, send
 `coordinate_source` as `tmdb` or `tvdb`. A client with an IMDb series ID can
 specify the order explicitly. Preserve the returned provider and coordinates
 alongside `episode_ids` when saving a local match. Floppy returns the
-coordinates of the viewer’s existing TVDB or TMDB home. A foreign write to
+coordinates of the viewer's existing TVDB or TMDB home. A foreign write to
 a custom order or an unverified edition returns HTTP 409.
 
 For example, to save a position supplied by TheTVDB for the Pilot of
@@ -330,7 +330,7 @@ For example, to save a position supplied by TheTVDB for the Pilot of
 ```
 
 Floppy translates foreign numbers only after verifying both the series and a
-unique episode in each provider’s default order. When it cannot do that,
+unique episode in each provider's default order. When it cannot do that,
 it returns HTTP 409 with `code: "ambiguous_episode"` and preserves the
 existing position. A retry may succeed after the missing catalog evidence
 arrives. The same check protects a clear, every scrobble stop (including a completed
@@ -414,7 +414,7 @@ Rules for applying them:
 
 ## 6. Resets and expired cursors
 
-When a catalog correction changes a saved episode’s public IDs, a signed
+When a catalog correction changes a saved episode's public IDs, a signed
 snapshot or change request using its previous context returns HTTP 409 with
 `sync_reset_required`. Bootstrap again and replace the saved snapshot to
 remove withdrawn IDs. Other viewers can continue using their existing

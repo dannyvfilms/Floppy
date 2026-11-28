@@ -1004,14 +1004,14 @@ def _render_standard_track_modal(
 
     if media_type in {MediaTypes.SEASON.value, MediaTypes.EPISODE.value} and media:
         season_number = media.item.season_number
+    modal_source, modal_media_id = source, media_id
     if media_type == MediaTypes.EPISODE.value and media:
         episode_number = media.item.episode_number
-        # A linked history entry opens the owner's exact play in its own catalog.
-        source, media_id = media.item.source, media.item.media_id
+        modal_source, modal_media_id = media.item.source, media.item.media_id
 
     initial_data = {
-        "media_id": media_id,
-        "source": source,
+        "media_id": modal_media_id,
+        "source": modal_source,
         "media_type": media_type,
         "season_number": season_number,
         "episode_number": episode_number,

@@ -1,5 +1,3 @@
-"""Exercise playback and sync with mismatched default catalog orders."""
-
 import json
 from contextvars import Context
 from unittest.mock import patch
@@ -19,8 +17,6 @@ from .base import FloppyApiTestCase
 
 
 class EpisodeProviderIdentityTests(FloppyApiTestCase):
-    """The second provider lists one verified episode under a different season."""
-
     def setUp(self):
         super().setUp()
         self.show = Item.objects.create(
@@ -60,7 +56,6 @@ class EpisodeProviderIdentityTests(FloppyApiTestCase):
         }
 
     def episode(self, season, number, native_id):
-        # Real server reports can repeat the same show ID on every episode row.
         return Item.objects.create(
             media_type="episode",
             source="tmdb",

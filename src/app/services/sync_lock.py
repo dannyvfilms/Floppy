@@ -1,5 +1,3 @@
-"""Database locks, commit barriers, and sync invalidation for catalog and state writes."""
-
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 from functools import partial, wraps
@@ -108,13 +106,18 @@ def child_items_q(
     return scope
 
 
+_GLOBAL_IDENTITY_GRAPH_LOCK_KEY = (1869376613, 2145)
+
+
 def lock_identity_graph():
     """Fence catalog membership until the enclosing write transaction commits."""
     require_atomic("An identity graph lock requires a transaction.")
     if connection.vendor == "postgresql":
-        # A new shared link can change catalog membership for multiple viewers.
         with connection.cursor() as cursor:
-            cursor.execute("SELECT pg_advisory_xact_lock(1869376613, 2145)")
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(%s, %s)",
+                _GLOBAL_IDENTITY_GRAPH_LOCK_KEY,
+            )
     else:
         promote_sqlite_writer("app_floppyidentitydecision")
 
@@ -144,7 +147,6 @@ def check_tracker_address(tracker, update_fields):
             update_fields
         )
     ):
-        # The database will reject any attempt to erase a first origin.
         return
     current = (
         type(tracker)
@@ -368,8 +370,6 @@ def invalidate_item_contexts(item_ids, *, signed_only=False):
             ).values_list("related_season__user_id", flat=True)
         )
     for user_id in sorted(user_ids):
-        # Catalog publication already fences Item foreign keys. Yield to a state
-        # writer holding its sequence so it can finish inserting those same keys.
         sequence = lock_sequence(user_id, nowait=signed_only)
         if not signed_only or sequence.api_feed_enabled:
             invalidate_contexts(sequence)
@@ -435,9 +435,8 @@ def publish_relationship_change(owner_id, affected_item_ids):
     for user_id in sorted(owners):
         with state_transaction(user_id) as sequence:
             if sequence.api_feed_enabled or sequence.emit_changes:
-                _refresh_current_rows(user_id, items, sequence)
+                _append_metadata_refresh_changes(user_id, items, sequence)
                 invalidate_contexts(sequence)
-        # Aggregate counts may change without a single new watch or activity day.
         mark_aggregate(user_id, reason="floppy identity relationship")
         transaction.on_commit(
             partial(
@@ -448,7 +447,7 @@ def publish_relationship_change(owner_id, affected_item_ids):
         )
 
 
-def _refresh_current_rows(user_id, items, sequence):
+def _append_metadata_refresh_changes(user_id, items, sequence):
     from app.models import (
         PlaybackProgress,
         ProgressChange,
@@ -478,8 +477,6 @@ def _refresh_current_rows(user_id, items, sequence):
                 origin_key="floppy:identity",
             )
         )
-    # Metadata refreshes use the existing wire shape, without dispatching play
-    # signals to external destinations.
     WatchStateChange.objects.bulk_create(watched)
     progress = []
     for row in PlaybackProgress.objects.filter(

@@ -1,5 +1,3 @@
-"""Exercise a real partially upgraded library and a restarted address backfill."""
-
 import os
 from importlib import import_module
 from types import SimpleNamespace

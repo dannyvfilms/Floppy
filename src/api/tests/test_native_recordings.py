@@ -192,8 +192,6 @@ def render(payload, catalog_ids):
         + "\n"
     )
 
-    # Permanent addresses are randomly allocated by the database. Keep their
-    # correlations (in IDs, links and choices) stable across fixture rebuilds.
     for original, stable in catalog_ids.items():
         body = body.replace(original, stable)
     return body

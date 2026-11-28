@@ -1,5 +1,3 @@
-"""Permanent detail bookmarks, their legacy aliases and signed viewer actions."""
-
 from http import HTTPStatus
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -94,8 +92,6 @@ def _legacy_detail(request, renderer, media_type, arguments):
     ).filter(library_media_type__in=buckets)
     identities = list(addresses)
     if not identities:
-        # Provider-only results and unclassified flat anime can render before
-        # the catalog publishes a typed identity.
         if source not in PUBLIC_DETAIL_SOURCES:
             if source != "manual" or media_type != "anime":
                 raise Http404
@@ -125,7 +121,6 @@ def _legacy_detail(request, renderer, media_type, arguments):
     ]
     if len(visible) == 1:
         if request.GET.get("fragment") and visible[0].item_id:
-            # Fragment consumers expect the partial itself at their saved URL.
             request.floppy_identity = visible[0]
             return renderer(request, **arguments)
         return _redirect_detail(request, visible[0])

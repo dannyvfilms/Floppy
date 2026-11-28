@@ -2396,7 +2396,6 @@ class Season(Media):
 
         def initial_native_id():
             # get_or_create evaluates defaults under its creation transaction.
-            # A later visit cannot establish the original identity of an old watch.
             from app.services.episode_evidence import (
                 listed_episode_id,
                 lock_episode_series,
@@ -2685,7 +2684,6 @@ class Episode(models.Model):
         ).delete()
 
         if project_after_commit:
-            # The episode's graph-locked write is complete before a provider can be queried.
             transaction.on_commit(
                 lambda: self._project_committed_watch(
                     self.pk, self.related_season.user_id
@@ -2697,7 +2695,6 @@ class Episode(models.Model):
 
     @classmethod
     def _project_committed_watch(cls, play_id, owner_id):
-        """Refresh the still-owned watch and serialize the normal status projection."""
         from app.services.sync_lock import state_transaction
 
         with state_transaction(owner_id):
@@ -2712,7 +2709,6 @@ class Episode(models.Model):
                 _announce_status_write(owner_id, MediaTypes.TV.value, "episode_parent_status")
 
     def _sync_season_after_watch(self):
-        """Recompute the season and show's status from their current plays."""
         season_number = self.item.season_number
         if season_number is None:
             return False
@@ -2775,7 +2771,6 @@ class Episode(models.Model):
                 fields=["status"],
                 default_change_reason=EPISODE_PLAYED_REASON,
             )
-        # A completed season can also start its successor or complete the show.
         return changed or desired_status == Status.COMPLETED.value
 
     # Episode is not a Media subclass; share its score formatting so an episode

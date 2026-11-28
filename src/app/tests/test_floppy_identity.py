@@ -1,5 +1,3 @@
-"""Permanent addresses, scoped partitions and atomic catalog corrections."""
-
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from unittest.mock import patch

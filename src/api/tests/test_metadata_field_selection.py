@@ -1,5 +1,3 @@
-"""Exercise stored field selection through owner, public and integration-token requests."""
-
 from unittest.mock import patch
 
 from django.db import connection

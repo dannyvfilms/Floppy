@@ -516,6 +516,10 @@ def _contradicts_item_identity(
     return True
 
 
+def _supports_item_external_ids(item, normalized_media_type):
+    return MediaTypes.EPISODE.value not in (item.media_type, normalized_media_type)
+
+
 def upsert_provider_links(
     item: Item | None,
     metadata: dict | None,
@@ -540,9 +544,7 @@ def upsert_provider_links(
         or metadata.get("media_type")
         or item.media_type
     )
-    if MediaTypes.EPISODE.value in (item.media_type, normalized_media_type):
-        # Episode routes use the parent series ID. Catalog observations preserve
-        # the native episode identity and issuer separately.
+    if not _supports_item_external_ids(item, normalized_media_type):
         return {}
 
     external_ids = _normalize_external_ids(metadata, provider=normalized_provider)

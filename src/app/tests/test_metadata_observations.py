@@ -1,5 +1,3 @@
-"""Trusted provider fields on explicit refreshes and the shared Custom snapshot."""
-
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from unittest.mock import patch

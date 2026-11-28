@@ -1,9 +1,5 @@
-"""Install SQLite and PostgreSQL guards for switched trackers, published UUIDs, and manual watches."""
-
 from django.db import migrations
 
-# A personal episode order identifies the parent by show_id. The child can
-# have a different provider or series ID.
 SEASON_MISMATCH = """
     EXISTS (
         SELECT 1 FROM app_tv tv
@@ -65,7 +61,6 @@ MANUAL_WATCH_TABLES = ("app_movieplay", "app_episode", "app_anime")
 
 
 def eligible(row):
-    """Return SQL predicate for Items eligible to receive a permanent Floppy UUID."""
     return (
         f"({row}.media_type IN ('movie','tv','season','episode') OR "
         f"({row}.media_type='anime' AND LOWER(TRIM({row}.format)) IN {ANIME_FORMATS}))"
@@ -191,7 +186,6 @@ def _uninstall_guard(schema_editor, vendor, table, name, func, events):
 
 
 def install(apps, schema_editor):
-    """Install equivalent identity, switch, and manual-watch triggers on both engines."""
     vendor = schema_editor.connection.vendor
     if vendor not in ("sqlite", "postgresql"):
         msg = f"Unsupported catalog database {vendor}"
@@ -241,7 +235,6 @@ def install(apps, schema_editor):
 
 
 def uninstall(apps, schema_editor):
-    """Remove all database guards cleanly before reversing schema columns or tables."""
     vendor = schema_editor.connection.vendor
     if vendor == "sqlite":
         for suffix in ("insert", "type", "detach"):
@@ -257,7 +250,5 @@ def uninstall(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    """Install database triggers after schema columns exist and before backfill."""
-
     dependencies = [("app", "0235_provider_independent_identity_schema")]
     operations = [migrations.RunPython(install, uninstall)]

@@ -124,7 +124,6 @@ def get_public_list_for_item(list_reference, item):
 
 
 def _get_completed_item_ids(user, item_ids):
-    """Return the listed Items completed on this record or a viewer-linked peer."""
     return set(_completed_items(user).filter(pk__in=item_ids).values_list("pk", flat=True))
 
 
@@ -253,7 +252,6 @@ def _completed_items(user):
 
 
 def _get_list_completed_counts(user, list_ids):
-    """Count each completed list membership once across all matching tracker rows."""
     return dict(
         CustomListItem.objects.filter(
             custom_list_id__in=list_ids, item_id__in=_completed_items(user).values("pk"),

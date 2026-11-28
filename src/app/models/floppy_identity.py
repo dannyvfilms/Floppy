@@ -1,5 +1,3 @@
-"""Published video addresses and explicitly scoped catalog relationships."""
-
 import uuid
 
 from django.conf import settings

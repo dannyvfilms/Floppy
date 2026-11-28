@@ -381,6 +381,19 @@ def _fingerprint_fields(row):
     return fields
 
 
+def _exclude_retained_plays(targets, kind):
+    if kind == "movie":
+        return targets.exclude(plays__source_event__isnull=False).exclude(
+            plays__addressed_identity__isnull=False
+        )
+    if kind in {"tv", "season"}:
+        children = "seasons__episodes" if kind == "tv" else "episodes"
+        return targets.exclude(**{f"{children}__source_event__isnull": False}).exclude(
+            **{f"{children}__addressed_identity__isnull": False}
+        )
+    return targets
+
+
 def snapshot_overwrite(run, owner, scopes, user):
     """Retain original deletion identities, including dependent tracking rows."""
     # A pre-seal retry may have left only a partial snapshot. None of these
@@ -398,15 +411,7 @@ def snapshot_overwrite(run, owner, scopes, user):
         for source, identities in sources.items():
             if identities:
                 targets = model.objects.filter(user=user, item__source=source, item__media_id__in=identities)
-                # An overwrite may rebuild legacy trackers. Its cascade must never
-                # remove a play whose original identity or upstream event is retained.
-                if kind == "movie":
-                    targets = targets.exclude(plays__source_event__isnull=False).exclude(plays__addressed_identity__isnull=False)
-                elif kind in {"tv", "season"}:
-                    children = "seasons__episodes" if kind == "tv" else "episodes"
-                    targets = targets.exclude(**{f"{children}__source_event__isnull": False}).exclude(
-                        **{f"{children}__addressed_identity__isnull": False}
-                    )
+                targets = _exclude_retained_plays(targets, kind)
                 collector.collect(targets)
     collector.sort()
     ordered = [(model, list(rows)) for model, rows in collector.data.items()]
@@ -532,12 +537,16 @@ def overlaps_legacy_event(event, item):
     ).exclude(payload__has_key="source_playback_event_id")
     if prepared.filter(run__prepared_state__username__iexact=event.account_key).exists():
         return True
-    # Older manifests expire. Their source row can no longer establish which account delivered it.
-    return rows.filter(entry_source="trakt").exclude(pk__in=prepared.values("persisted_pk")).exists()
+    return _has_unattributed_trakt_row(rows, prepared)
+
+
+def _has_unattributed_trakt_row(rows, prepared):
+    return rows.filter(entry_source="trakt").exclude(
+        pk__in=prepared.values("persisted_pk")
+    ).exists()
 
 
 def _claim_source_events(entries, rows, run, adjustments):
-    """Lock the bounded set of staged source events before inserting their plays."""
     from app.services.episode_evidence import lock_episode_series
     from integrations.imports.trakt import (
         matches_source_season,
@@ -572,7 +581,6 @@ def _claim_source_events(entries, rows, run, adjustments):
     for entry, row in zip(entries, rows, strict=True):
         event = events.get(entry.payload.get("source_playback_event_id"))
         if entry.operation == "retain":
-            # A decision saved before delivery already authorizes its exact physical destination.
             if (event.event_id and event.status == "pending" and event.reference.review_status == "corrected"
                     and retry_retained_playback(event.user_id, event.reference_id, event_pk=event.pk)):
                 adjustments[event.reference.media_type] += 1

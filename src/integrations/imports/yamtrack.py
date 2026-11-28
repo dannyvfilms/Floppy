@@ -825,7 +825,6 @@ class YamtrackImporter:
         if payload:
             physical = playback_portable.existing_portable_identity(self.user, payload["physical"])
             if physical is None or not physical.item_id:
-                # The final receipt pass keeps the original address private for a later retry.
                 return
             exact_item = physical.item
             if media_type == "episode":
@@ -840,13 +839,11 @@ class YamtrackImporter:
                     return
 
         if exact_item is None and _private_video(row, media_type):
-            # Check before an overwrite can schedule removal of an existing tracker elsewhere.
             exact_item = self._restore_row_item(
                 row, media_type, library_media_type, season_number, episode_number
             )
             if exact_item is None:
                 return
-        # Addressed plays are restored after their parents, so whole-title deletion belongs to the media phase.
         typed_overwrite = typed_item is not None and mode == "overwrite"
         should_process = (
             bool(payload)
@@ -1242,7 +1239,6 @@ class YamtrackImporter:
         return _NEW_CATALOG_ITEM
 
     def _restore_row_item(self, row, media_type, library_type, season, episode):
-        """Resolve an accessible archived address before considering online metadata."""
         if _has_typed_address(row):
             item = self._match_typed_item(
                 row, media_type, library_type, season, episode

@@ -613,7 +613,6 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
             return None
 
     def _record_episode_report(self, user, item, account, payload, ids):
-        """Keep server provenance only when the named server matches a registered account."""
         if (
             account
             and account.server_id
@@ -734,7 +733,6 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
     def _reported_episode_native(
         self, source, media_id, season_number, episode_number, ids
     ):
-        """Verify the reported IDs against the current default-order episode."""
         reported_ids = {
             key.removesuffix("_id"): str(value) for key, value in ids.items() if value
         }
@@ -766,7 +764,6 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
         return native if matched else None
 
     def _lock_reported_episode(self, item, ids):
-        """Recheck the observation and physical row immediately before the owner write."""
         lock_episode_series([(item.source, item.media_id)])
         physical = (
             Item.objects.select_for_update()
@@ -798,15 +795,12 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
     def _resolve_collection_episode(
         self, payload, ids, *, allow_create, user, collection_instance_id
     ):
-        """Resolve the addressed episode before touching collection or rating state."""
         season_number, episode_number = self._extract_season_episode_from_payload(
             payload
         )
         if season_number is None or episode_number is None:
             return None
         if ids.get("tvdb_id"):
-            # An existing TVDB library record retains its own source. A report
-            # from another viewer or a different connection cannot select it.
             owned = CollectionSourceState.objects.filter(
                 user=user,
                 source=JELLYFIN_COLLECTION_SOURCE,
@@ -1170,7 +1164,6 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
         return rating
 
     def _apply_episode_rating(self, user, item, rating):
-        """Rate plays of the resolved episode without creating a watch."""
         episodes = tracked_episode_plays(
             user,
             item.media_id,

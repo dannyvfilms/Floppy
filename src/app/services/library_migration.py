@@ -475,7 +475,6 @@ def _move_owned_relations(
     *,
     reject_conflicts: bool = False,
 ) -> None:
-    """Move current-user item relations, keeping shared metadata untouched."""
     if source_item.pk == target_item.pk:
         return
     for model, filter_kwargs in owned_item_relations(user_id):
@@ -779,7 +778,6 @@ def _switch_child_item(
     episode_number: int | None = None,
     native_id: str = "",
 ) -> Item:
-    """Resolve a child in the destination's native catalogue."""
     is_episode = source_item.media_type == MediaTypes.EPISODE.value
     titles = (
         Item.title_fields_from_episode_metadata(
@@ -788,8 +786,6 @@ def _switch_child_item(
         if is_episode
         else Item.title_fields_from_metadata(metadata)
     )
-    # Child rows can use either the TV or their own media type as library bucket.
-    # The decision holds any coordinate that has two competing destination rows.
     children = Item.objects.filter(
         source=target_show.source,
         media_id=target_show.media_id,
@@ -888,8 +884,6 @@ def transfer_tv_tracking(user, source_item, target_item, *, target_seasons, deci
         )
         _move_owned_relations(old_item, destination, user.pk, reject_conflicts=True)
 
-    # Keep the original event stream and revisions. A strict reader needs a
-    # fresh snapshot because the current projections now address the peer Items.
     if episodes:
         invalidate_contexts(lock_sequence(user.pk))
 

@@ -1,5 +1,3 @@
-"""Provider switches must preserve the identity and owner of retained rows."""
-
 from contextlib import contextmanager
 from datetime import timedelta
 from io import StringIO
@@ -38,8 +36,6 @@ from app.tests.test_tv_provider_switch import _show_metadata
 
 
 class ProviderSwitchPreservationTests(TestCase):
-    """The two catalogues publish the same episodes in opposite orders."""
-
     series = {"tmdb": "401", "tvdb": "402"}
     catalogues = {
         "tmdb": (("51", "Alpha", "tt0000101"), ("52", "Beta", "tt0000102")),

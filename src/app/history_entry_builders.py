@@ -107,7 +107,6 @@ def history_bound_items(rows):
 
 
 def _apply_history_address(entry, record, stable_id, kind, bound_items):
-    """Attribute a play to its current title while retaining its physical edit target."""
     effective_id = getattr(record, "history_effective_item_id", record.item_id)
     if effective_id != record.item_id and (effective_id is not None or not stable_id):
         target = (bound_items or {}).get(effective_id)

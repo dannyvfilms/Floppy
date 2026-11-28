@@ -802,7 +802,6 @@ def bind_source_play(event, play):
     if isinstance(play, Anime):
         from app import history_cache
 
-        # Saving an Anime tracker can warm its day before the source event identifies it as a movie.
         transaction.on_commit(
             partial(
                 history_cache.invalidate_history_days,

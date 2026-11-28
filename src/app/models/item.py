@@ -61,7 +61,6 @@ def _lock_episode_catalogs(pairs):
 
 
 def _existing_show_aliases(items, value):
-    """Read actual replacement values, including the CASE used by bulk_update."""
     from app.services.sync_lock import fence_show_aliases
 
     def changes():
@@ -89,6 +88,9 @@ def _existing_show_aliases(items, value):
     fence_show_aliases(changes)
 
 
+FLAT_ANIME_LEGACY_BUCKETS = ("anime", "season", "episode")
+
+
 class ItemQuerySet(models.QuerySet):
     """Invalidate strict snapshots when an item's actionable identity changes."""
 
@@ -100,8 +102,7 @@ class ItemQuerySet(models.QuerySet):
             episode_order_id=item.episode_order_id,
         )
         if item.media_type == "anime":
-            # Flat anime can have legacy season/episode buckets without a TV root.
-            return rows.filter(library_media_type__in=("anime", "season", "episode"))
+            return rows.filter(library_media_type__in=FLAT_ANIME_LEGACY_BUCKETS)
         if item.library_media_type == "anime":
             return rows.filter(library_media_type="anime")
         return rows.exclude(library_media_type="anime")

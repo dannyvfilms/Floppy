@@ -1,5 +1,3 @@
-"""Capture field provenance from official provider responses during metadata refreshes."""
-
 import logging
 import math
 import re

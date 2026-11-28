@@ -42,7 +42,6 @@ from integrations.webhooks.jellyfin import (
 
 
 def _episode_catalogue(series_id, episodes, *, provider="tmdb"):
-    """Replay one official season listing and the detail response of each episode."""
     started = timezone.now()
     record_listing(
         provider,
@@ -2646,7 +2645,6 @@ class JellyfinWebhookTests(TestCase):
     @patch("integrations.webhooks.jellyfin.services.get_media_metadata")
     @patch("app.providers.tmdb.find")
     def test_shared_series_id_in_episode_reports_is_scoped(self, find, metadata):
-        """Two servers can repeat a series ID without creating a global episode ID."""
         _episode_catalogue(
             "1438", [(1, "201", {"tvdb": "301"}), (2, "202", {"tvdb": "302"})]
         )
@@ -2742,7 +2740,6 @@ class JellyfinWebhookTests(TestCase):
     @patch("integrations.webhooks.jellyfin.services.get_media_metadata")
     @patch("app.providers.tmdb.find")
     def test_ambiguous_episode_claims_leave_collection_untouched(self, find, metadata):
-        """A parent ID, conflicting address, or ambiguous provider result cannot own an episode."""
         _episode_catalogue(
             "1438", [(1, "201", {"tvdb": "301"}), (2, "202", {"tvdb": "302"})]
         )
@@ -2802,7 +2799,6 @@ class JellyfinWebhookTests(TestCase):
     def test_catalogue_reorder_cannot_retarget_collection_or_scores(
         self, find, metadata, _start
     ):
-        """A current catalog observation and the original physical Item must agree."""
         _tv, episode = self._create_rated_show(with_episode_play=True)
         JellyfinAccount.objects.create(user=self.user, server_id="one")
         metadata.return_value = {"episode_ids": {"tmdb": "85902", "tvdb": "303821"}}
@@ -2836,7 +2832,6 @@ class JellyfinWebhookTests(TestCase):
                 )
 
     def test_confirmed_tvdb_collection_keeps_its_source(self):
-        """An existing connection's TVDB episode can be removed without a TMDB copy."""
         _episode_catalogue("900", [(1, "301", {"tmdb": "201"})], provider="tvdb")
         item = Item.objects.create(
             source="tvdb",
@@ -2873,7 +2868,6 @@ class JellyfinWebhookTests(TestCase):
     @patch("integrations.webhooks.jellyfin.services.get_media_metadata")
     @patch("app.providers.tmdb.find")
     def test_unbound_episode_reports_do_not_create_evidence(self, find, metadata):
-        """An independently identified episode can use the legacy unscoped collection."""
         _episode_catalogue("1438", [(1, "201", {"tvdb": "301"})])
         find.return_value = {
             "tv_episode_results": [

@@ -464,7 +464,6 @@ class EventManager(models.Manager):
         return season_query & ~Q(item_id__in=blocked) if blocked else season_query
 
     def _dropped_season_item_ids(self, user, shows):
-        """Suppress the paused or dropped season and later seasons in the same catalog."""
         thresholds = {}
         for source, native, bucket, order, first in (
             Season.objects.filter(

@@ -54,8 +54,6 @@ def _resolve_claimed_watch(
 ):
     same_identity = episode.related_season.user_id == user_id
     if season_id is not None and episode.related_season_id != season_id:
-        # Reopening the retained source address can create a new Season PK.
-        # Accept it only for the same owner's original show, season and episode.
         same_identity = (
             same_identity
             and season is not None
@@ -98,7 +96,6 @@ def _find_external_episode(related_season, item, external_id):
     )
     if existing is not None:
         return existing
-    # A client may have resolved its original TV and Season anew on retry.
     return Episode.objects.filter(
         external_id=external_id,
         provider_switch_origin=item,

@@ -1,4 +1,5 @@
 import logging
+from collections import defaultdict
 from http import HTTPStatus as HTTP  # noqa: N814
 
 from django import forms as django_forms
@@ -3255,18 +3256,17 @@ class MediaSeasonEpisodesView(drf_views.APIView):
                 MediaTypes.EPISODE.value,
                 library_media_type=request.query_params.get("library_media_type"),
             ).order_by("id")
+            rows_by_number = defaultdict(list)
             for episode_number, item_id, floppy_id in episode_items.values_list(
                 "episode_number",
                 "id",
                 "floppy_identity__pk",
             ):
-                if episode_number not in item_ids_by_number:
-                    item_ids_by_number[episode_number] = item_id
-                    if floppy_id:
-                        identity_by_number[episode_number] = str(floppy_id)
-                else:
-                    # A source position alone cannot choose between episode orders.
-                    identity_by_number.pop(episode_number, None)
+                rows_by_number[episode_number].append((item_id, floppy_id))
+            for episode_number, rows in rows_by_number.items():
+                item_ids_by_number[episode_number] = rows[0][0]
+                if len(rows) == 1 and rows[0][1]:
+                    identity_by_number[episode_number] = str(rows[0][1])
             lists_by_item_id = CustomListItem.objects.get_user_item_lists_map(
                 user,
                 item_ids_by_number.values(),

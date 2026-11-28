@@ -1,5 +1,3 @@
-"""Upgrade existing viewer records and exercise the installed address guards."""
-
 import os
 from importlib import import_module
 from unittest import skipIf
@@ -11,8 +9,6 @@ from django.test import TransactionTestCase
 
 @skipIf(os.environ.get("FLOPPY_TEST_FAST_DB") == "1", "Requires migration replay")
 class ProviderSwitchUpgradeTests(TransactionTestCase):
-    """An upgrade preserves the original library and protects subsequent moves."""
-
     def test_sqlite_install_replaces_an_existing_trigger(self):
         if connection.vendor != "sqlite":
             self.skipTest("SQLite trigger replacement")

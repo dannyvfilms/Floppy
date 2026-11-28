@@ -3,7 +3,6 @@
 import { METADATA_PROVIDER_ALIASES } from '../../../frontend/ui/floppyIdentity.js';
 import { formatUserDate, formatUserDateTime } from './userDate.js';
 
-/** Join a site-relative path to the Floppy server address without doubling prefixes. */
 export function resolveServerUrl(path, serverUrl) {
   if (!path || typeof path !== 'string') return path;
   if (/^(?:https?:|data:|\/\/)/i.test(path) || !serverUrl) return path;
@@ -175,7 +174,6 @@ export function detailScopeParams(identity) {
   return params;
 }
 
-/** Build /api/v1/history/sessions/ query params shared by Detail and History screens. */
 export function buildSessionQuery({
   mediaType, detailType, mediaId, source, seasonNumber, episodeNumber,
   albumId, podcastShowId, floppyKind, floppyId, preferFloppyOnly = false,

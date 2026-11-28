@@ -1,5 +1,3 @@
-"""Exercise canonical bookmarks and viewer-scoped signed HTML forms."""
-
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -343,7 +341,6 @@ class CanonicalDetailsTests(TestCase):
         csrf = Client(enforce_csrf_checks=True)
         csrf.force_login(self.other)
         with patch("app.floppy_identity_views.set_relationship") as write:
-            # The site's CSRF failure view redirects authenticated viewers to refresh.
             self.assertEqual(self._post(csrf, **fields).status_code, 302)
             write.assert_not_called()
         self.user.user_permissions.add(

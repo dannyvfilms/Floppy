@@ -76,6 +76,5 @@ def project_item_metadata(item):
         },
         "freshness": _freshness(item),
         "fields": provider,
-        # This label concerns the shared Item columns, including older imports.
         "authorship": "unseparated",
     }

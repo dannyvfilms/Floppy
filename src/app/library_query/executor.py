@@ -586,7 +586,6 @@ class LibraryQueryExecutor:
         return first_in_groups(ordered, groups, lambda row: row[-1])
 
     def _scan(self, queryset, *, with_sort: bool, groups=None) -> list[tuple]:
-        """Read candidates in batches; keep a compact rank and optional identity per match."""
         if groups is not None:
             queryset = queryset.annotate(_identity_group=self._group_key)
         sql_sort = with_sort and bool(self.contexts) and self._sort_expressions is not None

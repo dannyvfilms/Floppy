@@ -365,7 +365,7 @@ BULK_WRITE_SITES = {
         history=_NO_HISTORY_STATUS,
         watch_state=_WS_SCOPED,
     ),
-    ("app/models/tv.py", "Episode._sync_season_after_watch", TV): None,  # same row as Season
+    ("app/models/tv.py", "Episode._sync_season_after_watch", TV): None,
     ("app/models/tv.py", "Season._sync_status_after_episode_change", SEASON): Refresh(
         changes="A season's and show's status after its episodes changed.",
         view_caches="Every caller clears afterwards: Season.save, the save and "
@@ -488,7 +488,6 @@ BULK_WRITE_SITES = {
     ("app/services/library_migration.py", "switch_tv_provider", SUPPRESS): MIGRATION,
     ("app/services/library_migration.py", "transfer_tv_tracking", TV): MIGRATION,
     ("app/services/library_migration.py", "transfer_tv_tracking", SEASON): MIGRATION,
-    # Episode.ratings includes archived and rating-only rows.
     ("app/services/library_migration.py", "transfer_tv_tracking", UNKNOWN): MIGRATION,
     ("integrations/match_corrections.py", "_move_tv", EPISODE): MIGRATION,
     ("integrations/match_corrections.py", "_move_tv", SEASON): MIGRATION,

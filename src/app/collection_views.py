@@ -181,7 +181,6 @@ def _ids_ordered_by_custom_field(collection, field, direction):
 
 
 def _scored_item_query(user, item_media_types):
-    """Return collection entries whose title has a score on this Item or a peer."""
     from app.services.floppy_identity import items_with_linked_peers
 
     scored = Q(pk__in=[])

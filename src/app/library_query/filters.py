@@ -389,7 +389,6 @@ def _rating_active(values: FilterValues) -> bool:
 
 
 def _rating_row(values: FilterValues, source: TrackerSource, ctx: TypeContext):
-    """When combining tracker filters, qualify one row for all of them."""
     if values.status_match != STATUS_MATCH_LATEST or not (
         values.statuses or values.date_added_from or values.date_added_to
         or values.completed_date_from or values.completed_date_to or values.updated_since

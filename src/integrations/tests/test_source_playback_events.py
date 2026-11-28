@@ -341,8 +341,6 @@ class PlaybackEventTests(TransactionTestCase):
             publish([{**native, "cross_ids": {"imdb": "tt0000789"}}])
         queue.assert_called_once_with(self.user.pk, self.account.pk)
 
-        # A legacy stable row already at S1E1 can still be a different physical
-        # episode. The original row and its native ID must survive the upgrade.
         from uuid import NAMESPACE_URL, uuid5
 
         from app.models import TV, Episode, Season
@@ -639,7 +637,6 @@ class PlaybackEventTests(TransactionTestCase):
         receipt.refresh_from_db()
         self.assertEqual((receipt.status, receipt.anime_play_id), ("deleted", None))
         self.assertFalse(Anime.objects.exists())
-        # A server event naming a movie cannot establish that a multi-episode MAL show was completed.
         metadata.return_value = {
             **metadata.return_value,
             "max_progress": 2,

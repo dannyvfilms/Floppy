@@ -1036,7 +1036,6 @@ def _merge_top_played_entry(top_played_by_type, media_type, item_id, entry):
 
 
 def _group_catalog_statistics(acc, user, pass_memo):
-    """Group titles after collecting the viewer's actual plays and tracker state."""
     from app.services.floppy_identity import item_group_keys
 
     kinds = (

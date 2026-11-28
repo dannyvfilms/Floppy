@@ -105,7 +105,6 @@ def detail_identity_controls(request, identity, viewer, *, owned_tracker=None):
 
 
 def _owned_tv_rows(user, item):
-    """Reuse the exact catalog row and prefetch the episodes used by detail metrics."""
     model = apps.get_model("app", item.media_type)
     rows = model.objects.filter(user=user, item=item).select_related("item")
     return app_models.BasicMedia.objects._apply_prefetch_related(rows, item.media_type)
@@ -640,8 +639,6 @@ class DetailPageView(drf_views.APIView):
                 preference_language = metadata_resolution.metadata_language_default(
                     scope_viewer, item, preference=preference,
                 )
-                # A permanent TV address already selects its order. Only a
-                # provider-addressed detail resolves the viewer's current order.
                 exact_order = addressed_item is not None and media_type in {"tv", "anime"}
                 provider_metadata = services.get_media_metadata(
                     "tv_with_seasons" if is_child_detail else media_type,
@@ -886,8 +883,6 @@ class DetailPageView(drf_views.APIView):
             )
 
         if item and item.media_type in {"tv", "season"} and (children["episodes"] or children["seasons"]):
-            # Provider child cards can outnumber stored Items. Publish only an
-            # existing permanent child in this exact series, bucket and order.
             from app.services.floppy_identity import PUBLIC_DETAIL_SOURCES
 
             if item.source in PUBLIC_DETAIL_SOURCES:
@@ -1376,7 +1371,6 @@ def _collection_entries(request, tracked_type, **lookup):
     }
     context_items = candidates
     if tracked_type in (MediaTypes.TV.value, MediaTypes.ANIME.value, MediaTypes.SEASON.value):
-        # A collected episode can predate its parent Item.
         if item:
             series = Item.objects.in_series(item)
         elif tracked_type == MediaTypes.ANIME.value:
@@ -1800,7 +1794,6 @@ def _stored_item(media_type, source, media_id, season_number=None, *, episode_nu
             return None
         lookup.update(media_type=MediaTypes.EPISODE.value, episode_number=int(episode_number))
     if not library_media_type and source == app_models.Sources.MAL.value:
-        # Older clients use TV-shaped URLs for grouped anime from MyAnimeList.
         library_media_type = MediaTypes.ANIME.value
     rows = filter_item_bucket(Item.objects.filter(**lookup), lookup["media_type"], library_media_type=library_media_type)
     return rows.select_related("floppy_identity").first()

@@ -1,5 +1,3 @@
-"""Typed season and episode observations, separated by acquisition and owner."""
-
 from django.conf import settings
 from django.db import models
 from django.utils import timezone

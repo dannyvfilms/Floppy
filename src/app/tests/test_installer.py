@@ -12,6 +12,7 @@ import os
 import pty
 import re
 import select
+import shutil
 import subprocess
 import tempfile
 import time
@@ -208,9 +209,11 @@ class ResumeUpdateTests(SimpleTestCase):
             ["git", "-C", str(remote), "add", "f"],  # noqa: S607
             check=True,
         )
+        git = shutil.which("git")
+        self.assertIsNotNone(git)
         subprocess.run(  # noqa: S603
-            [  # noqa: S607
-                "git",
+            [
+                git,
                 "-C",
                 str(remote),
                 "commit",
@@ -241,9 +244,11 @@ class ResumeUpdateTests(SimpleTestCase):
     def _advance_remote(self, remote, contents):
         (remote / "f").write_text(contents, encoding="utf-8")
         subprocess.run(["git", "-C", str(remote), "add", "f"], check=True)  # noqa: S603, S607
+        git = shutil.which("git")
+        self.assertIsNotNone(git)
         subprocess.run(  # noqa: S603
-            [  # noqa: S607
-                "git",
+            [
+                git,
                 "-C",
                 str(remote),
                 "commit",

@@ -1,5 +1,3 @@
-"""Exercise canonical detail, real manual consumptions, and owner-scoped replay."""
-
 from datetime import UTC, datetime
 from unittest.mock import patch
 from uuid import uuid4

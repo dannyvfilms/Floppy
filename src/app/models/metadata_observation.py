@@ -1,5 +1,3 @@
-"""Stored provider display metadata and viewer-owned field overrides."""
-
 from django.conf import settings
 from django.db import models
 from django.utils import timezone

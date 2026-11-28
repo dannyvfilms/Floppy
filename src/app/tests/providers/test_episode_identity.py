@@ -1,5 +1,3 @@
-"""Official response boundaries for episode and season identity."""
-
 from copy import deepcopy
 from unittest.mock import patch
 
@@ -13,8 +11,6 @@ from app.services.episode_evidence import listed_episode_id, provider_manifests
 
 
 class ProviderEpisodeIdentityTests(TestCase):
-    """Exercise typed assertions independently from display metadata."""
-
     def setUp(self):
         cache.clear()
 

@@ -492,7 +492,6 @@ def retained_destination(event, item=None):
         matches = matches.filter(library_media_type=item.library_media_type)
     candidates = list(matches[:2])
     if not candidates and item is None:
-        # A retained listing can arrive before this season's first local watch.
         seasons = list(app.models.Item.objects.filter(
             source="tmdb", media_type="season", media_id=event.candidate_series,
             season_number=season, episode_order=None,
@@ -1438,8 +1437,6 @@ class TraktImporter(TraktMetadataResolverMixin):
                     )
 
     def _playback_event(self, entry, media_type, watched_at):
-        """Keep a history delivery in its upstream account before resolving a title."""
-        # A local export's asserted account cannot claim a live Trakt history event.
         if type(self) is not TraktImporter:
             return None
         account = self._trakt_reference_source_account()
@@ -1459,7 +1456,6 @@ class TraktImporter(TraktMetadataResolverMixin):
             elif series and media_type == "episode":
                 identity = ("reported_coordinate", f"{series}/{body.get('season')}/{body.get('number')}")
             else:
-                # An anonymous delivery has no stable external record others may reuse.
                 identity = ("history_delivery", uuid4().hex)
         metadata = {**body, "tmdb_movie_id": reported} if media_type == "movie" else {
             **body, "series_title": (entry.get("show") or {}).get("title"),

@@ -1,5 +1,3 @@
-"""Storage, freshness and portable trust boundaries for official episode evidence."""
-
 import csv
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -495,7 +493,6 @@ class ConcurrentCatalogEvidenceTests(TransactionTestCase):
                 episode_evidence, "_sync_episode_items", side_effect=after_item_lock
             ):
                 with self.assertLogs("app.db_retry", level="WARNING") as captured:
-                    # Production may receive an official response inside a caller's transaction.
                     with transaction.atomic():
                         receipt = listing([])
             writer.result(timeout=15)

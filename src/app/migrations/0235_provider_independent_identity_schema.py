@@ -1,5 +1,3 @@
-"""Create provider-independent identity, evidence, and display metadata schema."""
-
 import uuid
 
 import django.db.models.deletion
@@ -16,7 +14,6 @@ from app.migration_operations import (
 
 
 class Migration(migrations.Migration):
-    """Install tables, columns, indexes, and constraints before trigger guards."""
 
 
     dependencies = [

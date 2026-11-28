@@ -6659,7 +6659,6 @@ class MediaDetailsViewTests(TestCase):
         self,
         mock_get_metadata,
     ):
-        """Custom seeds from stored fields without invoking the viewer's selected source."""
         item = Item.objects.create(
             media_id="603", source=Sources.TMDB.value, media_type=MediaTypes.MOVIE.value,
             title="The Matrix", image="https://example.com/provider-matrix.jpg",

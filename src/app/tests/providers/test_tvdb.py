@@ -16,7 +16,6 @@ class TVDBProviderTests(TestCase):
 
     @patch("app.providers.tvdb._get_series_extended")
     def test_switch_checks_all_raw_series_claims(self, extended):
-        """A series slug is valid; episode paths and contradictory records are not."""
         match = {"sourceName": "TheMovieDB.com", "id": "101"}
         for record, expected in [
             ({"id": 202}, True),

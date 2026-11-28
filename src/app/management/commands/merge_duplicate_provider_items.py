@@ -1,5 +1,3 @@
-"""Report or move tracking from TMDB to an existing, verified TVDB show."""
-
 from django.core.management.base import BaseCommand
 
 from app.models import Item, MediaTypes, Sources

@@ -119,6 +119,10 @@ function mapPeople(rows, isCast) {
   }));
 }
 
+function isGroupedAnimeDetail(payload) {
+  return payload?.children?.grouped_anime ?? Boolean(payload?.children?.seasons?.length);
+}
+
 function detailFromProviderPayload(payload, item, identity) {
   const publicView = Boolean(identity?.publicView || payload?.public_view || payload?.read_only);
   const facts = trackingFactsFromPayload(payload);
@@ -164,10 +168,7 @@ function detailFromProviderPayload(payload, item, identity) {
     subtitle: payload?.subtitle || '',
     seasonLabel: keyMediaType === 'season' ? (payload?.season_title || `Season ${seasonNumber}`) : '',
     seasonOptions: payload?.season_options || [],
-    // Older anime responses identify grouped shows only by their season rows.
-    usesSeasons: keyMediaType === 'tv' || (keyMediaType === 'anime' && (
-      payload?.children?.grouped_anime ?? Boolean(payload?.children?.seasons?.length)
-    )),
+    usesSeasons: keyMediaType === 'tv' || (keyMediaType === 'anime' && isGroupedAnimeDetail(payload)),
     parentIdentity: keyMediaType === 'season' ? { mediaType: routeMediaType, source: key.source, mediaId: keyMediaId } : null,
     ...detailHeaderText(payload?.activity_subtitle, payload?.media_details),
     publicView,

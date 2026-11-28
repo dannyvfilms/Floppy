@@ -78,7 +78,6 @@ class ReliableSyncCommitOrderTests(TransactionTestCase):
         self.fail("Reader never blocked on the uncommitted writer's sequence lock")
 
     def test_first_progress_during_catalog_publication_sees_new_group_once(self):
-        """Hold the publishing transaction open through the first FK-backed progress insert."""
         from app.models import PlaybackProgress
         from app.services.floppy_identity import identity_for_item, set_relationship
 

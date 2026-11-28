@@ -1,5 +1,3 @@
-"""Permanent video addresses, viewer visibility, and explicit catalog decisions."""
-
 from collections import defaultdict
 from itertools import batched
 from types import SimpleNamespace
@@ -38,6 +36,10 @@ def _owner(viewer):
     return viewer if isinstance(viewer, int) else getattr(viewer, "pk", None)
 
 
+def _evict_missing_identity_cache(item):
+    item._state.fields_cache.pop("floppy_identity", None)
+
+
 def identity_for_item(item):
     """Return the permanent published address of an eligible saved Item."""
     if not item or not item.pk or item.media_type not in _VIDEO_TYPES:
@@ -46,8 +48,7 @@ def identity_for_item(item):
         return item.floppy_identity
     except FloppyIdentity.DoesNotExist:
         if item.media_type == "anime":
-            # A catalog refresh can supply the first known format on this Item.
-            item._state.fields_cache.pop("floppy_identity", None)
+            _evict_missing_identity_cache(item)
         return None
 
 
@@ -352,8 +353,6 @@ def identity_controls(identity, viewer, *, public_list=None, owned_tracker=None)
     can_watch = (
         authenticated and identity.item_id and identity.kind in {"movie", "episode"}
     )
-    # Every relationship write marks its endpoints. A never-linked address has
-    # just its own edition while the original Item is available.
     if identity.has_relationships or identity.shared_group_id:
         edition_rows = edition_identities(identity, viewer)
         related_rows = visible_relationships(identity, viewer)
@@ -473,8 +472,6 @@ def edition_identities(identity, viewer):
     ids, editions = _connected(title, "edition", owner, all_owners=False)
     if not _positive(editions, owner):
         return FloppyIdentity.objects.filter(pk=identity.pk, item_id__isnull=False)
-    # A title alias can name the same selectable edition, but only an explicit
-    # same-edition assertion lets us collapse two physical edition records.
     roots = _partition({key: key for key in ids}, editions, owner)
     title_roots = {roots[key] for key in title}
     candidates = {key for key, value in roots.items() if value in title_roots}
@@ -522,7 +519,6 @@ def part_identities(identity, viewer):
 
 
 def _connected(seeds, family, owner, *, all_owners):
-    """Read only current edges reachable from the affected records."""
     scope = Q() if all_owners else _scope(owner)
     found, edges, pending = set(seeds), {}, set(seeds)
     while pending:
@@ -542,7 +538,6 @@ def _connected(seeds, family, owner, *, all_owners):
 
 
 def _partition(priority, decisions, owner):
-    """Join compatible edges; an explicit separation also forbids indirect joins."""
     roots = {key: key for key in priority}
     members = {key: {key} for key in priority}
     blocked = defaultdict(set)
@@ -619,7 +614,6 @@ def _store_groups(priority, decisions, owner, left, right, linked):
 
 
 def _active_parts(decisions, owner):
-    """Apply private part assertions only when they fit the shared package structure."""
     shared = _positive(decisions, None)
     visible = _positive(decisions, owner)
     accepted = set()

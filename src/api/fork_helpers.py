@@ -230,8 +230,6 @@ def resolve_consumption_entry(
     if tracker_item_id is not None:
         from app.media_list_entry_grouping import ENTRY_GROUPING_PREFERENCE_FIELDS
 
-        # Separate Library entries identify tracker rows, even when a child play
-        # shares the same numerical PK. Both IDs must match the addressed owner.
         try:
             tracker_item_id = int(tracker_item_id)
         except (TypeError, ValueError):

@@ -1,5 +1,3 @@
-"""Install permanent addresses without rewriting or locking the entire Item table."""
-
 import logging
 from importlib import import_module
 
@@ -10,7 +8,6 @@ BATCH = 500
 
 
 def backfill(apps, schema_editor):
-    """Assign permanent UUIDs to pre-existing eligible Items in resumable batches."""
     db = schema_editor.connection
     missing = (
         f"{schema.eligible('i')} AND NOT EXISTS "
@@ -51,8 +48,6 @@ def backfill(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    """Non-atomic resumable backfill strictly after identity registration triggers."""
-
     atomic = False
     dependencies = [("app", "0236_identity_database_triggers")]
     operations = [migrations.RunPython(backfill, migrations.RunPython.noop)]

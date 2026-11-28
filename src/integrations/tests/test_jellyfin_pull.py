@@ -258,7 +258,6 @@ class PullJellyfinHistoryTaskTests(TestCase):
         mock_decrypt_task,
         mock_decrypt_importer,
     ):
-        """An earlier TSV upload cannot vouch for this server's unread events."""
         ImportRun.objects.create(
             user=self.user,
             source="jellyfin_playback_reporting",

@@ -1,5 +1,3 @@
-"""Resolve stored catalog values and viewer-owned edits without network access."""
-
 from datetime import date, datetime
 from functools import wraps
 from math import isfinite
@@ -651,8 +649,8 @@ def stored_detail_metadata(view):
         selection = select_metadata_fields(identity.item, viewer, preference=preference)
         if owner is not None and identity.kind in {"movie", "show"}:
             request.detail_metadata_preference = preference
-        # The deferred gallery can fill in photos and trailers for default details.
-        selection["stored_only"] |= request.GET.get("fragment") != DETAIL_CAROUSEL_FRAGMENT
+        allow_live_gallery = request.GET.get("fragment") == DETAIL_CAROUSEL_FRAGMENT
+        selection["stored_only"] |= not allow_live_gallery
         request.metadata_field_selection = selection
         controls = getattr(request, "floppy_controls", {}).get("model")
         if controls is not None:

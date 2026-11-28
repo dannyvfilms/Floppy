@@ -1,5 +1,3 @@
-"""Upgrade and roll back display metadata on an existing video library."""
-
 import os
 from unittest import skipIf
 

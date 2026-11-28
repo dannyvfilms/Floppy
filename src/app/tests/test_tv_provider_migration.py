@@ -24,8 +24,6 @@ from app.tasks_tv_provider_migration import migrate_tv_shows_to_preferred_provid
 
 
 class TvProviderMigrationTests(TestCase):
-    """Shared provider switches retain source addresses and each viewer's rows."""
-
     def setUp(self):
         cache.delete(INTERACTIVE_REQUEST_CACHE_KEY)
         self.user = get_user_model().objects.create_user(username="viewer")

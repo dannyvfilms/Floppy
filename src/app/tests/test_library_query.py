@@ -552,8 +552,6 @@ class FilterSemanticsTests(LibraryQueryTestCase):
 
 
 class CrossProviderAliasTests(LibraryQueryTestCase):
-    """Only verified or authorized local links can change a Library page."""
-
     def link(self, first, second):
         set_relationship(self.user, identity_for_item(first), identity_for_item(second), "link")
 

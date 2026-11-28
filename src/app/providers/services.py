@@ -1284,7 +1284,6 @@ def get_media_metadata(
         return _ensure_title_fields(manual.metadata(media_id, media_type))
 
     if _cached_provider_reads.get():
-        # An identifier from one catalog must not hit another catalog's cache.
         catalog_type = "tv" if media_type == "tv_with_seasons" else media_type
         if (
             catalog_type in {"movie", "tv", "season", "episode", "anime"}

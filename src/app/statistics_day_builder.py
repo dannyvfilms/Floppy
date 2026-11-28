@@ -169,7 +169,6 @@ _MOVIE_STAT_FIELDS = (
 
 
 def _effective_tracker_id(trackers, original_item, original_tracker):
-    """Read the viewer's tracker for a rebound play or retain its original tracker."""
     return models.Case(
         models.When(stats_item_id=models.F(original_item), then=models.F(original_tracker)),
         default=models.Subquery(
@@ -180,7 +179,6 @@ def _effective_tracker_id(trackers, original_item, original_tracker):
 
 
 def _movie_stat_rows(user, start, end):
-    """Read each concrete movie watch, with a fallback for older tracker-only rows."""
     movie = apps.get_model("app", "Movie")
     play = apps.get_model("app", "MoviePlay")
     legacy = (
@@ -212,7 +210,6 @@ def _movie_stat_rows(user, start, end):
 
 
 def _anime_stat_rows(user, start, end):
-    """Retain flat anime progress and move only the title attribution of an addressed play."""
     anime = apps.get_model("app", "Anime")
     return (
         anime.objects.filter(user=user)
@@ -263,7 +260,6 @@ _EPISODE_STAT_FIELDS = (
 
 
 def _episode_stat_rows(user, start, end):
-    """Keep the real play's time and resolve its current title for this viewer."""
     episode = apps.get_model("app", "Episode")
     item_model = apps.get_model("app", "Item")
     season_model = apps.get_model("app", "Season")

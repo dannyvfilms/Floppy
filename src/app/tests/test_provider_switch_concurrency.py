@@ -1,5 +1,3 @@
-"""Provider switch decisions and late writes on two real database connections."""
-
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from unittest.mock import patch

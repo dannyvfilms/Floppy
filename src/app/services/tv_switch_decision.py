@@ -1,5 +1,3 @@
-"""Decide whether changing a tracked TV show's provider preserves its identity."""
-
 from __future__ import annotations
 
 from collections import defaultdict
@@ -65,8 +63,6 @@ class _ChildItem(NamedTuple):
 
 
 class _HoldSwitchError(Exception):
-    """Stop switch planning with a user-facing hold reason."""
-
     def __init__(self, reason: str, decision: SwitchDecision | None = None):
         self.reason = reason
         self.decision = decision
@@ -211,7 +207,6 @@ def ensure_switch_target_item(
 
 
 def _owned_rows(item_ids, source_ids, destinations, owners, tracked_pairs):
-    """Collect the exact owner-scoped relations the transfer executor can move."""
     from app.services.library_migration import (
         owned_item_relations,
         switch_moves_relation,
@@ -237,7 +232,6 @@ def _owned_rows(item_ids, source_ids, destinations, owners, tracked_pairs):
                     "The library contains source-specific data that needs its original provider.",
                 )
             continue
-        # Only a shared unique key would force a write to replace a saved row.
         keys = [
             tuple(name for name in constraint.fields if name != "item")
             for constraint in model._meta.constraints
@@ -289,7 +283,6 @@ def _episode_details_missing(source, target, coord, target_season, native_id=Non
 
 
 def _child_destinations(decision, items, trackers, seasons, episodes, other_items):
-    """Verify the hierarchy the writer will retain and build its native destinations."""
     addresses = defaultdict(dict)
     item_by_pk = {row.pk: row for row in items}
     source_id = decision.source_item_id
@@ -428,7 +421,6 @@ def _child_destinations(decision, items, trackers, seasons, episodes, other_item
 
 
 def _inventory(decision):
-    """Collect both physical addresses plus children reached through trackers or orders."""
     pair = Q(source=decision.source, media_id=decision.source_media_id) | Q(
         source=decision.target_source, media_id=decision.target_media_id
     )
@@ -583,7 +575,6 @@ def _inventory(decision):
     other_items.difference_update(
         row["item_id"] for row in [*season_rows, *episode_rows]
     )
-    # Keep physical destinations so a different owner cannot hide a collision.
     items = [
         row
         for row in items
@@ -629,7 +620,6 @@ def _inventory(decision):
     )
     if reason:
         return replace(decision, reason=reason)
-    # Keep the original inventory keys for already-issued switch previews.
     revision = canonical_digest(
         [
             shows,
@@ -953,7 +943,6 @@ def _collect_tvdb_source_evidence(decision):
 
 
 def _collect_episode_evidence(decision):
-    """Refresh official observations outside the switch transaction."""
     if decision.source == Sources.TVDB.value:
         return _collect_tvdb_source_evidence(decision)
     source_id, target_id = decision.source_media_id, decision.target_media_id
@@ -971,8 +960,6 @@ def _collect_episode_evidence(decision):
         if not season_ids.get("tmdb"):
             return None
         if not season_ids.get("tvdb"):
-            # Without a provider's season cross-reference, verification needs
-            # the complete episode membership of both seasons.
             affected.update(
                 (number, row["episode_number"])
                 for row in source_listing.get("episodes", ())
@@ -1022,8 +1009,6 @@ def _collect_episode_evidence(decision):
                     loaded_seasons.add(target_coords[0])
                     key = f"season/{target_coords[0]}"
                     target[key] = more.get(key)
-        # This coordinate selects a candidate response. The common decision
-        # checks the native IDs, issuer, parent and order before moving a row.
         target_detail = tvdb.episode(target_id, *target_coords, refresh_evidence=True)
         if not (target_detail.get("episode_ids") or {}).get("tvdb"):
             return None

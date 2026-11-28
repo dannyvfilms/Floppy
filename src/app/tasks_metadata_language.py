@@ -74,7 +74,6 @@ def reset_metadata_language_repair(user_id):
 
 
 def _repair_target(item, user_id):
-    """Return the viewer's receipt language or the shared legacy repair scope."""
     if item.source != Sources.TMDB.value:
         return None, False
     model = apps.get_model("app", item.media_type)

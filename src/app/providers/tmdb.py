@@ -112,7 +112,6 @@ def _season_cache_key(media_id, season_number, language=None):
 
 
 def _missing_tmdb_specials_key(media_id, language=None):
-    # Keep a primary-catalog miss separate from a resolved TVDB season payload.
     return f"{_season_cache_key(media_id, 0, language)}:tmdb_absent"
 
 
@@ -1047,7 +1046,6 @@ def _store_fetched_episode_counts(media_id, tv_data, seasons):
 
 
 def _record_season_identity(media_id, number, response, started_at):
-    """Prove series to season to episode membership from one official TMDB response."""
     key = f"season/{number}"
     season = response.get(key)
     season = season if isinstance(season, dict) else {}

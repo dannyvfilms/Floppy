@@ -1,5 +1,3 @@
-"""Metadata choices must preserve provider evidence and isolate viewer edits."""
-
 from datetime import UTC, datetime
 from unittest.mock import call, patch
 

@@ -1,5 +1,3 @@
-"""Legacy and reliable synchronization over the state and change tables."""
-
 from http import HTTPStatus
 from urllib.parse import urlencode
 

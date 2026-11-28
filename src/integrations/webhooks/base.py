@@ -130,7 +130,6 @@ class BaseWebhookProcessor:
     def _retain_playback(
         self, user, payload, scope, identity, media_type, *, allow_held=False,
     ):
-        """Keep an authenticated delivery even when a server cannot identify the play."""
         self._source_event = None
         if (
             not scope
@@ -312,7 +311,6 @@ class BaseWebhookProcessor:
         return
 
     def _process_stored_playback(self, reference, target, payload, user):
-        """Apply playback to the verified stored record without resolving catalog IDs."""
         from app.providers.services import cached_provider_reads
         from app.services.unwatch import retract_watch
         from integrations.imports.trakt import _retained_season
@@ -2977,7 +2975,6 @@ class BaseWebhookProcessor:
         if event and event.reference.media_type == "movie" and (
             not reported_movie or user.group_scrobbled_anime
         ):
-            # A standalone movie receipt contains no evidence that any grouped episode was watched.
             return ANIME_EPISODE_REFUSED
         anime_item, _ = import_helpers.get_or_create_item_across_buckets(
             user=user,

@@ -568,7 +568,6 @@ class EventManagerCrossProviderDedupTests(TestCase):
         self.assertCountEqual(list(events), [remake_event, tvdb_event])
 
     def test_get_user_events_keeps_an_unmatched_split_season(self):
-        """An absolute season can cover a release whose split season has no verified peer."""
         tvdb_id = "81189"
         tmdb_show = Item.objects.create(
             title="Re:Zero",

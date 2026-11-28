@@ -80,7 +80,6 @@ UNKNOWN_RELEASE_YEAR = 9999
 
 
 def _season_show_url(source, media_id, title, parent_media_type):
-    """Return the parent show address when it has a stored identity."""
     show = _get_local_show_item(
         media_id, source, parent_media_type=parent_media_type or MediaTypes.TV.value,
     )

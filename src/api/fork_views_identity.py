@@ -1,5 +1,3 @@
-"""Typed public Floppy addresses and owner-bound catalog and watch actions."""
-
 from http import HTTPStatus
 
 from django.core.exceptions import ValidationError
@@ -130,8 +128,6 @@ class FloppyIdentityView(APIView):
         identity = _visible(kind, public_id, viewer, public_list=public_list)
         item = identity.item
         if item is None:
-            # Its published metadata survives an unavailable source. Other
-            # members may be private and are not a substitute for this address.
             info = detail_identity_controls(request, identity, viewer)
             archived = archived_metadata_fields(identity, viewer)
             can_clear = bool(

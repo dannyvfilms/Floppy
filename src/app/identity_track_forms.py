@@ -1,5 +1,3 @@
-"""Retain the originating Floppy address when an ordinary track form adds a watch."""
-
 from urllib.parse import unquote, urlsplit
 from uuid import UUID, uuid4
 
@@ -61,8 +59,6 @@ def track_identity(
         or str(identity.season_number or 0) != str(season or 0)
         or str(identity.episode_number or 0) != str(episode or 0)
     ):
-        # A linked history row opens its own physical tracker in the modal.
-        # A new play from that modal still belongs to the originating bookmark.
         members = member_item_ids(identity, request.user)
         if (
             not source_identities(

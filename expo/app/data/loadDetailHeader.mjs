@@ -21,14 +21,13 @@ export async function loadDetailHeader(identity, loaders, noTracking, timeoutMs 
   return { tracking, progress, scores, checkin: tracking.tracked ? checkin?.actions || [] : [] };
 }
 
-/** Keep tracker edits on their physical rows while showing the permanent episode's plays. */
-export function episodeTrackingForDetail(model, physical) {
+export function episodeTrackingForDetail(model, physicalTracker) {
   const count = model?.floppy?.watch_count;
-  if (model?.floppy?.floppy_kind !== 'episode' || !Number.isInteger(count)) return physical;
+  if (model?.floppy?.floppy_kind !== 'episode' || !Number.isInteger(count)) return physicalTracker;
   const entries = model.trackingEntries?.entries || [];
   const latest = entries[0];
   return {
-    ...physical,
+    ...physicalTracker,
     plays: count,
     noteTarget: latest ? { id: latest.id, identity: latest.identity, text: latest.notes } : null,
     history: entries.map(entry => ({

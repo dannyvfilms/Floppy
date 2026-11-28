@@ -1,5 +1,3 @@
-"""Exercise chronological movie rewatches through the global History clients."""
-
 from datetime import UTC, datetime
 
 from django.core.cache import cache

@@ -1,5 +1,3 @@
-"""Regression cases for the verified provider-switch decision and its write scope."""
-
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -20,8 +18,6 @@ from app.services.tv_switch_decision import prepare_switch, recheck_switch
 
 
 class TvSwitchDecisionTests(TestCase):
-    """Use real rows for all evidence and ownership except the external assertion."""
-
     @classmethod
     def setUpTestData(cls):
         cls.owner = get_user_model().objects.create_user("switch-decision-owner")
@@ -46,7 +42,6 @@ class TvSwitchDecisionTests(TestCase):
         )
 
     def prepare(self):
-        """Use the same forward preparation as an owner-initiated transfer."""
         return prepare_switch(self.source, "tvdb", user_id=self.owner.pk)
 
     def test_typed_target_rejects_conflicting_series_and_media_types(self):

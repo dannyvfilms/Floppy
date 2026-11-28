@@ -1,5 +1,3 @@
-"""Create source playback event, reference decision, and restored archive models."""
-
 import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
@@ -12,8 +10,6 @@ from app.migration_operations import (
 
 
 class Migration(migrations.Migration):
-    """Add provenance tables for server playback events and portable restores."""
-
     dependencies = [
         ("app", "0235_provider_independent_identity_schema"),
         ("integrations", "0066_jellyfin_multiple_connections"),

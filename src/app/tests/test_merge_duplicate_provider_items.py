@@ -75,7 +75,6 @@ class MergeDuplicateProviderItemsTests(TestCase):
         self.assertTrue(Item.objects.filter(pk=self.tvdb_item.pk).exists())
 
     def test_apply_merges_the_duplicate(self):
-        """--apply transfers tracking to the verified listing and retains the source."""
         tracker = TV.objects.get(item=self.tmdb_item, user=self.user)
         out = StringIO()
         call_command("merge_duplicate_provider_items", "--apply", stdout=out)

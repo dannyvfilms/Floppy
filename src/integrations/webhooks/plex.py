@@ -357,7 +357,6 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
         )
 
     def _report_scope(self, user, payload):
-        """Match the source server and consuming Plex profile independently."""
         profile = getattr(user, "plex_account", None)
         account = self._plex_account(user)
         server = self._server_uuid(payload)
@@ -381,7 +380,6 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
 
     @staticmethod
     def _record_episode_report(user, item, payload, scope):
-        """Keep only explicit, nonconflicting episode GUIDs from the server."""
         server, profile_id = scope
         metadata = payload["Metadata"]
         claims = {}

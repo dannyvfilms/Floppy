@@ -1,5 +1,3 @@
-"""Linked provider histories and watched positions retain the viewer's scope."""
-
 import csv
 from datetime import timedelta
 from io import StringIO

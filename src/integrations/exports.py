@@ -88,13 +88,14 @@ def _get_media_types_to_export(media_types=None):
     return out
 
 
+_REFETCHABLE_EXCLUDED_ITEM_FIELDS = {"watch_providers"}
+
+
 def backup_field_groups():
     """Return the columns shared by the backup stream and private restore rows."""
     return {
-        # watch_providers scales with ~60 TMDB regions, is never read back on
-        # import, and is fully re-fetchable via the provider backfill task.
         "item": [
-            *get_model_fields(Item, exclude={"watch_providers"}),
+            *get_model_fields(Item, exclude=_REFETCHABLE_EXCLUDED_ITEM_FIELDS),
             "floppy_id",
             "floppy_kind",
             "episode_order_data",

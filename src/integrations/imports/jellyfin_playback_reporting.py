@@ -486,7 +486,6 @@ class JellyfinPlaybackReportingImporter:
         return self.counts, "\n".join(dict.fromkeys(self.warnings)), max_rowid
 
     def _retain_activity(self, entries, scope, minimum_cursor):
-        """Retain every eligible observation and advance its connection cursor together."""
         maximum = minimum_cursor
         account = self._connected_account()
         with transaction.atomic():
@@ -962,8 +961,6 @@ class JellyfinPlaybackReportingImporter:
             occurred_at__range=_playback_window(row, item),
         ).exists():
             return True
-        # Before event receipts, TSV and core-library imports persisted only a
-        # content hash or item key. A nearby legacy play can only be held for review.
         if row.item_type.lower() == "movie":
             candidates = MoviePlay.objects.filter(
                 movie__user=self.user,

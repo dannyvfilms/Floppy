@@ -940,7 +940,6 @@ def _history_feed_sessions(history_days, user):
 
 
 def _session_episode(request, filters):
-    """Choose an exact authorized episode for the owner's activity calendar."""
     from app.services.floppy_identity import (
         can_view_identity,
         resolve_identity,

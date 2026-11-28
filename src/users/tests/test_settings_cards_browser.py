@@ -863,7 +863,6 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         self.assertEqual(self.errors, [])
 
     def test_metadata_priorities_and_rating_visibility_save_independently(self):
-        """Rank a single field, hide one provider's score and restore that field."""
         self.page.goto(f"{self.live_server_url}/settings/providers/tmdb?tab=metadata")
         self.page.get_by_role("button", name="Metadata field preferences").click()
         self.choose_option("Provider order for", "Poster")

@@ -1,5 +1,3 @@
-"""Run data-migration tests with the model registry and schema they were written for."""
-
 import os
 from contextlib import contextmanager
 from pathlib import Path
@@ -16,7 +14,6 @@ from app.tests.sqlite_writes import use_database_file
 
 @contextmanager
 def empty_database():
-    """Isolate an old forward migration from the test runner's current schema."""
     if connection.vendor == "sqlite":
         with (
             TemporaryDirectory() as directory,
@@ -25,7 +22,6 @@ def empty_database():
             yield
         return
 
-    # Some old PostgreSQL migrations inspect constraint names across schemas.
     original = connections["default"]
     database = f"test_history_{uuid4().hex}"
     quoted_name = original.ops.quote_name(database)
@@ -46,8 +42,6 @@ def empty_database():
 
 @skipIf(os.environ.get("FLOPPY_TEST_FAST_DB") == "1", "Requires migration replay")
 class HistoricalSchemaTestCase(TestCase):
-    """Use one historical schema for a class of transaction-isolated fixture tests."""
-
     @classmethod
     def setUpClass(cls):
         cls.enterClassContext(empty_database())

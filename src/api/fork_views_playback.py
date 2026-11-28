@@ -280,8 +280,6 @@ class EpisodeAddress:
             self._check_revisions()
             local_address = self.local_home(user)
             local_address._check_native()
-            # Direct native-ID scrobbles may have no stored catalog yet. Any
-            # existing observation must agree with the official lookup.
             if not self.revisions:
                 local = EpisodeCatalogue(
                     self.source,

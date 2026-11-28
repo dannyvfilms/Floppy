@@ -169,7 +169,6 @@ def sync_episode_ratings() -> int:
             if position in positions:
                 targets[item.pk] = (positions[position], "position")
         if item.imdb_rating_match == "provider" and item.pk not in targets:
-            # Successful catalog updates may withdraw a previously published IMDb ID.
             targets[item.pk] = (None, "provider")
 
     tconsts = {subject for subject, _ in targets.values() if subject}
@@ -195,7 +194,6 @@ def sync_episode_ratings() -> int:
             elif subject and method == "position" and not item.imdb_rating_tconst:
                 continue
             else:
-                # A conflict or a different rating subject invalidates the old score.
                 rating = (None, None)
                 subject = method = None
         old_rating = (item.imdb_rating, item.imdb_rating_count)

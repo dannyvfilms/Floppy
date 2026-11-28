@@ -981,7 +981,6 @@ def snapshot_custom_metadata(item) -> list[str]:
                     payload[spec.top_level_key] = value
                 if spec.detail_key:
                     payload["details"][spec.detail_key] = value
-        # Keep an explicitly initialized empty snapshot distinguishable from legacy defaults.
         if Item.objects.filter(pk=stored.pk, manual_metadata={}).update(
             manual_metadata=payload
         ):

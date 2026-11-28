@@ -95,8 +95,6 @@ def migrate_tv_shows_to_preferred_provider_task(batch_size: int = 200):
         if result.migrated:
             migrated += 1
         else:
-            # Older versions pinned structural mismatches permanently. Use the
-            # same bounded retry for those shows after checking current evidence.
             skipped += 1
             _record_backfill_pending(
                 item,

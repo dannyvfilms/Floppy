@@ -1,5 +1,3 @@
-"""Exercise provider switches from official response fixtures through saved plays."""
-
 from io import StringIO
 from unittest.mock import patch
 
@@ -29,8 +27,6 @@ from app.tasks_tv_provider_migration import migrate_tv_shows_to_preferred_provid
 
 
 class VerifiedProviderSwitchTests(TestCase):
-    """Separate copies of a library exercise the actual preview and write entry points."""
-
     addresses = {"tmdb": ("1396", "62085"), "tvdb": ("81189", "349232")}
 
     def setUp(self):
@@ -278,8 +274,6 @@ class VerifiedProviderSwitchTests(TestCase):
         result = migrate_tv_shows_to_preferred_provider_task()
         self.assertEqual((result["skipped"], result["migrated"]), (1, 0))
         self.assertEqual(Episode.ratings.get(pk=play.pk).item_id, original)
-        # Replaying the exact withdrawn document could be an old provider cache.
-        # A new official observation now corroborates the pair with its IMDb ID.
         self.episode_imdb_id = "tt0959621"
         state.next_retry_at = timezone.now()
         state.save(update_fields=["next_retry_at"])

@@ -1080,7 +1080,6 @@ def _build_missing_season_metadata(
 
 
 def _get_local_show_item(media_id, source, *, parent_media_type=None):
-    """Return the locally stored show for a season or episode route."""
     shows = Item.objects.filter(
         media_id=media_id, source=source,
     ).select_related("floppy_identity")

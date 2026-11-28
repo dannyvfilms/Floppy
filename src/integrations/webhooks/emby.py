@@ -111,7 +111,6 @@ class EmbyWebhookProcessor(BaseWebhookProcessor):
 
     @staticmethod
     def _report_scope(user, payload):
-        """Bind reported episode IDs to the registered Emby server and viewer."""
         server = payload.get("Server") or {}
         viewer = payload.get("User") or {}
         if not isinstance(server, dict) or not isinstance(viewer, dict):

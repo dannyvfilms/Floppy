@@ -1,5 +1,3 @@
-"""Validate and persist typed catalog observations independently of Item display metadata."""
-
 import ast
 import hashlib
 import json
@@ -91,7 +89,6 @@ def coordinate(value, *, strict=True):
 
 
 def _parse_cross_ids(raw, *, strip_suffix=False, reject_invalid=True):
-    """Extract validated tmdb/tvdb/imdb peer references."""
     if not isinstance(raw, dict):
         return None if reject_invalid else {}
     ids = {}
@@ -295,8 +292,6 @@ def record_detail(
         return {}
     expected = listed_episode_id(provider, str(series_id), season, episode)
     if not scoped_address and (not native or expected != native):
-        # A lookup by native ID may suggest a location for a subsequent fetch.
-        # It cannot replace an unrelated slot's independently scoped evidence.
         return {}
     valid = bool(valid and native and expected == native)
     observations = (
@@ -452,7 +447,6 @@ def _publish(scope, **receipt):
 
 
 def _projection_series(provider, series_id):
-    """Include physical series that read the other catalog to verify an episode."""
     from app.models import Item
 
     peer = peer_provider(provider)
@@ -474,7 +468,6 @@ def _projection_series(provider, series_id):
 
 
 def _affected_episode_ids(scope, scopes, incoming):
-    """Find physical IDs whose membership, alias or competing claim can change."""
     provider = scope["provider"]
     peer = peer_provider(provider)
     current = provider_observations(provider, scope["series_id"]).filter(
@@ -528,7 +521,6 @@ def _affected_episode_ids(scope, scopes, incoming):
 
 
 def _sync_episode_items(scope, scopes, incoming):
-    """Find bound standard episodes present in snapshots or retained feed rows."""
     from app.models import Item
 
     parents = Q(pk__in=[])
@@ -581,8 +573,6 @@ def _store_revision(
         scopes = _projection_series(scope["provider"], scope["series_id"])
         lock_episode_series(scopes)
         if connection.vendor == "postgresql":
-            # A show can acquire its first peer while we wait. Show alias edits
-            # hold both endpoints, so the source lock now stabilizes membership.
             current_scopes = _projection_series(scope["provider"], scope["series_id"])
             lock_episode_series(current_scopes - scopes)
             scopes = current_scopes
@@ -615,8 +605,6 @@ def _store_revision(
         )
         return manifest
 
-    # An older overlapping response may add history but cannot displace a
-    # more recent fetch. Replaying the same active document advances its fence.
     activate = current is None or started_at >= current.started_at
     if seen is not None and (seen.current or not activate):
         if seen.current and started_at > seen.started_at:
@@ -628,7 +616,6 @@ def _store_revision(
         and current.started_at == started_at
         and scope["kind"] == "provider"
     ):
-        # Two distinct receipts with the same start time have no freshness ordering.
         if seen is None:
             store_version(revision, valid, False, row_digests)
         revision = canonical_digest(
@@ -638,8 +625,6 @@ def _store_revision(
         valid = False
         row_digests = {}
     elif seen is not None and scope["kind"] == "provider":
-        # Without a monotonically versioned provider document we cannot tell a
-        # rollback from a stale cache returning an already superseded response.
         revision = canonical_digest(["retired", seen.revision])
         seen = history.filter(revision=revision).first()
         valid = False
@@ -787,9 +772,7 @@ def record_server_observation(user, item, *, server, account_id, issuer, reporte
     }
     return _publish(
         scope,
-        # Personal orders can reuse a label and coordinates across revisions.
-        # Their portable identity uses the catalog key and its content revision.
-        order_key=canonical_digest([order.key, order.revision]) if order else "",
+        order_key=_portable_order_key(order),
         edition="",
         rows=[row],
         valid=False,
@@ -840,8 +823,6 @@ def portable_observations(user, *, include_collection=True, include_lists=True):
         "library_bucket",
     )
     claim_fields = ("entity_type", "episode_number", "native_id", "cross_ids")
-    # A season can contain thousands of episodes. Stream individual claims,
-    # including the empty side of the join for a withdrawn or invalid response.
     rows = (
         EpisodeEvidenceManifest.objects.filter(visible)
         .order_by("pk", "observations__pk")
@@ -969,6 +950,24 @@ def restore_portable_observation(user, payload):
     return True
 
 
+def _portable_order_key(order):
+    return canonical_digest([order.key, order.revision]) if order else ""
+
+
+def _parse_legacy_python_dict_repr(value):
+    if (
+        not isinstance(value, str)
+        or len(value) > _MAX_LEGACY_IDS_LENGTH
+        or not value.strip().startswith("{")
+    ):
+        return {}
+    try:
+        mapping = ast.literal_eval(value)
+    except (SyntaxError, ValueError, TypeError, RecursionError):
+        return {}
+    return mapping if isinstance(mapping, dict) else {}
+
+
 def restore_legacy_episode(user, raw):
     """Older CSVs serialized flat IDs without an issuer or entity-level guarantee."""
     source = raw.get("source")
@@ -978,28 +977,20 @@ def restore_legacy_episode(user, raw):
         return
     native = str(raw.get("provider_episode_id") or "")
     native = native if _NUMBER.fullmatch(native) and int(native) else ""
-    claims = {}
-    value = raw.get("provider_external_ids") or ""
-    # Earlier exports used Python's repr of a flat dict instead of JSON.
-    if (
-        isinstance(value, str)
-        and len(value) <= _MAX_LEGACY_IDS_LENGTH
-        and value.strip().startswith("{")
-    ):
-        try:
-            mapping = ast.literal_eval(value)
-        except (SyntaxError, ValueError, TypeError, RecursionError):
-            mapping = {}
-        if isinstance(mapping, dict):
-            claims = _parse_cross_ids(
-                {
-                    k: v
-                    for k, v in mapping.items()
-                    if isinstance(k, str) and k.endswith("_id")
-                },
-                strip_suffix=True,
-                reject_invalid=False,
-            )
+    mapping = _parse_legacy_python_dict_repr(raw.get("provider_external_ids") or "")
+    claims = (
+        _parse_cross_ids(
+            {
+                k: v
+                for k, v in mapping.items()
+                if isinstance(k, str) and k.endswith("_id")
+            },
+            strip_suffix=True,
+            reject_invalid=False,
+        )
+        if mapping
+        else {}
+    )
     if not native and not claims:
         return
     row = {

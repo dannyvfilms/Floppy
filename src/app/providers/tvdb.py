@@ -98,7 +98,6 @@ def _get_series_extended(media_id, language=None, *, refresh=False):
 
 
 def _observation_artwork_types(row):
-    """Look up TVDB artwork meanings only when a refresh has artwork to classify."""
     artwork = row.get("artworks")
     if not isinstance(artwork, list) or not artwork:
         return {} if artwork == [] else None
@@ -1495,7 +1494,6 @@ def _store_fetched_season_episode_count(media_id, season_number, season_metadata
 
 
 def _official_season(row):
-    """Recognize explicit TVDB aired order metadata, excluding fallback display orders."""
     if not isinstance(row, dict):
         return False
     kind = row.get("type")
@@ -1508,7 +1506,6 @@ def _official_season(row):
 
 
 def _record_season_identity(media_id, number, series, season, started_at):
-    """Require the native season's membership in exactly one official series slot."""
     native = episode_evidence.native_id(season.get("id"))
     catalogue = series.get("seasons")
     official = (
@@ -1750,7 +1747,6 @@ def episode_by_id(episode_id, *, refresh_evidence=False, expected_address=None):
 
 
 def _remote_source_names():
-    """Resolve the provider-defined type numbers from TVDB's source catalogue."""
     key = _cache_key("remote_source_names")
     names = cache.get(key)
     if names is None:
@@ -1774,7 +1770,6 @@ def _remote_source_names():
 
 
 def _episode_remote_claims(row):
-    """Read episode-specific remote IDs without converting a series URL into an episode ID."""
     remotes = row.get("remoteIds", [])
     if not isinstance(remotes, list):
         return [], False

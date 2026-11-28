@@ -1141,7 +1141,6 @@ class Metadata(TestCase):
 
     @patch("app.providers.tmdb.services.api_request")
     def test_verified_series_id_uses_the_addressed_series_assertion(self, request):
-        """A cached title match cannot supply a missing or malformed assertion."""
         tmdb.set_tvdb_id_override("1396", "9999")
         self.addCleanup(cache.clear)
         request.return_value = {"id": 1396, "tvdb_id": 81189}

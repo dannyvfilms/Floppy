@@ -1,5 +1,3 @@
-"""Idempotency-Key handling for media creation and playback writes."""
-
 from __future__ import annotations
 
 import functools
