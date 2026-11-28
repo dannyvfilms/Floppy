@@ -4,6 +4,7 @@ from app import live_playback
 from app.log_safety import mapping_keys
 from app.models import MediaTypes, Sources
 from app.services.episode_evidence import record_server_observation
+from integrations import external_references
 
 from .base import BaseWebhookProcessor
 
@@ -47,12 +48,21 @@ class EmbyWebhookProcessor(BaseWebhookProcessor):
         ids = self._extract_external_ids(payload)
         logger.info("Extracted IDs from payload: %s", ids)
 
+        item = payload["Item"]
+        scope = self._report_scope(user, payload)
+        identity = ("item_id", item["Id"]) if item.get("Id") else None
+        media_type = str(item.get("Type") or "").lower()
+        reference = self._stored_playback_reference(user, payload, scope, identity, media_type)
+        target = external_references.reference_target(reference)
+        blocked = reference and reference.review_status != "resolved" and target is None
+
         playback_media_type = self._get_live_playback_media_type(payload)
-        playback_context = self._update_live_playback_state(
+        playback_context = None if blocked else self._update_live_playback_state(
             payload,
             user,
             ids,
             playback_media_type,
+            target=target,
         )
 
         if not self._should_record(
@@ -65,21 +75,23 @@ class EmbyWebhookProcessor(BaseWebhookProcessor):
         ):
             return
 
-        item = payload["Item"]
-        scope = self._report_scope(user, payload)
         if not self._retain_playback(
             user,
             payload,
             scope,
-            ("item_id", item["Id"]) if item.get("Id") else None,
-            str(item.get("Type") or "").lower(),
-        ):
+            identity,
+            media_type,
+        ) or blocked:
             return
-        if not any(ids.values()):
+        if target is None and not any(ids.values()):
             logger.warning("Ignoring Emby webhook call because no ID was found.")
             return
 
-        processed_item = self._process_media(payload, user, ids)
+        if target:
+            processed_item = self._process_stored_playback(reference, target, payload, user)
+        else:
+            processed_item = self._process_media(payload, user, ids)
+            self._remember_playback_target(user, payload, scope, identity, media_type, processed_item)
         if processed_item and payload["Item"].get("Type") == "Episode" and scope:
             server, profile = scope
             record_server_observation(
@@ -208,6 +220,8 @@ class EmbyWebhookProcessor(BaseWebhookProcessor):
         user,
         ids,
         playback_media_type,
+        *,
+        target=None,
     ):
         """Update cache-backed live playback state for home-page UI."""
         event_type = EMBY_EVENT_MAP.get(payload.get("Event"))
@@ -225,7 +239,10 @@ class EmbyWebhookProcessor(BaseWebhookProcessor):
         season_number = None
         episode_number = None
 
-        if playback_media_type == MediaTypes.MOVIE.value:
+        if target:
+            media_id = target.media_id
+            season_number, episode_number = target.season_number, target.episode_number
+        elif playback_media_type == MediaTypes.MOVIE.value:
             media_id = ids.get("tmdb_id")
         else:
             season_number, episode_number = self._extract_season_episode_from_payload(
@@ -272,7 +289,8 @@ class EmbyWebhookProcessor(BaseWebhookProcessor):
             event_type=event_type,
             playback_media_type=playback_media_type,
             media_id=media_id,
-            source=Sources.TMDB.value,
+            source=target.source if target else Sources.TMDB.value,
+            image=target.image if target else None,
             rating_key=str(item.get("Id") or "").strip() or None,
             title=item.get("Name"),
             series_title=item.get("SeriesName"),

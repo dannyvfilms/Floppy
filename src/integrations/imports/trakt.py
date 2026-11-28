@@ -595,7 +595,7 @@ def retry_retained_playback(user_id, reference_id, *, event_pk=None):
             "user", "reference__corrected_item",
         ).get(pk=event_id)
         if event.candidate_series:
-            episode_evidence.lock_episode_series([("tmdb", event.candidate_series)])
+            episode_evidence.lock_episode_series([(event.candidate_provider or Sources.TMDB.value, event.candidate_series)])
         item = retained_destination(event)
         if item and app.models.DeletedMedia.objects.filter(
             user_id=user_id, source=item.source, media_id=item.media_id,
@@ -664,7 +664,7 @@ class TraktMetadataResolverMixin:
         self._last_external_reference = (entry_data, media_type, reference)
         if reference and reference.review_status == external_references.ExternalReferenceReviewStatus.IGNORED.value:
             return None
-        target = external_references.reference_target(reference)
+        target = external_references.reference_target(reference, source=Sources.TMDB.value)
         target_type = (
             MediaTypes.TV.value
             if media_type == MediaTypes.SEASON.value

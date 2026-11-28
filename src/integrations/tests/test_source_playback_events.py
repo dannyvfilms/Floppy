@@ -8,7 +8,8 @@ from django.db import connections
 from django.db.models.deletion import ProtectedError
 from django.test import TransactionTestCase
 
-from app.models import Item, Movie, MoviePlay
+from app.models import TV, Episode, Item, Movie, MoviePlay, Season, Status
+from app.services.floppy_identity import set_relationship
 from integrations import external_references
 from integrations.imports.jellyfin_playback_reporting import (
     JellyfinPlaybackReportingImporter,
@@ -21,6 +22,7 @@ from integrations.models import (
     RestoredPlaybackObservation,
     SourcePlaybackEvent,
 )
+from integrations.state.adapters.jellyfin import JellyfinStateAdapter
 from integrations.tasks import process_webhook, pull_jellyfin_history
 
 
@@ -910,6 +912,147 @@ class PlaybackEventTests(TransactionTestCase):
             )
         )
         self.assertEqual(effective.filter(item_pk=self.movie.item_id).count(), 1)
+
+    def test_saved_jellyfin_player_links_follow_the_linked_title(self):
+        from integrations.arr_library import server_link_groups
+
+        source = self.movie.item
+        peer = Item.objects.create(source="tvdb", media_type="movie", media_id="395")
+        admin = get_user_model().objects.create_superuser("catalog-admin")
+        set_relationship(admin, source.floppy_identity, peer.floppy_identity, "link", shared=True)
+        another = JellyfinAccount.objects.create(
+            user=self.user, name="Den", base_url="https://den.invalid",
+            api_key="test-data", jellyfin_user_id="profile", server_id="server-two",
+        )
+        for account, external_id in ((self.account, "film room"), (another, "film-den")):
+            scope = external_references.server_account_scope(account.jellyfin_user_id, account.server_id)
+            external_references.save_observation(
+                self.user, "jellyfin", scope, "item_id", external_id, "movie", matched_item=source,
+            )
+        with patch("requests.sessions.Session.request") as outbound:
+            players = dict(server_link_groups(self.user, peer.source, "movie", peer.media_id, item=peer))["Players"]
+        outbound.assert_not_called()
+        self.assertEqual(
+            {url for _, url, brand in players if brand == "jellyfin"},
+            {
+                "https://jellyfin.invalid/web/#/details?id=film+room&serverId=server-one",
+                "https://den.invalid/web/#/details?id=film-den&serverId=server-two",
+            },
+        )
+
+    def test_jellyfin_adapter_uses_only_its_own_registered_item(self):
+        scope = external_references.server_account_scope("profile", "server-one")
+        external_references.save_observation(
+            self.user, "jellyfin", scope, "item_id", "correct-copy", "movie",
+            matched_item=self.movie.item,
+        )
+        wrong_scope = external_references.server_account_scope("another-profile", "server-one")
+        external_references.save_observation(
+            self.user, "jellyfin", wrong_scope, "item_id", "wrong-copy", "movie",
+            matched_item=self.movie.item,
+        )
+        with patch("integrations.jellyfin_client.JellyfinClient.find_item_by_provider_id") as lookup:
+            self.assertEqual(JellyfinStateAdapter(self.account).resolve_external_id(self.movie.item), "correct-copy")
+        lookup.assert_not_called()
+
+    def test_published_episode_mapping_completes_and_binds_an_open_checkin(self):
+        show = Item.objects.create(source="tvdb", media_type="tv", media_id="7900")
+        season = Item.objects.create(
+            source=show.source, media_type="season", media_id=show.media_id, season_number=2,
+        )
+        item = Item.objects.create(
+            source=show.source, media_type="episode", media_id=show.media_id,
+            season_number=2, episode_number=3,
+        )
+        tv = TV.objects.create(user=self.user, item=show, status=Status.IN_PROGRESS)
+        parent = Season.objects.create(user=self.user, item=season, related_tv=tv, status=Status.IN_PROGRESS)
+        play = Episode.objects.create(item=item, related_season=parent, status=Status.IN_PROGRESS)
+        scope = external_references.server_account_scope(
+            self.account.jellyfin_user_id, self.account.server_id,
+        )
+        reference = external_references.save_observation(
+            self.user, "jellyfin", scope, "item_id", "mapped-episode", "episode",
+            matched_item=item,
+        )
+        payload = {
+            "Event": "Stop", "ServerId": self.account.server_id, "UserId": self.account.jellyfin_user_id,
+            "Item": {
+                "Id": "mapped-episode", "Type": "Episode", "Name": "Episode",
+                "ParentIndexNumber": 1, "IndexNumber": 1, "ProviderIds": {},
+                "UserData": {"Played": True},
+            },
+        }
+
+        def deliver(event_id):
+            process_webhook(
+                "jellyfin", payload, self.user.pk,
+                received_at="2024-01-02T03:04:05+00:00", event_id=event_id,
+            )
+
+        with patch("requests.sessions.Session.request") as outbound:
+            deliver("complete-checkin")
+        outbound.assert_not_called()
+        play.refresh_from_db()
+        event = SourcePlaybackEvent.objects.get(delivery_id="complete-checkin")
+        self.assertEqual((event.status, event.episode_play_id, event.source_item_id), ("played", play.pk, item.pk))
+        self.assertEqual(play.status, Status.COMPLETED)
+        self.assertEqual(Episode.objects.filter(item=item, related_season=parent).count(), 1)
+
+        ExternalReference.objects.filter(pk=reference.pk).update(review_status="ignored")
+        deliver("ignored-checkin")
+        self.assertEqual(SourcePlaybackEvent.objects.get(delivery_id="ignored-checkin").status, "uncertain")
+        self.assertEqual(Episode.objects.filter(item=item, related_season=parent).count(), 1)
+
+    def test_mapped_movie_webhooks_need_no_provider_ids(self):
+        EmbyAccount.objects.create(
+            user=self.user, server_id="emby-a", emby_user_id="profile",
+            base_url="https://emby.invalid", api_key="test-only",
+        )
+        PlexAccount.objects.create(
+            user=self.user, machine_identifier="plex-a", plex_account_id="42",
+            plex_username="viewer", plex_token="test-only",
+        )
+        key = "mapped-film"
+        common = {"Id": key, "Type": "Movie", "Name": "Film", "ProviderIds": {}}
+        cases = (
+            (
+                "jellyfin", "tvdb", "movie", "",
+                external_references.server_account_scope("profile", "server-one"),
+                "item_id",
+                {"Event": "Stop", "ServerId": "server-one", "UserId": "profile",
+                 "Item": {**common, "UserData": {"Played": True}}},
+            ),
+            (
+                "emby", "tmdb", "movie", "",
+                external_references.server_account_scope("profile", "emby-a"),
+                "item_id",
+                {"Event": "playback.stop", "Server": {"Id": "emby-a"}, "User": {"Id": "profile"},
+                 "Item": common, "PlaybackInfo": {"PlayedToCompletion": True}},
+            ),
+            (
+                "plex", "mal", "anime", "Movie", "plex-a::42", "plex_rating_key",
+                {"event": "media.scrobble", "Server": {"uuid": "plex-a"},
+                 "Account": {"id": 42, "title": "viewer"},
+                 "Metadata": {"type": "movie", "title": "Film", "ratingKey": key}},
+            ),
+        )
+        for integration, source, media_type, format_name, scope, namespace, payload in cases:
+            with self.subTest(integration=integration, source=source):
+                item = Item.objects.create(
+                    source=source, media_type=media_type, format=format_name,
+                    media_id="508", title="Film", image="https://example.test/film.jpg",
+                )
+                external_references.save_observation(
+                    self.user, integration, scope, namespace, key, "movie", matched_item=item,
+                )
+                with patch("requests.sessions.Session.request") as outbound:
+                    process_webhook(
+                        integration, payload, self.user.pk,
+                        received_at="2024-01-02T03:04:05+00:00", event_id=f"mapped-{integration}",
+                    )
+                self.assertEqual(outbound.call_count, 0)
+                event = SourcePlaybackEvent.objects.get(provider=integration, delivery_id=f"mapped-{integration}")
+                self.assertEqual((event.status, event.source_item_id), ("played", item.pk))
 
     def test_identified_servers_keep_the_concrete_watch_and_separate_delivery_id(self):
         self.enterContext(

@@ -1,0 +1,59 @@
+{% load i18n app_tags %}
+<div x-data="{ linksOpen: false, linksPinned: false }"
+     class="relative z-40 flex-1 md:flex-none"
+     @mouseenter="linksOpen = true"
+     @mouseleave="if (!linksPinned) linksOpen = false"
+     @keydown.escape.window="linksOpen = false; linksPinned = false"
+     @click.outside="linksOpen = false; linksPinned = false">
+  <button class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
+          title="{% translate "View source and external links" %}"
+          aria-haspopup="true"
+          :aria-expanded="linksOpen.toString()"
+          @click="linksPinned = !linksPinned; linksOpen = linksPinned">
+    {% include "app/icons/link.svg" with classes="w-4 h-4" %}
+  </button>
+
+  <div x-show="linksOpen"
+       x-cloak
+       x-transition:enter="transition ease-out duration-150"
+       x-transition:enter-start="opacity-0 -translate-y-1"
+       x-transition:enter-end="opacity-100 translate-y-0"
+       x-transition:leave="transition ease-in duration-100"
+       x-transition:leave-start="opacity-100 translate-y-0"
+       x-transition:leave-end="opacity-0 -translate-y-1"
+       class="absolute left-0 top-full z-20 mt-3 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] p-3 shadow-2xl">
+    {% for detail_link_section in detail_link_sections %}
+      <div class="{% if not forloop.first %}mt-3 border-t border-[var(--color-surface-border)] pt-3{% endif %}">
+        <div class="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">
+          {% translate detail_link_section.title %}
+        </div>
+        <div class="flex flex-wrap gap-2">
+          {% for detail_link in detail_link_section.entries %}
+            <a href="{{ detail_link.url }}"
+               target="_blank"
+               rel="noreferrer"
+               class="inline-flex h-8 items-center gap-2 rounded-full border {{ detail_link.chip_classes }} pl-0 pr-3 text-sm text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:brightness-110">
+              <span class="-my-px -ml-px flex h-8 w-8 shrink-0 items-center justify-center rounded-full border {{ detail_link.badge_classes }}">
+                {% if detail_link.logo_src %}
+                  <img src="{{ detail_link.logo_src|image_url }}"
+                       alt=""
+                       aria-hidden="true"
+                       class="h-4 w-4 object-contain">
+                {% else %}
+                  <span class="text-[9px] font-black tracking-[0.12em] {{ detail_link.accent_classes }}">{{ detail_link.fallback_text|slice:":4" }}</span>
+                {% endif %}
+              </span>
+              <span class="text-sm font-medium text-[var(--color-text)]">{{ detail_link.label }}</span>
+            </a>
+          {% endfor %}
+          {# Rotten Tomatoes chip target: the score-row span fires the #}
+          {# rt_extras fragment, which swaps this span out-of-band. #}
+          {# Skipped once the link is already cached server-side. #}
+          {% if detail_link_section.title == "External links" and rt_extras_url and not detail_link_sections|detail_link_url:"rottentomatoes" %}
+            <span id="detail-link-rt"></span>
+          {% endif %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</div>

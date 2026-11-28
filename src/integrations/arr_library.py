@@ -11,8 +11,10 @@ configured URL is not echoed (docs/architecture/outbound-fetch.md).
 """
 
 import logging
+from urllib.parse import urlencode
 
 from django.core.cache import cache
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -377,21 +379,23 @@ def _plex_link(user, source, item_type, media_id):
     return ("Plex", PLEX_WEB.format(machine=machine, key=entry["plex_rating_key"]), "plex")
 
 
-def server_link_groups(user, source, media_type, media_id):
+def server_link_groups(user, source, media_type, media_id, *, item=None):
     """Return ``(title, [(label, url, brand)])`` groups for the detail links menu.
 
     Built from saved data only, so a detail page makes no call to any server:
     the Seerr address, the pages Radarr/Sonarr imports and the Jellyfin webhook
     record (``SourcePage``), and the rating key Plex caches on a copy.
     """
-    if not getattr(user, "is_authenticated", False) or source not in (
-        Sources.TMDB.value,
-        Sources.TVDB.value,
-    ):
+    from app.services.floppy_identity import identity_for_item, member_identities
+    from integrations.external_references import jellyfin_item_references
+    from integrations.models import SourcePage
+
+    if not getattr(user, "is_authenticated", False):
         return []
-    if media_type == MediaTypes.MOVIE.value:
+    identity = identity_for_item(item)
+    if (identity and identity.kind == "movie") or media_type == MediaTypes.MOVIE.value:
         arr, item_type = "radarr", MediaTypes.MOVIE.value
-    elif media_type in (
+    elif (identity and identity.kind in {"show", "season", "episode"}) or media_type in (
         MediaTypes.TV.value,
         MediaTypes.SEASON.value,
         MediaTypes.EPISODE.value,
@@ -400,16 +404,19 @@ def server_link_groups(user, source, media_type, media_id):
     else:
         return []
 
-    from integrations.models import SourcePage
-
+    pairs = {(source, str(media_id))}
+    item_ids = (item.pk,) if item else ()
+    if identity and (identity.has_relationships or identity.shared_group_id):
+        members = list(member_identities(identity, user).values_list("source", "media_id", "item_id"))
+        pairs.update((provider, native_id) for provider, native_id, _ in members)
+        item_ids = tuple(pk for _, _, pk in members if pk is not None)
+    pages_scope = Q(pk__in=[])
+    for provider, native_id in pairs:
+        pages_scope |= Q(provider=provider, media_id=native_id)
     pages = list(
         SourcePage.objects.filter(
-            user=user,
-            source__in=(arr, "jellyfin"),
-            provider=source,
-            media_type=item_type,
-            media_id=str(media_id),
-        ).values_list("source", "source_instance_id", "path")
+            pages_scope, user=user, source__in=(arr, "jellyfin"), media_type=item_type,
+        ).values_list("source", "source_instance_id", "path").distinct()
     )
     groups = []
 
@@ -422,21 +429,37 @@ def server_link_groups(user, source, media_type, media_id):
     jellyfin_pages = [
         (instance_id, path) for app, instance_id, path in pages if app == "jellyfin"
     ]
-    jellyfin_accounts = list(user.jellyfin_accounts.order_by("id")) if jellyfin_pages else []
+    jellyfin_accounts = list(user.jellyfin_accounts.order_by("id")) if jellyfin_pages or item_ids else []
     # Page id 0 is the oldest connection, whose pages predate per-server keys.
     by_instance = {account.id: account for account in jellyfin_accounts}
     if jellyfin_accounts:
         by_instance[0] = jellyfin_accounts[0]
+    def jellyfin_link(account, path):
+        label = "Jellyfin"
+        if len(jellyfin_accounts) > 1:
+            label = f"Jellyfin ({account.display_name})"
+        return label, _web_url(account, path), "jellyfin"
+
+    linked_accounts = set()
+    seen_pages = set()
     for instance_id, path in jellyfin_pages:
-        jellyfin = by_instance.get(instance_id)
-        if jellyfin is not None:
-            url = _web_url(jellyfin, path)
-            if jellyfin.server_id:
-                url += f"&serverId={jellyfin.server_id}"
-            label = "Jellyfin"
-            if len(jellyfin_accounts) > 1:
-                label = f"Jellyfin ({jellyfin.display_name})"
-            players.append((label, url, "jellyfin"))
+        account = by_instance.get(instance_id)
+        if account and (account.pk, path) not in seen_pages:
+            seen_pages.add((account.pk, path))
+            linked_accounts.add(account.pk)
+            server_query = "&" + urlencode({"serverId": account.server_id}) if account.server_id else ""
+            players.append(jellyfin_link(account, path + server_query))
+    if identity:
+        reference_type = "tv" if identity.kind == "show" else identity.kind
+        for account in jellyfin_accounts:
+            if account.pk in linked_accounts:
+                continue
+            references = jellyfin_item_references(account, item_ids, reference_type)
+            for external_id in dict.fromkeys(reference.external_identity for reference in references):
+                query = {"id": external_id}
+                if account.server_id:
+                    query["serverId"] = account.server_id
+                players.append(jellyfin_link(account, "web/#/details?" + urlencode(query)))
     if players:
         groups.append(("Players", players))
 

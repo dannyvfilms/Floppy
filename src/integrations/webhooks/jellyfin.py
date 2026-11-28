@@ -22,6 +22,7 @@ from app.services.episode_evidence import (
 )
 from app.services.episode_matching import catalogue_for_episode
 from app.services.episode_scores import set_episode_score, tracked_episode_plays
+from integrations import external_references
 from integrations.imports.helpers import (
     MediaImportError,
     decrypt_or_raise,
@@ -255,23 +256,6 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
             event_type = mark_event
 
         # Update live playback state (before media tracking)
-        playback_media_type = self._get_live_playback_media_type(payload)
-        playback_context = self._update_live_playback_state(
-            payload,
-            user,
-            ids,
-            playback_media_type,
-        )
-
-        position_seconds, duration_seconds = self._get_playback_progress(payload)
-        if not self._should_record(
-            "mark" if self._is_manual_mark(payload) else JELLYFIN_EVENT_MAP[event_type],
-            played=self._is_played(payload),
-            position_seconds=position_seconds,
-            duration_seconds=duration_seconds,
-        ):
-            return
-
         account, _ = attribute_connection(user, payload)
         item = payload.get("Item") or {}
         scope = None
@@ -283,21 +267,49 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
             and _match_profile([account], payload)
         ):
             scope = account.server_id, account.jellyfin_user_id
+        identity = ("item_id", item["Id"]) if item.get("Id") else None
+        media_type = str(item.get("Type") or "").lower()
+        reference = self._stored_playback_reference(user, payload, scope, identity, media_type)
+        target = external_references.reference_target(reference)
+        blocked = reference and reference.review_status != "resolved" and target is None
+
+        playback_media_type = self._get_live_playback_media_type(payload)
+        playback_context = None if blocked else self._update_live_playback_state(
+            payload,
+            user,
+            ids,
+            playback_media_type,
+            target=target,
+        )
+
+        position_seconds, duration_seconds = self._get_playback_progress(payload)
+        if not self._should_record(
+            "mark" if self._is_manual_mark(payload) else JELLYFIN_EVENT_MAP[event_type],
+            played=self._is_played(payload),
+            position_seconds=position_seconds,
+            duration_seconds=duration_seconds,
+        ):
+            return
+
         if not self._retain_playback(
             user,
             payload,
             scope,
-            ("item_id", item["Id"]) if item.get("Id") else None,
-            str(item.get("Type") or "").lower(),
-        ):
+            identity,
+            media_type,
+        ) or blocked:
             return
-        if not any(ids.values()):
+        if target is None and not any(ids.values()):
             logger.warning(
                 "Ignoring Jellyfin webhook call because no ID was found.",
             )
             return
 
-        processed_item = self._process_media(payload, user, ids)
+        if target:
+            processed_item = self._process_stored_playback(reference, target, payload, user)
+        else:
+            processed_item = self._process_media(payload, user, ids)
+            self._remember_playback_target(user, payload, scope, identity, media_type, processed_item)
         if processed_item and processed_item.media_type == MediaTypes.EPISODE.value:
             self._record_episode_report(user, processed_item, account, payload, ids)
         if event_type == "Stop" and processed_item and playback_context:
@@ -1257,6 +1269,8 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
         user,
         ids,
         playback_media_type,
+        *,
+        target=None,
     ):
         """Update cache-backed live playback state for home-page UI."""
         event_type = JELLYFIN_EVENT_MAP.get(payload.get("Event"))
@@ -1274,7 +1288,10 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
         season_number = None
         episode_number = None
 
-        if playback_media_type == MediaTypes.MOVIE.value:
+        if target:
+            media_id = target.media_id
+            season_number, episode_number = target.season_number, target.episode_number
+        elif playback_media_type == MediaTypes.MOVIE.value:
             media_id = ids.get("tmdb_id")
         else:
             season_number, episode_number = self._extract_season_episode_from_payload(
@@ -1316,7 +1333,8 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
             event_type=event_type,
             playback_media_type=playback_media_type,
             media_id=media_id,
-            source=Sources.TMDB.value,
+            source=target.source if target else Sources.TMDB.value,
+            image=target.image if target else None,
             rating_key=str(item.get("Id") or "").strip() or None,
             title=item.get("Name"),
             series_title=item.get("SeriesName"),

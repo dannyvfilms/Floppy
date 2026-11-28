@@ -10,6 +10,8 @@ write direction.
 import logging
 
 from app.models import MediaTypes, Sources
+from app.services.floppy_identity import identity_for_item, member_item_ids
+from integrations.external_references import jellyfin_item_references
 from integrations.jellyfin_client import (
     JellyfinAuthError,
     JellyfinClient,
@@ -75,12 +77,21 @@ class JellyfinStateAdapter:
 
     def resolve_external_id(self, item):
         """Return the Jellyfin item id for a Floppy item, or None."""
-        # The server's numbering is independent of the personal tracking
-        # order. Without an explicit reverse mapping this must need review.
-        if getattr(item, "episode_order_id", None):
+        identity = identity_for_item(item)
+        media_type = identity.kind if identity else item.media_type
+        if media_type not in _SUPPORTED_MEDIA_TYPES:
             return None
 
-        if item.media_type not in _SUPPORTED_MEDIA_TYPES:
+        item_ids = (item.pk,)
+        if identity and (identity.has_relationships or identity.shared_group_id):
+            item_ids = member_item_ids(identity, self.account.user_id)
+        mapped = {
+            reference.external_identity
+            for reference in jellyfin_item_references(self.account, item_ids, media_type)
+        }
+        if len(mapped) == 1:
+            return next(iter(mapped))
+        if getattr(item, "episode_order_id", None):
             return None
 
         provider = _PROVIDER_BY_SOURCE.get(item.source)

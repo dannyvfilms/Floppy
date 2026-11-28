@@ -715,11 +715,10 @@ class JellyfinPlaybackReportingImporter:
         candidates = _provider_candidates(item)
         series_item = None
         episode_numbers = None
-        target = (
-            event.reference.corrected_item
-            if event and event.reference.review_status == "corrected"
-            else None
-        )
+        target = external_references.reference_target(event.reference) if event else None
+        if event and event.reference.review_status == "corrected" and target is None:
+            self._skip(f"Line {row.line_number}: the saved correction is unavailable.")
+            return None
         if normalized_type == "episode" and not target:
             series_item = library.get(str(item.get("SeriesId")))
             episode_numbers = _episode_numbers(item)
@@ -752,12 +751,24 @@ class JellyfinPlaybackReportingImporter:
 
         source, media_id = candidates[0]
         if event and normalized_type == "episode" and not target:
+            reported = set(_provider_candidates(item))
+            providers = {provider for provider, _ in reported}
+            eligible = [(provider, series) for provider, series in candidates if provider in providers]
+            lock_episode_series(eligible)
+            verified = next((
+                (provider, series, native)
+                for provider, series in eligible
+                if (native := listed_episode_id(provider, series, *episode_numbers))
+                and (provider, native) in reported
+            ), None)
+            if verified:
+                source, media_id, official = verified
+            else:
+                source, media_id = (eligible or candidates)[0]
             SourcePlaybackEvent.objects.filter(pk=event.pk).update(
-                candidate_provider=source, candidate_series=media_id
+                candidate_provider=source, candidate_series=media_id,
             )
-            lock_episode_series([(source, media_id)])
-            official = listed_episode_id(source, media_id, *episode_numbers)
-            if not official or (source, official) not in _provider_candidates(item):
+            if not verified:
                 self._skip(
                     f"Line {row.line_number}: waiting for verified episode identity."
                 )

@@ -7,7 +7,7 @@ from functools import partial
 from django.db import models, transaction
 from django.db.models.functions import Coalesce, TruncDate
 
-from app.models import Anime, Episode, MediaTypes, Sources, Status
+from app.models import Anime, Episode, MediaTypes, Status
 from integrations.models import (
     ExternalReference,
     ExternalReferenceReviewStatus,
@@ -200,21 +200,28 @@ def lookup_plex_reference(user, account, metadata, media_type, *, payload=None):
     return None
 
 
-def reference_target(reference):
-    """Return a valid corrected/current target, if the decision has one."""
-    if not reference or reference.review_status == ExternalReferenceReviewStatus.IGNORED:
+def reference_target(reference, *, source=None):
+    """Return the effective, typed Item for an accepted source reference."""
+    from app.services.floppy_identity import PUBLIC_DETAIL_SOURCES, identity_for_item
+
+    if not reference or reference.review_status not in {
+        ExternalReferenceReviewStatus.RESOLVED, ExternalReferenceReviewStatus.CORRECTED,
+    }:
         return None
-    target = reference.corrected_item or reference.matched_item
-    if not target or target.source != Sources.TMDB.value:
+    target = reference.corrected_item
+    if target is None and reference.review_status == ExternalReferenceReviewStatus.RESOLVED:
+        target = reference.matched_item
+    if not target or target.source not in PUBLIC_DETAIL_SOURCES or (
+        source is not None and target.source != source
+    ):
         return None
-    expected_type = (
-        MediaTypes.EPISODE.value
-        if reference.media_type == MediaTypes.EPISODE.value
-        else reference.media_type
-    )
-    if target.media_type != expected_type:
-        return None
-    return target
+    if target.media_type == reference.media_type:
+        return target
+    if target.media_type == MediaTypes.ANIME.value and (
+        identity := identity_for_item(target)
+    ) and identity.kind == ({"tv": "show"}.get(reference.media_type, reference.media_type)):
+        return target
+    return None
 
 
 def saved_decision(reference):
@@ -664,6 +671,34 @@ def server_account_scope(profile, server, *, media_source_id=""):
     if media_source_id:
         parts.append(media_source_id)
     return hashlib.sha256(json.dumps(parts, separators=(",", ":")).encode()).hexdigest()
+
+
+def jellyfin_item_references(account, item_ids, media_type):
+    """Return resolved Item references owned by this exact Jellyfin connection."""
+    if not account.is_connected or not account.jellyfin_user_id:
+        return []
+    server = account.server_id or hashlib.sha256(account.base_url.encode()).hexdigest()
+    references = ExternalReference.objects.filter(
+        user_id=account.user_id,
+        integration="jellyfin",
+        external_namespace="item_id",
+        media_type=media_type,
+    ).filter(
+        models.Q(corrected_item_id__in=item_ids)
+        | models.Q(
+            review_status=ExternalReferenceReviewStatus.RESOLVED,
+            corrected_item__isnull=True,
+            matched_item_id__in=item_ids,
+        ),
+    ).select_related("corrected_item__floppy_identity", "matched_item__floppy_identity")
+    return [
+        reference for reference in references
+        if reference.source_account == server_account_scope(
+            account.jellyfin_user_id, server,
+            media_source_id=reference.metadata.get("media_source_id", ""),
+        )
+        and reference_target(reference) is not None
+    ]
 
 
 def bind_source_play(event, play):

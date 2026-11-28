@@ -120,6 +120,7 @@ from app.detail_builders import (
     _format_game_length_minutes,
     _format_game_length_seconds,
     _normalize_detail_link_brand_key,
+    build_detail_link_sections,
 )
 from app.discover import tab_cache as discover_tab_cache
 from app.discover_views import (
@@ -1228,6 +1229,10 @@ def episode_details(
             or f"Episode {episode_number}"
         ),
         "detail_return_url": request.build_absolute_uri(),
+        "detail_link_sections": build_detail_link_sections(
+            {**episode_metadata, "media_id": media_id}, MediaTypes.EPISODE.value,
+            source, source, item=episode_item, viewer=None if public_view else request.user,
+        ),
         **_build_detail_person_rows(episode_metadata),
     }
     return render(request, "app/episode_details.html", context)

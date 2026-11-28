@@ -163,7 +163,7 @@ class PlexWatchlistSyncService:
         ):
             self.counts["skipped_ignored"] += 1
             return None
-        target = external_references.reference_target(reference)
+        target = external_references.reference_target(reference, source=Sources.TMDB.value)
         corrected = target and reference.review_status == (
             external_references.ExternalReferenceReviewStatus.CORRECTED.value
         )

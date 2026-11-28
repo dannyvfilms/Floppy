@@ -262,6 +262,9 @@
 
             {# Secondary icon buttons — h-11 w-11 rounded-xl, same as season/show page #}
             <div class="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap">
+              {% if detail_link_sections %}
+                {% include "app/components/detail_link_menu.html" %}
+              {% endif %}
               {# Notes shortcut: edits the latest watch (or starts a new one) with the notes field open. #}
               <div x-data="{ trackOpen: false }" class="flex-1 sm:flex-none">
                 <button type="button"

@@ -1227,7 +1227,7 @@ def build_detail_link_sections(
         from integrations.arr_library import server_link_groups
 
         for title, links in server_link_groups(
-            viewer, identity_provider, media_type, media_metadata.get("media_id")
+            viewer, identity_provider, media_type, media_metadata.get("media_id"), item=item,
         ):
             entries = []
             for label, url, brand in links:
