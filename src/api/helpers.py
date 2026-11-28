@@ -631,15 +631,26 @@ def paginate_list_items(request, user, user_list):
         )
         items = items[offset : offset + limit]
 
-    items = list(items)
+    items = list(items.select_related("floppy_identity"))
+    from app.services.floppy_identity import linked_item_groups
     from app.services.music import album_trackers_for_list_items
     from app.services.podcast_list_tracking import podcast_show_trackers_for_items
+    from lists.views_helpers import _attach_media_with_aggregation
 
     show_trackers = podcast_show_trackers_for_items(user, items)
     album_trackers = album_trackers_for_list_items(user, items)
+    linked = linked_item_groups(items, user)
+    if linked:
+        _attach_media_with_aggregation(
+            [item for item in items if item.pk in linked], user, linked_groups=linked,
+        )
     media_objects = []
     prefetch_groups = {}
     for item in items:
+        if item.pk in linked and item.media is not None:
+            item.media.item = item
+            media_objects.append(item.media)
+            continue
         if item.pk in album_trackers:
             media_objects.append(album_trackers[item.pk])
             continue

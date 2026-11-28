@@ -1,6 +1,7 @@
 """Upgrade existing viewer records and exercise the installed address guards."""
 
 import os
+from importlib import import_module
 from unittest import skipIf
 
 from django.db import IntegrityError, connection, transaction
@@ -11,6 +12,24 @@ from django.test import TransactionTestCase
 @skipIf(os.environ.get("FLOPPY_TEST_FAST_DB") == "1", "Requires migration replay")
 class ProviderSwitchUpgradeTests(TransactionTestCase):
     """An upgrade preserves the original library and protects subsequent moves."""
+
+    def test_sqlite_install_replaces_an_existing_trigger(self):
+        if connection.vendor != "sqlite":
+            self.skipTest("SQLite trigger replacement")
+        migration = import_module("app.migrations.0236_identity_database_triggers")
+        with connection.schema_editor() as editor:
+            editor.execute("DROP TRIGGER floppy_identity_detach")
+            editor.execute(
+                "CREATE TRIGGER floppy_identity_detach BEFORE DELETE ON app_item "
+                "BEGIN SELECT 1; END"
+            )
+            migration.install(None, editor)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = %s",
+                ["floppy_identity_detach"],
+            )
+            self.assertIn("UPDATE app_floppyidentity", cursor.fetchone()[0])
 
     def test_existing_library_and_guard_survive_reinstallation(self):
         executor = MigrationExecutor(connection)

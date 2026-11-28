@@ -606,7 +606,6 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   const submitTrack = useCallback(values => runTrackMutation(
     (target, formModel) => saveTrack(target, formModel, values, track.tracked),
     'The change could not be saved.',
-    // The saved status shows at once; the rest of the page reloads behind it.
     () => { if (sameIdentity(track.identity, identity)) setTracking(current => applyTrackingStatus(current, values?.status)); },
   ), [identity, runTrackMutation, track.identity, track.tracked]);
 

@@ -476,10 +476,12 @@ class LibraryQueryExecutor:
         hydrated = {}
         for index, source in enumerate(sources):
             ids = [row[-1] for row in window if row[-2] == index]
-            rows = source.rows(self.user).filter(pk__in=ids).select_related("item")
+            rows = source.rows(self.user).filter(pk__in=ids).select_related("item__floppy_identity")
             rows = BasicMedia.objects._apply_prefetch_related(rows, source.model._meta.model_name, list_mode=True, compact_episodes=True, light_rows=True)
             hydrated.update({(index, row.pk): row for row in rows})
-        untracked_items = Item.objects.in_bulk(row[-1] for row in window if row[-2] == -1)
+        untracked_items = Item.objects.select_related("floppy_identity").in_bulk(
+            row[-1] for row in window if row[-2] == -1
+        )
         return [
             MediaListEntry(item=untracked_items[row[-1]]) if row[-2] == -1
             else MediaListEntry(item=hydrated[row[-2:]].item, media=hydrated[row[-2:]])

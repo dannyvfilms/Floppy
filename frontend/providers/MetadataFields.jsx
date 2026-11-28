@@ -137,7 +137,9 @@ export function MetadataFieldDetails({ model, colors, buttons, onSave }) {
   const [requestedField, setField] = useState('title');
   const fields = model.field_selection || {};
   const archived = model.metadata_archived === true;
-  const editableFields = archived ? FIELD_OPTIONS.filter(row => fields[row.value]?.origin === 'manual') : FIELD_OPTIONS;
+  const editableFields = FIELD_OPTIONS.filter(({ value }) =>
+    (value !== 'episode_thumbnail' || model.floppy_kind === 'episode')
+    && (!archived || fields[value]?.origin === 'manual'));
   const field = editableFields.some(row => row.value === requestedField) ? requestedField : editableFields[0]?.value;
   const ratings = Object.entries(model.provider_ratings || {});
   const canEdit = Boolean(field && model.metadata_field_url_template && onSave);

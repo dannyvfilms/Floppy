@@ -4,7 +4,8 @@ from unittest.mock import patch
 from django.urls import reverse
 from django.utils import timezone
 
-from app.models import MediaTypes
+from app.models import Item, MediaTypes, Movie, Status
+from app.services.floppy_identity import set_relationship
 from lists.models import CustomList, CustomListItem
 
 from .base import FloppyApiTestCase
@@ -28,6 +29,49 @@ class ListsTests(FloppyApiTestCase):
             [timezone.datetime.fromisoformat(row["list_date_added"]) for row in rows],
             [base + timedelta(minutes=index) for index in range(len(memberships))],
         )
+
+    def test_list_tracks_linked_movie_without_another_membership(self):
+        original = self.items_by_type[MediaTypes.MOVIE.value][0]
+        peer = Item.objects.create(
+            media_type="movie", source="tvdb", media_id="30200", title="Linked film",
+        )
+        custom_list = CustomList.objects.create(owner=self.user1, name="Linked movies")
+        CustomListItem.objects.create(custom_list=custom_list, item=original)
+        Movie.objects.filter(user=self.user1, item=original).delete()
+        Movie.objects.create(
+            user=self.user1, item=peer, status=Status.COMPLETED.value, progress=1, score=8,
+        )
+        set_relationship(self.user1, original.floppy_identity, peer.floppy_identity, "link")
+
+        detail = self.call_api("get", "api_list_detail", args=(custom_list.pk,), headers=self.auth_headers)
+        self.assertEqual(detail.status_code, 200)
+        row, = detail.json()["items"]["results"]
+        self.assertEqual((row["id"], row["score"], row["progress"]), (original.pk, 8, 1))
+        self.assertTrue(row["tracked"])
+        hub = self.call_api("get", "api_lists", headers=self.auth_headers)
+        entry = next(row for row in hub.json()["results"] if row["id"] == custom_list.pk)
+        self.assertEqual((entry["items_count"], entry["completed_count"]), (1, 1))
+
+        self.client.force_login(self.user1)
+        page = self.client.get(reverse("list_detail", args=[custom_list.public_reference]))
+        self.assertEqual(page.context["completed_count"], 1)
+        self.assertContains(page, original.title)
+
+    def test_add_linked_show_to_list_returns_duplicate(self):
+        original = Item.objects.create(media_type="tv", source="tmdb", media_id="2188")
+        peer = Item.objects.create(media_type="tv", source="tvdb", media_id="79000")
+        custom_list = CustomList.objects.create(owner=self.user1, name="Linked shows")
+        CustomListItem.objects.create(custom_list=custom_list, item=original)
+        editor = self.user1.__class__.objects.create_superuser("list-catalog-editor")
+        set_relationship(editor, original.floppy_identity, peer.floppy_identity, "link", shared=True)
+
+        response = self.call_api(
+            "put", "api_media_list_detail",
+            args=("tv", "tvdb", peer.media_id, custom_list.pk), headers=self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, 409, response.json())
+        self.assertEqual(list(custom_list.items.values_list("pk", flat=True)), [original.pk])
 
     def test_lists_get_returns_paginated_payload(self):
         """Lists endpoint should return the standard pagination envelope."""

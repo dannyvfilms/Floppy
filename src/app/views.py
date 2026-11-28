@@ -948,11 +948,7 @@ def episode_details(
         if parent_media_type == MediaTypes.ANIME.value
         else MediaTypes.TV.value
     )
-    show_item = Item.objects.filter(
-        media_id=media_id,
-        source=source,
-        media_type=show_media_type,
-    ).first()
+    show_item = _get_local_show_item(media_id, source, parent_media_type=show_media_type)
     metadata_language = metadata_resolution.metadata_language_default(
         None if is_anonymous else request.user,
         show_item,
@@ -1100,16 +1096,23 @@ def episode_details(
 
     imdb_score = _build_imdb_rating_context(episode_item, MediaTypes.EPISODE.value)
     if field_selection:
-        if episode_data is not None:
-            episode_metadata = {
-                "title": episode_data.get("title"),
-                "synopsis": episode_data.get("overview"),
-                "episode_thumbnail": episode_data.get("image"),
-                "release_date": episode_data.get("air_date"),
+        episode = episode_data or {}
+        episode_metadata = apply_detail_selection(
+            request,
+            {
+                "synopsis": episode.get("overview"),
+                "episode_thumbnail": episode.get("image"),
+                "release_date": episode.get("air_date"),
                 **episode_metadata,
-            }
-        episode_metadata = apply_detail_selection(request, episode_metadata, field_selection)
-        visibility = field_selection["rating_visibility"]
+                "title": (
+                    episode_metadata.get("episode_title")
+                    or episode.get("title")
+                    or f"Episode {episode_number}"
+                ),
+                "source": source,
+            },
+            field_selection,
+        )
         imdb_score = visible_rating(field_selection, "imdb", imdb_score)
         if episode_data is not None:
             active_fields = field_selection["active_fields"]
@@ -1122,9 +1125,6 @@ def episode_details(
                 episode_data["image"] = episode_metadata["episode_thumbnail"] or settings.IMG_NONE
             if "release_date" in active_fields:
                 episode_data["air_date"] = episode_metadata["release_date"]
-            if not visibility.get(source, True):
-                episode_data.pop("vote_average", None)
-                episode_data.pop("vote_count", None)
     # Score-chip source links. The TMDB episode URL is derivable from the route;
     # the IMDb tconst is stored by imdb_ratings.sync_episode_ratings.
     tmdb_episode_url = (
@@ -1212,6 +1212,7 @@ def episode_details(
         "show_notes": not public_view or public_notes_view,
         "parent_media_type": parent_media_type or MediaTypes.TV.value,
         "season_url": season_url,
+        "show_url": app_tags.media_url(show_item),
         "media_id": media_id,
         "source": source,
         "season_number": season_number,
@@ -1673,24 +1674,13 @@ def history_modal(
 ):
     """Return the history page for a media item."""
     instance_id = request.GET.get("instance_id")
+    user_medias = None
     if instance_id:
-        try:
-            media = BasicMedia.objects.get_media(
-                request.user,
-                media_type,
-                instance_id,
-            )
-            user_medias = [media]
-        except (ObjectDoesNotExist, ValueError, TypeError):
-            user_medias = BasicMedia.objects.filter_media(
-                request.user,
-                media_id,
-                media_type,
-                source,
-                season_number=season_number,
-                episode_number=episode_number,
-            )
-    else:
+        with contextlib.suppress(ObjectDoesNotExist, ValueError, TypeError):
+            user_medias = [
+                BasicMedia.objects.get_media(request.user, media_type, instance_id)
+            ]
+    if user_medias is None:
         user_medias = BasicMedia.objects.filter_media(
             request.user,
             media_id,
@@ -1715,7 +1705,7 @@ def history_modal(
             )
             if len(anchors) == 1:
                 identity = getattr(anchors[0], "floppy_identity", None)
-                if identity is not None and identity.has_relationships:
+                if identity is not None:
                     user_medias = episode_plays(identity, request.user)
 
     if hasattr(user_medias, "order_by"):

@@ -23,7 +23,8 @@
     <div class="mb-1 text-center md:text-start">
       <div class="inline-flex items-center gap-2 md:flex md:gap-2">
         <h1 class="text-3xl font-bold cursor-pointer hover:text-indigo-500 transition-colors duration-200">
-          <a href="{% url 'media_details' source=source media_type=MediaTypes.TV.value media_id=media_id title=show_title|slug %}">{{ show_title }}</a>
+          {% url 'media_details' source=source media_type=parent_media_type media_id=media_id title=show_title|slug as legacy_show_url %}
+          <a href="{{ show_url|default:legacy_show_url }}">{{ show_title }}</a>
         </h1>
       </div>
     </div>

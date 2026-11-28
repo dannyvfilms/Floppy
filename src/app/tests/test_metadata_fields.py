@@ -4,12 +4,14 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.template.loader import render_to_string
 from django.test import TestCase
 from django.urls import reverse
 
 from app.models import TV, Item, MetadataObservation
 from app.services.floppy_identity import set_relationship
 from app.services.metadata_fields import (
+    apply_carousel_fields,
     apply_metadata_fields,
     clear_metadata_override,
     display_field_sources,
@@ -67,6 +69,28 @@ class MetadataFieldTests(TestCase):
             "field_selection"
         ]
 
+    def test_thumbnail_override_rejects_show_and_artwork_rejects_credentials(self):
+        identity = self.tmdb.floppy_identity
+        with self.assertRaisesMessage(ValidationError, "only available for episodes"):
+            write_metadata_override(identity, self.viewer, "episode_thumbnail", self.image)
+        for url in ("https://name@example.com/cover.jpg", "https://:secret@example.com/cover.jpg"):
+            with self.subTest(url=url), self.assertRaises(ValidationError):
+                write_metadata_override(identity, self.viewer, "poster", url)
+
+    def test_logo_override_renders_without_backdrop(self):
+        selection = {
+            "active_fields": {"logo", "backdrop"},
+            "field_selection": {"logo": {"value": self.image}, "backdrop": {"value": ""}},
+        }
+        carousel = apply_carousel_fields(None, selection)
+        self.assertEqual(carousel["hero"]["logo_url"], self.image)
+        self.assertFalse(carousel["hero"]["url"])
+        self.assertIsNone(carousel["overview"])
+        html = render_to_string("app/components/detail_carousel_fragment.html", {"carousel": carousel})
+        self.assertIn(self.image, html)
+        self.assertNotIn("detail-mobile-hero__backdrop", html)
+        self.assertNotIn("detail-carousel-content", html)
+
     def test_cold_older_canonical_item_needs_no_provider_network(self):
         MetadataObservation.objects.all().delete()
         self.client.force_login(self.viewer)
@@ -93,6 +117,41 @@ class MetadataFieldTests(TestCase):
             response.context["media"].get("details", {}).get("first_air_date"),
             "2002-01-23",
         )
+
+    @patch("app.views.tmdb.episode")
+    @patch("app.views.services.get_media_metadata")
+    def test_web_episode_title_and_rating_visibility(self, season, episode):
+        item = Item.objects.create(
+            source="tmdb", media_type="episode", media_id=self.tmdb.media_id,
+            season_number=1, episode_number=1, title="Pilot",
+        )
+        season.return_value = {
+            "title": "Show title",
+            "season/1": {
+                "media_id": item.media_id,
+                "season_number": 1,
+                "episodes": [{"title": "Pilot", "episode_number": 1}],
+            },
+        }
+        episode.return_value = {
+            "title": "Show title", "episode_title": "Pilot",
+            "score": 8.3, "score_count": 150,
+        }
+        self.client.force_login(self.viewer)
+        url = reverse("floppy_identity_detail", args=["episode", item.floppy_identity.pk])
+        baseline = self.client.get(url)
+        self.assertContains(baseline, "Open TMDB episode page")
+        self.assertContains(
+            baseline,
+            reverse("floppy_identity_detail", args=["show", self.tmdb.floppy_identity.pk]),
+        )
+
+        update_metadata_preferences(self.viewer, {"rating_visibility": {"tmdb": False}})
+        response = self.client.get(url)
+        self.assertNotContains(response, "Open TMDB episode page")
+        self.assertEqual(response.context["episode_title"], "Pilot")
+        fields = response.wsgi_request.floppy_controls["model"]["field_selection"]
+        self.assertEqual(fields["title"]["value"], "Pilot")
 
     def test_catalog_priority_preserves_unobserved_fields_and_withdrawal_falls_back(
         self,
@@ -152,6 +211,26 @@ class MetadataFieldTests(TestCase):
         self.assertEqual(self.fields()["poster"]["value"], cover)
         self.tmdb.refresh_from_db()
         self.assertEqual((self.tmdb.title, self.tmdb.image), ("Legacy title", cover))
+
+    def test_linked_overrides_inherit_exact_blanks_and_clear_for_viewer_only(self):
+        left, right = self.tmdb.floppy_identity, self.tvdb.floppy_identity
+        TV.objects.create(user=self.viewer, item=self.tvdb)
+        write_metadata_override(left, self.viewer, "title", "My show")
+        write_metadata_override(right, self.other, "title", "Another viewer's title")
+
+        def title(item, viewer):
+            return select_metadata_fields(item, viewer)["field_selection"]["title"]
+
+        self.assertEqual(title(self.tvdb, self.viewer)["value"], "My show")
+        self.assertEqual(title(self.tmdb, self.other)["value"], "Another viewer's title")
+        write_metadata_override(right, self.viewer, "title", "")
+        self.assertEqual(title(self.tvdb, self.viewer)["value"], "")
+        self.assertEqual(title(self.tmdb, self.viewer)["value"], "My show")
+
+        clear_metadata_override(right, self.viewer, "title")
+        for item in (self.tmdb, self.tvdb):
+            self.assertNotEqual(title(item, self.viewer)["origin"], "manual")
+        self.assertEqual(title(self.tvdb, self.other)["value"], "Another viewer's title")
 
     def test_provider_rating_visibility_retains_zero_and_missing_count_independently(
         self,

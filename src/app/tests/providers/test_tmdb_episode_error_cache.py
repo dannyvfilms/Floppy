@@ -67,7 +67,6 @@ class TmdbSeasonAmplificationTests(SimpleTestCase):
         credentials = patch.object(tmdb.credentials, "get", return_value="diagnostic-only")
         credentials.start()
         self.addCleanup(credentials.stop)
-        # These synthetic responses measure HTTP amplification, including across threads.
         self.enterContext(patch(
             "app.services.episode_evidence.replace_provider_observations",
             new=lambda *_args, **_kwargs: None,

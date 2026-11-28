@@ -77,6 +77,7 @@ from lists.views_helpers import (
     _build_media_type_breakdown,
     _get_list_completed_counts,
     _get_list_last_watched_dates,
+    add_list_item_once,
 )
 from lists.views_people import list_people_for_display
 from users import rating_scales
@@ -1018,7 +1019,7 @@ def _rehydrate_deferred_items(page_entries):
     item_ids = {entry.item.id for entry in page_entries if entry.item is not None}
     if not item_ids:
         return
-    fresh_items_by_id = {item.pk: item for item in Item.objects.filter(pk__in=item_ids)}
+    fresh_items_by_id = Item.objects.select_related("floppy_identity").in_bulk(item_ids)
     for entry in page_entries:
         fresh_item = fresh_items_by_id.get(entry.item.id if entry.item else None)
         if fresh_item is None:
@@ -2338,18 +2339,12 @@ class MediaListDetailView(drf_views.APIView):
         if error:
             return error
 
-        if user_list.items.filter(id=item.id).exists():
-            return Response(
-                {"detail": "Media already in the list."},
-                status=HTTP.CONFLICT,
-            )
-
         try:
-            run_retryable_db_operation(
-                lambda: user_list.items.add(item),
+            added = run_retryable_db_operation(
+                lambda: add_list_item_once(user_list, item, request.user),
                 operation_name="add item to list",
                 operation_logger=logger,
-            )
+            ).value
         except OperationalError as error:
             busy = database_busy_response(error, request=request, report=False)
             if busy is not None:
@@ -2357,6 +2352,12 @@ class MediaListDetailView(drf_views.APIView):
             return Response(
                 {"detail": "Database is busy. Please try again in a moment."},
                 status=HTTP.SERVICE_UNAVAILABLE,
+            )
+
+        if not added:
+            return Response(
+                {"detail": "Media already in the list."},
+                status=HTTP.CONFLICT,
             )
 
         lists = get_item_lists(
@@ -3842,18 +3843,12 @@ class MediaSeasonListDetailView(drf_views.APIView):
                 status=HTTP.NOT_FOUND,
             )
 
-        if user_list.items.filter(id=item.id).exists():
-            return Response(
-                {"detail": "Media already in the list."},
-                status=HTTP.CONFLICT,
-            )
-
         try:
-            run_retryable_db_operation(
-                lambda: user_list.items.add(item),
+            added = run_retryable_db_operation(
+                lambda: add_list_item_once(user_list, item, request.user),
                 operation_name="add item to list",
                 operation_logger=logger,
-            )
+            ).value
         except OperationalError as error:
             busy = database_busy_response(error, request=request, report=False)
             if busy is not None:
@@ -3861,6 +3856,12 @@ class MediaSeasonListDetailView(drf_views.APIView):
             return Response(
                 {"detail": "Database is busy. Please try again in a moment."},
                 status=HTTP.SERVICE_UNAVAILABLE,
+            )
+
+        if not added:
+            return Response(
+                {"detail": "Media already in the list."},
+                status=HTTP.CONFLICT,
             )
 
         lists = get_item_lists(
@@ -5086,18 +5087,12 @@ class MediaEpisodeListDetailView(drf_views.APIView):
                 status=HTTP.NOT_FOUND,
             )
 
-        if user_list.items.filter(id=item.id).exists():
-            return Response(
-                {"detail": "Media already in the list."},
-                status=HTTP.CONFLICT,
-            )
-
         try:
-            run_retryable_db_operation(
-                lambda: user_list.items.add(item),
+            added = run_retryable_db_operation(
+                lambda: add_list_item_once(user_list, item, request.user),
                 operation_name="add item to list",
                 operation_logger=logger,
-            )
+            ).value
         except OperationalError as error:
             busy = database_busy_response(error, request=request, report=False)
             if busy is not None:
@@ -5105,6 +5100,12 @@ class MediaEpisodeListDetailView(drf_views.APIView):
             return Response(
                 {"detail": "Database is busy. Please try again in a moment."},
                 status=HTTP.SERVICE_UNAVAILABLE,
+            )
+
+        if not added:
+            return Response(
+                {"detail": "Media already in the list."},
+                status=HTTP.CONFLICT,
             )
 
         lists = get_item_lists(

@@ -360,7 +360,7 @@ urlpatterns = [
         name="api_history_day",
     ),
     re_path(
-        r"^history/entries/(?P<media_type>[^/]+)/(?P<instance_id>\d+)/?$",
+        r"^history/entries/(?P<media_type>[^/]+)/(?P<instance_id>-?\d+)/?$",
         fork_views_history.HistoryEntryView.as_view(),
         name="api_history_entry",
     ),

@@ -52,8 +52,10 @@ selects candidate shows. Its preview checks every viewer who would be affected.
 Floppy verifies the TMDB and TVDB series addresses and checks both libraries
 for tracking that would overlap. An episode number or a similar title is
 insufficient to identify an episode across catalogs. When Floppy cannot
-verify a move, the confirmation and the command report the reason. The worker
-can retry after provider evidence changes.
+verify a move, the confirmation and the command report the reason. An explicit
+single-show preview or library-wide move can collect missing official episode
+evidence before checking the move again. Tracking changes only after the
+transaction rechecks that evidence and the viewer's library.
 
 Floppy records the catalog, series, episode order and edition that supplied
 each native season or episode ID. A series can use a different ID space from

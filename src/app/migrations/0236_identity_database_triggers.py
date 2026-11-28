@@ -2,8 +2,8 @@
 
 from django.db import migrations
 
-# A personal episode order has its own Item address. Its immutable show FK
-# supplies the parent relationship even when provider and series ID differ.
+# A personal episode order identifies the parent by show_id. The child can
+# have a different provider or series ID.
 SEASON_MISMATCH = """
     EXISTS (
         SELECT 1 FROM app_tv tv
@@ -162,6 +162,7 @@ def _guard_specs(vendor):
 def _install_guard(schema_editor, vendor, table, name, func, events, condition, error):
     if vendor == "sqlite":
         for trigger_name, event in events:
+            schema_editor.execute(f"DROP TRIGGER IF EXISTS {trigger_name}")
             schema_editor.execute(
                 f"CREATE TRIGGER IF NOT EXISTS {trigger_name} BEFORE {event} ON {table} "
                 f"WHEN {condition} BEGIN SELECT RAISE(ABORT, '{error}'); END",
@@ -205,11 +206,13 @@ def install(apps, schema_editor):
             ("insert", "INSERT"),
             ("type", "UPDATE OF media_type, format"),
         ):
+            schema_editor.execute(f"DROP TRIGGER IF EXISTS floppy_identity_{suffix}")
             schema_editor.execute(
                 f"CREATE TRIGGER IF NOT EXISTS floppy_identity_{suffix} "
                 f"AFTER {change} ON app_item WHEN {eligible('NEW')} "
                 f"BEGIN {register}; END"
             )
+        schema_editor.execute("DROP TRIGGER IF EXISTS floppy_identity_detach")
         schema_editor.execute(
             "CREATE TRIGGER IF NOT EXISTS floppy_identity_detach "
             "BEFORE DELETE ON app_item "

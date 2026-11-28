@@ -46,13 +46,18 @@ class MovieHistoryTimelineTests(FloppyApiTestCase):
             ]
         )
 
+    def web_row(self, day):
+        return history_cache.get_cached_history_day(self.user1, f"202605{day:02d}")[
+            "entries"
+        ][0]
+
     def test_both_date_readers_show_concrete_children_and_childless_legacy_fallback(
         self,
     ):
         rows = self.rows(2) + self.rows(3) + self.rows(4)
         self.assertCountEqual(
             [(r["record_type"], r["instance_id"]) for r in rows],
-            [("movie_play", p.pk) for p in (self.first, self.second, self.third)]
+            [("movie_play", -p.pk) for p in (self.first, self.second, self.third)]
             + [("movie_tracker", self.legacy.pk)],
         )
         self.assertEqual({r["play_count"] for r in self.rows(3)}, {1})
@@ -66,6 +71,42 @@ class MovieHistoryTimelineTests(FloppyApiTestCase):
         self.assertEqual(
             rows[0]["item"]["floppy_id"], str(self.movie.item.floppy_identity.pk)
         )
+
+    def test_history_endpoints_use_the_same_signed_play_ids(self):
+        filters = {
+            "media_type": "movie",
+            "start_date": "2026-05-02",
+            "end_date": "2026-05-04",
+        }
+        expected = [-self.first.pk, -self.second.pk, -self.third.pk, self.legacy.pk]
+        for flat in (False, True):
+            response = self.client.get(
+                reverse("api_history"),
+                {**filters, "flat": int(flat)},
+                **self.auth_headers,
+            )
+            self.assertEqual(response.status_code, 200, response.data)
+            rows = response.data["results"]
+            if not flat:
+                rows = [row for day in rows for row in day["entries"]]
+            self.assertCountEqual([row["instance_id"] for row in rows], expected)
+
+        response = self.client.get(
+            reverse("api_history_sessions"),
+            {
+                "media_type": "movie",
+                "media_id": self.movie.item.media_id,
+                "source": self.movie.item.source,
+            },
+            **self.auth_headers,
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertCountEqual(
+            [row["instance_id"] for row in response.data["sessions"]],
+            [-self.first.pk, -self.second.pk, -self.third.pk],
+        )
+        self.assertEqual(self.web_row(2)["instance_id"], self.first.pk)
+        self.assertEqual(self.rows(2)[0]["instance_id"], -self.first.pk)
 
     def test_archived_manual_address_stays_navigable_from_its_selected_edition(self):
         anchor = identity_for_item(
@@ -84,7 +125,7 @@ class MovieHistoryTimelineTests(FloppyApiTestCase):
         )
         anchor.item.delete()
         row = self.rows(6)[0]
-        self.assertEqual(row["instance_id"], play.pk)
+        self.assertEqual(row["instance_id"], -play.pk)
         self.assertEqual(row["item"]["floppy_id"], str(anchor.pk))
         self.assertEqual(row["item"]["media_id"], self.movie.item.media_id)
 
@@ -92,7 +133,6 @@ class MovieHistoryTimelineTests(FloppyApiTestCase):
         self,
     ):
         url = reverse("api_history_entry", args=["movie", self.first.pk])
-        self.assertEqual(self.client.delete(url, **self.auth_headers).status_code, 409)
         self.assertEqual(
             self.client.delete(
                 url + "?record_type=movie_play", **self.auth_headers2
@@ -113,11 +153,12 @@ class MovieHistoryTimelineTests(FloppyApiTestCase):
         self.assertEqual((self.movie.end_date, self.movie.score), (when(5), 8))
         self.assertEqual(self.legacy.end_date, when(4))
         self.assertFalse(self.rows(2))
-        self.assertEqual([r["instance_id"] for r in self.rows(5)], [self.first.pk])
+        self.assertEqual([r["instance_id"] for r in self.rows(5)], [-self.first.pk])
+        signed_url = reverse("api_history_entry", args=["movie", -self.first.pk])
         with self.captureOnCommitCallbacks(execute=True):
             self.assertEqual(
                 self.client.delete(
-                    url + "?record_type=movie_play", **self.auth_headers
+                    signed_url + "?record_type=movie_play", **self.auth_headers
                 ).status_code,
                 204,
             )
@@ -125,6 +166,62 @@ class MovieHistoryTimelineTests(FloppyApiTestCase):
         self.assertEqual(MoviePlay.objects.filter(movie=self.movie).count(), 2)
         self.movie.refresh_from_db()
         self.assertEqual(self.movie.end_date, when(3))
+
+    def test_untyped_requests_mutate_only_the_exact_play_or_tracker(self):
+        play_url = reverse(
+            "api_history_entry", args=["movie", self.rows(2)[0]["instance_id"]]
+        )
+        tracker_url = reverse(
+            "api_history_entry", args=["movie", self.rows(4)[0]["instance_id"]]
+        )
+        for url in (play_url, tracker_url):
+            self.assertEqual(
+                self.client.delete(url, **self.auth_headers2).status_code, 404
+            )
+
+        signed_tracker = play_url + "?record_type=movie_tracker"
+        self.assertEqual(
+            self.client.delete(signed_tracker, **self.auth_headers).status_code, 400
+        )
+        negative_episode = reverse(
+            "api_history_entry", args=["episode", -self.first.pk]
+        )
+        self.assertEqual(
+            self.client.delete(negative_episode, **self.auth_headers).status_code, 400
+        )
+
+        with self.captureOnCommitCallbacks(execute=True):
+            play = self.client.patch(
+                play_url,
+                {"end_date": when(5).isoformat(), "score": 8},
+                format="json",
+                **self.auth_headers,
+            )
+        self.assertEqual(play.status_code, 200, play.data)
+        self.assertEqual(play.data["instance_id"], -self.first.pk)
+        tracker = self.client.patch(
+            tracker_url,
+            {"score": 6},
+            format="json",
+            **self.auth_headers,
+        )
+        self.assertEqual(tracker.status_code, 200, tracker.data)
+        self.first.refresh_from_db()
+        self.movie.refresh_from_db()
+        self.legacy.refresh_from_db()
+        self.assertEqual((self.first.end_date, self.movie.score), (when(5), 8))
+        self.assertEqual((self.legacy.end_date, self.legacy.score), (when(4), 6))
+
+        self.assertEqual(
+            self.client.delete(play_url, **self.auth_headers).status_code, 204
+        )
+        self.assertFalse(MoviePlay.objects.filter(pk=self.first.pk).exists())
+        self.assertTrue(Movie.objects.filter(pk=self.legacy.pk).exists())
+        self.assertEqual(
+            self.client.delete(tracker_url, **self.auth_headers).status_code, 204
+        )
+        self.assertFalse(Movie.objects.filter(pk=self.legacy.pk).exists())
+        self.assertEqual(MoviePlay.objects.filter(movie=self.movie).count(), 2)
 
     def test_source_correction_changes_the_card_and_keeps_its_physical_edit_target(
         self,
@@ -152,7 +249,7 @@ class MovieHistoryTimelineTests(FloppyApiTestCase):
             occurred_at=when(2),
             status="applied",
         )
-        row = self.rows(2)[0]
+        row = self.web_row(2)
         self.assertEqual(row["item"]["id"], self.legacy.item_id)
         self.assertEqual(row["tracking_item"]["id"], self.movie.item_id)
         actions = history_actions(row, "logged", self.user1, None)
@@ -162,7 +259,7 @@ class MovieHistoryTimelineTests(FloppyApiTestCase):
         ref.review_status = "ignored"
         ref.save(update_fields=["review_status"])
         cache.clear()
-        row = self.rows(2)[0]
+        row = self.web_row(2)
         self.assertIsNone(row["item"])
         self.assertEqual(row["display_title"], "Unlinked watch")
         self.assertEqual(row["tracking_item"]["id"], self.movie.item_id)
@@ -184,7 +281,7 @@ class MovieHistoryTimelineTests(FloppyApiTestCase):
             activity,
             f'"instance_id": "{self.movie.pk}", "movie_play_id": "{self.first.pk}"',
         )
-        row = self.rows(2)[0]
+        row = self.web_row(2)
         track = history_actions(row, "logged", self.user1, None)["items"][0]
         self.assertEqual(track["vals"]["instance_id"], str(self.movie.pk))
         self.assertEqual(track["vals"]["movie_play_id"], str(self.first.pk))

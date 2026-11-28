@@ -260,7 +260,12 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/exports/backup-status/` | GET | NEVER |
 | `/api/v1/exports/history/` | GET | `exports:read` |
 | `/api/v1/exports/schedules/` | DELETE GET POST | DELETE NEVER; GET `exports:read`; POST NEVER |
+| `/api/v1/floppy/{kind}/{public_id}/` | GET | `watchlist:read` |
 | `/api/v1/floppy/{kind}/{public_id}/fields/{field}/` | DELETE PUT | `metadata:write` |
+| `/api/v1/floppy/{kind}/{public_id}/link/` | POST | `metadata:write` |
+| `/api/v1/floppy/{kind}/{public_id}/unlink/` | POST | `metadata:write` |
+| `/api/v1/floppy/{kind}/{public_id}/watch/` | POST | `watchlist:write` |
+| `/api/v1/floppy/{kind}/{public_id}/watch/{play_type}/{play_id}/` | DELETE PATCH | `watchlist:write` |
 | `/api/v1/history/` | GET | `watchlist:read` |
 | `/api/v1/history/days/{day_key}/` | GET | `watchlist:read` |
 | `/api/v1/history/entries/{media_type}/{instance_id}/` | DELETE PATCH | `watchlist:write` |

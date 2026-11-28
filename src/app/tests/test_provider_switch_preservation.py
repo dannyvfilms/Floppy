@@ -216,7 +216,11 @@ class ProviderSwitchPreservationTests(TestCase):
     def test_worker_retries_provider_outage_once_for_both_owners(self):
         cache.delete(INTERACTIVE_REQUEST_CACHE_KEY)
         show, first = self.track_show("tmdb", self.user)
-        other = get_user_model().objects.create_user(username="other")
+        other = get_user_model().objects.create_user(
+            username="other",
+            tv_metadata_source_default="tvdb",
+            tv_auto_move_to_default_provider=True,
+        )
         _, second = self.track_show("tmdb", other)
         get_user_model().objects.filter(pk=self.user.pk).update(
             tv_metadata_source_default="tvdb",

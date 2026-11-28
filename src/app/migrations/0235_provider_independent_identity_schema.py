@@ -18,6 +18,7 @@ from app.migration_operations import (
 class Migration(migrations.Migration):
     """Install tables, columns, indexes, and constraints before trigger guards."""
 
+
     dependencies = [
         ("app", "0234_videoplay_sources"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),

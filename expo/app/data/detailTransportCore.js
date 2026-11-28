@@ -14,7 +14,6 @@ export function resolveServerUrl(path, serverUrl) {
   }
 }
 
-/** Normalize a snake_case or camelCase API identity payload to transport camelCase. */
 export function normalizeApiIdentity(raw, extras = {}) {
   if (!raw) return null;
   const mediaType = extras.mediaType || raw.mediaType || raw.media_type;
@@ -35,7 +34,6 @@ export function normalizeApiIdentity(raw, extras = {}) {
   };
 }
 
-/** Summarize an owned collection copy's format attributes. */
 export function collectionCopySummary(entry) {
   return [entry?.media_type, entry?.resolution, entry?.hdr, entry?.is_3d ? '3D' : '']
     .filter(Boolean)

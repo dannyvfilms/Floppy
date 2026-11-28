@@ -190,6 +190,57 @@ def member_item_ids(identity, viewer):
     )
 
 
+def items_with_linked_peers(items, viewer):
+    """Expand an Item queryset to live members of its viewer-scoped title groups."""
+    from app.models import Item
+
+    identities = FloppyIdentity.objects.annotate(root=_group(viewer))
+    groups = identities.filter(item__in=items).filter(
+        Q(has_relationships=True) | Q(shared_group_id__isnull=False),
+    ).values("root")
+    peers = Q(pk__in=groups) | Q(shared_group_id__in=groups)
+    if owner := _owner(viewer):
+        peers |= Q(pk__in=FloppyIdentityMembership.objects.filter(
+            owner_id=owner, group_id__in=groups,
+        ).values("identity_id"))
+    peer_ids = identities.filter(peers, root__in=groups, item_id__isnull=False).values("item_id")
+    return Item.objects.filter(Q(pk__in=items) | Q(pk__in=peer_ids)).order_by()
+
+
+def linked_item_groups(items, viewer):
+    """Return live peers for items whose identity relation was loaded with the page."""
+    related = [
+        item.pk for item in items
+        if (identity := item._state.fields_cache.get("floppy_identity"))
+        and (identity.has_relationships or identity.shared_group_id)
+    ]
+    if not related:
+        return {}
+    groups = dict(
+        FloppyIdentity.objects.filter(item_id__in=related).annotate(
+            root=_group(viewer),
+        ).values_list("item_id", "root")
+    )
+    roots = set(groups.values())
+    candidates = Q(pk__in=roots) | Q(shared_group_id__in=roots)
+    if owner := _owner(viewer):
+        candidates |= Q(pk__in=FloppyIdentityMembership.objects.filter(
+            owner_id=owner, group_id__in=roots,
+        ).values("identity_id"))
+    members = {}
+    for root, item_id in (
+        FloppyIdentity.objects.filter(candidates, item_id__isnull=False)
+        .annotate(root=_group(viewer)).filter(root__in=roots)
+        .values_list("root", "item_id")
+    ):
+        members.setdefault(root, []).append(item_id)
+    return {
+        item_id: tuple(members[root])
+        for item_id, root in groups.items()
+        if len(members.get(root, ())) > 1
+    }
+
+
 def owns_catalog_item(actor, item_id):
     """Check ownership of tracking, progress, collections or list entries for this Item."""
     from app.models import Item
@@ -263,8 +314,9 @@ def identity_controls(identity, viewer, *, public_list=None, owned_tracker=None)
 
     kwargs = {"kind": identity.kind, "public_id": identity.pk}
     authenticated = bool(viewer and viewer.is_authenticated)
+    can_manage_links = authenticated and not getattr(viewer, "is_demo", False)
     personal = (
-        authenticated
+        can_manage_links
         and viewer.is_active
         and (
             (
@@ -276,7 +328,7 @@ def identity_controls(identity, viewer, *, public_list=None, owned_tracker=None)
         )
     )
     shared = (
-        authenticated
+        can_manage_links
         and identity.item_id
         and identity.source in PUBLIC_DETAIL_SOURCES
         and viewer.has_perm("app.manage_floppy_catalog")
@@ -289,7 +341,7 @@ def identity_controls(identity, viewer, *, public_list=None, owned_tracker=None)
                 "id", "integration", "review_status"
             )[: _SOURCE_RECORD_LIMIT + 1]
         )
-        has_sources = (
+        has_sources = can_manage_links and (
             bool(source_records)
             or SourcePlaybackEvent.objects.filter(
                 user=viewer,
@@ -340,7 +392,7 @@ def identity_controls(identity, viewer, *, public_list=None, owned_tracker=None)
             if has_sources
             else None,
             "source_unlink": reverse("api_floppy_unlink", kwargs=kwargs)
-            if source_records
+            if source_records and can_manage_links
             else None,
             "watch": reverse("api_floppy_watch", kwargs=kwargs) if can_watch else None,
             "personal_link": reverse("api_floppy_link", kwargs=kwargs)
@@ -616,6 +668,7 @@ def set_relationship(actor, left, right, action, *, shared=False):
     if (
         not getattr(actor, "is_authenticated", False)
         or not actor.is_active
+        or getattr(actor, "is_demo", False)
         or (shared and not actor.has_perm("app.manage_floppy_catalog"))
     ):
         raise PermissionDenied
@@ -810,117 +863,3 @@ def apply_verified_links(pairs, *, shared, verified_owner, owners, evidence):
     except (_HeldLinksError, ValidationError):
         return False
     return True
-
-
-def record_verified_link(left, right):
-    """Join a typed TMDB/TVDB pair only when both current official catalogs confirm it."""
-    from app.models import Item
-    from app.services.episode_evidence import lock_episode_series
-    from app.services.episode_matching import (
-        EpisodeCatalogue,
-        match_episode,
-        match_season,
-    )
-    from app.services.tv_switch_decision import verify_tmdb_tvdb_series_pair
-
-    if (
-        left.kind != right.kind
-        or left.kind not in {"show", "season", "episode"}
-        or left.media_type != right.media_type
-        or left.media_type != ("tv" if left.kind == "show" else left.kind)
-        or (left.library_media_type == "anime") != (right.library_media_type == "anime")
-        or any(
-            node.library_media_type not in {"tv", "anime", node.media_type}
-            for node in (left, right)
-        )
-        or (
-            {left.source, right.source} != {"tmdb", "tvdb"}
-            or left.order_key
-            or right.order_key
-            or not left.item_id
-            or not right.item_id
-        )
-    ):
-        return False
-    tm, tv = (left, right) if left.source == "tmdb" else (right, left)
-    first, second = sorted((left.pk, right.pk))
-    if FloppyIdentityDecision.objects.filter(
-        left_id=first,
-        right_id=second,
-        current=True,
-        owner__isnull=True,
-        family="title",
-    ).exists():
-        return False
-    if verify_tmdb_tvdb_series_pair(tm.media_id, tv.media_id) != tv.media_id:
-        return False
-
-    def publish():
-        lock_identity_graph()
-        lock_episode_series([("tmdb", tm.media_id), ("tvdb", tv.media_id)])
-        items = {
-            item.pk: item
-            for item in Item.objects.filter(pk__in=[tm.item_id, tv.item_id])
-            .select_for_update(nowait=True)
-            .order_by("pk")
-        }
-        for anchor in (tm, tv):
-            item = items.get(anchor.item_id)
-            if (
-                not item
-                or item.episode_order_id
-                or (
-                    item.source,
-                    item.media_id,
-                    item.media_type,
-                    item.library_media_type,
-                    item.season_number,
-                    item.episode_number,
-                )
-                != (
-                    anchor.source,
-                    anchor.media_id,
-                    anchor.media_type,
-                    anchor.library_media_type,
-                    anchor.season_number,
-                    anchor.episode_number,
-                )
-            ):
-                return False
-        evidence = {"series": {"tmdb": tm.media_id, "tvdb": tv.media_id}}
-        if tm.kind != "show":
-            source = EpisodeCatalogue("tmdb", tm.media_id, "tvdb")
-            target = EpisodeCatalogue("tvdb", tv.media_id, "tmdb")
-            if tm.kind == "season":
-                if match_season(source, target, tm.season_number) != tv.season_number:
-                    return False
-            else:
-                native, peer_native = (
-                    items[tm.item_id].provider_episode_id,
-                    items[tv.item_id].provider_episode_id,
-                )
-                if (
-                    not native
-                    or not peer_native
-                    or match_episode(
-                        source, target, tm.season_number, tm.episode_number, native
-                    )
-                    != (tv.season_number, tv.episode_number, peer_native)
-                ):
-                    return False
-            evidence["catalog_revisions"] = [source.revisions, target.revisions]
-        return _change(
-            None,
-            tm,
-            tv,
-            "link",
-            shared=True,
-            verified=True,
-            evidence=evidence,
-            graph_locked=True,
-        )
-
-    try:
-        return run_catalog_write(publish, "verified Floppy catalog relationship")
-    except ValidationError:
-        return False

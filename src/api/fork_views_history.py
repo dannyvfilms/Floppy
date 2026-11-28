@@ -65,6 +65,31 @@ _FEED_PARAMS = [
     OpenApiParameter("implied_genre", str),
     OpenApiParameter("logging_style", str),
 ]
+_ENTRY_ID_DESCRIPTION = (
+    "Use the returned instance ID unchanged. Negative movie IDs address concrete "
+    "plays. Positive untyped movie IDs address trackers."
+)
+_ENTRY_ID_PARAM = OpenApiParameter(
+    "instance_id",
+    int,
+    OpenApiParameter.PATH,
+    description=_ENTRY_ID_DESCRIPTION,
+)
+
+
+def history_entry_for_api(entry):
+    """Encode movie plays separately from tracker IDs on the wire."""
+    if entry.get("record_type") == "movie_play":
+        return {**entry, "instance_id": -entry["instance_id"]}
+    return entry
+
+
+def history_day_for_api(day):
+    """Return API entry IDs without changing a shared cached day."""
+    return {
+        **day,
+        "entries": [history_entry_for_api(entry) for entry in day["entries"]],
+    }
 
 
 def django_request(request, **updates):
@@ -117,7 +142,10 @@ class HistorySessionsView(drf_views.APIView):
         response = web_history.activity_sessions_modal(
             django_request(request, format="json"),
         )
-        return Response(_json(response), status=response.status_code)
+        data = _json(response)
+        if response.status_code == HTTP.OK:
+            data["sessions"] = [history_entry_for_api(row) for row in data["sessions"]]
+        return Response(data, status=response.status_code)
 
 
 # /api/v1/history/days/<day_key>/
@@ -157,6 +185,7 @@ class HistoryDayView(drf_views.APIView):
                                         "instance_id": {
                                             "type": "integer",
                                             "nullable": True,
+                                            "description": _ENTRY_ID_DESCRIPTION,
                                         },
                                         "tracker_id": {
                                             "type": "integer",
@@ -205,7 +234,7 @@ class HistoryDayView(drf_views.APIView):
         )
         if day is None:
             return Response({"detail": "History day not found."}, status=HTTP.NOT_FOUND)
-        return Response({"day": day}, status=HTTP.OK)
+        return Response({"day": history_day_for_api(day)}, status=HTTP.OK)
 
 
 # /api/v1/history/release/
@@ -270,13 +299,26 @@ class HistoryEntryView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
         record_type = request.query_params.get("record_type")
+        try:
+            entry_id = int(instance_id)
+        except ValueError:
+            return None, Response(
+                {"detail": "History entry not found."}, status=HTTP.NOT_FOUND
+            )
+        if entry_id < 0:
+            if media_type != "movie" or record_type not in (None, "", "movie_play"):
+                return None, Response(
+                    {"detail": "Unknown history entry type."}, status=HTTP.BAD_REQUEST
+                )
+            record_type = "movie_play"
+            entry_id = -entry_id
         if media_type == "anime" and record_type == "anime_movie_play":
             row = Anime.objects.filter(
                 Q(addressed_identity__kind="movie")
                 | Q(source_event__reference__media_type="movie"),
                 item__floppy_identity__kind="movie",
                 user=request.user,
-                pk=instance_id,
+                pk=entry_id,
                 status=Status.COMPLETED.value,
             ).first()
             if row is None:
@@ -290,33 +332,22 @@ class HistoryEntryView(drf_views.APIView):
             return None, Response(
                 {"detail": "Unknown history entry type."}, status=HTTP.BAD_REQUEST
             )
-        if media_type == "movie" and record_type != "movie_tracker":
-            play = history_movie_play(Movie.objects.filter(user=request.user), instance_id)
-            if record_type == "movie_play":
-                if play:
-                    return play, None
-                return None, Response(
-                    {"detail": "History entry not found."}, status=HTTP.NOT_FOUND
-                )
-            if not record_type and play:
-                return None, Response(
-                    {
-                        "detail": "Choose the typed history entry.",
-                        "code": "ambiguous_record",
-                    },
-                    status=HTTP.CONFLICT,
-                )
-        try:
-            tracker = BasicMedia.objects.get_media(
-                request.user, media_type, instance_id
+        if record_type == "movie_play":
+            play = history_movie_play(Movie.objects.filter(user=request.user), entry_id)
+            if play:
+                return play, None
+            return None, Response(
+                {"detail": "History entry not found."}, status=HTTP.NOT_FOUND
             )
+        try:
+            tracker = BasicMedia.objects.get_media(request.user, media_type, entry_id)
         except (ObjectDoesNotExist, ValueError):
             return None, Response(
                 {"detail": "History entry not found."},
                 status=HTTP.NOT_FOUND,
             )
 
-        if media_type == "movie" and tracker.plays.exists():
+        if record_type == "movie_tracker" and tracker.plays.exists():
             return None, Response(
                 {"detail": "Choose the current movie play.", "code": "stale_tracker"},
                 status=HTTP.CONFLICT,
@@ -328,11 +359,16 @@ class HistoryEntryView(drf_views.APIView):
         str,
         OpenApiParameter.QUERY,
         enum=["movie_play", "movie_tracker", "anime_movie_play"],
+        description="Required for anime movie plays and accepted with positive movie play IDs.",
     )
 
     @extend_schema(
         operation_id="updateHistoryEntry",
-        parameters=[record_param, OpenApiParameter("instance_id", int, OpenApiParameter.PATH), OpenApiParameter("media_type", str, OpenApiParameter.PATH)],
+        parameters=[
+            record_param,
+            _ENTRY_ID_PARAM,
+            OpenApiParameter("media_type", str, OpenApiParameter.PATH),
+        ],
         request=OpenApiTypes.OBJECT,
         responses={200: OpenApiTypes.OBJECT, 409: OpenApiTypes.OBJECT},
     )
@@ -379,7 +415,7 @@ class HistoryEntryView(drf_views.APIView):
                     tracker.save(update_fields=list(validated))
             return Response(
                 {
-                    "instance_id": instance.pk,
+                    "instance_id": int(instance_id),
                     "media_type": "movie",
                     "record_type": "movie_play",
                     "end_date": instance.end_date,
@@ -404,7 +440,11 @@ class HistoryEntryView(drf_views.APIView):
 
     @extend_schema(
         operation_id="deleteHistoryEntry",
-        parameters=[record_param, OpenApiParameter("instance_id", int, OpenApiParameter.PATH), OpenApiParameter("media_type", str, OpenApiParameter.PATH)],
+        parameters=[
+            record_param,
+            _ENTRY_ID_PARAM,
+            OpenApiParameter("media_type", str, OpenApiParameter.PATH),
+        ],
         responses={204: None, 409: OpenApiTypes.OBJECT},
     )
     def delete(self, request, media_type, instance_id):

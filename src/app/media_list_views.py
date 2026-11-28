@@ -14,7 +14,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import FieldError
 from django.core.paginator import Paginator
-from django.db.models import Count, F, Min, Prefetch, Q
+from django.db.models import Count, F, Min, Prefetch, Q, prefetch_related_objects
 from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import render
@@ -3173,6 +3173,13 @@ def media_list(request, media_type):
         # Table runtime/time-watched cells read total_runtime_minutes per row;
         # prefill so the page renders with one episode-runtime query.
         prefill_episode_runtime_index(media_page.object_list)
+    if entry_grouping_is_separate() and media_type in {
+        MediaTypes.MOVIE.value,
+        MediaTypes.ANIME.value,
+    }:
+        prefetch_related_objects(
+            [entry.item for entry in media_page.object_list], "floppy_identity"
+        )
     prefill_display_release_years(media_page.object_list)
 
     if media_type == MediaTypes.MUSIC.value:

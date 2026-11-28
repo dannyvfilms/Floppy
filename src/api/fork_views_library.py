@@ -23,6 +23,7 @@ from app import bulk_action_views
 from app.collection_views import (
     _SEASON_OR_SHOW_MEDIA_TYPES,
     _expand_collection_entry_to_episodes,
+    uncollected_items,
 )
 from app.filter_bar import title_filter_modes
 from app.library_query import LibraryQueryExecutor
@@ -526,17 +527,16 @@ class LibraryBulkCollectionView(drf_views.APIView):
             return Response({"detail": f"Select up to {MAX_BULK_COLLECTION_ITEMS} item ids."}, status=HTTP.BAD_REQUEST)
 
         ids = [int(value) for value in item_ids]
-        items_by_id = Item.objects.in_bulk(ids)
+        items_by_id = Item.objects.select_related("floppy_identity").in_bulk(ids)
         ordinary_items = [
             item for item_id, item in items_by_id.items()
             if item_id in ids and item.media_type not in _SEASON_OR_SHOW_MEDIA_TYPES
         ]
         result = {"created": 0, "already_present": 0, "skipped": len(ids) - len(items_by_id)}
-        existing_ids = set(CollectionEntry.objects.filter(
-            user=request.user, item_id__in=[item.id for item in ordinary_items],
-        ).values_list("item_id", flat=True))
-        to_create = [CollectionEntry(user=request.user, item=item)
-            for item in ordinary_items if item.id not in existing_ids]
+        to_create = [
+            CollectionEntry(user=request.user, item=item)
+            for item in uncollected_items(request.user, ordinary_items)
+        ]
         if to_create:
             CollectionEntry.objects.bulk_create(to_create)
         result["created"] += len(to_create)

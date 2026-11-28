@@ -191,7 +191,6 @@ class ProviderSwitchConcurrencyTests(TransactionTestCase):
                 create_episode_watch(
                     season, self.episode_item(old_tv.item), None, external_id="play-1"
                 )
-            # On retry the importer resolves the retained source address again.
             with transaction.atomic():
                 tv = TV.objects.create(user=old_tv.user, item=old_tv.item)
                 season = Season.objects.create(

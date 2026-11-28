@@ -599,12 +599,50 @@ def get_user_collection(user, media_type=None):
     return queryset
 
 
+def collected_items(user):
+    """Return the viewer's owned catalog Items and their effective peers."""
+    from app.models import Item
+    from app.services.floppy_identity import items_with_linked_peers
+
+    owned = CollectionEntry.objects.filter(user=user).values("item_id")
+    return items_with_linked_peers(Item.objects.filter(pk__in=owned), user)
+
+
 def get_item_collection_entries(user, item):
-    """Return all collection entries for a specific user/item pair."""
-    return CollectionEntry.objects.filter(
-        user=user,
-        item=item,
-    ).order_by("-collected_at", "-id")
+    """Return the user's copies, with copies of the addressed item first."""
+    from django.db.models import Case, Value, When
+
+    from app.services.floppy_identity import identity_for_item, member_item_ids
+
+    entries = CollectionEntry.objects.filter(user=user)
+    if (identity := identity_for_item(item)) and (
+        identity.has_relationships or identity.shared_group_id
+    ):
+        return entries.filter(item_id__in=member_item_ids(identity, user)).order_by(
+            Case(When(item=item, then=Value(0)), default=Value(1)),
+            "-collected_at", "-id",
+        )
+    return entries.filter(item=item).order_by("-collected_at", "-id")
+
+
+def latest_collection_copies(user, items):
+    """Look up one representative copy per addressed Item in a batch."""
+    from app.services.floppy_identity import linked_item_groups
+
+    groups = linked_item_groups(items, user)
+    candidates = {peer for item in items for peer in groups.get(item.pk, (item.pk,))}
+    copies = {}
+    for entry in CollectionEntry.objects.filter(
+        user=user, item_id__in=candidates,
+    ).select_related("item").order_by("-collected_at", "-pk"):
+        copies.setdefault(entry.item_id, entry)
+    return {
+        item.pk: copies.get(item.pk) or max(
+            (copies[peer] for peer in groups.get(item.pk, ()) if peer in copies),
+            key=lambda copy: (copy.collected_at, copy.pk), default=None,
+        )
+        for item in items
+    }
 
 
 def is_item_collected(user, item):
@@ -853,34 +891,14 @@ def get_tv_show_collection_stats(user, tv_item, metadata_episode_count=None):
     season_item_ids = [item.id for item in all_season_items]
     episode_item_ids = [item.id for item in all_episode_items]
 
-    # Get collection entries for seasons
-    season_collection_item_ids = (
-        list(
-            CollectionEntry.objects.filter(
-                user=user,
-                item_id__in=season_item_ids,
-            ).values_list("item_id", flat=True)
-        )
-        if season_item_ids
-        else []
-    )
-
-    # Get collection entries for episodes
-    episode_collection_item_ids = (
-        list(
-            CollectionEntry.objects.filter(
-                user=user,
-                item_id__in=episode_item_ids,
-            ).values_list("item_id", flat=True)
-        )
-        if episode_item_ids
-        else []
-    )
+    owned = collected_items(user)
+    season_collection_item_ids = set(owned.filter(pk__in=season_item_ids).values_list("pk", flat=True))
+    episode_collection_item_ids = set(owned.filter(pk__in=episode_item_ids).values_list("pk", flat=True))
 
     # Match season_details fallback behavior: a show-level collection entry represents
     # the entire show only when no granular season/episode collection rows exist.
     if not season_collection_item_ids and not episode_collection_item_ids:
-        if CollectionEntry.objects.filter(user=user, item=tv_item).exists():
+        if owned.filter(pk=tv_item.pk).exists():
             return {
                 "collected_seasons": total_seasons,
                 "total_seasons": total_seasons,
@@ -986,29 +1004,18 @@ def get_season_collection_stats(user, season_item):
             "total_episodes": 0,
         }
 
-    # Get collection entries for episodes in this season
-    episode_item_ids = list(all_episode_items.values_list("id", flat=True))
-    episode_collection_entries = CollectionEntry.objects.filter(
-        user=user,
-        item_id__in=episode_item_ids,
-    )
-
-    # Count episodes, not copies: a Blu-ray and a digital copy are one episode.
-    collected_count = episode_collection_entries.values("item_id").distinct().count()
+    owned = collected_items(user)
+    collected_count = owned.filter(pk__in=all_episode_items).count()
 
     # If no episode-level entries exist, fall back to broader collection rows.
     # A manual season-level entry represents the whole season in the current UI.
     if collected_count == 0:
-        season_collection_entry = CollectionEntry.objects.filter(
-            user=user,
-            item=season_item,
-        ).exists()
+        season_collection_entry = owned.filter(pk=season_item.pk).exists()
         if season_collection_entry:
             collected_count = total_episodes
 
-    show_has_granular_collection = CollectionEntry.objects.filter(
-        user=user,
-        item__in=Item.objects.in_series(season_item).filter(
+    show_has_granular_collection = owned.filter(
+        pk__in=Item.objects.in_series(season_item).filter(
             media_type__in=[MediaTypes.SEASON.value, MediaTypes.EPISODE.value],
         ),
     ).exists()
@@ -1018,10 +1025,7 @@ def get_season_collection_stats(user, season_item):
     if collected_count == 0:
         tv_item = _resolve_show_item_for_season(season_item)
         if tv_item is not None:
-            show_collection_entry = CollectionEntry.objects.filter(
-                user=user,
-                item=tv_item,
-            ).exists()
+            show_collection_entry = owned.filter(pk=tv_item.pk).exists()
 
             if show_collection_entry and not show_has_granular_collection:
                 collected_count = total_episodes
@@ -1089,13 +1093,11 @@ def get_collection_completeness_map(user, show_items):
         collected = set()
         for offset in range(0, len(item_ids), chunk_size):
             collected.update(
-                CollectionEntry.objects.filter(
-                    user=user,
-                    item_id__in=item_ids[offset : offset + chunk_size],
-                ).values_list("item_id", flat=True)
+                owned.filter(pk__in=item_ids[offset : offset + chunk_size]).values_list("pk", flat=True)
             )
         return collected
 
+    owned = collected_items(user)
     collected_season_ids = collected_item_ids([item.id for item in all_season_items])
     collected_episode_ids = collected_item_ids([item.id for item in all_episode_items])
     collected_show_ids = collected_item_ids([item.id for item in show_items])
@@ -1217,19 +1219,15 @@ def get_season_collection_metadata(user, season_item):
     if not all_episode_items.exists():
         return None
 
-    # Get collection entries for episodes in this season
-    episode_item_ids = list(all_episode_items.values_list("id", flat=True))
+    from app.services.floppy_identity import items_with_linked_peers
+
     collected_episodes = CollectionEntry.objects.filter(
-        user=user,
-        item_id__in=episode_item_ids,
+        user=user, item__in=items_with_linked_peers(all_episode_items, user),
     )
 
     if not collected_episodes.exists():
         # Check if there's a season-level or show-level collection entry
-        season_collection_entry = CollectionEntry.objects.filter(
-            user=user,
-            item=season_item,
-        ).first()
+        season_collection_entry = is_item_collected(user, season_item)
 
         if season_collection_entry:
             # Return the season-level entry metadata
@@ -1245,18 +1243,14 @@ def get_season_collection_metadata(user, season_item):
             }
 
         # Check for show-level entry
-        show_has_granular_collection = CollectionEntry.objects.filter(
-            user=user,
-            item__in=Item.objects.in_series(season_item).filter(
+        show_has_granular_collection = collected_items(user).filter(
+            pk__in=Item.objects.in_series(season_item).filter(
                 media_type__in=[MediaTypes.SEASON.value, MediaTypes.EPISODE.value],
             ),
         ).exists()
         tv_item = _resolve_show_item_for_season(season_item)
         if tv_item is not None:
-            show_collection_entry = CollectionEntry.objects.filter(
-                user=user,
-                item=tv_item,
-            ).first()
+            show_collection_entry = is_item_collected(user, tv_item)
 
             if show_collection_entry and not show_has_granular_collection:
                 # Return the show-level entry metadata

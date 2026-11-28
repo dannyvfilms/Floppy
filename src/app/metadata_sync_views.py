@@ -9,7 +9,7 @@ from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Max, Min
+from django.db.models import Max, Min, Q
 from django.db.utils import OperationalError
 from django.http import HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
@@ -57,7 +57,7 @@ from app.services import (
     library_migration,
     metadata_resolution,
 )
-from app.services.floppy_identity import PUBLIC_DETAIL_SOURCES
+from app.services.floppy_identity import PUBLIC_DETAIL_SOURCES, identity_for_item
 from app.services.metadata_fallback import stored_detail_children
 from app.services.metadata_observations import capture_provider_observations
 from app.services.metadata_sync import (
@@ -69,6 +69,7 @@ from app.services.metadata_sync import (
     season_sync_episode_items,
     sync_podcast_show_from_rss,
 )
+from app.templatetags.app_tags import media_url
 from integrations import anime_mapping
 
 logger = logging.getLogger(__name__)
@@ -464,15 +465,7 @@ def _tv_provider_switch_props(request, item, source_label, switch=None, error=No
         "cancel": gettext("Cancel"),
         "back": gettext("Back"),
     }
-    back_url = reverse(
-        "media_details",
-        kwargs={
-            "source": item.source,
-            "media_type": item.media_type,
-            "media_id": item.media_id,
-            "title": item.get_display_title(request.user) or "item",
-        },
-    )
+    back_url = media_url(item)
     model = {
         "itemTitle": item.title,
         "error": error or "",
@@ -508,7 +501,7 @@ def _tv_provider_switch_props(request, item, source_label, switch=None, error=No
 @require_http_methods(["GET", "POST"])
 def switch_tv_provider(request, item_id):
     """Preview, then apply, moving one tracked show between TMDB and TVDB."""
-    item = get_object_or_404(Item, id=item_id)
+    item = get_object_or_404(Item.objects.select_related("floppy_identity"), id=item_id)
     try:
         switch = library_migration.preview_tv_provider_switch(request.user, item)
     except library_migration.LibraryMigrationError as error:
@@ -559,13 +552,8 @@ def switch_tv_provider(request, item_id):
                 gettext("Moved tracking to %(value_1)s.")
                 % {"value_1": switch.target_label},
             )
-            return redirect(
-                "media_details",
-                source=target_item.source,
-                media_type=MediaTypes.TV.value,
-                media_id=target_item.media_id,
-                title=target_item.get_display_title(request.user) or "item",
-            )
+            identity_for_item(target_item)
+            return redirect(media_url(target_item))
 
     source_label = metadata_resolution.metadata_provider_label(item.source)
     return render(
@@ -1090,20 +1078,20 @@ def _build_missing_season_metadata(
     }
 
 
-def _get_local_show_item(media_id, source):
-    """Return the locally stored show item for a season route, if available."""
-    show_item = Item.objects.filter(
-        media_id=media_id,
-        source=source,
-        media_type=MediaTypes.TV.value,
-    ).first()
-    if show_item is not None:
-        return show_item
-    return Item.objects.filter(
-        media_id=media_id,
-        source=source,
-        media_type=MediaTypes.ANIME.value,
-    ).first()
+def _get_local_show_item(media_id, source, *, parent_media_type=None):
+    """Return the locally stored show for a season or episode route."""
+    shows = Item.objects.filter(
+        media_id=media_id, source=source,
+    ).select_related("floppy_identity")
+    if parent_media_type == MediaTypes.ANIME.value:
+        return shows.filter(
+            Q(media_type=MediaTypes.ANIME.value)
+            | Q(media_type=MediaTypes.TV.value, library_media_type=MediaTypes.ANIME.value)
+        ).first()
+    tv_shows = shows.filter(media_type=MediaTypes.TV.value)
+    if parent_media_type == MediaTypes.TV.value:
+        return tv_shows.filter(library_media_type=MediaTypes.TV.value).first()
+    return tv_shows.first() or shows.filter(media_type=MediaTypes.ANIME.value).first()
 
 
 def _build_local_related_seasons(media_id, source, show_title, show_image):

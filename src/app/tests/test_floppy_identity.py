@@ -20,7 +20,6 @@ from app.services.floppy_identity import (
     member_identities,
     member_item_ids,
     part_identities,
-    record_verified_link,
     resolve_identity,
     set_relationship,
     source_identities,
@@ -56,6 +55,14 @@ class PublishedAddresses(TestCase):
             PlaybackProgress.objects.create(
                 user=cls.owner, item=movie, position_seconds=80
             )
+
+    def test_demo_cannot_publish_a_personal_or_shared_link(self):
+        for actor, shared in ((self.owner, False), (self.admin, True)):
+            with self.subTest(shared=shared):
+                actor.is_demo = True
+                with self.assertRaises(PermissionDenied):
+                    set_relationship(actor, self.a, self.b, "link", shared=shared)
+        self.assertFalse(FloppyIdentityDecision.objects.exists())
 
     def test_permanent_types_original_address_and_tombstone(self):
         catalog = [
@@ -280,32 +287,6 @@ class PublishedAddresses(TestCase):
         address = identity_for_item(stray)
         _merge_stray_season_item(first, stray)
         self.assertIsNone(resolve_identity("season", address.pk).item_id)
-
-    def test_replayed_official_series_link_cannot_cross_an_explicit_negative(self):
-        a, b = (
-            identity_for_item(item("101", "tv")),
-            identity_for_item(
-                Item.objects.create(
-                    source="tvdb", media_type="tv", media_id="501", title="Peer"
-                )
-            ),
-        )
-        with (
-            patch("app.providers.tmdb.verified_tvdb_series_id", return_value="501"),
-            patch("app.providers.tvdb.series_accepts_tmdb_id", return_value=True),
-        ):
-            separate = identity_for_item(item("101", "tv", library_media_type="anime"))
-            self.assertFalse(record_verified_link(separate, b))
-            self.assertTrue(record_verified_link(a, b))
-            decision = FloppyIdentityDecision.objects.get(
-                left_id__in=[a.pk, b.pk], right_id__in=[a.pk, b.pk]
-            )
-            self.assertEqual(
-                decision.evidence["series"], {"tmdb": "101", "tvdb": "501"}
-            )
-            set_relationship(self.admin, a, b, "unlink", shared=True)
-            self.assertFalse(record_verified_link(a, b))
-            self.assertCountEqual(member_identities(a, None), [a])
 
     def test_verified_switch_preflight_and_apply_share_scoped_separation(self):
         from app.models import TV, Status

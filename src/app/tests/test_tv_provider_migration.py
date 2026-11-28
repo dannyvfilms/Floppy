@@ -10,6 +10,8 @@ from app.interactive_requests import INTERACTIVE_REQUEST_CACHE_KEY
 from app.models import (
     TV,
     Episode,
+    EpisodeOrder,
+    EpisodeOrderChange,
     Item,
     MetadataBackfillField,
     MetadataBackfillState,
@@ -333,6 +335,53 @@ class TvProviderMigrationTests(TestCase):
             (self.tracker.item.source, self.tracker.provider_switch_origin_id),
             ("tvdb", self.show.pk),
         )
+
+    def test_worker_moves_only_viewers_who_opt_in_to_tvdb(self):
+        self.user.tv_metadata_source_default = "tvdb"
+        self.user.tv_auto_move_to_default_provider = True
+        self.user.save(
+            update_fields=["tv_metadata_source_default", "tv_auto_move_to_default_provider"]
+        )
+        users = get_user_model().objects
+        other = users.create_user(
+            username="viewer without opt-in",
+            tv_metadata_source_default="tvdb",
+            tv_auto_move_to_default_provider=False,
+        )
+        opted_in = users.create_user(
+            username="another opted-in viewer",
+            tv_metadata_source_default="tvdb",
+            tv_auto_move_to_default_provider=True,
+        )
+        order = EpisodeOrder.objects.create(
+            show=self.show, provider="tvdb", series_id="81189",
+            key="dvd", label="DVD order", revision="dvd-revision",
+        )
+        retained = TV.objects.create(
+            item=self.show, user=other, active_episode_order=order,
+        )
+        ordered_season = Item.objects.create(
+            source="tvdb", media_id=order.media_id, media_type="season",
+            season_number=1, episode_order=order, title="DVD season",
+        )
+        Season.all_objects.bulk_create([
+            Season(user=other, related_tv=retained, item=ordered_season),
+        ])
+        EpisodeOrderChange.objects.create(user=other, tv=retained, order=order)
+        TV.objects.create(item=self.destination(), user=other)
+        moved = TV.objects.create(item=self.show, user=opted_in)
+
+        result = migrate_tv_shows_to_preferred_provider_task()
+
+        self.assertEqual((result["migrated"], result["remaining"]), (1, 0))
+        for tracker in (self.tracker, moved):
+            tracker.refresh_from_db()
+            self.assertEqual(tracker.item.source, "tvdb")
+        retained.refresh_from_db()
+        self.assertEqual(retained.item_id, self.show.pk)
+        self.assertIsNone(retained.provider_switch_origin_id)
+        self.assertEqual(retained.active_episode_order_id, order.pk)
+        self.assertTrue(Season.all_objects.filter(related_tv=retained, item=ordered_season).exists())
 
     def test_worker_holds_all_viewers_when_last_opt_in_is_withdrawn(self):
         other = get_user_model().objects.create_user(username="viewer without opt-in")

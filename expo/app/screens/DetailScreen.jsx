@@ -379,6 +379,7 @@ export default function DetailScreen({ params, onBack, navigate }) {
       scoreSlot={features.headerSlot || features.scoreSlot || model?.floppy
         ? <>{features.headerSlot}{features.scoreSlot}{model?.floppy ? <FloppyIdentityControls
           key={model.floppy.floppy_id}
+          // Expo opens typed identities directly. Legacy bookmark choices belong to the web route.
           model={{ ...model.floppy,
             canonical_url: resolveServerUrl(canonicalUrl, serverUrl),
             watches: model.floppy.metadata_archived ? model.floppy.watches?.map(watch => ({

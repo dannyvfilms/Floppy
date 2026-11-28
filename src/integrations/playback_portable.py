@@ -3,7 +3,7 @@
 import hashlib
 import json
 import re
-from functools import partial
+from functools import cache, partial
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from django.db import transaction
@@ -11,7 +11,7 @@ from django.db.models import Exists, OuterRef
 from django.utils.dateparse import parse_datetime
 
 from app import history_cache, statistics_sync
-from app.models import Anime, Episode, FloppyIdentity, Movie, MoviePlay
+from app.models import Anime, Episode, FloppyIdentity, MediaTypes, Movie, MoviePlay
 from app.services.floppy_identity import can_view_identity
 from app.services.identity_watches import addressed_watch_transaction
 from integrations.models import (
@@ -37,6 +37,7 @@ REVIEW_STATES = {"corrected", "ignored", "needs_review", "resolved"}
 MAX_SOURCE_ID_LENGTH = 500
 ARCHIVE_PREFIX = "floppy:archive:"
 MAX_ENTRY_SOURCE_LENGTH = MoviePlay._meta.get_field("entry_source").max_length
+MAX_CATALOG_ROW_BYTES = 1024 * 1024
 
 
 def _digest(value):
@@ -475,6 +476,75 @@ def archived_manual_rows(user, *, media_types):
     )
     for data in rows.order_by("pk").values_list("data", flat=True).iterator():
         yield data["tracker"], data["payload"]
+
+
+@cache
+def _catalog_row_fields():
+    from integrations.exports import backup_field_groups
+
+    return {
+        "row_type",
+        *(field for group in backup_field_groups().values() for field in group),
+    }
+
+
+def retain_catalog_row(user, row):
+    """Save a bounded CSV row for this viewer without resolving any address."""
+    values = {
+        key: value
+        for key, value in row.items()
+        if key in _catalog_row_fields() and isinstance(value, str) and value
+    }
+    media_type = values.get("media_type", "").strip().lower()
+    if media_type not in MediaTypes.values:
+        return False
+    values["media_type"] = media_type
+    values["row_type"] = (values.get("row_type") or "media").strip().lower()
+    if values["row_type"] == "list_item":
+        values.pop("list_uid", None)
+    data = {"kind": "catalog_row", "row": values}
+    encoded = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
+    if len(encoded) > MAX_CATALOG_ROW_BYTES:
+        return False
+    RestoredPlaybackObservation.objects.get_or_create(
+        user=user,
+        digest=hashlib.sha256(encoded).hexdigest(),
+        defaults={"media_type": media_type, "data": data},
+    )
+    return True
+
+
+def archived_catalog_rows(user):
+    """Stream unresolved rows only for the viewer who imported them."""
+    rows = RestoredPlaybackObservation.objects.filter(
+        user=user, data__kind="catalog_row"
+    )
+    for data in rows.order_by("pk").values_list("data", flat=True).iterator():
+        yield data["row"]
+
+
+def matches_catalog_native_claim(
+    user, identity, foreign_id, native_id, *, remember=False
+):
+    """Reuse a viewer's own restored native claim without publishing it."""
+    data = {
+        "kind": "catalog_native_claim",
+        "floppy_id": str(foreign_id),
+        "native_id": native_id,
+        "local_id": str(identity.pk),
+    }
+    key = {"user": user, "digest": _digest(data)}
+    if remember:
+        RestoredPlaybackObservation.objects.get_or_create(
+            **key,
+            defaults={
+                "data": data,
+                "media_type": "episode",
+                "source_identity": identity,
+            },
+        )
+        return True
+    return RestoredPlaybackObservation.objects.filter(**key).exists()
 
 
 def confirmed_selections(user, payload):

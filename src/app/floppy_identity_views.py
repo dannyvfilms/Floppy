@@ -99,7 +99,6 @@ def _legacy_detail(request, renderer, media_type, arguments):
         if source not in PUBLIC_DETAIL_SOURCES:
             if source != "manual" or media_type != "anime":
                 raise Http404
-            # The untyped legacy renderer looks up the flat Item by this source address.
             try:
                 item = Item.objects.get(
                     source=source, media_type=media_type, media_id=series
@@ -276,9 +275,11 @@ def action(request, kind, public_id):
                 if not can_view_identity(edition, request.user):
                     raise Http404
             record_addressed_watch(
-                request.user, identity, edition, operation_id=UUID(operation)
+                request.user, identity, edition, operation_id=operation
             )
             messages.success(request, _("Watch recorded."))
+        elif request.user.is_demo:
+            raise PermissionDenied
         elif request.POST.get("relationship") == "source":
             if (
                 command not in {"link", "unlink"}

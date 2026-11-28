@@ -274,7 +274,7 @@ A published episode address in a season card or History opens the signed-in view
 
 ## Movie rewatches
 
-The day index and range builder count each dated movie play once. A tracker with no play rows uses its own date. The owner, title and child dates are selected together, including for rewatches with the same timestamp. Moving or deleting a watch refreshes the affected dates in both History views. The API returns a distinct `record_type` for plays and legacy trackers. Send that value with the entry ID when editing a date or deleting it. Rating and status belong to the tracker.
+The day index and range builder count each dated movie play once. A tracker with no play rows uses its own date. The owner, title and child dates are selected together, including for rewatches with the same timestamp. Moving or deleting a watch refreshes the affected dates in both History views. The global History API returns negative `instance_id` values for concrete movie plays and positive ones for legacy trackers. Send the returned value unchanged when editing or deleting an entry. The API also returns `record_type` and accepts a positive physical play ID with `record_type=movie_play`. Rating and status belong to the tracker.
 
 A completed flat anime movie with an individually addressed watch or a bound
 server play appears once on its watch date. The API returns `media_type=anime`

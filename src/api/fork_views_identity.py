@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -192,6 +193,8 @@ class FloppyRelationshipView(APIView):
     )
     def post(self, request, kind, public_id, operation):
         """Apply one catalog decision after checking both endpoints."""
+        if request.user.is_demo:
+            raise PermissionDenied
         data = FloppyRelationshipRequest(data=request.data)
         data.is_valid(raise_exception=True)
         submitted = data.validated_data

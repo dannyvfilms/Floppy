@@ -292,6 +292,37 @@ class TvProviderSwitchTests(TestCase):
             (old_episode, old_season, old_episode),
         )
 
+    def test_preview_collects_missing_evidence_once(self):
+        show, _, episode = self._tracked_pilot()
+
+        target_metadata = {}
+
+        def collect(decision):
+            self.assertEqual(decision.evidence_episodes, ((1, 1),))
+            self._catalog(
+                "tmdb", 1, "3572", [(1, "62085", "349232")], cross_season="4567",
+            )
+            target = self._catalog("tvdb", 1, "4567", [(1, "349232", None)])
+            target_metadata.update(_show_metadata("tvdb", "81189", "Show") | target)
+            return target_metadata
+
+        with (
+            patch(
+                "app.services.tv_switch_decision._collect_episode_evidence",
+                side_effect=collect,
+            ) as collector,
+            patch(
+                "app.services.library_migration.services.get_media_metadata",
+                return_value=target_metadata,
+            ),
+        ):
+            preview = preview_tv_provider_switch(self.user, show)
+            self.assertFalse(preview.missing)
+            self.assertEqual(Episode.ratings.get(pk=episode.pk).item_id, episode.item_id)
+            next_preview = preview_tv_provider_switch(self.user, show)
+            self.assertEqual(next_preview.decision.revision, preview.decision.revision)
+        collector.assert_called_once()
+
     def test_complete_bijection_needed_without_cross_season_id(self):
         show, _, _ = self._tracked_pilot()
         self._catalog(
@@ -736,6 +767,9 @@ class TvProviderSwitchTests(TestCase):
         fetch.assert_called_once()
         tv.refresh_from_db()
         self.assertEqual(tv.item.source, "tvdb")
+        self.assertEqual(
+            response.url, reverse("floppy_identity_detail", args=["show", tv.item.floppy_identity.pk])
+        )
 
     def test_view_requires_confirmation_of_the_destination_shown(self):
         show, tv = self._tracked_show("tmdb", "1396", {}, episodes=None)

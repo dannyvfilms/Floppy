@@ -17,12 +17,18 @@ from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from app import statistics_cache, statistics_day_builder, statistics_sync
+from app import (
+    statistics_cache,
+    statistics_day_builder,
+    statistics_day_cache,
+    statistics_sync,
+)
 from app.models import (
     Anime,
     Item,
     MediaTypes,
     Movie,
+    MoviePlay,
     Sources,
     StatisticsDirtyDay,
     StatisticsSnapshot,
@@ -95,6 +101,49 @@ class StatisticsSyncTestCase(TestCase):
 
 
 class SchemaUpgradeTests(StatisticsSyncTestCase):
+    def test_all_time_counts_movie_plays_before_the_tracker_end(self):
+        movie = self.movies[-1]
+        earlier = movie.end_date - timedelta(days=2)
+        MoviePlay.objects.bulk_create(
+            [
+                MoviePlay(movie=movie, end_date=earlier),
+                MoviePlay(movie=movie, end_date=movie.end_date),
+            ]
+        )
+
+        result = self.full_sync()["published"]["All Time"]
+
+        self.assertEqual(result["movie_consumption"]["plays"]["total"], 5)
+        day_key = _day_cache_key(self.user.pk, timezone.localdate(earlier))
+        self.assertIsNotNone(cache.get(day_key))
+        statistics_cache.invalidate_all_statistics_days(self.user.pk)
+        self.assertIsNone(cache.get(day_key))
+
+    def test_movie_rewatches_replace_legacy_day_cache_and_snapshot(self):
+        with (
+            patch.object(
+                statistics_day_cache, "STATISTICS_DAY_PREFIX", "stats:day:v11"
+            ),
+            patch.object(statistics_sync, "SNAPSHOT_SCHEMA_VERSION", 22),
+        ):
+            old = self.full_sync()["published"]["All Time"]
+            old_day_key = _day_cache_key(self.user.pk, self.day(self.offsets[-1]))
+        self.assertEqual(old["movie_consumption"]["plays"]["total"], 4)
+        self.assertIsNotNone(cache.get(old_day_key))
+
+        movie = self.movies[-1]
+        MoviePlay.objects.bulk_create(
+            [MoviePlay(movie=movie, end_date=movie.end_date) for _ in range(2)]
+        )
+        entry = statistics_sync.load_snapshot(self.user.pk, "All Time")
+        self.assertTrue(statistics_sync.entry_is_stale(entry, user_id=self.user.pk))
+
+        self.full_sync()
+
+        fresh = statistics_sync.load_snapshot(self.user.pk, "All Time")
+        self.assertEqual(fresh["data"]["movie_consumption"]["plays"]["total"], 5)
+        self.assertFalse(statistics_sync.entry_is_stale(fresh, user_id=self.user.pk))
+
     def test_a_schema_bump_rebuilds_every_range_of_a_synced_user(self):
         """Heavy ranges such as All Time must not wait for the next full sync."""
         self.full_sync()

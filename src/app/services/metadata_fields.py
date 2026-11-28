@@ -22,9 +22,11 @@ from app.services import metadata_resolution
 from app.services.floppy_identity import (
     can_view_identity,
     identity_for_item,
+    member_identities,
     member_item_ids,
     owns_catalog_item,
 )
+from app.services.sync_lock import lock_identity_graph
 from app.view_constants import DETAIL_CAROUSEL_FRAGMENT
 
 FIELDS = (
@@ -145,6 +147,9 @@ def _validate_override(identity, viewer, field):
 def write_metadata_override(identity, viewer, field, value):
     """Write a private value. An empty string deliberately hides the value."""
     _validate_override(identity, viewer, field)
+    if field == "episode_thumbnail" and identity.kind != "episode":
+        message = "Episode thumbnails are only available for episodes."
+        raise ValidationError(message)
     if not isinstance(value, str) or len(value) > (
         50000 if field == "description" else 2000
     ):
@@ -163,7 +168,8 @@ def write_metadata_override(identity, viewer, field, value):
         and not (value == identity.item.image and local_covers.is_local(value))
     ):
         URLValidator(schemes=("https", "http"))(value)
-        if urlsplit(value).username is not None:
+        parsed = urlsplit(value)
+        if parsed.username is not None or parsed.password is not None:
             message = "Artwork URLs cannot contain credentials."
             raise ValidationError(message)
     MetadataFieldOverride.objects.update_or_create(
@@ -172,8 +178,9 @@ def write_metadata_override(identity, viewer, field, value):
     return value
 
 
+@transaction.atomic
 def clear_metadata_override(identity, viewer, field):
-    """Remove an override and allow catalog selection for that field again."""
+    """Remove the viewer's overrides supplying this identity's selected field."""
     if identity.item_id:
         _validate_override(identity, viewer, field)
     elif not (
@@ -183,9 +190,12 @@ def clear_metadata_override(identity, viewer, field):
         and can_view_identity(identity, viewer)
     ):
         raise PermissionDenied
-    removed, _ = MetadataFieldOverride.objects.filter(
-        user=viewer, identity=identity, field=field
-    ).delete()
+    overrides = MetadataFieldOverride.objects.filter(user=viewer, field=field)
+    if identity.item_id and (identity.has_relationships or identity.shared_group_id):
+        lock_identity_graph()
+        overrides.filter(identity__in=member_identities(identity, viewer)).delete()
+        return
+    removed, _ = overrides.filter(identity=identity).delete()
     if not identity.item_id and not removed:
         raise PermissionDenied
 
@@ -318,15 +328,17 @@ def select_metadata_fields(
         if getattr(viewer, "is_authenticated", False) and viewer.is_active
         else None
     )
-    overrides = (
-        dict(
-            MetadataFieldOverride.objects.filter(
-                user=owner, identity=identity
-            ).values_list("field", "value")
-        )
-        if owner
-        else {}
-    )
+    overrides = {}
+    if owner:
+        rows = MetadataFieldOverride.objects.filter(user=owner)
+        if identity.has_relationships or identity.shared_group_id:
+            peers = member_identities(identity, owner).exclude(pk=identity.pk)
+            inherited = rows.filter(identity__in=peers).order_by(
+                "identity__original_item_id", "identity_id",
+            )
+            for field, value in inherited.values_list("field", "value"):
+                overrides.setdefault(field, value)
+        overrides.update(rows.filter(identity=identity).values_list("field", "value"))
     active_fields = set(
         FIELDS if preferences["default_order"] else preferences["field_orders"]
     )
@@ -564,7 +576,7 @@ def apply_detail_selection(request, metadata, selection):
 
 
 def apply_carousel_fields(carousel, selection):
-    """Use selected art in the existing gallery without reviving an absent hero."""
+    """Apply the selected backdrop and logo to the existing gallery."""
     fields = selection["active_fields"]
     if not fields.intersection({"backdrop", "logo"}):
         return carousel
@@ -586,8 +598,10 @@ def apply_carousel_fields(carousel, selection):
         if not overview and not gallery.get("photos") and not gallery.get("video"):
             gallery["photos"] = [{"url": hero["url"], "thumb_url": hero["url"]}]
     else:
-        hero = overview = None
-    if not (overview or gallery.get("video") or gallery.get("photos")):
+        overview = None
+        if not hero.get("logo_url"):
+            hero = None
+    if not (hero or overview or gallery.get("video") or gallery.get("photos")):
         return None
     return {**gallery, "overview": overview, "hero": hero}
 

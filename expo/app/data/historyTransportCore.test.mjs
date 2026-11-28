@@ -71,17 +71,17 @@ test('entries expose delete and edit rights per media type', () => {
   assert.equal(m.instanceId, 7);
 });
 
-test('movie watches and legacy tracking rows keep distinct edit addresses even for matching numbers', async () => {
+test('movie watches and legacy tracking rows keep distinct signed edit addresses', async () => {
   const [day] = historyDaysFromPayload({ results: [{ entries: [
     { ...movie, record_type: 'movie_tracker' },
-    { ...movie, record_type: 'movie_play', tracking_item: movie.item, item: null },
+    { ...movie, instance_id: -movie.instance_id, record_type: 'movie_play', tracking_item: movie.item, item: null },
   ] }] });
   const calls = [];
   const actions = createRemoteHistoryActions(async (path, options) => { calls.push([path, options]); });
   await actions.updateEntry({ ...day.entries[0], score: 6 });
   await actions.deleteEntry(day.entries[1]);
   assert.equal(calls[0][0], '/api/v1/history/entries/movie/7/?record_type=movie_tracker');
-  assert.equal(calls[1][0], '/api/v1/history/entries/movie/7/?record_type=movie_play');
+  assert.equal(calls[1][0], '/api/v1/history/entries/movie/-7/?record_type=movie_play');
   assert.equal(day.entries[1].unlinked, true);
   assert.equal(day.entries[1].canViewActivity, false);
   assert.equal(day.entries[1].canDelete, true);

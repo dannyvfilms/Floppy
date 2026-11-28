@@ -191,7 +191,6 @@ def sync_episode_ratings() -> int:
         rating = ratings.get(subject)
         if rating is None:
             if subject and subject == item.imdb_rating_tconst:
-                # Keep the same subject's score if the ratings download is unavailable.
                 rating = (item.imdb_rating, item.imdb_rating_count)
             elif subject and method == "position" and not item.imdb_rating_tconst:
                 continue

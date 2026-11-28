@@ -923,8 +923,19 @@ def preview_tv_provider_switch(user, item: Item) -> TvProviderSwitch:
         decision = tv_switch_decision.prepare_switch(
             item, target_source, candidate, user_id=user.pk
         )
-        reason = decision.reason
-        if not reason:
+    if tv_switch_decision.missing_episode_manifests(decision):
+        try:
+            tv_switch_decision._collect_episode_evidence(decision)
+        except (services.ProviderAPIError, requests.RequestException, ValueError):
+            pass
+        else:
+            decision = tv_switch_decision.prepare_switch(
+                item, target_source, decision.target_media_id, user_id=user.pk,
+            )
+
+    reason = decision.reason
+    if not reason:
+        with read_only_provider_counts():
             try:
                 numbers = list(decision.season_numbers)
                 metadata = services.get_media_metadata(

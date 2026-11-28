@@ -301,7 +301,6 @@ class JellyfinRatingIdLevelTests(TestCase):
         )
 
     def _rate(self, item):
-        # Both entity types legitimately report the same numeric TVDB value.
         both = _find(COLLIDING_TVDB_ID, "tvdb_id")
         both["tv_episode_results"] = [
             {"show_id": int(NEWSRADIO_ID), "season_number": 3, "episode_number": 16}

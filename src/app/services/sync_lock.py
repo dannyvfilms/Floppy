@@ -112,8 +112,7 @@ def lock_identity_graph():
     """Fence catalog membership until the enclosing write transaction commits."""
     require_atomic("An identity graph lock requires a transaction.")
     if connection.vendor == "postgresql":
-        # Shared changes can affect multiple private graphs, including an edge
-        # that has never existed. Serialize infrequent catalog edits, not reads.
+        # A new shared link can change catalog membership for multiple viewers.
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(1869376613, 2145)")
     else:

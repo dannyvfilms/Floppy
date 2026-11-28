@@ -42,6 +42,7 @@ from app.services.episode_matching import (
     match_episode,
     verified_episode_ids,
 )
+from app.services.floppy_identity import identity_for_item, member_item_ids
 from app.services.progress_changes import record_progress_change
 from app.services.sync_lock import state_transaction
 from app.services.tracking_hydration import ensure_item_metadata
@@ -51,7 +52,7 @@ from integrations.oauth_scope_info import has_full_account_access
 from .authentication import APIKeyAuthentication, BearerAuthentication
 from .helpers import paginate_data, parse_limit_offset, try_parse_datetime_input
 from .idempotency import execute_with_receipt
-from .schema import FLOPPY_REFERENCE_PROPERTIES
+from .schema import FLOPPY_ADDRESS_PROPERTIES, FLOPPY_REFERENCE_PROPERTIES
 
 logger = logging.getLogger(__name__)
 
@@ -416,7 +417,7 @@ def _find_existing_item(
         filters["season_number"] = season_number
         filters["episode_number"] = episode_number
         filters["episode_order__isnull"] = True
-    return Item.objects.filter(**filters).order_by("id").first()
+    return Item.objects.filter(**filters).select_related("floppy_identity").order_by("id").first()
 
 
 def resolve_video_item(user, media_type, ids, season_number, episode_number, *, create):
@@ -642,10 +643,10 @@ def item_reference_maps(items, *, minimal=False, viewer=None):
     shows = Item.objects.filter(
         media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value),
         media_id__in=[media_id for _, media_id in episode_media_ids],
-    ).order_by("id")
+    ).select_related("floppy_identity").order_by("id")
     if minimal:
         shows = shows.only(
-            "source", "media_id", "provider_external_ids", "library_media_type"
+            "source", "media_id", "provider_external_ids", "library_media_type", "floppy_identity"
         )
     return {
         (show.source, show.media_id, show.library_media_type): show for show in shows
@@ -889,8 +890,6 @@ def _write_request_error(data, *, require_position):
         require_position=require_position,
     )
 
-    return None
-
 
 EPISODE_IDS_SCHEMA = {
     "type": "object",
@@ -1038,7 +1037,7 @@ class PlaybackProgressView(drf_views.APIView):
         queryset = PlaybackProgress.objects.filter(
             user=user,
             item__media_type__in=media_types,
-        ).select_related("item")
+        ).select_related("item__floppy_identity")
         if filters["updated_since"]:
             queryset = queryset.filter(updated_at__gte=filters["updated_since"])
         if filters["completed"] is not None:
@@ -1205,10 +1204,12 @@ class PlaybackProgressView(drf_views.APIView):
                 episode_order_id=item.episode_order_id,
             )
             with state_transaction(request.user.pk):
-                PlaybackProgress.objects.filter(
-                    user=request.user,
-                    item__in=same_media,
-                ).delete()
+                scope = Q(item__in=same_media)
+                if (identity := identity_for_item(item)) and (
+                    identity.has_relationships or identity.shared_group_id
+                ):
+                    scope |= Q(item_id__in=member_item_ids(identity, request.user))
+                PlaybackProgress.objects.filter(scope, user=request.user).delete()
             return Response(status=HTTP.NO_CONTENT)
 
 
@@ -1216,6 +1217,7 @@ class PlaybackProgressView(drf_views.APIView):
 _NOW_PLAYING_SCHEMA = {
     "type": "object",
     "properties": {
+        **FLOPPY_ADDRESS_PROPERTIES,
         "active": {"type": "boolean"},
         "media_type": {"type": "string", "nullable": True},
         "source": {"type": "string", "nullable": True},
@@ -1285,6 +1287,7 @@ def build_now_playing_payload(user):
         "source": state.get("source"),
         "media_id": state.get("media_id"),
         **ids,
+        **card.get("floppy_reference", {}),
         "title": card["title"],
         "subtitle": card["subtitle"],
         "episode_code": card["episode_code"],
@@ -1367,7 +1370,10 @@ class HomePlaybackCardsView(drf_views.APIView):
     @extend_schema(
         description="Return the signed-in user's active Home playback cards.",
         responses={200: {"type": "object", "properties": {
-            "cards": {"type": "array", "items": {"type": "object"}},
+            "cards": {
+                "type": "array",
+                "items": {"type": "object", "properties": FLOPPY_ADDRESS_PROPERTIES},
+            },
         }}},
     )
     def get(self, request):
@@ -1389,6 +1395,7 @@ class HomePlaybackCardsView(drf_views.APIView):
             cards.append({
                 "id": f"{source}-{media_type}-{media_id}",
                 **identity,
+                **card.get("floppy_reference", {}),
                 "title": card["title"],
                 "subtitle": card["subtitle"],
                 "episode_code": card["episode_code"],

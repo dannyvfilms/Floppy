@@ -630,6 +630,34 @@ class FloppyIdentityApiTests(FloppyApiTestCase):
                 3,
             )
 
+    def test_episode_watch_retry_finds_the_same_play_after_order_archive(self):
+        identity = identity_for_item(self.items_by_type["episode"][0])
+        request = {"operation_id": str(uuid4())}
+        first = self.watch(identity, request)
+        self.assertEqual(first.status_code, 201, first.data)
+        Episode.all_objects.filter(pk=first.data["play_id"]).update(order_archived=True)
+        self.assertFalse(Episode.objects.filter(pk=first.data["play_id"]).exists())
+
+        retry = self.watch(identity, request)
+        self.assertEqual(retry.status_code, 200, retry.data)
+        self.assertEqual(retry.data["play_id"], first.data["play_id"])
+        self.assertFalse(retry.data["created"])
+        self.assertEqual(
+            Episode.all_objects.filter(watch_operation_id=request["operation_id"]).count(), 1,
+        )
+        self.assertEqual(self.watch(identity, request, self.auth_headers2).status_code, 409)
+
+    def test_demo_cannot_apply_a_catalog_link(self):
+        self.user1.is_demo = True
+        self.user1.save(update_fields=["is_demo"])
+        self.user1.user_permissions.add(Permission.objects.get(codename="manage_floppy_catalog"))
+
+        self.client.force_login(self.user1)
+        response = self.relation(self.left, self.right, scope="shared", headers={"HTTP_ACCEPT": "application/json"})
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.client.get(self.route(self.left)).status_code, 200)
+        self.assertEqual(self.watch(self.left, headers={"HTTP_ACCEPT": "application/json"}).status_code, 201)
+
     def test_rolled_back_episode_watch_never_starts_catalog_projection(self):
         from django.db import transaction
 

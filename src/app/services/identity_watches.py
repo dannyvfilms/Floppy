@@ -357,7 +357,7 @@ def _find_watch_by_operation(actor, operation_id):
             lambda row: row.movie.user_id,
         ),
         (
-            Episode.objects.filter(watch_operation_id=operation_id).select_related(
+            Episode.all_objects.filter(watch_operation_id=operation_id).select_related(
                 "related_season"
             ),
             lambda row: row.related_season.user_id,

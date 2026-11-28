@@ -1,6 +1,3 @@
-// Pure Floppy permanent-identity and metadata-field constants/parsers shared by
-// universal components, browser adapters and Expo transports.
-
 export const FLOPPY_KINDS = ['movie', 'show', 'season', 'episode'];
 export const FLOPPY_UUID_PATTERN = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 
@@ -85,14 +82,12 @@ export function metadataFieldRequest(template, field, value, { stripPrefix = fal
     : { path, method: 'PUT', body: { value } };
 }
 
-/** Map a FloppyIdentityControls command + payload to its key in identity_actions. */
 export function floppyActionKey(command, payload = {}) {
   if (payload.relationship === 'source') return `source_${command}`;
   if (command === 'link') return payload.scope === 'shared' ? 'shared_link' : 'personal_link';
   return command;
 }
 
-/** Format edition choices for both FloppyIdentityControls and TrackForm. */
 export function floppyEditionOptions(editions = []) {
   return [
     { value: '', label: 'Choose an edition' },

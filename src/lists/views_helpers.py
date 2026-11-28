@@ -6,11 +6,13 @@ pure helpers called by views in views.py (and its submodules).
 """
 
 import logging
+from copy import copy
 from dataclasses import replace
 
 from django.apps import apps
 from django.conf import settings
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count, F, Max, Q
 from django.urls import reverse
 from django.utils.text import slugify
@@ -27,6 +29,7 @@ from app.models import (
 )
 from app.providers import services
 from app.services import metadata_resolution
+from app.services.floppy_identity import linked_item_groups
 from integrations.imports import helpers as import_helpers
 from integrations.models import TraktAccount
 from lists.models import CustomList, CustomListItem
@@ -120,37 +123,8 @@ def get_public_list_for_item(list_reference, item):
 
 
 def _get_completed_item_ids(user, item_ids):
-    """Return the subset of item_ids that the user has marked Completed in any media type.
-
-    ``item_ids`` may be a subquery of ids (``values("item_id")``), which keeps
-    the queries the same size however long the list is.
-    """
-    completed = set()
-    for media_type in MediaTypes.values:
-        if media_type == MediaTypes.EPISODE.value:
-            continue  # Episode has no status/user field
-        try:
-            model = apps.get_model("app", media_type)
-        except LookupError:
-            continue
-        completed.update(
-            model.objects.filter(
-                item_id__in=item_ids,
-                user=user,
-                status="Completed",
-            )
-            .values_list("item_id", flat=True)
-            .distinct()
-        )
-    from app.library_query.spec import ROUTING_MODEL
-    from app.library_query.trackers import tracker_sources
-
-    source = tracker_sources(user, MediaTypes.MUSIC.value, ROUTING_MODEL, include_albums=True)[0]
-    completed.update(
-        Item.objects.filter(pk__in=item_ids).filter(pk__in=source.item_ids(user, Q(status=Status.COMPLETED.value)))
-        .values_list("pk", flat=True)
-    )
-    return completed
+    """Return the listed Items completed on this record or a viewer-linked peer."""
+    return set(_completed_items(user).filter(pk__in=item_ids).values_list("pk", flat=True))
 
 
 def _get_item_last_watched_dates(user, item_ids):
@@ -239,9 +213,17 @@ def _get_item_last_watched_dates(user, item_ids):
     return item_last_watched
 
 
-def _get_list_completed_counts(user, list_ids):
-    """Count completed memberships in SQL without loading the list contents."""
-    completed = Q(pk__in=[])
+def _completed_items(user):
+    from django.db.models import Exists, OuterRef
+
+    from app.library_query.spec import ROUTING_MODEL
+    from app.library_query.trackers import tracker_sources
+    from app.models import Episode, PodcastShowTracker
+    from app.services.floppy_identity import items_with_linked_peers
+
+    completed = Q(pk__in=Episode.objects.filter(
+        related_season__user=user, end_date__isnull=False,
+    ).values("item_id"))
     for media_type in MediaTypes.values:
         if media_type == MediaTypes.EPISODE.value:
             continue
@@ -250,31 +232,31 @@ def _get_list_completed_counts(user, list_ids):
         except LookupError:
             continue
         completed |= Q(
-            item_id__in=model.objects.filter(
+            pk__in=model.objects.filter(
                 user=user,
                 status=Status.COMPLETED.value,
             ).values("item_id"),
         )
-    from django.db.models import Exists, OuterRef
-
-    from app.models import PodcastShowTracker
-
     show_tracker = PodcastShowTracker.objects.filter(
         user=user,
         status=Status.COMPLETED.value,
         show__podcast_uuid=OuterRef("media_id"),
         show__source=OuterRef("source"),
     )
-    completed |= Q(item_id__in=Item.objects.filter(
+    completed |= Q(pk__in=Item.objects.filter(
         media_type=MediaTypes.PODCAST.value,
     ).filter(Exists(show_tracker)).values("pk"))
-    from app.library_query.spec import ROUTING_MODEL
-    from app.library_query.trackers import tracker_sources
-
     source = tracker_sources(user, MediaTypes.MUSIC.value, ROUTING_MODEL, include_albums=True)[0]
-    completed |= Q(item_id__in=source.item_ids(user, Q(status=Status.COMPLETED.value)))
+    completed |= Q(pk__in=source.item_ids(user, Q(status=Status.COMPLETED.value)))
+    return items_with_linked_peers(Item.objects.filter(completed).order_by(), user)
+
+
+def _get_list_completed_counts(user, list_ids):
+    """Count each completed list membership once across all matching tracker rows."""
     return dict(
-        CustomListItem.objects.filter(completed, custom_list_id__in=list_ids)
+        CustomListItem.objects.filter(
+            custom_list_id__in=list_ids, item_id__in=_completed_items(user).values("pk"),
+        )
         .order_by()
         .values("custom_list_id")
         .annotate(completed_count=Count("item_id", distinct=True))
@@ -802,7 +784,7 @@ def build_tier_columns(custom_list, items):
     return columns, unranked
 
 
-def _attach_media_with_aggregation(item_list, media_user):
+def _attach_media_with_aggregation(item_list, media_user, *, linked_groups=None):
     """Attach `.media` to each item in item_list using the given user's library data.
 
     Uses the smart-list version of Episode normalization so that Episode entries
@@ -810,14 +792,15 @@ def _attach_media_with_aggregation(item_list, media_user):
     card templates.
     """
     media_by_item_id = {}
+    if linked_groups is None:
+        linked_groups = linked_item_groups(item_list, media_user)
     media_types_in_items = {item.media_type for item in item_list}
     media_manager = MediaManager()
 
     for media_type in media_types_in_items:
         model = apps.get_model("app", media_type)
-        item_ids = [item.id for item in item_list if item.media_type == media_type]
-        if not item_ids:
-            continue
+        items = [item for item in item_list if item.media_type == media_type]
+        item_ids = {peer_id for item in items for peer_id in linked_groups.get(item.pk, (item.pk,))}
 
         if media_type == MediaTypes.EPISODE.value:
             filter_kwargs = {
@@ -862,12 +845,20 @@ def _attach_media_with_aggregation(item_list, media_user):
                     )
             entries_by_item.setdefault(entry.item_id, []).append(entry)
 
-        for item_id, entries in entries_by_item.items():
-            entries.sort(key=lambda entry: entry.created_at, reverse=True)
-            display_media = entries[0]
-            if len(entries) > 1:
+        for item in items:
+            peers = linked_groups.get(item.pk)
+            entries = (
+                [entry for peer in peers for entry in entries_by_item.get(peer, ())]
+                if peers
+                else entries_by_item.get(item.pk, [])
+            )
+            if not entries:
+                continue
+            entries.sort(key=lambda entry: (entry.created_at, entry.pk), reverse=True)
+            display_media = copy(entries[0]) if peers else entries[0]
+            if len(entries) > 1 and media_type != MediaTypes.EPISODE.value:
                 media_manager._aggregate_item_data(display_media, entries)
-            media_by_item_id[item_id] = display_media
+            media_by_item_id[item.pk] = display_media
 
     from app.services.podcast_list_tracking import podcast_show_trackers_for_items
 
@@ -1005,16 +996,48 @@ def _extract_display_platform(item, collection_platforms_by_item_id=None):
     return ""
 
 
-def list_has_item_identity(custom_list, item):
+@transaction.atomic
+def add_list_item_once(custom_list, item, viewer, *, added_by=None):
+    """Check and add a manual membership under the list's ordering lock."""
+    CustomListItem.objects.lock_custom_lists([custom_list.pk])
+    if list_has_item_identity(custom_list, item, viewer=viewer):
+        return False
+    CustomListItem.objects.create(custom_list=custom_list, item=item, added_by=added_by)
+    return True
+
+
+def new_manual_list_items(custom_list, items, viewer):
+    """Choose the first item of each newly added title in a manual bulk addition."""
+    groups = linked_item_groups(items, viewer)
+    candidates = {peer for item in items for peer in groups.get(item.pk, (item.pk,))}
+    present = set(custom_list.items.filter(pk__in=candidates).values_list("pk", flat=True))
+    new_items = []
+    for item in items:
+        if present.isdisjoint(groups.get(item.pk, (item.pk,))):
+            new_items.append(item)
+            present.add(item.pk)
+    return new_items
+
+
+def list_has_item_identity(custom_list, item, *, viewer=None):
     """Return True if the list holds this title in any library bucket.
 
     The same title can be stored as several Item rows (one per library bucket),
     so checking only ``item.id`` would let a second bucket's row in twice.
     """
-    return custom_list.items.filter(
+    from app.services.floppy_identity import identity_for_item, member_item_ids
+
+    if custom_list.items.filter(
         media_id=item.media_id,
         source=item.source,
         media_type=item.media_type,
         season_number=item.season_number,
         episode_number=item.episode_number,
-    ).exists()
+    ).exists():
+        return True
+    identity = identity_for_item(item)
+    if identity and (identity.has_relationships or identity.shared_group_id):
+        return custom_list.items.filter(
+            pk__in=member_item_ids(identity, viewer or custom_list.owner),
+        ).exists()
+    return False

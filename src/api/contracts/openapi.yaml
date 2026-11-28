@@ -860,7 +860,10 @@ paths:
   /api/v1/history/:
     get:
       operationId: listHistory
-      description: Return the user's history grouped by day, newest first.
+      description: |-
+        Return the user's history grouped by day, newest first.
+
+        Concrete movie plays have negative instance IDs for History writes.
       parameters:
       - in: query
         name: album
@@ -1111,6 +1114,9 @@ paths:
                             instance_id:
                               type: integer
                               nullable: true
+                              description: Use the returned instance ID unchanged.
+                                Negative movie IDs address concrete plays. Positive
+                                untyped movie IDs address trackers.
                             tracker_id:
                               type: integer
                               description: Owning tracker of a concrete movie play.
@@ -1125,6 +1131,8 @@ paths:
         name: instance_id
         schema:
           type: integer
+        description: Use the returned instance ID unchanged. Negative movie IDs address
+          concrete plays. Positive untyped movie IDs address trackers.
         required: true
       - in: path
         name: media_type
@@ -1139,6 +1147,8 @@ paths:
           - anime_movie_play
           - movie_play
           - movie_tracker
+        description: Required for anime movie plays and accepted with positive movie
+          play IDs.
       tags:
       - api
       requestBody:
@@ -1183,6 +1193,8 @@ paths:
         name: instance_id
         schema:
           type: integer
+        description: Use the returned instance ID unchanged. Negative movie IDs address
+          concrete plays. Positive untyped movie IDs address trackers.
         required: true
       - in: path
         name: media_type
@@ -1197,6 +1209,8 @@ paths:
           - anime_movie_play
           - movie_play
           - movie_tracker
+        description: Required for anime movie plays and accepted with positive movie
+          play IDs.
       tags:
       - api
       security:
@@ -5059,6 +5073,16 @@ paths:
               schema:
                 type: object
                 properties:
+                  floppy_id:
+                    type: string
+                    format: uuid
+                  floppy_kind:
+                    type: string
+                    enum:
+                    - movie
+                    - show
+                    - season
+                    - episode
                   active:
                     type: boolean
                   media_type:

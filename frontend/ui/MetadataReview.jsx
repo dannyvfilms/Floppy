@@ -682,6 +682,7 @@ export function FloppyIdentityControls({ model, palette, onCopy, onAction, onSav
   </View>;
 }
 
+// Web confirms single-show moves here. Expo uses the bulk library move.
 export function TvProviderSwitch({ model = {}, labels, palette, onMove, onCancel, onBack, linkProps }) {
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);

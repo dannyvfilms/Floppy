@@ -29,7 +29,7 @@ from app.models import (
 )
 from app.progress_log import progress
 from app.providers import services, tmdb, tvdb
-from app.services.episode_evidence import canonical_digest
+from app.services.episode_evidence import canonical_digest, provider_manifests
 from app.services.episode_matching import EpisodeCatalogue, match_episode, match_season
 from app.services.floppy_identity import apply_verified_links, link_vetoed
 from app.services.sync_lock import (
@@ -95,6 +95,7 @@ class SwitchDecision:
         default_factory=dict
     )
     target_episode_ids: dict[tuple[int, int], str] = field(default_factory=dict)
+    tracking_owner_ids: tuple[int, ...] | None = None
 
     def _matches_series_ids(self, external_ids):
         return isinstance(external_ids, dict) and all(
@@ -217,7 +218,6 @@ def _owned_rows(item_ids, source_ids, destinations, owners, tracked_pairs):
 
     sections = []
     for model, owner_filter in owned_item_relations(owners[0]):
-        # Each relation has one ownership path, e.g. user_id or custom_list__owner_id.
         (owner_field,) = owner_filter
         qs = model._base_manager.filter(
             item_id__in=item_ids,
@@ -524,6 +524,8 @@ def _inventory(decision):
     )
     if decision.user_id is not None:
         tvs = tvs.filter(user_id=decision.user_id)
+    elif decision.tracking_owner_ids is not None:
+        tvs = tvs.filter(user_id__in=decision.tracking_owner_ids)
     trackers = list(tvs.order_by("pk").values())
     owners = [
         row["user_id"] for row in trackers if row["item_id"] == decision.source_item_id
@@ -555,7 +557,11 @@ def _inventory(decision):
     items = [
         row
         for row in items
-        if row.pk not in other_items or row.source == decision.target_source
+        if row.pk not in other_items
+        or (
+            row.source == decision.target_source
+            and (decision.tracking_owner_ids is None or row.episode_order_id is None)
+        )
     ]
     if (
         any(row["active_episode_order_id"] for row in trackers)
@@ -750,7 +756,10 @@ def record_verified_switch(decision, pairs):
     )
 
 
-def prepare_switch(source_item, target_source, target_media_id=None, *, user_id=None):
+def prepare_switch(
+    source_item, target_source, target_media_id=None, *, user_id=None,
+    tracking_owner_ids: tuple[int, ...] | None = None,
+):
     """Verify the series through the official TMDB assertion, then inspect local state."""
     decision = SwitchDecision(
         source_item.pk,
@@ -759,6 +768,7 @@ def prepare_switch(source_item, target_source, target_media_id=None, *, user_id=
         target_source,
         str(target_media_id or ""),
         user_id,
+        tracking_owner_ids=tracking_owner_ids,
     )
     if (
         {source_item.source, target_source} != {Sources.TMDB.value, Sources.TVDB.value}
@@ -793,6 +803,7 @@ def recheck_switch(decision):
             decision.target_source,
             decision.target_media_id,
             decision.user_id,
+            tracking_owner_ids=decision.tracking_owner_ids,
         )
     )
     if not decision.revision or current != decision:
@@ -823,8 +834,74 @@ def _refresh_shared_switch(user_ids, target_item_id):
     reload_calendar.apply_async(kwargs={"item_ids": [target_item_id]}, countdown=3)
 
 
+def missing_episode_manifests(decision):
+    """Check for absent evidence without treating a current contradiction as missing."""
+    if decision.reason not in {_SEASONS, _EPISODES} or not decision.evidence_seasons:
+        return False
+    listings = {}
+    for provider, media_id in (
+        (decision.source, decision.source_media_id),
+        (decision.target_source, decision.target_media_id),
+    ):
+        listings[provider] = set(
+            provider_manifests(provider, media_id)
+            .filter(issuer=f"{provider}_season_listing", order_key__in=("", "default"), edition__in=("", "default"))
+            .values_list("season_number", flat=True)
+        )
+    affected = set(decision.evidence_seasons)
+    if not affected.issubset(listings[decision.source]):
+        return True
+    if decision.target_seasons:
+        return not set(decision.target_seasons.values()).issubset(listings[decision.target_source])
+    return not affected.issubset(listings[decision.target_source])
+
+
+def _collect_tvdb_source_evidence(decision):
+    source_id, target_id = decision.source_media_id, decision.target_media_id
+    seasons = decision.evidence_seasons
+    source = tvdb.tv_with_seasons(source_id, seasons, refresh_evidence=True)
+    target_seasons = tmdb.tv(target_id).get("related", {}).get("seasons", ())
+    numbers = sorted({row["season_number"] for row in target_seasons} | set(seasons))
+    target = tmdb.tv_with_seasons(target_id, numbers, refresh_evidence=True)
+    track_coords = set(decision.evidence_episodes)
+    for number in seasons:
+        listing = source.get(f"season/{number}") or {}
+        if not (listing.get("season_ids") or {}).get("tvdb"):
+            return None
+        if not any(
+            (target.get(f"season/{candidate}", {}).get("season_ids") or {}).get("tvdb")
+            == listing["season_ids"]["tvdb"] for candidate in numbers
+        ):
+            track_coords.update(
+                (number, row["episode_number"])
+                for row in listing.get("episodes", ())
+                if row.get("episode_number") is not None
+            )
+    for season, episode in sorted(track_coords):
+        detail = tvdb.episode(source_id, season, episode, refresh_evidence=True)
+        ids = detail.get("episode_ids") or {}
+        if not ids.get("tvdb"):
+            return None
+        if not ids.get("tmdb"):
+            match = tmdb.find(ids["tvdb"], "tvdb_id")
+            candidates = {
+                (row["season_number"], row["episode_number"])
+                for row in match.get("tv_episode_results", ())
+                if str(row.get("show_id")) == target_id
+                and row.get("season_number") is not None
+                and row.get("episode_number") is not None
+            }
+            if len(candidates) > 1:
+                return None
+            coords = next(iter(candidates), (season, episode))
+            tmdb.episode(target_id, *coords, refresh_evidence=True)
+    return target
+
+
 def _collect_episode_evidence(decision):
-    """Refresh official observations outside the switch transaction on a worker."""
+    """Refresh official observations outside the switch transaction."""
+    if decision.source == Sources.TVDB.value:
+        return _collect_tvdb_source_evidence(decision)
     source_id, target_id = decision.source_media_id, decision.target_media_id
     seasons = decision.evidence_seasons
     source = tmdb.tv_with_seasons(source_id, seasons, refresh_evidence=True)
@@ -906,7 +983,7 @@ def migrate_tv_item_to_tvdb(
     existing_only: bool = False,
     require_auto_move: bool = False,
 ) -> TvMigrationResult:
-    """Preview or apply the same decision for every owner of this show's tracking."""
+    """Apply a verified shared switch to the eligible owners' tracking."""
     from app.services.library_migration import (
         LibraryMigrationError,
         transfer_tv_tracking,
@@ -918,7 +995,27 @@ def migrate_tv_item_to_tvdb(
         return TvMigrationResult(False, "grouped anime item, skipped")
     if not tvdb.enabled():
         return TvMigrationResult(False, "TVDB not configured")
-    decision = prepare_switch(item, Sources.TVDB.value, None)
+    eligible_owners = None
+    owner_ids = None
+    if require_auto_move:
+        eligible_owners = (
+            get_user_model()
+            .objects.filter(
+                tv__item=item,
+                tv_metadata_source_default=Sources.TVDB.value,
+                tv_auto_move_to_default_provider=True,
+            )
+            .order_by("pk")
+            .values_list("pk", flat=True)
+        )
+        owner_ids = tuple(eligible_owners)
+        if not owner_ids:
+            return TvMigrationResult(
+                False, "No viewer still requests an automatic move to TVDB."
+            )
+    decision = prepare_switch(
+        item, Sources.TVDB.value, tracking_owner_ids=owner_ids,
+    )
     target_id = decision.target_media_id
     metadata = None
     if require_auto_move and decision.evidence_seasons:
@@ -936,7 +1033,9 @@ def migrate_tv_item_to_tvdb(
                 "The providers could not verify every affected episode.",
                 target_id,
             )
-        decision = prepare_switch(item, Sources.TVDB.value, target_id)
+        decision = prepare_switch(
+            item, Sources.TVDB.value, target_id, tracking_owner_ids=owner_ids,
+        )
     if decision.reason:
         return TvMigrationResult(False, decision.reason, target_id)
     address = {
@@ -987,29 +1086,24 @@ def migrate_tv_item_to_tvdb(
         with transaction.atomic(), suppress_media_change_side_effects():
             lock_identity_graph()
             lock_switch_inventory()
-            if reason := recheck_switch(decision):
-                return TvMigrationResult(False, reason, target_id)
-            if require_auto_move:
-                # Hold one current opt-in through commit. An administrator's
-                # explicit duplicate command does not rely on this preference.
-                authorized_viewer = (
-                    get_user_model()
-                    .objects.filter(
-                        tv__item=item,
-                        tv_metadata_source_default=Sources.TVDB.value,
-                        tv_auto_move_to_default_provider=True,
-                    )
-                    .select_for_update(of=("self",), nowait=True)
-                    .order_by("pk")
-                    .values_list("pk", flat=True)
-                    .first()
+            trackers = (
+                TV.objects.filter(item=item).select_related("user").order_by("pk")
+            )
+            if eligible_owners is not None:
+                current_owners = tuple(
+                    eligible_owners.select_for_update(of=("self",), nowait=True)
                 )
-                if authorized_viewer is None:
+                if not current_owners:
                     return TvMigrationResult(
                         False,
                         "No viewer still requests an automatic move to TVDB.",
                         target_id,
                     )
+                if current_owners != owner_ids:
+                    return TvMigrationResult(False, _STALE, target_id)
+                trackers = trackers.filter(user_id__in=owner_ids)
+            if reason := recheck_switch(decision):
+                return TvMigrationResult(False, reason, target_id)
             if existing_only:
                 target = Item.objects.filter(**address).first()
                 if target is None:
@@ -1018,9 +1112,7 @@ def migrate_tv_item_to_tvdb(
                     )
             else:
                 target = ensure_switch_target_item(item, decision, metadata)
-            trackers = list(
-                TV.objects.filter(item=item).select_related("user").order_by("pk")
-            )
+            trackers = list(trackers)
             for tracker in trackers:
                 transfer_tv_tracking(
                     tracker.user,

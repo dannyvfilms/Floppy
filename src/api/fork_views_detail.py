@@ -1285,52 +1285,41 @@ def _collection_episode_resolution_counts(user, item, stats):
     A recorded episode uses its latest copy; broader entries cover episodes
     according to the existing show/season collection fallback rules.
     """
+    from app.helpers import collected_items, is_item_collected, latest_collection_copies
+
     series = Item.objects.in_series(item)
     episodes = series.filter(media_type=MediaTypes.EPISODE.value)
     if item.media_type == MediaTypes.SEASON.value:
         episodes = episodes.filter(season_number=item.season_number)
     else:
         episodes = episodes.exclude(season_number=0)
-    episode_rows = list(episodes.values("id", "season_number"))
-    ids = [row["id"] for row in episode_rows]
-    episode_copies = CollectionEntry.objects.filter(
-        user=user, item_id__in=ids,
-    ).order_by("item_id", "-collected_at", "-id").values("item_id", "resolution")
-    latest = {}
-    for entry in episode_copies:
-        latest.setdefault(entry["item_id"], entry["resolution"] or "")
-
-    seasons = CollectionEntry.objects.filter(
-        user=user, item__in=series.filter(media_type=MediaTypes.SEASON.value),
-    )
+    episode_rows = list(episodes.select_related("floppy_identity"))
+    seasons = series.filter(media_type=MediaTypes.SEASON.value)
     if item.media_type == MediaTypes.SEASON.value:
-        seasons = seasons.filter(item=item)
-    seasons = seasons.order_by("item__season_number", "-collected_at", "-id").values(
-        "item__season_number", "resolution",
-    )
+        seasons = seasons.filter(pk=item.pk)
+    season_rows = list(seasons.select_related("floppy_identity").order_by("season_number", "pk"))
+    copies = latest_collection_copies(user, episode_rows + season_rows)
+    latest = {episode.pk: copy.resolution or "" for episode in episode_rows if (copy := copies[episode.pk])}
     season_resolutions = {}
-    for entry in seasons:
-        season_resolutions.setdefault(entry["item__season_number"], entry["resolution"] or "")
+    for season in season_rows:
+        if copy := copies[season.pk]:
+            season_resolutions.setdefault(season.season_number, copy.resolution or "")
 
-    granular_entries = CollectionEntry.objects.filter(
-        user=user, item__in=series.filter(media_type__in=[MediaTypes.SEASON.value, MediaTypes.EPISODE.value]),
-    )
+    granular_items = series.filter(media_type__in=[MediaTypes.SEASON.value, MediaTypes.EPISODE.value])
     if item.media_type != MediaTypes.SEASON.value:
-        granular_entries = granular_entries.exclude(item__season_number=0)
-    granular = granular_entries.exists()
+        granular_items = granular_items.exclude(season_number=0)
+    granular = collected_items(user).filter(pk__in=granular_items).exists()
     parent = item if item.media_type != MediaTypes.SEASON.value else None
     if parent is None:
         from app.helpers import _resolve_show_item_for_season
 
         parent = _resolve_show_item_for_season(item)
-    show_entry = None if granular or parent is None else CollectionEntry.objects.filter(
-        user=user, item=parent,
-    ).order_by("-collected_at", "-id").values("resolution").first()
+    show_entry = None if granular or parent is None else is_item_collected(user, parent)
 
     counts = {}
     for episode in episode_rows:
-        episode_id = episode["id"]
-        season = episode["season_number"]
+        episode_id = episode.pk
+        season = episode.season_number
         if episode_id in latest:
             resolution = latest[episode_id]
         elif season in season_resolutions and (
@@ -1338,7 +1327,7 @@ def _collection_episode_resolution_counts(user, item, stats):
         ):
             resolution = season_resolutions[season]
         elif show_entry is not None:
-            resolution = show_entry["resolution"] or ""
+            resolution = show_entry.resolution or ""
         else:
             continue
         counts[resolution] = counts.get(resolution, 0) + 1
@@ -1347,12 +1336,14 @@ def _collection_episode_resolution_counts(user, item, stats):
     # Broader coverage can include those episodes without per-episode details.
     unclassified = max(0, stats["collected_episodes"] - sum(counts.values()))
     if unclassified:
-        resolution = (show_entry or {}).get("resolution") or ""
+        resolution = (show_entry.resolution or "") if show_entry else ""
         counts[resolution] = counts.get(resolution, 0) + unclassified
     return [{"resolution": resolution, "count": count} for resolution, count in counts.items()]
 
 
 def _collection_entries(request, tracked_type, **lookup):
+    from app.services.floppy_identity import items_with_linked_peers
+
     library = request.query_params.get("library_media_type")
     if metadata_resolution.is_grouped_anime_route(tracked_type, source=lookup["source"]):
         tracked_type, library = MediaTypes.TV.value, MediaTypes.ANIME.value
@@ -1361,7 +1352,7 @@ def _collection_entries(request, tracked_type, **lookup):
     )
     item = candidates.first()
     entries = (
-        CollectionEntry.objects.filter(user=request.user, item__in=candidates)
+        CollectionEntry.objects.filter(user=request.user, item__in=items_with_linked_peers(candidates, request.user))
         .select_related("item")
         .order_by("-collected_at", "-id")
     )
@@ -1372,8 +1363,7 @@ def _collection_entries(request, tracked_type, **lookup):
             serializer_class=CollectionEntrySerializer,
         ),
     }
-    # Include descendant copies in the context without changing the editable
-    # entries above, which are scoped to the exact item.
+    # Descendant copies are context for the title's collection audit.
     context_items = candidates
     if tracked_type in (MediaTypes.TV.value, MediaTypes.ANIME.value, MediaTypes.SEASON.value):
         # A collected episode can predate its parent Item.
@@ -1391,7 +1381,7 @@ def _collection_entries(request, tracked_type, **lookup):
             )
         context_items = series.filter(media_type__in={tracked_type, "season", "episode"}, **lookup)
     payload["context_copies"] = list(
-        CollectionEntry.objects.filter(user=request.user, item__in=context_items)
+        CollectionEntry.objects.filter(user=request.user, item__in=items_with_linked_peers(context_items, request.user))
         .order_by("item_id", "id")
         .values("id", "item_id", "item__title", "item__media_type", "item__season_number",
                 "item__episode_number", "resolution", "media_type", "hdr", "is_3d",

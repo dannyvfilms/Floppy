@@ -1,7 +1,9 @@
+from csv import DictReader, DictWriter
 from datetime import UTC, datetime
-from io import BytesIO
+from io import BytesIO, StringIO
 from pathlib import Path
 from unittest.mock import patch
+from uuid import uuid4
 
 from billiard.exceptions import SoftTimeLimitExceeded
 from django.contrib.auth import get_user_model
@@ -37,12 +39,241 @@ from integrations import exports
 from integrations.imports import (
     yamtrack,
 )
+from integrations.models import RestoredPlaybackObservation
 from lists.models import CustomList, CustomListItem
 
 mock_path = Path(__file__).resolve().parent.parent / "mock_data"
 app_mock_path = (
     Path(__file__).resolve().parent.parent.parent.parent / "app" / "tests" / "mock_data"
 )
+
+
+class PortableCatalogCsvTests(TestCase):
+    def setUp(self):
+        self.owner = get_user_model().objects.create_user(username="exporting")
+        self.viewer = get_user_model().objects.create_user(username="importing")
+        self.fields = {
+            "media_type": "movie",
+            "source": "tmdb",
+            "media_id": "84235",
+            "title": "Original",
+            "image": "https://example.org/title.jpg",
+        }
+        self.original = Item.objects.create(**self.fields)
+        Movie.objects.create(
+            user=self.owner,
+            item=self.original,
+            notes="Original note",
+            status="Planning",
+        )
+
+    @staticmethod
+    def backup(user, **kwargs):
+        return "".join(exports.generate_rows(user, **kwargs))
+
+    def test_tombstone_preserves_restored_rows_privately_without_changing_replacement(
+        self,
+    ):
+        original_id = str(self.original.floppy_identity.pk)
+        collection = CustomList.objects.create(name="Films", owner=self.owner)
+        CustomListItem.objects.create(custom_list=collection, item=self.original)
+        CollectionEntry.objects.create(
+            user=self.owner, item=self.original, media_type="DVD"
+        )
+        archive = self.backup(self.owner)
+        self.original.delete()
+        replacement = Item.objects.create(**{**self.fields, "title": "Replacement"})
+        tracker = Movie.objects.create(
+            user=self.viewer, item=replacement, notes="Replacement note"
+        )
+        copies = CollectionEntry.objects.create(
+            user=self.viewer, item=replacement, media_type="Blu-ray"
+        )
+        existing_list = CustomList.objects.create(name="Films", owner=self.viewer)
+        membership = CustomListItem.objects.create(
+            custom_list=existing_list, item=replacement
+        )
+
+        for mode in ("new", "overwrite"):
+            counts, warnings = yamtrack.importer(
+                BytesIO(archive.encode()), self.viewer, mode
+            )
+            self.assertEqual(counts, {})
+            self.assertIn("private archive", warnings)
+            self.assertEqual(Movie.objects.get(user=self.viewer).pk, tracker.pk)
+            self.assertEqual(
+                CollectionEntry.objects.get(user=self.viewer).pk, copies.pk
+            )
+            self.assertEqual(existing_list.customlistitem_set.get().pk, membership.pk)
+            self.assertEqual(
+                RestoredPlaybackObservation.objects.filter(user=self.viewer).count(), 3
+            )
+
+        archived = [
+            row
+            for row in DictReader(StringIO(self.backup(self.viewer)))
+            if row["floppy_id"] == original_id
+        ]
+        self.assertEqual(
+            {row["row_type"] for row in archived}, {"media", "list_item", "collection"}
+        )
+        self.assertNotIn(original_id, self.backup(self.owner))
+        self.assertNotIn(original_id, "".join(exports.generate_list_csv(existing_list)))
+        self.assertNotIn(
+            original_id,
+            self.backup(
+                self.viewer,
+                media_types=[],
+                include_lists=False,
+                include_collection=False,
+            ),
+        )
+
+        extra_viewer = get_user_model().objects.create_user(username="list-only")
+        stream = StringIO()
+        writer = DictWriter(stream, fieldnames=list(archived[0]))
+        writer.writeheader()
+        writer.writerow(next(row for row in archived if row["row_type"] == "list_item"))
+        yamtrack.importer(
+            BytesIO(stream.getvalue().encode()), extra_viewer, "new", lists_only=True
+        )
+        self.assertIn(original_id, self.backup(extra_viewer))
+
+    def test_overwrite_changes_only_the_resolved_item_at_a_shared_provider_address(
+        self,
+    ):
+        sibling = Item.objects.create(
+            **{**self.fields, "library_media_type": "anime", "title": "Other bucket"}
+        )
+        existing = Movie.objects.create(
+            user=self.viewer, item=sibling, notes="Sibling note"
+        )
+        Movie.objects.create(user=self.viewer, item=self.original, notes="Previous")
+        counts, warnings = yamtrack.importer(
+            BytesIO(self.backup(self.owner).encode()), self.viewer, "overwrite"
+        )
+        self.assertEqual(counts.get("movie"), 1)
+        self.assertEqual(warnings, "")
+        self.assertEqual(
+            Movie.objects.get(user=self.viewer, item=self.original).notes,
+            "Original note",
+        )
+        existing.refresh_from_db()
+        self.assertEqual(existing.notes, "Sibling note")
+
+    def test_typed_list_row_without_definition_keeps_ambiguous_names_private(self):
+        exported = CustomList.objects.create(owner=self.owner, name="Films")
+        CustomListItem.objects.create(custom_list=exported, item=self.original)
+        reader = DictReader(StringIO("".join(exports.generate_list_csv(exported))))
+        membership = next(row for row in reader if row["row_type"] == "list_item")
+        for _ in range(2):
+            CustomList.objects.create(owner=self.viewer, name=exported.name)
+        stream = StringIO()
+        writer = DictWriter(stream, fieldnames=reader.fieldnames)
+        writer.writeheader()
+        writer.writerow(membership)
+        _, warnings = yamtrack.importer(
+            BytesIO(stream.getvalue().encode()),
+            self.viewer,
+            "overwrite",
+            lists_only=True,
+        )
+        self.assertIn("private archive", warnings)
+        self.assertFalse(
+            CustomListItem.objects.filter(custom_list__owner=self.viewer).exists()
+        )
+
+    def test_foreign_uuid_can_restore_to_one_native_match_or_a_new_address(self):
+        original_id = str(self.original.floppy_identity.pk)
+        foreign_id = str(uuid4())
+        archive = self.backup(self.owner).replace(original_id, foreign_id)
+        _, warnings = yamtrack.importer(BytesIO(archive.encode()), self.viewer, "new")
+        self.assertEqual(warnings, "")
+        self.assertEqual(Movie.objects.get(user=self.viewer).item_id, self.original.pk)
+
+        target = get_user_model().objects.create_user(username="fresh-address")
+        fresh_archive = archive.replace(self.fields["media_id"], "85136")
+        _, warnings = yamtrack.importer(BytesIO(fresh_archive.encode()), target, "new")
+        self.assertEqual(warnings, "")
+        restored = Movie.objects.get(user=target).item
+        self.assertEqual(restored.media_id, "85136")
+        self.assertNotEqual(str(restored.floppy_identity.pk), foreign_id)
+
+    def test_fresh_private_address_is_accessible_to_other_rows_in_the_same_import(self):
+        item = Item.objects.create(
+            **{**self.fields, "source": "manual", "media_id": "original-private"}
+        )
+        for note in ("First tracker", "Second tracker"):
+            Movie.objects.create(user=self.owner, item=item, notes=note)
+        archive = (
+            self.backup(self.owner)
+            .replace("original-private", "restored-private")
+            .replace(str(item.floppy_identity.pk), str(uuid4()))
+        )
+        _, warnings = yamtrack.importer(BytesIO(archive.encode()), self.viewer, "new")
+        self.assertEqual(warnings, "")
+        self.assertCountEqual(
+            Movie.objects.filter(
+                user=self.viewer, item__media_id="restored-private"
+            ).values_list("notes", flat=True),
+            ["First tracker", "Second tracker"],
+        )
+
+    def test_fresh_episode_restore_keeps_native_evidence_private_across_retries(self):
+        for source in ("tmdb", "tvdb"):
+            with self.subTest(source=source):
+                owner = get_user_model().objects.create_user(
+                    username=f"source-{source}"
+                )
+                viewer = get_user_model().objects.create_user(
+                    username=f"viewer-{source}"
+                )
+                rows = [
+                    Item.objects.create(
+                        source=source,
+                        media_type=media_type,
+                        media_id="87231",
+                        season_number=season_number,
+                        episode_number=episode_number,
+                        provider_episode_id="88126" if episode_number else "",
+                        title="Series",
+                        image="https://example.org/series.jpg",
+                    )
+                    for media_type, season_number, episode_number in (
+                        ("tv", None, None),
+                        ("season", 1, None),
+                        ("episode", 1, 2),
+                    )
+                ]
+                show = TV.objects.create(user=owner, item=rows[0], status="Planning")
+                season = Season.objects.create(
+                    user=owner, related_tv=show, item=rows[1], status="Planning"
+                )
+                Episode.objects.create(
+                    related_season=season, item=rows[2], status="Planning"
+                )
+                archive = self.backup(owner).replace("87231", "87352")
+                for item in rows:
+                    archive = archive.replace(
+                        str(item.floppy_identity.pk), str(uuid4())
+                    )
+
+                for mode in ("new", "new", "overwrite"):
+                    _, warnings = yamtrack.importer(
+                        BytesIO(archive.encode()), viewer, mode
+                    )
+                    self.assertEqual(warnings, "")
+                    restored = Episode.objects.get(related_season__user=viewer)
+                    self.assertEqual(restored.item.media_id, "87352")
+                    self.assertEqual(restored.item.provider_episode_id, "")
+                    self.assertEqual(
+                        RestoredPlaybackObservation.objects.filter(
+                            user=viewer,
+                            data__kind="catalog_native_claim",
+                            data__native_id="88126",
+                        ).count(),
+                        1,
+                    )
 
 
 class ImportYamtrack(TestCase):

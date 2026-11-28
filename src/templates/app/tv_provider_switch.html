@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n app_tags %}
 {% block title %}{% translate "Move tracking" %} - {{ item.title }}{% endblock title %}
 {% block content %}
   <div class="mx-auto max-w-2xl space-y-6">
@@ -11,7 +11,7 @@
     </header>
     {% if error %}
       <p role="alert" class="rounded-lg border p-4">{{ error }}</p>
-      <a href="{% url 'media_details' item.source item.media_type item.media_id item.title|default:'item' %}" class="inline-block px-4 py-2">{% translate "Back" %}</a>
+      <a href="{{ item|media_url }}" class="inline-block px-4 py-2">{% translate "Back" %}</a>
     {% else %}
       <p>
         {% blocktranslate trimmed with source=source_label target=switch.target_label %}
@@ -46,7 +46,7 @@
                 class="rounded-lg border px-4 py-2 font-semibold disabled:cursor-not-allowed disabled:opacity-50">
           {% blocktranslate with target=switch.target_label %}Move to {{ target }}{% endblocktranslate %}
         </button>
-        <a href="{% url 'media_details' item.source item.media_type item.media_id item.title|default:'item' %}" class="px-4 py-2">{% translate "Cancel" %}</a>
+        <a href="{{ item|media_url }}" class="px-4 py-2">{% translate "Cancel" %}</a>
       </form>
     {% endif %}
     </div>

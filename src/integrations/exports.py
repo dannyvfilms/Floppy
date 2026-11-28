@@ -88,28 +88,9 @@ def _get_media_types_to_export(media_types=None):
     return out
 
 
-def generate_rows(user, media_types=None, include_lists=True, include_collection=True):
-    """Generate CSV rows.
-
-    Parameters
-    ----------
-    user : User
-        The user whose data is being exported.
-    media_types : list[str] | None
-        Restrict export to these media types.  ``None`` means *all*.
-        An empty list exports no media rows but, mirroring lists, still
-        exports all collection entries when *include_collection* is on
-        (enables a collection-only export).
-    include_lists : bool
-        Whether to include custom lists in the export.
-    include_collection : bool
-        Whether to include collection (owned media) entries in the export.
-    """
-    pseudo_buffer = Echo()
-    writer = csv.writer(pseudo_buffer, quoting=csv.QUOTE_ALL)
-
-    # Get fields
-    fields = {
+def backup_field_groups():
+    """Return the columns shared by the backup stream and private restore rows."""
+    return {
         # watch_providers scales with ~60 TMDB regions, is never read back on
         # import, and is fully re-fetchable via the provider backfill task.
         "item": [
@@ -133,20 +114,34 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
         "tags": get_tag_fields(),
     }
 
-    # Yield header row
-    yield writer.writerow(
-        ["row_type"]
-        + fields["item"]
-        + fields["track"]
-        + fields["list"]
-        + fields["collection"]
-        + fields["tags"],
-    )
+
+def generate_rows(user, media_types=None, include_lists=True, include_collection=True):
+    """Generate CSV rows.
+
+    Parameters
+    ----------
+    user : User
+        The user whose data is being exported.
+    media_types : list[str] | None
+        Restrict export to these media types.  ``None`` means *all*.
+        An empty list exports no media rows but, mirroring lists, still
+        exports all collection entries when *include_collection* is on
+        (enables a collection-only export).
+    include_lists : bool
+        Whether to include custom lists in the export.
+    include_collection : bool
+        Whether to include collection (owned media) entries in the export.
+    """
+    writer = csv.writer(Echo(), quoting=csv.QUOTE_ALL)
+    fields = backup_field_groups()
+    header = ["row_type", *(field for group in fields.values() for field in group)]
+    yield writer.writerow(header)
 
     item_tags_map = _build_item_tags_map(user)
 
     types_to_export = _get_media_types_to_export(media_types)
     from integrations.playback_portable import (
+        archived_catalog_rows,
         archived_manual_rows,
         payload_for,
         source_rows,
@@ -400,6 +395,19 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
         yield from _generate_collection_rows(
             user, writer, fields, media_types, item_tags_map
         )
+    for row in archived_catalog_rows(user):
+        row_type = row.get("row_type", "media")
+        media_type = row.get("media_type")
+        if row_type == "list_item":
+            included = include_lists
+        elif row_type == "collection":
+            included = include_collection and (
+                not media_types or media_type in types_to_export
+            )
+        else:
+            included = media_type in types_to_export
+        if included:
+            yield writer.writerow(row.get(field, "") for field in header)
 
 
 def _generate_list_rows(user, writer, fields, item_tags_map):

@@ -41,7 +41,6 @@ class CanonicalDetailsTests(TestCase):
         self.action = reverse(
             "floppy_identity_action", args=["movie", self.identity.pk]
         )
-        # The existing provider renderer has separate metadata/network coverage.
         self.enterContext(
             patch(
                 "app.floppy_identity_views.views.media_details",
@@ -120,6 +119,44 @@ class CanonicalDetailsTests(TestCase):
         self.assertNotIn("token", props)
         wrong = reverse("floppy_identity_detail", args=["show", self.identity.pk])
         self.assertEqual(self.client.get(wrong).status_code, 404)
+
+    @patch("app.floppy_identity_views.views.season_details", return_value=HttpResponse())
+    def test_signed_watch_on_show_or_season_is_rejected(self, _season_detail):
+        self.user.user_permissions.add(Permission.objects.get(codename="manage_floppy_catalog"))
+        self.client.force_login(self.user)
+        for media_type, kind in (("tv", "show"), ("season", "season")):
+            with self.subTest(kind=kind):
+                item = Item.objects.create(
+                    source="tmdb", media_type=media_type, media_id="77", title="Show",
+                    season_number=1 if kind == "season" else None,
+                )
+                args = [kind, identity_for_item(item).pk]
+                url = reverse("floppy_identity_detail", args=args)
+                props = self.client.get(url).wsgi_request.floppy_controls
+                self.assertIsNone(props["model"]["watch_operation_id"])
+                response = self.client.post(
+                    reverse("floppy_identity_action", args=args),
+                    {"intent": props["token"], "action": "watch"},
+                )
+                self.assertRedirects(response, url, fetch_redirect_response=False)
+                self.assertFalse(MoviePlay.objects.exists())
+                self.assertFalse(Episode.all_objects.exists())
+
+    def test_demo_can_record_watches_but_cannot_change_links(self):
+        self.user.is_demo = True
+        self.user.save(update_fields=["is_demo"])
+        self._track(self.user)
+        self.client.force_login(self.user)
+        model = self.client.get(self.detail).wsgi_request.floppy_controls["model"]
+        self.assertIsNone(model["identity_actions"]["personal_link"])
+        self.assertTrue(model["identity_actions"]["watch"])
+        response = self._post(
+            self.client, action="link", relationship="title", scope="personal",
+            target=self.edition.pk,
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self._post(self.client, action="watch").status_code, 302)
+        self.assertEqual(MoviePlay.objects.filter(movie__user=self.user).count(), 1)
 
     def test_removed_and_reused_source_address_shows_both_independent_bookmarks(self):
         old_url = reverse("media_details", args=["tmdb", "movie", "100", "old-title"])

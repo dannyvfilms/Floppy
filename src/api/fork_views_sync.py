@@ -339,6 +339,9 @@ def change_feed(request, resource):
     except ValueError:
         return Response({"detail": "limit must be an integer."}, status=HTTP.BAD_REQUEST)
 
+    if limit < 0:
+        return Response({"detail": "limit must be non-negative."}, status=HTTP.BAD_REQUEST)
+
     retained_range = retained_change_range if watched else retained_progress_range
     oldest, newest = retained_range(request.user)
     feed_status = availability(request.user, resource)
@@ -365,7 +368,7 @@ def change_feed(request, resource):
     return Response({
         "results": results,
         "next_cursor": results[-1]["sequence"] if results else cursor,
-        "has_more": len(results) == limit,
+        "has_more": limit > 0 and len(results) == limit,
         "oldest_sequence": oldest,
         "newest_sequence": newest,
         **feed_status,

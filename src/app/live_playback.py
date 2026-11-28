@@ -991,8 +991,9 @@ def _resolve_state_item(state: dict):
     if not media_id:
         return None
 
+    items = Item.objects.select_related("floppy_identity")
     if playback_media_type == MediaTypes.MOVIE.value:
-        return Item.objects.filter(
+        return items.filter(
             media_id=media_id,
             source=source,
             media_type=MediaTypes.MOVIE.value,
@@ -1005,7 +1006,7 @@ def _resolve_state_item(state: dict):
         if season_number is None or episode_number is None:
             return None
 
-        return Item.objects.filter(
+        return items.filter(
             media_id=media_id,
             source=source,
             media_type=MediaTypes.EPISODE.value,
@@ -1014,7 +1015,7 @@ def _resolve_state_item(state: dict):
         ).first()
 
     if playback_media_type in SESSION_MEDIA_TYPES:
-        return Item.objects.filter(
+        return items.filter(
             media_id=media_id,
             source=source,
             media_type=playback_media_type,
@@ -1048,7 +1049,7 @@ def _app_path(path: str = "") -> str:
     imports allauth, which workers leave out of INSTALLED_APPS — the same
     constraint ``audiobookshelf_cover.build_cover_proxy_url`` works around.
     Callers pass the route from ``app/urls.py`` (``home``, ``media_details``,
-    ``season_details``); ``LiveDetailsUrlTests`` holds them to it.
+    ``season_details``, ``floppy_identity_detail``); tests hold them to it.
 
     A worker also never handles a request, so the script prefix stays at its
     "/" default and never picks up a BASE_URL subpath. Apply it by hand only
@@ -1373,6 +1374,7 @@ def build_home_playback_card(user, slot: str | None = None) -> dict | None:
         return None
 
     from app import checkin
+    from app.services.floppy_identity import identity_for_item
 
     control = checkin.card_control(user.id, state)
     state_item = _resolve_state_item(state)
@@ -1431,7 +1433,11 @@ def build_home_playback_card(user, slot: str | None = None) -> dict | None:
             ):
                 library_media_type = MediaTypes.ANIME.value
 
+    identity = identity_for_item(state_item)
     return {
+        "floppy_reference": (
+            {"floppy_id": str(identity.pk), "floppy_kind": identity.kind} if identity else {}
+        ),
         "checkin_control": control,
         "title": title,
         "subtitle": subtitle,
@@ -1445,7 +1451,11 @@ def build_home_playback_card(user, slot: str | None = None) -> dict | None:
             if status in (PLAYBACK_STATUS_PAUSED, PLAYBACK_STATUS_STOPPED)
             else "Playing"
         ),
-        "details_url": _build_details_url(state, library_media_type=library_media_type),
+        "details_url": (
+            _app_path(f"floppy/{identity.kind}/{identity.pk}/")
+            if identity
+            else _build_details_url(state, library_media_type=library_media_type)
+        ),
         "progress_display": progress_display,
         "progress_percent": progress_percent,
         "offset_seconds": max(0, _coerce_int(state.get("view_offset_seconds"), 0)),

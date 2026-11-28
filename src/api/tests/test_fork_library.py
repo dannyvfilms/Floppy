@@ -69,6 +69,8 @@ class SeparateEntryTests(LibraryEndpointsBase):
         self.assertEqual(response.status_code, HTTP.OK)
         row = response.json()["results"][0]
         self.assertEqual(row["entry_id"], repeat.pk)
+        self.assertEqual(row["item"]["floppy_kind"], "movie")
+        self.assertEqual(row["item"]["floppy_id"], str(identity_for_item(repeat.item).pk))
         self.assertEqual(float(row["score"]), 9)
         response = self.client.get("/api/v1/media/movie/", {"separate_entries": "1", "search": self.movies[0].title, "limit": 1}, **self.auth_headers)
         self.assertEqual(response.json()["pagination"]["total"], 2)

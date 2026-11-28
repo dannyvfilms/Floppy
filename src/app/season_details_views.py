@@ -37,7 +37,6 @@ from app.metadata_sync_views import (
 )
 from app.models import (
     BasicMedia,
-    CollectionEntry,
     Item,
     MediaTypes,
     ProviderMetadataStatus,
@@ -48,6 +47,7 @@ from app.models import (
 from app.providers import manual, services, tmdb
 from app.services import metadata_resolution
 from app.services import trakt_popularity as trakt_popularity_service
+from app.services.floppy_identity import identity_for_item
 from app.services.identity_watches import (
     episode_row_addresses,
     episode_row_watch_summaries,
@@ -63,6 +63,7 @@ from app.tag_views import (
     _resolve_detail_tag_genres,
     build_detail_tag_sections,
 )
+from app.templatetags.app_tags import media_url
 from app.view_constants import (
     DETAIL_CAROUSEL_FRAGMENT,
     DETAIL_SECONDARY_FRAGMENT,
@@ -77,7 +78,12 @@ UNKNOWN_RELEASE_YEAR = 9999
 
 
 def _season_show_url(source, media_id, title, parent_media_type):
-    """Return the parent show page a season's title logo links to."""
+    """Return the parent show address when it has a stored identity."""
+    show = _get_local_show_item(
+        media_id, source, parent_media_type=parent_media_type or MediaTypes.TV.value,
+    )
+    if identity_for_item(show):
+        return media_url(show)
     return reverse(
         "media_details",
         kwargs={
@@ -772,7 +778,7 @@ def season_details(
                 episode_order_id=season_item.episode_order_id if season_item else None,
                 season_number=season_number,
                 episode_number__in=episode_numbers,
-            ),
+            ).select_related("floppy_identity"),
             request.user,
         )
 
@@ -782,30 +788,13 @@ def season_details(
             for item in episode_items
             if item.episode_number is not None
         }
-        episode_item_ids = [
-            item_by_episode_number[ep_num].id for ep_num in item_by_episode_number
-        ]
-        collection_entries = {}
-        if episode_item_ids:
-            collection_entries_qs = (
-                CollectionEntry.objects.filter(
-                    user=request.user,
-                    item_id__in=episode_item_ids,
-                )
-                .select_related("item")
-                .order_by("-collected_at", "-id")
-            )
-            # Map by episode_number for quick lookup
-            for entry in collection_entries_qs:
-                ep_num = entry.item.episode_number
-                if ep_num is not None and ep_num not in collection_entries:
-                    collection_entries[ep_num] = entry
+        collection_entries = helpers.latest_collection_copies(request.user, item_by_episode_number.values())
 
         # Add collection_entry and item reference to each episode
         for episode in season_metadata["episodes"]:
             episode_number = episode.get("episode_number")
-            episode["collection_entry"] = collection_entries.get(episode_number)
             db_item = item_by_episode_number.get(episode_number)
+            episode["collection_entry"] = collection_entries.get(db_item.pk) if db_item else None
             episode["item"] = db_item
             if db_item is not None and db_item.release_datetime is not None:
                 episode["air_date"] = db_item.release_datetime
