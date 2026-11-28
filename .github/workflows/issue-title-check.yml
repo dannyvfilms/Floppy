@@ -39,7 +39,7 @@ jobs:
             const versionNeeded = needsVersionFix(issue, action, changes.body?.from);
             const checks = [
               { name: titleLabel, needed: titleNeeded, description: "Issue title is missing or a placeholder" },
-              { name: versionLabel, needed: versionNeeded, description: "Bug report needs an installed version and commit" },
+              { name: versionLabel, needed: versionNeeded, description: "Bug report needs a Floppy version or commit" },
             ];
             for (const check of checks) {
               if (check.needed && !labels.has(check.name)) {
@@ -69,7 +69,7 @@ jobs:
               /<!-- (?:issue-intake-quality|needs-title-fix) -->/.test(c.body || ""));
             const lines = ["Thanks for reporting this! Could you update the issue with the following information?", ""];
             if (titleNeeded) lines.push("- A title that identifies the problem or requested feature. Short titles are fine.");
-            if (versionNeeded) lines.push("- Your installed Floppy version and commit from Settings > About. If Floppy will not start, use the read-only command in the [bug report form](https://github.com/dannyvfilms/Floppy/issues/new?template=bug_report.yml). A moving tag such as latest or release is not enough.");
+            if (versionNeeded) lines.push("- Please add your installed Floppy version or commit from Settings > About (both if available). If Floppy will not start, use the read-only command in the [bug report form](https://github.com/dannyvfilms/Floppy/issues/new?template=bug_report.yml). A moving tag such as latest or release does not identify the build.");
             if (titleNeeded || versionNeeded) {
               const body = [...lines, "", "<!-- issue-intake-quality -->"].join("\n");
               if (!notices.length) {

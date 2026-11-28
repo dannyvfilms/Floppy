@@ -62,19 +62,204 @@ test("meaningful short and historical false-positive titles pass", () => {
 test("only empty or clearly placeholder titles fail", () => {
   for (const title of ["[BUG]","[Feature Request] ","[BUG] error in logs","[BUG] not working","[BUG] Test","...","[BUG] help"]) assert.equal(needsTitleFix(title), true, title);
 });
-const goodIdentities = ["Version: v26.11.26-4-g4a61a7ac0 | Commit: 4a61a7a","VERSION=v26.11.26\nCOMMIT_SHA=4a61a7ac009f132be6510343a8c072fb64526e80","[entrypoint] Floppy runtime: version=v26.11.26 commit=4a61a7a hostname=x"];
-test("build identities accept UI, CLI and runtime logs, not moving tags", () => {
+const goodIdentities = ["Version: v26.11.26-4-g4a61a7ac0 | Commit: 4a61a7a","VERSION=v26.11.26\nCOMMIT_SHA=4a61a7ac009f132be6510343a8c072fb64526e80","[entrypoint] Floppy runtime: version=v26.11.26 commit=4a61a7a hostname=x","v26.11.26","26.11.26","4a61a7a","Commit: 4a61a7a","Version: latest | Commit: 4a61a7a","Version: v26.11.26 | Commit: unknown","Version: v26.11.26 | Commit: 123","COMMIT_SHA=4a61a7ac009f132be6510343a8c072fb64526e80","ghcr.io/dannyvfilms/floppy:26.11.26","v26.11.26-4-g4a61a7ac0","**Commit:** 4a61a7a"];
+const missingIdentities = ["latest","release","latest-bundled","release-bundled","Not sure","dev","Version: dev | Commit: unknown","Version: latest | Commit: 123","_No response_","n/a","unknown",""];
+test("either a concrete version or commit passes; moving tags alone do not", () => {
   for (const value of goodIdentities) assert.equal(hasBuildIdentity(value), true, value);
-  for (const value of ["latest","release","v26.11.26","Not sure","Version: latest | Commit: 4a61a7a","Version: v26.11.26 | Commit: unknown","Version: v26.11.26 | Commit: 123"]) assert.equal(hasBuildIdentity(value), false, value);
+  for (const value of missingIdentities) assert.equal(hasBuildIdentity(value), false, value);
 });
-const bugBody = (x,heading="Floppy version & commit",logs="n/a")=>`### What went wrong?\n\nBug\n\n### ${heading}\n\n${x}\n\n### Logs & diagnostics\n\n${logs}`;
-test("version checks target new bug forms and already flagged reports", () => {
-  assert.equal(needsVersionFix({body:bugBody("latest")}, "opened"), true);
-  assert.equal(needsVersionFix({body:bugBody(goodIdentities[0])}, "opened"), false);
-  assert.equal(needsVersionFix({body:bugBody("latest", "Floppy version & commit", goodIdentities[2])}, "opened"), false);
-  assert.equal(needsVersionFix({body:bugBody("latest", "Floppy version")}, "edited"), false);
-  assert.equal(needsVersionFix({body:bugBody("latest", "Floppy version"), labels:[{name:"needs-version-info"}]}, "edited"), true);
-  assert.equal(needsVersionFix({body:"### What would you like Floppy to do?\n\nAdd something"}, "opened"), false);
-  assert.equal(needsVersionFix({body:bugBody("latest", "Floppy version")}, "opened"), true);
-  assert.equal(needsVersionFix({body:bugBody(goodIdentities[0]), labels:[{name:"needs-version-info"}]}, "edited"), false);
+test("version checks accept partial evidence in forms and agent-created bugs", () => {
+  for (const [issue, action, previousBody, expected] of [
+  [
+    {
+      "body": "### What went wrong?\n\nBug\n\n### Floppy version & commit\n\nlatest\n\n### Logs & diagnostics\n\nn/a"
+    },
+    "opened",
+    null,
+    true
+  ],
+  [
+    {
+      "body": "### What went wrong?\n\nBug\n\n### Floppy version & commit\n\nv26.11.26\n\n### Logs & diagnostics\n\nn/a"
+    },
+    "opened",
+    null,
+    false
+  ],
+  [
+    {
+      "body": "### What went wrong?\n\nBug\n\n### Floppy version & commit\n\n4a61a7a\n\n### Logs & diagnostics\n\nn/a"
+    },
+    "opened",
+    null,
+    false
+  ],
+  [
+    {
+      "body": "### What went wrong?\n\nBug\n\n### Floppy version & commit\n\nlatest\n\n### Logs & diagnostics\n\n[entrypoint] Floppy runtime: version=v26.11.26 commit=unknown"
+    },
+    "opened",
+    null,
+    false
+  ],
+  [
+    {
+      "body": "### What went wrong?\n\nBug\n\n### Floppy version & commit\n\nlatest\n\n### Logs & diagnostics\n\n[entrypoint] Floppy runtime: version=dev commit=4a61a7a hostname=x"
+    },
+    "opened",
+    null,
+    false
+  ],
+  [
+    {
+      "body": "### What went wrong?\n\nBug\n\n### Floppy version & commit\n\nlatest\n\n### Logs & diagnostics\n\nRedis version 8.0.1"
+    },
+    "opened",
+    null,
+    true
+  ],
+  [
+    {
+      "body": "### What went wrong?\n\nBug\n\n### Floppy version\n\nlatest\n\n### Logs & diagnostics\n\nn/a"
+    },
+    "edited",
+    null,
+    false
+  ],
+  [
+    {
+      "body": "### What went wrong?\n\nBug\n\n### Floppy version\n\nlatest\n\n### Logs & diagnostics\n\nn/a",
+      "labels": [
+        {
+          "name": "needs-version-info"
+        }
+      ]
+    },
+    "edited",
+    null,
+    true
+  ],
+  [
+    {
+      "body": "### What would you like Floppy to do?\n\nAdd something"
+    },
+    "opened",
+    null,
+    false
+  ],
+  [
+    {
+      "body": "### What went wrong?\n\nBug\n\n### Floppy version\n\nlatest\n\n### Logs & diagnostics\n\nn/a"
+    },
+    "opened",
+    null,
+    true
+  ],
+  [
+    {
+      "body": "### What went wrong?\n\nBug\n\n### Floppy version & commit\n\n4a61a7a\n\n### Logs & diagnostics\n\nn/a",
+      "labels": [
+        {
+          "name": "needs-version-info"
+        }
+      ]
+    },
+    "edited",
+    null,
+    false
+  ],
+  [
+    {
+      "title": "[BUG] startup fails",
+      "body": "Unable to start Floppy."
+    },
+    "opened",
+    null,
+    true
+  ],
+  [
+    {
+      "title": "[BUG] startup fails",
+      "body": "Running Floppy v26.11.26 and startup fails."
+    },
+    "opened",
+    null,
+    false
+  ],
+  [
+    {
+      "title": "[BUG] startup fails",
+      "body": "**Floppy commit:** 4a61a7a"
+    },
+    "opened",
+    null,
+    false
+  ],
+  [
+    {
+      "title": "[BUG] startup fails",
+      "body": "Image: ghcr.io/dannyvfilms/floppy:26.11.26"
+    },
+    "opened",
+    null,
+    false
+  ],
+  [
+    {
+      "title": "[Feature Request] X",
+      "body": "Please add X",
+      "labels": [
+        {
+          "name": "enhancement"
+        }
+      ]
+    },
+    "opened",
+    null,
+    false
+  ],
+  [
+    {
+      "body": "No version available",
+      "type": {
+        "name": "Bug"
+      }
+    },
+    "opened",
+    null,
+    true
+  ],
+  [
+    {
+      "body": "### What went wrong?\n\nBug\n\n### Floppy version & commit\n\n"
+    },
+    "edited",
+    null,
+    true
+  ],
+  [
+    {
+      "body": "### What went wrong?\n\nBug\n\n### Floppy version & commit\n\nlatest\n\n### Logs & diagnostics\n\nn/a",
+      "labels": [
+        {
+          "name": "bug"
+        }
+      ]
+    },
+    "edited",
+    null,
+    true
+  ],
+  [
+    {
+      "title": "[BUG] error",
+      "body": "Issue with Redis version 8.0.1"
+    },
+    "opened",
+    null,
+    true
+  ]
+]) {
+    assert.equal(needsVersionFix(issue, action, previousBody), expected, JSON.stringify(issue));
+  }
 });

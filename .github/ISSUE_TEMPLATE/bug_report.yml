@@ -42,11 +42,11 @@ body:
     attributes:
       label: Floppy version & commit
       description: |
-        Copy the version and commit from the bottom of Settings > About. If you cannot access Floppy, run this read-only command on your Docker host and paste its output. You will be asked for this information if it is missing.
+        Copy the version and commit from the bottom of Settings > About. If you cannot access Floppy, run this read-only command on your Docker host and paste its output. Provide either value if you cannot get both. You will be asked for this information if neither is provided.
 
         ```bash
         docker ps -a --format '{{.ID}} {{.Image}}' | grep -i floppy | while read id image; do
-          docker image inspect -f '{{join .Config.Env "\n"}}' "$(docker inspect -f '{{.Image}}' "$id")" | awk -F= '/^VERSION=/{v=$2} /^COMMIT_SHA=/{c=substr($2,1,7)} END{if(v && c) printf "Version: %s | Commit: %s\n",v,c}'
+          docker image inspect -f '{{join .Config.Env "\n"}}' "$(docker inspect -f '{{.Image}}' "$id")" | awk -F= '/^VERSION=/{v=$2} /^COMMIT_SHA=/{c=substr($2,1,7)} END{if(v || c) printf "Version: %s | Commit: %s\n",(v?v:"unknown"),(c?c:"unknown")}'
         done
         ```
       placeholder: 'Version: v26.11.26-4-g4a61a7ac0 | Commit: 4a61a7a'
