@@ -581,6 +581,28 @@ class ResilientDiscoverRunner(DiscoverRunner):
         ``migrate`` still executes against a restored database; there it must
         find nothing to apply.
         """
+        if os.environ.get("FLOPPY_TEST_FAST_DB") == "1":
+            from importlib import import_module
+
+            from django.apps import apps
+            from django.db.models.signals import post_migrate
+
+            def register_identities(sender, using, **_kwargs):
+                # syncdb has created the tables. Install the real triggers before
+                # Django clones the test database for its parallel workers.
+                registry = import_module(
+                    "app.migrations.0236_identity_database_triggers"
+                )
+                with connections[using].schema_editor() as editor:
+                    registry.uninstall(None, editor)
+                    registry.install(None, editor)
+
+            sender = apps.get_app_config("app")
+            post_migrate.connect(register_identities, sender=sender)
+            try:
+                return super().setup_databases(**kwargs)
+            finally:
+                post_migrate.disconnect(register_identities, sender=sender)
         if not self._template_applies(kwargs.get("aliases")):
             return super().setup_databases(**kwargs)
 

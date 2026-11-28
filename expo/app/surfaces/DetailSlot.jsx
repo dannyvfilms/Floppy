@@ -4,7 +4,19 @@ import { Badge } from '../../../frontend/ui/Badge';
 import { detailSecondaryModel } from '../../../frontend/ui/detailSecondaryModel';
 import { palette, spacing } from '../theme';
 import { getActiveAuthSession } from '../data/authSession';
-import { detailHeaderText, trackingEntriesFromPayload } from '../data/detailTransportCore';
+import {
+  detailArtworkUri,
+  detailHeaderText,
+  detailSynopsisFromPayload,
+  episodeActionPath,
+  needsDetailGallery,
+  normalizeApiIdentity,
+  resolveServerUrl,
+  selectedDetailField,
+  selectedDetailGallery,
+  trackingEntriesFromPayload,
+  visibleProviderChips,
+} from '../data/detailTransportCore';
 import { formatUserDate, loadDatePreferences } from '../data/userDate';
 import { detailEndpoint, detailGalleryEndpoint, identityFromDetailItem } from './detailIdentity.mjs';
 import { loadAlbumWithTracks, loadShowWithEpisodes } from './detailLoads.mjs';
@@ -96,53 +108,19 @@ function musicCard(record, href, kind) {
   };
 }
 
+function mapPeople(rows, isCast) {
+  return (rows || []).map(person => ({
+    ...(person && typeof person === 'object' ? person : { name: String(person || '') }),
+    person_id: person.personId || person.person_id,
+    imageUrl: person.imageUrl || person.image || person.image_url || person.profile_path || '',
+    name: person.name || person.person || (isCast ? person.actor : '') || person.title || '',
+    role: person.role || (isCast ? person.character : '') || person.job || '',
+    image: person.image || person.image_url || person.profile_path || '',
+  }));
+}
+
 function detailFromProviderPayload(payload, item, identity) {
   const publicView = Boolean(identity?.publicView || payload?.public_view || payload?.read_only);
-  const sections = (payload?.sections || []).map(value => section(value.id, value.title, value.items)).filter(Boolean);
-  const providerItems = Object.values(payload?.providers || {}).flatMap(value => asList(value));
-  const providerSection = section('providers', 'Where to watch', providerItems);
-  if (providerSection) sections.push(providerSection);
-  const formatSection = section('book-formats', 'Formats', payload?.book_formats);
-  if (formatSection) sections.push(formatSection);
-  const gameLengthItems = [
-    ...asList(payload?.game_lengths?.cards),
-    ...asList(payload?.game_lengths?.single_player_rows),
-  ];
-  const gameLengthSection = section('game-lengths', 'Game lengths', gameLengthItems);
-  if (gameLengthSection) sections.push(gameLengthSection);
-  const activity = payload?.activity_subtitle;
-  const activitySection = section('activity', 'Your activity', [
-    activity?.primary_text,
-    activity?.date_start ? `Started ${activity.date_start}` : '',
-    activity?.date_end ? `Last activity ${activity.date_end}` : '',
-    activity?.duration_text,
-  ]);
-  if (activitySection) sections.push(activitySection);
-  const collectionItems = (payload?.collections || []).map(record => [
-    record.media_type,
-    record.resolution,
-    record.hdr,
-    record.is_3d ? '3D' : '',
-    record.audio_codec,
-    record.audio_channels,
-    record.bitrate ? `${record.bitrate} kbps` : '',
-    record.purchase_location,
-  ].filter(Boolean).join(' · ')).filter(Boolean);
-  const collectionSection = section('collection', 'Collection', collectionItems);
-  if (collectionSection) sections.push(collectionSection);
-  const historyItems = (payload?.history || []).map(entry => [
-    entry.date ? String(entry.date).slice(0, 10) : '',
-    entry.status,
-    entry.progress != null ? `Progress ${entry.progress}` : '',
-    entry.score != null ? `Score ${entry.score}` : '',
-  ].filter(Boolean).join(' · ')).filter(Boolean);
-  const historySection = section('history', 'Recent history', historyItems);
-  if (historySection) sections.push(historySection);
-  if (payload?.tracking?.notes) sections.push({
-    id: 'notes',
-    title: 'Your notes',
-    body: <Text style={{ color: palette.textSecondary }}>{payload.tracking.notes}</Text>,
-  });
   const facts = trackingFactsFromPayload(payload);
   const capabilities = payload?.capabilities || {};
   const canTrack = capabilities.can_track;
@@ -152,75 +130,70 @@ function detailFromProviderPayload(payload, item, identity) {
   const keyMediaType = key?.mediaType || key?.media_type;
   const keyMediaId = key?.mediaId || key?.media_id;
   const routeMediaType = key?.parent_media_type || keyMediaType;
-  const detailParams = new URLSearchParams();
-  if (identity.episodePage != null) detailParams.set('episode_page', String(identity.episodePage));
-  if (key?.season_number != null || key?.seasonNumber != null) {
-    detailParams.set('detail_type', keyMediaType);
-    detailParams.set('season_number', String(key.season_number ?? key.seasonNumber));
-  }
-  if (key?.episode_number != null || key?.episodeNumber != null) {
-    detailParams.set('detail_type', keyMediaType);
-    detailParams.set('episode_number', String(key.episode_number ?? key.episodeNumber));
-  }
-  const detailQuery = detailParams.size ? `?${detailParams.toString()}` : '';
-  const actionPath = keyMediaType && routeMediaType && key?.source && keyMediaId
-    ? `/api/v1/media/${encodeURIComponent(routeMediaType)}/${encodeURIComponent(key.source)}/${encodeURIComponent(keyMediaId)}/${detailQuery}`
-    : null;
   const seasonNumber = key?.season_number ?? key?.seasonNumber;
   const episodeNumber = key?.episode_number ?? key?.episodeNumber;
-  const episodeWatchPath = keyMediaType === 'episode' && routeMediaType === 'tv'
-    ? `/api/v1/media/tv/${encodeURIComponent(key.source)}/${encodeURIComponent(keyMediaId)}/${encodeURIComponent(seasonNumber)}/episodes/${encodeURIComponent(episodeNumber)}/watch/`
+  const detailParams = new URLSearchParams();
+  if (identity.episodePage != null) detailParams.set('episode_page', String(identity.episodePage));
+  if (seasonNumber != null) {
+    detailParams.set('detail_type', keyMediaType);
+    detailParams.set('season_number', String(seasonNumber));
+  }
+  if (episodeNumber != null) {
+    detailParams.set('detail_type', keyMediaType);
+    detailParams.set('episode_number', String(episodeNumber));
+  }
+  const detailQuery = detailParams.size ? `?${detailParams.toString()}` : '';
+  const baseRoute = keyMediaType && routeMediaType && key?.source && keyMediaId
+    ? `/api/v1/media/${encodeURIComponent(routeMediaType)}/${encodeURIComponent(key.source)}/${encodeURIComponent(keyMediaId)}/`
     : null;
-  const updatePath = keyMediaType === 'season' && seasonNumber != null
-    ? `/api/v1/media/${encodeURIComponent(routeMediaType)}/${encodeURIComponent(key.source)}/${encodeURIComponent(keyMediaId)}/${encodeURIComponent(seasonNumber)}/`
+  const actionPath = baseRoute ? `${baseRoute}${detailQuery}` : null;
+  const episodeWatchPath = keyMediaType === 'episode' && routeMediaType === 'tv'
+    ? episodeActionPath({ source: key.source, mediaId: keyMediaId, seasonNumber, episodeNumber }, 'watch')
+    : null;
+  const updatePath = keyMediaType === 'season' && seasonNumber != null && baseRoute
+    ? `${baseRoute}${encodeURIComponent(seasonNumber)}/`
     : actionPath;
 
+  const primaryArt = keyMediaType === 'episode' && payload?.metadata_active_fields?.includes('episode_thumbnail') ? 'episode_thumbnail' : 'poster';
+  const server = getActiveAuthSession()?.serverUrl;
+  const imageUri = (field, fallback) => detailArtworkUri(payload, field, fallback, server);
   return {
     identity: key,
-    title: payload?.title || item?.title || '',
+    title: selectedDetailField(payload, 'title', payload?.title || item?.title || ''),
     altTitle: payload?.alt_title || '',
     subtitle: payload?.subtitle || '',
     seasonLabel: keyMediaType === 'season' ? (payload?.season_title || `Season ${seasonNumber}`) : '',
     seasonOptions: payload?.season_options || [],
+    // Older anime responses identify grouped shows only by their season rows.
+    usesSeasons: keyMediaType === 'tv' || (keyMediaType === 'anime' && (
+      payload?.children?.grouped_anime ?? Boolean(payload?.children?.seasons?.length)
+    )),
     parentIdentity: keyMediaType === 'season' ? { mediaType: routeMediaType, source: key.source, mediaId: keyMediaId } : null,
     ...detailHeaderText(payload?.activity_subtitle, payload?.media_details),
     publicView,
+    publicList: identity.publicList,
     readOnly: Boolean(payload?.read_only),
     seerrConfigured: capabilities.can_request_seerr,
     trackingEntries: trackingEntriesFromPayload(payload),
     viewerRating: viewerRatingFromPayload(payload, publicView),
     artwork: {
-      src: payload?.artwork?.src || item?.image?.src || item?.image || '',
+      src: imageUri(primaryArt, payload?.artwork?.src || item?.image?.src || item?.image || ''),
       aspect: payload?.artwork?.aspect || 'poster',
-      backdrop: payload?.artwork?.backdrop || '',
-      logo: payload?.artwork?.logo || '',
-      gallery: payload?.artwork?.gallery || null,
+      backdrop: imageUri('backdrop', payload?.artwork?.backdrop || ''),
+      logo: imageUri('logo', payload?.artwork?.logo || ''),
+      gallery: selectedDetailGallery(payload, payload?.artwork?.gallery || null),
       gallerySupported: Boolean(payload?.artwork?.gallery_supported),
     },
     facts,
-    synopsis: { text: payload?.synopsis || '', previewLines: 3 },
+    synopsis: detailSynopsisFromPayload(payload),
     labels,
     palette: detailPalette,
-    sections,
-    scoreChips: scoreChipsFromPayload(payload),
+    sections: [],
+    scoreChips: visibleProviderChips(scoreChipsFromPayload(payload), payload?.rating_visibility, key?.source),
     relatedSections: payload?.related_sections || [],
     people: {
-      cast: (payload?.people?.cast || []).map(person => ({
-        ...(person && typeof person === 'object' ? person : { name: String(person || '') }),
-        person_id: person.personId || person.person_id,
-        imageUrl: person.imageUrl || person.image || person.image_url || person.profile_path || '',
-        name: person.name || person.person || person.actor || person.title || '',
-        role: person.role || person.character || person.job || '',
-        image: person.image || person.image_url || person.profile_path || '',
-      })),
-      crew: (payload?.people?.crew || []).map(person => ({
-        ...(person && typeof person === 'object' ? person : { name: String(person || '') }),
-        person_id: person.personId || person.person_id,
-        imageUrl: person.imageUrl || person.image || person.image_url || person.profile_path || '',
-        name: person.name || person.person || person.title || '',
-        role: person.role || person.job || '',
-        image: person.image || person.image_url || person.profile_path || '',
-      })),
+      cast: mapPeople(payload?.people?.cast, true),
+      crew: mapPeople(payload?.people?.crew, false),
     },
     children: payload?.children ? {
       kind: payload.children.kind,
@@ -402,12 +375,10 @@ export async function loadDetailModel(item, options = {}) {
     episodePage: options.episodePage,
   };
   try {
-    // Start supported gallery lookups alongside detail, rather than waiting
-    // for detail before starting a cold provider request.
-    // A refresh after an action keeps the artwork already on screen (`gallery: false`).
+    // Video detail selects stored artwork before requesting any supplemental gallery.
+    // Game artwork still loads alongside its detail.
     const wantsGallery = options.gallery !== false;
-    const mayHaveGallery = wantsGallery && ((requestIdentity.source === 'tmdb' && ['movie', 'tv'].includes(requestIdentity.mediaType))
-      || (requestIdentity.source === 'igdb' && requestIdentity.mediaType === 'game'));
+    const mayHaveGallery = wantsGallery && requestIdentity.source === 'igdb' && requestIdentity.mediaType === 'game';
     const galleryRequest = mayHaveGallery
       ? request(detailGalleryEndpoint(requestIdentity)).then(result => {
         options.onGallery?.(result?.gallery);
@@ -415,9 +386,16 @@ export async function loadDetailModel(item, options = {}) {
       }).catch(() => null) : null;
     const youtubeWatch = requestIdentity.mediaType === 'game' && !requestIdentity.publicView ? 'deferred' : undefined;
     const response = await request(detailEndpoint(requestIdentity, { youtubeWatch }));
-    if (wantsGallery && response?.artwork?.gallery_supported && !response.artwork.backdrop) {
+    const resolvedIdentity = response?.identity ? normalizeApiIdentity(response.identity, {
+      ...requestIdentity,
+      mediaType: response.identity.parent_media_type || response.identity.media_type,
+      detailType: response.identity.media_type,
+    }) : requestIdentity;
+    if (wantsGallery && needsDetailGallery(response)) {
       try {
-        const gallery = galleryRequest ? await galleryRequest : await request(detailGalleryEndpoint(requestIdentity));
+        const gallery = galleryRequest ? await galleryRequest : await request(detailGalleryEndpoint(
+          requestIdentity.floppyId ? resolvedIdentity : requestIdentity,
+        ));
         response.artwork.gallery = gallery?.gallery || response.artwork.gallery;
         response.artwork.backdrop = response.artwork.backdrop
           || gallery?.gallery?.hero?.url
@@ -432,9 +410,31 @@ export async function loadDetailModel(item, options = {}) {
       }
     }
     await datePreferences;
-    return detailFromProviderPayload(response, item, requestIdentity);
+    const model = detailFromProviderPayload(response, item, resolvedIdentity);
+    if (response?.floppy_id) {
+      const serverUrl = getActiveAuthSession()?.serverUrl;
+      const { floppy_id, floppy_kind, canonical_url, identity_actions, editions, relationships, watch_operation_id, source_records, source_records_more } = response;
+      model.floppy = { floppy_id, floppy_kind, canonical_url, identity_actions, editions, relationships, watch_operation_id, source_records, source_records_more };
+      Object.assign(model.floppy, {
+        field_selection: response.field_selection && Object.fromEntries(Object.entries(response.field_selection).map(([key, row]) => [
+          key, row.image_url ? { ...row, image_url: resolveServerUrl(row.image_url, serverUrl) } : row,
+        ])),
+        provider_ratings: response.provider_ratings,
+        metadata_active_fields: response.metadata_active_fields, rating_visibility: response.rating_visibility,
+        metadata_field_url_template: response.metadata_field_url_template,
+      });
+      if (Number.isInteger(response.watch_count)) model.floppy.watch_count = response.watch_count;
+      if (response.source_available === false) {
+        model.floppy.metadata_archived = true;
+        model.floppy.unavailable_title = response.unavailable_title ?? response.title;
+        if (Array.isArray(response.watches)) model.floppy.watches = response.watches;
+        model.readOnly = true;
+        model.identity = null;
+      }
+    }
+    return model;
   } catch (error) {
-    if (error?.status === 404 && !/media not found/i.test(error?.message || '')) {
+    if (error?.status === 404 && !requestIdentity.floppyId && !/media not found/i.test(error?.message || '')) {
       throw new Error('This Floppy server needs an update to provide full detail pages.');
     }
     throw error;

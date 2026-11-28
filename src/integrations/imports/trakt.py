@@ -8,12 +8,14 @@ import secrets
 import sqlite3
 import time
 from collections import OrderedDict, defaultdict
+from uuid import uuid4
 
 import requests
 from billiard.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db import DatabaseError, OperationalError, connection
+from django.db import DatabaseError, OperationalError, connection, transaction
+from django.db.models import F
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -25,7 +27,7 @@ from app import fork_services_play_dedupe as play_dedupe
 from app import helpers as app_helpers
 from app.models import MediaTypes, Sources, Status
 from app.providers import credentials, services, tmdb, tvdb
-from app.services import grouped_anime, item_merge
+from app.services import episode_evidence, grouped_anime, item_merge
 from integrations import external_references, import_progress
 from integrations.imports import helpers
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
@@ -455,6 +457,194 @@ def importer(token, user, mode, username, redirect_uri=None):
     return trakt_importer.import_data()
 
 
+def retained_destination(event, item=None):
+    """Resolve one exact physical destination under the current private/canonical facts."""
+    reference = event.reference
+    if reference.review_status in {"ignored", "needs_review"}:
+        return None
+    if reference.review_status == "corrected":
+        from app.services.floppy_identity import (
+            PUBLIC_DETAIL_SOURCES,
+            can_view_identity,
+            identity_for_item,
+        )
+
+        target = reference.corrected_item
+        if not target or target.media_type != reference.media_type:
+            return None
+        if target.source in PUBLIC_DETAIL_SOURCES:
+            return target
+        identity = identity_for_item(target)
+        return target if identity and can_view_identity(identity, event.user) else None
+    metadata = reference.metadata
+    if reference.media_type == MediaTypes.MOVIE.value:
+        reported = episode_evidence.native_id(metadata.get("tmdb_movie_id"))
+        if not reported:
+            return None
+        matches = app.models.Item.objects.filter(source="tmdb", media_type="movie", media_id=reported)
+        if item:
+            matches = matches.filter(pk=item.pk)
+        candidates = list(matches[:2])
+        return candidates[0] if len(candidates) == 1 else None
+    if reference.media_type != MediaTypes.EPISODE.value:
+        return None
+    season = episode_evidence.coordinate(metadata.get("season_number"))
+    number = episode_evidence.coordinate(metadata.get("episode_number"))
+    reported = episode_evidence.native_id(metadata.get("tmdb_episode_id"))
+    if not reported or season is None or number is None or not event.candidate_series:
+        return None
+    if episode_evidence.listed_episode_id("tmdb", event.candidate_series, season, number) != reported:
+        return None
+    matches = app.models.Item.objects.filter(
+        source="tmdb", media_type="episode", media_id=event.candidate_series,
+        season_number=season, episode_number=number, episode_order=None,
+    )
+    if item:
+        matches = matches.filter(library_media_type=item.library_media_type)
+    candidates = list(matches[:2])
+    if not candidates and item is None:
+        # A retained listing can arrive before this season's first local watch.
+        seasons = list(app.models.Item.objects.filter(
+            source="tmdb", media_type="season", media_id=event.candidate_series,
+            season_number=season, episode_order=None,
+        )[:2])
+        if len(seasons) == 1:
+            bucket = "anime" if seasons[0].library_media_type == "anime" else "episode"
+            candidate, _ = matches.get_or_create(
+                source="tmdb", media_type="episode", media_id=event.candidate_series,
+                season_number=season, episode_number=number, episode_order=None, library_media_type=bucket,
+                defaults={"title": f"Episode {number}", "provider_episode_id": reported},
+            )
+            candidates = [candidate]
+    if len(candidates) != 1 or candidates[0].provider_episode_id != reported:
+        return None
+    return candidates[0]
+
+
+def matches_source_season(season, item):
+    """Check the physical season and the owner's currently active order before attaching a play."""
+    if not season.pk or season.related_tv.active_episode_order_id != item.episode_order_id:
+        return False
+    parent = season.item
+    if (parent.source, parent.media_id, parent.season_number, parent.episode_order_id) != (
+        item.source, item.media_id, item.season_number, item.episode_order_id,
+    ):
+        return False
+    if (parent.library_media_type == "anime") != (item.library_media_type == "anime"):
+        return False
+    show = season.related_tv.item
+    return bool(item.episode_order_id) or (show.source, show.media_id, show.library_media_type == "anime") == (
+        item.source, item.media_id, item.library_media_type == "anime",
+    )
+
+
+def _retained_season(user_id, item):
+    anime = item.library_media_type == "anime"
+    season_bucket, tv_bucket = ("anime", "anime") if anime else ("season", "tv")
+    seasons = app.models.Season.objects.filter(
+        user_id=user_id, related_tv__user_id=user_id, item__source=item.source,
+        item__media_id=item.media_id, item__season_number=item.season_number,
+        item__episode_order_id=item.episode_order_id, item__library_media_type=season_bucket,
+        related_tv__active_episode_order_id=item.episode_order_id,
+    )
+    candidates = list(seasons.select_related("item", "related_tv__item")[:2])
+    if candidates or item.episode_order_id:
+        return candidates[0] if len(candidates) == 1 and matches_source_season(candidates[0], item) else None
+
+    parent_items = app.models.Item.objects.filter(source=item.source, media_id=item.media_id, episode_order=None)
+    season_item = parent_items.filter(media_type="season", season_number=item.season_number,
+                                      library_media_type=season_bucket).first()
+    tv_item = parent_items.filter(media_type="tv", library_media_type=tv_bucket).first()
+    if not season_item or not tv_item or app.models.Season.objects.filter(user_id=user_id, item=season_item).exists():
+        return None
+    if app.models.TV.objects.filter(user_id=user_id, provider_switch_origin=tv_item).exclude(item=tv_item).exists():
+        return None
+    tv, _ = app.models.TV.objects.get_or_create(
+        user_id=user_id, item=tv_item, defaults={"status": Status.IN_PROGRESS.value},
+    )
+    if tv.active_episode_order_id:
+        return None
+    status = tv.status if tv.status in app.models.USER_HELD_STATUSES else Status.IN_PROGRESS.value
+    season, _ = app.models.Season.objects.get_or_create(
+        user_id=user_id, item=season_item, defaults={"related_tv": tv, "status": status},
+    )
+    return season if season.related_tv_id == tv.pk else None
+
+
+def retry_retained_playback(user_id, reference_id, *, event_pk=None):
+    """Apply eligible retained Trakt deliveries without rereading a remote account."""
+    from app import cache_utils
+    from integrations.imports.durable import overlaps_legacy_event
+    from integrations.models import SourcePlaybackEvent
+
+    pending = SourcePlaybackEvent.objects.filter(
+        user_id=user_id, user__is_active=True, reference_id=reference_id, reference__user_id=user_id,
+        provider="trakt", reference__integration="trakt", server_key="trakt.tv", status="pending",
+        account_key=F("reference__source_account"),
+    ).exclude(event_id="")
+
+    @transaction.atomic
+    def apply_one(event_id):
+        observation = pending.filter(pk=event_id)
+        if (
+            not external_references.lock_playback_references(observation)
+            or not observation.update(status="applying")
+        ):
+            return False
+        event = SourcePlaybackEvent.objects.select_related(
+            "user", "reference__corrected_item",
+        ).get(pk=event_id)
+        if event.candidate_series:
+            episode_evidence.lock_episode_series([("tmdb", event.candidate_series)])
+        item = retained_destination(event)
+        if item and app.models.DeletedMedia.objects.filter(
+            user_id=user_id, source=item.source, media_id=item.media_id,
+            media_type="tv" if item.media_type == "episode" else item.media_type,
+        ).exists():
+            SourcePlaybackEvent.objects.filter(pk=event_id).update(status="deleted", deleted_at=timezone.now())
+            return False
+        if item and overlaps_legacy_event(event, item):
+            SourcePlaybackEvent.objects.filter(pk=event_id).update(status="uncertain")
+            return False
+        play = None
+        if item and item.media_type == "movie":
+            movie = app.models.Movie(user_id=user_id, item=item, status=Status.COMPLETED, progress=1,
+                                     end_date=event.occurred_at, entry_source="trakt")
+            if event.occurred_at:
+                movie._history_date = event.occurred_at
+            helpers.bulk_create_media({"movie": [movie]}, event.user, backfill_completed=False, prepared=True)
+            play = app.models.MoviePlay.objects.create(movie=movie, end_date=event.occurred_at, entry_source="trakt")
+        elif item and item.media_type == "episode":
+            season = _retained_season(user_id, item)
+            if season:
+                play = app.models.Episode(related_season=season, item=item, end_date=event.occurred_at, entry_source="trakt")
+                if event.occurred_at:
+                    play._history_date = event.occurred_at
+                helpers.bulk_create_media({"episode": [play]}, event.user, backfill_completed=False, prepared=True)
+        if play:
+            external_references.bind_source_play(event, play)
+            def publish():
+                helpers.publish_bulk_rows(user_id, [play])
+                cache_utils.clear_library_view_caches(user_id, media_types=(item.library_media_type, item.media_type))
+
+            transaction.on_commit(publish)
+            return True
+        SourcePlaybackEvent.objects.filter(pk=event_id).update(status="pending")
+        return False
+
+    if event_pk is not None:
+        return _retry_sqlite_write(lambda: apply_one(event_pk))
+    after = 0
+    applied = 0
+    while batch := _retry_sqlite_write(lambda after=after: list(
+        pending.filter(pk__gt=after).order_by("pk").values_list("pk", flat=True)[:100]
+    )):
+        for receipt_pk in batch:
+            applied += _retry_sqlite_write(lambda receipt_pk=receipt_pk: apply_one(receipt_pk))
+        after = batch[-1]
+    return applied
+
+
 class TraktMetadataResolverMixin:
     """Shared TMDB metadata/Item resolution logic for Trakt-sourced importers.
 
@@ -741,6 +931,8 @@ class TraktMetadataResolverMixin:
                         defaults={
                             **app.models.Item.title_fields_from_metadata(metadata),
                             "image": metadata["image"],
+                            **({"provider_episode_id": metadata["provider_episode_id"]}
+                               if media_type == "episode" and metadata.get("provider_episode_id") else {}),
                         },
                     )[0]
                 item = _retry_sqlite_write(create_item)
@@ -755,7 +947,7 @@ class TraktMetadataResolverMixin:
                 self._item_memo.popitem(last=False)
         return item
 
-    def _adopt_provider_tv(self, tmdb_id, title):
+    def _adopt_provider_tv(self, tmdb_id, title, *, overwrite=True):
         """Treat a show the user tracks on its TVDB Item as already existing.
 
         ``existing_media`` is keyed by each row's own provider, so a
@@ -793,7 +985,7 @@ class TraktMetadataResolverMixin:
             return
 
         shows[tmdb_id] = tv_obj
-        if self.mode == "overwrite":
+        if self.mode == "overwrite" and overwrite:
             self.to_delete[MediaTypes.TV.value][Sources.TMDB.value].add(tmdb_id)
             self.to_delete[MediaTypes.TV.value][Sources.TVDB.value].add(str(tvdb_id))
 
@@ -906,6 +1098,8 @@ class TraktImporter(TraktMetadataResolverMixin):
 
         # Track bulk creation lists for each media type
         self.bulk_media = defaultdict(list)
+        self._staged_play_events = set()
+        self.retained_play_events = set()
 
         # Track media instances being created
         self.media_instances = defaultdict(lambda: defaultdict(list))
@@ -1249,15 +1443,80 @@ class TraktImporter(TraktMetadataResolverMixin):
                         f"{title}: skipped a watch entry due to an unexpected error ({e}).",
                     )
 
+    def _playback_event(self, entry, media_type, watched_at):
+        """Keep a history delivery in its upstream account before resolving a title."""
+        # A local export's asserted account cannot claim a live Trakt history event.
+        if type(self) is not TraktImporter:
+            return None
+        account = self._trakt_reference_source_account()
+        if not account or (watched_at is None and entry.get("watched_at") != TRAKT_UNKNOWN_DATE):
+            return None
+        body = entry.get(media_type) or {}
+        raw_identity = episode_evidence.native_id((body.get("ids") or {}).get("trakt"))
+        identity = ("trakt", raw_identity) if raw_identity else None
+        event_id = episode_evidence.native_id(entry.get("id"))
+        series = episode_evidence.native_id((entry.get("show", {}).get("ids") or {}).get("tmdb"))
+        reported = episode_evidence.native_id((body.get("ids") or {}).get("tmdb"))
+        if not identity:
+            if reported:
+                identity = ("reported_tmdb", reported)
+            elif event_id:
+                identity = ("history_event", event_id)
+            elif series and media_type == "episode":
+                identity = ("reported_coordinate", f"{series}/{body.get('season')}/{body.get('number')}")
+            else:
+                # An anonymous delivery has no stable external record others may reuse.
+                identity = ("history_delivery", uuid4().hex)
+        metadata = {**body, "tmdb_movie_id": reported} if media_type == "movie" else {
+            **body, "series_title": (entry.get("show") or {}).get("title"),
+            "season_number": body.get("season"), "episode_number": body.get("number"),
+            "tmdb_episode_id": reported,
+        }
+
+        @transaction.atomic
+        def retain():
+            reference = external_references.save_observation(
+                self.user, "trakt", account, *identity, media_type, metadata=metadata,
+            )
+            event = external_references.retain_playback_event(
+                reference, account_key=account, server_key="trakt.tv",
+                event_id=event_id, occurred_at=watched_at,
+            )
+            if series and event_id and not event.candidate_series:
+                type(event).objects.filter(pk=event.pk, candidate_series="").update(
+                    candidate_provider="tmdb", candidate_series=series,
+                )
+                event.refresh_from_db()
+            return event
+
+        event = _retry_sqlite_write(retain)
+        if event.status in {"pending", "uncertain"} and event.pk not in self._staged_play_events:
+            self.retained_play_events.add(event.pk)
+        return event
+
+    def _skip_playback_event(self, event):
+        return event and (
+            event.pk in self._staged_play_events or event.status in {"played", "deleted"}
+            or (event.event_id and event.status == "uncertain") or event.reference.review_status == "ignored"
+        )
+
     def process_watched_movie(self, entry):
         """Process a single movie watch event."""
+        if helpers.watchlist_only.get():
+            return
         movie = entry["movie"]
+        watched_at = entry["watched_at"]
+        watched_at_dt = _parse_watched_at(watched_at)
+        event = self._playback_event(entry, MediaTypes.MOVIE.value, watched_at_dt)
+        if self._skip_playback_event(event):
+            return
+        keyed = bool(event and event.event_id)
+        if (keyed and event.reference.review_status != "corrected"
+                and not episode_evidence.native_id((movie.get("ids") or {}).get("tmdb"))):
+            return
         tmdb_id = self._get_tmdb_id(movie, MediaTypes.MOVIE.value)
         if not tmdb_id:
             return
-
-        watched_at = entry["watched_at"]
-        watched_at_dt = _parse_watched_at(watched_at)
 
         # Check if we should process this movie based on mode
         if not helpers.should_process_media(
@@ -1266,13 +1525,13 @@ class TraktImporter(TraktMetadataResolverMixin):
             MediaTypes.MOVIE.value,
             Sources.TMDB.value,
             tmdb_id,
-            self.mode,
+            "new" if keyed else self.mode,
             deleted_media=self.deleted_media,
             # Like episodes, each movie watch is judged by the play dedupe
             # below, so an older Trakt watch of a tracked movie is kept (#1423).
             # An undated watch cannot be deduped, so a tracked movie keeps
             # skipping it or every re-import would add another row.
-            skip_existing=watched_at_dt is None,
+            skip_existing=watched_at_dt is None and not keyed,
         ):
             return
 
@@ -1281,10 +1540,15 @@ class TraktImporter(TraktMetadataResolverMixin):
             return
 
         item = self._get_or_create_item(MediaTypes.MOVIE.value, tmdb_id, metadata)
-        self._remember_trakt_reference(movie, MediaTypes.MOVIE.value, item)
+        if keyed:
+            target = retained_destination(event, item)
+            if not target or target.pk != item.pk:
+                return
+        elif not event:
+            self._remember_trakt_reference(movie, MediaTypes.MOVIE.value, item)
 
         self.existing_movie_play_times.record_runtime(tmdb_id, item.runtime_minutes)
-        if self.existing_movie_play_times.is_duplicate(tmdb_id, watched_at_dt):
+        if not keyed and self.existing_movie_play_times.is_duplicate(tmdb_id, watched_at_dt):
             logger.debug(
                 "Skipping Trakt movie watch for %s at %s: duplicate of an existing play",
                 movie["title"],
@@ -1304,13 +1568,25 @@ class TraktImporter(TraktMetadataResolverMixin):
         if watched_at_dt is not None:
             movie_obj._history_date = watched_at_dt
 
+        if event:
+            movie_obj._source_playback_event_id = event.pk
+            self._staged_play_events.add(event.pk)
+            self.retained_play_events.discard(event.pk)
         self.media_instances[MediaTypes.MOVIE.value][key].append(movie_obj)
         self.bulk_media[MediaTypes.MOVIE.value].append(movie_obj)
         self.existing_movie_play_times.add(tmdb_id, watched_at_dt)
 
     def process_watched_episode(self, entry):
         """Process a single episode watch event."""
+        if helpers.watchlist_only.get():
+            return
         show = entry["show"]
+        watched_at = entry["watched_at"]
+        watched_at_dt = _parse_watched_at(watched_at)
+        event = self._playback_event(entry, MediaTypes.EPISODE.value, watched_at_dt)
+        if self._skip_playback_event(event):
+            return
+        keyed = bool(event and event.event_id)
         tmdb_id = self._get_tmdb_id(show, MediaTypes.TV.value)
         if not tmdb_id:
             return
@@ -1331,11 +1607,9 @@ class TraktImporter(TraktMetadataResolverMixin):
             season_number,
             episode_number,
         )
-        watched_at = entry["watched_at"]
-        watched_at_dt = _parse_watched_at(watched_at)
         episode_watch_key = (tmdb_id, season_number, episode_number, watched_at_dt)
 
-        if episode_watch_key in self.existing_episode_watch_keys:
+        if not keyed and episode_watch_key in self.existing_episode_watch_keys:
             logger.debug(
                 "Skipping existing episode watch for %s S%sE%s at %s",
                 show["title"],
@@ -1346,7 +1620,7 @@ class TraktImporter(TraktMetadataResolverMixin):
             return
 
         episode_key = (tmdb_id, season_number, episode_number)
-        if self.existing_episode_play_times.is_duplicate(episode_key, watched_at_dt):
+        if not keyed and self.existing_episode_play_times.is_duplicate(episode_key, watched_at_dt):
             logger.debug(
                 "Skipping Trakt episode watch for %s S%sE%s at %s: "
                 "duplicate of an existing play",
@@ -1360,14 +1634,13 @@ class TraktImporter(TraktMetadataResolverMixin):
         tv_exists = (
             tmdb_id in self.existing_media[MediaTypes.TV.value][Sources.TMDB.value]
         )
-        if self.mode == "overwrite" and tv_exists:
+        if self.mode == "overwrite" and tv_exists and not keyed:
             self.to_delete[MediaTypes.TV.value][Sources.TMDB.value].add(tmdb_id)
 
         # Get TV metadata
         tv_metadata = self._get_metadata(MediaTypes.TV.value, tmdb_id, show["title"])
         if not tv_metadata:
             return
-        self._adopt_provider_tv(tmdb_id, show["title"])
 
         # Get Season metadata
         season_metadata = self._get_metadata(
@@ -1413,13 +1686,53 @@ class TraktImporter(TraktMetadataResolverMixin):
                 )
             return
 
-        # Create or get TV show
+        episode_metadata = {
+            **app.models.Item.title_fields_from_episode_metadata(
+                matched_episode,
+                fallback_title=tv_metadata["title"],
+            ),
+            "image": episode_image,
+            "provider_episode_id": episode_evidence.native_id(matched_episode.get("provider_episode_id")),
+        }
+        episode_item = self._get_or_create_item(
+            MediaTypes.EPISODE.value,
+            tmdb_id,
+            episode_metadata,
+            season_number,
+            episode_number,
+            library_media_type=anime_bucket,
+        )
         tv_item = self._get_or_create_item(
             MediaTypes.TV.value,
             tmdb_id,
             tv_metadata,
             library_media_type=anime_bucket,
         )
+        season_item = self._get_or_create_item(
+            MediaTypes.SEASON.value,
+            tmdb_id,
+            season_metadata,
+            season_number,
+            library_media_type=anime_bucket,
+        )
+
+        if keyed:
+            grouped = anime_bucket == MediaTypes.ANIME.value
+            if (episode_item.library_media_type == MediaTypes.ANIME.value) != grouped:
+                return
+            if not episode_item.episode_order_id and (
+                (tv_item.source, tv_item.media_id) != (episode_item.source, episode_item.media_id)
+                or (season_item.source, season_item.media_id) != (episode_item.source, episode_item.media_id)
+            ):
+                return
+            target = retained_destination(event, episode_item)
+            if not target or target.pk != episode_item.pk:
+                return
+        elif not event:
+            self._remember_trakt_reference(entry.get("episode") or {}, MediaTypes.EPISODE.value, episode_item)
+
+        self._adopt_provider_tv(tmdb_id, show["title"], overwrite=not keyed)
+
         self._remember_trakt_reference(show, MediaTypes.TV.value, tv_item)
         tv_key = f"{tmdb_id}"
 
@@ -1456,15 +1769,6 @@ class TraktImporter(TraktMetadataResolverMixin):
         else:
             tv_obj = self.media_instances[MediaTypes.TV.value][tv_key][0]
 
-        # Create or get Season
-        season_item = self._get_or_create_item(
-            MediaTypes.SEASON.value,
-            tmdb_id,
-            season_metadata,
-            season_number,
-            library_media_type=anime_bucket,
-        )
-
         season_key = f"{tmdb_id}:{season_number}"
         if season_key not in self.media_instances[MediaTypes.SEASON.value]:
             tv_marked_for_deletion = (
@@ -1497,28 +1801,6 @@ class TraktImporter(TraktMetadataResolverMixin):
         else:
             season_obj = self.media_instances[MediaTypes.SEASON.value][season_key][0]
 
-        # Create Episode item and object
-        episode_metadata = {
-            **app.models.Item.title_fields_from_episode_metadata(
-                matched_episode,
-                fallback_title=tv_metadata["title"],
-            ),
-            "image": episode_image,
-        }
-        episode_item = self._get_or_create_item(
-            MediaTypes.EPISODE.value,
-            tmdb_id,
-            episode_metadata,
-            season_number,
-            episode_number,
-            library_media_type=anime_bucket,
-        )
-        self._remember_trakt_reference(
-            entry.get("episode") or {},
-            MediaTypes.EPISODE.value,
-            episode_item,
-        )
-
         ep_key = f"{tmdb_id}:{season_number}:{episode_number}"
 
         episode_obj = app.models.Episode(
@@ -1528,6 +1810,11 @@ class TraktImporter(TraktMetadataResolverMixin):
         )
         if watched_at_dt is not None:
             episode_obj._history_date = watched_at_dt
+        if event:
+            episode_obj.entry_source = "trakt"
+            episode_obj._source_playback_event_id = event.pk
+            self._staged_play_events.add(event.pk)
+            self.retained_play_events.discard(event.pk)
         self.media_instances[MediaTypes.EPISODE.value][ep_key].append(episode_obj)
         self.bulk_media[MediaTypes.EPISODE.value].append(episode_obj)
         self.existing_episode_watch_keys.add(episode_watch_key)

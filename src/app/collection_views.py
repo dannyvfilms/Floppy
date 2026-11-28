@@ -1218,13 +1218,7 @@ def collection_remove_season(request, season_item_id):
         if season_item.season_number == 0
         else f"Season {season_item.season_number}"
     )
-    deleted_count, _deleted_objects = CollectionEntry.objects.filter(
-        user=request.user,
-        item__media_id=season_item.media_id,
-        item__source=season_item.source,
-        item__media_type=MediaTypes.EPISODE.value,
-        item__season_number=season_item.season_number,
-    ).delete()
+    deleted_count, _deleted_objects = _episode_collection_entries(request.user, season_item).delete()
 
     if deleted_count:
         messages.success(
@@ -1285,13 +1279,7 @@ def collection_update_season(request, season_item_id):
         for field in _COLLECTION_ENTRY_COPY_FIELDS
         if field in form.cleaned_data
     }
-    updated_count = CollectionEntry.objects.filter(
-        user=request.user,
-        item__media_id=season_item.media_id,
-        item__source=season_item.source,
-        item__media_type=MediaTypes.EPISODE.value,
-        item__season_number=season_item.season_number,
-    ).update(**copy_fields, updated_at=timezone.now())
+    updated_count = _episode_collection_entries(request.user, season_item).update(**copy_fields, updated_at=timezone.now())
 
     if updated_count:
         message = gettext("Updated %(value_1)s in collection") % {
@@ -1377,24 +1365,16 @@ def _format_collection_progress_value(collected_count, total_count):
     return progress
 
 
-def _episode_collection_entries(user, item, *, season_number=None):
+def _episode_collection_entries(user, item):
     """Return episode collection rows (manual or integration-synced) for a show."""
     episode_entries = CollectionEntry.objects.filter(
         user=user,
-        item__media_id=item.media_id,
-        item__source=item.source,
-        item__media_type=MediaTypes.EPISODE.value,
+        item__in=Item.objects.in_series(item).filter(media_type=MediaTypes.EPISODE.value),
     )
-    if season_number is not None:
-        episode_entries = episode_entries.filter(item__season_number=season_number)
-
-    return list(
-        episode_entries.select_related("item").order_by(
-            "item__season_number",
-            "item__episode_number",
-            "-collected_at",
-            "-id",
-        ),
+    if item.media_type == MediaTypes.SEASON.value:
+        episode_entries = episode_entries.filter(item__season_number=item.season_number)
+    return episode_entries.select_related("item").order_by(
+        "item__season_number", "item__episode_number", "-collected_at", "-id",
     )
 
 
@@ -1419,11 +1399,7 @@ def _build_collection_season_audit_entries(user, item):
         return []
 
     season_items = list(
-        Item.objects.filter(
-            media_id=item.media_id,
-            source=item.source,
-            media_type=MediaTypes.SEASON.value,
-        )
+        Item.objects.in_series(item).filter(media_type=MediaTypes.SEASON.value)
         .exclude(season_number=0)
         .order_by("season_number", "id"),
     )
@@ -1431,11 +1407,7 @@ def _build_collection_season_audit_entries(user, item):
         return []
 
     episode_items = list(
-        Item.objects.filter(
-            media_id=item.media_id,
-            source=item.source,
-            media_type=MediaTypes.EPISODE.value,
-        )
+        Item.objects.in_series(item).filter(media_type=MediaTypes.EPISODE.value)
         .exclude(season_number=0)
         .order_by("season_number", "episode_number", "id"),
     )
@@ -1542,11 +1514,7 @@ def _build_collection_episode_audit_entries(user, item):
     if item.media_type != MediaTypes.SEASON.value:
         return []
 
-    episode_entries = _episode_collection_entries(
-        user,
-        item,
-        season_number=item.season_number,
-    )
+    episode_entries = _episode_collection_entries(user, item)
     if not episode_entries:
         return []
 
@@ -1634,7 +1602,10 @@ def _resolve_collection_item(
         lookup["season_number"] = season_number
         lookup["episode_number"] = episode_number
 
-    item = Item.objects.filter(**lookup).first()
+    items = Item.objects.all()
+    if media_type == MediaTypes.TV.value:
+        items = items.exclude(library_media_type=MediaTypes.ANIME.value)
+    item = items.filter(**lookup).first()
     needs_metadata = item is None or media_type == MediaTypes.GAME.value
 
     if needs_metadata and metadata is None:
@@ -1688,7 +1659,7 @@ def _resolve_collection_item(
                 exception_summary(exc),
             )
 
-        item, _ = Item.objects.get_or_create(
+        item, _ = items.get_or_create(
             **lookup,
             defaults=item_defaults,
         )

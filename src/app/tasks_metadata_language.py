@@ -19,10 +19,12 @@ from app.models import (
     BackfillReconcileState,
     Item,
     MediaTypes,
+    MetadataFieldOverride,
     MetadataProviderPreference,
     Sources,
 )
 from app.providers import services
+from app.services.metadata_observations import capture_provider_observations
 from app.tasks_backfill_state import is_terminal_backfill_error
 
 logger = logging.getLogger(__name__)
@@ -71,10 +73,10 @@ def reset_metadata_language_repair(user_id):
     _schedule_repair(state.pk, countdown=10)
 
 
-def _shared_item_language(item, user_id):
-    """Resolve one language only when all tracking owners agree."""
-    if item.source != Sources.TMDB.value or item.manual_metadata:
-        return None
+def _repair_target(item, user_id):
+    """Return the viewer's receipt language or the shared legacy repair scope."""
+    if item.source != Sources.TMDB.value:
+        return None, False
     model = apps.get_model("app", item.media_type)
     user_field = (
         "related_season__user_id"
@@ -84,22 +86,35 @@ def _shared_item_language(item, user_id):
     owner_ids = model.objects.filter(item=item).values_list(user_field, flat=True)
     owners = list(get_user_model().objects.filter(pk__in=owner_ids))
     if user_id not in {owner.pk for owner in owners}:
-        return None
+        return None, False
     preferences = {
         preference.user_id: preference
         for preference in MetadataProviderPreference.objects.filter(item=item)
     }
-    languages = set()
-    for owner in owners:
-        preference = preferences.get(owner.pk)
-        if preference and preference.provider == Sources.MANUAL.value:
-            return None
-        languages.add(
-            (preference.language if preference else "")
-            or owner.metadata_language
-            or settings.TMDB_LANG,
-        )
-    return languages.pop() if len(languages) == 1 else None
+    languages = {
+        owner.pk: (preferences[owner.pk].language if owner.pk in preferences else None)
+        or owner.metadata_language
+        or settings.TMDB_LANG
+        for owner in owners
+    }
+    field_selection = (
+        any(owner.metadata_field_preferences for owner in owners)
+        or MetadataFieldOverride.objects.filter(
+            identity__item_id=item.pk, user_id__in=owner_ids
+        ).exists()
+    )
+    if field_selection:
+        choice = preferences.get(user_id)
+        if choice and choice.provider == Sources.MANUAL.value:
+            return None, False
+        return languages[user_id], False
+    if item.manual_metadata or any(
+        choice.provider == Sources.MANUAL.value for choice in preferences.values()
+    ):
+        return None, False
+    if len(set(languages.values())) == 1:
+        return languages[user_id], True
+    return None, False
 
 
 def repair_metadata_language_batch(batch_size=10):
@@ -187,25 +202,27 @@ def repair_metadata_language_batch(batch_size=10):
         for item in items:
             if interactive_request_active():
                 break
-            language = _shared_item_language(item, user.pk)
+            language, shared = _repair_target(item, user.pk)
             if language is None:
                 cursor = item.pk
                 continue
             result["attempted"] += 1
             try:
-                metadata = services.get_media_metadata(
-                    item.media_type,
-                    item.media_id,
-                    item.source,
-                    season_numbers=(
-                        [item.season_number]
-                        if item.media_type in (MediaTypes.SEASON, MediaTypes.EPISODE)
-                        else None
-                    ),
-                    episode_number=item.episode_number,
-                    language=language,
-                    user=user,
-                )
+                with capture_provider_observations(fresh=not shared):
+                    metadata = services.get_media_metadata(
+                        item.media_type,
+                        item.media_id,
+                        item.source,
+                        season_numbers=(
+                            [item.season_number]
+                            if item.media_type
+                            in (MediaTypes.SEASON, MediaTypes.EPISODE)
+                            else None
+                        ),
+                        episode_number=item.episode_number,
+                        language=language,
+                        user=user,
+                    )
                 if not isinstance(metadata, dict) or not metadata:
                     result["errors"] += 1
                     logger.warning(
@@ -217,8 +234,12 @@ def repair_metadata_language_batch(batch_size=10):
                 # in-flight fetch overwrite that newer choice or custom edits.
                 if not BackfillReconcileState.objects.filter(pk=state.pk).exists():
                     return result
-                if _shared_item_language(item, user.pk) != language:
+                if _repair_target(item, user.pk) != (language, shared):
                     return result
+                if not shared:
+                    result["success"] += 1
+                    cursor = item.pk
+                    continue
                 title_fields = (
                     Item.title_fields_from_episode_metadata(metadata, item.title)
                     if item.media_type == MediaTypes.EPISODE.value

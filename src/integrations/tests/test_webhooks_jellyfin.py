@@ -27,15 +27,44 @@ from app.models import (
     WatchStateChange,
     WatchStateSequence,
 )
+from app.models.episode_evidence import EpisodeEvidenceManifest
+from app.services.episode_evidence import record_detail, record_listing
 from app.services.grouped_anime import GroupedAnimeMatch
 from integrations import tasks
 from integrations.jellyfin_client import JellyfinClientError
 from integrations.models import CollectionSourceState, JellyfinAccount, SourcePage
+from integrations.source_sync import upsert_collection_source_state
 from integrations.webhooks.jellyfin import (
     JELLYFIN_SERIES_ID_MISSING_KEY,
     JellyfinWebhookProcessor,
     jellyfin_template_outdated,
 )
+
+
+def _episode_catalogue(series_id, episodes, *, provider="tmdb"):
+    """Replay one official season listing and the detail response of each episode."""
+    started = timezone.now()
+    record_listing(
+        provider,
+        series_id,
+        1,
+        "9500",
+        {},
+        [(native, number, True) for number, native, _ in episodes],
+        valid=True,
+        started_at=started,
+    )
+    for number, native, aliases in episodes:
+        record_detail(
+            provider,
+            series_id,
+            1,
+            number,
+            native,
+            [aliases],
+            valid=True,
+            started_at=started,
+        )
 
 
 class JellyfinWebhookTests(TestCase):
@@ -239,6 +268,7 @@ class JellyfinWebhookTests(TestCase):
 
     def _create_rated_show(self, *, with_episode_play):
         """Track Friends S1 (optionally with a play of E1) and rate the show 6."""
+        _episode_catalogue("1668", [(1, "85902", {"tvdb": "303821"})])
         item = Item.objects.create(
             media_id="1668",
             source=Sources.TMDB.value,
@@ -281,6 +311,7 @@ class JellyfinWebhookTests(TestCase):
                     source=Sources.TMDB.value,
                     media_type=MediaTypes.EPISODE.value,
                     title="The One Where Monica Gets a Roommate",
+                    provider_episode_id="85902",
                     season_number=1,
                     episode_number=1,
                 ),
@@ -296,17 +327,31 @@ class JellyfinWebhookTests(TestCase):
                 "Type": "Episode",
                 "Name": "The One Where Monica Gets a Roommate",
                 "SeriesName": "Friends",
-                "ProviderIds": {"Tvdb": "76669"},
+                "ProviderIds": {"Tvdb": "303821"},
                 "ParentIndexNumber": 1,
                 "IndexNumber": 1,
                 "UserData": {"Rating": rating},
             },
         }
 
+    @patch(
+        "integrations.webhooks.jellyfin.services.get_media_metadata",
+        return_value={"episode_ids": {"tmdb": "85902", "tvdb": "303821"}},
+    )
+    @patch(
+        "app.providers.tmdb.find",
+        return_value={
+            "tv_episode_results": [
+                {"show_id": 1668, "season_number": 1, "episode_number": 1}
+            ]
+        },
+    )
     @patch("app.models.tv.TV._start_next_available_season")
     def test_user_data_saved_episode_rating_rates_the_episode(
         self,
         _mock_start_next_available_season,
+        _find,
+        _metadata,
     ):
         """An episode rating lands on the episode and leaves the show's score."""
         tv, episode = self._create_rated_show(with_episode_play=True)
@@ -332,10 +377,24 @@ class JellyfinWebhookTests(TestCase):
         self.assertEqual(episode.score, 7.5)
         self.assertEqual(tv.score, 6)
 
+    @patch(
+        "integrations.webhooks.jellyfin.services.get_media_metadata",
+        return_value={"episode_ids": {"tmdb": "85902", "tvdb": "303821"}},
+    )
+    @patch(
+        "app.providers.tmdb.find",
+        return_value={
+            "tv_episode_results": [
+                {"show_id": 1668, "season_number": 1, "episode_number": 1}
+            ]
+        },
+    )
     @patch("app.models.tv.TV._start_next_available_season")
     def test_user_data_saved_rating_for_unwatched_episode_is_ignored(
         self,
         _mock_start_next_available_season,
+        _find,
+        _metadata,
     ):
         """Rating an episode with no play neither creates one nor rates the show."""
         tv, _ = self._create_rated_show(with_episode_play=False)
@@ -2347,10 +2406,16 @@ class JellyfinWebhookTests(TestCase):
         }
 
     def _add_episode(self, payload):
+        _episode_catalogue("1438", [(1, "12345", {"tvdb": "1", "imdb": "tt0749451"})])
+
         def metadata(media_type, media_id, source, *_args, **_kwargs):
             if media_type == MediaTypes.TV.value:
                 return {"media_id": media_id, "title": "The Wire", "image": "x"}
-            return {"episode_title": "The Target", "image": "x"}
+            return {
+                "episode_title": "The Target",
+                "image": "x",
+                "episode_ids": {"tmdb": "12345", "tvdb": "1", "imdb": "tt0749451"},
+            }
 
         with (
             patch(
@@ -2506,6 +2571,9 @@ class JellyfinWebhookTests(TestCase):
         mock_get_media_metadata,
     ):
         """Episode library events should preserve season/episode identity."""
+        _episode_catalogue(
+            "1668", [(1, "85902", {"tvdb": "303821", "imdb": "tt0583459"})]
+        )
 
         def metadata(
             media_type, media_id, source, season_numbers=None, episode_number=None
@@ -2520,6 +2588,7 @@ class JellyfinWebhookTests(TestCase):
             return {
                 "episode_title": "The One Where It All Began",
                 "image": "https://example.com/episode.jpg",
+                "episode_ids": {"tmdb": "85902", "tvdb": "303821", "imdb": "tt0583459"},
             }
 
         mock_get_media_metadata.side_effect = metadata
@@ -2573,6 +2642,261 @@ class JellyfinWebhookTests(TestCase):
         self.assertFalse(
             CollectionEntry.objects.filter(user=self.user, item=episode_item).exists()
         )
+
+    @patch("integrations.webhooks.jellyfin.services.get_media_metadata")
+    @patch("app.providers.tmdb.find")
+    def test_shared_series_id_in_episode_reports_is_scoped(self, find, metadata):
+        """Two servers can repeat a series ID without creating a global episode ID."""
+        _episode_catalogue(
+            "1438", [(1, "201", {"tvdb": "301"}), (2, "202", {"tvdb": "302"})]
+        )
+        other = get_user_model().objects.create_user(username="jellyfin-other-viewer")
+        for viewer, server in ((self.user, "one"), (self.user, "two"), (other, "one")):
+            JellyfinAccount.objects.create(
+                user=viewer, server_id=server, base_url=f"https://{server}.invalid"
+            )
+        processor = JellyfinWebhookProcessor()
+
+        def official_metadata(media_type, _media_id, _source, *_, episode_number=None):
+            if media_type == "tv":
+                return {"media_id": "1438", "title": "The Wire", "image": "x"}
+            return {
+                "episode_title": f"Episode {episode_number}",
+                "episode_ids": {
+                    "tmdb": f"20{episode_number}",
+                    "tvdb": f"30{episode_number}",
+                },
+            }
+
+        metadata.side_effect = official_metadata
+        find.side_effect = lambda external_id, _: {
+            "tv_episode_results": [
+                {
+                    "show_id": 1438,
+                    "season_number": 1,
+                    "episode_number": int(external_id[-1]),
+                },
+            ]
+        }
+
+        def report(viewer, server, number, event="ItemAdded"):
+            payload = self._episode_added_payload(
+                SeriesId="server-series",
+                IndexNumber=number,
+                ProviderIds={"Tmdb": "1438", "Tvdb": f"30{number}"},
+            )
+            processor.process_payload(
+                {**payload, "Event": event, "ServerId": server}, viewer
+            )
+
+        report(self.user, "one", 1)
+        report(self.user, "one", 2)
+        report(self.user, "two", 1)
+        report(other, "one", 1)
+        report(self.user, "one", 1)
+        reports = EpisodeEvidenceManifest.objects.filter(
+            kind="server", issuer="jellyfin"
+        )
+        self.assertEqual(reports.count(), 4)
+        self.assertFalse(reports.filter(valid=True).exists())
+        self.assertEqual(
+            reports.filter(owner=self.user).values("server_key").distinct().count(), 2
+        )
+        self.assertEqual(
+            reports.filter(owner=self.user).values("account_key").distinct().count(), 2
+        )
+        self.assertEqual(reports.filter(owner=other).count(), 1)
+        self.assertCountEqual(
+            [
+                (row.episode_number, row.native_id, row.cross_ids)
+                for report_row in reports
+                for row in report_row.observations.all()
+            ],
+            [(1, "", {"tmdb": "1438", "tvdb": "301"})] * 3
+            + [(2, "", {"tmdb": "1438", "tvdb": "302"})],
+        )
+        self.assertFalse(
+            ItemProviderLink.objects.filter(provider_media_type="episode").exists()
+        )
+        self.assertFalse(
+            Item.objects.filter(media_type="episode")
+            .exclude(provider_external_ids={})
+            .exists()
+        )
+        self.assertEqual(
+            CollectionSourceState.objects.filter(source="jellyfin").count(), 4
+        )
+        report(self.user, "one", 2, event="ItemDeleted")
+        self.assertEqual(
+            CollectionSourceState.objects.filter(source="jellyfin").count(), 3
+        )
+        self.assertFalse(
+            CollectionEntry.objects.filter(
+                user=self.user, item__episode_number=2
+            ).exists()
+        )
+        self.assertTrue(
+            CollectionEntry.objects.filter(user=other, item__episode_number=1).exists()
+        )
+
+    @patch("integrations.webhooks.jellyfin.services.get_media_metadata")
+    @patch("app.providers.tmdb.find")
+    def test_ambiguous_episode_claims_leave_collection_untouched(self, find, metadata):
+        """A parent ID, conflicting address, or ambiguous provider result cannot own an episode."""
+        _episode_catalogue(
+            "1438", [(1, "201", {"tvdb": "301"}), (2, "202", {"tvdb": "302"})]
+        )
+        item = Item.objects.create(
+            source="tmdb",
+            media_type="episode",
+            media_id="1438",
+            season_number=1,
+            episode_number=1,
+            provider_episode_id="201",
+            title="Episode one",
+        )
+        account = JellyfinAccount.objects.create(
+            user=self.user, server_id="one", jellyfin_user_id="profile"
+        )
+        metadata.return_value = {
+            "episode_title": "Episode one",
+            "episode_ids": {"tmdb": "201", "tvdb": "301"},
+        }
+        processor = JellyfinWebhookProcessor()
+        for coordinates, provider_ids, profile in (
+            ([(1, 1)], {"Tmdb": "1438", "Tvdb": "302"}, "profile"),
+            ([(1, 2)], {"Tmdb": "1438", "Tvdb": "301"}, "profile"),
+            ([(1, 1), (1, 2)], {"Tmdb": "1438", "Tvdb": "301"}, "profile"),
+            ([(1, 1)], {"Tmdb": "1438", "Tvdb": "301"}, "other-profile"),
+        ):
+            with self.subTest(
+                coordinates=coordinates, provider_ids=provider_ids, profile=profile
+            ):
+                find.return_value = {
+                    "tv_episode_results": [
+                        {
+                            "show_id": 1438,
+                            "season_number": season,
+                            "episode_number": episode,
+                        }
+                        for season, episode in coordinates
+                    ]
+                }
+                payload = self._episode_added_payload(
+                    SeriesId="series", ProviderIds=provider_ids
+                )
+                processor.process_payload(
+                    {**payload, "ServerId": account.server_id, "UserId": profile},
+                    self.user,
+                )
+                self.assertFalse(
+                    CollectionEntry.objects.filter(user=self.user, item=item).exists()
+                )
+                self.assertFalse(
+                    EpisodeEvidenceManifest.objects.filter(kind="server").exists()
+                )
+
+    @patch("app.models.tv.TV._start_next_available_season")
+    @patch("integrations.webhooks.jellyfin.services.get_media_metadata")
+    @patch("app.providers.tmdb.find")
+    def test_catalogue_reorder_cannot_retarget_collection_or_scores(
+        self, find, metadata, _start
+    ):
+        """A current catalog observation and the original physical Item must agree."""
+        _tv, episode = self._create_rated_show(with_episode_play=True)
+        JellyfinAccount.objects.create(user=self.user, server_id="one")
+        metadata.return_value = {"episode_ids": {"tmdb": "85902", "tvdb": "303821"}}
+        find.return_value = {
+            "tv_episode_results": [
+                {"show_id": 1668, "season_number": 1, "episode_number": 1}
+            ]
+        }
+        processor = JellyfinWebhookProcessor()
+        rating = self._episode_rating_payload(8)
+        rating.update(ServerId="one", SaveReason="UpdateUserRating")
+        processor.process_payload({**rating, "Event": "ItemAdded"}, self.user)
+        state = CollectionSourceState.objects.get(user=self.user, item=episode.item)
+        _episode_catalogue(
+            "1668", [(1, "85903", {"tvdb": "303822"}), (2, "85902", {"tvdb": "303821"})]
+        )
+
+        for tvdb_id in ("303821", "303822"):
+            with self.subTest(tvdb_id=tvdb_id):
+                rating["Item"]["ProviderIds"] = {"Tvdb": tvdb_id}
+                processor.process_payload(rating, self.user)
+                processor.process_payload({**rating, "Event": "ItemDeleted"}, self.user)
+                episode.refresh_from_db()
+                self.assertIsNone(episode.score)
+                self.assertEqual(episode.item.provider_episode_id, "85902")
+                self.assertTrue(
+                    CollectionSourceState.objects.filter(pk=state.pk).exists()
+                )
+                self.assertEqual(
+                    EpisodeEvidenceManifest.objects.filter(kind="server").count(), 1
+                )
+
+    def test_confirmed_tvdb_collection_keeps_its_source(self):
+        """An existing connection's TVDB episode can be removed without a TMDB copy."""
+        _episode_catalogue("900", [(1, "301", {"tmdb": "201"})], provider="tvdb")
+        item = Item.objects.create(
+            source="tvdb",
+            media_type="episode",
+            media_id="900",
+            provider_episode_id="301",
+            season_number=1,
+            episode_number=1,
+            title="Episode one",
+        )
+        JellyfinAccount.objects.create(user=self.user, server_id="one")
+        upsert_collection_source_state(user=self.user, item=item, source="jellyfin")
+        payload = self._episode_added_payload(
+            SeriesId="series", ProviderIds={"Tvdb": "301", "Tmdb": "201"}
+        )
+        with patch("app.providers.tmdb.find") as find:
+            JellyfinWebhookProcessor().process_payload(
+                {**payload, "ServerId": "one", "Event": "ItemDeleted"},
+                self.user,
+            )
+        find.assert_not_called()
+        self.assertFalse(
+            CollectionEntry.objects.filter(user=self.user, item=item).exists()
+        )
+        manifest = EpisodeEvidenceManifest.objects.get(kind="server", owner=self.user)
+        self.assertEqual((manifest.provider, manifest.series_id), ("tvdb", "900"))
+        self.assertEqual(
+            manifest.observations.get().cross_ids, {"tvdb": "301", "tmdb": "201"}
+        )
+        self.assertFalse(
+            Item.objects.filter(source="tmdb", media_type="episode").exists()
+        )
+
+    @patch("integrations.webhooks.jellyfin.services.get_media_metadata")
+    @patch("app.providers.tmdb.find")
+    def test_unbound_episode_reports_do_not_create_evidence(self, find, metadata):
+        """An independently identified episode can use the legacy unscoped collection."""
+        _episode_catalogue("1438", [(1, "201", {"tvdb": "301"})])
+        find.return_value = {
+            "tv_episode_results": [
+                {"show_id": 1438, "season_number": 1, "episode_number": 1}
+            ]
+        }
+        metadata.return_value = {
+            "title": "The Wire",
+            "episode_ids": {"tmdb": "201", "tvdb": "301"},
+        }
+        payload = self._episode_added_payload(
+            SeriesId="series", ProviderIds={"Tvdb": "301"}
+        )
+        processor = JellyfinWebhookProcessor()
+        processor.process_payload(payload, self.user)
+        JellyfinAccount.objects.create(user=self.user, server_id="one")
+        processor.process_payload(payload, self.user)
+        self.assertTrue(
+            CollectionEntry.objects.filter(
+                user=self.user, item__episode_number=1
+            ).exists()
+        )
+        self.assertFalse(EpisodeEvidenceManifest.objects.filter(kind="server").exists())
 
     @patch("integrations.webhooks.jellyfin.services.get_media_metadata")
     def test_duplicate_item_added_is_idempotent_and_preserves_other_source_state(

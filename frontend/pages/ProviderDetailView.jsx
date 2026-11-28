@@ -98,7 +98,7 @@ function importPreferencesModel(initial) {
 }
 
 // The metadata tab with a result line for its save, move and proxy actions.
-function MetadataActions({ model, copy, onSaveSource, onMove, onSaveProxy, palette, buttonPalette, onOpenUrl }) {
+function MetadataActions({ model, copy, onSaveSource, onLoadFieldPreferences, onSaveFieldPreferences, onMove, onSaveProxy, palette, buttonPalette, onOpenUrl }) {
   const [status, setStatus] = useState({ message: '', ok: true });
   const run = action => async (...args) => {
     setStatus({ message: '', ok: true });
@@ -111,6 +111,7 @@ function MetadataActions({ model, copy, onSaveSource, onMove, onSaveProxy, palet
   };
   return <View style={styles.stack}>
     <ProviderMetadataView model={model} palette={palette} buttonPalette={buttonPalette} onOpenUrl={onOpenUrl}
+      onLoadFieldPreferences={onLoadFieldPreferences} onSaveFieldPreferences={onSaveFieldPreferences}
       onSaveSource={action => run(onSaveSource)(action)} onMove={action => run(onMove)(action)}
       onSaveProxy={url => run(onSaveProxy)(url)} />
     {status.message ? <Text accessibilityLiveRegion="polite"
@@ -224,6 +225,8 @@ export function ProviderDetailView({
   onOpenConnections,
   onOpenActivity,
   onSaveSource,
+  onLoadFieldPreferences,
+  onSaveFieldPreferences,
   onMove,
   onSaveProxy,
   stremioInstallContent,
@@ -310,7 +313,8 @@ export function ProviderDetailView({
         </View>
       </SettingsCard>,
     metadata: <MetadataActions model={model} copy={copy} palette={palette} buttonPalette={buttonPalette} onOpenUrl={onOpenUrl}
-      onSaveSource={onSaveSource} onMove={onMove} onSaveProxy={onSaveProxy} />,
+      onSaveSource={onSaveSource} onMove={onMove} onSaveProxy={onSaveProxy}
+      onLoadFieldPreferences={onLoadFieldPreferences} onSaveFieldPreferences={onSaveFieldPreferences} />,
   };
 
   return <ProviderPageView model={model} slots={slots} palette={palette} buttonPalette={buttonPalette}

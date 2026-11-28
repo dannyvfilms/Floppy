@@ -940,15 +940,19 @@ def history_actions(entry, history_mode, user, request):
     """Return the History card's hover buttons: edit tracking, lists, history."""
     from urllib.parse import quote
 
-    if history_mode == "release" or not (_safe(entry, "item") and _safe(_safe(entry, "item"), "media_type")):
+    item = _safe(entry, "item")
+    tracking_item = _safe(entry, "tracking_item") or item
+    if history_mode == "release" or not _safe(tracking_item, "media_type"):
         return None
-    item = entry["item"] if isinstance(entry, dict) else entry.item
     media_type = _safe(entry, "media_type")
     key = _safe(entry, "entry_key")
     return_url = request.get_full_path() if request else ""
     track_vals = {"return_url": return_url, "standard_modal": "1"}
     if _safe(entry, "instance_id"):
         track_vals["instance_id"] = str(entry["instance_id"] if isinstance(entry, dict) else entry.instance_id)
+    if _safe(entry, "record_type") == "movie_play":
+        track_vals["movie_play_id"] = track_vals["instance_id"]
+        track_vals["instance_id"] = str(_safe(entry, "tracker_id"))
     media_id = quote(str(_safe(item, "media_id") or ""), safe="")
     source = quote(str(_safe(item, "source") or ""), safe="")
     show = _safe(entry, "show")
@@ -965,9 +969,9 @@ def history_actions(entry, history_mode, user, request):
         query = f"media_type={media_type}&media_id={media_id}&source={source}"
     if media_type in {MediaTypes.GAME.value, MediaTypes.BOARDGAME.value}:
         query += "&logging_style=sessions"
-    track_id = app_tags.component_id("track", item, key)
-    lists_id = app_tags.component_id("lists", item, key)
-    return {
+    track_id = app_tags.component_id("track", tracking_item, key)
+    lists_id = app_tags.component_id("lists", item, key) if item else ""
+    actions = {
         "href": None,
         "items": [
             {
@@ -976,10 +980,19 @@ def history_actions(entry, history_mode, user, request):
                 "tone": "indigo",
                 "title": _("Edit tracking"),
                 "icon": file_icon("edit"),
-                "url": app_tags.media_view_url("track_modal", item),
+                "url": app_tags.media_view_url("track_modal", tracking_item),
                 "vals": track_vals,
                 "target": f"#{track_id}",
             },
+        ],
+        "ordering": None,
+        "modals": {"track": track_id},
+        "csrfToken": "",
+        "clickable": bool(item and getattr(user, "clickable_media_cards", False)),
+    }
+    if item:
+        actions["modals"]["lists"] = lists_id
+        actions["items"].extend([
             {
                 **lists_modal_spec(item, f"#{lists_id}", return_url),
                 "icon": file_icon("list-add"),
@@ -991,12 +1004,8 @@ def history_actions(entry, history_mode, user, request):
                 "icon": file_icon("history"),
                 "href": f"{reverse('history')}?{query}",
             },
-        ],
-        "ordering": None,
-        "modals": {"track": track_id, "lists": lists_id},
-        "csrfToken": "",
-        "clickable": bool(getattr(user, "clickable_media_cards", False)),
-    }
+        ])
+    return actions
 
 
 def rating_label(user, media_type, value):

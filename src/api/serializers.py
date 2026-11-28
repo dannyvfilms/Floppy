@@ -142,6 +142,28 @@ class ItemSerializer(serializers.ModelSerializer):
     url = serializers.SerializerMethodField()
     ids = serializers.SerializerMethodField()
     card_image = serializers.SerializerMethodField()
+    floppy_id = serializers.SerializerMethodField()
+    floppy_kind = serializers.SerializerMethodField()
+
+    def to_representation(self, instance):
+        """Expose published addresses only when the caller loaded them in bulk."""
+        data = super().to_representation(instance)
+        if data.get("floppy_id") is None:
+            data.pop("floppy_id", None)
+            data.pop("floppy_kind", None)
+        return data
+
+    def get_floppy_id(self, obj) -> str | None:
+        """Read a preloaded permanent video address without a per-item query."""
+        state = getattr(obj, "_state", None)
+        identity = state.fields_cache.get("floppy_identity") if state else None
+        return str(identity.pk) if identity else None
+
+    def get_floppy_kind(self, obj) -> str | None:
+        """Return the published type belonging to the optional UUID."""
+        state = getattr(obj, "_state", None)
+        identity = state.fields_cache.get("floppy_identity") if state else None
+        return identity.kind if identity else None
 
     def get_media_id(self, obj):
         """Return media_id preserving alphanumeric provider IDs."""
@@ -155,7 +177,7 @@ class ItemSerializer(serializers.ModelSerializer):
         if not getattr(obj, "media_id", None):
             return None
         try:
-            return media_url(obj) or None
+            return media_url(obj, prefer_permanent=False) or None
         except Exception:
             return None
 
@@ -169,7 +191,12 @@ class ItemSerializer(serializers.ModelSerializer):
 
     class Meta:  # noqa: D106
         model = Item
-        exclude = ("id", "provider_episode_count")
+        exclude = (
+            "id",
+            "provider_episode_count",
+            "imdb_rating_tconst",
+            "imdb_rating_match",
+        )
 
 
 # One shared instance: building a ModelSerializer's fields costs ~5 ms, and

@@ -111,10 +111,14 @@ from app.history_entry_builders import (  # noqa: F401
     _serialize_album,
     _serialize_item,
     _serialize_show,
+    build_anime_movie_entry,
     build_book_page_entries,
     build_listening_session_entry,
     flat_anime_episode_entries,
     flat_anime_episode_watches,
+    history_anime_rows,
+    history_bound_items,
+    history_movie_rows,
 )
 from app.models import (
     CREDITS_BACKFILL_VERSION,
@@ -141,6 +145,7 @@ from app.models import (
     Track,
 )
 from app.play_duration import boardgame_recorded_minutes, elapsed_minutes, play_minutes
+from app.services.identity_watches import include_episode_addresses
 
 logger = logging.getLogger(__name__)
 
@@ -169,7 +174,12 @@ def _fetch_episode_data(
     ):
         return []
 
-    episodes = Episode.all_objects.filter(related_season__user=user)
+    if identity := filters.get("episode_identity"):
+        from app.services.identity_watches import addressed_plays
+
+        episodes = addressed_plays(identity, user, "episode")
+    else:
+        episodes = Episode.all_objects.filter(related_season__user=user)
     if not include_undated:
         # An open play has no end date yet; like a movie, it is listed on the
         # day it started (issue #1278).
@@ -191,6 +201,7 @@ def _fetch_episode_data(
         )
         .order_by("-end_date", "-start_date")
     )
+    episodes = include_episode_addresses(episodes)
 
     if start_date:
         episodes = episodes.filter(
@@ -319,17 +330,32 @@ def _fetch_episode_data(
             or season_number_filter is not None
         )
     ):
-        episodes = episodes.filter(
+        physical = models.Q(
             related_season__related_tv__item__media_id=target_media_id,
             related_season__related_tv__item__source=target_source,
         )
+        catalog = Item.objects.filter(
+            media_type=MediaTypes.EPISODE.value,
+            media_id=target_media_id,
+            source=target_source,
+        )
         if season_number_filter is not None:
-            episodes = episodes.filter(
+            physical &= models.Q(
                 related_season__item__season_number=season_number_filter,
             )
+            catalog = catalog.filter(season_number=season_number_filter)
+        original = models.Q(history_effective_item_id=models.F("item_id"))
+        episodes = episodes.filter(
+            (physical & original) | (~original & models.Q(history_effective_item_id__in=catalog.values("pk")))
+        )
 
     if filters.get("episode_number") is not None:
-        episodes = episodes.filter(item__episode_number=filters["episode_number"])
+        episodes = episodes.filter(
+            history_effective_item_id__in=Item.objects.filter(
+                media_type=MediaTypes.EPISODE.value,
+                episode_number=filters["episode_number"],
+            ).values("pk"),
+        )
 
     return list(episodes)
 
@@ -347,24 +373,20 @@ def _fetch_movie_data(
     include_undated=False,
 ):
     """Query and return movies queryset and play-count map for history."""
-    movies_qs = (
-        Movie.objects.filter(user=user)
-        .select_related("item")
-        .defer(*history_deferred_item_fields("item"))
-    )
+    movies_qs = history_movie_rows(user, details=True)
     if not include_undated:
         movies_qs = movies_qs.filter(
-            models.Q(end_date__isnull=False) | models.Q(start_date__isnull=False),
+            models.Q(history_end__isnull=False) | models.Q(history_start__isnull=False),
         )
     if start_date:
         movies_qs = movies_qs.filter(
-            models.Q(end_date__gte=start_date)
-            | (models.Q(end_date__isnull=True) & models.Q(start_date__gte=start_date))
+            models.Q(history_end__gte=start_date)
+            | (models.Q(history_end__isnull=True) & models.Q(history_start__gte=start_date))
         )
     if end_date:
         movies_qs = movies_qs.filter(
-            models.Q(end_date__lte=end_date)
-            | (models.Q(end_date__isnull=True) & models.Q(start_date__lte=end_date))
+            models.Q(history_end__lte=end_date)
+            | (models.Q(history_end__isnull=True) & models.Q(history_start__lte=end_date))
         )
     if (
         target_media_id
@@ -372,22 +394,26 @@ def _fetch_movie_data(
         and MediaTypes.MOVIE.value in media_type_filter
     ):
         movies_qs = movies_qs.filter(
-            item__media_id=target_media_id,
-            item__source=target_source,
+            history_effective_item_id__in=Item.objects.filter(
+                media_id=target_media_id, source=target_source,
+                floppy_identity__kind="movie",
+            ).values("pk"),
         )
     if person_source_filter and person_id_filter:
         movies_qs = movies_qs.filter(
-            item__person_credits__person__source=person_source_filter,
-            item__person_credits__person__source_person_id=person_id_filter,
-        ).distinct()
+            history_effective_item_id__in=Item.objects.filter(
+                person_credits__person__source=person_source_filter,
+                person_credits__person__source_person_id=person_id_filter,
+            ).values("pk"),
+        )
 
     movie_play_map = {
         (row["item__media_id"], row["item__source"]): row["play_count"]
-        for row in movies_qs.values("item__media_id", "item__source")
+        for row in movies_qs.filter(history_play_id__isnull=True).values("item__media_id", "item__source")
         .annotate(play_count=models.Count("id"))
         .order_by()
     }
-    return movies_qs.order_by("-end_date"), movie_play_map
+    return movies_qs.order_by("-history_end"), movie_play_map
 
 
 def _build_reading_entries(
@@ -468,12 +494,28 @@ def _build_reading_entries(
             and target_source
             and reading_media_type in media_type_filter
         )
-        if targets_this_media:
+        is_anime = reading_media_type == MediaTypes.ANIME.value
+        if is_anime:
+            queryset = history_anime_rows(queryset)
+        if targets_this_media and is_anime:
+            queryset = queryset.filter(
+                models.Q(
+                    history_effective_item_id__in=Item.objects.filter(
+                        media_id=target_media_id, source=target_source,
+                    ).values("pk")
+                )
+                | models.Q(
+                    history_effective_item_id__isnull=True,
+                    addressed_identity__isnull=False,
+                    item__media_id=target_media_id,
+                    item__source=target_source,
+                )
+            )
+        elif targets_this_media:
             queryset = queryset.filter(
                 item__media_id=target_media_id,
                 item__source=target_source,
             )
-        is_anime = reading_media_type == MediaTypes.ANIME.value
         # A flat anime's episodes are dated by its change log rather than its
         # own dates, so its range is applied to each episode below instead.
         if start_date and not is_anime:
@@ -500,10 +542,24 @@ def _build_reading_entries(
             queryset.order_by("-end_date", "-start_date", "-created_at"),
         )
         episode_watches = flat_anime_episode_watches(queryset) if is_anime else {}
+        anime_bound_items = history_bound_items(queryset) if is_anime else {}
 
         for reading_entry in queryset:
             item = getattr(reading_entry, "item", None)
             if not item:
+                continue
+            if is_anime and reading_entry.history_is_movie_play:
+                when = reading_entry.end_date or reading_entry.start_date
+                if not when and not entry_is_undated:
+                    continue
+                if when and ((start_date and when < start_date) or (end_date and when > end_date)):
+                    continue
+                entry = build_anime_movie_entry(reading_entry, anime_bound_items)
+                if genre_filters and not set(genre_filters).intersection(
+                    str(genre).lower() for genre in entry.get("genres", [])
+                ):
+                    continue
+                entries.append(entry)
                 continue
             runtime_minutes = 0
             if not is_anime and not (reading_media_type == MediaTypes.BOOK.value and item.format == "audiobook"):
@@ -1151,7 +1207,7 @@ def build_history_days(
     # Single-item filtered requests (per-entry "History" view) also surface
     # records with no date at all, grouped into a trailing "Unknown date"
     # section. The unfiltered global history page never does this.
-    include_undated = bool(target_media_id and target_source)
+    include_undated = bool(filters.get("episode_identity") or (target_media_id and target_source))
 
     # Decide which categories are needed before creating any querysets. This
     # is important for API type filters: pagination is over days, so building
@@ -1534,10 +1590,11 @@ def build_history_days(
                 key = row[:5]
                 if key not in episode_title_map:
                     episode_title_map[key] = row[5]
+        episode_bound_items = history_bound_items(episodes)
         for episode in episodes:
             if genre_filters and not matches_genre(episode, MediaTypes.EPISODE.value):
                 continue
-            entry = _build_episode_entry(episode, episode_title_map)
+            entry = _build_episode_entry(episode, episode_title_map, episode_bound_items)
             if entry:
                 if include_undated and not episode.end_date and not episode.start_date:
                     entry["played_at_local"] = None
@@ -1545,17 +1602,18 @@ def build_history_days(
                 entry_counts["episodes"] += 1
 
     if process_all or has_person_filter or MediaTypes.MOVIE.value in media_type_filter:
+        bound_items = history_bound_items(movies)
         for movie in movies:
             if genre_filters and not matches_genre(movie, MediaTypes.MOVIE.value):
                 continue
-            entry = _build_movie_entry(movie)
+            entry = _build_movie_entry(movie, bound_items)
             if not entry:
                 continue
-            if include_undated and not movie.end_date and not movie.start_date:
+            if include_undated and not movie.history_end and not movie.history_start:
                 entry["played_at_local"] = None
-            key = (movie.item.media_id, movie.item.source)
-            play_count = movie_play_map.get(key) or getattr(movie, "repeats", None) or 1
-            entry["play_count"] = play_count
+            if not movie.history_play_id:
+                key = (movie.item.media_id, movie.item.source)
+                entry["play_count"] = movie_play_map.get(key) or getattr(movie, "repeats", None) or 1
             entries.append(entry)
             entry_counts["movies"] += 1
 

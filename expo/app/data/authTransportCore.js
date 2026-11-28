@@ -712,7 +712,10 @@ export function createAuthTransport({ storage, fetchImpl, onSessionChange, brows
     });
     const response = await perform(`${baseUrl}/accounts/signup/`, {
       method: 'POST',
-      ...formPostOptions(baseUrl, '/accounts/signup/', formToken, { 'X-Floppy-Client': 'native' }),
+      // An exact JSON Accept header makes allauth wrap the native signup response in its AJAX form.
+      ...formPostOptions(baseUrl, '/accounts/signup/', formToken, {
+        Accept: 'application/json, text/html;q=0.8', 'X-Floppy-Client': 'native',
+      }),
       body: form.toString(),
     });
     const data = await readBody(response);

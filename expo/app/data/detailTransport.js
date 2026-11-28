@@ -1,10 +1,13 @@
 // Detail page server access. Every call goes through the signed-in session
 // (cookie or Bearer token) against /api/v1; the pure mapping is in
 // detailTransportCore.js.
+import { metadataFieldRequest, resolveFloppyActionPath } from '../../../frontend/ui/floppyIdentity.js';
 import { getActiveAuthSession } from './authSession';
 import { formatUserDate, loadDatePreferences } from './userDate.js';
 import {
   activitySessionQuery,
+  collectionCopySummary,
+  detailScopeParams,
   episodeActionPath,
   episodesFromPayload,
   issuesFromPayload,
@@ -19,6 +22,19 @@ function call(path, options) {
     return Promise.reject(new Error('Sign in to your Floppy server to load this page.'));
   }
   return session.request(path, options);
+}
+
+export function submitFloppyAction(path, payload) {
+  const apiPath = resolveFloppyActionPath(path);
+  if (!apiPath) return Promise.reject(new Error('Invalid Floppy action.'));
+  // The authenticated session supplies the configured deployment prefix.
+  return call(apiPath, { method: 'POST', body: payload });
+}
+
+export function saveMetadataField(template, field, value) {
+  const req = metadataFieldRequest(template, field, value, { stripPrefix: true });
+  if (!req) return Promise.reject(new Error('Invalid metadata field action.'));
+  return call(req.path, req.body === undefined ? { method: req.method } : { method: req.method, body: req.body });
 }
 
 export function loadActivitySessions(identity) {
@@ -111,7 +127,9 @@ function collectedLine(collected, total) {
 
 /** Owned copies plus, for shows and seasons, the web card's collected counts. */
 export async function loadCollectionEntries(identity) {
-  const payload = await call(`${mediaPath(identity)}/collection/entries/`);
+  const animeChild = identity.libraryMediaType === 'anime' && ['season', 'episode'].includes(identity.mediaType);
+  const library = animeChild ? '?library_media_type=anime' : '';
+  const payload = await call(`${mediaPath(identity)}/collection/entries/${library}`);
   const stats = payload?.stats;
   const counts = [];
   if (stats && identity.mediaType !== 'season' && identity.mediaType !== 'episode') {
@@ -125,9 +143,7 @@ export async function loadCollectionEntries(identity) {
     context: { stats, copies: payload?.context_copies || [], auditKind: payload?.audit_kind, auditEntries: payload?.audit_entries || [], resolutionCounts: payload?.resolution_counts },
     entries: resultList(payload).map(entry => ({
       id: String(entry.id),
-      title: [entry.media_type, entry.resolution, entry.hdr, entry.is_3d ? '3D' : '']
-        .filter(Boolean)
-        .join(' \u00b7 ') || 'Owned copy',
+      title: collectionCopySummary(entry) || 'Owned copy',
       date: formatUserDate(entry.collected_at),
       resolution: entry.resolution || '',
     })),
@@ -186,17 +202,19 @@ const NO_SCORES = { chips: [], graphs: {}, gameLengths: null };
 /** Stored Trakt, IMDb, MAL and OpenCritic chips plus the series graphs. */
 export async function loadScores(identity) {
   if (!identity) return NO_SCORES;
+  const query = detailScopeParams(identity).toString();
+  const suffix = query ? `?${query}` : '';
   if (identity.mediaType === 'episode') {
     // Episodes have no stored chips; the season's response still names the source logos.
     try {
-      const season = await call(`${mediaPath({ ...identity, mediaType: 'season', episodeNumber: undefined })}/scores/`);
+      const season = await call(`${mediaPath({ ...identity, mediaType: 'season', episodeNumber: undefined })}/scores/${suffix}`);
       return { ...NO_SCORES, logos: season?.logos || {} };
     } catch {
       return NO_SCORES;
     }
   }
   try {
-    return await call(`${mediaPath(identity)}/scores/`);
+    return await call(`${mediaPath(identity)}/scores/${suffix}`);
   } catch {
     return NO_SCORES;
   }

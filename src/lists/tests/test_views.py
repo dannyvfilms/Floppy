@@ -598,8 +598,28 @@ class ListDetailViewTests(TestCase):
             item=self.anime_item,
         )
 
+    def test_public_list_preserves_movie_and_show_kometa_anchors(self):
+        """Keep external provider bookmarks beside permanent presentation links."""
+        self.custom_list.visibility = "public"
+        self.custom_list.save(update_fields=["visibility"])
+        self.client.logout()
+        for layout in ("grid", "table"):
+            response = self.client.get(
+                reverse("list_detail", args=[self.custom_list.id]), {"layout": layout}
+            )
+            self.assertEqual(response.status_code, 200)
+            for kind, item in (("movie", self.movie_item), ("show", self.tv_item)):
+                self.assertContains(
+                    response,
+                    f"/details/{item.source}/{item.media_type}/{item.media_id}/",
+                )
+                self.assertContains(
+                    response,
+                    reverse("floppy_identity_detail", args=[kind, item.floppy_identity.pk]),
+                )
+
     def test_public_list_exposes_kometa_episode_identity(self):
-        """Expose an episode-aware TVDB anchor without changing its visible link."""
+        """Keep the TVDB scraper anchor alongside the permanent visible episode link."""
         self.custom_list.visibility = "public"
         self.custom_list.save(update_fields=["visibility"])
         self.tv_item.provider_external_ids = {"tvdb_id": "81189"}
@@ -627,7 +647,7 @@ class ListDetailViewTests(TestCase):
         )
         self.assertContains(
             response,
-            "/details/tmdb/tv/1668/pilot/season/1/episode/2",
+            reverse("floppy_identity_detail", args=["episode", episode_item.floppy_identity.pk]),
         )
 
     def test_public_list_exposes_kometa_anchor_for_non_tmdb_episode(self):

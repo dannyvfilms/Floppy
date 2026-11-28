@@ -1,5 +1,6 @@
-"""Opt-in reliable synchronization over the existing state and change tables."""
+"""Legacy and reliable synchronization over the state and change tables."""
 
+from http import HTTPStatus as HTTP  # noqa: N814
 from urllib.parse import urlencode
 
 from django.core import signing
@@ -19,12 +20,22 @@ from app.models import (
     WatchStateChange,
     WatchStateSequence,
 )
+from app.services.progress_changes import (
+    PROGRESS_RESOURCE,
+    progress_changes_since,
+    retained_progress_range,
+)
 from app.services.sync_lock import state_transaction
+from app.services.watch_state import changes_since, retained_change_range
 from app.tasks_watch_state import REPAIR_KEY, REPAIR_VERSION, backfill_watch_state
 from integrations.models import SyncBinding
-from integrations.state.checkpoints import record_applied_position
+from integrations.state.checkpoints import (
+    WATCHED_STATE_RESOURCE,
+    record_applied_position,
+)
 
-from .fork_views_playback import item_reference, show_item_map
+from .fork_views_playback import EPISODE_IDS_SCHEMA, item_reference, item_reference_maps
+from .schema import FLOPPY_REFERENCE_PROPERTIES
 
 ITEM_FIELDS = (
     "id",
@@ -34,6 +45,9 @@ ITEM_FIELDS = (
     "season_number",
     "episode_number",
     "provider_external_ids",
+    "provider_episode_id",
+    "episode_order_id",
+    "library_media_type",
 )
 SALT = "floppy.sync.contract.2"
 RESOURCES = {"watched": WatchStateChange, "progress": ProgressChange}
@@ -115,6 +129,8 @@ STATE_SCHEMA = {
         "completed": {"type": "boolean"},
         "watched_at": {"type": "string", "format": "date-time", "nullable": True},
         "ids": {"type": "object", "additionalProperties": {"type": "string"}},
+        **FLOPPY_REFERENCE_PROPERTIES,
+        "episode_ids": EPISODE_IDS_SCHEMA,
     },
 }
 FEED_SCHEMA = {
@@ -251,10 +267,12 @@ def availability(user, resource):
     }
 
 
-def serialize_changes(changes, resource):
-    """Keep the legacy row vocabulary while adding actionable strict identity."""
-    show_map = show_item_map(
-        [change.item for change in changes if change.item], minimal=True
+def serialize_changes(changes, resource, viewer, *, legacy=False):
+    """Serialize the shared row fields and the identifiers each contract exposes."""
+    references = item_reference_maps(
+        [change.item for change in changes if change.item],
+        minimal=not legacy,
+        viewer=viewer,
     )
     results = []
     for change in changes:
@@ -265,11 +283,12 @@ def serialize_changes(changes, resource):
             "media_id": item.media_id if item else None,
             "source": item.source if item else None,
             "media_type": item.media_type if item else None,
-            "item_id": change.item_id,
-            **(item_reference(item, show_map) if item else {}),
-            "origin_key": change.origin_key,
-            "correlation_id": str(change.correlation_id),
+            **({} if legacy else {"item_id": change.item_id}),
+            **(item_reference(item, references) if item else {}),
         }
+        if not legacy or resource == "progress":
+            result["origin_key"] = change.origin_key
+        result["correlation_id"] = str(change.correlation_id)
         if resource == "watched":
             result.update(
                 revision=change.revision,
@@ -287,6 +306,70 @@ def serialize_changes(changes, resource):
             )
         results.append(result)
     return results
+
+
+def acknowledge_cursor(request, resource, cursor):
+    """Checkpoint the position the named connection reports it has applied."""
+    origin = request.query_params.get("connection")
+    if not origin or cursor <= 0:
+        return
+    binding = SyncBinding.objects.filter(user=request.user, origin_key=origin).first()
+    if binding is not None:
+        record_applied_position(
+            binding,
+            cursor,
+            resource=WATCHED_STATE_RESOURCE if resource == "watched" else PROGRESS_RESOURCE,
+        )
+
+
+def change_feed(request, resource):
+    """Serve the legacy cursor contract unless a client opts into reliable sync."""
+    if "contract" in request.query_params:
+        return strict_feed(request, resource)
+
+    watched = resource == "watched"
+    try:
+        cursor = int(request.query_params.get("cursor", "0"))
+    except ValueError:
+        return Response(
+            {"detail": "cursor must be an integer sequence."}, status=HTTP.BAD_REQUEST
+        )
+    try:
+        limit = min(int(request.query_params.get("limit", 100)), 200 if watched else 500)
+    except ValueError:
+        return Response({"detail": "limit must be an integer."}, status=HTTP.BAD_REQUEST)
+
+    retained_range = retained_change_range if watched else retained_progress_range
+    oldest, newest = retained_range(request.user)
+    feed_status = availability(request.user, resource)
+    if 0 < cursor < feed_status["minimum_valid_cursor"]:
+        recovery = (
+            "Take a fresh snapshot and resume from its sequence."
+            if watched
+            else "Read the current progress snapshot and resume from its sequence."
+        )
+        return Response(
+            {
+                "code": "cursor_expired",
+                "detail": "This cursor is older than the retained change log. " + recovery,
+                "oldest_sequence": oldest,
+                "newest_sequence": newest,
+            },
+            status=HTTP.CONFLICT,
+        )
+
+    acknowledge_cursor(request, resource, cursor)
+    read_changes = changes_since if watched else progress_changes_since
+    changes = read_changes(request.user, cursor, limit=limit)
+    results = serialize_changes(changes, resource, request.user, legacy=True)
+    return Response({
+        "results": results,
+        "next_cursor": results[-1]["sequence"] if results else cursor,
+        "has_more": len(results) == limit,
+        "oldest_sequence": oldest,
+        "newest_sequence": newest,
+        **feed_status,
+    })
 
 
 def strict_feed(request, resource):
@@ -320,18 +403,8 @@ def strict_feed(request, resource):
             .order_by("sequence")[: limit + 1]
         )
         has_more = len(changes) > limit
-        results = serialize_changes(changes[:limit], resource)
-        origin = request.query_params.get("connection")
-        if origin:
-            binding = SyncBinding.objects.filter(
-                user=request.user, origin_key=origin
-            ).first()
-            if binding and cursor > 0:
-                record_applied_position(
-                    binding,
-                    cursor,
-                    resource="watched_state" if resource == "watched" else resource,
-                )
+        results = serialize_changes(changes[:limit], resource, request.user)
+        acknowledge_cursor(request, resource, cursor)
         return Response(
             {
                 "results": results,
@@ -493,7 +566,9 @@ class SyncSnapshotView(APIView):
             )
             has_more = len(rows) > limit
             rows = rows[:limit]
-            show_map = show_item_map([state.item for state in rows], minimal=True)
+            references = item_reference_maps(
+                [state.item for state in rows], minimal=True, viewer=request.user
+            )
             results = []
             for state in rows:
                 item = state.item
@@ -502,7 +577,7 @@ class SyncSnapshotView(APIView):
                     "media_id": item.media_id,
                     "source": item.source,
                     "media_type": item.media_type,
-                    **item_reference(item, show_map),
+                    **item_reference(item, references),
                 }
                 if resource == "watched":
                     result.update(

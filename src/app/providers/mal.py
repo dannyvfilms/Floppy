@@ -9,6 +9,7 @@ from django.core.cache import cache
 from app import helpers
 from app.models import MediaTypes, Sources
 from app.providers import credentials, services
+from app.services import metadata_observations
 
 logger = logging.getLogger(__name__)
 base_url = "https://api.myanimelist.net/v2"
@@ -172,6 +173,7 @@ def anime(media_id):
         except requests.exceptions.HTTPError as error:
             handle_error(error)
 
+        metadata_observations.mal_record("anime", media_id, response)
         num_episodes = get_number_of_episodes(response)
 
         data = {
@@ -185,7 +187,7 @@ def anime(media_id):
             "synopsis": get_synopsis(response),
             "genres": get_genres(response),
             "score": get_score(response),
-            "score_count": get_score_count(response),
+            "score_count": response.get("num_scoring_users"),
             "details": {
                 "format": get_format(response),
                 "start_date": response.get("start_date"),
@@ -291,10 +293,8 @@ def get_image_url(response):
     """Return the image URL for the media."""
     # when no picture, main_picture is not present in the response
     # e.g anime: 38869
-    try:
-        return response["main_picture"]["large"]
-    except KeyError:
-        return settings.IMG_NONE
+    picture = response.get("main_picture")
+    return (picture.get("large") or settings.IMG_NONE) if isinstance(picture, dict) else settings.IMG_NONE
 
 
 def get_localized_title(response):
@@ -493,10 +493,8 @@ def get_source(response):
 def get_score(response):
     """Return the score for the media."""
     # when num_scoring_users is small, the response does not include this field.
-    try:
-        return round(response["mean"], 1)
-    except KeyError:
-        return None
+    score = response.get("mean")
+    return round(score, 1) if type(score) in (int, float) else None
 
 
 def get_score_count(response):

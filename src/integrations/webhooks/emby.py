@@ -3,6 +3,7 @@ import logging
 from app import live_playback
 from app.log_safety import mapping_keys
 from app.models import MediaTypes, Sources
+from app.services.episode_evidence import record_server_observation
 
 from .base import BaseWebhookProcessor
 
@@ -64,17 +65,60 @@ class EmbyWebhookProcessor(BaseWebhookProcessor):
         ):
             return
 
+        item = payload["Item"]
+        scope = self._report_scope(user, payload)
+        if not self._retain_playback(
+            user,
+            payload,
+            scope,
+            ("item_id", item["Id"]) if item.get("Id") else None,
+            str(item.get("Type") or "").lower(),
+        ):
+            return
         if not any(ids.values()):
             logger.warning("Ignoring Emby webhook call because no ID was found.")
             return
 
         processed_item = self._process_media(payload, user, ids)
+        if processed_item and payload["Item"].get("Type") == "Episode" and scope:
+            server, profile = scope
+            record_server_observation(
+                user,
+                processed_item,
+                issuer="emby",
+                server=server,
+                account_id=profile,
+                reported_ids=self._extract_external_ids(payload),
+            )
         if event_type == "playback.stop" and processed_item and playback_context:
             live_playback.store_playback_progress(
                 user.id,
                 item=processed_item,
                 **playback_context,
             )
+
+    @staticmethod
+    def _report_scope(user, payload):
+        """Bind reported episode IDs to the registered Emby server and viewer."""
+        server = payload.get("Server") or {}
+        viewer = payload.get("User") or {}
+        if not isinstance(server, dict) or not isinstance(viewer, dict):
+            return None
+        item_server = payload["Item"].get("ServerId")
+        server_id = server.get("Id") or item_server
+        profile_id = viewer.get("Id")
+        account = getattr(user, "emby_account", None)
+        if (
+            account
+            and account.is_connected
+            and server_id
+            and server_id == account.server_id
+            and (not item_server or item_server == server_id)
+            and profile_id
+            and profile_id == account.emby_user_id
+        ):
+            return server_id, profile_id
+        return None
 
     def _is_supported_event(self, event_type):
         return event_type in ("playback.start", "playback.stop")

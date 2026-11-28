@@ -1,10 +1,11 @@
 """Structured, permission-aware detail data for non-browser clients."""
 
 import logging
+from contextlib import ExitStack
 from http import HTTPStatus as HTTP  # noqa: N814
 
 from django.apps import apps
-from django.db.models import Case, F, Max, Min, Q, When
+from django.db.models import Case, Count, F, Max, Min, Q, When
 from django.db.models.functions import Coalesce, Greatest
 from django.templatetags.static import static
 from django.urls import reverse
@@ -44,7 +45,7 @@ from app.detail_secondary_props import (
 )
 from app.models import CollectionEntry, Episode, Item, MediaTypes
 from app.providers import manual, services, tmdb
-from app.services import metadata_resolution, youtube_game_watch
+from app.services import metadata_fields, metadata_resolution, youtube_game_watch
 from app.services.metadata_fallback import stored_metadata_fallback
 from app.tag_views import build_detail_tag_sections
 from app.templatetags.app_tags import (
@@ -61,11 +62,20 @@ from users.templatetags.user_tags import detail_layout_family, user_date_format
 from .authentication import HasScope
 from .contract_serializers import DetailErrorSerializer
 from .fork_serializers import CollectionEntrySerializer
-from .helpers import check_source_type, check_valid_type
-from .schema import MEDIA_TYPE_TV_ONLY_PARAM
+from .fork_views_metadata import (
+    PRIVATE_METADATA_HEADERS,
+    _visible_metadata_item,
+)
+from .helpers import check_source_type, check_valid_type, filter_item_bucket
+from .schema import (
+    DETAIL_PAGE_SCHEMA,
+    LIBRARY_MEDIA_TYPE_PARAM,
+    MEDIA_TYPE_TV_ONLY_PARAM,
+)
 from .serializers import serialize_data
 
 logger = logging.getLogger(__name__)
+DETAIL_TRACKING_LIMIT = 50
 
 
 class PublicDetailRead(HasScope):
@@ -78,10 +88,35 @@ class PublicDetailRead(HasScope):
         return super().has_permission(request, view)
 
 
+def detail_identity_controls(request, identity, viewer, *, owned_tracker=None):
+    """Keep both detail transports on the same account and token capabilities."""
+    from app.services.floppy_identity import identity_controls
+
+    info = identity_controls(identity, viewer, public_list=request.query_params.get("public_list"), owned_tracker=owned_tracker)
+    actions = info["identity_actions"]
+    if not HasScope("watchlist:write").has_permission(request, None):
+        actions["watch"] = None
+        info["watch_operation_id"] = None
+    if not HasScope("metadata:write").has_permission(request, None):
+        actions.update(personal_link=None, shared_link=None, unlink=None, source_link=None, source_unlink=None)
+        info["source_records"] = []
+        info["source_records_more"] = False
+    return info
+
+
+def _owned_tv_rows(user, item):
+    """Reuse the exact catalog row and prefetch the episodes used by detail metrics."""
+    model = apps.get_model("app", item.media_type)
+    rows = model.objects.filter(user=user, item=item).select_related("item")
+    return app_models.BasicMedia.objects._apply_prefetch_related(rows, item.media_type)
+
+
 def _owned_media(user, item):
     """Return the caller's tracking row without exposing another user's state."""
     if not getattr(user, "is_authenticated", False) or item is None:
         return None
+    if item.media_type in {app_models.MediaTypes.TV.value, app_models.MediaTypes.SEASON.value}:
+        return _owned_tv_rows(user, item).first()
     try:
         model = apps.get_model("app", item.media_type)
     except LookupError:
@@ -89,20 +124,13 @@ def _owned_media(user, item):
     queryset = model.objects.filter(item=item)
     if item.media_type == app_models.MediaTypes.EPISODE.value:
         return queryset.filter(related_season__user=user).first()
-    if item.media_type in {app_models.MediaTypes.TV.value, app_models.MediaTypes.SEASON.value}:
-        # Progress, dates, watch time, the episode list and the season cards
-        # all read the watched episodes; load them once, with their catalogue
-        # rows, instead of once per reader and one row per episode.
-        queryset = app_models.BasicMedia.objects._apply_prefetch_related(
-            queryset.select_related("item"), item.media_type,
-        )
     return queryset.filter(user=user).first()
 
 
 _nonempty_list = nonempty_list
 
 
-def _tracking_entries(viewer, item, *, public_view, can_write, media_type, tracked=None):
+def _tracking_entries(viewer, item, *, public_view, can_write, media_type, tracked=None, season_metadata=None):
     """Return bounded actual consumptions, separate from the audit change log.
 
     ``tracked`` is the row the page already loaded; it is reused rather than
@@ -110,12 +138,22 @@ def _tracking_entries(viewer, item, *, public_view, can_write, media_type, track
     """
     if public_view or viewer is None or item is None:
         return [], 0
-    queryset = app_models.BasicMedia.objects.filter_media_prefetch(
-        viewer, item.media_id, item.media_type, item.source,
-        season_number=item.season_number, episode_number=item.episode_number,
-        library_media_type=media_type, annotate_progress=False,
-    ).filter(item=item)
-    count = queryset.count()
+    if item.media_type == "episode":
+        from app.services.floppy_identity import identity_for_item
+        from app.services.identity_watches import episode_plays
+
+        identity = identity_for_item(item)
+        queryset = episode_plays(identity, viewer) if identity else Episode.objects.filter(
+            item=item, related_season__user=viewer
+        )
+    elif item.media_type in {app_models.MediaTypes.TV.value, app_models.MediaTypes.SEASON.value}:
+        queryset = _owned_tv_rows(viewer, item)
+    else:
+        queryset = app_models.BasicMedia.objects.filter_media_prefetch(
+            viewer, item.media_id, item.media_type, item.source,
+            season_number=item.season_number, episode_number=item.episode_number,
+            library_media_type=media_type, annotate_progress=False,
+        ).filter(item=item)
     start_field, end_field = "start_date", "end_date"
     if item.media_type == "season":
         queryset = queryset.annotate(detail_entry_start=Min("episodes__end_date"), detail_entry_end=Max("episodes__end_date"))
@@ -134,44 +172,62 @@ def _tracking_entries(viewer, item, *, public_view, can_write, media_type, track
     ordered_ids = list(queryset.annotate(
         detail_activity=Greatest(Coalesce(end_field, start_field, "created_at"), Coalesce(start_field, end_field, "created_at")),
         detail_start=Coalesce(start_field, "created_at"),
-    ).order_by("-detail_activity", "-detail_start", "-created_at", "-pk").values_list("pk", flat=True)[:50])
+    ).order_by("-detail_activity", "-detail_start", "-created_at", "-pk").values_list("pk", flat=True)[:DETAIL_TRACKING_LIMIT + 1])
+    count = queryset.count() if len(ordered_ids) > DETAIL_TRACKING_LIMIT else len(ordered_ids)
+    ordered_ids = ordered_ids[:DETAIL_TRACKING_LIMIT]
     known = {tracked.pk: tracked} if tracked is not None and type(tracked) is queryset.model else {}
     missing = [pk for pk in ordered_ids if pk not in known]
     if missing:
         known.update({entry.pk: entry for entry in queryset.filter(pk__in=missing)})
     entries = [known[pk] for pk in ordered_ids if pk in known]
-    app_models.BasicMedia.objects.annotate_max_progress(entries, item.media_type)
-    return [{
-        "id": entry.pk,
-        "identity": {
-            "mediaType": media_type, "detailType": item.media_type,
-            "source": item.source, "mediaId": str(item.media_id),
-            "seasonNumber": item.season_number, "episodeNumber": item.episode_number,
-            "instanceId": entry.pk,
-        },
-        "media_type": item.media_type,
-        "status": entry.status,
-        "score": _primitive(entry.score),
-        "criteria": rating_scales.api_criteria(entry) if viewer.custom_rating_scale_id else None,
-        "display_score": _primitive(viewer.scale_score_for_display(entry.score)) if viewer.ratings_enabled else None,
-        "scale_max": viewer.rating_scale_max,
-        "progress": entry.progress,
-        "formatted_progress": entry.formatted_progress,
-        "progress_unit": getattr(entry, "progress_unit", ""),
-        "progress_is_percentage": getattr(entry, "progress_is_percentage", False),
-        "max_progress": getattr(entry, "max_progress", None),
-        "completed_episode_count": entry.completed_episode_count if item.media_type in {"tv", "season"} else None,
-        "reading_time": getattr(entry, "reading_time", None),
-        "start_date": _primitive(entry.start_date), "end_date": _primitive(entry.end_date),
-        "notes": entry.notes,
-        "can_edit": can_write,
-    } for entry in entries], count
+    if item.media_type == "season" and season_metadata is not None:
+        maximum = season_metadata.get("max_progress")
+        if maximum is None:
+            maximum = item.provider_episode_count
+        if maximum is None:
+            app_models.BasicMedia.objects._annotate_season_released_episodes(entries, timezone.now())
+        else:
+            for entry in entries:
+                entry.max_progress = maximum
+    else:
+        app_models.BasicMedia.objects.annotate_max_progress(entries, item.media_type)
+    results = []
+    for entry in entries:
+        physical = item if entry.item_id == item.pk else entry.item
+        results.append({
+            "id": entry.pk,
+            "identity": {
+                "mediaType": ("anime" if physical.library_media_type == "anime" else "tv") if item.media_type == "episode" else media_type, "detailType": physical.media_type,
+                "source": physical.source, "mediaId": str(physical.media_id),
+                "seasonNumber": physical.season_number, "episodeNumber": physical.episode_number,
+                "instanceId": entry.pk,
+            },
+            "media_type": item.media_type,
+            "status": entry.status,
+            "score": _primitive(entry.score),
+            "criteria": rating_scales.api_criteria(entry) if viewer.custom_rating_scale_id else None,
+            "display_score": _primitive(viewer.scale_score_for_display(entry.score)) if viewer.ratings_enabled else None,
+            "scale_max": viewer.rating_scale_max,
+            "progress": entry.progress,
+            "formatted_progress": getattr(entry, "formatted_progress", None),
+            "progress_unit": getattr(entry, "progress_unit", ""),
+            "progress_is_percentage": getattr(entry, "progress_is_percentage", False),
+            "max_progress": getattr(entry, "max_progress", None),
+            "completed_episode_count": entry.completed_episode_count if item.media_type in {"tv", "season"} else None,
+            "reading_time": getattr(entry, "reading_time", None),
+            "start_date": _primitive(entry.start_date), "end_date": _primitive(entry.end_date),
+            "notes": entry.notes,
+            "can_edit": can_write,
+        })
+    return results, count
 
 
 _primitive = primitive
 
 
-def _secondary_detail(metadata, item, source, media_type, route_media_type, viewer, book_formats):
+def _secondary_detail(
+    metadata, item, source, media_type, route_media_type, viewer, book_formats, *, language,
+):
     """Project the web detail sidebar without rendering HTML or doing writes."""
     authors = []
     if media_type in {"book", "comic", "manga"}:
@@ -241,7 +297,7 @@ def _secondary_detail(metadata, item, source, media_type, route_media_type, view
             if mapped_id:
                 mapped = services.get_media_metadata(
                     mapped_type, mapped_id, app_models.Sources.TMDB.value,
-                    language=metadata_resolution.metadata_language_default(viewer, item),
+                    language=language or metadata_resolution.metadata_language_default(viewer, item),
                     user=viewer,
                 )
                 payload = mapped.get("providers") or payload
@@ -439,13 +495,27 @@ class DetailPageView(drf_views.APIView):
             OpenApiParameter("episode_number", int, required=False),
             OpenApiParameter("episode_page", int, required=False),
         ],
-        responses={200: OpenApiTypes.OBJECT},
+        responses={200: DETAIL_PAGE_SCHEMA},
     )
-    def get(self, request, media_type, source, media_id):
+    def get(self, request, media_type, source, media_id, *, addressed_item=None):
         """Return serializable detail sections and permission capabilities."""
+        with ExitStack() as reads:
+            response = self._detail(request, media_type, source, media_id, addressed_item, reads)
+        response["Cache-Control"] = PRIVATE_METADATA_HEADERS["Cache-Control"]
+        return response
+
+    def _detail(self, request, media_type, source, media_id, addressed_item, reads):
         detail_type = request.query_params.get("detail_type") or media_type
         season_number = request.query_params.get("season_number")
         episode_number = request.query_params.get("episode_number")
+        if addressed_item is not None:
+            detail_type = (
+                addressed_item.media_type
+                if addressed_item.media_type in {"season", "episode"}
+                else media_type
+            )
+            season_number = addressed_item.season_number
+            episode_number = addressed_item.episode_number
         provider_metadata = {}
         try:
             season_number = int(season_number) if season_number is not None else None
@@ -471,9 +541,11 @@ class DetailPageView(drf_views.APIView):
                 return Response({"detail": "A season and episode number are required."}, status=HTTP.BAD_REQUEST)
         elif detail_type != media_type:
             return Response({"detail": "Unsupported detail type."}, status=HTTP.BAD_REQUEST)
-        if (is_video and source != app_models.Sources.YOUTUBE.value) or (
-            not is_video and not check_source_type(media_type, source)
-        ):
+        keyed_source = (
+            source == app_models.Sources.YOUTUBE.value if is_video
+            else check_source_type(media_type, source)
+        )
+        if not keyed_source and addressed_item is None:
             return Response(
                 {"detail": f"Cannot query `{source}` for `{media_type}` media type"},
                 status=HTTP.BAD_REQUEST,
@@ -502,9 +574,44 @@ class DetailPageView(drf_views.APIView):
             item_query = item_query.filter(
                 episode_number=episode_number,
             )
-        item = item_query.first()
+        if detail_type in {"movie", "tv", "anime", "season", "episode"}:
+            item_query = item_query.select_related("floppy_identity")
+        item = addressed_item if addressed_item is not None else item_query.first()
         viewer = request.user if getattr(request.user, "is_authenticated", False) else None
         public_view = request.query_params.get("public_view") == "1" or viewer is None
+        identity = None
+        scope_viewer = None if public_view else viewer
+        public_list = request.query_params.get("public_list")
+        if detail_type in {"movie", "tv", "anime", "season", "episode"}:
+            from app.services.floppy_identity import (
+                PUBLIC_DETAIL_SOURCES,
+                can_view_identity,
+                can_view_private_item,
+                identity_for_item,
+            )
+
+            identity = identity_for_item(item) if item else None
+            if source not in PUBLIC_DETAIL_SOURCES:
+                if identity:
+                    visible = can_view_identity(identity, scope_viewer, public_list=public_list)
+                else:
+                    visible = (
+                        item is not None and source == "manual" and detail_type == "anime"
+                        and item.library_media_type == "anime"
+                        and can_view_private_item(item, scope_viewer, public_list=public_list)
+                    )
+                if not visible:
+                    return Response({"detail": "Media not found."}, status=HTTP.NOT_FOUND)
+
+        preference = metadata_resolution.PREFERENCE_NOT_LOADED
+        selection = None
+        if identity:
+            preference = metadata_resolution.metadata_provider_preference(scope_viewer, item)
+            selection = metadata_fields.select_metadata_fields(item, scope_viewer, preference=preference)
+        active_fields = selection["active_fields"] if selection else ()
+        stored_detail = addressed_item is not None or bool(selection and selection["stored_only"])
+        if stored_detail:
+            reads.enter_context(services.cached_provider_reads())
         watch_mode = request.query_params.get("youtube_watch")
         can_show_youtube_watch = (
             detail_type == app_models.MediaTypes.GAME.value and item is not None and not public_view
@@ -521,6 +628,7 @@ class DetailPageView(drf_views.APIView):
             response["Cache-Control"] = "private, no-store"
             return response
         tracked = None if public_view else _owned_media(viewer, item)
+        preference_language = None
 
         try:
             with services.interactive_request_scope():
@@ -528,12 +636,19 @@ class DetailPageView(drf_views.APIView):
                     app_models.MediaTypes.SEASON.value,
                     app_models.MediaTypes.EPISODE.value,
                 }
+                preference_language = metadata_resolution.metadata_language_default(
+                    scope_viewer, item, preference=preference,
+                )
+                # A permanent TV address already selects its order. Only a
+                # provider-addressed detail resolves the viewer's current order.
+                exact_order = addressed_item is not None and media_type in {"tv", "anime"}
                 provider_metadata = services.get_media_metadata(
                     "tv_with_seasons" if is_child_detail else media_type,
                     media_id,
                     source,
-                    language=metadata_resolution.metadata_language_default(viewer, item),
-                    user=viewer,
+                    language=preference_language,
+                    user=None if exact_order else scope_viewer,
+                    **({"episode_order": item.episode_order} if exact_order and item.episode_order_id else {}),
                     **({"season_numbers": [season_number]} if is_child_detail else {}),
                 )
                 if is_child_detail:
@@ -541,7 +656,7 @@ class DetailPageView(drf_views.APIView):
                     if not metadata:
                         if item is None:
                             return Response({"detail": "Media not found."}, status=HTTP.NOT_FOUND)
-                        metadata = stored_metadata_fallback(item)
+                        metadata = stored_metadata_fallback(item, include_children=stored_detail)
                     else:
                         metadata = dict(metadata)
                         season_items = app_models.Item.objects.filter(
@@ -572,7 +687,7 @@ class DetailPageView(drf_views.APIView):
                     metadata = provider_metadata
         except services.ProviderAPIError as error:
             if item is not None:
-                metadata = stored_metadata_fallback(item)
+                metadata = stored_metadata_fallback(item, include_children=stored_detail)
             elif error.status_code == HTTP.NOT_FOUND:
                 return Response({"detail": "Media not found."}, status=HTTP.NOT_FOUND)
             else:
@@ -587,9 +702,13 @@ class DetailPageView(drf_views.APIView):
                     {"detail": "The provider could not load this detail."},
                     status=HTTP.BAD_GATEWAY,
                 )
-            metadata = stored_metadata_fallback(item)
+            metadata = stored_metadata_fallback(item, include_children=stored_detail)
 
-        metadata = metadata if isinstance(metadata, dict) else {}
+        metadata = dict(metadata) if isinstance(metadata, dict) else {}
+        if selection:
+            metadata = metadata_fields.apply_metadata_fields(
+                metadata, selection, detail_kind=identity.kind
+            )
         metadata.setdefault("source", source)
         metadata.setdefault("media_type", media_type)
         metadata.setdefault("media_id", media_id)
@@ -604,6 +723,7 @@ class DetailPageView(drf_views.APIView):
                     user=viewer,
                     detail_item=item,
                     render_secondary_only=True,
+                    language=preference_language,
                 )
             except services.ProviderAPIError:
                 logger.warning("Unable to enrich detail seasons for %s/%s", source, media_id)
@@ -637,7 +757,7 @@ class DetailPageView(drf_views.APIView):
                     fallback_runtime = _get_tv_runtime_display_fallback(item, metadata)
                     if fallback_runtime:
                         detail_values["runtime"] = fallback_runtime
-                runtime_media = tracked or apps.get_model("app", media_type)(item=item)
+                runtime_media = tracked or apps.get_model("app", item.media_type)(item=item)
                 app_models.BasicMedia.objects.annotate_max_progress([runtime_media], media_type)
                 total_runtime = runtime_media.formatted_total_runtime
                 if total_runtime and total_runtime != "--":
@@ -672,6 +792,8 @@ class DetailPageView(drf_views.APIView):
         except Exception:
             logger.exception("Unable to resolve detail gallery for %s/%s", source, media_id)
             gallery = None
+        if selection and active_fields:
+            gallery = metadata_fields.apply_carousel_fields(gallery, selection)
         if media_type == app_models.MediaTypes.VIDEO.value and not metadata.get("image"):
             metadata["image"] = f"https://i.ytimg.com/vi/{media_id}/hqdefault.jpg"
 
@@ -682,8 +804,15 @@ class DetailPageView(drf_views.APIView):
             ("MyAnimeList", _build_mal_rating_context(item, media_type)),
             ("OpenCritic", _build_opencritic_context(item, media_type)),
         )
-        for label, score in score_builders:
-            if score:
+        rating_sources = {"Trakt": "trakt", "IMDb": "imdb", "MyAnimeList": "mal"}
+        for label, legacy_score in score_builders:
+            score = legacy_score
+            provider = rating_sources.get(label)
+            if selection and provider:
+                saved = selection["provider_ratings"].get(provider)
+                if saved:
+                    score = {**(score or {}), "rating": saved["score"], "rating_count": saved["vote_count"], "scale": saved["scale"]}
+            if score := metadata_fields.visible_rating(selection, provider, score):
                 score_chips.append({"label": label, **_primitive(score)})
         if not public_view and tracked is not None and tracked.score is not None:
             score_chips.insert(0, {"label": "Your score", "value": _primitive(tracked.score), "kind": "viewer"})
@@ -728,6 +857,11 @@ class DetailPageView(drf_views.APIView):
         except (TypeError, ValueError):
             episode_page = 1
         episode_rows, episode_load_more = _paginate_detail_episodes(request, raw_episodes)
+        if scope_viewer and (stored_episodes := {row["stored_item_id"]: row for row in episode_rows if row.get("stored_item_id")}):
+            from app.services.identity_watches import episode_watch_summary
+
+            for pk, (count, _date) in episode_watch_summary(scope_viewer, stored_episodes).items():
+                stored_episodes[pk]["watched"] = bool(count)
         children_kind = "issue" if media_type == app_models.MediaTypes.COMIC.value else "episode"
         child_media_type = "issue" if children_kind == "issue" else "episode"
         children = {
@@ -737,6 +871,34 @@ class DetailPageView(drf_views.APIView):
             "next_page": episode_page + 1 if episode_load_more else None,
             "next_label": episode_load_more.get("label") if episode_load_more else None,
         }
+
+        if detail_type == MediaTypes.ANIME.value:
+            children["grouped_anime"] = metadata_resolution.is_grouped_anime_route(
+                detail_type, source=source, identity_media_type=item.media_type if item else None,
+            )
+
+        if item and item.media_type in {"tv", "season"} and (children["episodes"] or children["seasons"]):
+            # Provider child cards can outnumber stored Items. Publish only an
+            # existing permanent child in this exact series, bucket and order.
+            from app.services.floppy_identity import PUBLIC_DETAIL_SOURCES
+
+            if item.source in PUBLIC_DETAIL_SOURCES:
+                scoped = app_models.FloppyIdentity.objects.filter(
+                    item__source=item.source, item__media_id=item.media_id, item__episode_order_id=item.episode_order_id,
+                    kind__in=("season", "episode"),
+                )
+                bucket = Q(item__library_media_type="anime")
+                scoped = scoped.filter(bucket if item.library_media_type == "anime" else ~bucket)
+                rows = [*children["seasons"], *children["episodes"]]
+                numbers = {row["identity"]["seasonNumber"] for row in rows}
+                published = {(kind, season, episode): str(pk) for kind,season,episode,pk in
+                             scoped.filter(item__season_number__in=numbers).values_list(
+                                 "kind", "item__season_number", "item__episode_number", "pk")}
+                for row in rows:
+                    address = row["identity"]
+                    child_id = published.get((address["detailType"],address["seasonNumber"],address["episodeNumber"]))
+                    if child_id and address["mediaId"] == str(item.media_id):
+                        address.update(floppy_id=child_id, floppy_kind=address["detailType"])
 
         tag_sections = build_detail_tag_sections(
             metadata,
@@ -832,6 +994,7 @@ class DetailPageView(drf_views.APIView):
         tracking_entries, tracking_entries_count = _tracking_entries(
             viewer, item, public_view=public_view, can_write=can_write, media_type=media_type,
             tracked=tracked,
+            season_metadata=metadata if detail_type == "season" else None,
         )
         is_authenticated = bool(viewer)
         layout_family = {
@@ -841,7 +1004,38 @@ class DetailPageView(drf_views.APIView):
         detail_layouts = resolved_detail_layouts(
             viewer.detail_page_layouts if viewer is not None and not public_view else {},
         )
+        title = metadata["title"] if "title" in active_fields else title_fields.get("title") or metadata.get("title") or ""
+        backdrop = metadata.get("backdrop") if "backdrop" in active_fields else (
+            _gallery_slide(gallery, "hero").get("url") or _gallery_slide(gallery, "overview").get("url")
+        )
+        logo = metadata.get("logo") if "logo" in active_fields else (
+            _gallery_slide(gallery, "overview").get("logo_url") or _gallery_slide(gallery, "hero").get("logo_url")
+        )
+        identity_info = {}
+        if identity:
+            identity_info = detail_identity_controls(request, identity, scope_viewer, owned_tracker=tracked)
+            can_edit_fields = bool(scope_viewer and not scope_viewer.is_demo and identity_info["identity_actions"]["personal_link"])
+            identity_info.update(metadata_fields.selection_controls(selection, identity, can_edit=can_edit_fields))
+            displayed = {**metadata, "title": title, "backdrop": backdrop, "logo": logo}
+            displayed.setdefault("release_date", details.get("release_date") or details.get("first_air_date") or metadata.get("air_date"))
+            if detail_type == "episode":
+                displayed.setdefault("episode_thumbnail", metadata.get("image"))
+            identity_info["field_selection"] = metadata_fields.display_field_sources(displayed, selection)
+            if identity.kind == "episode" and scope_viewer:
+                from app.services.identity_watches import addressed_plays
+
+                played = addressed_plays(identity, scope_viewer, "episode").aggregate(
+                    count=Count("pk"), first=Min("end_date"), latest=Max("end_date")
+                )
+                identity_info["watch_count"] = played["count"]
+                if played["count"]:
+                    count = played["count"]
+                    activity_subtitle = {
+                        "primary_text": "Watched once" if count == 1 else f"Watched {count} times",
+                        "date_start": played["first"], "date_end": played["latest"],
+                    }
         return Response({
+            **identity_info,
             "identity": {
                 "media_type": detail_type,
                 "parent_media_type": media_type if detail_type != media_type else None,
@@ -850,7 +1044,7 @@ class DetailPageView(drf_views.APIView):
                 "season_number": season_number,
                 "episode_number": episode_number,
             },
-            "title": title_fields.get("title") or metadata.get("title") or "",
+            "title": title,
             "alt_title": metadata.get("original_title") or "",
             "subtitle": metadata.get("subtitle") or metadata.get("series_name") or "",
             "season_title": metadata.get("season_header_title") or metadata.get("season_title") or "",
@@ -861,13 +1055,13 @@ class DetailPageView(drf_views.APIView):
                                       can_write=can_write))
             ] if detail_type == "season" and isinstance(provider_metadata, dict) else [],
             "artwork": {
-                "src": metadata.get("image") or "",
+                "src": (
+                    metadata.get("episode_thumbnail") if detail_type == "episode" and "episode_thumbnail" in active_fields
+                    else metadata.get("image")
+                ) or "",
                 "aspect": "poster",
-                # A gallery with no artwork stores None for these slides.
-                "backdrop": _gallery_slide(gallery, "hero").get("url")
-                or _gallery_slide(gallery, "overview").get("url") or "",
-                "logo": _gallery_slide(gallery, "overview").get("logo_url")
-                or _gallery_slide(gallery, "hero").get("logo_url") or "",
+                "backdrop": backdrop or "",
+                "logo": logo or "",
                 "gallery": _primitive(gallery or {"photos": [], "video": None}),
                 "gallery_supported": carousel.carousel_supported(media_type, source),
             },
@@ -879,7 +1073,7 @@ class DetailPageView(drf_views.APIView):
             },
             "secondary": _secondary_detail(
                 metadata, item, source, detail_type, media_type,
-                None if public_view else viewer, book_formats,
+                scope_viewer, book_formats, language=preference_language,
             ),
             "sections": sections,
             "score_chips": _primitive(score_chips),
@@ -923,6 +1117,7 @@ class DetailPageView(drf_views.APIView):
                 ),
                 "can_track": (
                     is_authenticated
+                    and keyed_source
                     and can_write
                     and not public_view
                     and tracked is None
@@ -933,6 +1128,7 @@ class DetailPageView(drf_views.APIView):
                 ),
                 "can_update": (
                     is_authenticated
+                    and keyed_source
                     and can_write
                     and not public_view
                     and tracked is not None
@@ -948,7 +1144,8 @@ class DetailGalleryView(drf_views.APIView):
     permission_classes = [PublicDetailRead]
 
     @extend_schema(
-        parameters=[OpenApiParameter("season_number", int, required=False)],
+        parameters=[OpenApiParameter("season_number", int), OpenApiParameter("episode_number", int),
+                    OpenApiParameter("public_view", bool), LIBRARY_MEDIA_TYPE_PARAM],
         responses={200: OpenApiTypes.OBJECT},
     )
     def get(self, request, media_type, source, media_id):
@@ -960,21 +1157,31 @@ class DetailGalleryView(drf_views.APIView):
                 return Response({"detail": "Unsupported media identity."}, status=HTTP.BAD_REQUEST)
             if not carousel.carousel_supported(media_type, source):
                 return Response({"gallery": None}, status=HTTP.OK)
+            viewer = request.user if request.user.is_authenticated and request.query_params.get("public_view") != "1" else None
+            selection = None
+            if source == "tmdb":
+                episode = request.query_params.get("episode_number")
+                item = _stored_item(media_type, source, media_id, season_number, episode_number=episode,
+                                    library_media_type=request.query_params.get("library_media_type"))
+                if item is not None:
+                    selection = metadata_fields.select_metadata_fields(item, viewer)
             gallery = carousel.resolve_carousel_media(
                 media_type,
                 source,
                 media_id,
                 season_number=season_number,
-                cached_only=False,
+                cached_only=bool(selection and selection["stored_only"]),
             )
+            if selection and selection["active"]:
+                gallery = metadata_fields.apply_carousel_fields(gallery, selection)
         except (TypeError, ValueError):
             return Response({"detail": "Invalid season number."}, status=HTTP.BAD_REQUEST)
         except Exception:
             logger.exception("Deferred detail gallery failed for %s/%s", source, media_id)
             return Response({"detail": "The artwork gallery could not be loaded."}, status=HTTP.BAD_GATEWAY)
         if gallery is None:
-            return Response({"gallery": None}, status=HTTP.OK)
-        return Response({"gallery": _primitive(gallery)}, status=HTTP.OK)
+            return Response({"gallery": None}, status=HTTP.OK, headers=PRIVATE_METADATA_HEADERS)
+        return Response({"gallery": _primitive(gallery)}, status=HTTP.OK, headers=PRIVATE_METADATA_HEADERS)
 
 
 def _seerr_configured(user):
@@ -1043,7 +1250,7 @@ class MediaSeerrRequestView(drf_views.APIView):
             return Response({"detail": error.message}, status=HTTP.BAD_GATEWAY)
 
 
-def _collection_stats(request, tracked_type, lookup):
+def _collection_stats(request, item):
     """Return the web Collection card's collected seasons and episodes counts, or None.
 
     Only shows and seasons have them; they are computed by the same helpers the
@@ -1053,22 +1260,22 @@ def _collection_stats(request, tracked_type, lookup):
     from app.media_details_views import _metadata_episode_count
     from app.providers import services
 
-    if tracked_type in (MediaTypes.TV.value, MediaTypes.ANIME.value):
-        item = Item.objects.filter(media_type=tracked_type, **lookup).first()
-        if not item:
-            return None
+    if not item:
+        return None
+    if item.media_type in (MediaTypes.TV.value, MediaTypes.ANIME.value):
         # The web card counts episodes from the provider metadata, like the Details card.
         try:
-            metadata = services.get_media_metadata(tracked_type, item.media_id, item.source)
+            metadata = services.get_media_metadata(
+                item.media_type, item.media_id, item.source, episode_order=item.episode_order,
+            )
             episode_count = _metadata_episode_count(metadata)
         except Exception:
             episode_count = None
         return get_tv_show_collection_stats(
             request.user, item, metadata_episode_count=episode_count,
         )
-    if tracked_type == MediaTypes.SEASON.value:
-        item = Item.objects.filter(media_type=tracked_type, **lookup).first()
-        return get_season_collection_stats(request.user, item) if item else None
+    if item.media_type == MediaTypes.SEASON.value:
+        return get_season_collection_stats(request.user, item)
     return None
 
 
@@ -1078,8 +1285,8 @@ def _collection_episode_resolution_counts(user, item, stats):
     A recorded episode uses its latest copy; broader entries cover episodes
     according to the existing show/season collection fallback rules.
     """
-    identity = {"media_id": item.media_id, "source": item.source}
-    episodes = Item.objects.filter(media_type=MediaTypes.EPISODE.value, **identity)
+    series = Item.objects.in_series(item)
+    episodes = series.filter(media_type=MediaTypes.EPISODE.value)
     if item.media_type == MediaTypes.SEASON.value:
         episodes = episodes.filter(season_number=item.season_number)
     else:
@@ -1094,9 +1301,7 @@ def _collection_episode_resolution_counts(user, item, stats):
         latest.setdefault(entry["item_id"], entry["resolution"] or "")
 
     seasons = CollectionEntry.objects.filter(
-        user=user, item__media_type=MediaTypes.SEASON.value, **{
-            f"item__{key}": value for key, value in identity.items()
-        },
+        user=user, item__in=series.filter(media_type=MediaTypes.SEASON.value),
     )
     if item.media_type == MediaTypes.SEASON.value:
         seasons = seasons.filter(item=item)
@@ -1108,8 +1313,7 @@ def _collection_episode_resolution_counts(user, item, stats):
         season_resolutions.setdefault(entry["item__season_number"], entry["resolution"] or "")
 
     granular_entries = CollectionEntry.objects.filter(
-        user=user, item__media_type__in=[MediaTypes.SEASON.value, MediaTypes.EPISODE.value],
-        **{f"item__{key}": value for key, value in identity.items()},
+        user=user, item__in=series.filter(media_type__in=[MediaTypes.SEASON.value, MediaTypes.EPISODE.value]),
     )
     if item.media_type != MediaTypes.SEASON.value:
         granular_entries = granular_entries.exclude(item__season_number=0)
@@ -1149,9 +1353,15 @@ def _collection_episode_resolution_counts(user, item, stats):
 
 
 def _collection_entries(request, tracked_type, **lookup):
-    item_ids = Item.objects.filter(media_type=tracked_type, **lookup).values("id")
+    library = request.query_params.get("library_media_type")
+    if metadata_resolution.is_grouped_anime_route(tracked_type, source=lookup["source"]):
+        tracked_type, library = MediaTypes.TV.value, MediaTypes.ANIME.value
+    candidates = filter_item_bucket(
+        Item.objects.filter(media_type=tracked_type, **lookup), tracked_type, library_media_type=library,
+    )
+    item = candidates.first()
     entries = (
-        CollectionEntry.objects.filter(user=request.user, item_id__in=item_ids)
+        CollectionEntry.objects.filter(user=request.user, item__in=candidates)
         .select_related("item")
         .order_by("-collected_at", "-id")
     )
@@ -1164,18 +1374,22 @@ def _collection_entries(request, tracked_type, **lookup):
     }
     # Include descendant copies in the context without changing the editable
     # entries above, which are scoped to the exact item.
-    context_items = Item.objects.filter(media_type=tracked_type, **lookup)
+    context_items = candidates
     if tracked_type in (MediaTypes.TV.value, MediaTypes.ANIME.value, MediaTypes.SEASON.value):
-        bucket = tracked_type if tracked_type != MediaTypes.SEASON.value else MediaTypes.TV.value
-        child_lookup = {key: value for key, value in lookup.items() if key != "episode_number"}
-        context_items = Item.objects.filter(
-            **child_lookup,
-            # Older child rows use their own type as the library bucket.
-            library_media_type__in=[bucket, MediaTypes.SEASON.value, MediaTypes.EPISODE.value],
-            media_type__in=([MediaTypes.SEASON.value, MediaTypes.EPISODE.value]
-                            if tracked_type == MediaTypes.SEASON.value else
-                            [tracked_type, MediaTypes.SEASON.value, MediaTypes.EPISODE.value]),
-        )
+        # A collected episode can predate its parent Item.
+        if item:
+            series = Item.objects.in_series(item)
+        elif tracked_type == MediaTypes.ANIME.value:
+            series = Item.objects.filter(
+                episode_order__isnull=True, library_media_type__in=("anime", "season", "episode"),
+            )
+        else:
+            series = filter_item_bucket(
+                Item.objects.filter(episode_order__isnull=True),
+                MediaTypes.TV.value,
+                library_media_type=MediaTypes.ANIME.value if library == MediaTypes.ANIME.value else None,
+            )
+        context_items = series.filter(media_type__in={tracked_type, "season", "episode"}, **lookup)
     payload["context_copies"] = list(
         CollectionEntry.objects.filter(user=request.user, item__in=context_items)
         .order_by("item_id", "id")
@@ -1189,20 +1403,15 @@ def _collection_entries(request, tracked_type, **lookup):
         _build_collection_season_audit_entries,
     )
 
-    item = Item.objects.filter(media_type=tracked_type, **lookup).first()
     if item and tracked_type in (MediaTypes.TV.value, MediaTypes.ANIME.value):
         rows = _build_collection_season_audit_entries(request.user, item)
-        season_numbers = dict(Item.objects.filter(
-            id__in=[row["season_item_id"] for row in rows],
-        ).values_list("id", "season_number"))
         episodes_by_season = {}
         resolutions_by_item = {}
         for copy in payload["context_copies"]:
             if copy["item__media_type"] == MediaTypes.EPISODE.value:
                 resolutions_by_item.setdefault(copy["item_id"], []).append(copy["resolution"] or "")
-        episodes = Item.objects.filter(
-            media_type=MediaTypes.EPISODE.value, media_id=item.media_id, source=item.source,
-            season_number__in=season_numbers.values(),
+        episodes = context_items.filter(
+            media_type=MediaTypes.EPISODE.value, season_number__in=[row["season_number"] for row in rows],
         ).order_by("season_number", "episode_number", "id").values(
             "id", "title", "season_number", "episode_number",
         )
@@ -1217,8 +1426,8 @@ def _collection_entries(request, tracked_type, **lookup):
                 "source_labels": row["source_labels"],
                 "quality_label": row["quality_label"],
                 "metadata": row["collection_entry"],
-                "season_number": season_numbers.get(row["season_item_id"]),
-                "episodes": episodes_by_season.get(season_numbers.get(row["season_item_id"]), []),
+                "season_number": row["season_number"],
+                "episodes": episodes_by_season.get(row["season_number"], []),
             }
             for row in rows
         ]
@@ -1230,7 +1439,7 @@ def _collection_entries(request, tracked_type, **lookup):
              "source_labels": row["source_labels"], "quality_label": row["quality_label"]}
             for row in rows
         ]
-    stats = _collection_stats(request, tracked_type, lookup)
+    stats = _collection_stats(request, item)
     if stats is not None:
         payload["stats"] = stats
         if item is not None:
@@ -1248,10 +1457,9 @@ class CollectionSeasonAuditView(drf_views.APIView):
         season = Item.objects.filter(id=season_id, media_type=MediaTypes.SEASON.value).first()
         if not season:
             return CollectionEntry.objects.none()
-        return CollectionEntry.objects.filter(
-            user=request.user, item__media_id=season.media_id, item__source=season.source,
-            item__media_type=MediaTypes.EPISODE.value, item__season_number=season.season_number,
-        )
+        from app.collection_views import _episode_collection_entries
+
+        return _episode_collection_entries(request.user, season)
 
     @extend_schema(operation_id="updateCollectionSeasonAudit", request=OpenApiTypes.OBJECT,
                    responses={200: OpenApiTypes.OBJECT})
@@ -1295,6 +1503,7 @@ class MediaCollectionEntriesView(drf_views.APIView):
     """
 
     @extend_schema(
+        parameters=[LIBRARY_MEDIA_TYPE_PARAM],
         operation_id="listMediaCollectionEntries",
         responses={200: OpenApiTypes.OBJECT},
     )
@@ -1313,7 +1522,7 @@ class MediaSeasonCollectionEntriesView(drf_views.APIView):
     """Season variant of MediaCollectionEntriesView."""
 
     @extend_schema(
-        parameters=[MEDIA_TYPE_TV_ONLY_PARAM],
+        parameters=[MEDIA_TYPE_TV_ONLY_PARAM, LIBRARY_MEDIA_TYPE_PARAM],
         operation_id="listMediaSeasonCollectionEntries",
         responses={200: OpenApiTypes.OBJECT, 400: DetailErrorSerializer},
     )
@@ -1338,7 +1547,7 @@ class MediaEpisodeCollectionEntriesView(drf_views.APIView):
     """Episode variant of MediaCollectionEntriesView."""
 
     @extend_schema(
-        parameters=[MEDIA_TYPE_TV_ONLY_PARAM],
+        parameters=[MEDIA_TYPE_TV_ONLY_PARAM, LIBRARY_MEDIA_TYPE_PARAM],
         operation_id="listMediaEpisodeCollectionEntries",
         responses={200: OpenApiTypes.OBJECT, 400: DetailErrorSerializer},
     )
@@ -1579,14 +1788,22 @@ class MediaSeasonCollectView(MediaShowCollectView):
         return super().put(request, media_type, source, media_id, season_number)
 
 
-def _stored_item(media_type, source, media_id, season_number=None):
+def _stored_item(media_type, source, media_id, season_number=None, *, episode_number=None, library_media_type=None):
     """Return the catalog Item behind a detail route, or None."""
     lookup = {"source": source, "media_id": str(media_id)}
     if season_number is not None:
         lookup.update(media_type=MediaTypes.SEASON.value, season_number=int(season_number))
     else:
         lookup["media_type"] = media_type
-    return Item.objects.filter(**lookup).first()
+    if episode_number is not None:
+        if season_number is None:
+            return None
+        lookup.update(media_type=MediaTypes.EPISODE.value, episode_number=int(episode_number))
+    if not library_media_type and source == app_models.Sources.MAL.value:
+        # Older clients use TV-shaped URLs for grouped anime from MyAnimeList.
+        library_media_type = MediaTypes.ANIME.value
+    rows = filter_item_bucket(Item.objects.filter(**lookup), lookup["media_type"], library_media_type=library_media_type)
+    return rows.select_related("floppy_identity").first()
 
 
 # Static logo of each score chip, as the web chip shows it (others show the source's initials).
@@ -1758,9 +1975,20 @@ class MediaScoresView(drf_views.APIView):
             _build_trakt_popularity_context,
         )
 
-        item = _stored_item(media_type, source, media_id, season_number)
+        episode = request.query_params.get("episode_number")
+        try:
+            item = _stored_item(media_type, source, media_id, season_number, episode_number=episode,
+                                library_media_type=request.query_params.get("library_media_type"))
+        except (TypeError, ValueError):
+            return Response({"detail": "Invalid episode number."}, status=HTTP.BAD_REQUEST)
         route_type = MediaTypes.SEASON.value if season_number is not None else media_type
+        if episode is not None:
+            route_type = MediaTypes.EPISODE.value
         chips = []
+        viewer = request.user if request.query_params.get("public_view") != "1" else None
+        if item and not _visible_metadata_item(item, viewer, request.query_params.get("public_list")):
+            return Response({"detail": "Media not found."}, status=HTTP.NOT_FOUND)
+        visibility = metadata_fields.metadata_preferences(viewer)["rating_visibility"] if route_type in {"tv", "season", "episode", "movie", "anime"} else {}
         if item is not None:
             if item.provider_rating is not None and item.provider_rating_count is not None:
                 chips.append({
@@ -1792,6 +2020,8 @@ class MediaScoresView(drf_views.APIView):
         if route_type in (MediaTypes.TV.value, MediaTypes.ANIME.value):
             for key, flags in (("provider", {}), ("trakt", {"use_trakt": True}),
                                ("imdb", {"use_imdb": True})):
+                if not visibility.get(source if key == "provider" else key, True):
+                    continue
                 graph = _build_series_graph_data(source, media_id, **flags) \
                     or _build_stored_season_scores_graph(source, media_id, **flags)
                 if graph:
@@ -1820,8 +2050,9 @@ class MediaScoresView(drf_views.APIView):
             if path
         }
         return Response({
-            "chips": chips, "graphs": graphs, "gameLengths": game_lengths, "logos": logos,
-        })
+            "chips": [chip for chip in chips if visibility.get(source if chip["key"] == "provider" else chip["key"], True)],
+            "graphs": graphs, "gameLengths": game_lengths, "logos": logos,
+        }, headers=PRIVATE_METADATA_HEADERS)
 
 
 # /api/v1/media/tv/[source]/[id]/[season]/scores/

@@ -2,13 +2,19 @@
 # with the fork-only media types (music, podcast, comicissue) at app-ready
 # time, so upstream's files stay byte-close to feat/add-api for mergeability.
 from http import HTTPStatus as HTTP  # noqa: N814
+from urllib.parse import urlencode
 
+from django.db.models import Exists, OuterRef
+from django.urls import reverse
+from rest_framework.exceptions import APIException
 from rest_framework.response import Response
 
 from app.collection_views import _resolve_collection_item
 from app.helpers import extract_release_datetime
 from app.models import (
+    BasicMedia,
     ComicIssue,
+    Item,
     MediaTypes,
     MoviePlay,
     Music,
@@ -109,19 +115,73 @@ def sort_history_results(request, results):
     return sorted(results, key=key, reverse=descending), None
 
 
-# FORK: movie rewatch support (issue #577). Movies keep the pre-existing
-# single-tracker-row history contract until a movie's first `watch()` call
-# creates MoviePlay rows — from then on, history for that movie is served
-# from MoviePlay instead, so untouched movies see zero behavior change.
+def history_trackers(viewer, media_id, media_type, source, *, library_media_type=None, separate=False):
+    """Scope history to the viewer before reading the addressed movie's aliases."""
+    trackers = BasicMedia.objects.filter_media(
+        viewer, media_id, media_type, source, library_media_type=library_media_type,
+    )
+    if media_type != MediaTypes.MOVIE.value or separate:
+        return trackers
+    anchor = (
+        Item.objects.filter(
+            media_id=media_id, media_type=media_type, source=source,
+            library_media_type=library_media_type or media_type,
+        )
+        .select_related("floppy_identity")
+        .first()
+    )
+    identity = getattr(anchor, "floppy_identity", None)
+    if identity is None or not identity.has_relationships:
+        return trackers
+    from app.services.floppy_identity import member_item_ids
+
+    return trackers.model.objects.filter(
+        user_id=viewer.pk, item_id__in=member_item_ids(identity, viewer),
+    )
+
+
 def movie_plays_for_history(user_medias, media_type):
-    """Return MoviePlay rows for a movie's history, or None if it has none."""
+    """List every real play and each original tracker without a child play."""
     if media_type != MediaTypes.MOVIE.value:
         return None
-    movie = user_medias.first()
-    if movie is None:
+    plays = list(
+        MoviePlay.objects.filter(movie__in=user_medias)
+        .select_related("movie__item").defer("movie__item__watch_providers")
+    )
+    if not plays:
         return None
-    plays = list(MoviePlay.objects.filter(movie=movie))
-    return plays or None
+    tracker_only = user_medias.filter(
+        ~Exists(MoviePlay.objects.filter(movie_id=OuterRef("pk")))
+    ).select_related("item").defer("item__watch_providers")
+    return [*plays, *tracker_only]
+
+
+def movie_history_address(row):
+    """Distinguish a tracker record from a play with the same numeric key."""
+    play = isinstance(row, MoviePlay)
+    item = row.movie.item if play else row.item
+    path = reverse(
+        "api_media_consumption_entry_detail",
+        kwargs={
+            "media_type": MediaTypes.MOVIE.value,
+            "source": item.source,
+            "media_id": item.media_id,
+            "consumption_id": row.pk,
+        },
+    )
+    target = {"record_type": "movie_play"} if play else {"tracker_item_id": item.pk}
+    return {
+        "record_type": "movie_play" if play else "movie_tracker",
+        "edit_url": f"{path}?{urlencode(target)}",
+    }
+
+
+class AmbiguousMovieHistoryEntry(APIException):
+    """A bare numeric key identifies both a play and an old tracker row."""
+
+    status_code = HTTP.CONFLICT
+    default_detail = "More than one movie history entry has this ID. Use its edit_url."
+    default_code = "ambiguous_history_entry"
 
 
 def podcast_plays_for_history(user_medias, media_type):
@@ -141,7 +201,18 @@ def podcast_plays_for_history(user_medias, media_type):
     return plays or None
 
 
-def resolve_consumption_entry(user_medias, media_type, consumption_id):
+def history_movie_play(user_medias, play_id):
+    """Find the exact play within the caller's eligible movie trackers."""
+    return (
+        MoviePlay.objects.filter(movie__in=user_medias, pk=play_id)
+        .select_related("movie")
+        .first()
+    )
+
+
+def resolve_consumption_entry(
+    user_medias, media_type, consumption_id, *, tracker_item_id=None, record_type=None,
+):
     """Resolve an entry id the same way `.../history/` lists it.
 
     Once a movie has MoviePlay rows its history is served only from those
@@ -150,6 +221,25 @@ def resolve_consumption_entry(user_medias, media_type, consumption_id):
     let an entry id resolve to the movie and delete it. Untouched movies keep
     the single tracker row.
     """
+    if record_type is not None and (
+        record_type != "movie_play"
+        or media_type != MediaTypes.MOVIE.value
+        or tracker_item_id is not None
+    ):
+        return None
+    if tracker_item_id is not None:
+        from app.media_list_entry_grouping import ENTRY_GROUPING_PREFERENCE_FIELDS
+
+        # Separate Library entries identify tracker rows, even when a child play
+        # shares the same numerical PK. Both IDs must match the addressed owner.
+        try:
+            tracker_item_id = int(tracker_item_id)
+        except (TypeError, ValueError):
+            return None
+        return user_medias.filter(
+            pk=consumption_id, item_id=tracker_item_id,
+            item__library_media_type__in=ENTRY_GROUPING_PREFERENCE_FIELDS,
+        ).first()
     if media_type == MediaTypes.PODCAST.value:
         play = PodcastPlay.objects.filter(
             podcast__in=list(user_medias),
@@ -160,9 +250,15 @@ def resolve_consumption_entry(user_medias, media_type, consumption_id):
         ).exists():
             return play
     if media_type == MediaTypes.MOVIE.value:
-        movie = user_medias.first()
-        if movie is not None and MoviePlay.objects.filter(movie=movie).exists():
-            return MoviePlay.objects.filter(movie=movie, id=consumption_id).first()
+        play = history_movie_play(user_medias, consumption_id)
+        if record_type == "movie_play":
+            return play
+        tracker = user_medias.filter(
+            ~Exists(MoviePlay.objects.filter(movie_id=OuterRef("pk"))), pk=consumption_id,
+        ).first()
+        if play is not None and tracker is not None:
+            raise AmbiguousMovieHistoryEntry
+        return play or tracker
     return user_medias.filter(id=consumption_id).first()
 
 

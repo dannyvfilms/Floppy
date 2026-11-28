@@ -2558,6 +2558,110 @@ class ExternalReference(models.Model):
         return f"ExternalReference({self.integration}:{self.external_identity})"
 
 
+class SourcePlaybackEvent(models.Model):
+    """One owner's retained upstream event, including its unresolved or deleted play."""
+
+    IMMUTABLE_ITEM_FIELDS = frozenset({"source_item"})
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, db_index=False
+    )
+    provider = models.CharField(max_length=32)
+    account_key = models.CharField(max_length=255)
+    server_key = models.CharField(max_length=255)
+    event_id = models.CharField(max_length=255, blank=True)
+    delivery_id = models.CharField(max_length=64, blank=True)
+    reference = models.ForeignKey(ExternalReference, on_delete=models.RESTRICT)
+    occurred_at = models.DateTimeField(null=True)
+    duration_seconds = models.PositiveIntegerField(null=True)
+    candidate_provider = models.CharField(max_length=20, blank=True)
+    candidate_series = models.CharField(max_length=500, blank=True)
+    status = models.CharField(max_length=12, default="pending")
+    source_item = models.ForeignKey("app.Item", null=True, on_delete=models.PROTECT)
+    episode_play = models.OneToOneField(
+        "app.Episode", null=True, on_delete=models.SET_NULL, related_name="source_event"
+    )
+    movie_play = models.OneToOneField(
+        "app.MoviePlay",
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="source_event",
+    )
+    anime_play = models.OneToOneField(
+        "app.Anime", null=True, on_delete=models.SET_NULL, related_name="source_event"
+    )
+    original_play_id = models.BigIntegerField(null=True)
+    deleted_at = models.DateTimeField(null=True)
+
+    class Meta:
+        """Upstream IDs have meaning only within their original issuing account."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "provider", "account_key", "server_key", "event_id"],
+                condition=~models.Q(event_id=""),
+                name="source_playback_event_once",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "provider", "account_key", "server_key", "delivery_id"],
+                condition=~models.Q(delivery_id=""),
+                name="source_playback_delivery_once",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["user", "provider", "account_key", "server_key", "status"],
+                name="source_playback_pending_idx",
+            ),
+            models.Index(
+                fields=["candidate_provider", "candidate_series", "status"],
+                name="source_playback_candidate_idx",
+            ),
+        ]
+
+    def __str__(self):
+        """Describe one retained delivery without displaying server identifiers."""
+        return f"{self.provider} playback event {self.pk} ({self.status})"
+
+
+class PlaybackReferenceDecision(models.Model):
+    """Preserve a viewer's explicit change to a server record's destination."""
+
+    IMMUTABLE_ITEM_FIELDS = frozenset({"target_item"})
+
+    reference = models.ForeignKey(ExternalReference, on_delete=models.CASCADE)
+    status = models.CharField(max_length=20)
+    target_item = models.ForeignKey("app.Item", null=True, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        """Describe the owner's decision without exposing their source data."""
+        return f"Playback binding {self.reference_id} ({self.status})"
+
+
+class RestoredPlaybackObservation(models.Model):
+    """A private archive receipt, never used to claim an authenticated delivery."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, db_index=False
+    )
+    media_type = models.CharField(max_length=10)
+    digest = models.CharField(max_length=64)
+    data = models.JSONField()
+    source_identity = models.ForeignKey("app.FloppyIdentity", null=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        """Import an identical archive receipt at most once per viewer."""
+
+        constraints = [
+            models.UniqueConstraint(fields=["user", "digest"], name="restored_user_playback_observation")
+        ]
+
+    def __str__(self):
+        """Describe the archived receipt without exposing an external identifier."""
+        return f"Restored {self.media_type} observation {self.pk}"
+
+
 class UnresolvedExternalReference(models.Model):
     """An external id that could not be resolved, deduplicated by occurrence.
 

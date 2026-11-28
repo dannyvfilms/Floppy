@@ -5,7 +5,7 @@ import uuid
 from collections import defaultdict
 
 from django.conf import settings
-from django.db import models, transaction
+from django.db import connection, models, transaction
 from django.db.models import CheckConstraint, Q, UniqueConstraint
 from django.utils import translation
 from unidecode import unidecode
@@ -18,10 +18,20 @@ from app.models.choices import MediaTypes, Sources
 logger = logging.getLogger(__name__)
 
 
-SYNC_IDENTITY_FIELDS = frozenset({
-    "source", "media_id", "media_type", "library_media_type", "season_number",
-    "episode_number", "episode_order", "episode_order_id", "provider_external_ids",
-})
+SYNC_IDENTITY_FIELDS = frozenset(
+    {
+        "source",
+        "media_id",
+        "media_type",
+        "library_media_type",
+        "season_number",
+        "episode_number",
+        "episode_order",
+        "episode_order_id",
+        "provider_external_ids",
+        "provider_episode_id",
+    }
+)
 
 
 def fill_library_media_type(items):
@@ -35,14 +45,110 @@ def fill_library_media_type(items):
             item.library_media_type = item.media_type
 
 
+def _catalog_episode(item):
+    return (
+        item.media_type == "episode"
+        and item.source in {"tmdb", "tvdb"}
+        and not item.episode_order_id
+    )
+
+
+def _lock_episode_catalogs(pairs):
+    if connection.vendor == "postgresql":
+        from app.services.episode_evidence import lock_episode_series
+
+        lock_episode_series(pairs)
+
+
+def _existing_show_aliases(items, value):
+    """Read actual replacement values, including the CASE used by bulk_update."""
+    from app.services.sync_lock import fence_show_aliases
+
+    def changes():
+        shows = (
+            items.filter(media_type__in=("tv", "anime"))
+            .only(
+                "source",
+                "media_id",
+                "library_media_type",
+                "provider_external_ids",
+            )
+            .order_by("pk")
+            .select_for_update(nowait=True)
+        )
+        dynamic = hasattr(value, "resolve_expression")
+        if dynamic:
+            shows = shows.annotate(next_aliases=value)
+        for show in shows:
+            yield (
+                show,
+                show.provider_external_ids,
+                show.next_aliases if dynamic else value,
+            )
+
+    fence_show_aliases(changes)
+
+
 class ItemQuerySet(models.QuerySet):
     """Invalidate strict snapshots when an item's actionable identity changes."""
 
+    def in_series(self, item):
+        """Select this catalog series, episode order and library, including legacy TV child buckets."""
+        rows = self.filter(
+            media_id=item.media_id,
+            source=item.source,
+            episode_order_id=item.episode_order_id,
+        )
+        if item.media_type == "anime":
+            # Flat anime can have legacy season/episode buckets without a TV root.
+            return rows.filter(library_media_type__in=("anime", "season", "episode"))
+        if item.library_media_type == "anime":
+            return rows.filter(library_media_type="anime")
+        return rows.exclude(library_media_type="anime")
+
+    @transaction.atomic(savepoint=False)
     def bulk_create(self, objs, *args, **kwargs):
         """Fill each new item's library bucket, which ``save()`` would have done."""
         objs = list(objs)
         fill_library_media_type(objs)
-        return super().bulk_create(objs, *args, **kwargs)
+        _lock_episode_catalogs(
+            (item.source, item.media_id)
+            for item in objs
+            if item.media_type in {"episode", "tv", "anime"}
+        )
+        from app.services.sync_lock import fence_show_aliases
+
+        shows = [item for item in objs if item.media_type in {"tv", "anime"}]
+        if not shows:
+            return super().bulk_create(objs, *args, **kwargs)
+        parents = Item.objects.filter(
+            Q(pk__in=[item.pk for item in shows if item.pk])
+            | Q(
+                source__in={item.source for item in shows},
+                media_id__in={item.media_id for item in shows},
+            ),
+            media_type__in=("tv", "anime"),
+        ).only("source", "media_id", "library_media_type", "provider_external_ids")
+        old = dict(parents.values_list("pk", "provider_external_ids"))
+        if kwargs.get("update_conflicts") and "format" in (
+            kwargs.get("update_fields") or ()
+        ):
+            from app.services.floppy_identity import publish_anime_formats
+
+            insert = super().bulk_create
+            result = publish_anime_formats(
+                parents, lambda: insert(objs, *args, **kwargs)
+            )
+        else:
+            result = super().bulk_create(objs, *args, **kwargs)
+        # Inspect what the conflict policy actually inserted or updated.
+        fence_show_aliases(
+            lambda: (
+                (item, old.get(item.pk, {}), item.provider_external_ids)
+                for item in parents
+            )
+        )
+        return result
 
     def bulk_update(self, objs, fields, *args, **kwargs):
         """Fill the library bucket when it is one of the written fields."""
@@ -53,13 +159,44 @@ class ItemQuerySet(models.QuerySet):
 
     def update(self, **kwargs):
         """Cover identity rewrites that bypass model-save signals."""
+        if "format" in kwargs:
+            from app.services.floppy_identity import publish_anime_formats
+
+            return publish_anime_formats(
+                self, lambda: self._update_identity_fields(kwargs)
+            )
+        return self._update_identity_fields(kwargs)
+
+    def _update_identity_fields(self, kwargs):
         if not SYNC_IDENTITY_FIELDS.intersection(kwargs):
             return super().update(**kwargs)
         from app.services.sync_lock import invalidate_item_contexts
 
         with transaction.atomic():
-            ids = list(self.values_list("pk", flat=True))
-            invalidate_item_contexts(ids)
+            changed = self
+            if "provider_external_ids" in kwargs:
+                _existing_show_aliases(self, kwargs["provider_external_ids"])
+                if SYNC_IDENTITY_FIELDS.intersection(kwargs) == {
+                    "provider_external_ids"
+                }:
+                    changed = changed.exclude(media_type__in=("tv", "anime"))
+            if "provider_episode_id" in kwargs:
+                if (
+                    isinstance(native := kwargs["provider_episode_id"], str)
+                    and len(kwargs) == 1
+                ):
+                    changed = changed.exclude(provider_episode_id=native)
+                _lock_episode_catalogs(
+                    changed.filter(
+                        media_type="episode",
+                        source__in=("tmdb", "tvdb"),
+                        episode_order__isnull=True,
+                    )
+                    .values_list("source", "media_id")
+                    .distinct()
+                )
+            if ids := list(changed.values_list("pk", flat=True)):
+                invalidate_item_contexts(ids)
             return super().update(**kwargs)
 
     def delete(self):
@@ -115,7 +252,10 @@ class Item(CalendarTriggerMixin, models.Model):
     season_number = models.PositiveIntegerField(null=True, blank=True)
     episode_number = models.PositiveIntegerField(null=True, blank=True)
     episode_order = models.ForeignKey(
-        "app.EpisodeOrder", null=True, blank=True, on_delete=models.PROTECT,
+        "app.EpisodeOrder",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
         related_name="items",
     )
     provider_episode_id = models.CharField(max_length=255, blank=True, default="")
@@ -206,6 +346,18 @@ class Item(CalendarTriggerMixin, models.Model):
         null=True,
         blank=True,
         help_text="Rating count from IMDB public datasets",
+    )
+    imdb_rating_tconst = models.CharField(
+        max_length=32,
+        null=True,
+        blank=True,
+        help_text="IMDb title whose aggregate episode rating is displayed",
+    )
+    imdb_rating_match = models.CharField(
+        max_length=16,
+        null=True,
+        blank=True,
+        help_text="How the rated IMDb episode was selected: provider or position",
     )
     mal_rating = models.FloatField(
         null=True,
@@ -545,12 +697,47 @@ class Item(CalendarTriggerMixin, models.Model):
             self.library_media_type = self.media_type
 
         update_fields = kwargs.get("update_fields")
-        if self.pk and (update_fields is None or SYNC_IDENTITY_FIELDS.intersection(update_fields)):
+        if self._state.adding and self.media_type == "episode":
+            _lock_episode_catalogs([(self.source, self.media_id)])
+        fence_aliases = self.media_type in {"tv", "anime"} and (
+            update_fields is None or "provider_external_ids" in update_fields
+        )
+        if fence_aliases:
+            if self._state.adding:
+                if self.provider_external_ids:
+                    from app.services.sync_lock import fence_show_aliases
+
+                    fence_show_aliases(lambda: [(self, {}, self.provider_external_ids)])
+            else:
+                _existing_show_aliases(
+                    Item.objects.filter(pk=self.pk), self.provider_external_ids
+                )
+        if self.pk and (
+            update_fields is None or SYNC_IDENTITY_FIELDS.intersection(update_fields)
+        ):
             fields = sorted(SYNC_IDENTITY_FIELDS - {"episode_order"})
             previous = Item.objects.filter(pk=self.pk).values(*fields).first()
-            if previous and any(previous[field] != getattr(self, field) for field in fields):
+            touched = (
+                fields
+                if update_fields is None
+                else {
+                    "episode_order_id" if field == "episode_order" else field
+                    for field in update_fields
+                }.intersection(fields)
+            )
+            if fence_aliases:
+                touched = set(touched) - {"provider_external_ids"}
+            if previous and any(
+                previous[field] != getattr(self, field) for field in touched
+            ):
                 from app.services.sync_lock import invalidate_item_contexts
 
+                if (
+                    "provider_episode_id" in touched
+                    and previous["provider_episode_id"] != self.provider_episode_id
+                    and _catalog_episode(self)
+                ):
+                    _lock_episode_catalogs([(self.source, self.media_id)])
                 invalidate_item_contexts([self.pk])
 
         # Ensure all JSONField arrays are lists, never None
@@ -589,7 +776,21 @@ class Item(CalendarTriggerMixin, models.Model):
             if value is None:
                 setattr(self, field_name, {})
 
-        super().save(*args, **kwargs)
+        if (
+            self.pk
+            and not self._state.adding
+            and self.media_type == "anime"
+            and (update_fields is None or "format" in update_fields)
+            and self.format
+        ):
+            from app.services.floppy_identity import publish_anime_formats
+
+            save = super().save
+            publish_anime_formats(
+                Item.objects.filter(pk=self.pk), lambda: save(*args, **kwargs)
+            )
+        else:
+            super().save(*args, **kwargs)
 
     @transaction.atomic
     def delete(self, *args, **kwargs):

@@ -32,7 +32,6 @@ def _migration_candidates_queryset():
         Item.objects.filter(
             media_type=MediaTypes.TV.value,
             source=Sources.TMDB.value,
-            metadata_migration_pinned_at__isnull=True,
             tv__user__tv_metadata_source_default=Sources.TVDB.value,
             tv__user__tv_auto_move_to_default_provider=True,
         )
@@ -53,18 +52,10 @@ def _migration_candidates_queryset():
 
 @shared_task(name="Migrate TV shows to preferred metadata provider")
 def migrate_tv_shows_to_preferred_provider_task(batch_size: int = 200):
-    """Re-key a batch of TMDB-tracked TV shows to TVDB where it's safe to do so.
-
-    Only shows tracked by at least one user who prefers TVDB are considered.
-    Each show is migrated in place (see
-    app.services.tv_provider_migration.migrate_tv_item_to_tvdb) when its
-    season/episode structure matches TVDB exactly; otherwise it's pinned so
-    future runs stop retrying it. Best-effort — a failure on one show never
-    blocks the rest of the batch.
-    """
+    """Move eligible tracking to TVDB and schedule held shows for a later retry."""
     from app.models import MetadataBackfillField
     from app.providers import tvdb
-    from app.services.tv_provider_migration import (
+    from app.services.tv_switch_decision import (
         migrate_tv_item_to_tvdb,
     )
     from app.tasks_backfill_state import (
@@ -80,13 +71,12 @@ def migrate_tv_shows_to_preferred_provider_task(batch_size: int = 200):
         return {"skipped": True, "reason": "interactive_request_active"}
 
     migrated = 0
-    pinned = 0
     skipped = 0
     errored = 0
 
     for item in _migration_candidates_queryset()[:batch_size]:
         try:
-            result = migrate_tv_item_to_tvdb(item)
+            result = migrate_tv_item_to_tvdb(item, require_auto_move=True)
         except Exception:
             errored += 1
             _record_backfill_failure(
@@ -104,11 +94,9 @@ def migrate_tv_shows_to_preferred_provider_task(batch_size: int = 200):
 
         if result.migrated:
             migrated += 1
-        elif item.metadata_migration_pinned_at is not None:
-            pinned += 1
         else:
-            # Not migratable today and not pinned - back off instead of
-            # re-asking the providers about it again tomorrow.
+            # Older versions pinned structural mismatches permanently. Use the
+            # same bounded retry for those shows after checking current evidence.
             skipped += 1
             _record_backfill_pending(
                 item,
@@ -119,7 +107,7 @@ def migrate_tv_shows_to_preferred_provider_task(batch_size: int = 200):
 
     return {
         "migrated": migrated,
-        "pinned": pinned,
+        "pinned": 0,
         "skipped": skipped,
         "errored": errored,
         "remaining": _migration_candidates_queryset().count(),

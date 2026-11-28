@@ -11,10 +11,12 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase
+from django.utils import timezone
 
 from app import live_playback
-from app.models import Episode
+from app.models import TV, Episode, Item, Season, Status
 from app.providers import tmdb
+from app.services.episode_evidence import record_detail, record_listing
 from integrations.webhooks.base import BaseWebhookProcessor
 from integrations.webhooks.emby import EmbyWebhookProcessor
 from integrations.webhooks.jellyfin import JellyfinWebhookProcessor
@@ -231,22 +233,115 @@ class FindTvMediaIdEpisodeIdsTests(TestCase):
 class JellyfinRatingIdLevelTests(TestCase):
     """A Series item's ids name the show; an Episode item's name the episode."""
 
-    def _episode_ids_flag(self, item_type):
-        payload = {"Item": {"Type": item_type, "SeriesName": "NewsRadio"}}
-        processor = JellyfinWebhookProcessor()
-        with (
-            patch.object(processor, "_find_local_collection_item", return_value=None),
-            patch.object(
-                processor,
-                "_find_tv_media_id",
-                return_value=(None, None, None),
-            ) as find,
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="collision-ratings")
+        self.series = {}
+        for media_id, title in (
+            (NEWSRADIO_ID, "NewsRadio"),
+            (OTHER_ID, "Some Unrelated Show"),
         ):
-            processor._resolve_rating_tv_item(payload, {"tvdb_id": "79151"})
-        return find.call_args.kwargs["episode_ids"]
+            self.series[media_id] = TV.objects.create(
+                user=self.user,
+                item=Item.objects.create(
+                    source="tmdb", media_type="tv", media_id=media_id, title=title
+                ),
+                status=Status.PLANNING.value,
+                score=5,
+            )
+        season = Season.objects.create(
+            user=self.user,
+            related_tv=self.series[NEWSRADIO_ID],
+            item=Item.objects.create(
+                source="tmdb",
+                media_type="season",
+                media_id=NEWSRADIO_ID,
+                season_number=3,
+            ),
+            status=Status.PLANNING.value,
+        )
+        episode_item = Item.objects.create(
+            source="tmdb",
+            media_type="episode",
+            media_id=NEWSRADIO_ID,
+            season_number=3,
+            episode_number=16,
+            provider_episode_id="7316",
+            title="Kids",
+        )
+        with patch(
+            "app.providers.services.get_media_metadata",
+            return_value={"season/3": _season(3, 22)},
+        ):
+            self.play = Episode.objects.create(
+                item=episode_item,
+                related_season=season,
+                end_date=timezone.now(),
+                score=4,
+            )
+        now = timezone.now()
+        record_listing(
+            "tmdb",
+            NEWSRADIO_ID,
+            3,
+            "703",
+            {},
+            [("7316", 16, True)],
+            valid=True,
+            started_at=now,
+        )
+        record_detail(
+            "tmdb",
+            NEWSRADIO_ID,
+            3,
+            16,
+            "7316",
+            [{"tvdb": COLLIDING_TVDB_ID}],
+            valid=True,
+            started_at=now,
+        )
+
+    def _rate(self, item):
+        # Both entity types legitimately report the same numeric TVDB value.
+        both = _find(COLLIDING_TVDB_ID, "tvdb_id")
+        both["tv_episode_results"] = [
+            {"show_id": int(NEWSRADIO_ID), "season_number": 3, "episode_number": 16}
+        ]
+        with patch("app.providers.tmdb.find", return_value=both):
+            JellyfinWebhookProcessor().process_payload(
+                {
+                    "Event": "UserDataSaved",
+                    "SaveReason": "UpdateUserRating",
+                    "Item": {
+                        **item,
+                        "ProviderIds": {"Tvdb": COLLIDING_TVDB_ID},
+                        "UserData": {"Rating": 8},
+                    },
+                },
+                self.user,
+            )
+        self.play.refresh_from_db()
+        for tracker in self.series.values():
+            tracker.refresh_from_db()
 
     def test_series_rating_keeps_show_level_lookup(self):
-        self.assertFalse(self._episode_ids_flag("Series"))
+        self._rate({"Type": "Series", "Name": "Some Unrelated Show"})
+
+        self.assertEqual(self.series[OTHER_ID].score, 8)
+        self.assertEqual(self.series[NEWSRADIO_ID].score, 5)
+        self.assertEqual(self.play.score, 4)
 
     def test_episode_rating_uses_episode_level_lookup(self):
-        self.assertTrue(self._episode_ids_flag("Episode"))
+        self._rate(
+            {
+                "Type": "Episode",
+                "SeriesName": "NewsRadio",
+                "Name": "Kids",
+                "ParentIndexNumber": 3,
+                "IndexNumber": 16,
+            }
+        )
+
+        self.assertEqual(self.play.score, 8)
+        self.assertEqual(self.series[OTHER_ID].score, 5)
+        self.assertEqual(self.series[NEWSRADIO_ID].score, 5)
+        self.assertEqual(Episode.objects.count(), 1)

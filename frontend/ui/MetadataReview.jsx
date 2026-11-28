@@ -1,7 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from './Button';
+import { CopyField } from './CopyField';
 import { SelectField } from './SelectField';
+import { Disclosure, MetadataFieldDetails } from '../providers/MetadataFields';
+import { floppyEditionOptions, parseFloppyRef } from './floppyIdentity';
 import { TextField } from './TextField';
 
 const FALLBACK_PALETTE = {
@@ -74,8 +77,8 @@ const DEFAULT_LABELS = {
   matchedOn: 'Matched on',
   trackedSeasons: 'Tracked seasons',
   watchedEpisodes: 'Watched episodes',
-  missingTitle: 'The destination is missing some of what you track, so this show cannot be moved yet.',
-  missing: 'Missing:',
+  missingTitle: 'This show cannot be moved yet.',
+  missing: 'Reason:',
   moveTo: 'Move',
   back: 'Back',
   useMatch: 'Use this match',
@@ -558,52 +561,178 @@ function EpisodeHeader({ model, labels, palette, onOpenItem }) {
   </View>;
 }
 
-export function TvProviderSwitch({ model = {}, labels, palette, onMove, onCancel, onBack }) {
+export function FloppyIdentityControls({ model, palette, onCopy, onAction, onSaveField, linkProps, onOpen }) {
+  const colors = mergePalette(palette);
+  const buttons = buttonPalette(colors);
+  const [open, setOpen] = useState(false);
+  const [target, setTarget] = useState('');
+  const [reference, setReference] = useState('');
+  const [relationship, setRelationship] = useState('title');
+  const [scope, setScope] = useState(model.identity_actions?.personal_link ? 'personal' : 'shared');
+  const [edition, setEdition] = useState('');
+  const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const actions = model.identity_actions || {};
+  const archived = model.metadata_archived || !!model.unavailable_title;
+  const archivedTitle = model.field_selection?.title?.origin === 'manual'
+    ? model.field_selection.title.value : model.unavailable_title;
+  const editions = model.editions || [];
+  const scopes = [
+    ...(actions.personal_link ? [{ value: 'personal', label: 'Only me' }] : []),
+    ...(actions.shared_link ? [{ value: 'shared', label: 'Shared catalog' }] : []),
+  ];
+  const relationOptions = [{ value: 'title', label: 'Same title' }, { value: 'edition', label: 'Edition' },
+    { value: 'version', label: 'Same edition' }, { value: 'part', label: 'Part' }];
+  const targetId = parseFloppyRef(target);
+  const needsEdition = editions.length > 1;
+  const selectedEdition = needsEdition && editions.some(row => row.floppy_id === edition) ? edition : '';
+
+  async function submit(command, payload) {
+    if (!onAction || pending) return;
+    setPending(true);
+    setError('');
+    setNotice('');
+    try {
+      await onAction(command, payload);
+      setNotice(command === 'watch' ? 'Watch recorded.' : payload.relationship === 'source' ? 'Source record updated.' : 'Record links updated.');
+    } catch (cause) {
+      setError(cause?.message || 'The change could not be saved.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (model.record_choices?.length) return <View style={styles.identityGroup}>
+    <SectionHeading level={1} palette={colors}>Choose a record</SectionHeading>
+    <View role="list" style={styles.identityGroup}>
+      {model.record_choices.map(choice => <View role="listitem" key={choice.floppy_id}>
+        <Pressable role="link" {...linkProps?.(choice.url)} onPress={() => onOpen?.(choice.url)}>
+          <Text style={{ color: colors.text }}>{choice.title} ({choice.source}, {choice.floppy_id})</Text>
+        </Pressable>
+      </View>)}
+    </View>
+  </View>;
+  return <View style={styles.identityGroup} testID="floppy-identity-controls">
+    {archived ? <>
+      {archivedTitle ? <SectionHeading level={1} palette={colors}>{archivedTitle}</SectionHeading> : null}
+      <Text style={{ color: colors.textSecondary }}>The original catalog record is no longer available.</Text>
+      {model.unavailable_title && archivedTitle !== model.unavailable_title
+        ? <Text style={{ color: colors.textSecondary }}>Original title: {model.unavailable_title}</Text> : null}
+      {model.watches?.length ? <View style={styles.identityGroup}>
+        <SectionHeading level={2} palette={colors}>Your watches ({model.watch_count})</SectionHeading>
+        <View role="list" style={styles.identityGroup}>
+          {model.watches.map(watch => <View key={`${watch.play_type}-${watch.play_id}`} role="listitem">
+            <Text style={{ color: colors.text }}>Watch #{watch.play_id} · {watch.date_label || 'Date unavailable'}</Text>
+          </View>)}
+        </View>
+        {model.watches.length < model.watch_count ? <Text style={{ color: colors.textSecondary }}>
+          Showing the most recent {model.watches.length}.
+        </Text> : null}
+      </View> : null}
+    </> : null}
+    <Disclosure label="Floppy ID" open={open} onPress={() => setOpen(!open)} colors={colors}
+      style={styles.identityToggle} textStyle={{ color: colors.textSecondary, fontWeight: '600' }} />
+    {open ? <View style={[styles.identityPanel, { borderColor: colors.border }]}>
+      <CopyField label="Permanent link" value={model.canonical_url} palette={colors} buttonPalette={buttons} onCopy={onCopy} />
+      {actions.watch ? <View style={styles.identityGroup}>
+        {needsEdition ? <SelectField label="Edition" name="edition" value={selectedEdition}
+          options={floppyEditionOptions(editions)} onChange={({ target: input }) => setEdition(input.value)} palette={colors} /> : null}
+        <Button label="Record a watch" palette={buttons} disabled={pending || (needsEdition && !selectedEdition)}
+          onPress={() => submit('watch', { ...(selectedEdition ? { edition: selectedEdition } : {}), operation_id: model.watch_operation_id })} />
+      </View> : null}
+      {model.relationships?.map(row => <Text key={`${row.scope}-${row.relationship}-${row.target}`}
+        style={{ color: colors.textSecondary }}>
+        {relationOptions.find(option => option.value === row.relationship)?.label} · {row.title} · {row.scope === 'shared' ? 'Shared catalog' : 'Only me'}
+      </Text>)}
+      {scopes.length ? <View style={styles.identityGroup}>
+        <SectionHeading palette={colors} level={3}>Link records</SectionHeading>
+        <TextField label="Other Floppy link or ID" value={target} onChangeText={setTarget} palette={colors} />
+        <SelectField label="Relationship" name="relationship" value={relationship} options={relationOptions}
+          onChange={({ target: input }) => setRelationship(input.value)} palette={colors} />
+        {scopes.length > 1 ? <SelectField label="Applies to" name="scope" value={scope} options={scopes}
+          onChange={({ target: input }) => setScope(input.value)} palette={colors} />
+          : <Text style={{ color: colors.textSecondary }}>{scopes[0].label}</Text>}
+        <View style={styles.actions}>
+          <Button label="Link" palette={buttons} disabled={!targetId || pending}
+            onPress={() => submit('link', { target: targetId, relationship, scope })} />
+          {actions.unlink ? <Button label="Unlink" tone="surface" palette={buttons} disabled={!targetId || pending}
+            onPress={() => submit('unlink', { target: targetId, relationship, scope })} /> : null}
+        </View>
+      </View> : null}
+      {actions.source_link ? <View style={styles.identityGroup}>
+        <SectionHeading palette={colors} level={3}>Source records</SectionHeading>
+        {(model.source_records || []).map(row => <Text key={row.id} style={{ color: colors.textSecondary }}>
+          {row.integration} · #{row.id} · {row.review_status}
+        </Text>)}
+        {model.source_records_more ? <Text style={{ color: colors.textMuted }}>Showing the first 50 source records.</Text> : null}
+        <TextField label="Source record number" keyboardType="number-pad" value={reference}
+          onChangeText={setReference} palette={colors} />
+        <View style={styles.actions}>
+          {['link', ...(actions.source_unlink ? ['unlink'] : [])].map(command => <Button key={command}
+            label={command === 'link' ? 'Attach source' : 'Detach source'} tone={command === 'link' ? undefined : 'surface'}
+            palette={buttons} disabled={pending || !/^[1-9]\d*$/.test(reference.trim())}
+            onPress={() => submit(command, { relationship: 'source', scope: 'personal', source_reference_id: Number(reference) })} />)}
+        </View>
+      </View> : null}
+      {error ? <Text role="alert" style={{ color: colors.danger }}>{error}</Text> : null}
+      {notice ? <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>{notice}</Text> : null}
+    </View> : null}
+    <MetadataFieldDetails model={model} colors={colors} buttons={buttons} onSave={onSaveField} />
+  </View>;
+}
+
+export function TvProviderSwitch({ model = {}, labels, palette, onMove, onCancel, onBack, linkProps }) {
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
+  const { width } = useWindowDimensions();
   const missing = model.missing || [];
-  return <View style={styles.stack}>
-    <View style={styles.header}>
-      <SectionHeading level={1} palette={colors}>{copy.moveTracking}</SectionHeading>
-      {model.itemTitle ? <Text style={[styles.leadTitle, { color: colors.textSecondary }]}>{model.itemTitle}</Text> : null}
+  const text = { color: colors.text, fontFamily: colors.fontFamily };
+  const panel = { borderColor: colors.border, borderRadius: colors.radius };
+  const facts = [
+    [`${copy.matchedOn} ${model.targetLabel || ''}`, model.targetTitle || ''],
+    [copy.trackedSeasons, model.seasons ?? 0],
+    [copy.watchedEpisodes, model.episodes ?? 0],
+  ];
+  const rows = width < 640 ? [facts.slice(0, 2), facts.slice(2)] : [facts];
+  const backUrl = model.error ? model.backUrl : model.cancelUrl;
+  return <View style={styles.switchStack}>
+    <View style={styles.switchHeader}>
+      <Text accessibilityRole="header" aria-level={1} style={[styles.switchHeading, text]}>{copy.moveTracking}</Text>
+      {model.itemTitle ? <Text style={[styles.switchTitle, text]}>{model.itemTitle}</Text> : null}
     </View>
-    {model.error ? <View style={styles.stack}>
-      <View accessibilityRole="alert" style={[styles.card, { backgroundColor: colors.dangerSoft, borderColor: colors.danger }]}>
-        <Text style={[styles.copy, { color: colors.text }]}>{model.error}</Text>
+    {model.error ? <View accessibilityRole="alert" style={[styles.switchPanel, panel]}>
+      <Text style={[styles.switchBody, text]}>{model.error}</Text>
+    </View> : <>
+      <Text style={[styles.switchBody, text]}>{model.copy || copy.moveCopy}</Text>
+      <View style={[styles.switchPanel, styles.switchGrid, panel]}>
+        {rows.map(row => <View key={row[0][0]} style={styles.summaryRow}>
+          {row.map(([label, value]) => <View key={label} style={styles.summaryCell}>
+            <Text style={[styles.summaryLabel, text, { color: colors.textMuted }]}>{label}</Text>
+            <Text style={[styles.summaryValue, text]}>{value}</Text>
+          </View>)}
+          {row.length === 1 ? <View style={styles.summaryCell} /> : null}
+        </View>)}
       </View>
-      <Button label={copy.back} tone="surface" onPress={onBack} palette={buttonPalette(colors)} />
-    </View> : <View style={styles.stack}>
-      <Text style={[styles.copy, { color: colors.textSecondary }]}>{model.copy || copy.moveCopy}</Text>
-      <View style={[styles.summary, { backgroundColor: colors.surfaceStrong, borderColor: colors.border }]}>
-        <View style={styles.summaryCell}>
-          <Text style={[styles.summaryLabel, { color: colors.textMuted }]}>
-            {`${copy.matchedOn} ${model.targetLabel || ''}`}
-          </Text>
-          <Text style={[styles.summaryValue, { color: colors.text }]}>{model.targetTitle || ''}</Text>
-        </View>
-        <View style={styles.summaryCell}>
-          <Text style={[styles.summaryLabel, { color: colors.textMuted }]}>{copy.trackedSeasons}</Text>
-          <Text style={[styles.summaryValue, { color: colors.text }]}>{model.seasons ?? 0}</Text>
-        </View>
-        <View style={styles.summaryCell}>
-          <Text style={[styles.summaryLabel, { color: colors.textMuted }]}>{copy.watchedEpisodes}</Text>
-          <Text style={[styles.summaryValue, { color: colors.text }]}>{model.episodes ?? 0}</Text>
-        </View>
-      </View>
-      {missing.length ? <View accessibilityRole="alert" style={[styles.card, {
-        backgroundColor: colors.warningSoft, borderColor: colors.warning,
+      {missing.length ? <View accessibilityRole="alert" style={[styles.switchPanel, styles.switchWarning, {
+        borderColor: colors.warningBorder || colors.warning, borderRadius: colors.radius, backgroundColor: colors.warningSoft,
       }]}>
-        <Text style={[styles.summaryValue, { color: colors.text }]}>
-          {model.missingTitle || `${model.targetLabel || ''} ${copy.missingTitle}`}
-        </Text>
-        <Text style={[styles.copy, { color: colors.textSecondary }]}>{`${copy.missing} ${missing.join(', ')}`}</Text>
+        <Text style={[styles.summaryValue, text]}>{model.missingTitle || copy.missingTitle}</Text>
+        <Text style={[styles.switchBody, text]}>{`${copy.missing} ${missing.join(', ')}`}</Text>
       </View> : null}
-      <View style={styles.actions}>
-        <Button label={model.moveLabel || copy.moveTo} disabled={missing.length > 0}
-          onPress={onMove} palette={buttonPalette(colors)} />
-        <Button label={copy.cancel} tone="surface" onPress={onCancel} palette={buttonPalette(colors)} />
-      </View>
-    </View>}
+    </>}
+    <View style={styles.switchActions}>
+      {!model.error ? <Pressable accessibilityRole="button" disabled={missing.length > 0}
+        accessibilityState={{ disabled: missing.length > 0 }} onPress={onMove}
+        style={({ focused, pressed }) => [styles.switchAction, styles.switchMove, panel,
+          (missing.length > 0 || pressed) && styles.switchDim, focused && colors.focusStyle]}>
+        <Text style={[styles.summaryValue, text]}>{model.moveLabel || copy.moveTo}</Text>
+      </Pressable> : null}
+      <Pressable accessibilityRole="link" {...linkProps?.(backUrl)} onPress={model.error ? onBack : onCancel}
+        style={({ focused, pressed }) => [styles.switchAction, pressed && styles.switchDim, focused && colors.focusStyle]}>
+        <Text style={[styles.switchBody, text]}>{model.error ? copy.back : copy.cancel}</Text>
+      </Pressable>
+    </View>
   </View>;
 }
 
@@ -660,6 +789,9 @@ export function MetadataMatchResults({
 }
 
 const styles = StyleSheet.create({
+  identityGroup: { gap: 10, width: '100%' },
+  identityToggle: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 40 },
+  identityPanel: { gap: 16, padding: 16, borderWidth: 1, borderRadius: 8, maxWidth: 640 },
   stack: { gap: 12 },
   header: { gap: 6 },
   heading: { fontSize: 18, fontWeight: '700' },
@@ -706,10 +838,22 @@ const styles = StyleSheet.create({
   checkLabel: { flexShrink: 1, fontSize: 12, lineHeight: 17 },
   combineField: { gap: 4 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
-  summary: { flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1, borderRadius: 10, padding: 14, gap: 14 },
-  summaryCell: { flexGrow: 1, flexBasis: 140, gap: 3 },
-  summaryLabel: { fontSize: 12, lineHeight: 17 },
-  summaryValue: { fontSize: 14, fontWeight: '700' },
+  switchStack: { gap: 24 },
+  switchHeader: { gap: 8 },
+  switchHeading: { fontSize: 30, lineHeight: 36, fontWeight: '700' },
+  switchTitle: { fontSize: 18, lineHeight: 28 },
+  switchBody: { fontSize: 16, lineHeight: 24 },
+  switchPanel: { borderWidth: 1, padding: 16 },
+  switchGrid: { gap: 12 },
+  summaryRow: { flexDirection: 'row', gap: 12 },
+  summaryCell: { flex: 1, minWidth: 0 },
+  summaryLabel: { fontSize: 14, lineHeight: 20 },
+  summaryValue: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
+  switchWarning: { gap: 8 },
+  switchActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
+  switchAction: { paddingHorizontal: 16, paddingVertical: 8 },
+  switchMove: { borderWidth: 1 },
+  switchDim: { opacity: 0.5 },
   error: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10 },
   resultRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, paddingVertical: 9 },
   resultImage: { width: 34, height: 50, borderRadius: 5, backgroundColor: '#3f3f46' },

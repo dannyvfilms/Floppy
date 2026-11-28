@@ -1,0 +1,999 @@
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
+from threading import Barrier
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.db import connections
+from django.db.models.deletion import ProtectedError
+from django.test import TransactionTestCase
+
+from app.models import Item, Movie, MoviePlay
+from integrations import external_references
+from integrations.imports.jellyfin_playback_reporting import (
+    JellyfinPlaybackReportingImporter,
+)
+from integrations.models import (
+    EmbyAccount,
+    ExternalReference,
+    JellyfinAccount,
+    PlexAccount,
+    RestoredPlaybackObservation,
+    SourcePlaybackEvent,
+)
+from integrations.tasks import process_webhook, pull_jellyfin_history
+
+
+class PlaybackEventTests(TransactionTestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="viewer")
+        self.account = JellyfinAccount.objects.create(
+            user=self.user,
+            base_url="https://jellyfin.invalid",
+            api_key="test-data",
+            jellyfin_user_id="profile",
+            server_id="server-one",
+            playback_reporting_available=True,
+        )
+        item = Item.objects.create(
+            media_id="101", source="tmdb", media_type="movie", title="Film"
+        )
+        self.movie = Movie.objects.create(
+            item=item, user=self.user, status="In progress"
+        )
+        self.library = self.enterContext(
+            patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+        )
+        self.library.return_value = []
+        for path in (
+            "integrations.imports.jellyfin_playback_reporting",
+            "integrations.tasks._jellyfin_pull",
+        ):
+            self.enterContext(
+                patch(f"{path}.decrypt_or_raise", return_value="test-only")
+            )
+        self.fetch = self.enterContext(
+            patch("integrations.jellyfin_client.JellyfinClient.fetch_playback_activity")
+        )
+        self.enterContext(patch("events.tasks.reload_calendar.delay"))
+        self.row = {
+            "rowid": 5,
+            "date_created": "2024-01-02 03:04:05",
+            "user_id": "profile",
+            "item_id": "server-object",
+            "item_type": "Movie",
+            "play_duration": 120,
+        }
+        self.film = {
+            "Id": "server-object",
+            "Type": "Movie",
+            "RunTimeTicks": 1_200_000_000,
+            "ProviderIds": {"Tmdb": "101"},
+        }
+
+    def test_pending_and_cursor_commit_as_one_and_retries_preserve_deletion(self):
+        self.fetch.return_value = [self.row, dict(self.row, rowid=6)]
+        retain = external_references.retain_playback_event
+
+        def interrupted(*args, **kwargs):
+            if kwargs["event_id"] == 6:
+                raise RuntimeError("simulated persistence failure")
+            return retain(*args, **kwargs)
+
+        with (
+            patch.object(
+                external_references, "retain_playback_event", side_effect=interrupted
+            ),
+            self.assertRaises(RuntimeError),
+        ):
+            pull_jellyfin_history(self.user.pk, self.account.pk)
+        self.account.refresh_from_db()
+        self.assertIsNone(self.account.playback_reporting_last_rowid)
+        self.assertFalse(SourcePlaybackEvent.objects.exists())
+        pull_jellyfin_history(self.user.pk, self.account.pk)
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.playback_reporting_last_rowid, 6)
+        self.assertEqual(
+            SourcePlaybackEvent.objects.filter(status="pending").count(), 2
+        )
+        self.fetch.return_value = []
+        self.library.return_value = [self.film]
+        with (
+            patch.object(
+                external_references,
+                "bind_source_play",
+                side_effect=RuntimeError("write failed"),
+            ),
+            self.assertRaises(RuntimeError),
+        ):
+            pull_jellyfin_history(self.user.pk, self.account.pk)
+        self.assertFalse(MoviePlay.objects.exists())
+        self.assertEqual(
+            SourcePlaybackEvent.objects.filter(status="pending").count(), 2
+        )
+        pull_jellyfin_history(self.user.pk, self.account.pk)
+        self.assertEqual(MoviePlay.objects.count(), 2)
+        event = SourcePlaybackEvent.objects.get(event_id="5")
+        original = event.movie_play_id
+        event.movie_play.delete()
+        self.fetch.return_value = [self.row]
+        pull_jellyfin_history(self.user.pk, self.account.pk)
+        event.refresh_from_db()
+        self.assertEqual(
+            (event.status, event.original_play_id, event.movie_play_id),
+            ("deleted", original, None),
+        )
+        self.assertIsNotNone(event.deleted_at)
+        self.assertEqual(MoviePlay.objects.count(), 1)
+
+    def test_two_retries_create_one_play(self):
+        importer = JellyfinPlaybackReportingImporter(self.user, self.account)
+        importer.import_activity_rows([self.row, self.row])
+        self.assertEqual(SourcePlaybackEvent.objects.count(), 1)
+        self.library.return_value = [self.film]
+        both = Barrier(2)
+
+        def retry():
+            try:
+                owner = get_user_model().objects.get(pk=self.user.pk)
+                account = JellyfinAccount.objects.get(pk=self.account.pk)
+                both.wait(timeout=15)
+                return JellyfinPlaybackReportingImporter(
+                    owner, account
+                ).import_activity_rows([])[0]["movie"]
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = [pool.submit(retry) for _ in range(2)]
+            self.assertEqual(sorted(f.result(timeout=30) for f in jobs), [0, 1])
+        self.assertEqual(
+            SourcePlaybackEvent.objects.get().movie_play_id, MoviePlay.objects.get().pk
+        )
+
+    def test_two_servers_same_catalog_item_can_be_corrected_separately(self):
+        self.library.return_value = [self.film]
+        self.fetch.return_value = [self.row]
+        pull_jellyfin_history(self.user.pk, self.account.pk)
+        second = JellyfinAccount.objects.create(
+            user=self.user,
+            base_url="https://other.invalid",
+            api_key="test-data",
+            jellyfin_user_id="profile",
+            server_id="server-two",
+            playback_reporting_available=True,
+        )
+        pull_jellyfin_history(self.user.pk, second.pk)
+        first_event, other_event = SourcePlaybackEvent.objects.order_by("server_key")
+        manual, _ = self.movie.watch(first_event.occurred_at)
+        self.assertNotEqual(first_event.reference_id, other_event.reference_id)
+        stranger = get_user_model().objects.create_user(username="stranger")
+        with self.assertRaises(ExternalReference.DoesNotExist):
+            external_references.set_playback_source_target(
+                stranger, other_event.reference_id
+            )
+        self.assertTrue(
+            external_references.set_playback_source_target(
+                self.user,
+                other_event.reference_id,
+                addressed=self.movie.item.floppy_identity,
+            )
+        )
+        self.assertFalse(
+            external_references.set_playback_source_target(
+                self.user,
+                other_event.reference_id,
+                addressed=self.movie.item.floppy_identity,
+            )
+        )
+        addressed = MoviePlay.objects.filter(movie__user=self.user).annotate(
+            catalog=external_references.source_playback_item_id(
+                fallback="movie__item_id"
+            )
+        )
+        self.assertEqual(
+            set(
+                addressed.filter(catalog=self.movie.item_id).values_list(
+                    "pk", flat=True
+                )
+            ),
+            {manual.pk, first_event.movie_play_id},
+        )
+        self.assertEqual(addressed.get(catalog=None).pk, other_event.movie_play_id)
+        replacement = Item.objects.create(
+            source="tmdb", media_id="202", media_type="movie", title="Other edition"
+        )
+        external_references.set_playback_source_target(
+            self.user,
+            other_event.reference_id,
+            replacement,
+            addressed=replacement.floppy_identity,
+        )
+        self.assertEqual(
+            addressed.get(catalog=replacement.pk).pk, other_event.movie_play_id
+        )
+        self.assertEqual(other_event.source_item_id, self.movie.item_id)
+
+    def test_explicit_owner_correction_retries_without_another_pull(self):
+        from integrations.tasks._jellyfin_pull import retry_jellyfin_source_events
+
+        self.library.return_value = [dict(self.film, ProviderIds={})]
+        self.fetch.return_value = [self.row]
+        pull_jellyfin_history(self.user.pk, self.account.pk)
+        event = SourcePlaybackEvent.objects.get()
+        self.assertEqual(event.status, "pending")
+        with patch.object(
+            retry_jellyfin_source_events,
+            "delay",
+            side_effect=retry_jellyfin_source_events.run,
+        ) as dispatch:
+            external_references.set_playback_source_target(
+                self.user, event.reference_id, self.movie.item
+            )
+        dispatch.assert_called_once_with(self.user.pk, self.account.pk)
+        event.refresh_from_db()
+        self.assertEqual(
+            (event.status, event.movie_play.movie.item_id),
+            ("played", self.movie.item_id),
+        )
+        self.assertEqual(self.fetch.call_count, 1)
+
+    def test_unidentified_deliveries_remain_uncertain(self):
+        self.library.return_value = [self.film]
+        self.fetch.return_value = [
+            dict(self.row, rowid=None),
+            dict(self.row, rowid=None),
+        ]
+        pull_jellyfin_history(self.user.pk, self.account.pk)
+        self.fetch.assert_called_once()
+        self.assertEqual(
+            SourcePlaybackEvent.objects.filter(status="uncertain", event_id="").count(),
+            2,
+        )
+        self.assertFalse(MoviePlay.objects.exists())
+
+    def test_unidentified_backfill_respects_detach_and_deletion(self):
+        importer = JellyfinPlaybackReportingImporter(self.user, self.account)
+        self.library.return_value = [
+            {
+                **self.film,
+                "UserData": {"Played": True, "LastPlayedDate": "2024-01-02T03:04:05Z"},
+            }
+        ]
+        importer.import_library_backfill()
+        event = SourcePlaybackEvent.objects.get()
+        event.movie_play.delete()
+        importer.import_library_backfill()
+        self.assertEqual(MoviePlay.objects.count(), 0)
+        self.assertEqual(
+            sorted(SourcePlaybackEvent.objects.values_list("status", flat=True)),
+            ["deleted", "uncertain"],
+        )
+        external_references.set_playback_source_target(self.user, event.reference_id)
+        self.library.return_value[0]["UserData"]["LastPlayedDate"] = (
+            "2024-02-03T00:00:00Z"
+        )
+        importer.import_library_backfill()
+        self.assertFalse(MoviePlay.objects.exists())
+        self.assertEqual(
+            SourcePlaybackEvent.objects.filter(status="uncertain").count(), 2
+        )
+
+    def test_withdrawn_native_membership_keeps_the_same_retained_episode_pending(self):
+        from app.services.episode_evidence import (
+            lock_episode_series,
+            replace_provider_observations,
+        )
+
+        def publish(rows):
+            return replace_provider_observations(
+                "tmdb",
+                "101",
+                1,
+                subject="season:1",
+                issuer="tmdb_season_listing",
+                observations=rows,
+                order_key="default",
+                edition="default",
+            )
+
+        native = {"entity_type": "episode", "native_id": "789", "episode_number": 1}
+        publish([native])
+        self.library.return_value = [
+            {"Type": "Series", "Id": "series", "ProviderIds": {"Tmdb": "101"}},
+            {
+                "Type": "Episode",
+                "Id": "remote",
+                "SeriesId": "series",
+                "ProviderIds": {"Tmdb": "789"},
+                "ParentIndexNumber": 1,
+                "IndexNumber": 1,
+                "RunTimeTicks": 1_200_000_000,
+            },
+        ]
+        self.fetch.return_value = [
+            dict(self.row, item_type="Episode", item_id="remote")
+        ]
+
+        def withdraw(pairs):
+            publish([])
+            lock_episode_series(pairs)
+
+        with patch(
+            "integrations.imports.jellyfin_playback_reporting.lock_episode_series",
+            side_effect=withdraw,
+        ):
+            pull_jellyfin_history(self.user.pk, self.account.pk)
+        receipt = SourcePlaybackEvent.objects.get(event_id="5")
+        self.assertEqual((receipt.status, receipt.episode_play_id), ("pending", None))
+        self.assertEqual(
+            (receipt.candidate_provider, receipt.candidate_series), ("tmdb", "101")
+        )
+        with patch(
+            "integrations.tasks._jellyfin_pull.retry_jellyfin_source_events.delay"
+        ) as queue:
+            publish([{**native, "cross_ids": {"imdb": "tt0000789"}}])
+        queue.assert_called_once_with(self.user.pk, self.account.pk)
+
+        # A legacy stable row already at S1E1 can still be a different physical
+        # episode. The original row and its native ID must survive the upgrade.
+        from uuid import NAMESPACE_URL, uuid5
+
+        from app.models import TV, Episode, Season
+
+        self.account.identity_scope = "old-connection"
+        self.account.save(update_fields=["identity_scope"])
+        tv = TV.objects.create(
+            user=self.user,
+            item=Item.objects.create(
+                source="tmdb", media_id="101", media_type="tv", title="Show"
+            ),
+            status="In progress",
+        )
+        season = Season.objects.create(
+            user=self.user,
+            related_tv=tv,
+            item=Item.objects.create(
+                source="tmdb",
+                media_id="101",
+                media_type="season",
+                season_number=1,
+                title="Season",
+            ),
+            status="In progress",
+        )
+        original = Episode.objects.create(
+            related_season=season,
+            item=Item.objects.create(
+                source="tmdb",
+                media_id="101",
+                media_type="episode",
+                season_number=1,
+                episode_number=1,
+                provider_episode_id="999",
+                title="Earlier edition",
+            ),
+            end_date=receipt.occurred_at,
+            watch_operation_id=uuid5(
+                NAMESPACE_URL, "jellyfin-playback-reporting:old-connection:rowid:5"
+            ),
+        )
+        self.fetch.return_value = []
+        pull_jellyfin_history(self.user.pk, self.account.pk)
+        receipt.refresh_from_db()
+        self.assertEqual((receipt.status, receipt.episode_play_id), ("pending", None))
+        self.assertEqual(Episode.objects.get().pk, original.pk)
+        self.assertEqual(original.item.provider_episode_id, "999")
+
+    def test_private_archive_roundtrip_never_claims_authenticated_events(self):
+        import csv
+        import json
+        from io import StringIO
+
+        from integrations.exports import generate_rows
+        from integrations.imports.yamtrack import importer
+        from integrations.playback_portable import restore_source, source_rows
+
+        self.fetch.return_value = [self.row]
+        self.library.return_value = [self.film]
+        pull_jellyfin_history(self.user.pk, self.account.pk)
+        event = SourcePlaybackEvent.objects.get()
+        external_references.set_playback_source_target(self.user, event.reference_id)
+        rows = list(source_rows(self.user, media_types=["movie"]))
+        self.assertEqual({r["kind"] for r in rows}, {"event", "decision"})
+        self.assertEqual(list(source_rows(self.user, media_types=["episode"])), [])
+        self.assertNotIn("server-one", json.dumps(rows))
+        other = get_user_model().objects.create_user(username="restoring")
+        self.assertFalse(list(source_rows(other)))
+        data = StringIO()
+        writer = csv.DictWriter(data, fieldnames=("row_type", "source_playback_data"))
+        writer.writeheader()
+        exported = "".join(
+            generate_rows(
+                self.user, ["movie"], include_collection=False, include_lists=False
+            )
+        )
+        receipts = [
+            row
+            for row in csv.DictReader(StringIO(exported))
+            if row["row_type"] == "source_playback_event"
+        ]
+        self.assertEqual(
+            [json.loads(row["source_playback_data"]) for row in receipts], rows
+        )
+        for row in receipts:
+            writer.writerow({key: row[key] for key in writer.fieldnames})
+        for _ in range(2):
+            importer(BytesIO(data.getvalue().encode()), other, "new")
+        archived = RestoredPlaybackObservation.objects.filter(user=other)
+        self.assertEqual(archived.count(), 2)
+        self.assertEqual(
+            archived.get(data__kind="event").source_identity.item_id, self.movie.item_id
+        )
+        self.assertFalse(SourcePlaybackEvent.objects.filter(user=other).exists())
+        self.assertFalse(MoviePlay.objects.filter(movie__user=other).exists())
+        self.assertTrue(all(r["restored"] for r in source_rows(other)))
+        forged = dict(rows[0], status=["played"])
+        self.assertFalse(restore_source(other, forged))
+        real_connection = JellyfinAccount.objects.create(
+            user=other,
+            server_id="server-one",
+            jellyfin_user_id="profile",
+            base_url=self.account.base_url,
+            api_key="test-only",
+            playback_reporting_available=True,
+        )
+        Movie.objects.create(user=other, item=self.movie.item, status="In progress")
+        pull_jellyfin_history(other.pk, real_connection.pk)
+        self.assertEqual(SourcePlaybackEvent.objects.get(user=other).status, "played")
+        self.assertEqual(MoviePlay.objects.filter(movie__user=other).count(), 1)
+
+    def test_physical_merge_preserves_the_record_and_its_original_binding(self):
+        from app.services.item_merge import merge_item
+
+        self.fetch.return_value = [self.row]
+        self.library.return_value = [self.film]
+        pull_jellyfin_history(self.user.pk, self.account.pk)
+        event = SourcePlaybackEvent.objects.get()
+        keeper = Item.objects.create(
+            source="tmdb", media_id="202", media_type="movie", title="Other"
+        )
+        with self.assertRaises(ProtectedError):
+            merge_item(self.movie.item, keeper)
+        event.refresh_from_db()
+        self.assertEqual(event.status, "played")
+        self.assertEqual(event.source_item_id, event.movie_play.movie.item_id)
+        self.assertEqual(event.source_item_id, self.movie.item_id)
+
+    def test_warm_history_and_statistics_drop_only_the_owners_play_days_after_commit(
+        self,
+    ):
+        from django.core.cache import cache
+        from django.db import transaction
+        from django.utils import timezone
+
+        from app import history_cache
+        from app.history_cache_day_builder import _build_and_cache_history_day
+        from app.models import StatisticsDirtyDay
+        from app.statistics_day_builder import build_stats_for_day
+        from app.statistics_day_cache import _day_cache_key as stats_key
+
+        self.enterContext(patch("app.statistics_sync.ensure_sync"))
+        self.enterContext(
+            patch(
+                "app.history_cache_lifecycle.schedule_history_refresh",
+                return_value=True,
+            )
+        )
+        self.fetch.return_value = [self.row]
+        self.library.return_value = [self.film]
+        pull_jellyfin_history(self.user.pk, self.account.pk)
+        event = SourcePlaybackEvent.objects.get()
+        day = timezone.localdate(event.movie_play.end_date)
+        day_key = history_cache.history_day_key(day)
+        target = Item.objects.create(
+            media_id="202", source="tmdb", media_type="movie", title="Alternate"
+        )
+        other = get_user_model().objects.create_user("other-history-viewer")
+
+        def warm(user):
+            style = user.game_logging_style
+            _build_and_cache_history_day(user, day_key, logging_style_override=style)
+            build_stats_for_day(user.pk, day, user=user)
+            keys = (
+                history_cache._day_cache_key(user.pk, style, day_key),
+                stats_key(user.pk, day),
+            )
+            for key in keys:
+                self.assertIsNotNone(cache.get(key))
+            return keys
+
+        unaffected = warm(other)
+        for destination in (target, None):
+            affected = warm(self.user)
+            StatisticsDirtyDay.objects.filter(user=self.user).delete()
+            with transaction.atomic():
+                self.assertTrue(
+                    external_references.set_playback_source_target(
+                        self.user, event.reference_id, destination
+                    )
+                )
+                for key in affected:
+                    self.assertIsNotNone(cache.get(key))
+            for key in affected:
+                self.assertIsNone(cache.get(key))
+            self.assertEqual(
+                list(
+                    StatisticsDirtyDay.objects.filter(user=self.user).values_list(
+                        "day", flat=True
+                    )
+                ),
+                [day],
+            )
+            for key in unaffected:
+                self.assertIsNotNone(cache.get(key))
+        self.assertEqual(MoviePlay.objects.count(), 1)
+
+    def _watch_flat_anime_movie(self):
+        self.user.anime_enabled = True
+        self.user.group_scrobbled_anime = False
+        self.user.save(update_fields=["anime_enabled", "group_scrobbled_anime"])
+        mappings = "integrations.webhooks.base.anime_mappings"
+        self.enterContext(patch(f"{mappings}.fetch_mapping_data", return_value=[]))
+        self.enterContext(
+            patch(f"{mappings}.get_mal_id_from_tmdb_movie", return_value="437")
+        )
+        self.enterContext(patch(f"{mappings}.find_entries_for_mal_id", return_value=[]))
+        metadata = self.enterContext(
+            patch(
+                "app.providers.mal.anime",
+                return_value={
+                    "source": "mal",
+                    "media_type": "anime",
+                    "media_id": "437",
+                    "title": "Film",
+                    "image": "",
+                    "max_progress": 1,
+                    "details": {"format": "Movie"},
+                },
+            )
+        )
+        payload = {
+            "Event": "Stop",
+            "ServerId": "server-one",
+            "UserId": "profile",
+            "Item": {**self.film, "Name": "Film", "UserData": {"Played": True}},
+        }
+
+        def send(key, when):
+            process_webhook(
+                "jellyfin", payload, self.user.pk, event_id=key, received_at=when
+            )
+
+        send("movie-operation", "2024-01-02T03:04:05Z")
+        return send, metadata, payload
+
+    def test_flat_anime_movie_receipt_follows_its_record_and_preserves_real_play_minutes(
+        self,
+    ):
+        from django.utils import timezone
+
+        from app.models import Anime
+        from app.statistics_day_builder import SpanPrefetches, build_stats_for_day
+        from integrations.playback_portable import restore_source, source_rows
+
+        send, metadata, payload = self._watch_flat_anime_movie()
+        receipt = SourcePlaybackEvent.objects.get()
+        self.assertEqual(receipt.status, "played")
+        play = receipt.anime_play
+        self.assertEqual(
+            (play.user_id, play.status, play.item.floppy_identity.kind),
+            (self.user.pk, "Completed", "movie"),
+        )
+        self.assertEqual(receipt.original_play_id, play.pk)
+        Item.objects.filter(pk=play.item_id).update(runtime_minutes=75)
+        day = timezone.localdate(play.end_date)
+
+        def totals():
+            outputs = []
+            for prefetch in (None, SpanPrefetches(self.user, [day]).for_day(day)):
+                stats = build_stats_for_day(
+                    self.user.pk, day, user=self.user, prefetch=prefetch
+                )
+                outputs.append(
+                    (
+                        {int(pk) for pk in stats["items"].get("anime", {})},
+                        stats["daily_minutes_by_type"]["anime"],
+                    )
+                )
+            self.assertEqual(outputs[0], outputs[1])
+            return outputs[0]
+
+        self.assertEqual(totals(), ({play.item_id}, 75))
+        self.assertTrue(
+            external_references.set_playback_source_target(
+                self.user, receipt.reference_id, self.movie.item
+            )
+        )
+        self.assertEqual(totals(), ({self.movie.item_id}, 75))
+        self.assertTrue(
+            external_references.set_playback_source_target(
+                self.user, receipt.reference_id
+            )
+        )
+        self.assertEqual(totals(), (set(), 75))
+        data = next(r for r in source_rows(self.user) if r["kind"] == "event")
+        self.assertTrue(restore_source(self.user, data))
+        self.assertEqual(
+            RestoredPlaybackObservation.objects.get().source_identity_id,
+            play.item.floppy_identity.pk,
+        )
+        play.delete()
+        send("movie-operation", "2024-01-02T03:04:05Z")
+        receipt.refresh_from_db()
+        self.assertEqual((receipt.status, receipt.anime_play_id), ("deleted", None))
+        self.assertFalse(Anime.objects.exists())
+        # A server event naming a movie cannot establish that a multi-episode MAL show was completed.
+        metadata.return_value = {
+            **metadata.return_value,
+            "max_progress": 2,
+            "details": {"format": "Anime"},
+        }
+        payload["Item"] = {**payload["Item"], "Id": "another-record"}
+        send("show-progress", "2024-02-01T00:00:00Z")
+        progress = SourcePlaybackEvent.objects.get(delivery_id="show-progress")
+        self.assertEqual((progress.status, progress.anime_play_id), ("uncertain", None))
+        self.assertFalse(Anime.objects.exists())
+
+    def test_history_reads_follow_anime_movie_binding_but_edit_the_recorded_watch(self):
+        from datetime import timedelta
+
+        from django.core.cache import cache
+        from django.urls import reverse
+        from django.utils import timezone
+        from rest_framework.test import APIClient
+
+        from app import history_cache
+        from app.history_cache_range_prefetch import HistoryRangePrefetch
+        from app.history_entry_builders import history_anime_rows, history_bound_items
+        from app.models import Anime
+
+        cache.clear()
+        Item.objects.create(
+            media_id="437",
+            source="mal",
+            media_type="anime",
+            title="Film",
+            format="Movie",
+            runtime_minutes=75,
+        )
+        self._watch_flat_anime_movie()
+        receipt = SourcePlaybackEvent.objects.get()
+        play = receipt.anime_play
+        Item.objects.filter(pk=self.movie.item_id).update(
+            title="Corrected movie", runtime_minutes=90
+        )
+        key = history_cache.history_day_key(play.end_date)
+        previous = history_cache.history_day_key(
+            timezone.localdate(play.end_date) - timedelta(days=1)
+        )
+        keys = [previous, key]
+        client = APIClient()
+        client.force_authenticate(self.user)
+        day_url = reverse("api_history_day", args=[key])
+        play_url = (
+            reverse("api_history_entry", args=["anime", play.pk])
+            + "?record_type=anime_movie_play"
+        )
+
+        def check_reads(target, title):
+            prefetched = HistoryRangePrefetch(
+                self.user, keys, "repeats", dict.fromkeys(keys, ("anime",))
+            )
+            direct = history_cache.build_history_day(
+                self.user, key, media_types=["anime"]
+            )
+            ranged = history_cache.build_history_day(
+                self.user, key, media_types=["anime"], prefetch=prefetched
+            )
+            self.assertIsNone(
+                history_cache.build_history_day(
+                    self.user, previous, media_types=["anime"], prefetch=prefetched
+                )
+            )
+            self.assertEqual(
+                history_cache.build_history_index(self.user, media_types=["anime"]),
+                [key],
+            )
+            whole = history_cache.build_history_days(self.user, {"media_type": "anime"})
+            cached = history_cache.get_cached_history_day(self.user, key)
+            response = client.get(day_url, {"media_type": "anime"})
+            self.assertEqual(response.status_code, 200, response.content)
+            public = response.json()["day"]
+            self.assertEqual(public["entry_count"], 1)
+            self.assertEqual(len(whole), 1)
+            for reader, day in (
+                ("direct", direct),
+                ("ranged", ranged),
+                ("full", whole[0]),
+                ("direct-unfiltered", history_cache.build_history_day(self.user, key)),
+                ("cached", cached),
+                ("public", public),
+            ):
+                self.assertEqual(
+                    (len(day["entries"]), day["total_minutes"]),
+                    (1, 75),
+                    (
+                        reader,
+                        [
+                            (e["entry_key"], e["display_title"], e["episode_code"])
+                            for e in day["entries"]
+                        ],
+                    ),
+                )
+                entry = day["entries"][0]
+                self.assertEqual(
+                    (
+                        entry["media_type"],
+                        entry["instance_id"],
+                        entry["episode_code"],
+                        entry["display_title"],
+                    ),
+                    ("anime", play.pk, None, title),
+                )
+                self.assertEqual((entry["item"] or {}).get("id"), target)
+                self.assertEqual(entry["record_type"], "anime_movie_play")
+                if target != play.item_id:
+                    self.assertEqual(entry["tracking_item"]["id"], play.item_id)
+
+        check_reads(play.item_id, "Film")
+        external_references.set_playback_source_target(
+            self.user, receipt.reference_id, self.movie.item
+        )
+        check_reads(self.movie.item_id, "Corrected movie")
+        edit = client.patch(play_url, {"score": 8}, format="json")
+        self.assertEqual(edit.status_code, 200, edit.content)
+        play.refresh_from_db()
+        self.movie.refresh_from_db()
+        self.assertEqual(play.score, 8)
+        self.assertIsNone(self.movie.score)
+        self.assertEqual(
+            client.patch(play_url, {"status": "Paused"}, format="json").status_code, 400
+        )
+        play.refresh_from_db()
+        self.assertEqual(play.status, "Completed")
+        external_references.set_playback_source_target(self.user, receipt.reference_id)
+        check_reads(None, "Unlinked watch")
+        other = get_user_model().objects.create_user(
+            username="other-movie-history", anime_enabled=True
+        )
+        client.force_authenticate(other)
+        self.assertEqual(
+            client.get(day_url, {"media_type": "anime"}).json()["day"]["entry_count"], 0
+        )
+        self.assertEqual(client.delete(play_url).status_code, 404)
+        legacy = Anime.objects.create(
+            user=other,
+            item_id=play.item_id,
+            progress=1,
+            status="Completed",
+            start_date=play.start_date,
+            end_date=play.end_date,
+        )
+        other_day = history_cache.build_history_day(other, key, media_types=["anime"])
+        legacy_rows = list(history_anime_rows(Anime.objects.filter(user=other)))
+        with self.assertNumQueries(0):
+            self.assertEqual(history_bound_items(legacy_rows), {})
+        self.assertEqual(
+            [
+                (entry["item"]["id"], entry["episode_code"])
+                for entry in other_day["entries"]
+            ],
+            [(play.item_id, "E01")],
+        )
+        legacy_url = reverse("api_history_entry", args=["anime", legacy.pk])
+        self.assertEqual(client.delete(legacy_url).status_code, 400)
+        self.assertEqual(
+            client.delete(legacy_url + "?record_type=anime_movie_play").status_code, 404
+        )
+        client.force_authenticate(self.user)
+        self.assertEqual(client.delete(play_url).status_code, 204)
+        self.assertFalse(Anime.objects.filter(pk=play.pk).exists())
+        self.assertTrue(Anime.objects.filter(pk=legacy.pk).exists())
+        self.assertTrue(Movie.objects.filter(pk=self.movie.pk).exists())
+        self.assertEqual(
+            client.get(day_url, {"media_type": "anime"}).json()["day"]["entry_count"], 0
+        )
+        receipt.refresh_from_db()
+        self.assertEqual(receipt.status, "deleted")
+
+    def test_manual_anime_movie_history_keeps_archived_address_and_physical_edition(
+        self,
+    ):
+        from django.utils import timezone
+
+        from app import history_cache
+        from app.models import Anime
+        from app.services.floppy_identity import identity_for_item, set_relationship
+        from app.services.identity_watches import record_addressed_watch
+
+        original = Item.objects.create(
+            source="tmdb", media_type="movie", media_id="3101", title="Original movie"
+        )
+        edition = Item.objects.create(
+            source="mal",
+            media_type="anime",
+            media_id="4101",
+            title="Festival edition",
+            format="Movie",
+            runtime_minutes=92,
+        )
+        anchor = identity_for_item(original)
+        chosen = identity_for_item(edition)
+        Movie.objects.create(user=self.user, item=original, status="Planning")
+        Anime.objects.create(user=self.user, item=edition, status="Planning")
+        set_relationship(self.user, anchor, chosen, "link_edition")
+        watch, created = record_addressed_watch(
+            self.user, anchor, chosen, played_at=timezone.now()
+        )
+        self.assertTrue(created)
+        original.delete()
+        anchor.refresh_from_db()
+        self.assertIsNone(anchor.item_id)
+        day = history_cache.build_history_day(
+            self.user, watch.end_date.date(), media_types=["anime"]
+        )
+        self.assertEqual(len(day["entries"]), 1)
+        row = day["entries"][0]
+        self.assertEqual(
+            (row["display_title"], row["runtime_minutes"], row["instance_id"]),
+            ("Festival edition", 92, watch.pk),
+        )
+        self.assertEqual(
+            (row["item"]["id"], row["item"]["floppy_id"]), (edition.pk, str(anchor.pk))
+        )
+        filtered = history_cache.build_history_days(
+            self.user,
+            {
+                "media_type": "anime",
+                "media_id": edition.media_id,
+                "source": edition.source,
+            },
+        )
+        self.assertIn(
+            watch.pk,
+            [entry["instance_id"] for day in filtered for entry in day["entries"]],
+        )
+
+    def test_webhook_media_versions_of_one_server_object_have_independent_bindings(
+        self,
+    ):
+        self.enterContext(
+            patch(
+                "app.providers.tmdb.movie",
+                return_value={"title": "Film", "image": "", "max_progress": 1},
+            )
+        )
+        payload = {
+            "Event": "Stop",
+            "ServerId": "server-one",
+            "UserId": "profile",
+            "Item": {**self.film, "Name": "Film", "UserData": {"Played": True}},
+        }
+        for index, version in enumerate(("cut-a", "cut-b"), start=1):
+            when = f"2024-01-0{index}T03:04:05Z"
+            process_webhook(
+                "jellyfin",
+                {**payload, "MediaSourceId": version},
+                self.user.pk,
+                received_at=when,
+                event_id=version,
+            )
+        events = list(
+            SourcePlaybackEvent.objects.select_related("reference").order_by("pk")
+        )
+        self.assertEqual(
+            [e.reference.metadata["media_source_id"] for e in events],
+            ["cut-a", "cut-b"],
+        )
+        self.assertEqual(
+            {e.reference.external_identity for e in events}, {"server-object"}
+        )
+        self.assertEqual({e.source_item_id for e in events}, {self.movie.item_id})
+        self.assertNotEqual(events[0].reference_id, events[1].reference_id)
+        external_references.set_playback_source_target(
+            self.user, events[0].reference_id
+        )
+        effective = MoviePlay.objects.annotate(
+            item_pk=external_references.source_playback_item_id(
+                fallback="movie__item_id"
+            )
+        )
+        self.assertEqual(effective.filter(item_pk=self.movie.item_id).count(), 1)
+
+    def test_identified_servers_keep_the_concrete_watch_and_separate_delivery_id(self):
+        self.enterContext(
+            patch(
+                "app.providers.tmdb.movie",
+                return_value={"title": "Film", "image": "", "max_progress": 1},
+            )
+        )
+        EmbyAccount.objects.create(
+            user=self.user,
+            server_id="emby-a",
+            emby_user_id="profile",
+            base_url="https://emby.invalid",
+            api_key="test-only",
+        )
+        PlexAccount.objects.create(
+            user=self.user,
+            machine_identifier="plex-a",
+            plex_account_id="42",
+            plex_username="viewer",
+            plex_token="test-only",
+        )
+        item = {
+            "Id": "remote-film",
+            "Type": "Movie",
+            "Name": "Film",
+            "UserData": {"Played": True},
+        }
+        deliveries = {
+            "jellyfin": {
+                "Event": "Stop",
+                "ServerId": "server-one",
+                "UserId": "profile",
+                "Item": {**item, "ProviderIds": {"Tmdb": "301"}},
+            },
+            "emby": {
+                "Event": "playback.stop",
+                "Server": {"Id": "emby-a"},
+                "User": {"Id": "profile"},
+                "Item": {**item, "ProviderIds": {"Tmdb": "302"}},
+                "PlaybackInfo": {"PlayedToCompletion": True},
+            },
+            "plex": {
+                "event": "media.scrobble",
+                "Server": {"uuid": "plex-a"},
+                "Account": {"id": 42, "title": "viewer"},
+                "Metadata": {
+                    "type": "movie",
+                    "title": "Film",
+                    "ratingKey": "remote-film",
+                    "Guid": [{"id": "tmdb://303"}],
+                },
+            },
+        }
+        for provider, payload in deliveries.items():
+            with self.subTest(provider=provider):
+
+                def send(delivery_id, provider=provider, payload=payload):
+                    process_webhook(
+                        provider,
+                        payload,
+                        self.user.pk,
+                        received_at="2024-01-02T03:04:05+00:00",
+                        event_id=delivery_id,
+                    )
+
+                send("delivery-one")
+                event = SourcePlaybackEvent.objects.get(
+                    provider=provider, delivery_id="delivery-one"
+                )
+                self.assertEqual(
+                    (event.event_id, event.status, event.user_id),
+                    ("", "played", self.user.pk),
+                )
+                self.assertEqual(event.reference.external_identity, "remote-film")
+                self.assertEqual(event.movie_play.movie.item_id, event.source_item_id)
+                event.movie_play.delete()
+                send("delivery-one")
+                send("delivery-two")
+                self.assertEqual(
+                    set(
+                        SourcePlaybackEvent.objects.filter(
+                            provider=provider
+                        ).values_list("status", flat=True)
+                    ),
+                    {"uncertain", "deleted"},
+                )

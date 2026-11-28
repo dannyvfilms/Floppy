@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 from app import helpers
 from app.discover.feature_metadata import normalize_certification
 from app.models import Item, MediaTypes, Sources
 
 ANIME_SUPPLEMENT_GENRE = "Anime"
+_store_episode_counts = ContextVar("store_episode_counts", default=True)
 
 
 def provider_metadata_cache_keys(
@@ -332,6 +336,21 @@ def apply_provider_episode_count(item, metadata: dict | None) -> list[str]:
     return ["provider_episode_count"]
 
 
+def provider_observations_writable():
+    """Whether this fetch may persist catalog observations and episode counts."""
+    return _store_episode_counts.get()
+
+
+@contextmanager
+def read_only_provider_counts():
+    """Fetch metadata for a switch preview without updating the library."""
+    token = _store_episode_counts.set(False)
+    try:
+        yield
+    finally:
+        _store_episode_counts.reset(token)
+
+
 def store_provider_episode_count(media_id, source, count, *, season_number=None):
     """Record a just-fetched provider episode count on the rows that hold it.
 
@@ -346,6 +365,8 @@ def store_provider_episode_count(media_id, source, count, *, season_number=None)
     queryset update sends no `post_save`, so no cache is cleared and no
     backfill is queued. Returns the number of rows changed.
     """
+    if not _store_episode_counts.get():
+        return 0
     count = _coerce_episode_count(count)
     if count is None:
         return 0

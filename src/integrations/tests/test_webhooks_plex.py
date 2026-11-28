@@ -14,6 +14,7 @@ from app.models import (
     TV,
     Anime,
     Episode,
+    EpisodeEvidenceManifest,
     Item,
     ItemProviderLink,
     MediaTypes,
@@ -31,6 +32,7 @@ from integrations.models import (
     ExternalReference,
     ExternalReferenceReviewStatus,
     PlexAccount,
+    PlexWebhookShare,
 )
 from integrations.webhooks.plex import PlexWebhookProcessor
 
@@ -232,6 +234,82 @@ class PlexWebhookTests(TestCase):
         url = reverse("plex_webhook", kwargs={"token": "invalid-token"})
         response = self.client.post(url, data={}, content_type="application/json")
         self.assertEqual(response.status_code, 401)
+
+    def test_direct_and_shared_episode_reports_keep_the_playing_profile(self):
+        PlexAccount.objects.create(
+            user=self.user,
+            plex_username="testuser",
+            plex_account_id="101",
+            machine_identifier="plex-a",
+            plex_token="test-only",
+        )
+        recipient = get_user_model().objects.create_user(username="other")
+        PlexAccount.objects.create(
+            user=recipient,
+            plex_username="other",
+            plex_account_id="202",
+            machine_identifier="plex-b",
+            plex_token="test-only",
+        )
+        share = PlexWebhookShare.objects.create(
+            owner=self.user,
+            recipient=recipient,
+            plex_username="other",
+            recipient_enabled=True,
+        )
+        metadata = {
+            "type": "episode",
+            "grandparentTitle": "Friends",
+            "index": 1,
+            "parentIndex": 1,
+            "Guid": [{"id": "tvdb://303821"}, {"id": "imdb://tt0583459"}],
+        }
+        payload = {
+            "event": "media.scrobble",
+            "Account": {"id": 101, "title": "testuser"},
+            "Server": {"uuid": "plex-a"},
+            "Metadata": metadata,
+        }
+        reports = EpisodeEvidenceManifest.objects.filter(issuer="plex")
+        for change in (
+            {"Server": {"uuid": "elsewhere"}},
+            {"Account": {"id": 202, "title": "testuser"}},
+            {"Account": {"title": "testuser"}},
+            {
+                "Metadata": dict(
+                    metadata, Guid=[{"id": "com.plexapp.agents.thetvdb://303821/1/1"}]
+                )
+            },
+            {"Metadata": dict(metadata, Guid=[*metadata["Guid"], {"id": "tvdb://99"}])},
+        ):
+            with self.subTest(change=change):
+                tasks.process_webhook("plex", {**payload, **change}, self.user.pk)
+                self.assertFalse(reports.exists())
+        tasks.process_webhook("plex", payload, self.user.pk)
+        shared = dict(payload, Account={"id": 101, "title": "other"})
+        tasks.process_webhook("plex", shared, recipient.pk, share_id=share.pk)
+        self.assertFalse(reports.filter(owner=recipient).exists())
+        shared["Account"]["id"] = 202
+        tasks.process_webhook("plex", shared, recipient.pk, share_id=share.pk)
+        source_report, recipient_report = (
+            reports.get(owner=u) for u in (self.user, recipient)
+        )
+        self.assertEqual(source_report.server_key, recipient_report.server_key)
+        self.assertNotEqual(source_report.account_key, recipient_report.account_key)
+        for owner, report in (
+            (self.user, source_report),
+            (recipient, recipient_report),
+        ):
+            self.assertTrue(
+                Episode.ratings.filter(
+                    related_season__user=owner, item__media_id="1668"
+                ).exists()
+            )
+            self.assertEqual((report.kind, report.valid), ("server", False))
+            self.assertEqual(
+                report.observations.get().cross_ids,
+                {"tvdb": "303821", "imdb": "tt0583459"},
+            )
 
     def test_local_provider_link_resolves_show_when_tmdb_find_misses(self):
         """A tracked show resolves by TVDB link without a fresh TMDB lookup.

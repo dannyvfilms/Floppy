@@ -1,11 +1,4 @@
-"""Optional ``Idempotency-Key`` support for appending writes (#1613).
-
-A client that times out after sending ``POST /media/{type}/`` cannot tell
-whether the play was committed. Resending with the same key replays the first
-success instead of appending a second play. The record lives in the default
-cache, so it survives a retry but not a cache flush; a flushed or expired key
-behaves like a first request.
-"""
+"""Idempotency-Key handling for media creation and playback writes."""
 
 from __future__ import annotations
 
@@ -17,11 +10,33 @@ from http import HTTPStatus
 from django.core.cache import cache
 from rest_framework.response import Response
 
+from integrations.delivery import get_or_record_receipt
+from integrations.models import IntegrationToken
+
 HEADER = "Idempotency-Key"
 REPLAY_HEADER = "Idempotent-Replayed"
 MAX_KEY_LENGTH = 200
 DONE_TTL = 24 * 60 * 60
 PENDING_TTL = 5 * 60
+
+
+def execute_with_receipt(request, execute):
+    """Replay a playback write when the client supplies an event ID."""
+    event_id = request.headers.get(HEADER)
+    if not event_id and isinstance(request.data, dict):
+        event_id = request.data.get("client_event_id")
+    if not event_id:
+        return execute()
+
+    token = request.auth if isinstance(request.auth, IntegrationToken) else None
+    response, _ = get_or_record_receipt(
+        user=request.user,
+        client_event_id=str(event_id),
+        payload=request.data,
+        execute_fn=execute,
+        token=token,
+    )
+    return response
 
 
 def _fingerprint(request, media_type):
@@ -37,7 +52,7 @@ def _error(detail, code, status):
 
 
 def idempotent_create(view):
-    """Replay the first successful response for a repeated Idempotency-Key."""
+    """Replay a successful media append from cache until the key expires."""
 
     @functools.wraps(view)
     def wrapper(self, request, media_type, *args, **kwargs):

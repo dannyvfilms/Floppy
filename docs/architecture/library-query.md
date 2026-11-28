@@ -16,9 +16,8 @@ It replaced four implementations, each with its own filters, sorts and
 pagination. Because of that, a performance fix in one (#691, #1004) missed
 the others (#1248), and their semantics drifted apart.
 
-Surfaces whose unit is not one item keep their own pipeline:
+The engine also pages separate entries by tracker row. Several specialized surfaces keep their own ordering or pagination:
 
-- separate-entry mode, which shows one card per tracker row;
 - TV's "time left" order, which is grouped and caches its own order. It ranks
   the filtered library from grouped rows (`app.tv_show_facts`,
   `app.tv_sort.build_time_left_records`), not from hydrated seasons and plays,
@@ -54,6 +53,24 @@ Surfaces whose unit is not one item keep their own pipeline:
   (repeat viewings) it has.
   - `trackers.tracker_sources` is the one place that maps a library to its
     tracker model, including anime-library routing.
+- **Grouped video pages count title identities.** Apply viewer permissions,
+  library bucket and filters to physical Items first. In the requested ordering
+  the first qualifying Item represents each effective Floppy title. A descending
+  score, progress or last-watched sort therefore picks the highest score, most
+  progress or latest activity among the eligible source Items. Ascending picks
+  the lowest or earliest. The existing title, season, episode and Item ID ties
+  also select the representative when the sort values agree. SQL selects the
+  first row per identity before the page offset. Python ranks the qualifying
+  candidates in batches and reduces them in the same order. Only title links
+  affect this grouping. Edition and part relationships keep their own meaning.
+- **Separate entries retain their tracker and Item IDs.** Where supported, the
+  web and Expo gear save the same per-library preference. REST takes
+  `separate_entries=1`. Status, score and date ranges must fit one tracker's
+  record. The list returns its `entry_id` and original Item `id`. Use both to
+  edit that record with `.../history/<entry_id>/?tracker_item_id=<id>`. This
+  distinguishes a Movie tracker from a MoviePlay with the same integer ID.
+  Select-all returns the displayed physical Item IDs in either view. Smart-list
+  membership likewise continues to reference physical Items.
 - **Membership is an uncorrelated `pk IN (…)`.** A correlated `EXISTS` makes
   SQLite walk every user's items; on the real library that took 35 s instead
   of 0.05 s.

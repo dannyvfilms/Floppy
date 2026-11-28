@@ -53,12 +53,6 @@ from app.signals import merging_items
 logger = logging.getLogger(__name__)
 
 
-def _relation_key(relation):
-    """Return the (app_label, model_name) of a relation's model."""
-    meta = relation.related_model._meta
-    return (meta.app_label, meta.model_name)
-
-
 def _absorb_tv_rows(loser: Item, keeper: Item) -> None:
     """Move the loser's TV rows onto the keeper without dropping history."""
     for loser_tv in TV._base_manager.filter(item=loser):
@@ -192,6 +186,8 @@ def _repoint(loser: Item, keeper: Item) -> None:
     """Move everything referencing loser onto keeper."""
     for relation in Item._meta.related_objects:
         field = relation.field
+        if field.name in getattr(relation.related_model, "IMMUTABLE_ITEM_FIELDS", ()):
+            continue
         related_manager = relation.related_model._base_manager
         related_name = relation.related_model._meta.model_name
 
@@ -338,7 +334,7 @@ def dedupe_cross_provider_items(items: list[Item], preferred_source: str) -> lis
     """Collapse TV/season `Item`s that are a verified alias of another in the list.
 
     Multi-provider imports can leave a TMDB and a TVDB `Item` both tracking
-    the same show/season until `app.services.tv_provider_migration` next
+    the same show/season until `app.services.tv_switch_decision` next
     reconciles them (#620), and a user may legitimately track a show under
     both identities on purpose - in which case both trees stay, and only the
     non-preferred one should be hidden from render-time listings (#639).

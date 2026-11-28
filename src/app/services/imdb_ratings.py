@@ -12,6 +12,9 @@ from __future__ import annotations
 
 import logging
 
+from django.db.models import Case, Count, Min, OuterRef, Q, Subquery, Value, When
+from django.db.models.fields.json import KT
+
 from app.models import Item, MediaTypes
 
 logger = logging.getLogger(__name__)
@@ -42,7 +45,7 @@ def sync_movie_and_show_ratings() -> int:
         Item.objects.filter(
             media_type__in=(MediaTypes.MOVIE.value, *_SHOW_MEDIA_TYPES),
             provider_external_ids__has_key="imdb_id",
-        ).only("provider_external_ids", *_RATING_FIELDS),
+        ).only("provider_external_ids", "imdb_rating_tconst", *_RATING_FIELDS),
     )
     if not items:
         return 0
@@ -57,19 +60,27 @@ def sync_movie_and_show_ratings() -> int:
 
     updated = []
     for item in items:
-        rating = ratings.get(item.provider_external_ids["imdb_id"])
+        subject = item.provider_external_ids["imdb_id"]
+        rating = ratings.get(subject)
         if rating is None:
             continue
         average_rating, num_votes = rating
-        if item.imdb_rating == average_rating and item.imdb_rating_count == num_votes:
+        if (
+            item.imdb_rating == average_rating
+            and item.imdb_rating_count == num_votes
+            and item.imdb_rating_tconst == subject
+        ):
             continue
+        item.imdb_rating_tconst = subject
         item.imdb_rating = average_rating
         item.imdb_rating_count = num_votes
         updated.append(item)
 
     if updated:
         Item.objects.bulk_update(
-            updated, ["imdb_rating", "imdb_rating_count"], batch_size=500
+            updated,
+            ["imdb_rating", "imdb_rating_count", "imdb_rating_tconst"],
+            batch_size=500,
         )
         logger.info("imdb_ratings: updated %d movie/show ratings", len(updated))
 
@@ -77,125 +88,136 @@ def sync_movie_and_show_ratings() -> int:
 
 
 def sync_episode_ratings() -> int:
-    """Update imdb_rating/imdb_rating_count for episodes of tracked shows.
-
-    Resolves each show's episode tconsts via the public title.episode
-    dataset (keyed by season/episode number), then looks up ratings for
-    those tconsts and matches them back to Episode-typed Items by
-    media_id/source/season_number/episode_number. The resolved tconst is
-    kept on the episode item's ``provider_external_ids["imdb_id"]`` so the
-    detail page can link the rating chip to the IMDb episode page.
-
-    Returns the number of Items updated.
-    """
+    """Update public episode scores and their rating subjects without changing IDs."""
     from app.providers import imdb_datasets
+    from app.services.episode_matching import episode_imdb_ids
 
-    shows = list(
+    anime_bucket = Case(
+        When(
+            Q(media_type=MediaTypes.ANIME.value)
+            | Q(library_media_type=MediaTypes.ANIME.value),
+            then=Value(True),
+        ),
+        default=Value(False),
+    )
+    parents = (
         Item.objects.filter(
             media_type__in=_SHOW_MEDIA_TYPES,
+            source=OuterRef("source"),
+            media_id=OuterRef("media_id"),
             provider_external_ids__has_key="imdb_id",
-        ).values("media_id", "source", "provider_external_ids"),
-    )
-    if not shows:
-        return 0
-
-    show_tconst_by_key = {
-        (show["media_id"], show["source"]): show["provider_external_ids"]["imdb_id"]
-        for show in shows
-    }
-    parent_tconsts = set(show_tconst_by_key.values())
-
-    try:
-        episode_map = imdb_datasets.download_episode_map(parent_tconsts)
-    except Exception:
-        logger.warning("imdb_ratings: failed to download episode map", exc_info=True)
-        return 0
-
-    if not episode_map:
-        return 0
-
-    child_tconsts = {
-        tconst
-        for season_episode_map in episode_map.values()
-        for tconst in season_episode_map.values()
-    }
-
-    try:
-        ratings = imdb_datasets.download_ratings(child_tconsts)
-    except Exception:
-        logger.warning(
-            "imdb_ratings: failed to download episode title ratings", exc_info=True
         )
-        return 0
-
-    if not ratings:
-        return 0
-
-    updated = []
-    imdb_id_backfill = []
-    media_ids = {media_id for media_id, _ in show_tconst_by_key}
-    for media_id_chunk in _chunks(media_ids):
-        episode_items = Item.objects.filter(
-            media_id__in=media_id_chunk,
-            media_type=MediaTypes.EPISODE.value,
-        ).only(
-            "media_id",
+        .annotate(anime_bucket=anime_bucket)
+        .filter(anime_bucket=OuterRef("anime_bucket"))
+        .order_by()
+        .values("source", "media_id")
+        .annotate(
+            count=Count(KT("provider_external_ids__imdb_id"), distinct=True),
+            subject=Min(KT("provider_external_ids__imdb_id")),
+        )
+        .filter(count=1)
+        .values("subject")
+    )
+    episodes = list(
+        Item.objects.filter(media_type=MediaTypes.EPISODE.value)
+        .annotate(anime_bucket=anime_bucket, parent_tconst=Subquery(parents))
+        .filter(
+            Q(parent_tconst__isnull=False, episode_order_id__isnull=True)
+            | (Q(source__in=("tmdb", "tvdb")) & ~Q(provider_episode_id=""))
+            | Q(imdb_rating_match="provider")
+        )
+        .only(
             "source",
+            "media_id",
             "season_number",
             "episode_number",
-            "provider_external_ids",
+            "episode_order_id",
+            "provider_episode_id",
+            "library_media_type",
+            "imdb_rating_tconst",
+            "imdb_rating_match",
             *_RATING_FIELDS,
         )
-        for episode_item in episode_items.iterator(chunk_size=2000):
-            parent_tconst = show_tconst_by_key.get(
-                (episode_item.media_id, episode_item.source),
-            )
-            season_episode_map = episode_map.get(parent_tconst)
-            if not season_episode_map:
-                continue
-            if (
-                episode_item.season_number is None
-                or episode_item.episode_number is None
-            ):
-                continue
-            tconst = season_episode_map.get(
-                (episode_item.season_number, episode_item.episode_number),
-            )
-            if tconst is None:
-                continue
-            rating = ratings.get(tconst)
-            if rating is None:
-                continue
-            average_rating, num_votes = rating
-            rating_changed = not (
-                episode_item.imdb_rating == average_rating
-                and episode_item.imdb_rating_count == num_votes
-            )
-            # Keep the resolved tconst on the item so the episode page can
-            # link to IMDb. A separate bulk_update so steady-state rating
-            # writes don't touch provider_external_ids, a sync-identity field
-            # whose updates invalidate media-server sync contexts.
-            external_ids = dict(episode_item.provider_external_ids or {})
-            if external_ids.get("imdb_id") != tconst:
-                external_ids["imdb_id"] = tconst
-                episode_item.provider_external_ids = external_ids
-                imdb_id_backfill.append(episode_item)
-            if rating_changed:
-                episode_item.imdb_rating = average_rating
-                episode_item.imdb_rating_count = num_votes
-                updated.append(episode_item)
+    )
+    if not episodes:
+        return 0
 
-    if imdb_id_backfill:
-        Item.objects.bulk_update(
-            imdb_id_backfill, ["provider_external_ids"], batch_size=500
-        )
+    verified = episode_imdb_ids(item for item in episodes if item.provider_episode_id)
+    parent_ids = {
+        item.parent_tconst
+        for item in episodes
+        if item.parent_tconst
+        and item.episode_order_id is None
+        and verified.get(item.pk, (None, False)) == (None, False)
+    }
+    episode_map = {}
+    if parent_ids:
+        try:
+            episode_map = imdb_datasets.download_episode_map(parent_ids)
+        except Exception:
+            logger.warning(
+                "imdb_ratings: failed to download episode map", exc_info=True
+            )
+    targets = {}
+    for item in episodes:
+        subject, conflict = verified.get(item.pk, (None, False))
+        if subject or conflict:
+            targets[item.pk] = (subject, "provider")
+        elif item.episode_order_id is None:
+            positions = episode_map.get(item.parent_tconst, {})
+            position = (item.season_number, item.episode_number)
+            if position in positions:
+                targets[item.pk] = (positions[position], "position")
+        if item.imdb_rating_match == "provider" and item.pk not in targets:
+            # Successful catalog updates may withdraw a previously published IMDb ID.
+            targets[item.pk] = (None, "provider")
+
+    tconsts = {subject for subject, _ in targets.values() if subject}
+    ratings = {}
+    if tconsts:
+        try:
+            ratings = imdb_datasets.download_ratings(tconsts)
+        except Exception:
+            logger.warning(
+                "imdb_ratings: failed to download episode title ratings", exc_info=True
+            )
+
+    updated = []
+    changed_ratings = 0
+    for item in episodes:
+        if item.pk not in targets:
+            continue
+        subject, method = targets[item.pk]
+        rating = ratings.get(subject)
+        if rating is None:
+            if subject and subject == item.imdb_rating_tconst:
+                # Keep the same subject's score if the ratings download is unavailable.
+                rating = (item.imdb_rating, item.imdb_rating_count)
+            elif subject and method == "position" and not item.imdb_rating_tconst:
+                continue
+            else:
+                # A conflict or a different rating subject invalidates the old score.
+                rating = (None, None)
+                subject = method = None
+        old_rating = (item.imdb_rating, item.imdb_rating_count)
+        if old_rating == rating and (
+            item.imdb_rating_tconst,
+            item.imdb_rating_match,
+        ) == (subject, method):
+            continue
+        changed_ratings += int(old_rating != rating)
+        item.imdb_rating, item.imdb_rating_count = rating
+        item.imdb_rating_tconst, item.imdb_rating_match = subject, method
+        updated.append(item)
+
     if updated:
         Item.objects.bulk_update(
-            updated, ["imdb_rating", "imdb_rating_count"], batch_size=500
+            updated,
+            [*_RATING_FIELDS, "imdb_rating_tconst", "imdb_rating_match"],
+            batch_size=500,
         )
-        logger.info("imdb_ratings: updated %d episode ratings", len(updated))
-
-    return len(updated)
+        logger.info("imdb_ratings: updated %d episode ratings", changed_ratings)
+    return changed_ratings
 
 
 def sync_season_ratings() -> int:
@@ -221,14 +243,16 @@ def sync_season_ratings() -> int:
             imdb_rating_count__isnull=False,
             imdb_rating__isnull=False,
             season_number__isnull=False,
-        ).values_list(
+        )
+        .values_list(
             "media_id",
             "source",
             "library_media_type",
             "season_number",
             "imdb_rating",
             "imdb_rating_count",
-        ).iterator(chunk_size=2000)
+        )
+        .iterator(chunk_size=2000)
     ):
         key = (
             media_id,
@@ -248,7 +272,9 @@ def sync_season_ratings() -> int:
             media_id__in=media_id_chunk,
             media_type=MediaTypes.SEASON.value,
             season_number__isnull=False,
-        ).only("media_id", "source", "library_media_type", "season_number", *_RATING_FIELDS)
+        ).only(
+            "media_id", "source", "library_media_type", "season_number", *_RATING_FIELDS
+        )
         for season_item in season_items.iterator(chunk_size=2000):
             weighted_sum, vote_count = totals.get(
                 (

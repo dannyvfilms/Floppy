@@ -95,6 +95,768 @@ paths:
                       type: object
                       additionalProperties: true
           description: ''
+  /api/v1/floppy/{kind}/{public_id}/:
+    get:
+      operationId: api_v1_floppy_retrieve
+      description: Read one typed address in the current viewer or explicit public
+        context.
+      parameters:
+      - in: path
+        name: kind
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  field_selection:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required:
+                      - value
+                      - origin
+                      - provider
+                      - language
+                      properties:
+                        value:
+                          type: string
+                          nullable: true
+                        origin:
+                          type: string
+                          enum:
+                          - provider
+                          - manual
+                          - shared
+                          - unknown
+                          - unavailable
+                        provider:
+                          type: string
+                          nullable: true
+                        language:
+                          type: string
+                          nullable: true
+                        source_kind:
+                          type: string
+                        source_id:
+                          type: string
+                          format: uuid
+                        image_url:
+                          type: string
+                          description: Renderable artwork URL; value retains the original
+                            reference.
+                    required:
+                    - title
+                    - description
+                    - poster
+                    - backdrop
+                    - logo
+                    - episode_thumbnail
+                    - release_date
+                  provider_ratings:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required:
+                      - score
+                      - scale
+                      - vote_count
+                      properties:
+                        score:
+                          type: number
+                        scale:
+                          type: number
+                        vote_count:
+                          type: integer
+                          nullable: true
+                  metadata_active_fields:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                      - title
+                      - description
+                      - poster
+                      - backdrop
+                      - logo
+                      - episode_thumbnail
+                      - release_date
+                  rating_visibility:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      tmdb:
+                        type: boolean
+                      tvdb:
+                        type: boolean
+                      imdb:
+                        type: boolean
+                      mal:
+                        type: boolean
+                      trakt:
+                        type: boolean
+                      simkl:
+                        type: boolean
+                  metadata_field_url_template:
+                    type: string
+                    description: Private edit URL. Replace {field} with the field
+                      name.
+                  children:
+                    type: object
+                    properties:
+                      grouped_anime:
+                        type: boolean
+                        description: On anime titles, true for a show organized into
+                          seasons and false for a flat title.
+                    additionalProperties: true
+                  floppy_id:
+                    type: string
+                    format: uuid
+                  floppy_kind:
+                    type: string
+                    enum:
+                    - movie
+                    - show
+                    - season
+                    - episode
+                  canonical_url:
+                    type: string
+                  source_available:
+                    type: boolean
+                  metadata_archived:
+                    type: boolean
+                  unavailable_title:
+                    type: string
+                  identity_actions:
+                    type: object
+                  editions:
+                    type: array
+                    items:
+                      type: object
+                  relationships:
+                    type: array
+                    items:
+                      type: object
+                  watch_count:
+                    type: integer
+                  watches:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        play_type:
+                          type: string
+                          enum:
+                          - movieplay
+                          - anime
+                          - episode
+                        play_id:
+                          type: integer
+                        play_url:
+                          type: string
+                        played_at:
+                          type: string
+                          format: date-time
+                          nullable: true
+                        selected_edition:
+                          type: string
+                          format: uuid
+                          nullable: true
+                        addressed_identity:
+                          type: string
+                          format: uuid
+                          nullable: true
+                required:
+                - floppy_id
+                - floppy_kind
+                - canonical_url
+                - source_available
+                additionalProperties: true
+          description: ''
+      x-required-scope: watchlist:read
+  /api/v1/floppy/{kind}/{public_id}/fields/{field}/:
+    put:
+      operationId: api_v1_floppy_fields_update
+      description: Write a value for this viewer; the shared catalog is unchanged.
+      parameters:
+      - in: path
+        name: field
+        schema:
+          type: string
+          enum:
+          - backdrop
+          - description
+          - episode_thumbnail
+          - logo
+          - poster
+          - release_date
+          - title
+        required: true
+      - in: path
+        name: kind
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value:
+                  type: string
+                  description: An empty string explicitly displays a blank.
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                properties:
+                  field_selection:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required:
+                      - value
+                      - origin
+                      - provider
+                      - language
+                      properties:
+                        value:
+                          type: string
+                          nullable: true
+                        origin:
+                          type: string
+                          enum:
+                          - provider
+                          - manual
+                          - shared
+                          - unknown
+                          - unavailable
+                        provider:
+                          type: string
+                          nullable: true
+                        language:
+                          type: string
+                          nullable: true
+                        source_kind:
+                          type: string
+                        source_id:
+                          type: string
+                          format: uuid
+                        image_url:
+                          type: string
+                          description: Renderable artwork URL; value retains the original
+                            reference.
+                    required:
+                    - title
+                    - description
+                    - poster
+                    - backdrop
+                    - logo
+                    - episode_thumbnail
+                    - release_date
+                  provider_ratings:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required:
+                      - score
+                      - scale
+                      - vote_count
+                      properties:
+                        score:
+                          type: number
+                        scale:
+                          type: number
+                        vote_count:
+                          type: integer
+                          nullable: true
+                  metadata_active_fields:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                      - title
+                      - description
+                      - poster
+                      - backdrop
+                      - logo
+                      - episode_thumbnail
+                      - release_date
+                  rating_visibility:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      tmdb:
+                        type: boolean
+                      tvdb:
+                        type: boolean
+                      imdb:
+                        type: boolean
+                      mal:
+                        type: boolean
+                      trakt:
+                        type: boolean
+                      simkl:
+                        type: boolean
+                  metadata_field_url_template:
+                    type: string
+                    description: Private edit URL. Replace {field} with the field
+                      name.
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+      x-required-scope: metadata:write
+    delete:
+      operationId: api_v1_floppy_fields_destroy
+      description: Remove this viewer's override, restoring the usual field selection.
+      parameters:
+      - in: path
+        name: field
+        schema:
+          type: string
+          enum:
+          - backdrop
+          - description
+          - episode_thumbnail
+          - logo
+          - poster
+          - release_date
+          - title
+        required: true
+      - in: path
+        name: kind
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                properties:
+                  field_selection:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required:
+                      - value
+                      - origin
+                      - provider
+                      - language
+                      properties:
+                        value:
+                          type: string
+                          nullable: true
+                        origin:
+                          type: string
+                          enum:
+                          - provider
+                          - manual
+                          - shared
+                          - unknown
+                          - unavailable
+                        provider:
+                          type: string
+                          nullable: true
+                        language:
+                          type: string
+                          nullable: true
+                        source_kind:
+                          type: string
+                        source_id:
+                          type: string
+                          format: uuid
+                        image_url:
+                          type: string
+                          description: Renderable artwork URL; value retains the original
+                            reference.
+                    required:
+                    - title
+                    - description
+                    - poster
+                    - backdrop
+                    - logo
+                    - episode_thumbnail
+                    - release_date
+                  provider_ratings:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required:
+                      - score
+                      - scale
+                      - vote_count
+                      properties:
+                        score:
+                          type: number
+                        scale:
+                          type: number
+                        vote_count:
+                          type: integer
+                          nullable: true
+                  metadata_active_fields:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                      - title
+                      - description
+                      - poster
+                      - backdrop
+                      - logo
+                      - episode_thumbnail
+                      - release_date
+                  rating_visibility:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      tmdb:
+                        type: boolean
+                      tvdb:
+                        type: boolean
+                      imdb:
+                        type: boolean
+                      mal:
+                        type: boolean
+                      trakt:
+                        type: boolean
+                      simkl:
+                        type: boolean
+                  metadata_field_url_template:
+                    type: string
+                    description: Private edit URL. Replace {field} with the field
+                      name.
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+      x-required-scope: metadata:write
+  /api/v1/floppy/{kind}/{public_id}/link/:
+    post:
+      operationId: api_v1_floppy_link_create
+      description: Apply one catalog decision after checking both endpoints.
+      parameters:
+      - in: path
+        name: kind
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FloppyRelationshipRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FloppyRelationshipRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FloppyRelationshipRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+      x-required-scope: metadata:write
+  /api/v1/floppy/{kind}/{public_id}/unlink/:
+    post:
+      operationId: api_v1_floppy_unlink_create
+      description: Apply one catalog decision after checking both endpoints.
+      parameters:
+      - in: path
+        name: kind
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FloppyRelationshipRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FloppyRelationshipRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FloppyRelationshipRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+      x-required-scope: metadata:write
+  /api/v1/floppy/{kind}/{public_id}/watch/:
+    post:
+      operationId: api_v1_floppy_watch_create
+      description: Append or replay a manual watch for the caller.
+      parameters:
+      - in: path
+        name: kind
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FloppyWatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FloppyWatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FloppyWatchRequest'
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+      x-required-scope: watchlist:write
+  /api/v1/floppy/{kind}/{public_id}/watch/{play_type}/{play_id}/:
+    patch:
+      operationId: api_v1_floppy_watch_partial_update
+      description: Set the date of the selected, privately owned play.
+      parameters:
+      - in: path
+        name: kind
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: play_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: play_type
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FloppyPlayDate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FloppyPlayDate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FloppyPlayDate'
+        required: true
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+      x-required-scope: watchlist:write
+    delete:
+      operationId: api_v1_floppy_watch_destroy
+      description: Delete the selected play while preserving other viewers and instances.
+      parameters:
+      - in: path
+        name: kind
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: play_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: play_type
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+      x-required-scope: watchlist:write
   /api/v1/history/:
     get:
       operationId: listHistory
@@ -266,6 +1028,274 @@ paths:
                       type: object
                       additionalProperties: true
           description: ''
+  /api/v1/history/days/{day_key}/:
+    get:
+      operationId: getHistoryDay
+      description: Return one page of the day starting at entry_offset.
+      parameters:
+      - in: query
+        name: album
+        schema:
+          type: integer
+      - in: path
+        name: day_key
+        schema:
+          type: string
+        description: Calendar day in YYYYMMDD form.
+        required: true
+      - in: query
+        name: entry_offset
+        schema:
+          type: integer
+      - in: query
+        name: genre
+        schema:
+          type: string
+      - in: query
+        name: implied_genre
+        schema:
+          type: string
+      - in: query
+        name: logging_style
+        schema:
+          type: string
+      - in: query
+        name: media_id
+        schema:
+          type: string
+      - in: query
+        name: media_type
+        schema:
+          type: string
+      - in: query
+        name: podcast_show
+        schema:
+          type: integer
+      - in: query
+        name: season_number
+        schema:
+          type: integer
+      - in: query
+        name: source
+        schema:
+          type: string
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - day
+                properties:
+                  day:
+                    type: object
+                    properties:
+                      entries:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            media_type:
+                              type: string
+                            record_type:
+                              type: string
+                              description: Pass this value with the supplied instance
+                                ID when editing or deleting a typed watch.
+                            instance_id:
+                              type: integer
+                              nullable: true
+                            tracker_id:
+                              type: integer
+                              description: Owning tracker of a concrete movie play.
+          description: ''
+      x-required-scope: watchlist:read
+  /api/v1/history/entries/{media_type}/{instance_id}/:
+    patch:
+      operationId: updateHistoryEntry
+      description: Update date, score, status or notes of the entry.
+      parameters:
+      - in: path
+        name: instance_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: media_type
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: record_type
+        schema:
+          type: string
+          enum:
+          - anime_movie_play
+          - movie_play
+          - movie_tracker
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+      x-required-scope: watchlist:write
+    delete:
+      operationId: deleteHistoryEntry
+      description: Delete the play behind the entry (play-per-instance types only).
+      parameters:
+      - in: path
+        name: instance_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: media_type
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: record_type
+        schema:
+          type: string
+          enum:
+          - anime_movie_play
+          - movie_play
+          - movie_tracker
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+      x-required-scope: watchlist:write
+  /api/v1/history/sessions/:
+    get:
+      operationId: listHistorySessions
+      description: Return sessions, stats and per-day activity intensity for the filtered
+        history.
+      parameters:
+      - in: query
+        name: album
+        schema:
+          type: integer
+      - in: query
+        name: floppy_id
+        schema:
+          type: string
+        description: Permanent episode UUID.
+      - in: query
+        name: floppy_kind
+        schema:
+          type: string
+          enum:
+          - episode
+      - in: query
+        name: genre
+        schema:
+          type: string
+      - in: query
+        name: implied_genre
+        schema:
+          type: string
+      - in: query
+        name: logging_style
+        schema:
+          type: string
+      - in: query
+        name: media_id
+        schema:
+          type: string
+      - in: query
+        name: media_type
+        schema:
+          type: string
+      - in: query
+        name: podcast_show
+        schema:
+          type: integer
+      - in: query
+        name: season_number
+        schema:
+          type: integer
+      - in: query
+        name: source
+        schema:
+          type: string
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+      x-required-scope: watchlist:read
   /api/v1/home/:
     get:
       operationId: api_v1_home_retrieve
@@ -2222,6 +3252,163 @@ paths:
               schema:
                 $ref: '#/components/schemas/DetailError'
           description: ''
+  /api/v1/media/{media_type}/{source}/{media_id}/{season_number}/{episode_number}/metadata/:
+    get:
+      operationId: retrieveMediaEpisodeMetadata
+      description: Project the stored episode Item by its coordinates.
+      parameters:
+      - in: path
+        name: episode_number
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      - in: query
+        name: library_media_type
+        schema:
+          type: string
+        description: Library the tv show, season or episode is stored in. Set to `anime`
+          for titles in the Anime library; omitted means the regular TV library.
+      - in: path
+        name: media_id
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      - in: path
+        name: media_type
+        schema:
+          type: string
+          enum:
+          - tv
+        description: Episode-level operations are only supported for `tv` media.
+        required: true
+      - in: path
+        name: season_number
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      - in: path
+        name: source
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                properties:
+                  field_selection:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required:
+                      - value
+                      - origin
+                      - provider
+                      - language
+                      properties:
+                        value:
+                          type: string
+                          nullable: true
+                        origin:
+                          type: string
+                          enum:
+                          - provider
+                          - manual
+                          - shared
+                          - unknown
+                          - unavailable
+                        provider:
+                          type: string
+                          nullable: true
+                        language:
+                          type: string
+                          nullable: true
+                        source_kind:
+                          type: string
+                        source_id:
+                          type: string
+                          format: uuid
+                        image_url:
+                          type: string
+                          description: Renderable artwork URL; value retains the original
+                            reference.
+                    required:
+                    - title
+                    - description
+                    - poster
+                    - backdrop
+                    - logo
+                    - episode_thumbnail
+                    - release_date
+                  provider_ratings:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required:
+                      - score
+                      - scale
+                      - vote_count
+                      properties:
+                        score:
+                          type: number
+                        scale:
+                          type: number
+                        vote_count:
+                          type: integer
+                          nullable: true
+                  metadata_active_fields:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                      - title
+                      - description
+                      - poster
+                      - backdrop
+                      - logo
+                      - episode_thumbnail
+                      - release_date
+                  rating_visibility:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      tmdb:
+                        type: boolean
+                      tvdb:
+                        type: boolean
+                      imdb:
+                        type: boolean
+                      mal:
+                        type: boolean
+                      trakt:
+                        type: boolean
+                      simkl:
+                        type: boolean
+                  metadata_field_url_template:
+                    type: string
+                    description: Private edit URL. Replace {field} with the field
+                      name.
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+      x-required-scope: metadata:read
   /api/v1/media/{media_type}/{source}/{media_id}/{season_number}/{episode_number}/state/:
     get:
       operationId: retrieveMediaEpisodeState
@@ -2352,6 +3539,157 @@ paths:
               schema:
                 $ref: '#/components/schemas/DetailError'
           description: ''
+  /api/v1/media/{media_type}/{source}/{media_id}/{season_number}/metadata/:
+    get:
+      operationId: retrieveMediaSeasonMetadata
+      description: Project the stored season Item by its number.
+      parameters:
+      - in: query
+        name: library_media_type
+        schema:
+          type: string
+        description: Library the tv show, season or episode is stored in. Set to `anime`
+          for titles in the Anime library; omitted means the regular TV library.
+      - in: path
+        name: media_id
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      - in: path
+        name: media_type
+        schema:
+          type: string
+          enum:
+          - tv
+        description: Episode-level operations are only supported for `tv` media.
+        required: true
+      - in: path
+        name: season_number
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      - in: path
+        name: source
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                properties:
+                  field_selection:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required:
+                      - value
+                      - origin
+                      - provider
+                      - language
+                      properties:
+                        value:
+                          type: string
+                          nullable: true
+                        origin:
+                          type: string
+                          enum:
+                          - provider
+                          - manual
+                          - shared
+                          - unknown
+                          - unavailable
+                        provider:
+                          type: string
+                          nullable: true
+                        language:
+                          type: string
+                          nullable: true
+                        source_kind:
+                          type: string
+                        source_id:
+                          type: string
+                          format: uuid
+                        image_url:
+                          type: string
+                          description: Renderable artwork URL; value retains the original
+                            reference.
+                    required:
+                    - title
+                    - description
+                    - poster
+                    - backdrop
+                    - logo
+                    - episode_thumbnail
+                    - release_date
+                  provider_ratings:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required:
+                      - score
+                      - scale
+                      - vote_count
+                      properties:
+                        score:
+                          type: number
+                        scale:
+                          type: number
+                        vote_count:
+                          type: integer
+                          nullable: true
+                  metadata_active_fields:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                      - title
+                      - description
+                      - poster
+                      - backdrop
+                      - logo
+                      - episode_thumbnail
+                      - release_date
+                  rating_visibility:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      tmdb:
+                        type: boolean
+                      tvdb:
+                        type: boolean
+                      imdb:
+                        type: boolean
+                      mal:
+                        type: boolean
+                      trakt:
+                        type: boolean
+                      simkl:
+                        type: boolean
+                  metadata_field_url_template:
+                    type: string
+                    description: Private edit URL. Replace {field} with the field
+                      name.
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+      x-required-scope: metadata:read
   /api/v1/media/{media_type}/{source}/{media_id}/{season_number}/progress/:
     post:
       operationId: updateMediaSeasonProgress
@@ -2520,7 +3858,108 @@ paths:
             application/json:
               schema:
                 type: object
-                additionalProperties: {}
+                additionalProperties: true
+                properties:
+                  field_selection:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required:
+                      - value
+                      - origin
+                      - provider
+                      - language
+                      properties:
+                        value:
+                          type: string
+                          nullable: true
+                        origin:
+                          type: string
+                          enum:
+                          - provider
+                          - manual
+                          - shared
+                          - unknown
+                          - unavailable
+                        provider:
+                          type: string
+                          nullable: true
+                        language:
+                          type: string
+                          nullable: true
+                        source_kind:
+                          type: string
+                        source_id:
+                          type: string
+                          format: uuid
+                        image_url:
+                          type: string
+                          description: Renderable artwork URL; value retains the original
+                            reference.
+                    required:
+                    - title
+                    - description
+                    - poster
+                    - backdrop
+                    - logo
+                    - episode_thumbnail
+                    - release_date
+                  provider_ratings:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required:
+                      - score
+                      - scale
+                      - vote_count
+                      properties:
+                        score:
+                          type: number
+                        scale:
+                          type: number
+                        vote_count:
+                          type: integer
+                          nullable: true
+                  metadata_active_fields:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                      - title
+                      - description
+                      - poster
+                      - backdrop
+                      - logo
+                      - episode_thumbnail
+                      - release_date
+                  rating_visibility:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      tmdb:
+                        type: boolean
+                      tvdb:
+                        type: boolean
+                      imdb:
+                        type: boolean
+                      mal:
+                        type: boolean
+                      trakt:
+                        type: boolean
+                      simkl:
+                        type: boolean
+                  metadata_field_url_template:
+                    type: string
+                    description: Private edit URL. Replace {field} with the field
+                      name.
+                  children:
+                    type: object
+                    properties:
+                      grouped_anime:
+                        type: boolean
+                        description: On anime titles, true for a show organized into
+                          seasons and false for a flat title.
+                    additionalProperties: true
           description: ''
       x-required-scope: watchlist:read
   /api/v1/media/{media_type}/{source}/{media_id}/detail/gallery/:
@@ -2528,6 +3967,16 @@ paths:
       operationId: api_v1_media_detail_gallery_retrieve
       description: Return clearlogo, backdrop, photos and trailer data for the hero.
       parameters:
+      - in: query
+        name: episode_number
+        schema:
+          type: integer
+      - in: query
+        name: library_media_type
+        schema:
+          type: string
+        description: Library the tv show, season or episode is stored in. Set to `anime`
+          for titles in the Anime library; omitted means the regular TV library.
       - in: path
         name: media_id
         schema:
@@ -2540,6 +3989,10 @@ paths:
           type: string
           pattern: ^[^/]+$
         required: true
+      - in: query
+        name: public_view
+        schema:
+          type: boolean
       - in: query
         name: season_number
         schema:
@@ -2565,7 +4018,146 @@ paths:
                 additionalProperties: {}
           description: ''
       x-required-scope: metadata:read
+  /api/v1/media/{media_type}/{source}/{media_id}/history/:
+    get:
+      operationId: listMediaConsumptions
+      description: Retrieve the history timeline for a specific media.
+      parameters:
+      - in: query
+        name: library_media_type
+        schema:
+          type: string
+        description: Library the tv show, season or episode is stored in. Set to `anime`
+          for titles in the Anime library; omitted means the regular TV library.
+      - in: path
+        name: media_id
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      - in: path
+        name: media_type
+        schema:
+          type: string
+          enum:
+          - anime
+          - boardgame
+          - book
+          - comic
+          - comicissue
+          - game
+          - manga
+          - movie
+          - music
+          - podcast
+          - tv
+          - video
+        description: Media type. Does not include `season`/`episode` — those are addressed
+          via separate path segments under `tv`.
+        required: true
+      - in: path
+        name: source
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsumptionHistoryPage'
+          description: ''
+      x-required-scope: watchlist:read
   /api/v1/media/{media_type}/{source}/{media_id}/history/{consumption_id}/:
+    get:
+      operationId: api_v1_media_history_retrieve
+      description: Retrieve a specific consumption history entry for a specific media.
+      parameters:
+      - in: path
+        name: consumption_id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      - in: query
+        name: library_media_type
+        schema:
+          type: string
+        description: Library the tv show, season or episode is stored in. Set to `anime`
+          for titles in the Anime library; omitted means the regular TV library.
+      - in: path
+        name: media_id
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      - in: path
+        name: media_type
+        schema:
+          type: string
+          enum:
+          - anime
+          - boardgame
+          - book
+          - comic
+          - comicissue
+          - game
+          - manga
+          - movie
+          - music
+          - podcast
+          - tv
+          - video
+        description: Media type. Does not include `season`/`episode` — those are addressed
+          via separate path segments under `tv`.
+        required: true
+      - in: query
+        name: record_type
+        schema:
+          type: string
+          enum:
+          - movie_play
+        description: Addresses an exact movie play when a legacy tracker uses the
+          same ID.
+      - in: path
+        name: source
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      - in: query
+        name: tracker_item_id
+        schema:
+          type: integer
+        description: Original Item ID from a separate Library entry. Addresses its
+          tracker row by entry_id.
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsumptionResponse'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+      x-required-scope: watchlist:read
     patch:
       operationId: updateMediaConsumption
       description: Update one exact consumption history entry for a media item.
@@ -2608,12 +4200,26 @@ paths:
         description: Media type. Does not include `season`/`episode` — those are addressed
           via separate path segments under `tv`.
         required: true
+      - in: query
+        name: record_type
+        schema:
+          type: string
+          enum:
+          - movie_play
+        description: Addresses an exact movie play when a legacy tracker uses the
+          same ID.
       - in: path
         name: source
         schema:
           type: string
           pattern: ^[^/]+$
         required: true
+      - in: query
+        name: tracker_item_id
+        schema:
+          type: integer
+        description: Original Item ID from a separate Library entry. Addresses its
+          tracker row by entry_id.
       tags:
       - api
       requestBody:
@@ -2656,7 +4262,91 @@ paths:
               schema:
                 $ref: '#/components/schemas/DetailError'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
         '500':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+      x-required-scope: watchlist:write
+    delete:
+      operationId: api_v1_media_history_destroy
+      description: Delete a specific consumption history entry for a specific media.
+      parameters:
+      - in: path
+        name: consumption_id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      - in: query
+        name: library_media_type
+        schema:
+          type: string
+        description: Library the tv show, season or episode is stored in. Set to `anime`
+          for titles in the Anime library; omitted means the regular TV library.
+      - in: path
+        name: media_id
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      - in: path
+        name: media_type
+        schema:
+          type: string
+          enum:
+          - anime
+          - boardgame
+          - book
+          - comic
+          - comicissue
+          - game
+          - manga
+          - movie
+          - music
+          - podcast
+          - tv
+          - video
+        description: Media type. Does not include `season`/`episode` — those are addressed
+          via separate path segments under `tv`.
+        required: true
+      - in: query
+        name: record_type
+        schema:
+          type: string
+          enum:
+          - movie_play
+        description: Addresses an exact movie play when a legacy tracker uses the
+          same ID.
+      - in: path
+        name: source
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      - in: query
+        name: tracker_item_id
+        schema:
+          type: integer
+        description: Original Item ID from a separate Library entry. Addresses its
+          tracker row by entry_id.
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+        '409':
           content:
             application/json:
               schema:
@@ -2799,6 +4489,157 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/media/{media_type}/{source}/{media_id}/metadata/:
+    get:
+      operationId: api_v1_media_metadata_retrieve
+      description: Project the item's stored metadata for the native detail page.
+      parameters:
+      - in: query
+        name: library_media_type
+        schema:
+          type: string
+        description: Library the tv show, season or episode is stored in. Set to `anime`
+          for titles in the Anime library; omitted means the regular TV library.
+      - in: path
+        name: media_id
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      - in: path
+        name: media_type
+        schema:
+          type: string
+          enum:
+          - anime
+          - boardgame
+          - book
+          - comic
+          - comicissue
+          - game
+          - manga
+          - movie
+          - music
+          - podcast
+          - tv
+          - video
+        description: Media type. Does not include `season`/`episode` — those are addressed
+          via separate path segments under `tv`.
+        required: true
+      - in: path
+        name: source
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                properties:
+                  field_selection:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required:
+                      - value
+                      - origin
+                      - provider
+                      - language
+                      properties:
+                        value:
+                          type: string
+                          nullable: true
+                        origin:
+                          type: string
+                          enum:
+                          - provider
+                          - manual
+                          - shared
+                          - unknown
+                          - unavailable
+                        provider:
+                          type: string
+                          nullable: true
+                        language:
+                          type: string
+                          nullable: true
+                        source_kind:
+                          type: string
+                        source_id:
+                          type: string
+                          format: uuid
+                        image_url:
+                          type: string
+                          description: Renderable artwork URL; value retains the original
+                            reference.
+                    required:
+                    - title
+                    - description
+                    - poster
+                    - backdrop
+                    - logo
+                    - episode_thumbnail
+                    - release_date
+                  provider_ratings:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required:
+                      - score
+                      - scale
+                      - vote_count
+                      properties:
+                        score:
+                          type: number
+                        scale:
+                          type: number
+                        vote_count:
+                          type: integer
+                          nullable: true
+                  metadata_active_fields:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                      - title
+                      - description
+                      - poster
+                      - backdrop
+                      - logo
+                      - episode_thumbnail
+                      - release_date
+                  rating_visibility:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      tmdb:
+                        type: boolean
+                      tvdb:
+                        type: boolean
+                      imdb:
+                        type: boolean
+                      mal:
+                        type: boolean
+                      trakt:
+                        type: boolean
+                      simkl:
+                        type: boolean
+                  metadata_field_url_template:
+                    type: string
+                    description: Private edit URL. Replace {field} with the field
+                      name.
+          description: ''
+      x-required-scope: metadata:read
   /api/v1/media/{media_type}/{source}/{media_id}/progress/:
     post:
       operationId: updateMediaProgress
@@ -3051,6 +4892,131 @@ paths:
                         item_count:
                           type: integer
           description: ''
+  /api/v1/metadata/items/{item_id}/:
+    get:
+      operationId: api_v1_metadata_items_retrieve
+      description: Return the normalized projection with attribution and freshness.
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                properties:
+                  field_selection:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required:
+                      - value
+                      - origin
+                      - provider
+                      - language
+                      properties:
+                        value:
+                          type: string
+                          nullable: true
+                        origin:
+                          type: string
+                          enum:
+                          - provider
+                          - manual
+                          - shared
+                          - unknown
+                          - unavailable
+                        provider:
+                          type: string
+                          nullable: true
+                        language:
+                          type: string
+                          nullable: true
+                        source_kind:
+                          type: string
+                        source_id:
+                          type: string
+                          format: uuid
+                        image_url:
+                          type: string
+                          description: Renderable artwork URL; value retains the original
+                            reference.
+                    required:
+                    - title
+                    - description
+                    - poster
+                    - backdrop
+                    - logo
+                    - episode_thumbnail
+                    - release_date
+                  provider_ratings:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required:
+                      - score
+                      - scale
+                      - vote_count
+                      properties:
+                        score:
+                          type: number
+                        scale:
+                          type: number
+                        vote_count:
+                          type: integer
+                          nullable: true
+                  metadata_active_fields:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                      - title
+                      - description
+                      - poster
+                      - backdrop
+                      - logo
+                      - episode_thumbnail
+                      - release_date
+                  rating_visibility:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      tmdb:
+                        type: boolean
+                      tvdb:
+                        type: boolean
+                      imdb:
+                        type: boolean
+                      mal:
+                        type: boolean
+                      trakt:
+                        type: boolean
+                      simkl:
+                        type: boolean
+                  metadata_field_url_template:
+                    type: string
+                    description: Private edit URL. Replace {field} with the field
+                      name.
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+      x-required-scope: metadata:read
   /api/v1/music/songs/plays/:
     post:
       operationId: api_v1_music_songs_plays_create
@@ -3074,6 +5040,423 @@ paths:
               schema:
                 $ref: '#/components/schemas/TrackedMediaResponse'
           description: ''
+  /api/v1/playback/now-playing/:
+    get:
+      operationId: api_v1_playback_now_playing_retrieve
+      description: Return the user's current playback, sourced from the same live
+        state the home page 'now playing' card renders. `active` is false with no
+        other fields when nothing is playing.
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  active:
+                    type: boolean
+                  media_type:
+                    type: string
+                    nullable: true
+                  source:
+                    type: string
+                    nullable: true
+                  media_id:
+                    type: string
+                    nullable: true
+                  ids:
+                    type: object
+                  episode_ids:
+                    type: object
+                    description: Verified provider identifiers for this episode. A
+                      missing or conflicting observation is omitted.
+                    properties:
+                      tmdb:
+                        type: string
+                      imdb:
+                        type: string
+                      tvdb:
+                        type: string
+                  title:
+                    type: string
+                    nullable: true
+                  subtitle:
+                    type: string
+                    nullable: true
+                  episode_code:
+                    type: string
+                    nullable: true
+                  episode_title:
+                    type: string
+                    nullable: true
+                  image:
+                    type: string
+                    nullable: true
+                  status:
+                    type: string
+                    nullable: true
+                  url:
+                    type: string
+                    nullable: true
+                  progress_percent:
+                    type: number
+                    nullable: true
+                  offset_seconds:
+                    type: integer
+                    nullable: true
+                  duration_seconds:
+                    type: integer
+                    nullable: true
+                  updated_at:
+                    type: string
+                    format: date-time
+                    nullable: true
+                  release_year:
+                    type: integer
+                    nullable: true
+          description: ''
+      x-required-scope: progress:read
+  /api/v1/playback/progress/:
+    get:
+      operationId: api_v1_playback_progress_retrieve
+      description: List saved resume positions, newest first. Supports ?updated_since=
+        for delta sync, ?media_type= (comma separated) and ?completed=true|false,
+        plus the standard limit/offset.
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pagination:
+                    type: object
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        media_type:
+                          type: string
+                          enum:
+                          - movie
+                          - episode
+                          - podcast
+                        source:
+                          type: string
+                          nullable: true
+                        media_id:
+                          type: string
+                          nullable: true
+                        season_number:
+                          type: integer
+                          nullable: true
+                        episode_number:
+                          type: integer
+                          nullable: true
+                        ids:
+                          type: object
+                          description: An episode carries its parent show identifiers.
+                        floppy_id:
+                          type: string
+                          format: uuid
+                        floppy_kind:
+                          type: string
+                          enum:
+                          - movie
+                          - show
+                          - season
+                          - episode
+                        group_id:
+                          type: string
+                          format: uuid
+                        episode_ids:
+                          type: object
+                          description: Verified provider identifiers for this episode.
+                            A missing or conflicting observation is omitted.
+                          properties:
+                            tmdb:
+                              type: string
+                            imdb:
+                              type: string
+                            tvdb:
+                              type: string
+                        title:
+                          type: string
+                          nullable: true
+                        series_title:
+                          type: string
+                          nullable: true
+                        image:
+                          type: string
+                          nullable: true
+                        url:
+                          type: string
+                          nullable: true
+                        position_seconds:
+                          type: integer
+                          nullable: true
+                        duration_seconds:
+                          type: integer
+                          nullable: true
+                        completed:
+                          type: boolean
+                        updated_at:
+                          type: string
+                          format: date-time
+                          nullable: true
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+          description: ''
+      x-required-scope: progress:read
+    put:
+      operationId: api_v1_playback_progress_update
+      description: 'Set an absolute resume position. Sending "position_seconds": null
+        clears it, for clients that cannot send a DELETE body. Movies/episodes create
+        the metadata item if it isn''t known yet, without creating a watch record;
+        podcasts require an already-tracked episode.'
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - media_type
+              - ids
+              properties:
+                media_type:
+                  type: string
+                  enum:
+                  - movie
+                  - episode
+                  - podcast
+                ids:
+                  type: object
+                  description: 'Movies: at least one of tmdb/imdb/tvdb. Episodes:
+                    series IDs under those keys. Podcasts: episode_uuid (Pocket Casts
+                    UUID or RSS GUID).'
+                  properties:
+                    tmdb:
+                      type: string
+                      nullable: true
+                    imdb:
+                      type: string
+                      nullable: true
+                    tvdb:
+                      type: string
+                      nullable: true
+                    episode_uuid:
+                      type: string
+                      nullable: true
+                coordinate_source:
+                  type: string
+                  enum:
+                  - tmdb
+                  - tvdb
+                  description: Provider whose default season and episode numbers are
+                    supplied.
+                season_number:
+                  type: integer
+                  nullable: true
+                  description: Required for media_type 'episode'.
+                episode_number:
+                  type: integer
+                  nullable: true
+                  description: Required for media_type 'episode'.
+                position_seconds:
+                  type: integer
+                  nullable: true
+                  description: Absolute resume position. null clears it.
+                duration_seconds:
+                  type: integer
+                  nullable: true
+                completed:
+                  type: boolean
+                  nullable: true
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  media_type:
+                    type: string
+                    enum:
+                    - movie
+                    - episode
+                    - podcast
+                  source:
+                    type: string
+                    nullable: true
+                  media_id:
+                    type: string
+                    nullable: true
+                  season_number:
+                    type: integer
+                    nullable: true
+                  episode_number:
+                    type: integer
+                    nullable: true
+                  ids:
+                    type: object
+                    description: An episode carries its parent show identifiers.
+                  floppy_id:
+                    type: string
+                    format: uuid
+                  floppy_kind:
+                    type: string
+                    enum:
+                    - movie
+                    - show
+                    - season
+                    - episode
+                  group_id:
+                    type: string
+                    format: uuid
+                  episode_ids:
+                    type: object
+                    description: Verified provider identifiers for this episode. A
+                      missing or conflicting observation is omitted.
+                    properties:
+                      tmdb:
+                        type: string
+                      imdb:
+                        type: string
+                      tvdb:
+                        type: string
+                  title:
+                    type: string
+                    nullable: true
+                  series_title:
+                    type: string
+                    nullable: true
+                  image:
+                    type: string
+                    nullable: true
+                  url:
+                    type: string
+                    nullable: true
+                  position_seconds:
+                    type: integer
+                    nullable: true
+                  duration_seconds:
+                    type: integer
+                    nullable: true
+                  completed:
+                    type: boolean
+                  updated_at:
+                    type: string
+                    format: date-time
+                    nullable: true
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - detail
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - ambiguous_episode
+                  detail:
+                    type: string
+          description: ''
+      x-required-scope: progress:write
+    delete:
+      operationId: api_v1_playback_progress_destroy
+      description: Clear a saved resume position.
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - detail
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - ambiguous_episode
+                  detail:
+                    type: string
+          description: ''
+      x-required-scope: progress:write
   /api/v1/podcasts/episodes/plays/:
     post:
       operationId: api_v1_podcasts_episodes_plays_create
@@ -3111,6 +5494,189 @@ paths:
               schema:
                 $ref: '#/components/schemas/TrackedMediaResponse'
           description: ''
+  /api/v1/scrobble/:
+    post:
+      operationId: api_v1_scrobble_create
+      description: Record a playback start/pause/stop event from a third-party client,
+        or retract a watch. Movies are identified by tmdb/imdb id; episodes additionally
+        require season_number/episode_number. Anime clients may add an anidb id to
+        pin the exact MyAnimeList cour. 'start'/'pause' only update the live Now Playing
+        card; 'stop' persists a durable watch/progress update; 'unwatch' retracts
+        the recorded watch and clears the saved resume position.
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - action
+              - media_type
+              - ids
+              properties:
+                action:
+                  type: string
+                  enum:
+                  - start
+                  - pause
+                  - stop
+                  - unwatch
+                media_type:
+                  type: string
+                  enum:
+                  - movie
+                  - episode
+                ids:
+                  type: object
+                  description: At least one of tmdb/imdb/tvdb is required. For an
+                    episode, supply series IDs or a uniquely identified TVDB or IMDb
+                    episode.
+                  properties:
+                    tmdb:
+                      type: string
+                      nullable: true
+                    imdb:
+                      type: string
+                      nullable: true
+                    tvdb:
+                      type: string
+                      nullable: true
+                    anidb:
+                      type: string
+                      nullable: true
+                      description: 'Optional, and never sufficient on its own. When
+                        the user''s Anime library stores flat MyAnimeList rows, this
+                        names the exact cour instead of inferring one from the season
+                        and episode numbers. It selects the entry, not the library
+                        shape: that follows the user''s Anime Provider and stays with
+                        the show once it is tracked.'
+                title:
+                  type: string
+                  nullable: true
+                series_title:
+                  type: string
+                  nullable: true
+                  description: Required (in effect) for media_type 'episode' to power
+                    live-card display and title search fallback.
+                coordinate_source:
+                  type: string
+                  enum:
+                  - tmdb
+                  - tvdb
+                  description: Provider whose default season and episode numbers are
+                    supplied.
+                season_number:
+                  type: integer
+                  nullable: true
+                  description: Required for media_type 'episode'.
+                episode_number:
+                  type: integer
+                  nullable: true
+                  description: Required for media_type 'episode'.
+                position_seconds:
+                  type: integer
+                  nullable: true
+                duration_seconds:
+                  type: integer
+                  nullable: true
+                progress_percent:
+                  type: number
+                  nullable: true
+                  minimum: 0
+                  maximum: 100
+                  description: For a player that knows how far through a title it
+                    is but not in seconds. Floppy turns it into a position with duration_seconds,
+                    or else the title's runtime. Ignored when position_seconds is
+                    sent.
+                completed:
+                  type: boolean
+                  nullable: true
+                  description: Only used by 'stop'. Overrides the position/duration
+                    completion heuristic when given.
+                manual:
+                  type: boolean
+                  nullable: true
+                  description: Only used by 'stop'. True when the user marked the
+                    title watched by hand instead of playing it. Something already
+                    watched is left as it is rather than recorded again as a rewatch,
+                    so the call is safe to repeat.
+                played_at:
+                  type: string
+                  format: date-time
+                  nullable: true
+                  description: Only used by 'stop'. Defaults to now.
+                score:
+                  type: number
+                  nullable: true
+                  description: Only used by 'stop', for media_type 'episode'. Sets
+                    the user's rating (0-10) on the episode.
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+                  errors:
+                    type: string
+                  code:
+                    type: string
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - detail
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - ambiguous_episode
+                  detail:
+                    type: string
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+                  code:
+                    type: string
+                  retryable:
+                    type: boolean
+          description: ''
+      x-required-scope: scrobble:write
   /api/v1/search/{media_type}/:
     get:
       operationId: searchMedia
@@ -3438,6 +6004,30 @@ paths:
                           type: object
                           additionalProperties:
                             type: string
+                        floppy_id:
+                          type: string
+                          format: uuid
+                        floppy_kind:
+                          type: string
+                          enum:
+                          - movie
+                          - show
+                          - season
+                          - episode
+                        group_id:
+                          type: string
+                          format: uuid
+                        episode_ids:
+                          type: object
+                          description: Verified provider identifiers for this episode.
+                            A missing or conflicting observation is omitted.
+                          properties:
+                            tmdb:
+                              type: string
+                            imdb:
+                              type: string
+                            tvdb:
+                              type: string
                   has_more:
                     type: boolean
                   next_cursor:
@@ -3602,6 +6192,30 @@ paths:
                           type: object
                           additionalProperties:
                             type: string
+                        floppy_id:
+                          type: string
+                          format: uuid
+                        floppy_kind:
+                          type: string
+                          enum:
+                          - movie
+                          - show
+                          - season
+                          - episode
+                        group_id:
+                          type: string
+                          format: uuid
+                        episode_ids:
+                          type: object
+                          description: Verified provider identifiers for this episode.
+                            A missing or conflicting observation is omitted.
+                          properties:
+                            tmdb:
+                              type: string
+                            imdb:
+                              type: string
+                            tvdb:
+                              type: string
                   has_more:
                     type: boolean
                   next_cursor:
@@ -3768,6 +6382,30 @@ paths:
                           type: object
                           additionalProperties:
                             type: string
+                        floppy_id:
+                          type: string
+                          format: uuid
+                        floppy_kind:
+                          type: string
+                          enum:
+                          - movie
+                          - show
+                          - season
+                          - episode
+                        group_id:
+                          type: string
+                          format: uuid
+                        episode_ids:
+                          type: object
+                          description: Verified provider identifiers for this episode.
+                            A missing or conflicting observation is omitted.
+                          properties:
+                            tmdb:
+                              type: string
+                            imdb:
+                              type: string
+                            tvdb:
+                              type: string
                   has_more:
                     type: boolean
                   after:
@@ -3993,6 +6631,358 @@ paths:
                     type: string
                     nullable: true
           description: ''
+  /api/v1/user/metadata-preferences/:
+    get:
+      operationId: api_v1_user_metadata_preferences_retrieve
+      description: Read the viewer's default order, field exceptions and rating choices.
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  default_order:
+                    type: array
+                    uniqueItems: true
+                    items:
+                      type: string
+                      enum:
+                      - tmdb
+                      - tvdb
+                      - imdb
+                      - mal
+                  field_orders:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      title:
+                        type: array
+                        uniqueItems: true
+                        items:
+                          type: string
+                          enum:
+                          - tmdb
+                          - tvdb
+                          - imdb
+                          - mal
+                      description:
+                        type: array
+                        uniqueItems: true
+                        items:
+                          type: string
+                          enum:
+                          - tmdb
+                          - tvdb
+                          - imdb
+                          - mal
+                      poster:
+                        type: array
+                        uniqueItems: true
+                        items:
+                          type: string
+                          enum:
+                          - tmdb
+                          - tvdb
+                          - imdb
+                          - mal
+                      backdrop:
+                        type: array
+                        uniqueItems: true
+                        items:
+                          type: string
+                          enum:
+                          - tmdb
+                          - tvdb
+                          - imdb
+                          - mal
+                      logo:
+                        type: array
+                        uniqueItems: true
+                        items:
+                          type: string
+                          enum:
+                          - tmdb
+                          - tvdb
+                          - imdb
+                          - mal
+                      episode_thumbnail:
+                        type: array
+                        uniqueItems: true
+                        items:
+                          type: string
+                          enum:
+                          - tmdb
+                          - tvdb
+                          - imdb
+                          - mal
+                      release_date:
+                        type: array
+                        uniqueItems: true
+                        items:
+                          type: string
+                          enum:
+                          - tmdb
+                          - tvdb
+                          - imdb
+                          - mal
+                  rating_visibility:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      tmdb:
+                        type: boolean
+                      tvdb:
+                        type: boolean
+                      imdb:
+                        type: boolean
+                      mal:
+                        type: boolean
+                      trakt:
+                        type: boolean
+                      simkl:
+                        type: boolean
+          description: ''
+      x-required-scope: user:read
+    patch:
+      operationId: api_v1_user_metadata_preferences_partial_update
+      description: Merge supplied keys. An empty order removes that priority override.
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                default_order:
+                  type: array
+                  uniqueItems: true
+                  items:
+                    type: string
+                    enum:
+                    - tmdb
+                    - tvdb
+                    - imdb
+                    - mal
+                field_orders:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    title:
+                      type: array
+                      uniqueItems: true
+                      items:
+                        type: string
+                        enum:
+                        - tmdb
+                        - tvdb
+                        - imdb
+                        - mal
+                    description:
+                      type: array
+                      uniqueItems: true
+                      items:
+                        type: string
+                        enum:
+                        - tmdb
+                        - tvdb
+                        - imdb
+                        - mal
+                    poster:
+                      type: array
+                      uniqueItems: true
+                      items:
+                        type: string
+                        enum:
+                        - tmdb
+                        - tvdb
+                        - imdb
+                        - mal
+                    backdrop:
+                      type: array
+                      uniqueItems: true
+                      items:
+                        type: string
+                        enum:
+                        - tmdb
+                        - tvdb
+                        - imdb
+                        - mal
+                    logo:
+                      type: array
+                      uniqueItems: true
+                      items:
+                        type: string
+                        enum:
+                        - tmdb
+                        - tvdb
+                        - imdb
+                        - mal
+                    episode_thumbnail:
+                      type: array
+                      uniqueItems: true
+                      items:
+                        type: string
+                        enum:
+                        - tmdb
+                        - tvdb
+                        - imdb
+                        - mal
+                    release_date:
+                      type: array
+                      uniqueItems: true
+                      items:
+                        type: string
+                        enum:
+                        - tmdb
+                        - tvdb
+                        - imdb
+                        - mal
+                rating_visibility:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    tmdb:
+                      type: boolean
+                    tvdb:
+                      type: boolean
+                    imdb:
+                      type: boolean
+                    mal:
+                      type: boolean
+                    trakt:
+                      type: boolean
+                    simkl:
+                      type: boolean
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  default_order:
+                    type: array
+                    uniqueItems: true
+                    items:
+                      type: string
+                      enum:
+                      - tmdb
+                      - tvdb
+                      - imdb
+                      - mal
+                  field_orders:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      title:
+                        type: array
+                        uniqueItems: true
+                        items:
+                          type: string
+                          enum:
+                          - tmdb
+                          - tvdb
+                          - imdb
+                          - mal
+                      description:
+                        type: array
+                        uniqueItems: true
+                        items:
+                          type: string
+                          enum:
+                          - tmdb
+                          - tvdb
+                          - imdb
+                          - mal
+                      poster:
+                        type: array
+                        uniqueItems: true
+                        items:
+                          type: string
+                          enum:
+                          - tmdb
+                          - tvdb
+                          - imdb
+                          - mal
+                      backdrop:
+                        type: array
+                        uniqueItems: true
+                        items:
+                          type: string
+                          enum:
+                          - tmdb
+                          - tvdb
+                          - imdb
+                          - mal
+                      logo:
+                        type: array
+                        uniqueItems: true
+                        items:
+                          type: string
+                          enum:
+                          - tmdb
+                          - tvdb
+                          - imdb
+                          - mal
+                      episode_thumbnail:
+                        type: array
+                        uniqueItems: true
+                        items:
+                          type: string
+                          enum:
+                          - tmdb
+                          - tvdb
+                          - imdb
+                          - mal
+                      release_date:
+                        type: array
+                        uniqueItems: true
+                        items:
+                          type: string
+                          enum:
+                          - tmdb
+                          - tvdb
+                          - imdb
+                          - mal
+                  rating_visibility:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      tmdb:
+                        type: boolean
+                      tvdb:
+                        type: boolean
+                      imdb:
+                        type: boolean
+                      mal:
+                        type: boolean
+                      trakt:
+                        type: boolean
+                      simkl:
+                        type: boolean
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+      x-required-scope: user:write
   /api/v1/user/preferences/:
     get:
       operationId: api_v1_user_preferences_retrieve
@@ -4841,6 +7831,84 @@ components:
       - title
       - total_episodes_left
       - tracked
+    ConsumptionHistoryPage:
+      type: object
+      description: Bounded timeline of one viewer's physical entries.
+      properties:
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConsumptionHistoryRow'
+      required:
+      - pagination
+      - results
+    ConsumptionHistoryRow:
+      type: object
+      description: Movie history distinguishes each movie tracker from each real play.
+      properties:
+        consumption_id:
+          type: integer
+        created:
+          type: string
+          format: date-time
+          nullable: true
+        score:
+          type: number
+          format: double
+          nullable: true
+        scored_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the score was last set, changed or cleared; null when
+            never scored or when the rating predates this field.
+        progress:
+          type: number
+          format: double
+          nullable: true
+        progressed_at:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          type: integer
+          nullable: true
+        start_date:
+          type: string
+          format: date-time
+          nullable: true
+        end_date:
+          type: string
+          format: date-time
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        source:
+          type: string
+          nullable: true
+        external_id:
+          type: string
+          nullable: true
+        record_type:
+          $ref: '#/components/schemas/RecordTypeEnum'
+        edit_url:
+          type: string
+      required:
+      - consumption_id
+      - created
+      - end_date
+      - external_id
+      - notes
+      - progress
+      - progressed_at
+      - score
+      - scored_at
+      - source
+      - start_date
+      - status
     ConsumptionResponse:
       type: object
       description: Exact HistorySerializer representation.
@@ -4946,6 +8014,70 @@ components:
       - guest_stars
       - runtime
       - season_number
+    FloppyPlayDate:
+      type: object
+      properties:
+        played_at:
+          type: string
+      required:
+      - played_at
+    FloppyRelationshipRequest:
+      type: object
+      description: A decision explicitly names its other endpoint, family and authority.
+      properties:
+        target:
+          type: string
+          format: uuid
+        source_reference_id:
+          type: integer
+          minimum: 1
+        relationship:
+          $ref: '#/components/schemas/RelationshipEnum'
+        scope:
+          $ref: '#/components/schemas/ScopeEnum'
+      required:
+      - relationship
+      - scope
+    FloppyWatchEntry:
+      type: object
+      description: Optional tracking-form values for a new manual consumption.
+      properties:
+        criteria:
+          type: object
+          additionalProperties: {}
+        score_is_manual:
+          type: boolean
+        start_date:
+          type: string
+          nullable: true
+        score:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,1})?$
+          nullable: true
+        notes:
+          type: string
+        entry_source:
+          type: string
+          maxLength: 50
+        progress:
+          type: integer
+          minimum: 0
+    FloppyWatchRequest:
+      type: object
+      description: Optional edition, watch time and replay identifier selected by
+        the caller.
+      properties:
+        entry:
+          $ref: '#/components/schemas/FloppyWatchEntry'
+        edition:
+          type: string
+          format: uuid
+        played_at:
+          type: string
+        operation_id:
+          type: string
+          format: uuid
     GameDetails:
       type: object
       description: Game detail fields plus the provider-owned game-lengths record.
@@ -5513,6 +8645,36 @@ components:
           $ref: '#/components/schemas/IgdbGameLengthSummary'
       required:
       - active_source
+    RecordTypeEnum:
+      enum:
+      - movie_play
+      - movie_tracker
+      type: string
+      description: |-
+        * `movie_play` - movie_play
+        * `movie_tracker` - movie_tracker
+    RelationshipEnum:
+      enum:
+      - title
+      - edition
+      - version
+      - part
+      - source
+      type: string
+      description: |-
+        * `title` - title
+        * `edition` - edition
+        * `version` - version
+        * `part` - part
+        * `source` - source
+    ScopeEnum:
+      enum:
+      - personal
+      - shared
+      type: string
+      description: |-
+        * `personal` - personal
+        * `shared` - shared
     SearchEnvelope:
       type: object
       description: Search response envelope.

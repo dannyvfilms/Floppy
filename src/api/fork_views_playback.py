@@ -6,21 +6,27 @@
 # Movies/episodes are stored in app.models.PlaybackProgress; podcasts keep
 # using Podcast.played_up_to_seconds, which the podcast UI already reads.
 import logging
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from http import HTTPStatus as HTTP  # noqa: N814
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import views as drf_views
 from rest_framework.authentication import SessionAuthentication
+from rest_framework.exceptions import APIException
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 
 import app.providers.tmdb
 from app import checkin, checkin_session, live_playback
 from app.helpers import build_provider_ids
+from app.metadata_utils import read_only_provider_counts
 from app.models import (
+    TV,
     Item,
     MediaTypes,
     PlaybackProgress,
@@ -29,17 +35,23 @@ from app.models import (
     Status,
 )
 from app.models.episode_runtimes import usable_runtime_minutes
+from app.providers import tvdb
+from app.services.episode_evidence import lock_episode_series, provider_manifests
+from app.services.episode_matching import (
+    EpisodeCatalogue,
+    match_episode,
+    verified_episode_ids,
+)
 from app.services.progress_changes import record_progress_change
 from app.services.sync_lock import state_transaction
 from app.services.tracking_hydration import ensure_item_metadata
 from app.templatetags.app_tags import media_url
-from integrations.delivery import get_or_record_receipt
-from integrations.models import IntegrationToken
 from integrations.oauth_scope_info import has_full_account_access
 
 from .authentication import APIKeyAuthentication, BearerAuthentication
-from .errors import failure_response
 from .helpers import paginate_data, parse_limit_offset, try_parse_datetime_input
+from .idempotency import execute_with_receipt
+from .schema import FLOPPY_REFERENCE_PROPERTIES
 
 logger = logging.getLogger(__name__)
 
@@ -86,16 +98,23 @@ def resolve_show_tmdb_id(media_type, ids):
     for key in ("imdb", "tvdb"):
         if not ids.get(key):
             continue
-        known = (
+        entity = (
+            MediaTypes.MOVIE.value
+            if media_type == MediaTypes.MOVIE.value
+            else MediaTypes.TV.value
+        )
+        known = list(
             Item.objects.filter(
                 source=Sources.TMDB.value,
+                media_type=entity,
                 **{f"provider_external_ids__{_EXTERNAL_ID_KEYS[key]}": str(ids[key])},
             )
-            .order_by("id")
-            .first()
+            .order_by()
+            .values_list("media_id", flat=True)
+            .distinct()[:2]
         )
-        if known:
-            return known.media_id
+        if len(known) == 1:
+            return known[0]
 
     for key in ("imdb", "tvdb"):
         if not ids.get(key):
@@ -105,12 +124,282 @@ def resolve_show_tmdb_id(media_type, ids):
             "movie_results" if media_type == MediaTypes.MOVIE.value else "tv_results"
         )
         results = find_response.get(result_key) or []
-        if results:
+        if len(results) == 1:
             return str(results[0]["id"])
     return None
 
 
-def _find_existing_item(media_type, tmdb_id, season_number, episode_number):
+class AmbiguousEpisode(APIException):
+    """Episode coordinates lack a unique, verified destination in the requested order."""
+
+    status_code = HTTP.CONFLICT
+    default_detail = {
+        "code": "ambiguous_episode",
+        "detail": "The episode could not be uniquely identified in the requested provider order.",
+    }
+
+
+@dataclass(frozen=True)
+class EpisodeAddress:
+    """A translated coordinate and the catalog revisions that supported it."""
+
+    series: str
+    season: int
+    episode: int
+    native_id: str | None = None
+    tvdb_series: str | None = None
+    revisions: tuple = ()
+    source: str = "tmdb"
+    peer_address: tuple | None = None
+    direct_claims: tuple = ()
+
+    def local_home(self, user):
+        """Use an already tracked provider home only when its episode is proved."""
+        if not self.native_id:
+            return self
+        homes = Q(item__source="tmdb", item__media_id=self.series)
+        if self.tvdb_series:
+            homes |= Q(item__source="tvdb", item__media_id=self.tvdb_series)
+        tracked = list(
+            TV.objects.select_for_update()
+            .filter(homes, user=user)
+            .values_list(
+                "item__source", "active_episode_order_id", "item__library_media_type"
+            )[:2]
+        )
+        if len(tracked) > 1 or (
+            tracked and (tracked[0][1] or tracked[0][2] == MediaTypes.ANIME.value)
+        ):
+            raise AmbiguousEpisode
+        if tracked and tracked[0][0] == "tvdb":
+            if not self.peer_address:
+                raise AmbiguousEpisode
+            season, episode, native_id = self.peer_address
+            return EpisodeAddress(
+                self.tvdb_series,
+                season,
+                episode,
+                native_id,
+                self.tvdb_series,
+                self.revisions,
+                source="tvdb",
+            )
+        return self
+
+    def item(self, user, *, create):
+        """Find the exact physical episode; bind a native ID only on first creation."""
+        item = _find_existing_item(
+            MediaTypes.EPISODE.value,
+            self.series,
+            self.season,
+            self.episode,
+            self.source,
+        )
+        if item is None and create:
+            result = ensure_item_metadata(
+                user,
+                MediaTypes.EPISODE.value,
+                self.series,
+                self.source,
+                season_number=self.season,
+                episode_number=self.episode,
+            )
+            item = result.item
+            if (
+                item.source,
+                item.media_id,
+                item.season_number,
+                item.episode_number,
+                item.episode_order_id,
+            ) != (self.source, self.series, self.season, self.episode, None):
+                raise AmbiguousEpisode
+            if self.native_id and result.created and not item.provider_episode_id:
+                item.provider_episode_id = self.native_id
+                item.save(update_fields=["provider_episode_id"])
+        if (
+            item
+            and self.native_id
+            and (
+                item.provider_episode_id != self.native_id
+                or item.library_media_type
+                not in (MediaTypes.TV.value, MediaTypes.EPISODE.value)
+            )
+        ):
+            raise AmbiguousEpisode
+        return item
+
+    def _check_revisions(self):
+        for provider, series, revisions in self.revisions:
+            current = (
+                provider_manifests(provider, series)
+                .filter(order_key__in=("", "default"), edition__in=("", "default"))
+                .order_by("pk")
+                .values_list("pk", "revision", "valid")
+            )
+            if tuple(current) != revisions:
+                raise AmbiguousEpisode
+
+    def _check_native(self):
+        items = (
+            Item.objects.select_for_update()
+            .filter(
+                source=self.source,
+                media_id=self.series,
+                media_type=MediaTypes.EPISODE.value,
+                season_number=self.season,
+                episode_number=self.episode,
+                episode_order__isnull=True,
+            )
+            .order_by("pk")
+            .values_list("provider_episode_id", flat=True)
+        )
+        if any(native_id != self.native_id for native_id in items):
+            raise AmbiguousEpisode
+
+    @contextmanager
+    def for_write(self, user):
+        """Hold both catalogs stable through all mutations to a translated episode."""
+        if not self.native_id:
+            if TV.objects.filter(
+                user=user,
+                item__source=self.source,
+                item__media_id=self.series,
+                active_episode_order__isnull=False,
+            ).exists():
+                raise AmbiguousEpisode
+            yield self
+            return
+        pairs = [(p, series) for p, series, _ in self.revisions] or [
+            (self.source, self.series)
+        ]
+        if self.tvdb_series:
+            pairs.append(("tvdb", self.tvdb_series))
+        with transaction.atomic(), read_only_provider_counts():
+            lock_episode_series(pairs)
+            self._check_revisions()
+            local_address = self.local_home(user)
+            local_address._check_native()
+            # Direct native-ID scrobbles may have no stored catalog yet. Any
+            # existing observation must agree with the official lookup.
+            if not self.revisions:
+                local = EpisodeCatalogue(
+                    self.source,
+                    self.series,
+                    "tvdb" if self.source == "tmdb" else "tmdb",
+                )
+                _, conflict = local.identity(
+                    (self.season, self.episode), self.native_id, require_listing=False
+                )
+                if conflict:
+                    raise AmbiguousEpisode
+                for provider, claimed_id in self.direct_claims:
+                    known, conflict = local.foreign_id(
+                        "episode", self.native_id, provider
+                    )
+                    if conflict or (known and known != claimed_id):
+                        raise AmbiguousEpisode
+            yield local_address
+            self._check_revisions()
+            if self.local_home(user) != local_address:
+                raise AmbiguousEpisode
+            local_address._check_native()
+
+
+def resume_episode_address(
+    ids, season, episode, coordinate_source=None, user=None, *, resolved_series=None
+):
+    """Resolve the supplied order to a series and retain the verified episode pair."""
+    tmdb_id = resolved_series or ids.get("tmdb")
+    tvdb_id = ids.get("tvdb")
+    imdb_only = not ids.get("tmdb") and not tvdb_id and not coordinate_source
+    if imdb_only and not resolved_series:
+        raise AmbiguousEpisode
+    if ids.get("imdb") and resolved_series is None:
+        results = (
+            app.providers.tmdb.find(ids["imdb"], "imdb_id").get("tv_results") or []
+        )
+        if len(results) != 1 or (tmdb_id and str(results[0]["id"]) != str(tmdb_id)):
+            raise AmbiguousEpisode
+        tmdb_id = results[0]["id"]
+    if not tmdb_id and tvdb_id:
+        results = app.providers.tmdb.find(tvdb_id, "tvdb_id").get("tv_results") or []
+        if len(results) == 1:
+            tmdb_id = results[0]["id"]
+    if not tmdb_id:
+        raise AmbiguousEpisode
+    tmdb_id = str(tmdb_id)
+    source_is_tmdb = coordinate_source == "tmdb" or (
+        not coordinate_source
+        and not tvdb_id
+        and (not imdb_only or not tvdb.enabled(user))
+    )
+    peers = []
+    if source_is_tmdb:
+        other_home = Q(
+            provider_switch_origin__source="tmdb",
+            provider_switch_origin__media_id=tmdb_id,
+        )
+        other_home |= Q(item__provider_external_ids__tmdb_id=tmdb_id)
+        if tmdb_id.isascii() and tmdb_id.isdecimal():
+            other_home |= Q(item__provider_external_ids__tmdb_id=int(tmdb_id))
+        if user:
+            peers = list(
+                TV.objects.filter(other_home, user=user, item__source="tvdb")
+                .values_list("item__media_id", flat=True)
+                .distinct()[:2]
+            )
+        if len(peers) > 1 or (peers and tvdb_id and str(tvdb_id) != peers[0]):
+            raise AmbiguousEpisode
+        if peers:
+            tvdb_id = peers[0]
+        elif not tvdb_id:
+            return EpisodeAddress(tmdb_id, season, episode)
+    official_tvdb = app.providers.tmdb.verified_tvdb_series_id(tmdb_id)
+    if (
+        not official_tvdb
+        or (tvdb_id and str(tvdb_id) != official_tvdb)
+        or not tvdb.series_accepts_tmdb_id(official_tvdb, tmdb_id)
+    ):
+        raise AmbiguousEpisode
+    if source_is_tmdb and not peers:
+        return EpisodeAddress(tmdb_id, season, episode)
+    source = EpisodeCatalogue("tvdb", official_tvdb, "tmdb")
+    target = EpisodeCatalogue("tmdb", tmdb_id, "tvdb")
+    revisions = tuple(
+        (c.provider, c.series_id, tuple(c.revisions)) for c in (source, target)
+    )
+    if source_is_tmdb:
+        peer_address = match_episode(target, source, season, episode)
+        if not peer_address:
+            raise AmbiguousEpisode
+        return EpisodeAddress(
+            tmdb_id,
+            season,
+            episode,
+            target.identity((season, episode))[0],
+            official_tvdb,
+            revisions,
+            peer_address=peer_address,
+        )
+    translated = match_episode(source, target, season, episode)
+    if not translated or (
+        coordinate_source is None
+        and (ids.get("tmdb") or imdb_only)
+        and translated[:2] != (season, episode)
+    ):
+        raise AmbiguousEpisode
+    return EpisodeAddress(
+        tmdb_id,
+        *translated,
+        tvdb_series=official_tvdb,
+        revisions=revisions,
+        peer_address=(season, episode, source.identity((season, episode))[0]),
+    )
+
+
+def _find_existing_item(
+    media_type, media_id, season_number, episode_number, source=Sources.TMDB.value
+):
     """Cheap DB lookup for an already-known movie/episode Item.
 
     The same show can have Item rows in more than one library bucket
@@ -119,13 +408,14 @@ def _find_existing_item(media_type, tmdb_id, season_number, episode_number):
     bucket-agnostic, so picking the oldest row is safe here.
     """
     filters = {
-        "source": Sources.TMDB.value,
-        "media_id": str(tmdb_id),
+        "source": source,
+        "media_id": str(media_id),
         "media_type": media_type,
     }
     if media_type == MediaTypes.EPISODE.value:
         filters["season_number"] = season_number
         filters["episode_number"] = episode_number
+        filters["episode_order__isnull"] = True
     return Item.objects.filter(**filters).order_by("id").first()
 
 
@@ -153,6 +443,34 @@ def resolve_video_item(user, media_type, ids, season_number, episode_number, *, 
         if media_type == MediaTypes.EPISODE.value
         else None,
     ).item
+
+
+@contextmanager
+def writing_resume_item(user, data, *, create):
+    """Resolve using the client's numbering and keep the decision valid through save."""
+    media_type = data["media_type"]
+    ids = data["ids"]
+    season, episode = data.get("season_number"), data.get("episode_number")
+    with ExitStack() as stack:
+        try:
+            if media_type == MediaTypes.EPISODE.value:
+                address = resume_episode_address(
+                    ids, int(season), int(episode), data.get("coordinate_source"), user
+                )
+                address = stack.enter_context(address.for_write(user))
+                item = address.item(user, create=create)
+            else:
+                item = resolve_video_item(
+                    user, media_type, ids, season, episode, create=create
+                )
+        except AmbiguousEpisode:
+            raise
+        except Exception:
+            logger.warning(
+                "Could not resolve media for playback progress.", exc_info=True
+            )
+            item = None
+        yield item
 
 
 def _resolve_podcast(user, ids):
@@ -308,33 +626,47 @@ def upsert_playback_progress(
     return progress
 
 
-def show_item_map(items, *, minimal=False):
-    """Return {(source, media_id): Item} of the shows backing episode items."""
+def item_reference_maps(items, *, minimal=False, viewer=None):
+    """Read parent shows and verified episode identifiers once for a response page."""
+    from app.services.floppy_identity import identity_refs
+
+    refs = identity_refs(items, viewer)
     episode_media_ids = {
         (item.source, item.media_id)
         for item in items
         if item.media_type == MediaTypes.EPISODE.value
     }
     if not episode_media_ids:
-        return {}
+        return {}, {}, refs
 
     shows = Item.objects.filter(
         media_type__in=(MediaTypes.TV.value, MediaTypes.ANIME.value),
         media_id__in=[media_id for _, media_id in episode_media_ids],
     ).order_by("id")
     if minimal:
-        shows = shows.only("source", "media_id", "provider_external_ids")
-    return {(show.source, show.media_id): show for show in shows}
+        shows = shows.only(
+            "source", "media_id", "provider_external_ids", "library_media_type"
+        )
+    return {
+        (show.source, show.media_id, show.library_media_type): show for show in shows
+    }, verified_episode_ids(
+        [item for item in items if item.media_type == MediaTypes.EPISODE.value]
+    ), refs
 
 
 def _backing_show(item, show_map):
     """Return the show row behind an episode item, or None for anything else."""
     if item.media_type != MediaTypes.EPISODE.value:
         return None
-    return show_map.get((item.source, item.media_id))
+    bucket = (
+        MediaTypes.ANIME.value
+        if item.library_media_type == MediaTypes.ANIME.value
+        else MediaTypes.TV.value
+    )
+    return show_map.get((item.source, item.media_id, bucket))
 
 
-def item_reference(item, show_map):
+def item_reference(item, references):
     """Return what a client needs to tell one item from another.
 
     An episode shares its show's media_id, so without the season and episode
@@ -342,19 +674,26 @@ def item_reference(item, show_map):
     Episode Items are created without provider links, so their show-level ids
     (which is what clients match on) come from the show row.
     """
-    show = _backing_show(item, show_map)
+    shows, episode_ids, refs = references
+    is_episode = item.media_type == MediaTypes.EPISODE.value
+    show = _backing_show(item, shows)
+    ids = build_provider_ids(show if is_episode else item)
+    if is_episode and item.source in ("tmdb", "tvdb") and not item.episode_order_id:
+        ids[item.source] = str(item.media_id)
     return {
+        **refs.get(item.pk, {}),
         "season_number": item.season_number,
         "episode_number": item.episode_number,
-        "ids": build_provider_ids(item) or (build_provider_ids(show) if show else {}),
+        "ids": ids,
+        **({"episode_ids": episode_ids.get(item.pk, {})} if is_episode else {}),
     }
 
 
-def _serialize_progress(progress, show_map):
+def _serialize_progress(progress, references):
     """Serialize a PlaybackProgress row into the API entry shape."""
     item = progress.item
-    show = _backing_show(item, show_map)
-    reference = item_reference(item, show_map)
+    show = _backing_show(item, references[0])
+    reference = item_reference(item, references)
     image = item.image or (show.image if show else None)
     url = _detail_url(item) or (_detail_url(show) if show else None)
 
@@ -454,9 +793,20 @@ def _parse_list_filters(request):
     }, None
 
 
-def _identifier_error(data, media_type):
+def identifier_error(data, media_type):
     """Return a 400 Response if the media identifiers are unusable, else None."""
     ids = data.get("ids") or {}
+    if not isinstance(ids, dict):
+        return Response({"detail": "'ids' must be an object."}, status=HTTP.BAD_REQUEST)
+    coordinate_source = data.get("coordinate_source")
+    if coordinate_source is not None and (
+        media_type != MediaTypes.EPISODE.value
+        or coordinate_source not in ("tmdb", "tvdb")
+    ):
+        return Response(
+            {"detail": "'coordinate_source' must be tmdb or tvdb for an episode."},
+            status=HTTP.BAD_REQUEST,
+        )
     if media_type == MediaTypes.PODCAST.value:
         if not ids.get("episode_uuid"):
             return Response(
@@ -481,6 +831,15 @@ def _identifier_error(data, media_type):
                     "for media_type 'episode'."
                 ),
             },
+            status=HTTP.BAD_REQUEST,
+        )
+
+    if media_type == MediaTypes.EPISODE.value and any(
+        not str(data[name]).isascii() or not str(data[name]).isdecimal()
+        for name in ("season_number", "episode_number")
+    ):
+        return Response(
+            {"detail": "Episode coordinates must be non-negative integers."},
             status=HTTP.BAD_REQUEST,
         )
 
@@ -525,12 +884,19 @@ def _write_request_error(data, *, require_position):
             status=HTTP.BAD_REQUEST,
         )
 
-    return _identifier_error(data, media_type) or _seconds_error(
+    return identifier_error(data, media_type) or _seconds_error(
         data,
         require_position=require_position,
     )
 
     return None
+
+
+EPISODE_IDS_SCHEMA = {
+    "type": "object",
+    "description": "Verified provider identifiers for this episode. A missing or conflicting observation is omitted.",
+    "properties": {provider: {"type": "string"} for provider in _EXTERNAL_ID_KEYS},
+}
 
 
 _ENTRY_SCHEMA = {
@@ -541,7 +907,12 @@ _ENTRY_SCHEMA = {
         "media_id": {"type": "string", "nullable": True},
         "season_number": {"type": "integer", "nullable": True},
         "episode_number": {"type": "integer", "nullable": True},
-        "ids": {"type": "object"},
+        "ids": {
+            "type": "object",
+            "description": "An episode carries its parent show identifiers.",
+        },
+        **FLOPPY_REFERENCE_PROPERTIES,
+        "episode_ids": EPISODE_IDS_SCHEMA,
         "title": {"type": "string", "nullable": True},
         "series_title": {"type": "string", "nullable": True},
         "image": {"type": "string", "nullable": True},
@@ -553,6 +924,13 @@ _ENTRY_SCHEMA = {
     },
 }
 
+COORDINATE_SOURCE_SCHEMA = {
+    "type": "string",
+    "enum": ["tmdb", "tvdb"],
+    "description": "Provider whose default season and episode numbers are supplied.",
+}
+
+
 _WRITE_SCHEMA = {
     "type": "object",
     "required": ["media_type", "ids"],
@@ -561,7 +939,7 @@ _WRITE_SCHEMA = {
         "ids": {
             "type": "object",
             "description": (
-                "Movies/episodes: at least one of tmdb/imdb/tvdb. "
+                "Movies: at least one of tmdb/imdb/tvdb. Episodes: series IDs under those keys. "
                 "Podcasts: episode_uuid (Pocket Casts UUID or RSS GUID)."
             ),
             "properties": {
@@ -571,6 +949,7 @@ _WRITE_SCHEMA = {
                 "episode_uuid": {"type": "string", "nullable": True},
             },
         },
+        "coordinate_source": COORDINATE_SOURCE_SCHEMA,
         "season_number": {
             "type": "integer",
             "nullable": True,
@@ -592,6 +971,14 @@ _WRITE_SCHEMA = {
 }
 
 _DETAIL_SCHEMA = {"type": "object", "properties": {"detail": {"type": "string"}}}
+EPISODE_CONFLICT_SCHEMA = {
+    "type": "object",
+    "required": ["code", "detail"],
+    "properties": {
+        "code": {"type": "string", "enum": ["ambiguous_episode"]},
+        "detail": {"type": "string"},
+    },
+}
 
 
 # /api/v1/playback/progress/
@@ -658,8 +1045,8 @@ class PlaybackProgressView(drf_views.APIView):
             queryset = queryset.filter(completed=filters["completed"])
 
         rows = list(queryset)
-        show_map = show_item_map([row.item for row in rows])
-        return [_serialize_progress(row, show_map) for row in rows]
+        references = item_reference_maps([row.item for row in rows], viewer=user)
+        return [_serialize_progress(row, references) for row in rows]
 
     def _podcast_entries(self, user, filters):
         """Serialize Podcast rows that carry a resume position."""
@@ -691,16 +1078,15 @@ class PlaybackProgressView(drf_views.APIView):
             "podcasts require an already-tracked episode."
         ),
         request={"application/json": _WRITE_SCHEMA},
-        responses={200: _ENTRY_SCHEMA, 400: _DETAIL_SCHEMA, 404: _DETAIL_SCHEMA},
+        responses={
+            200: _ENTRY_SCHEMA,
+            400: _DETAIL_SCHEMA,
+            404: _DETAIL_SCHEMA,
+            409: EPISODE_CONFLICT_SCHEMA,
+        },
     )
     def put(self, request):
         """Set or clear a resume position."""
-        client_event_id = request.headers.get("Idempotency-Key")
-        if not client_event_id and isinstance(request.data, dict):
-            client_event_id = request.data.get("client_event_id")
-
-        token = request.auth if isinstance(request.auth, IntegrationToken) else None
-
         def _execute():
             error = _write_request_error(request.data, require_position=True)
             if error:
@@ -714,51 +1100,29 @@ class PlaybackProgressView(drf_views.APIView):
                 return self._put_podcast(request)
             return self._put_video(request, media_type)
 
-        if client_event_id:
-            response, _ = get_or_record_receipt(
-                user=request.user,
-                client_event_id=str(client_event_id),
-                payload=request.data,
-                execute_fn=_execute,
-                token=token,
-            )
-            return response
-
-        return _execute()
+        return execute_with_receipt(request, _execute)
 
     def _put_video(self, request, media_type):
         """Upsert a movie/episode position, creating the Item if needed."""
         data = request.data
-        try:
-            item = resolve_video_item(
-                request.user,
-                media_type,
-                data.get("ids") or {},
-                data.get("season_number"),
-                data.get("episode_number"),
-                create=True,
-            )
-        except Exception as e:
-            return failure_response(
-                "Could not resolve media.", e, status=HTTP.NOT_FOUND
-            )
-        if item is None:
-            return Response(
-                {"detail": "Could not resolve media."},
-                status=HTTP.NOT_FOUND,
-            )
+        with writing_resume_item(request.user, data, create=True) as item:
+            if item is None:
+                return Response(
+                    {"detail": "Could not resolve media."},
+                    status=HTTP.NOT_FOUND,
+                )
 
-        duration = data.get("duration_seconds")
-        progress = upsert_playback_progress(
-            request.user,
-            item,
-            _coerce_position(data.get("position_seconds")),
-            _coerce_position(duration) if duration is not None else None,
-            completed=bool(data.get("completed")),
-        )
-        progress.item = item
-        show_map = show_item_map([item])
-        return Response(_serialize_progress(progress, show_map), status=HTTP.OK)
+            duration = data.get("duration_seconds")
+            progress = upsert_playback_progress(
+                request.user,
+                item,
+                _coerce_position(data.get("position_seconds")),
+                _coerce_position(duration) if duration is not None else None,
+                completed=bool(data.get("completed")),
+            )
+            progress.item = item
+            references = item_reference_maps([item], viewer=request.user)
+            return Response(_serialize_progress(progress, references), status=HTTP.OK)
 
     def _put_podcast(self, request):
         """Write a podcast position onto the existing Podcast row."""
@@ -785,33 +1149,22 @@ class PlaybackProgressView(drf_views.APIView):
     @extend_schema(
         description="Clear a saved resume position.",
         request={"application/json": _WRITE_SCHEMA},
-        responses={204: None, 400: _DETAIL_SCHEMA, 404: _DETAIL_SCHEMA},
+        responses={
+            204: None,
+            400: _DETAIL_SCHEMA,
+            404: _DETAIL_SCHEMA,
+            409: EPISODE_CONFLICT_SCHEMA,
+        },
     )
     def delete(self, request):
         """Clear a saved resume position."""
-        client_event_id = request.headers.get("Idempotency-Key")
-        if not client_event_id and isinstance(request.data, dict):
-            client_event_id = request.data.get("client_event_id")
-
-        token = request.auth if isinstance(request.auth, IntegrationToken) else None
-
         def _execute():
             error = _write_request_error(request.data, require_position=False)
             if error:
                 return error
             return self._clear(request)
 
-        if client_event_id:
-            response, _ = get_or_record_receipt(
-                user=request.user,
-                client_event_id=str(client_event_id),
-                payload=request.data,
-                execute_fn=_execute,
-                token=token,
-            )
-            return response
-
-        return _execute()
+        return execute_with_receipt(request, _execute)
 
     def _clear(self, request):
         """Delete the stored position for the identified media."""
@@ -832,42 +1185,32 @@ class PlaybackProgressView(drf_views.APIView):
             )
             return Response(status=HTTP.NO_CONTENT)
 
-        try:
-            item = resolve_video_item(
-                request.user,
-                media_type,
-                data.get("ids") or {},
-                data.get("season_number"),
-                data.get("episode_number"),
-                create=False,
-            )
-        except Exception as e:
-            return failure_response(
-                "Could not resolve media.", e, status=HTTP.NOT_FOUND
-            )
-        if item is None:
-            return Response(
-                {"detail": "Could not resolve media."},
-                status=HTTP.NOT_FOUND,
-            )
+        with writing_resume_item(request.user, data, create=False) as item:
+            if item is None:
+                return Response(
+                    {"detail": "Could not resolve media."},
+                    status=HTTP.NOT_FOUND,
+                )
 
-        # A position is bucket-agnostic, but the same provider media can have
-        # an Item row per library bucket and a check-in may have saved against
-        # any of them, so clear every one or the delete can succeed and leave
-        # the position behind (#1873).
-        same_media = Item.objects.filter(
-            source=item.source,
-            media_id=item.media_id,
-            media_type=item.media_type,
-            season_number=item.season_number,
-            episode_number=item.episode_number,
-        )
-        with state_transaction(request.user.pk):
-            PlaybackProgress.objects.filter(
-                user=request.user,
-                item__in=same_media,
-            ).delete()
-        return Response(status=HTTP.NO_CONTENT)
+            # A position is bucket-agnostic, but the same provider media can have
+            # an Item row per library bucket and a check-in may have saved against
+            # any of them, so clear every one or the delete can succeed and leave
+            # the position behind (#1873).
+            same_media = Item.objects.filter(
+                source=item.source,
+                media_id=item.media_id,
+                media_type=item.media_type,
+                season_number=item.season_number,
+                episode_number=item.episode_number,
+                episode_order_id=item.episode_order_id,
+            )
+            with state_transaction(request.user.pk):
+                PlaybackProgress.objects.filter(
+                    user=request.user,
+                    item__in=same_media,
+                ).delete()
+            return Response(status=HTTP.NO_CONTENT)
+
 
 
 _NOW_PLAYING_SCHEMA = {
@@ -878,6 +1221,7 @@ _NOW_PLAYING_SCHEMA = {
         "source": {"type": "string", "nullable": True},
         "media_id": {"type": "string", "nullable": True},
         "ids": {"type": "object"},
+        "episode_ids": EPISODE_IDS_SCHEMA,
         "title": {"type": "string", "nullable": True},
         "subtitle": {"type": "string", "nullable": True},
         "episode_code": {"type": "string", "nullable": True},
@@ -925,13 +1269,22 @@ def build_now_playing_payload(user):
         return None
 
     state_item = live_playback._resolve_state_item(state)
+    ids = {"ids": build_provider_ids(state_item)}
+    if state.get("media_type") == MediaTypes.EPISODE.value:
+        if state_item:
+            reference = item_reference(
+                state_item, item_reference_maps([state_item], minimal=True, viewer=user)
+            )
+            ids = {key: reference[key] for key in ("ids", "episode_ids")}
+        else:
+            ids = {"ids": {}, "episode_ids": {}}
 
     return {
         "active": True,
         "media_type": state.get("media_type"),
         "source": state.get("source"),
         "media_id": state.get("media_id"),
-        "ids": build_provider_ids(state_item),
+        **ids,
         "title": card["title"],
         "subtitle": card["subtitle"],
         "episode_code": card["episode_code"],

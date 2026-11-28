@@ -162,12 +162,13 @@ export function readThemePalette() {
 }
 
 /** Call the app's own JSON API with the signed-in session, as the device-code link flow does. */
-export async function linkRequest({ url, method = 'POST', csrf }) {
+export async function linkRequest({ url, method = 'POST', csrf, values }) {
+  if (new URL(url, window.location.href).origin !== window.location.origin) throw new Error('This action must use the same Floppy server.');
   const response = await fetch(url, {
     method,
     credentials: 'same-origin',
     headers: { 'X-CSRFToken': csrf || '', Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: method === 'GET' ? undefined : '{}',
+    body: method === 'GET' ? undefined : JSON.stringify(values || {}),
   });
   let body = {};
   try { body = await response.json(); } catch { /* an empty reply is handled below */ }

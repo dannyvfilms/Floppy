@@ -29,6 +29,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from django.apps import apps
 from django.core.cache import cache
@@ -39,14 +40,11 @@ from django.utils import timezone
 
 from app.signals import suppress_media_change_side_effects
 from app.tests import catalogue_fixtures as fx
+from users.home_screen import ensure_home_screen_rows
 from users.models import User
 
 RECORDED_DIR = (
-    Path(__file__).resolve().parents[3]
-    / "expo"
-    / "app"
-    / "data"
-    / "__recorded__"
+    Path(__file__).resolve().parents[3] / "expo" / "app" / "data" / "__recorded__"
 )
 REFRESH_COMMAND = (
     "FLOPPY_RECORD_NATIVE=1 scripts/test.sh api.tests.test_native_recordings"
@@ -135,7 +133,9 @@ def normalise(payload):
         return RANDOM_SUFFIX.sub(r"\1-random", payload)
     if isinstance(payload, dict):
         return {
-            key: normalise(value)
+            key: str(UUID(int=0))
+            if key == "watch_operation_id" and value and UUID(value)
+            else normalise(value)
             for key, value in payload.items()
             if key not in DROPPED_KEYS
         }
@@ -186,11 +186,17 @@ def restart_id_sequences():
             cursor.execute(statement)
 
 
-def render(payload):
-    return (
+def render(payload, catalog_ids):
+    body = (
         json.dumps(normalise(payload), indent=2, sort_keys=True, ensure_ascii=False)
         + "\n"
     )
+
+    # Permanent addresses are randomly allocated by the database. Keep their
+    # correlations (in IDs, links and choices) stable across fixture rebuilds.
+    for original, stable in catalog_ids.items():
+        body = body.replace(original, stable)
+    return body
 
 
 class NativeRecordingsTests(TestCase):
@@ -207,6 +213,8 @@ class NativeRecordingsTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
+        # Fixture tracking reads can reuse cached provider counts from earlier tests.
+        cache.clear()
         restart_id_sequences()
         cls.user = User.objects.create_user(username="recorded", password="x")
         empty = User.objects.create_user(username="recorded-empty", password="x")
@@ -217,6 +225,9 @@ class NativeRecordingsTests(TestCase):
             cls.library = fx.build_sample_library(
                 cls.user, empty_user=empty, now=FROZEN_NOW
             )
+            # A lazy first Home read allocates row IDs. PostgreSQL sequences
+            # advance even when a previous test's transaction rolls back.
+            ensure_home_screen_rows(cls.user)
 
     def setUp(self):
         for patcher in self.library.patchers():
@@ -225,6 +236,14 @@ class NativeRecordingsTests(TestCase):
 
     def record(self):
         """{file name: rendered JSON} for every recording, from live requests."""
+        from app.models import FloppyIdentity
+
+        catalog_ids = {
+            str(identity): str(uuid5(NAMESPACE_URL, f"floppy/sample/item/{item}"))
+            for identity, item in FloppyIdentity.objects.values_list(
+                "pk", "original_item_id"
+            )
+        }
         rendered = {}
         answers = {}
         for name, viewer, template, query in recordings(self.library):
@@ -241,7 +260,7 @@ class NativeRecordingsTests(TestCase):
                 f"{name}: {path} answered {response.status_code}",
             )
             answers[name] = response.json()
-            rendered[f"{name}.json"] = render(answers[name])
+            rendered[f"{name}.json"] = render(answers[name], catalog_ids)
         return rendered
 
     def test_recordings_are_fresh(self):

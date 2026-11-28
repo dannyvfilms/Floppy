@@ -18,15 +18,16 @@ from django.db.models.deletion import Collector
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from app.models import Item, Status
+from app.models import Episode, Item, Movie, MoviePlay, Status
 from app.services.watch_state import PROJECTED_MEDIA_TYPES
 from app.signals import importer_replacing_rows
-from integrations import import_progress
+from integrations import external_references, import_progress
 from integrations.models import (
     ImportChunkReceipt,
     ImportOverwriteTarget,
     ImportRun,
     PreparedImportEntry,
+    SourcePlaybackEvent,
 )
 
 from . import helpers
@@ -109,7 +110,10 @@ def serialize(instance):
                              "tv_item_id": parent.related_tv.item_id if name == "related_season" else None}
     history = {name: getattr(instance, name) for name in ("_history_date", "_change_reason") if hasattr(instance, name)}
     history = {name: value.isoformat() if isinstance(value, date) else value for name, value in history.items()}
-    return {"fields": fields, "parents": parents, "history": history}
+    payload = {"fields": fields, "parents": parents, "history": history}
+    if event_pk := getattr(instance, "_source_playback_event_id", None):
+        payload["source_playback_event_id"] = event_pk
+    return payload
 
 
 def claim(run):
@@ -226,7 +230,7 @@ def recover_outboxes():
             ImportRun.objects.filter(pk=terminal.pk, lease_owner=owner).update(lease_owner="", lease_expires_at=None)
 
 
-def stage(run, owner, bulk_media, updates, state, *, append=False, operation_prefix=""):
+def stage(run, owner, bulk_media, updates, state, *, append=False, operation_prefix="", retained_events=()):
     """Seal all original eligibility/mapping/order decisions before media writes."""
     limit = max(1, min(500, getattr(settings, "TRAKT_IMPORT_CHUNK_ROWS", 100)))
     # Incomplete staging has made no tracking-row commits. Discard it in bounded
@@ -255,6 +259,20 @@ def stage(run, owner, bulk_media, updates, state, *, append=False, operation_pre
             PreparedImportEntry.objects.bulk_create(buffer, batch_size=limit)
         buffer.clear()
 
+    def append_entry(label, prepared_operation, payload):
+        nonlocal ordinal, staging_bytes
+        staging_bytes += len(json.dumps(payload, cls=DjangoJSONEncoder).encode())
+        if staging_bytes > getattr(settings, "TRAKT_IMPORT_STAGING_BYTES", 512 * 1024 * 1024):
+            message = "Prepared import exceeds the configured staging quota; no unsealed entries were committed to the library."
+            raise helpers.MediaImportError(message)
+        entry_digest = digest([label, prepared_operation, payload])
+        root.update(entry_digest.encode())
+        buffer.append(PreparedImportEntry(run=run, ordinal=ordinal, model_label=label,
+                                         operation=prepared_operation, payload=payload, digest=entry_digest))
+        ordinal += 1
+        if len(buffer) >= limit:
+            flush()
+
     operations = [(kind, "create", helpers._deduplicate_unique_user_item_rows(apps.get_model("app", kind), rows))
                   for kind, rows in bulk_media.items()]
     for kind, _operation, rows in operations:
@@ -281,18 +299,9 @@ def stage(run, owner, bulk_media, updates, state, *, append=False, operation_pre
             payload["normalization_first"] = normalizable and identity not in normalized
             if payload["normalization_first"]:
                 normalized.add(identity)
-            staging_bytes += len(json.dumps(payload, cls=DjangoJSONEncoder).encode())
-            if staging_bytes > getattr(settings, "TRAKT_IMPORT_STAGING_BYTES", 512 * 1024 * 1024):
-                message = "Prepared import exceeds the configured staging quota; no unsealed entries were committed to the library."
-                raise helpers.MediaImportError(message)
-            prepared_operation = operation_prefix + operation
-            entry_digest = digest([row._meta.label_lower, prepared_operation, payload])
-            root.update(entry_digest.encode())
-            buffer.append(PreparedImportEntry(run=run, ordinal=ordinal, model_label=row._meta.label_lower,
-                                             operation=prepared_operation, payload=payload, digest=entry_digest))
-            ordinal += 1
-            if len(buffer) >= limit:
-                flush()
+            append_entry(row._meta.label_lower, operation_prefix + operation, payload)
+    for event_pk in sorted(retained_events):
+        append_entry(SourcePlaybackEvent._meta.label_lower, "retain", {"source_playback_event_id": event_pk})
     if buffer:
         flush()
     state = (run.prepared_state if append else {}) | state | {"version": FORMAT_VERSION, "entries": ordinal, "staging_bytes": staging_bytes}
@@ -388,7 +397,17 @@ def snapshot_overwrite(run, owner, scopes, user):
         model = apps.get_model("app", kind)
         for source, identities in sources.items():
             if identities:
-                collector.collect(model.objects.filter(user=user, item__source=source, item__media_id__in=identities))
+                targets = model.objects.filter(user=user, item__source=source, item__media_id__in=identities)
+                # An overwrite may rebuild legacy trackers. Its cascade must never
+                # remove a play whose original identity or upstream event is retained.
+                if kind == "movie":
+                    targets = targets.exclude(plays__source_event__isnull=False).exclude(plays__addressed_identity__isnull=False)
+                elif kind in {"tv", "season"}:
+                    children = "seasons__episodes" if kind == "tv" else "episodes"
+                    targets = targets.exclude(**{f"{children}__source_event__isnull": False}).exclude(
+                        **{f"{children}__addressed_identity__isnull": False}
+                    )
+                collector.collect(targets)
     collector.sort()
     ordered = [(model, list(rows)) for model, rows in collector.data.items()]
     # Fast-delete children have no model hooks; retain their PKs too rather than
@@ -444,7 +463,14 @@ def delete_overwrite(run, owner):
         def commit(targets=targets, model=model, identities=identities, metrics=metrics, chunk_digest=chunk_digest):
             with measure_transaction(metrics), transaction.atomic():
                 renew(run, owner)
-                rows = list(model.objects.filter(pk__in=identities))
+                rows = list(model.objects.select_for_update().filter(pk__in=identities))
+                remaining = run.overwrite_targets.filter(deleted=False)
+                if SourcePlaybackEvent.objects.filter(user_id=run.user_id).filter(
+                    Q(movie_play_id__in=remaining.filter(model_label="app.movieplay").values("original_pk"))
+                    | Q(episode_play_id__in=remaining.filter(model_label="app.episode").values("original_pk"))
+                ).exists():
+                    message = "Overwrite scope contains a newly attributed source play; import stopped without deleting it."
+                    raise helpers.MediaImportError(message)
                 metrics["rows_deleted"] = len(rows)
                 fingerprints = {target.original_pk: target.fingerprint for target in targets}
                 for row in rows:
@@ -480,6 +506,102 @@ def delete_overwrite(run, owner):
         run.chunk_receipts.filter(phase="delete", start=targets[0].ordinal).update(metrics=metrics)
 
 
+def overlaps_legacy_event(event, item):
+    """Keep an older Trakt delivery without an upstream ID available for review."""
+    from app.fork_services_play_dedupe import duplicate_play_window
+
+    if event.occurred_at:
+        window = duplicate_play_window(item.runtime_minutes)
+        start, end = event.occurred_at - window, event.occurred_at + window
+        observed = {"occurred_at__gt": start, "occurred_at__lt": end}
+        watched = {"end_date__gt": start, "end_date__lt": end}
+    else:
+        observed, watched = {"occurred_at__isnull": True}, {"end_date__isnull": True}
+    if SourcePlaybackEvent.objects.filter(reference_id=event.reference_id, event_id="", status="played", **observed).exists():
+        return True
+    if item.media_type == "episode":
+        model, binding = Episode, "source_event"
+        rows = Episode.objects.filter(related_season__user_id=event.user_id)
+    else:
+        model, binding = Movie, "plays__source_event"
+        rows = Movie.objects.filter(user_id=event.user_id)
+    rows = rows.filter(item=item, **watched).exclude(**{f"{binding}__isnull": False})
+    prepared = PreparedImportEntry.objects.filter(
+        run__user_id=event.user_id, run__source="trakt", model_label=model._meta.label_lower,
+        persisted_pk__in=rows.values("pk"),
+    ).exclude(payload__has_key="source_playback_event_id")
+    if prepared.filter(run__prepared_state__username__iexact=event.account_key).exists():
+        return True
+    # Older manifests expire. Their source row can no longer establish which account delivered it.
+    return rows.filter(entry_source="trakt").exclude(pk__in=prepared.values("persisted_pk")).exists()
+
+
+def _claim_source_events(entries, rows, run, adjustments):
+    """Lock the bounded set of staged source events before inserting their plays."""
+    from app.services.episode_evidence import lock_episode_series
+    from integrations.imports.trakt import (
+        matches_source_season,
+        retained_destination,
+        retry_retained_playback,
+    )
+
+    selected = []
+    events = {}
+    event_ids = {entry.payload["source_playback_event_id"] for entry in entries if "source_playback_event_id" in entry.payload}
+    if event_ids:
+        account = str(run.prepared_state["username"]).strip().casefold()
+        observations = SourcePlaybackEvent.objects.filter(
+            pk__in=event_ids,
+            user_id=run.user_id, user__is_active=True, provider="trakt", account_key=account, server_key="trakt.tv",
+            reference__user_id=run.user_id, reference__integration="trakt", reference__source_account=account,
+        )
+        references = external_references.lock_playback_references(observations)
+        events = (
+            observations.select_for_update(of=("self",))
+            .select_related("reference", "movie_play")
+            .order_by("pk")
+            .in_bulk()
+        )
+        if event_ids != events.keys() or any(
+            event.reference_id not in references for event in events.values()
+        ):
+            msg = "Prepared playback receipt is outside the authorized Trakt account."
+            raise helpers.MediaImportError(msg)
+        lock_episode_series({("tmdb", event.candidate_series) for event in events.values() if event.candidate_series})
+    claimed = set()
+    for entry, row in zip(entries, rows, strict=True):
+        event = events.get(entry.payload.get("source_playback_event_id"))
+        if entry.operation == "retain":
+            # A decision saved before delivery already authorizes its exact physical destination.
+            if (event.event_id and event.status == "pending" and event.reference.review_status == "corrected"
+                    and retry_retained_playback(event.user_id, event.reference_id, event_pk=event.pk)):
+                adjustments[event.reference.media_type] += 1
+            entry.persisted_pk = event.pk
+            continue
+        if event:
+            adjustments[row._meta.model_name] -= 1
+            if event.status == "played":
+                entry.persisted_pk = event.movie_play.movie_id if event.movie_play_id else event.episode_play_id
+                continue
+            if event.status == "deleted" or (event.event_id and event.status == "uncertain") or event.pk in claimed:
+                continue
+            if event.event_id and overlaps_legacy_event(event, row.item):
+                SourcePlaybackEvent.objects.filter(pk=event.pk).update(status="uncertain")
+                continue
+            if event.reference.review_status == "ignored":
+                continue
+            if event.event_id or event.reference.review_status == "corrected":
+                target = retained_destination(event, row.item)
+                if not target or target.pk != row.item_id:
+                    continue
+                if target.media_type == "episode" and not matches_source_season(row.related_season, target):
+                    continue
+            claimed.add(event.pk)
+            adjustments[row._meta.model_name] += 1
+        selected.append((entry, row, event))
+    return selected
+
+
 def persist(run, owner, user):
     """Commit data, history, normalization, dirty tokens and cursor atomically."""
     from simple_history.utils import bulk_create_with_history, bulk_update_with_history
@@ -489,6 +611,8 @@ def persist(run, owner, user):
 
     warnings = []
     fast_chunks = 0
+    # A resumed worker must use the committed position and its adaptive batch size.
+    run.refresh_from_db(fields=["commit_cursor", "chunk_rows"])
     while run.commit_cursor < run.prepared_state["entries"]:
         candidates = list(run.prepared_entries.filter(ordinal__gte=run.commit_cursor)[:run.chunk_rows])
         # Never mix model types/operations in a persistence transaction.
@@ -517,25 +641,32 @@ def persist(run, owner, user):
                         message = "Committed import chunk identity mismatch."
                         raise helpers.MediaImportError(message)
                     return
-                rows = hydrate(entries, user)
                 from app.services.completion import normalize_completed_entries
 
-                normalize_rows = [row for entry, row in zip(entries, rows, strict=True)
-                                  if entry.payload.get("normalization_first", True)]
-                if first.operation == "create":
-                    warnings.extend(helpers.bulk_create_media({rows[0]._meta.model_name: rows}, user, backfill_completed=False, prepared=True, normalize=False))
-                    normalize_completed_entries(normalize_rows)
-                elif first.operation.endswith("create"):
-                    bulk_create_with_history(rows, rows[0].__class__, batch_size=run.chunk_rows)
-                    if first.operation == "backfill_create":
+                candidates = [None] * len(entries) if first.operation == "retain" else hydrate(entries, user)
+                adjustments = Counter()
+                metrics.pop("source_counts", None)
+                selected = _claim_source_events(entries, candidates, run, adjustments)
+                if any(adjustments.values()):
+                    metrics["source_counts"] = dict(adjustments)
+                rows = [row for _entry, row, _event in selected]
+                metrics["rows_persisted"] = len(rows)
+                normalize_rows = [row for entry, row, _event in selected if entry.payload.get("normalization_first", True)]
+                if rows:
+                    if first.operation == "create":
+                        warnings.extend(helpers.bulk_create_media({rows[0]._meta.model_name: rows}, user, backfill_completed=False, prepared=True, normalize=False))
                         normalize_completed_entries(normalize_rows)
-                    # bulk_create fires no save signal, so project here as
-                    # bulk_create_media does for the main manifest.
-                    if rows[0]._meta.model_name in PROJECTED_MEDIA_TYPES:
-                        helpers.project_imported_watch_state(user, {row.item_id for row in rows})
-                else:
-                    bulk_update_with_history(rows, rows[0].__class__, fields=["status"],
-                                             default_change_reason=f"Trakt import ({run.prepared_state['mode']})" if first.operation == "update" else None)
+                    elif first.operation.endswith("create"):
+                        bulk_create_with_history(rows, rows[0].__class__, batch_size=run.chunk_rows)
+                        if first.operation == "backfill_create":
+                            normalize_completed_entries(normalize_rows)
+                        # bulk_create fires no save signal, so project here as
+                        # bulk_create_media does for the main manifest.
+                        if rows[0]._meta.model_name in PROJECTED_MEDIA_TYPES:
+                            helpers.project_imported_watch_state(user, {row.item_id for row in rows})
+                    else:
+                        bulk_update_with_history(rows, rows[0].__class__, fields=["status"],
+                                                 default_change_reason=f"Trakt import ({run.prepared_state['mode']})" if first.operation == "update" else None)
                 if any(row.pk is None for row in rows):
                     message = "Prepared watch could not be persisted; chunk was rolled back."
                     raise helpers.MediaImportError(message)
@@ -545,16 +676,22 @@ def persist(run, owner, user):
                     [StatisticsDirtyDay(user=user, day=day, token=uuid.uuid4(), marked_at=timezone.now()) for day in days],
                     update_conflicts=True, unique_fields=["user", "day"], update_fields=["token", "marked_at"],
                 )
-                for entry, row in zip(entries, rows, strict=True):
+                for entry, row, event in selected:
+                    if event:
+                        if row._meta.model_name == "movie":
+                            play = MoviePlay.objects.create(movie=row, end_date=event.occurred_at, entry_source="trakt")
+                        else:
+                            play = row
+                        external_references.bind_source_play(event, play)
                     entry.persisted_pk = row.pk
                 PreparedImportEntry.objects.bulk_update(entries, ["persisted_pk"], batch_size=run.chunk_rows)
                 ImportChunkReceipt.objects.create(run=run, start=entries[0].ordinal, end=entries[-1].ordinal + 1,
                                                  digest=chunk_digest, fence=run.fence,
-                                                 rows_persisted=sum(row.pk is not None for row in rows))
+                                                 rows_persisted=len(rows), metrics=metrics)
                 ImportRun.objects.filter(pk=run.pk).update(commit_cursor=entries[-1].ordinal + 1, phase="persist")
 
         helpers.retry_on_lock(commit)
-        metrics.update({"chunk_rows": len(entries), "rows_persisted": len(entries),
+        metrics.update({"chunk_rows": len(entries),
                         "wall_ms": (time.perf_counter() - started) * 1000, "attempts": attempts})
         run.chunk_receipts.filter(phase="persist", start=entries[0].ordinal).update(metrics=metrics)
         statistics_sync.mark_aggregate(user.pk, reason="import_chunk")
@@ -644,7 +781,8 @@ def run_import(importer, *, prepare_input=True):
                     "backfill_sealed": False, "fanout_sealed": False,
                 }
                 stage(run, owner, importer.bulk_media,
-                      [("season", importer.completed_seasons), ("tv", importer.completed_tvs), ("tv", importer.dropped_tvs)], state)
+                      [("season", importer.completed_seasons), ("tv", importer.completed_tvs), ("tv", importer.dropped_tvs)], state,
+                      retained_events=getattr(importer, "retained_play_events", ()))
             elif run.prepared_state.get("version") != FORMAT_VERSION:
                 message = "This import checkpoint uses an unsupported format."
                 raise helpers.MediaImportError(message)  # noqa: TRY301 -- fenced failure is recorded below
@@ -701,7 +839,10 @@ def run_import(importer, *, prepare_input=True):
                 if not completed:
                     message = "Import cancelled; committed chunks remain recoverable."
                     raise helpers.MediaImportError(message)  # noqa: TRY301 -- record the fenced terminal outcome below
-            return state["counts"], "\n".join(dict.fromkeys(state["warnings"]))
+            counts = Counter(state["counts"])
+            for changes in run.chunk_receipts.filter(metrics__source_counts__isnull=False).values_list("metrics__source_counts", flat=True):
+                counts.update(changes)
+            return dict(counts), "\n".join(dict.fromkeys(state["warnings"]))
     except BaseException as error:
         if not run.prepared_digest:
             # Before sealing no tracking writes have occurred. A failed

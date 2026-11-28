@@ -268,6 +268,22 @@ arena, so a warm-up request moves the whole cost into an unmeasured call and
 leaves every later delta reading ~0 -- which is exactly how this cost stayed
 invisible in earlier aging runs.
 
+## Episode activity calendars
+
+A published episode address in a season card or History opens the signed-in viewer’s completed watches across its current linked titles. The web calendar and the API use the same dates, notes and physical play IDs. Older clients can supply an exact provider episode coordinate. When multiple retained source records match that coordinate, the service requests the permanent address. The separate change log preserves the original tracking operations.
+
+## Movie rewatches
+
+The day index and range builder count each dated movie play once. A tracker with no play rows uses its own date. The owner, title and child dates are selected together, including for rewatches with the same timestamp. Moving or deleting a watch refreshes the affected dates in both History views. The API returns a distinct `record_type` for plays and legacy trackers. Send that value with the entry ID when editing a date or deleting it. Rating and status belong to the tracker.
+
+A completed flat anime movie with an individually addressed watch or a bound
+server play appears once on its watch date. The API returns `media_type=anime`
+and `record_type=anime_movie_play` for its date, rating and delete actions. A
+viewer’s private server correction changes the displayed title. Unlinking the
+source leaves the viewing minutes on that day, labeled “Unlinked watch”. The
+watch ID and runtime continue to identify the original play. Other flat anime
+entries still expand progress into episodes dated by their change log.
+
 ## The same columns in the import preload
 
 Every importer starts by loading the user's whole library through

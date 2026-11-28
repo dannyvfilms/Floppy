@@ -2,8 +2,8 @@
 {% load i18n %}
 {% block title %}{% translate "Move tracking" %} - {{ item.title }}{% endblock title %}
 {% block content %}
-  {{ tv_provider_switch_props|json_script:"tv-provider-switch-props" }}
   <div class="mx-auto max-w-2xl space-y-6">
+    {{ tv_provider_switch_props|json_script:"tv-provider-switch-props" }}
     <div data-tv-provider-switch-root data-props-id="tv-provider-switch-props">
     <header>
       <h1 class="text-3xl font-bold">{% translate "Move tracking" %}</h1>
@@ -34,12 +34,13 @@
       </dl>
       {% if switch.missing %}
         <div role="alert" class="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4">
-          <p class="font-semibold">{% blocktranslate with target=switch.target_label %}{{ target }} is missing some of what you track, so this show can't be moved yet.{% endblocktranslate %}</p>
-          <p>{% translate "Missing:" %} {{ switch.missing|join:", " }}</p>
+          <p class="font-semibold">{{ tv_provider_switch_props.model.missingTitle }}</p>
+          <p>{{ tv_provider_switch_props.labels.missing }} {{ switch.missing|join:", " }}</p>
         </div>
       {% endif %}
       <form method="post" class="flex gap-4">
         {% csrf_token %}
+        <input type="hidden" name="switch_revision" value="{{ tv_provider_switch_props.model.switchRevision }}">
         <button type="submit"
                 {% if switch.missing %}disabled{% endif %}
                 class="rounded-lg border px-4 py-2 font-semibold disabled:cursor-not-allowed disabled:opacity-50">

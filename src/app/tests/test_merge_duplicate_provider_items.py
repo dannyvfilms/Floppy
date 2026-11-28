@@ -45,6 +45,23 @@ class MergeDuplicateProviderItemsTests(TestCase):
         )
         self.tvdb_enabled_patcher.start()
         self.addCleanup(self.tvdb_enabled_patcher.stop)
+        self.enterContext(
+            patch("app.providers.tvdb.series_accepts_tmdb_id", return_value=True)
+        )
+        self.enterContext(
+            patch("app.providers.tmdb.verified_tvdb_series_id", return_value="81189")
+        )
+        self.enterContext(
+            patch(
+                "app.providers.tvdb.tv_with_seasons",
+                return_value={
+                    "source": "tvdb",
+                    "media_type": "tv",
+                    "media_id": "81189",
+                    "title": "Breaking Bad",
+                },
+            )
+        )
 
     def test_dry_run_reports_without_writing(self):
         """A dry run lists the proposed merge but changes nothing."""
@@ -52,33 +69,29 @@ class MergeDuplicateProviderItemsTests(TestCase):
         call_command("merge_duplicate_provider_items", stdout=out)
 
         output = out.getvalue()
-        self.assertIn("Would merge", output)
+        self.assertIn("Would merge: Breaking Bad", output)
         self.assertIn("Breaking Bad", output)
         self.assertTrue(Item.objects.filter(pk=self.tmdb_item.pk).exists())
         self.assertTrue(Item.objects.filter(pk=self.tvdb_item.pk).exists())
 
-    @patch("app.models.tv.TV._start_next_available_season")
-    @patch("app.services.tv_provider_migration.tvdb.tv_with_seasons")
-    def test_apply_merges_the_duplicate(
-        self,
-        mock_tv_with_seasons,
-        _mock_start_next_season,
-    ):
-        """--apply merges the TMDB duplicate onto the existing TVDB item."""
-        mock_tv_with_seasons.return_value = {
-            "media_id": "81189",
-            "title": "Breaking Bad",
-            "image": "",
-        }
-
+    def test_apply_merges_the_duplicate(self):
+        """--apply transfers tracking to the verified listing and retains the source."""
+        tracker = TV.objects.get(item=self.tmdb_item, user=self.user)
         out = StringIO()
         call_command("merge_duplicate_provider_items", "--apply", stdout=out)
 
         output = out.getvalue()
-        self.assertIn("Merged", output)
-        self.assertFalse(Item.objects.filter(pk=self.tmdb_item.pk).exists())
+        self.assertIn("Merged: Breaking Bad", output)
         self.assertTrue(
-            TV.objects.filter(item=self.tvdb_item, user=self.user).exists(),
+            Item.objects.filter(pk=self.tmdb_item.pk, source="tmdb").exists()
+        )
+        self.assertTrue(
+            TV.objects.filter(
+                pk=tracker.pk,
+                item=self.tvdb_item,
+                user=self.user,
+                provider_switch_origin_id=self.tmdb_item.pk,
+            ).exists(),
         )
 
     def test_skips_when_no_verified_counterpart(self):

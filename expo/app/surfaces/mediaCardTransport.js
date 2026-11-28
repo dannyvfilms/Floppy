@@ -1,5 +1,10 @@
+import { libraryTrackingPath } from '../data/libraryTransportCore.js';
+import { collectionCopySummary, episodeActionPath, mediaPath } from '../data/detailTransportCore.js';
 import { getActiveAuthSession } from '../data/authSession.js';
+import { EDITION_REQUIRED_MESSAGE, resolveFloppyActionPath } from '../../../frontend/ui/floppyIdentity.js';
 import { criteriaBody } from '../../../frontend/ui/ratingScaleModel.js';
+
+export { mediaPath };
 
 const DEFAULT_CONFIG = {
   baseUrl: (typeof process !== 'undefined' && process.env && process.env.EXPO_PUBLIC_FLOPPY_BASE_URL) || '',
@@ -50,20 +55,10 @@ function queryString(query = {}) {
   return parts.length ? `?${parts.join('&')}` : '';
 }
 
-export function mediaPath(identity) {
-  const { mediaType, source, mediaId, seasonNumber, episodeNumber } = identity || {};
-  // Seasons and episodes live under the tv routes; other types carry no coordinates.
-  const coordinated = mediaType === 'season' || mediaType === 'episode' || mediaType === 'tv';
-  let path = `/api/v1/media/${encodeURIComponent(coordinated ? 'tv' : mediaType)}/${encodeURIComponent(source)}/${encodeURIComponent(mediaId)}`;
-  if (coordinated && seasonNumber != null) path += `/${encodeURIComponent(seasonNumber)}`;
-  if (coordinated && episodeNumber != null) path += `/${encodeURIComponent(episodeNumber)}`;
-  return path;
-}
-
-function episodeActionPath(identity, action) {
-  const { source, mediaId, seasonNumber, episodeNumber } = identity || {};
-  return `/api/v1/media/tv/${encodeURIComponent(source)}/${encodeURIComponent(mediaId)}`
-    + `/${encodeURIComponent(seasonNumber)}/episodes/${encodeURIComponent(episodeNumber)}/${action}/`;
+function trackingPath(identity) {
+  if (identity.trackerItemId != null) return libraryTrackingPath(identity);
+  if (identity.instanceId != null) return `${mediaPath(identity)}/history/${encodeURIComponent(identity.instanceId)}/`;
+  return `${mediaPath(identity)}/`;
 }
 
 export function mediaCardVariant(identity) {
@@ -250,9 +245,7 @@ function collectionRows(entries) {
   return resultList(entries).map(entry => ({
     id: String(entry.id),
     title: (entry.item && entry.item.title) || 'Owned copy',
-    detail: [entry.media_type, entry.resolution, entry.hdr, entry.is_3d ? '3D' : '']
-      .filter(Boolean)
-      .join(' · '),
+    detail: collectionCopySummary(entry),
     date: dateText(entry.collected_at),
   }));
 }
@@ -407,27 +400,11 @@ export async function loadTrack(identity, { trackTime = false, fresh = false } =
   let detail = null;
   try { detail = await request(`${mediaPath(identity)}/`); } catch { detail = null; }
   const consumption = fresh ? null : identity.instanceId != null
-    ? await request(`${mediaPath(identity)}/history/${encodeURIComponent(identity.instanceId)}/`)
+    ? await request(trackingPath(identity))
     : currentConsumption(state);
   const prefs = await request('/api/v1/user/preferences/').catch(() => null);
   const tracked = Boolean(state.tracked) && !fresh;
-  const episodic = EPISODIC_TYPES.has(identity.mediaType);
-  const tabs = [
-    { id: 'tags', label: 'Tags', kind: 'tags', status: 'loading', error: '' },
-    { id: 'metadata', label: 'Metadata', kind: 'metadata', status: 'loading', error: '' },
-    { id: 'collection', label: 'Collection', kind: 'collection', status: 'loading', error: '' },
-    { id: 'plays', label: episodic ? 'Episode plays' : 'Plays', kind: 'plays', status: 'loading', error: '' },
-    { id: 'status-history', label: 'Status history', kind: 'status-history', status: 'loading', error: '' },
-    { id: 'discover', label: 'Discover', kind: 'discover', status: 'loading', error: '' },
-  ];
-  const loaded = await Promise.all([
-    safeTab(tabs[0], () => loadTagTab(identity)),
-    safeTab(tabs[1], () => loadMetadataTab(identity)),
-    safeTab(tabs[2], () => loadCollectionTab(identity)),
-    safeTab(tabs[3], () => loadPlaysTab(identity)),
-    safeTab(tabs[4], () => loadStatusHistoryTab(identity)),
-    safeTab(tabs[5], () => loadDiscoverTab(identity, detail)),
-  ]);
+  const loaded = await loadTrackTabs(identity, detail);
   const title = (detail && detail.title) || (state.media && state.media.title) || identity.title || '';
   return {
     tracked,
@@ -455,8 +432,8 @@ export async function loadTags(identity) {
   return (await loadTagTab(identity)).tags;
 }
 
-export async function loadTrackTabs(identity) {
-  const detail = await request(`${mediaPath(identity)}/`).catch(() => null);
+export async function loadTrackTabs(identity, preloadedDetail) {
+  const detail = preloadedDetail !== undefined ? preloadedDetail : await request(`${mediaPath(identity)}/`).catch(() => null);
   const tabs = [
     { id: 'tags', label: 'Tags', kind: 'tags', status: 'loading', error: '' },
     { id: 'metadata', label: 'Metadata', kind: 'metadata', status: 'loading', error: '' },
@@ -545,6 +522,7 @@ export async function togglePersonList(identity, listId, hasItem) {
 function trackBody(model, values) {
   const body = {};
   for (const fieldDefinition of model.fields || []) {
+    if (fieldDefinition.name === 'floppy_edition') continue;
     const value = values[fieldDefinition.name];
     if (fieldDefinition.name === 'score' && fieldDefinition.ratingScale) {
       // The score follows the criteria unless it was typed over (a manual override).
@@ -568,6 +546,25 @@ function trackBody(model, values) {
 }
 
 export async function saveTrack(identity, model, values, tracked) {
+  const floppy = model?.floppy;
+  const newDatedWatch = !tracked && values.status === 'Completed' && Boolean(values.end_date);
+  if (floppy && (model.variant === 'episode' || newDatedWatch)) {
+    const path = resolveFloppyActionPath(floppy.identity_actions?.watch, {
+      kind: floppy.floppy_kind, id: floppy.floppy_id, action: 'watch',
+    });
+    if (!path) throw new Error('You cannot record a watch on this record.');
+    if (floppy.editions?.length > 1 && !values.floppy_edition) throw new Error(EDITION_REQUIRED_MESSAGE);
+    const data = trackBody(model, values);
+    const entry = Object.fromEntries(['start_date', 'score', 'criteria', 'score_is_manual', 'notes', 'entry_source', 'progress']
+      .filter(key => data[key] != null).map(key => [key, data[key]]));
+    await request(path, { method: 'POST', body: {
+      ...(data.end_date ? { played_at: data.end_date } : {}),
+      ...(values.floppy_edition ? { edition: values.floppy_edition } : {}),
+      ...(model.variant !== 'episode' ? { entry } : {}),
+      operation_id: floppy.watch_operation_id,
+    } });
+    return { tracked: true };
+  }
   if (model && model.variant === 'episode') {
     await request(episodeActionPath(identity, 'watch'), {
       method: 'POST',
@@ -601,7 +598,7 @@ export async function saveTrack(identity, model, values, tracked) {
   }
   const body = trackBody(model, values);
   if (tracked) {
-    const path = identity.instanceId != null ? `${mediaPath(identity)}/history/${encodeURIComponent(identity.instanceId)}/` : `${mediaPath(identity)}/`;
+    const path = trackingPath(identity);
     await request(path, { method: 'PATCH', body });
     return { tracked: true };
   }
@@ -643,7 +640,7 @@ export async function deleteTrack(identity, model) {
     await unwatchEpisode(identity);
     return;
   }
-  const path = identity.instanceId != null ? `${mediaPath(identity)}/history/${encodeURIComponent(identity.instanceId)}/` : `${mediaPath(identity)}/`;
+  const path = trackingPath(identity);
   await request(path, { method: 'DELETE' });
 }
 

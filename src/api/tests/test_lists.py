@@ -435,6 +435,10 @@ class ListsTests(FloppyApiTestCase):
 
         breakdown = response.json()["media_type_breakdown"]
         self.assertEqual(sum(row["count"] for row in breakdown), custom_list.items.count())
+        self.assertEqual(
+            [(row["count"], row["value"]) for row in breakdown],
+            sorted(((row["count"], row["value"]) for row in breakdown), reverse=True),
+        )
         for row in breakdown:
             self.assertEqual(
                 set(row),

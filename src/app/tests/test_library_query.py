@@ -34,6 +34,7 @@ from app.models import (
     Status,
     Tag,
 )
+from app.services.floppy_identity import identity_for_item, set_relationship
 from app.title_sort import title_sort_key
 
 MOVIE = MediaTypes.MOVIE.value
@@ -551,46 +552,79 @@ class FilterSemanticsTests(LibraryQueryTestCase):
 
 
 class CrossProviderAliasTests(LibraryQueryTestCase):
-    """A TMDB show whose TVDB alias is also listed is hidden (#639)."""
+    """Only verified or authorized local links can change a Library page."""
 
-    def test_single_provider_does_not_materialize_alias_candidates(self):
-        items = [
-            Item.objects.create(
-                media_id=str(9000 + index),
-                source=Sources.TMDB.value,
-                media_type=MediaTypes.TV.value,
-                title=f"Show {index}",
-                provider_external_ids={"tvdb_id": str(index)},
-            )
-            for index in range(25)
-        ]
-        query = LibraryQuery(media_types=(MediaTypes.TV.value,))
-        executor = LibraryQueryExecutor(self.user, query)
-        with mock.patch.object(Item, "from_db", wraps=Item.from_db) as hydrate:
-            hidden = executor._cross_provider_hidden_ids(
-                Item.objects.filter(pk__in=[item.pk for item in items])
-            )
-        self.assertEqual(hidden, set())
-        hydrate.assert_not_called()
+    def link(self, first, second):
+        set_relationship(self.user, identity_for_item(first), identity_for_item(second), "link")
 
-    def test_tmdb_alias_is_hidden(self):
-        """Only the preferred provider's identity is listed."""
-        tvdb = Item.objects.create(
-            media_id="555", source=Sources.TVDB.value, media_type=MediaTypes.TV.value,
-            title="Show", image="https://example.com/i.jpg",
-        )
-        tmdb = Item.objects.create(
-            media_id="42", source=Sources.TMDB.value, media_type=MediaTypes.TV.value,
-            title="Show", image="https://example.com/i.jpg",
-            provider_external_ids={"tvdb_id": "555"},
-        )
+    def test_legacy_external_ids_do_not_hide_an_item(self):
+        tvdb = Item.objects.create(media_id="555", source=Sources.TVDB.value,
+                                   media_type=MediaTypes.TV.value, title="Show")
+        tmdb = Item.objects.create(media_id="42", source=Sources.TMDB.value,
+                                   media_type=MediaTypes.TV.value, title="Show",
+                                   provider_external_ids={"tvdb_id": "555"})
         for item in (tvdb, tmdb):
             self.track(item, model=TV, status=Status.IN_PROGRESS.value)
-        self.user.tv_metadata_source_default = Sources.TVDB.value
         query = LibraryQuery(media_types=(MediaTypes.TV.value,))
-        self.assertEqual(LibraryQueryExecutor(self.user, query).ids(), {tvdb.pk})
-        query = LibraryQuery(media_types=(MediaTypes.TV.value,), dedupe_cross_provider=False)
-        self.assertEqual(LibraryQueryExecutor(self.user, query).ids(), {tvdb.pk, tmdb.pk})
+        self.assertEqual(self.run_query(query).total, 2)
+        self.link(tmdb, tvdb)
+        engine = LibraryQueryExecutor(self.user, query)
+        self.assertEqual(engine.ids(), {tmdb.pk, tvdb.pk})
+        self.assertEqual(engine.count(), 1)
+
+    def test_pages_filter_then_rank_linked_rows_in_viewer_order(self):
+        left, _ = self.make_movie(1, title="Twin", score=4)
+        right, _ = self.make_movie(2, title="Twin", score=9)
+        tied, _ = self.make_movie(3, title="Twin", score=9)
+        self.link(left, right)
+        for direction, first in (("asc", left), ("desc", tied)):
+            query = _query(sort=SortSpec("score", direction))
+            engine = LibraryQueryExecutor(self.user, query)
+            expected = [left.pk, tied.pk] if direction == "asc" else [tied.pk, right.pk]
+            self.assertEqual(engine.ranked_ids(), expected)
+            self.assertEqual([row[-1] for row in engine._scan_ranked], expected)
+            self.assertEqual(engine.page(0, 1).items, [first])
+            self.assertEqual(engine.page(1, 1).items[0].pk, expected[1])
+            self.assertEqual(engine.page(2, 1).items, [])
+            self.assertEqual(engine.count(), 2)
+            self.assertEqual(engine.bulk_item_ids(), sorted(expected))
+        for direction, chosen in (("asc", left), ("desc", right)):
+            engine = LibraryQueryExecutor(self.user, _query(sort=SortSpec("runtime", direction)))
+            winners = [left.pk, tied.pk] if direction == "asc" else [tied.pk, right.pk]
+            self.assertFalse(engine.uses_sql)
+            self.assertEqual(engine.ranked_ids(), winners)
+            self.assertEqual(engine.page(1, 1).items[0].pk, winners[1])
+            self.assertIn(chosen.pk, engine.bulk_item_ids())
+        filtered = LibraryQueryExecutor(self.user, _query(filters=FilterValues(rating_max="5")))
+        self.assertEqual(filtered.ranked_ids(), [left.pk])
+        self.assertEqual(filtered.bulk_item_ids(separate=True), [left.pk])
+        second = get_user_model().objects.create_user(username="other")
+        Movie.objects.bulk_create([Movie(user=second, item=item, status=Status.PLANNING) for item in (left, right)])
+        self.assertEqual(LibraryQueryExecutor(second, _query()).count(), 2)
+
+    def test_linked_progress_and_last_watch_choose_the_requested_entry(self):
+        left, original = self.make_movie(1)
+        right, single = self.make_movie(2)
+        Movie.objects.filter(pk=original.pk).update(end_date=self.now - timedelta(days=10))
+        self.track(left, status=Status.COMPLETED.value, end_date=self.now - timedelta(days=5))
+        Movie.objects.filter(pk=single.pk).update(end_date=self.now)
+        self.link(left, right)
+        for key, ascending, descending in (("progress", right, left), ("last_watched", left, right)):
+            for direction, winner in (("asc", ascending), ("desc", descending)):
+                engine = LibraryQueryExecutor(self.user, _query(sort=SortSpec(key, direction)))
+                self.assertEqual(engine.page(0, 1).items, [winner])
+                self.assertEqual(engine.bulk_item_ids(), [winner.pk])
+                self.assertEqual(engine.bulk_item_ids(separate=True), sorted([left.pk, right.pk]))
+
+    def test_combined_filters_require_one_matching_tracker(self):
+        item, movie = self.make_movie(1, score=9, status=Status.COMPLETED.value)
+        Movie.objects.filter(pk=movie.pk).update(created_at=self.now - timedelta(days=30))
+        self.track(item, score=None, status=Status.PLANNING.value)
+        filters = FilterValues(statuses=(Status.PLANNING.value,), rating_min="8",
+                               date_added_from=self.now.date().isoformat())
+        engine = LibraryQueryExecutor(self.user, _query(filters=filters))
+        self.assertEqual(engine.ranked_ids(), [])
+        self.assertEqual(engine.bulk_item_ids(separate=True), [])
 
 
 class PageCostTests(LibraryQueryTestCase):

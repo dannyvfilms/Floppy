@@ -17,6 +17,7 @@ from app.helpers import coerce_int as _coerce_int
 from app.helpers import coerce_list as _coerce_list
 from app.models import MediaTypes, Sources
 from app.providers import credentials, services, tmdb
+from app.services import episode_evidence, metadata_observations
 
 logger = logging.getLogger(__name__)
 
@@ -75,18 +76,52 @@ def _series_extended_cache_key(media_id, language=None):
     )
 
 
-def _get_series_extended(media_id, language=None):
+def _get_series_extended(media_id, language=None, *, refresh=False):
     """Return one cached, translated series extended payload."""
     cache_key = _series_extended_cache_key(media_id, language)
-    data = cache.get(cache_key)
+    data = None if refresh else cache.get(cache_key)
     if data is None:
+        record = _unwrap_data(_request(f"series/{media_id}/extended"))
+        if not isinstance(record, dict):
+            return {}
         data = _with_preferred_translation(
-            _unwrap_data(_request(f"series/{media_id}/extended")) or {},
+            record,
             "series",
             language,
         )
+        if metadata_observations.collecting():
+            metadata_observations.tvdb_record(
+                "tv", media_id, data, language, artwork_types=_observation_artwork_types(data)
+            )
         cache.set(cache_key, data, timeout=TVDB_METADATA_CACHE_TIMEOUT)
     return data
+
+
+def _observation_artwork_types(row):
+    """Look up TVDB artwork meanings only when a refresh has artwork to classify."""
+    artwork = row.get("artworks")
+    if not isinstance(artwork, list) or not artwork:
+        return {} if artwork == [] else None
+    key = _cache_key("artwork_types")
+    types = cache.get(key)
+    if types is None:
+        try:
+            catalogue = _unwrap_data(_request("artwork/types"))
+        except services.ProviderAPIError:
+            return None
+        if not isinstance(catalogue, list):
+            return None
+        types = {
+            str(entry["id"]): str(entry["name"]).strip().lower()
+            for entry in catalogue
+            if isinstance(entry, dict) and entry.get("id") and entry.get("name")
+        }
+        if not types:
+            return None
+        cache.set(key, types, timeout=TVDB_METADATA_CACHE_TIMEOUT)
+    if any(not isinstance(entry, dict) or str(entry.get("type")) not in types for entry in artwork):
+        return None
+    return types
 
 
 def _series_episode_translations_cache_key(series_id, language=None):
@@ -148,6 +183,8 @@ def handle_error(error, user=None):
 def _unwrap_data(payload: Any):
     """Return the data envelope payload when present."""
     if isinstance(payload, dict) and "data" in payload:
+        if "status" in payload and payload["status"] != "success":
+            return None
         return payload.get("data")
     return payload
 
@@ -343,6 +380,7 @@ def _get_token(user=None) -> str:
 
 def _request(path: str, *, params=None, retry: bool = True, user=None):
     """Make an authenticated TVDB request."""
+    services.require_live_provider(Sources.TVDB.value)
     if not enabled(user):
         msg = "TVDB is not configured"
         raise ValueError(msg)
@@ -443,7 +481,7 @@ def _get_translation(entity_type: str, entity_id: Any, *, language: str | None =
 
     cache_key = _cache_key("translation", entity_type, entity_id, language)
     cached = cache.get(cache_key)
-    if cached is not None:
+    if cached is not None and (cached or not metadata_observations.collecting()):
         return cached
 
     try:
@@ -451,7 +489,9 @@ def _get_translation(entity_type: str, entity_id: Any, *, language: str | None =
             _unwrap_data(_request(f"{entity_type}/{entity_id}/translations/{language}"))
             or {}
         )
-    except services.ProviderAPIError:
+    except services.ProviderAPIError as error:
+        if metadata_observations.collecting() and error.status_code != requests.codes.not_found:
+            raise
         payload = {}
 
     cache.set(cache_key, payload)
@@ -480,6 +520,8 @@ def _fetch_series_episode_translations(
                 params={"page": page},
             )
         except services.ProviderAPIError as error:
+            if metadata_observations.collecting() and error.status_code != requests.codes.not_found:
+                raise
             logger.warning(
                 "TVDB bulk episode translation lookup failed "
                 "series_id=%s language=%s page=%s: %s",
@@ -504,7 +546,9 @@ def _fetch_series_episode_translations(
                 if value
             }
             if entry:
-                entry["language"] = language
+                entry["language"] = _translation_language(row) or language
+                if not _translation_language(row):
+                    entry["_untagged_translation"] = True
                 translations[str(row["id"])] = entry
 
         links = raw_response.get("links") if isinstance(raw_response, dict) else None
@@ -544,9 +588,10 @@ def _get_series_episode_translations(
     cache_key = _series_episode_translations_cache_key(series_id, language)
     cached = cache.get(cache_key)
     if cached is not None:
-        if cached == _EPISODE_TRANSLATIONS_UNAVAILABLE:
+        if cached != _EPISODE_TRANSLATIONS_UNAVAILABLE:
+            return cached
+        if not metadata_observations.collecting():
             return {}
-        return cached
 
     translations = _fetch_series_episode_translations(series_id, language)
     if translations is None:
@@ -603,6 +648,8 @@ def _with_preferred_translation(
     )
     translations[language] = preferred_payload
     updated["translations"] = translations
+    if not _translation_language(translation) or translation.get("_untagged_translation"):
+        updated["_untagged_translation"] = language
     return updated
 
 
@@ -897,7 +944,11 @@ def _is_aired_order(row: dict | None) -> bool:
 
 def _pick_series_seasons(series_data: dict | None):
     """Return the default-aired-order season list."""
-    seasons = _coerce_list((series_data or {}).get("seasons"))
+    seasons = [
+        season
+        for season in _coerce_list((series_data or {}).get("seasons"))
+        if isinstance(season, dict)
+    ]
     filtered = [season for season in seasons if _is_aired_order(season)]
     if not filtered:
         filtered = seasons
@@ -1174,7 +1225,7 @@ def person(person_id, language=None):
 
 
 def _normalize_episode_rows(
-    season_data: dict | None, language: str | None = None, *, series_id: Any = None
+    season_data: dict | None, language: str | None = None, *, series_id: Any = None, observed_season=None
 ):
     """Return normalized episode rows for a season.
 
@@ -1206,6 +1257,11 @@ def _normalize_episode_rows(
         episode = _with_preferred_translation(  # noqa: PLW2901  # deliberate in-loop normalisation
             episode, "episodes", language, preloaded_translation=preloaded,
         )
+        if observed_season is not None:
+            metadata_observations.tvdb_record(
+                "episode", series_id, episode, language, season=observed_season,
+                episode=episode_evidence.coordinate(episode.get("number")),
+            )
         air_date = (
             _parse_tvdb_datetime(episode.get("aired"))
             or _parse_tvdb_datetime(episode.get("firstAired"))
@@ -1213,8 +1269,9 @@ def _normalize_episode_rows(
         )
         normalized.append(
             {
+                "provider_episode_id": episode_evidence.native_id(episode.get("id")),
                 "episode_number": _coerce_int(
-                    episode.get("number") or episode.get("episodeNumber"),
+                    episode.get("number", episode.get("episodeNumber")),
                 ),
                 "air_date": air_date,
                 "still_path": None,
@@ -1239,11 +1296,11 @@ def _normalize_episode_rows(
 
 
 def _normalize_season_metadata(
-    series_data: dict, season_data: dict, *, media_type: str, language: str | None = None
+    series_data: dict, season_data: dict, *, media_type: str, language: str | None = None, observed_season=None
 ):
     """Return normalized season metadata."""
     episodes = _normalize_episode_rows(
-        season_data, language, series_id=series_data.get("id")
+        season_data, language, series_id=series_data.get("id"), observed_season=observed_season
     )
     runtimes = [
         episode["runtime"]
@@ -1395,8 +1452,119 @@ def _store_fetched_season_episode_count(media_id, season_number, season_metadata
         )
 
 
+def _official_season(row):
+    """Recognize explicit TVDB aired order metadata, excluding fallback display orders."""
+    if not isinstance(row, dict):
+        return False
+    kind = row.get("type")
+    labels = [kind.get("name"), kind.get("type")] if isinstance(kind, dict) else [kind]
+    labels = [str(label).strip().casefold() for label in labels if label]
+    return bool(labels) and all(
+        label in {"official", "official order", "aired", "aired order", "default"}
+        for label in labels
+    )
+
+
+def _record_season_identity(media_id, number, series, season, started_at):
+    """Require the native season's membership in exactly one official series slot."""
+    native = episode_evidence.native_id(season.get("id"))
+    catalogue = series.get("seasons")
+    official = (
+        [row for row in catalogue if _official_season(row)]
+        if isinstance(catalogue, list)
+        else []
+    )
+    members = [
+        row
+        for row in official
+        if episode_evidence.coordinate(row.get("number")) == number
+    ]
+    rows = season.get("episodes")
+    season_type = members[0].get("type") if len(members) == 1 else None
+    official_order = bool(season_type) and (
+        "type" not in season or _official_season(season)
+    )
+    if "defaultSeasonType" in series:
+        type_id = (
+            episode_evidence.native_id(season_type.get("id"))
+            if isinstance(season_type, dict)
+            else None
+        )
+        official_order = (
+            official_order
+            and bool(type_id)
+            and episode_evidence.native_id(series["defaultSeasonType"]) == type_id
+        )
+    valid = (
+        official_order
+        and all(isinstance(row, dict) for row in catalogue)
+        and all(
+            episode_evidence.native_id(row.get("id"))
+            and episode_evidence.coordinate(row.get("number")) is not None
+            for row in official
+        )
+        and episode_evidence.native_id(series.get("id")) == str(media_id)
+        and native
+        and len(members) == 1
+        and episode_evidence.native_id(members[0].get("id")) == native
+        and sum(episode_evidence.native_id(row.get("id")) == native for row in official)
+        == 1
+        and all(
+            "seriesId" not in slot
+            or episode_evidence.native_id(slot["seriesId"]) == str(media_id)
+            for slot in (season, members[0])
+        )
+        and episode_evidence.coordinate(season.get("number")) == number
+        and isinstance(rows, list)
+        and all(
+            "episodeCount" not in slot
+            or episode_evidence.coordinate(slot["episodeCount"]) == len(rows)
+            for slot in (season, members[0])
+        )
+    )
+    observations = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            valid = False
+            continue
+        observations.append(
+            (
+                episode_evidence.native_id(row.get("id")),
+                episode_evidence.coordinate(row.get("number")),
+                (
+                    "seriesId" not in row
+                    or episode_evidence.native_id(row["seriesId"]) == str(media_id)
+                )
+                and (
+                    "seasonId" not in row
+                    or episode_evidence.native_id(row["seasonId"]) == native
+                )
+                and (
+                    "seasonNumber" not in row
+                    or episode_evidence.coordinate(row["seasonNumber"]) == number
+                ),
+            )
+        )
+    return episode_evidence.record_listing(
+        "tvdb",
+        media_id,
+        number,
+        native,
+        {},
+        observations,
+        valid=valid,
+        started_at=started_at,
+        order_key="default" if official_order else "",
+    )
+
+
 def tv_with_seasons(
-    media_id, season_numbers, *, routed_media_type=MediaTypes.TV.value, language=None
+    media_id,
+    season_numbers,
+    *,
+    routed_media_type=MediaTypes.TV.value,
+    language=None,
+    refresh_evidence=False,
 ):
     """Return a TVDB series payload enriched with selected seasons."""
     if not season_numbers:
@@ -1408,11 +1576,15 @@ def tv_with_seasons(
         except (TypeError, ValueError):
             continue
 
-    series_metadata = tv(media_id, routed_media_type=routed_media_type, language=language)
     if not normalized_numbers:
-        return series_metadata
+        return tv(media_id, routed_media_type=routed_media_type, language=language)
 
-    series_data = _get_series_extended(media_id, language)
+    started_at = timezone.now()
+    series_data = (
+        _get_series_extended(media_id, language, refresh=True)
+        if refresh_evidence
+        else _get_series_extended(media_id, language)
+    )
     seasons_by_number = {
         _season_number(season): season
         for season in _pick_series_seasons(series_data)
@@ -1424,67 +1596,234 @@ def tv_with_seasons(
         cache_key = _season_cache_key(
             media_id, season_number, routed_media_type, language
         )
-        season_metadata = cache.get(cache_key)
+        season_metadata = None if refresh_evidence else cache.get(cache_key)
         if season_metadata is None:
             season_row = seasons_by_number.get(season_number)
             if not season_row:
+                _record_season_identity(
+                    media_id, season_number, series_data, {}, started_at
+                )
                 continue
-            season_id = season_row.get("id")
+            season_id = episode_evidence.native_id(season_row.get("id"))
             if not season_id:
+                _record_season_identity(
+                    media_id, season_number, series_data, {}, started_at
+                )
                 continue
+            raw_season = _unwrap_data(_request(f"seasons/{season_id}/extended"))
+            raw_season = raw_season if isinstance(raw_season, dict) else {}
+            season_ids = _record_season_identity(
+                media_id, season_number, series_data, raw_season, started_at
+            )
             season_data = _with_preferred_translation(
-                _unwrap_data(_request(f"seasons/{season_id}/extended")) or {},
+                raw_season,
                 "seasons",
                 language,
             )
+            observed_season = None
+            if season_ids and metadata_observations.collecting():
+                observed_season = season_number
+                metadata_observations.tvdb_record(
+                    "season", media_id, season_data, language, season=season_number,
+                    artwork_types=_observation_artwork_types(season_data),
+                )
             season_metadata = _normalize_season_metadata(
                 series_data,
                 season_data,
                 media_type=routed_media_type,
                 language=language,
+                observed_season=observed_season,
             )
+            if season_ids:
+                season_metadata["season_ids"] = season_ids
+                season_metadata["provider_season_id"] = season_ids["tvdb"]
             cache.set(
                 cache_key,
                 season_metadata,
                 timeout=TVDB_METADATA_CACHE_TIMEOUT,
             )
-            _store_fetched_season_episode_count(
-                media_id,
-                season_number,
-                season_metadata,
-            )
+            if not refresh_evidence:
+                _store_fetched_season_episode_count(
+                    media_id, season_number, season_metadata
+                )
         season_payloads[f"season/{season_number}"] = season_metadata
 
-    return series_metadata | season_payloads
+    return tv(media_id, routed_media_type=routed_media_type, language=language) | season_payloads
 
 
-def episode_by_id(episode_id):
+def episode_by_id(episode_id, *, refresh_evidence=False, expected_address=None):
     """Return the series and numbering for a TVDB episode ID."""
-    if episode_id in (None, ""):
+    requested = episode_evidence.native_id(episode_id)
+    if not requested:
         return None
 
-    cache_key = _cache_key("episode_by_id", episode_id)
-    cached = cache.get(cache_key)
+    cache_key = _cache_key("verified_episode_by_id", episode_id)
+    cached = None if refresh_evidence or expected_address else cache.get(cache_key)
     if cached is not None:
         return cached
 
-    episode_data = _unwrap_data(_request(f"episodes/{episode_id}/extended")) or {}
-    data = {
-        "episode_id": episode_data.get("id") or str(episode_id),
-        "series_id": episode_data.get("seriesId") or episode_data.get("series_id"),
-        "season_number": episode_data.get("seasonNumber")
-        or episode_data.get("season_number"),
-        "episode_number": episode_data.get("number")
-        or episode_data.get("episodeNumber")
-        or episode_data.get("episode_number"),
-    }
-
-    if not data["series_id"]:
-        logger.debug("TVDB episode metadata has no series ID for %s", episode_id)
+    started_at = timezone.now()
+    episode_data = _unwrap_data(_request(f"episodes/{requested}/extended"))
+    episode_data = episode_data if isinstance(episode_data, dict) else {}
+    native = episode_evidence.native_id(episode_data.get("id"))
+    parent = episode_evidence.native_id(episode_data.get("seriesId"))
+    season = episode_evidence.coordinate(episode_data.get("seasonNumber"))
+    number = episode_evidence.coordinate(episode_data.get("number"))
+    address = (parent, season, number)
+    target = expected_address or address
+    matches = (
+        native == requested
+        and parent is not None
+        and season is not None
+        and number is not None
+        and address == target
+    )
+    if not matches and expected_address is None:
         return None
-
+    aliases, valid = _episode_remote_claims(episode_data) if matches else ([], False)
+    typed_ids = episode_evidence.record_detail(
+        "tvdb",
+        *target,
+        native,
+        aliases,
+        valid=matches and valid,
+        started_at=started_at,
+        scoped_address=expected_address is not None,
+    )
+    if not matches:
+        return None
+    data = {
+        "episode_id": episode_data["id"],
+        "series_id": episode_data["seriesId"],
+        "season_number": season,
+        "episode_number": number,
+    }
     cache.set(cache_key, data)
-    return data
+    return data | {"episode_ids": typed_ids} if typed_ids else data
+
+
+def _remote_source_names():
+    """Resolve the provider-defined type numbers from TVDB's source catalogue."""
+    key = _cache_key("remote_source_names")
+    names = cache.get(key)
+    if names is None:
+        sources = _unwrap_data(_request("sources/types"))
+        if not isinstance(sources, list):
+            return {}
+        names = {}
+        for source in sources:
+            if not isinstance(source, dict):
+                return {}
+            number, name = source.get("id"), source.get("name")
+            if (
+                type(number) is not int
+                or not isinstance(name, str)
+                or str(number) in names
+            ):
+                return {}
+            names[str(number)] = name.strip().casefold()
+        cache.set(key, names, timeout=TVDB_METADATA_CACHE_TIMEOUT)
+    return names
+
+
+def _episode_remote_claims(row):
+    """Read episode-specific remote IDs without converting a series URL into an episode ID."""
+    remotes = row.get("remoteIds", [])
+    if not isinstance(remotes, list):
+        return [], False
+    aliases = {}
+    valid = True
+    source_names = None
+    for remote in remotes:
+        if not isinstance(remote, dict) or not isinstance(
+            remote.get("sourceName"), str
+        ):
+            valid = False
+            continue
+        name = remote["sourceName"].strip().casefold()
+        if not name:
+            valid = False
+            continue
+        if "type" in remote:
+            if source_names is None:
+                source_names = _remote_source_names()
+            if (
+                type(remote["type"]) is not int
+                or source_names.get(str(remote["type"])) != name
+            ):
+                valid = False
+                continue
+        value = remote.get("id")
+        if name == "imdb":
+            provider = "imdb"
+            value = (
+                value
+                if isinstance(value, str) and re.fullmatch(r"tt[0-9]{1,20}", value)
+                else None
+            )
+        elif name in {"tmdb episode", "themoviedb.com - episode"}:
+            provider = "tmdb"
+            value = episode_evidence.native_id(value)
+        else:
+            # TVDB's generic TMDB TV link can be a series ID or numbered path.
+            # Only an authority that identifies an episode can supply a peer native ID.
+            continue
+        if not value:
+            valid = False
+            continue
+        aliases.setdefault(provider, set()).add(value)
+    claims = [
+        {provider: value}
+        for provider in sorted(aliases)
+        for value in sorted(aliases[provider])
+    ]
+    return claims, valid and all(len(values) == 1 for values in aliases.values())
+
+
+def series_accepts_tmdb_id(series_id, tmdb_id):
+    """Check every TMDB claim in TVDB's raw series record before a switch."""
+    series = _get_series_extended(series_id)
+    if (
+        not isinstance(series, dict)
+        or type(series.get("id")) is not int
+        or str(series["id"]) != series_id
+    ):
+        return False
+    remotes = series.get("remoteIds", [])
+    if not isinstance(remotes, list):
+        return False
+    source_names = None
+    for remote in remotes:
+        if not isinstance(remote, dict) or not isinstance(
+            remote.get("sourceName"), str
+        ):
+            return False
+        name = remote["sourceName"].strip().casefold()
+        if not name:
+            return False
+        if "type" in remote:
+            number = remote["type"]
+            if type(number) is not int:
+                return False
+            if source_names is None:
+                source_names = _remote_source_names()
+            if source_names.get(str(number)) != name:
+                return False
+        if name not in {"themoviedb.com", "themoviedb.com - tv", "tmdb"}:
+            compact = re.sub(r"[^a-z0-9]", "", name)
+            if "tmdb" in compact or "moviedb" in compact or "moviedatabase" in compact:
+                return False
+            continue
+        # TVDB also stores the TMDB series slug. Paths can address a different entity.
+        value = remote.get("id")
+        match = (
+            re.fullmatch(r"([1-9][0-9]*)(?:-[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*)?", value)
+            if isinstance(value, str)
+            else None
+        )
+        if not match or match[1] != tmdb_id:
+            return False
+    return True
 
 
 def series_tmdb_id(series_id):
@@ -1510,6 +1849,7 @@ def episode(
     *,
     routed_media_type=MediaTypes.TV.value,
     language=None,
+    refresh_evidence=False,
 ):
     """Return normalized episode metadata from a TVDB season payload."""
     season_payload = tv_with_seasons(
@@ -1526,7 +1866,7 @@ def episode(
             break
 
     matched_episode = matched_episode or {}
-    return {
+    data = {
         "title": season_payload.get("title") or series_payload.get("title") or "",
         "original_title": season_payload.get("original_title")
         or series_payload.get("original_title"),
@@ -1538,6 +1878,19 @@ def episode(
         "cast": [],
         "crew": [],
     }
+    if refresh_evidence:
+        season = episode_evidence.coordinate(season_number)
+        number = episode_evidence.coordinate(episode_number)
+        native = episode_evidence.listed_episode_id("tvdb", str(media_id), season, number)
+        if native:
+            extended = episode_by_id(
+                native,
+                refresh_evidence=True,
+                expected_address=(str(media_id), season, number),
+            )
+            if extended and extended.get("episode_ids"):
+                data["episode_ids"] = extended["episode_ids"]
+    return data
 
 
 def get_episode_airstamp_map(tvdb_id):

@@ -12,7 +12,7 @@ from pathlib import Path
 from django.apps import apps
 from django.conf import settings
 from django.core.exceptions import SuspiciousFileOperation
-from django.db.models import Field
+from django.db.models import Field, Prefetch
 from django.utils import timezone
 
 from app import helpers
@@ -24,6 +24,7 @@ from app.models import (
     CollectionField,
     CollectionFieldGroup,
     CollectionFieldSource,
+    EpisodeOrderChange,
     Item,
     ItemTag,
     MediaTypes,
@@ -46,6 +47,16 @@ class Echo:
     def write(self, value):
         """Write the value by returning it, instead of storing in a buffer."""
         return value
+
+
+def _portable_item_values(item, fields):
+    """Write the existing source address and the installation's stable UUID."""
+    identity = getattr(item, "floppy_identity", None)
+    typed = {
+        "floppy_id": str(identity.pk) if identity else "",
+        "floppy_kind": identity.kind if identity else "",
+    }
+    return [typed[field] if field in typed else getattr(item, field, "") for field in fields]
 
 
 def _get_media_types_to_export(media_types=None):
@@ -102,10 +113,17 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
         # import, and is fully re-fetchable via the provider backfill task.
         "item": [
             *get_model_fields(Item, exclude={"watch_providers"}),
+            "floppy_id",
+            "floppy_kind",
             "episode_order_data",
+            "episode_evidence_data",
+            "source_playback_data",
         ],
         "track": [
             *get_track_fields(),
+            "addressed_floppy_id",
+            "portable_tracker_id",
+            "manual_play_data",
             "active_episode_order_data",
             "episode_order_history",
         ],
@@ -127,6 +145,12 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
     item_tags_map = _build_item_tags_map(user)
 
     types_to_export = _get_media_types_to_export(media_types)
+    from integrations.playback_portable import (
+        archived_manual_rows,
+        payload_for,
+        source_rows,
+        tracker_key,
+    )
 
     # Yield data rows
     for media_type in MediaTypes.values:
@@ -141,12 +165,8 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
             else {"user": user}
         )
 
-        # Only ``item`` is read per row below - no season/episode nesting is
-        # ever touched here, so no further select_related/prefetch_related is
-        # needed. A prior version eagerly prefetched every season and episode
-        # for each tv/season row despite never using them, tripling the
-        # episode load for large libraries and causing exports to time out
-        # partway through (issue #618).
+        # Avoid prefetching seasons and episodes, which tripled the episode
+        # load and caused exports to time out (issue #618).
         manager = (
             model.all_objects
             if media_type == MediaTypes.EPISODE.value
@@ -156,9 +176,26 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
         # the item fields above), so keep it out of the streamed rows.
         queryset = (
             manager.filter(**filter_kwargs)
-            .select_related("item", "item__episode_order__show")
-            .defer("item__watch_providers")
+            .select_related("item", "item__episode_order__show", "item__floppy_identity")
+            .defer("item__watch_providers", "item__episode_order__show__watch_providers")
         )
+        if media_type in (MediaTypes.EPISODE.value, MediaTypes.ANIME.value):
+            queryset = queryset.select_related("addressed_identity", "selected_edition")
+        if media_type == MediaTypes.TV.value:
+            queryset = (
+                queryset.select_related("active_episode_order__show")
+                .defer("active_episode_order__show__watch_providers")
+                .prefetch_related(
+                    Prefetch(
+                        "episodeorderchange_set",
+                        queryset=EpisodeOrderChange.objects.filter(user=user)
+                        .select_related("order__show")
+                        .defer("order__show__watch_providers")
+                        .order_by("created_at", "pk"),
+                        to_attr="export_order_changes",
+                    )
+                )
+            )
 
         logger.debug("Streaming %ss to CSV", media_type)
 
@@ -175,7 +212,7 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
             row_count += 1
             row = (
                 ["media"]
-                + [getattr(media.item, field, "") for field in fields["item"]]
+                + _portable_item_values(media.item, fields["item"])
                 + [getattr(media, field, "") for field in fields["track"]]
                 + [""] * len(fields["list"])
                 + [""] * len(fields["collection"])
@@ -184,6 +221,12 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
 
             from integrations.episode_orders import portable_order
 
+            if (addressed := getattr(media, "addressed_identity_id", None)) is not None:
+                row[1 + len(fields["item"]) + fields["track"].index("addressed_floppy_id")] = str(addressed)
+            if addressed is not None or getattr(media, "portable_play_id", None):
+                row[1 + len(fields["item"]) + fields["track"].index("manual_play_data")] = json.dumps(payload_for(media))
+            if media_type == MediaTypes.MOVIE.value:
+                row[1 + len(fields["item"]) + fields["track"].index("portable_tracker_id")] = tracker_key(media)
             if media.item.episode_order_id:
                 row[1 + fields["item"].index("media_id")] = (
                     media.item.episode_order.show.media_id
@@ -192,8 +235,6 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
                     portable_order(media.item.episode_order),
                 )
             if media_type == MediaTypes.TV.value:
-                from app.models import EpisodeOrderChange
-
                 track_offset = 1 + len(fields["item"])
                 row[
                     track_offset + fields["track"].index("active_episode_order_data")
@@ -209,9 +250,7 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
                         "before_state": change.before_state,
                         "created_at": change.created_at.isoformat(),
                     }
-                    for change in EpisodeOrderChange.objects.filter(tv=media, user=user)
-                    .select_related("order__show")
-                    .order_by("created_at", "pk")
+                    for change in media.export_order_changes
                 ]
                 row[track_offset + fields["track"].index("episode_order_history")] = (
                     json.dumps(history) if history else ""
@@ -240,6 +279,24 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
             yield writer.writerow(row)
 
         logger.debug("Finished streaming %d %s row(s) to CSV", row_count, media_type)
+
+    if MediaTypes.MOVIE.value in types_to_export:
+        plays = MoviePlay.objects.filter(movie__user=user).select_related(
+            "movie__item__floppy_identity", "addressed_identity", "selected_edition",
+        ).defer("movie__item__watch_providers").order_by("pk")
+        play_offset = 1 + len(fields["item"])
+        for play in plays.iterator(chunk_size=500):
+            row = ["manual_play"] + [""] * sum(len(group) for group in fields.values())
+            row[play_offset + fields["track"].index("portable_tracker_id")] = tracker_key(play.movie)
+            row[play_offset + fields["track"].index("manual_play_data")] = json.dumps(payload_for(play))
+            yield writer.writerow(row)
+
+    for tracker_id, payload in archived_manual_rows(user, media_types=types_to_export):
+        row = ["manual_play"] + [""] * sum(len(group) for group in fields.values())
+        track_offset = 1 + len(fields["item"])
+        row[track_offset + fields["track"].index("portable_tracker_id")] = tracker_id
+        row[track_offset + fields["track"].index("manual_play_data")] = json.dumps(payload)
+        yield writer.writerow(row)
 
     if "music_artist" in types_to_export:
         logger.debug("Streaming music_artists to CSV")
@@ -315,6 +372,20 @@ def generate_rows(user, media_types=None, include_lists=True, include_collection
             yield writer.writerow(row)
         logger.debug("Finished streaming music_albums to CSV")
 
+    if MediaTypes.EPISODE.value in types_to_export:
+        from app.services.episode_evidence import portable_observations
+
+        for observation in portable_observations(user, include_collection=include_collection, include_lists=include_lists):
+            row = ["episode_evidence"] + [""] * sum(len(group) for group in fields.values())
+            row[1 + fields["item"].index("episode_evidence_data")] = json.dumps(observation)
+            yield writer.writerow(row)
+
+    if {MediaTypes.MOVIE.value, MediaTypes.EPISODE.value}.intersection(types_to_export):
+        for receipt in source_rows(user, media_types=types_to_export):
+            row = ["source_playback_event"] + [""] * sum(len(group) for group in fields.values())
+            row[1 + fields["item"].index("source_playback_data")] = json.dumps(receipt)
+            yield writer.writerow(row)
+
     if include_lists:
         yield from _generate_list_rows(user, writer, fields, item_tags_map)
 
@@ -361,14 +432,14 @@ def _generate_single_list_rows(custom_list, writer, fields, item_tags_map):
     )
     yield writer.writerow(list_row)
 
-    list_items = custom_list.customlistitem_set.select_related("item").order_by(
+    list_items = custom_list.customlistitem_set.select_related("item", "item__floppy_identity").order_by(
         "date_added", "pk"
     )
     for list_item in list_items:
         item = list_item.item
         list_item_row = (
             ["list_item"]
-            + [getattr(item, field, "") for field in fields["item"]]
+            + _portable_item_values(item, fields["item"])
             + [""] * len(fields["track"])
             + [
                 custom_list.id,
@@ -404,7 +475,7 @@ def generate_list_csv(custom_list):
     fields = {
         # watch_providers scales with ~60 TMDB regions, is never read back on
         # import, and is fully re-fetchable via the provider backfill task.
-        "item": get_model_fields(Item, exclude={"watch_providers"}),
+        "item": [*get_model_fields(Item, exclude={"watch_providers"}), "floppy_id", "floppy_kind"],
         "track": get_track_fields(),
         "list": get_list_fields(),
         "collection": get_collection_fields(),
@@ -568,7 +639,9 @@ def _generate_collection_rows(user, writer, fields, media_types, item_tags_map):
     uid_map = _collection_field_uid_map(user)
     identity_map = _collection_identity_map(user)
 
-    queryset = CollectionEntry.objects.filter(user=user).select_related("item")
+    queryset = CollectionEntry.objects.filter(user=user).select_related(
+        "item", "item__floppy_identity"
+    )
     if media_types:
         types_to_export = _get_media_types_to_export(media_types)
         queryset = queryset.filter(item__media_type__in=types_to_export)
@@ -587,7 +660,7 @@ def _generate_collection_rows(user, writer, fields, media_types, item_tags_map):
         collection_vals.append(identity_map.get(entry.id, ""))
         row = (
             ["collection"]
-            + [getattr(entry.item, field, "") for field in fields["item"]]
+            + _portable_item_values(entry.item, fields["item"])
             + [""] * len(fields["track"])
             + [""] * len(fields["list"])
             + collection_vals
@@ -742,7 +815,10 @@ def get_track_fields():
         model = apps.get_model("app", media_type)
         for field in get_model_fields(
             model,
-            exclude={"watch_operation_id", "external_id"},
+            exclude={
+                "watch_operation_id", "external_id", "portable_tracker_id",
+                "portable_play_id",
+            },
         ):
             if field not in all_fields:
                 all_fields.append(field)

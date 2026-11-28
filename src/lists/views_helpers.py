@@ -87,7 +87,7 @@ def _build_media_type_breakdown(custom_list):
     raw = (
         custom_list.items.values("media_type")
         .annotate(count=Count("id"))
-        .order_by("-count")
+        .order_by("-count", "-media_type")
     )
     return [
         {
@@ -830,7 +830,7 @@ def _attach_media_with_aggregation(item_list, media_user):
                 "user": media_user,
             }
 
-        select_related_fields = ["item"]
+        select_related_fields = ["item", "item__floppy_identity"]
         if media_type == MediaTypes.EPISODE.value:
             select_related_fields.extend(
                 [
@@ -883,8 +883,8 @@ def _attach_media_with_aggregation(item_list, media_user):
     _attach_list_card_overrides(item_list)
 
 
-def _attach_kometa_episode_urls(items_page):
-    """Attach TVDB-shaped episode links for Kometa list-page discovery.
+def _attach_kometa_detail_urls(items_page):
+    """Keep provider-shaped anchors for Kometa's list-page parser.
 
     Kometa's Floppy/Yamtrack builder extracts IDs from detail-page anchors. Its
     episode-aware parser recognises TVDB paths, while a TMDB episode path is
@@ -892,7 +892,12 @@ def _attach_kometa_episode_urls(items_page):
     and add a parser-compatible link only when the local library already knows
     the show's numeric TVDB ID.
     """
+    from app.templatetags.app_tags import media_url
+
     items = list(getattr(items_page, "object_list", items_page) or [])
+    for item in items:
+        if item.media_type in (MediaTypes.MOVIE.value, MediaTypes.TV.value):
+            item.kometa_detail_url = media_url(item, prefer_permanent=False)
     episode_items = [
         item for item in items if item.media_type == MediaTypes.EPISODE.value
     ]
@@ -948,7 +953,7 @@ def _attach_kometa_episode_urls(items_page):
                 missing_tvdb_parent_ids.add(parent_id)
             continue
 
-        item.kometa_episode_url = reverse(
+        item.kometa_detail_url = reverse(
             "episode_details",
             kwargs={
                 "source": Sources.TVDB.value,

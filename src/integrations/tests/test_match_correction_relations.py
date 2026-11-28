@@ -75,6 +75,8 @@ NOT_MOVED_BECAUSE = {
         "describe the corrected title."
     ),
     "lists.ListActivity.item": "A log of past list edits: history, not state.",
+    "integrations.SourcePlaybackEvent.source_item": "The original source Item of a delivered play is immutable.",
+    "integrations.PlaybackReferenceDecision.target_item": "The destination chosen in a historical user decision is immutable.",
     "integrations.ExternalReference.matched_item": (
         "Evidence of what the import matched; the correction is recorded in "
         "corrected_item."

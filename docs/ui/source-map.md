@@ -290,7 +290,7 @@ Status: `Partial / coexisting`
 - Native windowing: `expo/app/surfaces/LibraryGrid.jsx` and `MediaCardSlot.jsx` render the grid as a `FlatList` with the page as header/footer from `frontend/pages/LibraryPageView.jsx` (`renderScroll`); web paging unchanged.
 
 - `expo/app/screens/LibraryScreen.jsx`; its three toolbar filter dropdowns are the `FilterBar` toolbar variant on `DropdownMenu`/`DropdownItem`)
-- `expo/app/surfaces/LibrarySettings.jsx`, `expo/app/surfaces/LibrarySettings.ios.jsx`, `expo/app/surfaces/LibrarySettingsGear.jsx` (the media list settings menu: header gear everywhere, a system Liquid Glass bottom-toolbar menu on the iOS side rail)
+- `expo/app/surfaces/LibrarySettings.jsx`, `expo/app/surfaces/LibrarySettings.ios.jsx`, `expo/app/surfaces/LibrarySettingsGear.jsx` (the media list settings menu: header gear everywhere, a system Liquid Glass bottom-toolbar menu on the iOS side rail. The shared entry preference switches between a title representative and individually addressable tracker rows)
 - `expo/app/surfaces/LibraryGrid.jsx`
 - `expo/app/surfaces/LibraryBulkActions.jsx`
 - `expo/app/data/libraryTransport.js`
@@ -300,7 +300,7 @@ Status: `Partial / coexisting`
 
 - Native `LibraryPageView` passes optional `PageHeading` title/count styles for library typography and mobile badge padding; other page compositions preserve defaults. Shared presentation remains `Partial / coexisting`, `Primitives`; final browser spacing comparison and iOS/Android runtime verification remain outstanding.
 
-- Shared/native ownership: `expo/app/screens/LibraryScreen.jsx`, `frontend/pages/LibraryPageView.jsx`, `expo/app/data/libraryTransportCore.js`; `Partial / coexisting`, `Primitives`. Groups use server card props and group-specific ordering; entry mode preserves distinct tracking keys and item-based selection. Web templates below remain until page composition, filters and pagination migrate. Browser: group overview/drilldown/return and separate-entry preference persistence exercised at 375x812; final visual parity incomplete. iOS and Android runtime not verified.
+- Shared/native ownership: `expo/app/screens/LibraryScreen.jsx`, `frontend/pages/LibraryPageView.jsx`, `expo/app/data/libraryTransportCore.js`; `Partial / coexisting`, `Primitives`. Groups use server card props and group-specific ordering; entry mode preserves distinct tracking keys and item-based selection. Web templates below remain until page composition, filters and pagination migrate. Browser: group overview/drilldown/return and separate-entry preference persistence exercised at 375x812; the movie settings control showed one linked title or three original tracker rows. iOS Simulator and Android emulator each exercised the same saved preference and displayed the three separate scores of 9, 8 and 7. Other grid and table states retain their own verification records.
 
 - `src/templates/app/components/_release_year_fetch_js.html`
 - `src/templates/app/components/game_grouped_items.html`
@@ -516,6 +516,20 @@ Status: `Legacy`
 
 ## DETAIL
 
+On iOS and Android, `expo/app/surfaces/DetailSlot.jsx` reads the grouped-anime
+flag from the detail response. `DetailFeatures.jsx` shows seasons through
+`WindowedRail` and `MediaCard`, including when the show opens by its permanent
+address. The web detail lists the same seasons through `detail_secondary_content.html`
+and `detail_seasons_row.html`. Flat anime uses the separate episode preview.
+If the season's episode request fails, Expo's shared `DetailChildren` retains
+the saved episodes, their permanent links and pagination alongside the retry.
+
+The typed Django detail route (`src/app/floppy_identity_views.py`) keeps the exact source Item in the movie, show, season and episode renderers. Expo's `DetailScreen.jsx` composes the same record controls registered under METADATA-REVIEW.
+
+On an episode with a permanent address, both Expo platforms take the watch count from the viewer's linked records. `expo/app/data/loadDetailHeader.mjs` passes the original source and instance ID of each entry through to the notes and play-history controls in `expo/app/surfaces/DetailFeatures.jsx`. Physical tracking state still drives edits to the selected tracker.
+
+For season episode rows, `expo/app/data/detailTransportCore.js` honors the server's explicit watched or unwatched state. It keeps the catalog air date separate from the viewer's watch date and uses physical tracker data only with an older response. `DetailEpisodeCards` in `frontend/ui/DetailPage.jsx` shows the latest watch and repeat count. Django’s `detail_episode_history_line.html` and the native card share the count text through `DetailActivitySubtitle`. The signed row history link and native activity query pass the individual episode’s permanent ID.
+
 The game Time card is shared through `frontend/ui/People.jsx` (`MediumExtras`).
 The expandable breakdown shows each channel's duration, a middle dot and its share.
 Web uses `src/users/templatetags/ui_tags.py` and `frontend/ui/mountPeople.jsx`,
@@ -556,8 +570,10 @@ the episode template remains partially owned until its remaining sections migrat
 The Expo detail adapter omits its Notes slot when there are no notes, avoiding an
 empty section gap. Browser and Android verification for that state is separate.
 `DetailScoreRow` places the viewer rating beside provider scores; `ProgressCard` has an opt-in
-detail presentation. Native metadata adapters preserve server formatting and
-viewer rating preferences. `DetailBackdrop` and its layout logic anchor sharp
+detail presentation. Django's season header gets its Trakt score from
+`src/app/season_details_views.py`. Expo's `DetailScoreRow` gets season scores
+through `src/api/fork_views_detail.py`. Both honor the viewer's rating
+preferences before rendering. `DetailBackdrop` and its layout logic anchor sharp
 artwork and clearlogos to the inner content strip. Intentional native carve-out:
 artwork extends underneath the search bar and into the side rail; the PWA keeps
 its search divider. Search overlay and overflow are enabled only for Details.
@@ -571,6 +587,10 @@ and `expo/app/surfaces/DetailFeatures.jsx` start native header requests
 alongside detail, prepare gallery artwork as soon as it arrives, and coordinate the initial reveal; the web hero adapter waits for its images and keeps a bounded
 fallback. The PWA's cold gallery request starts immediately. The server detail
 shell and deferred secondary sections remain partial/coexisting.
+`expo/app/data/detailTransportCore.js` keeps deferred gallery requests available
+to live permanent addresses. The web fragment and REST gallery use the selected
+stored fields when the viewer has configured the detail. The first detail
+response serves stored fields before the deferred photos and trailers load.
 `ProviderLogo` renders native SVG sources in its native adapter. Shared components
 remain props-only; permissions, requests and dialogs stay in feature adapters.
 PWA secondary templates remain server-owned; ownership is partial/coexisting.
@@ -640,6 +660,8 @@ Status: `Partial / coexisting` — browser rows remain server-owned; Expo render
 - `frontend/ui/DetailChildren.jsx`
 
 ## TRACKING
+
+For a new completed entry at a permanent address, `src/app/identity_track_forms.py` contributes signed intent and edition fields to `src/app/track_modal_views.py` and routes the validated form in `src/app/save_views.py`. Expo's `DetailFeatures.jsx` supplies the same fields to TrackForm. Its `mediaCardTransport.js` uses the record’s authorized watch endpoint and operation ID. Both adapters use the ordinary tracker save when a viewer marks a movie Completed with an empty end date.
 
 TrackForm keeps the accepted tabbed dialog and field composition. Date shortcuts retain runtime pairing, and mountTrackForm submits the normalized payload and watches episode popup state. SelectField retains its original filter chevron with additive style props for other consumers. Existing ownership and retirement conditions remain; browser interaction coverage and native runtime are distinct checks.
 
@@ -829,12 +851,21 @@ Status: `Legacy`
 
 ## METADATA-REVIEW
 
-Status: `Legacy`
+Status: `Partial / coexisting`. Web mounts `TvProviderSwitch` over the server form. The form remains the no-JavaScript fallback. Expo submits bulk moves from provider settings.
 
+- `frontend/ui/MetadataReview.jsx` owns `TvProviderSwitch` and `FloppyIdentityControls` (reusing shared `Disclosure` from `frontend/providers/MetadataFields.jsx`). The identity disclosure presents a permanent link, authorized record corrections, personal integration source records, retained relationships and edition-specific watches. Ambiguous provider bookmarks list the visible original records. A removed movie or episode shows the original title and the viewing account’s retained watches, with dates from the shared watch summary.
+- `frontend/ui/floppyIdentity.js` owns pure permanent-address parsing, Floppy action-path validation, metadata-field request building, edition choice formatting, and metadata field/provider label constants shared across `MetadataReview.jsx`, `TrackForm.jsx`, `MetadataFields.jsx`, `mountMetadataReview.jsx`, and Expo transports.
+- `frontend/ui/mountMetadataReview.jsx` posts Django's signed CSRF-protected forms (reusing `submitNativeForm` and `readThemePalette` from `frontend/providers/transport.web.js`) and opens provider-bookmark choices.
+- `expo/app/screens/DetailScreen.jsx` mounts the same identity controls and dispatches actions through `expo/app/data/detailTransport.js`. `src/app/services/floppy_identity.py` supplies the server-authorized capabilities to both transports.
+- `src/integrations/external_references.py` scopes attached and detached source records to their owner and applies the chosen target.
+- `src/app/metadata_sync_views.py` (web review, reason and submit)
+- `expo/app/screens/ProviderDetailScreen.jsx` and `expo/app/data/providersTransportCore.js` (native bulk action)
 - `src/static/js/episodeOrderReview.js`
+- `src/templates/app/components/floppy_identity_controls.html` (signed no-JavaScript fallback on movie, show, season and episode pages)
 - `src/templates/app/components/library_move_results.html`
 - `src/templates/app/components/remap_search_results.html`
 - `src/templates/app/episode_ordering.html`
+- `src/templates/app/floppy_identity_records.html` (archived permanent address and ambiguous source bookmark)
 - `src/templates/app/tv_provider_switch.html`
 
 ## DETAIL-RELATED
@@ -845,6 +876,8 @@ Status: `Partial / coexisting` — Expo uses shared related cards; browser secti
 - `frontend/ui/DetailRelated.jsx`
 
 ## HISTORY
+
+The shared History card reads dated movie plays and legacy childless trackers from the same day builder. The web Track modal passes the concrete play and tracker IDs. Both native clients send the row’s record type to the History entry endpoint. A corrected card keeps the physical editing address separately from its displayed title. Episode activity opens the exact permanent address on both clients when available. The activity endpoint also resolves an unambiguous legacy source coordinate.
 
 Status: `Legacy`
 
@@ -985,6 +1018,8 @@ Status: `Legacy`
 
 ## SET-NAV
 
+- `src/users/settings_nav.py` resolves label translations when serving each Django request. The web mount passes those labels into shared `frontend/pages/SettingsView.jsx`. Expo `SettingsScreen` uses the component's native navigation defaults on iOS and Android. Chromium verified both web languages in a single worker.
+
 - `frontend/ui/ReorderList.jsx`
 
 `frontend/pages/SettingsSidebarView.jsx`, `expo/app/surfaces/SidebarSettingsSlot.jsx`: native measured-layout drag handles and accessibility move actions; shared also by `HomeScreenEditor`. Sidebar drag saved/restored and web confirmed at 375x812; Home drag pending; Django Sidebar remains until full parity. Native readiness Primitives; iOS/Android not verified.
@@ -1035,6 +1070,8 @@ Status: `Partial / coexisting`
 `frontend/settings/HomeScreenEditor.jsx`, `frontend/pages/SettingsHomeScreenView.jsx`, `expo/app/surfaces/HomeSettingsSlot.jsx`: shared drag handles, parsed icons, filter summaries, color dialog, native page-card framing, inline save and Label appearance dropdown. Browser compared; Outline saved and Soft restored with web confirmation; expanded rows/drag parity incomplete. Django editor remains until parity; iOS/Android not verified, Primitives. Up Next rows carry a hide-caught-up option in both the shared `ToggleChip` (Expo) and the Django chip (browser); browser saved and reloaded at 1280x800 and 375x812, Expo structural only, iOS/Android not verified. Last Watched preset now starts TV on Episodes (shared `addRow` and the Django `addRow`), and the shared summary lists each chosen family with its display level, as the Django editor does. Browser: Django editor and Expo Web compared before and after at 375x812. iOS: Expo Go on an iPhone 16 simulator showed `TV Shows: Episodes` on a preset row (no before frame). Android: not verified. Django editor stays coexisting under the retirement conditions above.
 
 ## SET-PROVIDERS
+
+`frontend/ui/SetupGuide.jsx` owns the shared step list. Browser provider pages use `frontend/providers/mountSetupGuide.jsx` over the Django fallback. `ProviderSettingsView`, `ProviderDetailView` and `OnboardingWizard` reuse the guide, including the Expo provider-detail and onboarding screens. The fallback remains for pages served without JavaScript. Chrome verified list semantics on the mounted Jellyfin guide. iOS and Android each displayed the Navidrome Tracking guide. The iOS simulator and Android emulator each rendered the session-authorized Jellyfin template with server ID, profile ID and optional media source ID. Token-only clients continue to show the session sign-in guidance for webhook setup.
 
 Shared ProviderSettingsView and ProviderDetailView receive guidesSessionRequired from the provider adapter. Bearer responses omit credential-bearing webhook/install/configure guides and show password sign-in guidance; other connection forms, settings and browser/session defaults remain. Existing partial/coexisting ownership and full-parity retirement conditions remain. Transport/server regressions cover redaction; browser appearance and actual iOS/Android runtime for this state are not verified.
 
@@ -1096,6 +1133,8 @@ Status: `Partial / coexisting`
 - `expo/app/screens/MetadataReviewScreen.jsx` (shared Activity settings shell; queue/preview ownership preserved; browser acceptance and current iOS/Android runtime verification pending)
 
 ## SET-METADATA
+
+- `frontend/providers/MetadataFields.jsx` renders personal field priorities and rating switches under `ProviderMetadataView` on TMDB and TheTVDB, exports shared `Disclosure` for `FloppyIdentityControls`, and reads field/provider maps from `frontend/ui/floppyIdentity.js`. `FloppyIdentityControls` uses its field detail panel on permanent movie, show, season and episode addresses for sources, language, artwork, ratings and per-title overrides. The provider API supplies write permissions. The browser adapters use session CSRF. Expo uses its authenticated request transport. Both keep artwork on the instance's configured image-cache path.
 
 Status: `Partial / coexisting`
 
@@ -1498,7 +1537,6 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/MediaCardActionHost.jsx`
 - `frontend/ui/MediaCardActions.jsx`
 - `frontend/ui/MediaCardFormControls.jsx`
-- `frontend/ui/MetadataReview.jsx`
 - `frontend/ui/ModalHost.native.jsx`
 - `frontend/ui/PageSlot.web.jsx`
 - `frontend/ui/ParentPicker.jsx`
@@ -1618,7 +1656,6 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/mountListsPage.jsx`
 - `frontend/ui/mountMarkdownIslands.jsx`
 - `frontend/ui/mountMediaTable.jsx`
-- `frontend/ui/mountMetadataReview.jsx`
 - `frontend/ui/mountParentPicker.jsx`
 - `frontend/ui/mountPeople.jsx`
 - `frontend/ui/mountProgressBreakdown.jsx`
@@ -1673,6 +1710,8 @@ Status: `Partial / coexisting`
 Status: `Partial / coexisting`
 
 ## CONTROL-KIT
+
+`frontend/ui/controls/FeatureList.jsx` owns the contribution rows in `ProviderMetadataView`, mounted by the browser provider adapter and Expo's provider-detail screen. The same list roles serve all three platforms. Chrome verified the Audiobookshelf contribution list and its static items. iOS and Android each displayed the TheTVDB contributions. The Django provider page retains a pre-mount fallback.
 
 Status: `Partial / coexisting`
 

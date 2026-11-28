@@ -14,6 +14,56 @@ class TVDBProviderTests(TestCase):
     def setUp(self):
         cache.clear()
 
+    @patch("app.providers.tvdb._get_series_extended")
+    def test_switch_checks_all_raw_series_claims(self, extended):
+        """A series slug is valid; episode paths and contradictory records are not."""
+        match = {"sourceName": "TheMovieDB.com", "id": "101"}
+        for record, expected in [
+            ({"id": 202}, True),
+            ({"id": 202, "remoteIds": []}, True),
+            ({"id": 202, "remoteIds": [match, match]}, True),
+            ({"id": 202, "remoteIds": [match | {"id": "101-show-title"}]}, True),
+            ({"id": 202, "remoteIds": [match | {"id": "999"}, match]}, False),
+            (
+                {"id": 202, "remoteIds": [match | {"id": "101/season/1/episode/2"}]},
+                False,
+            ),
+            (
+                {
+                    "id": 202,
+                    "remoteIds": [match | {"sourceName": "TheMovieDB.com - Movie"}],
+                },
+                False,
+            ),
+            ({"id": 202, "remoteIds": [{"type": 12, "id": "101"}]}, False),
+            ({"id": 202, "remoteIds": None}, False),
+            ({"id": 303, "remoteIds": [match]}, False),
+            ({"remoteIds": [match]}, False),
+        ]:
+            with self.subTest(record=record):
+                extended.return_value = record
+                self.assertEqual(tvdb.series_accepts_tmdb_id("202", "101"), expected)
+
+    @patch("app.providers.tvdb._request", return_value={"data": ["wrong record type"]})
+    def test_switch_holds_a_malformed_series_response(self, request):
+        self.assertFalse(tvdb.series_accepts_tmdb_id("202", "101"))
+        request.assert_called_once_with("series/202/extended")
+
+    @patch("app.providers.tvdb._request")
+    @patch("app.providers.tvdb._get_series_extended")
+    def test_switch_checks_remote_type_against_the_provider_source_catalogue(
+        self, extended, request
+    ):
+        request.return_value = {
+            "data": [{"id": 12, "name": "TheMovieDB.com"}, {"id": 2, "name": "IMDb"}]
+        }
+        remote = {"sourceName": "TheMovieDB.com", "type": 12, "id": "101"}
+        extended.return_value = {"id": 202, "remoteIds": [remote]}
+        self.assertTrue(tvdb.series_accepts_tmdb_id("202", "101"))
+        remote["sourceName"] = "IMDb"
+        self.assertFalse(tvdb.series_accepts_tmdb_id("202", "101"))
+        request.assert_called_once_with("sources/types")
+
     @override_settings(TVDB_API_KEY="test-tvdb-key", TVDB_PIN="1234")
     @patch("app.providers.tvdb.services.api_request")
     def test_get_token_caches_login_response(self, mock_api_request):

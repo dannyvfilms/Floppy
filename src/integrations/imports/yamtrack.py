@@ -5,6 +5,7 @@ from collections import defaultdict
 from csv import DictReader
 from decimal import Decimal, InvalidOperation
 from io import TextIOWrapper
+from tempfile import TemporaryFile
 
 from billiard.exceptions import SoftTimeLimitExceeded
 from django.apps import apps
@@ -39,8 +40,9 @@ from app.models import (
     Tag,
 )
 from app.providers import services
+from app.services.floppy_identity import PUBLIC_DETAIL_SOURCES, can_view_identity
 from app.templatetags import app_tags
-from integrations import import_progress
+from integrations import import_progress, playback_portable
 from integrations.imports import helpers
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
 from lists.models import CustomList, CustomListItem
@@ -170,6 +172,10 @@ def _is_resolvable_media_id(row, media_type):
     return True
 
 
+def _private_video(row, media_type):
+    return media_type in {"movie", "tv", "season", "episode", "anime"} and row.get("source") not in PUBLIC_DETAIL_SOURCES
+
+
 def _find_item_after_integrity_error(lookup, original_exc):
     """Return the Item that caused a UniqueViolation during get_or_create.
 
@@ -225,6 +231,7 @@ class YamtrackImporter:
         self.bulk_media = defaultdict(list)
         # Items resolved for a whole chunk of rows at once (see _preload_items).
         self._item_cache = {}
+        self._created_private_items = set()
         self.music_tracker_counts = defaultdict(int)
         self.list_map = {}
         self.smart_lists = []
@@ -286,10 +293,15 @@ class YamtrackImporter:
             self._process_phase("list_item")
             self._process_phase("collection_schema")
             self._process_phase("collection")
+            self._process_phase("episode_evidence")
             self._process_unknown_rows()
 
         self._flush_media_batch()
         self._cleanup_pending_overwrite()
+        if not self.lists_only:
+            self._process_phase("manual_media")
+            self._flush_media_batch()
+            self._process_playback_receipts()
         self.warnings.extend(
             helpers.backfill_completed_seasons(self.completed_season_ids),
         )
@@ -337,9 +349,14 @@ class YamtrackImporter:
             if self.time_limited:
                 break
             row_type = (row.get("row_type") or "").strip().lower()
-            if phase == "media":
+            if phase in ("media", "manual_media"):
                 row_media_type = (row.get("media_type") or "").strip().lower()
-                if row_type not in ("", "media") or row_media_type != media_type:
+                if row_type not in ("", "media"):
+                    continue
+                has_manual = bool(row.get("manual_play_data"))
+                if phase == "media" and (row_media_type != media_type or has_manual):
+                    continue
+                if phase == "manual_media" and not has_manual:
                     continue
                 chunk.append((row_number, row))
                 if len(chunk) >= YAMTRACK_IMPORT_BATCH_SIZE:
@@ -351,6 +368,30 @@ class YamtrackImporter:
                 self._process_row_with_error_handling(row, row_number)
         if chunk:
             self._process_media_chunk(chunk)
+
+    def _process_playback_receipts(self):
+        if self.time_limited:
+            return
+        # Preserve receipt phase order with one CSV pass and bounded memory.
+        with TemporaryFile(mode="w+", encoding="utf-8") as source_rows:
+            for row_number, row in enumerate(self._iter_rows(), start=1):
+                if self.time_limited:
+                    return
+                row_type = (row.get("row_type") or "").strip().lower()
+                if row_type == "source_playback_event":
+                    # Encode pairs to preserve DictReader's None key on extra columns.
+                    source_rows.write(json.dumps((row_number, list(row.items()))) + "\n")
+                elif row_type == "manual_play":
+                    self._process_row_with_error_handling(row, row_number)
+                elif row_type in ("", "media") and row.get("manual_play_data"):
+                    row["row_type"] = "manual_play"
+                    self._process_row_with_error_handling(row, row_number)
+            source_rows.seek(0)
+            for line in source_rows:
+                if self.time_limited:
+                    return
+                row_number, pairs = json.loads(line)
+                self._process_row_with_error_handling(dict(pairs), row_number)
 
     def _process_media_chunk(self, chunk):
         """Resolve the chunk's Items together, then process its rows."""
@@ -369,6 +410,9 @@ class YamtrackImporter:
             media_type = (row.get("media_type") or "").strip().lower()
             if (
                 media_type in ("music_artist", "music_album")
+                or _private_video(row, media_type)
+                or row.get("episode_order_data")
+                or row.get("manual_play_data")
                 or _is_ragged_row(row)
                 or not _is_resolvable_media_id(row, media_type)
             ):
@@ -418,6 +462,9 @@ class YamtrackImporter:
             "list_item",
             "collection_schema",
             "collection",
+            "episode_evidence",
+            "source_playback_event",
+            "manual_play",
         }
         known_media_types = set(_MEDIA_IMPORT_TYPES)
         for row_number, row in enumerate(self._iter_rows(), start=1):
@@ -598,6 +645,22 @@ class YamtrackImporter:
             return
         if self.lists_only:
             return
+        if row_type == "manual_play":
+            if not playback_portable.restore_manual(
+                self.user, row.get("portable_tracker_id"), _parse_json_dict(row.get("manual_play_data"))
+            ):
+                self.warnings.append("Skipped a malformed manual watch receipt.")
+            return
+        if row_type == "source_playback_event":
+            if not playback_portable.restore_source(self.user, _parse_json_dict(row.get("source_playback_data"))):
+                self.warnings.append("Skipped a malformed playback source observation.")
+            return
+        if row_type == "episode_evidence":
+            from app.services.episode_evidence import restore_portable_observation
+
+            if not restore_portable_observation(self.user, _parse_json_dict(row.get("episode_evidence_data"))):
+                self.warnings.append("Skipped a malformed episode catalog observation.")
+            return
         if row_type in ("", "media"):
             self._process_media_row(row)
             return
@@ -613,6 +676,10 @@ class YamtrackImporter:
     def _process_media_row(self, row):
         """Process a single media row from the CSV file."""
         media_type = (row.get("media_type") or "").strip().lower()
+        if media_type == MediaTypes.EPISODE.value:
+            from app.services.episode_evidence import restore_legacy_episode
+
+            restore_legacy_episode(self.user, row)
 
         if media_type == "music_artist":
             media_key = (
@@ -659,6 +726,20 @@ class YamtrackImporter:
         watch_instance = parse_datetime(progressed_at) if progressed_at else None
         if watch_instance is None:
             watch_instance = progressed_at
+        portable_tracker = (
+            playback_portable.archive_uuid(row.get("portable_tracker_id"))
+            if media_type == "movie"
+            else None
+        )
+        payload = playback_portable.validated_payload(
+            _parse_json_dict(row.get("manual_play_data"))
+        )
+        if row.get("manual_play_data") and (
+            not payload or payload["model"] != media_type
+        ):
+            self.warnings.append("Skipped a malformed manual watch receipt.")
+            return
+        portable_key = portable_tracker or (payload and payload["play_key"])
         media_key = (
             media_type,
             row["source"],
@@ -666,7 +747,7 @@ class YamtrackImporter:
             library_media_type,
             season_number,
             episode_number,
-            watch_instance,
+            portable_key or watch_instance,
         )
         if media_key in self.seen_media_keys:
             return
@@ -680,8 +761,34 @@ class YamtrackImporter:
             else media_type
         )
 
-        # Check if we should process this movie based on mode
-        should_process = helpers.should_process_media(
+        exact_season = None
+        exact_item = None
+        if payload:
+            physical = playback_portable.existing_portable_identity(self.user, payload["physical"])
+            if physical is None or not physical.item_id:
+                # The final receipt pass keeps the original address private for a later retry.
+                return
+            exact_item = physical.item
+            if media_type == "episode":
+                from app.services.identity_watches import (
+                    IdentityWatchError,
+                    season_for_address,
+                )
+
+                try:
+                    exact_season = season_for_address(self.user, exact_item)
+                except IdentityWatchError:
+                    return
+
+        if exact_item is None and _private_video(row, media_type):
+            # Check before an overwrite can schedule removal of an existing tracker elsewhere.
+            exact_item = self._restore_row_item(
+                row, media_type, library_media_type, season_number, episode_number
+            )
+            if exact_item is None:
+                return
+        # Addressed plays are restored after their parents, so whole-title deletion belongs to the media phase.
+        should_process = bool(payload) or helpers.should_process_media(
             self.existing_media,
             self.to_delete,
             parent_type,
@@ -723,32 +830,42 @@ class YamtrackImporter:
             should_process = (
                 child_key not in self.existing_children[media_type][row["source"]]
             )
-        if not should_process:
+        if not should_process and not (self.mode == "new" and portable_key):
             return
 
-        needs_metadata = (
-            self._discard_unresolvable_media_id(row, media_type)
-            or row["title"] == ""
-            or row["image"] == ""
-        )
-        if needs_metadata and not self._handle_missing_metadata(
-            row,
-            media_type,
-            season_number,
-            episode_number,
-        ):
-            return
-
-        item = self._resolve_item(
+        item = exact_item or self._restore_row_item(
             row,
             media_type,
             library_media_type,
             season_number,
             episode_number,
         )
-
+        if item is None:
+            return
+        if self.mode == "new" and portable_tracker:
+            if playback_portable.find_tracker(self.user, portable_tracker, item):
+                return
+            if app.models.Movie.objects.filter(
+                user=self.user, portable_tracker_id=portable_tracker
+            ).exists():
+                self.warnings.append(
+                    "Skipped a movie tracker whose archive key belongs to another physical title."
+                )
+                return
+        if payload and playback_portable.original_entry(self.user, payload, item):
+            return
         model = apps.get_model(app_label="app", model_name=media_type)
         instance = model(item=item)
+        if portable_tracker:
+            instance.portable_tracker_id = portable_tracker
+        if payload:
+            instance.portable_play_id = payload["play_key"]
+            for field, value in (
+                playback_portable.confirmed_selections(self.user, payload) or {}
+            ).items():
+                setattr(instance, field, value)
+            if exact_season:
+                instance.related_season = exact_season
         if media_type != MediaTypes.EPISODE.value:  # episode has no user field
             instance.user = self.user
 
@@ -930,27 +1047,9 @@ class YamtrackImporter:
             int(row["episode_number"]) if row.get("episode_number") else None
         )
 
-        needs_metadata = (
-            self._discard_unresolvable_media_id(row, media_type)
-            or row.get("media_id") == ""
-            or row.get("title") == ""
-            or row.get("image") == ""
-        )
-        if needs_metadata and not self._handle_missing_metadata(
-            row,
-            media_type,
-            season_number,
-            episode_number,
-        ):
+        item = self._restore_row_item(row, media_type, library_media_type, season_number, episode_number)
+        if item is None:
             return
-
-        item = self._resolve_item(
-            row,
-            media_type,
-            library_media_type,
-            season_number,
-            episode_number,
-        )
 
         list_item, created = CustomListItem.objects.get_or_create(
             custom_list=custom_list,
@@ -965,6 +1064,76 @@ class YamtrackImporter:
                     date_added=parsed_date,
                 )
 
+    def _restore_row_item(self, row, media_type, library_type, season, episode):
+        """Resolve an accessible archived address before considering online metadata."""
+        private_video = _private_video(row, media_type)
+        invalid_id = self._discard_unresolvable_media_id(row, media_type)
+        needs_metadata = (
+            invalid_id
+            or not row.get("media_id")
+            or not row.get("title")
+            or not row.get("image")
+        )
+        item = None
+        if row.get("episode_order_data"):
+            data = _parse_json_dict(row["episode_order_data"])
+            show = data.get("show")
+            if isinstance(show, dict):
+                item = (
+                    app.models.Item.objects.filter(
+                        episode_order__provider=data.get("provider"),
+                        episode_order__series_id=data.get("series_id"),
+                        episode_order__key=data.get("key"),
+                        episode_order__revision=data.get("revision"),
+                        episode_order__show__source=show.get("source"),
+                        episode_order__show__media_id=show.get("media_id"),
+                        episode_order__show__library_media_type=show.get(
+                            "library_media_type"
+                        ),
+                        source=row["source"],
+                        media_type=media_type,
+                        library_media_type=library_type or media_type,
+                        season_number=season,
+                        episode_number=episode,
+                    )
+                    .select_related("floppy_identity")
+                    .first()
+                )
+            if item is None:
+                self.warnings.append(
+                    "Skipped tracking in an unavailable episode order."
+                )
+                return None
+        elif (
+            (needs_metadata or private_video) and not invalid_id and row.get("media_id")
+        ):
+            # Known titles can have no artwork, including in an offline restore.
+            item = (
+                app.models.Item.objects.filter(
+                    source=row["source"],
+                    media_id=row["media_id"],
+                    media_type=media_type,
+                    library_media_type=library_type or media_type,
+                    season_number=season,
+                    episode_number=episode,
+                    episode_order__isnull=True,
+                )
+                .select_related("floppy_identity")
+                .first()
+            )
+        if item:
+            if private_video and not self._can_restore_private_item(item):
+                return None
+            self._apply_item_tags(item, row.get("item_tags"))
+            return item
+        if needs_metadata and not self._handle_missing_metadata(
+            row, media_type, season, episode
+        ):
+            return None
+        return self._resolve_item(
+            row, media_type, library_type, season, episode, check_private=private_video
+        )
+
     def _resolve_item(
         self,
         row,
@@ -972,6 +1141,8 @@ class YamtrackImporter:
         library_media_type,
         season_number,
         episode_number,
+        *,
+        check_private=False,
     ):
         """Reuse shared metadata without letting a user's CSV overwrite it."""
         cached = self._item_cache.get(
@@ -996,7 +1167,7 @@ class YamtrackImporter:
             "episode_number": episode_number,
         }
         try:
-            item, _ = helpers.retry_on_lock(
+            item, created = helpers.retry_on_lock(
                 lambda: app.models.Item.objects.get_or_create(
                     **item_lookup,
                     defaults={"title": row["title"], "image": row["image"]},
@@ -1004,8 +1175,21 @@ class YamtrackImporter:
             )
         except IntegrityError as exc:
             item = _find_item_after_integrity_error(item_lookup, exc)
+            created = False
+        if check_private:
+            if created:
+                self._created_private_items.add(item.pk)
+            elif not self._can_restore_private_item(item):
+                return None
         self._apply_item_tags(item, row.get("item_tags"))
         return item
+
+    def _can_restore_private_item(self, item):
+        identity = getattr(item, "floppy_identity", None)
+        if item.pk in self._created_private_items or (identity and can_view_identity(identity, self.user)):
+            return True
+        self.warnings.append("Skipped a private source without an accessible catalog address.")
+        return False
 
     def _apply_item_tags(self, item, raw_tags):
         """Get-or-create Tag/ItemTag rows for this item from the CSV item_tags column."""
@@ -1178,26 +1362,9 @@ class YamtrackImporter:
             int(row["episode_number"]) if row.get("episode_number") else None
         )
 
-        needs_metadata = (
-            self._discard_unresolvable_media_id(row, media_type)
-            or row.get("title", "") == ""
-            or row.get("image", "") == ""
-        )
-        if needs_metadata and not self._handle_missing_metadata(
-            row,
-            media_type,
-            season_number,
-            episode_number,
-        ):
+        item = self._restore_row_item(row, media_type, library_media_type, season_number, episode_number)
+        if item is None:
             return
-
-        item = self._resolve_item(
-            row,
-            media_type,
-            library_media_type,
-            season_number,
-            episode_number,
-        )
 
         entry_fields = {
             "media_type": (row.get("collection_format") or "").strip(),

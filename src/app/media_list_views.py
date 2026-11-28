@@ -1998,7 +1998,7 @@ def media_list(request, media_type):
         or (sort_filter == "time_left" and media_type == MediaTypes.TV.value)
         or _skip_generic_media_list
     )
-    if use_sql_media_pagination and request.GET.get("bulk_ids") == "1":
+    if (use_sql_media_pagination or entry_grouping_is_separate()) and request.GET.get("bulk_ids") == "1":
         # The bulk toolbar asks for the ids behind the current filters so
         # "Select all matching" does not have to page through the library.
         # Resolve before any list/order cache work, including its build lock.
@@ -2006,7 +2006,7 @@ def media_list(request, media_type):
             request.user,
             from_media_list_filters(sql_media_filters, (media_type,)),
         )
-        return JsonResponse({"item_ids": sorted(engine.ids())})
+        return JsonResponse({"item_ids": engine.bulk_item_ids(separate=entry_grouping_is_separate())})
 
     anime_library_mode = getattr(
         request.user,
@@ -3095,6 +3095,8 @@ def media_list(request, media_type):
     if _time_left_active:
         items_per_page = 32
         if _time_left_cached_order is not None:
+            if request.GET.get("bulk_ids") == "1":
+                return JsonResponse({"item_ids": sorted(row["item_pk"] for row in _time_left_cached_order)})
             # Cached sort order: paginate the compact order and hydrate only
             # this page's rows — no library-wide sort or annotation.
             logger.debug("DEBUG: Using cached time_left sort (page %s)", page)
@@ -3115,6 +3117,14 @@ def media_list(request, media_type):
                 ),
             )
 
+            from app.library_query.executor import first_in_groups
+            from app.services.floppy_identity import item_group_keys
+
+            keys = item_group_keys(
+                request.user, Item.objects.all(), (row["item_pk"] for row in _time_left_order),
+            )
+            _time_left_order = first_in_groups(_time_left_order, keys, lambda r: r["item_pk"])
+
             # Cache the compact sort order for 5 minutes (300 seconds)
             cache.set(_time_left_cache_key, _time_left_order, 300)
             cache_utils.register_time_left_cache_key(
@@ -3122,6 +3132,8 @@ def media_list(request, media_type):
                 _time_left_cache_key,
             )
 
+            if request.GET.get("bulk_ids") == "1":
+                return JsonResponse({"item_ids": sorted(row["item_pk"] for row in _time_left_order)})
             paginator = Paginator(_time_left_order, items_per_page)
             media_page = paginator.get_page(page)
             media_page.object_list = _hydrate_time_left_page(

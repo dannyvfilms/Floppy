@@ -3,22 +3,26 @@
 # fork_views_tracking.py since it's a public integration surface rather
 # than a web-UI parity mirror. URL wiring lives in fork_urls.py.
 import logging
+from functools import partial
 from http import HTTPStatus as HTTP  # noqa: N814
 
+from django.db import transaction
 from drf_spectacular.utils import extend_schema
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
 import app.providers.tmdb
+import app.providers.tvdb
 from app import live_playback
+from app.fork_services_episode import resolve_or_create_season
+from app.metadata_utils import read_only_provider_counts
 from app.models import MediaTypes, PlaybackProgress, Sources
 from app.providers import services
 from app.providers.services import ProviderAPIError
+from app.services.episode_scores import rate_episode
 from app.services.sync_lock import state_transaction
 from app.services.unwatch import retract_watch
 from app.stats_utils import parse_runtime_to_minutes
-from integrations.delivery import get_or_record_receipt
-from integrations.models import IntegrationToken
 from integrations.webhooks.generic_scrobble import GenericScrobbleProcessor, is_played
 
 from . import fork_views_playback
@@ -28,6 +32,7 @@ from .helpers import (
     try_parse_datetime_input,
     validate_episode_score,
 )
+from .idempotency import execute_with_receipt
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +62,9 @@ def _scrobble_request_error(data):
         )
 
     ids = data.get("ids") or {}
-    if not any(ids.get(key) for key in ("tmdb", "imdb", "tvdb")):
+    if not isinstance(ids, dict) or not any(
+        ids.get(key) for key in ("tmdb", "imdb", "tvdb")
+    ):
         return Response(
             {"detail": "'ids' must include at least one of tmdb/imdb/tvdb."},
             status=HTTP.BAD_REQUEST,
@@ -138,6 +145,80 @@ def _resolve_live_playback_media_id(media_type, ids):
     return None
 
 
+def _scrobble_episode_address(data, user):
+    """Scrobble also accepts directly identified episodes in its legacy ids object."""
+    ids = data["ids"]
+    season, episode = int(data["season_number"]), int(data["episode_number"])
+    source = data.get("coordinate_source")
+    episode_matches = set()
+    direct_claims = []
+    series_matches = {str(ids["tmdb"])} if ids.get("tmdb") else set()
+    for key in ("tvdb", "imdb"):
+        if not ids.get(key):
+            continue
+        found = app.providers.tmdb.find(ids[key], f"{key}_id")
+        episodes = found.get("tv_episode_results") or []
+        shows = found.get("tv_results") or []
+        if len(episodes) + len(shows) != 1:
+            raise fork_views_playback.AmbiguousEpisode
+        if shows:
+            series_matches.add(str(shows[0]["id"]))
+            continue
+        result = episodes[0]
+        direct_claims.append((key, str(ids[key])))
+        if not all(
+            type(result.get(field)) is int
+            for field in ("show_id", "season_number", "episode_number", "id")
+        ):
+            raise fork_views_playback.AmbiguousEpisode
+        episode_matches.add(
+            (
+                str(result["show_id"]),
+                result["season_number"],
+                result["episode_number"],
+                str(result["id"]),
+            )
+        )
+    if len(series_matches) > 1 or len(episode_matches) > 1:
+        raise fork_views_playback.AmbiguousEpisode
+    if not episode_matches:
+        return fork_views_playback.resume_episode_address(
+            ids,
+            season,
+            episode,
+            source,
+            user,
+            resolved_series=next(iter(series_matches), None),
+        )
+    series, here_season, here_episode, native_id = episode_matches.pop()
+    if series_matches and series not in series_matches:
+        raise fork_views_playback.AmbiguousEpisode
+    peer_series = None
+    if (season, episode) != (here_season, here_episode) or source == "tvdb":
+        if source == "tmdb" or not ids.get("tvdb"):
+            raise fork_views_playback.AmbiguousEpisode
+        peer_series = app.providers.tmdb.verified_tvdb_series_id(series)
+        with read_only_provider_counts():
+            origin = app.providers.tvdb.episode_by_id(ids["tvdb"])
+        if not origin or (
+            str(origin.get("episode_id")) != str(ids["tvdb"])
+            or (origin.get("season_number"), origin.get("episode_number"))
+            != (season, episode)
+            or str(origin.get("series_id")) != peer_series
+            or not app.providers.tvdb.series_accepts_tmdb_id(peer_series, series)
+        ):
+            raise fork_views_playback.AmbiguousEpisode
+    return fork_views_playback.EpisodeAddress(
+        series,
+        here_season,
+        here_episode,
+        native_id,
+        peer_series,
+        peer_address=(season, episode, str(ids["tvdb"])) if peer_series else None,
+        direct_claims=tuple(direct_claims),
+    )
+
+
 def _runtime_seconds(item):
     """Return the title's length in seconds, asking the provider if need be.
 
@@ -202,7 +283,7 @@ class ScrobbleView(drf_views.APIView):
                     },
                     "ids": {
                         "type": "object",
-                        "description": "At least one of tmdb/imdb/tvdb is required.",
+                        "description": "At least one of tmdb/imdb/tvdb is required. For an episode, supply series IDs or a uniquely identified TVDB or IMDb episode.",
                         "properties": {
                             "tmdb": {"type": "string", "nullable": True},
                             "imdb": {"type": "string", "nullable": True},
@@ -229,6 +310,7 @@ class ScrobbleView(drf_views.APIView):
                         "'episode' to power live-card display and title "
                         "search fallback.",
                     },
+                    "coordinate_source": fork_views_playback.COORDINATE_SOURCE_SCHEMA,
                     "season_number": {
                         "type": "integer",
                         "nullable": True,
@@ -300,6 +382,7 @@ class ScrobbleView(drf_views.APIView):
                     "code": {"type": "string"},
                 },
             },
+            409: fork_views_playback.EPISODE_CONFLICT_SCHEMA,
             503: {
                 "type": "object",
                 "properties": {
@@ -312,104 +395,196 @@ class ScrobbleView(drf_views.APIView):
     )
     def post(self, request):
         """Validate and apply a scrobble event."""
-        client_event_id = request.headers.get("Idempotency-Key")
-        if not client_event_id and isinstance(request.data, dict):
-            client_event_id = request.data.get("client_event_id")
-
-        token = request.auth if isinstance(request.auth, IntegrationToken) else None
 
         def _execute():
             error = _scrobble_request_error(request.data)
             if error:
                 return error
 
-            action = request.data.get("action")
-            media_type = request.data.get("media_type")
-            ids = request.data.get("ids") or {}
-
-            if action == "unwatch":
-                return self._unwatch(request)
-
-            self._update_live_playback(
-                request.user, action, media_type, ids, request.data
-            )
-
-            if action != "stop":
-                return Response({"detail": "accepted"}, status=HTTP.OK)
-
-            raw_played_at = request.data.get("played_at")
-            payload = {
-                "media_type": media_type,
-                "ids": ids,
-                "title": request.data.get("title"),
-                "series_title": request.data.get("series_title"),
-                "season_number": request.data.get("season_number"),
-                "episode_number": request.data.get("episode_number"),
-                "position_seconds": request.data.get("position_seconds"),
-                "duration_seconds": request.data.get("duration_seconds"),
-                "progress_percent": request.data.get("progress_percent"),
-                "completed": request.data.get("completed"),
-                "manual": request.data.get("manual"),
-                "played_at": try_parse_datetime_input(raw_played_at)
-                if raw_played_at
-                else None,
-            }
-            try:
-                GenericScrobbleProcessor().process_payload(payload, request.user)
-            except ProviderAPIError as exc:
-                logger.warning(
-                    "Scrobble stop media resolution failed: provider=%s status=%s",
-                    exc.provider,
-                    exc.status_code,
-                    exc_info=True,
-                )
-                if exc.status_code == HTTP.NOT_FOUND:
+            data = request.data
+            action = data.get("action")
+            media_type = data.get("media_type")
+            ids = data.get("ids") or {}
+            if media_type == MediaTypes.EPISODE.value:
+                error = fork_views_playback.identifier_error(data, media_type)
+                if error:
+                    return error
+                try:
+                    address = _scrobble_episode_address(data, request.user)
+                except (fork_views_playback.AmbiguousEpisode, ProviderAPIError) as exc:
+                    if action in ("start", "pause"):
+                        if ids.get("anidb") and request.user.anime_enabled:
+                            self._update_live_playback(
+                                request.user,
+                                action,
+                                media_type,
+                                ids,
+                                data,
+                                require_anime=True,
+                            )
+                        return Response({"detail": "accepted"}, status=HTTP.OK)
+                    if isinstance(exc, fork_views_playback.AmbiguousEpisode):
+                        raise
+                    if exc.status_code == HTTP.NOT_FOUND:
+                        raise fork_views_playback.AmbiguousEpisode from exc
                     return Response(
                         {
-                            "detail": "Could not resolve media.",
-                            "code": "MEDIA_NOT_FOUND",
+                            "detail": "Could not verify the episode.",
+                            "code": "PROVIDER_UNAVAILABLE",
+                            "retryable": True,
                         },
-                        status=HTTP.NOT_FOUND,
+                        status=HTTP.SERVICE_UNAVAILABLE,
                     )
+                with address.for_write(request.user) as local:
+                    normalized = {
+                        **data,
+                        "ids": {local.source: local.series},
+                        "season_number": local.season,
+                        "episode_number": local.episode,
+                    }
+                    if ids.get("anidb"):
+                        normalized["ids"]["anidb"] = ids["anidb"]
+                    if action in ("start", "pause"):
+                        self._update_live_playback(
+                            request.user,
+                            action,
+                            media_type,
+                            normalized["ids"],
+                            normalized,
+                            address=local,
+                        )
+                        return Response({"detail": "accepted"}, status=HTTP.OK)
+                    if local.native_id:
+                        return self._apply_verified_episode(request, normalized, local)
+                    return self._apply_scrobble(request, normalized)
+            return self._apply_scrobble(request, data)
+
+        return execute_with_receipt(request, _execute)
+
+    def _apply_verified_episode(self, request, data, address):
+        """Write every part of a translated scrobble against the same physical item."""
+        user = request.user
+        unwatch = data["action"] == "unwatch"
+        item = address.item(user, create=not unwatch)
+        if unwatch:
+            if item:
+                retract_watch(user, item)
+                with state_transaction(user.pk):
+                    PlaybackProgress.objects.filter(user=user, item=item).delete()
+            return Response({"detail": "accepted"}, status=HTTP.OK)
+        if item is None:
+            raise fork_views_playback.AmbiguousEpisode
+        parsed = {
+            **data,
+            "played_at": try_parse_datetime_input(data["played_at"])
+            if data.get("played_at")
+            else None,
+        }
+        completed = is_played(parsed)
+        if completed or "score" in data:
+            season = resolve_or_create_season(
+                user,
+                item.media_id,
+                item.source,
+                item.season_number,
+                "anime" if item.library_media_type == "anime" else "",
+            )
+            if completed:
+                GenericScrobbleProcessor().record_episode_play(
+                    user, item, season, season.related_tv, parsed
+                )
+            if "score" in data:
+                score, _ = validate_episode_score(data["score"])
+                rate_episode(season, item.episode_number, score, item=item)
+        self._store_playback_progress(user, parsed, completed=completed, item=item)
+        transaction.on_commit(
+            partial(
+                self._update_live_playback,
+                user,
+                "stop",
+                "episode",
+                parsed["ids"],
+                parsed,
+                address=address,
+            )
+        )
+        return Response({"detail": "accepted"}, status=HTTP.OK)
+
+    def _apply_scrobble(self, request, data):
+        """Apply the stop, retract, or live event at its resolved coordinate."""
+        action = data["action"]
+        media_type = data["media_type"]
+        ids = data["ids"]
+
+        if action == "unwatch":
+            return self._unwatch(request, data)
+
+        self._update_live_playback(request.user, action, media_type, ids, data)
+
+        if action != "stop":
+            return Response({"detail": "accepted"}, status=HTTP.OK)
+
+        raw_played_at = data.get("played_at")
+        payload = {
+            "media_type": media_type,
+            "ids": ids,
+            "title": data.get("title"),
+            "series_title": data.get("series_title"),
+            "season_number": data.get("season_number"),
+            "episode_number": data.get("episode_number"),
+            "position_seconds": data.get("position_seconds"),
+            "duration_seconds": data.get("duration_seconds"),
+            "progress_percent": data.get("progress_percent"),
+            "completed": data.get("completed"),
+            "manual": data.get("manual"),
+            "played_at": try_parse_datetime_input(raw_played_at)
+            if raw_played_at
+            else None,
+        }
+        try:
+            GenericScrobbleProcessor().process_payload(payload, request.user)
+        except ProviderAPIError as exc:
+            logger.warning(
+                "Scrobble stop media resolution failed: provider=%s status=%s",
+                exc.provider,
+                exc.status_code,
+                exc_info=True,
+            )
+            if exc.status_code == HTTP.NOT_FOUND:
                 return Response(
                     {
                         "detail": "Could not resolve media.",
-                        "code": "PROVIDER_UNAVAILABLE",
-                        "retryable": True,
+                        "code": "MEDIA_NOT_FOUND",
                     },
-                    status=HTTP.SERVICE_UNAVAILABLE,
-                )
-            except Exception:
-                logger.exception("Failed to process generic scrobble payload.")
-                return Response(
-                    {"detail": "Could not resolve media."},
                     status=HTTP.NOT_FOUND,
                 )
-
-            self._store_playback_progress(
-                request.user,
-                payload,
-                completed=is_played(payload),
+            return Response(
+                {
+                    "detail": "Could not resolve media.",
+                    "code": "PROVIDER_UNAVAILABLE",
+                    "retryable": True,
+                },
+                status=HTTP.SERVICE_UNAVAILABLE,
+            )
+        except Exception:
+            logger.exception("Failed to process generic scrobble payload.")
+            return Response(
+                {"detail": "Could not resolve media."},
+                status=HTTP.NOT_FOUND,
             )
 
-            if "score" in request.data and media_type == MediaTypes.EPISODE.value:
-                self._apply_episode_score(request.user, payload, request.data["score"])
+        self._store_playback_progress(
+            request.user,
+            payload,
+            completed=is_played(payload),
+        )
 
-            return Response({"detail": "accepted"}, status=HTTP.OK)
+        if "score" in request.data and media_type == MediaTypes.EPISODE.value:
+            self._apply_episode_score(request.user, payload, request.data["score"])
 
-        if client_event_id:
-            response, _ = get_or_record_receipt(
-                user=request.user,
-                client_event_id=str(client_event_id),
-                payload=request.data,
-                execute_fn=_execute,
-                token=token,
-            )
-            return response
+        return Response({"detail": "accepted"}, status=HTTP.OK)
 
-        return _execute()
-
-    def _unwatch(self, request):
+    def _unwatch(self, request, data):
         """Retract a watch and clear its resume point.
 
         Resolves the item with the same ids a stop uses, then hands off to
@@ -418,7 +593,6 @@ class ScrobbleView(drf_views.APIView):
         as a no-op: unmarking something that is already unmarked is the same
         outcome, and a retry must not fail.
         """
-        data = request.data
         try:
             item = fork_views_playback.resolve_video_item(
                 request.user,
@@ -492,7 +666,7 @@ class ScrobbleView(drf_views.APIView):
         except Exception:
             logger.warning("Scrobble episode-score update failed", exc_info=True)
 
-    def _store_playback_progress(self, user, payload, *, completed):
+    def _store_playback_progress(self, user, payload, *, completed, item=None):
         """Persist the durable resume position; failures are never raised.
 
         The processor has just resolved/created the Item, so this is a cheap
@@ -503,14 +677,15 @@ class ScrobbleView(drf_views.APIView):
         if position is None and percent is None:
             return
         try:
-            item = fork_views_playback.resolve_video_item(
-                user,
-                payload["media_type"],
-                payload["ids"],
-                payload.get("season_number"),
-                payload.get("episode_number"),
-                create=False,
-            )
+            if item is None:
+                item = fork_views_playback.resolve_video_item(
+                    user,
+                    payload["media_type"],
+                    payload["ids"],
+                    payload.get("season_number"),
+                    payload.get("episode_number"),
+                    create=False,
+                )
             if item is None:
                 return
             duration = payload.get("duration_seconds")
@@ -530,17 +705,31 @@ class ScrobbleView(drf_views.APIView):
         except Exception:
             logger.warning("Scrobble playback-progress update failed", exc_info=True)
 
-    def _update_live_playback(self, user, action, media_type, ids, data):
+    def _update_live_playback(
+        self, user, action, media_type, ids, data, *, address=None, require_anime=False
+    ):
         """Update the Now Playing card; failures are logged, never raised."""
         try:
-            source = Sources.TMDB.value
-            media_id = _resolve_live_playback_media_id(media_type, ids)
+            source = address.source if address else Sources.TMDB.value
+            media_id = (
+                address.series
+                if address
+                else (
+                    None
+                    if require_anime
+                    else _resolve_live_playback_media_id(media_type, ids)
+                )
+            )
             season_number = data.get("season_number")
             episode_number = data.get("episode_number")
             series_title = data.get("series_title")
             image = None
 
-            if media_type == MediaTypes.EPISODE.value and ids.get("anidb"):
+            if (
+                media_type == MediaTypes.EPISODE.value
+                and ids.get("anidb")
+                and not (address and address.native_id)
+            ):
                 identity = GenericScrobbleProcessor().resolve_anime_live_identity(
                     user,
                     {
@@ -552,6 +741,8 @@ class ScrobbleView(drf_views.APIView):
                     season_number,
                     episode_number,
                 )
+                if require_anime and not identity:
+                    return
                 if identity:
                     source = identity["source"]
                     media_id = identity["media_id"]

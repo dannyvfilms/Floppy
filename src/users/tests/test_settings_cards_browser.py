@@ -40,7 +40,9 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         cls.async_override = patch.dict(os.environ, {"DJANGO_ALLOW_ASYNC_UNSAFE": "true"})
         cls.async_override.start()
         cls.playwright = sync_playwright().start()
-        cls.browser = cls.playwright.chromium.launch()
+        cls.browser = cls.playwright.chromium.launch(
+            executable_path=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE"),
+        )
         cls.proof_metrics = {}
 
     @classmethod
@@ -109,7 +111,9 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
     def choose_option(self, label, option):
         """Exercise the native SelectField dialog and accessible radio choices."""
         self.select_trigger(label).click()
-        self.page.get_by_role("radio", name=option, exact=True).click()
+        choice = self.page.get_by_role("radio", name=option, exact=True)
+        choice.click()
+        expect(choice).to_be_hidden()
 
     @skipUnless("debug_toolbar" in settings.INSTALLED_APPS, "debug toolbar is disabled")
     @override_settings(DEBUG=True, INTERNAL_IPS=["127.0.0.1"])
@@ -856,6 +860,39 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         for width in (390, 768, 1440):
             self.page.set_viewport_size({"width": width, "height": 1000})
             self.assertFalse(self.page.evaluate("document.documentElement.scrollWidth > innerWidth + 1"))
+        self.assertEqual(self.errors, [])
+
+    def test_metadata_priorities_and_rating_visibility_save_independently(self):
+        """Rank a single field, hide one provider's score and restore that field."""
+        self.page.goto(f"{self.live_server_url}/settings/providers/tmdb?tab=metadata")
+        self.page.get_by_role("button", name="Metadata field preferences").click()
+        self.choose_option("Provider order for", "Poster")
+        self.choose_option("First provider", "TheTVDB")
+        self.choose_option("Second provider", "TheTVDB")
+        save_order = self.page.get_by_role("button", name="Save provider order")
+        save_order.click()
+        expect(self.page.get_by_text("Choose each provider only once.")).to_be_visible()
+        self.choose_option("Second provider", "TMDB")
+        save_order.click()
+        expect(self.page.get_by_text("Preferences saved.", exact=True)).to_be_visible()
+        self.page.locator("#rating-visibility-imdb").click()
+        with self.page.expect_response(
+            lambda response: response.request.method == "PATCH"
+            and response.url.endswith("/user/metadata-preferences/"),
+        ) as changed:
+            self.page.get_by_role("button", name="Save rating visibility").click()
+        self.assertEqual(changed.value.request.post_data_json, {"rating_visibility": {"imdb": False}})
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.metadata_field_preferences["field_orders"], {"poster": ["tvdb", "tmdb"]})
+        self.assertEqual(self.user.metadata_field_preferences["default_order"], [])
+
+        self.choose_option("First provider", "None")
+        self.choose_option("Second provider", "None")
+        with self.page.expect_response(lambda response: response.request.method == "PATCH"):
+            save_order.click()
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.metadata_field_preferences["field_orders"], {})
+        self.assertEqual(self.user.metadata_field_preferences["rating_visibility"], {"imdb": False})
         self.assertEqual(self.errors, [])
 
     def test_metadata_is_inline_and_saves_shared_primary_source(self):

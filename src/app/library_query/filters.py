@@ -388,6 +388,23 @@ def _rating_active(values: FilterValues) -> bool:
     )
 
 
+def _rating_row(values: FilterValues, source: TrackerSource, ctx: TypeContext):
+    """When combining tracker filters, qualify one row for all of them."""
+    if values.status_match != STATUS_MATCH_LATEST or not (
+        values.statuses or values.date_added_from or values.date_added_to
+        or values.completed_date_from or values.completed_date_to or values.updated_since
+    ):
+        return None
+    if values.rating == "not_rated":
+        return Q(score__isnull=True)
+    condition = Q(score__isnull=False)
+    if (minimum := _decimal(values.rating_min)) is not None:
+        condition &= Q(score__gte=minimum)
+    if (maximum := _decimal(values.rating_max)) is not None:
+        condition &= Q(score__lte=maximum)
+    return condition
+
+
 def _rating_sql(values: FilterValues, ctx: TypeContext):
     rating_min = _decimal(values.rating_min)
     rating_max = _decimal(values.rating_max)
@@ -660,7 +677,7 @@ FILTERS: tuple[FilterDef, ...] = (
         lambda v: bool(normalize_initial(v.initial)),
         sql=lambda v, ctx: initial_condition(v.initial, ctx.user),
     ),
-    FilterDef("rating", _rating_active, sql=_rating_sql),
+    FilterDef("rating", _rating_active, row=_rating_row, sql=_rating_sql),
     FilterDef(
         "collection",
         lambda v: v.collection in ("collected", "not_collected"),

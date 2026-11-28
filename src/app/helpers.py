@@ -365,9 +365,13 @@ _PROVIDER_ID_KEYS = {"tmdb": "tmdb_id", "imdb": "imdb_id", "tvdb": "tvdb_id"}
 
 def build_provider_ids(item):
     """Map an Item's resolved external ids to the API's `ids` vocabulary."""
-    if item is None:
+    return public_provider_ids(getattr(item, "provider_external_ids", None))
+
+
+def public_provider_ids(stored):
+    """Normalize the provider aliases exposed by playback and sync."""
+    if not isinstance(stored, dict):
         return {}
-    stored = getattr(item, "provider_external_ids", None) or {}
     return {
         key: str(stored[field])
         for key, field in _PROVIDER_ID_KEYS.items()
@@ -587,7 +591,9 @@ def get_user_collection(user, media_type=None):
     Returns:
         QuerySet of CollectionEntry objects
     """
-    queryset = CollectionEntry.objects.filter(user=user).select_related("item")
+    queryset = CollectionEntry.objects.filter(user=user).select_related(
+        "item", "item__floppy_identity",
+    )
     if media_type:
         queryset = queryset.filter(item__media_type=media_type)
     return queryset
@@ -823,21 +829,13 @@ def get_tv_show_collection_stats(user, tv_item, metadata_episode_count=None):
     # This matches what the Details pane shows
     # Exclude Season 0 (Specials) to match Details pane behavior
     all_season_items = list(
-        Item.objects.filter(
-            media_id=tv_item.media_id,
-            source=tv_item.source,
-            media_type=MediaTypes.SEASON.value,
-        ).exclude(season_number=0)
+        Item.objects.in_series(tv_item).filter(media_type=MediaTypes.SEASON.value).exclude(season_number=0)
     )
     total_seasons = len(all_season_items)
 
     # Exclude episodes from Season 0 to match Details pane
     all_episode_items = list(
-        Item.objects.filter(
-            media_id=tv_item.media_id,
-            source=tv_item.source,
-            media_type=MediaTypes.EPISODE.value,
-        ).exclude(season_number=0)
+        Item.objects.in_series(tv_item).filter(media_type=MediaTypes.EPISODE.value).exclude(season_number=0)
     )
 
     # Provider totals can lag the episode records used by the season audit.
@@ -947,16 +945,12 @@ def _resolve_show_item_for_season(season_item):
     A show can legitimately have more than one TV-media-type Item (e.g. one in
     the 'tv' bucket, one in a 'season' bucket) once the fork's unique
     constraint scopes on library_media_type — see issue #1015. Prefer the row
-    sharing the season's own bucket, then fall back to any other match rather
-    than raising MultipleObjectsReturned.
+    sharing the season's own bucket, then fall back to another matching row
+    in the same library and episode order.
     """
     from app.models import Item, MediaTypes
 
-    tv_items = Item.objects.filter(
-        media_id=season_item.media_id,
-        source=season_item.source,
-        media_type=MediaTypes.TV.value,
-    )
+    tv_items = Item.objects.in_series(season_item).filter(media_type=MediaTypes.TV.value)
     return (
         tv_items.filter(library_media_type=season_item.library_media_type).first()
         or tv_items.exclude(library_media_type=season_item.library_media_type)
@@ -980,9 +974,7 @@ def get_season_collection_stats(user, season_item):
     from app.models import Item, MediaTypes
 
     # Get all episodes for this season
-    all_episode_items = Item.objects.filter(
-        media_id=season_item.media_id,
-        source=season_item.source,
+    all_episode_items = Item.objects.in_series(season_item).filter(
         media_type=MediaTypes.EPISODE.value,
         season_number=season_item.season_number,
     )
@@ -1016,9 +1008,9 @@ def get_season_collection_stats(user, season_item):
 
     show_has_granular_collection = CollectionEntry.objects.filter(
         user=user,
-        item__media_id=season_item.media_id,
-        item__source=season_item.source,
-        item__media_type__in=[MediaTypes.SEASON.value, MediaTypes.EPISODE.value],
+        item__in=Item.objects.in_series(season_item).filter(
+            media_type__in=[MediaTypes.SEASON.value, MediaTypes.EPISODE.value],
+        ),
     ).exists()
 
     # If no episode or season-level entries exist anywhere for the show,
@@ -1217,9 +1209,7 @@ def get_season_collection_metadata(user, season_item):
     from app.models import Item, MediaTypes
 
     # Get all episodes for this season
-    all_episode_items = Item.objects.filter(
-        media_id=season_item.media_id,
-        source=season_item.source,
+    all_episode_items = Item.objects.in_series(season_item).filter(
         media_type=MediaTypes.EPISODE.value,
         season_number=season_item.season_number,
     )
@@ -1257,9 +1247,9 @@ def get_season_collection_metadata(user, season_item):
         # Check for show-level entry
         show_has_granular_collection = CollectionEntry.objects.filter(
             user=user,
-            item__media_id=season_item.media_id,
-            item__source=season_item.source,
-            item__media_type__in=[MediaTypes.SEASON.value, MediaTypes.EPISODE.value],
+            item__in=Item.objects.in_series(season_item).filter(
+                media_type__in=[MediaTypes.SEASON.value, MediaTypes.EPISODE.value],
+            ),
         ).exists()
         tv_item = _resolve_show_item_for_season(season_item)
         if tv_item is not None:

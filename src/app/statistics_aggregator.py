@@ -1035,6 +1035,48 @@ def _merge_top_played_entry(top_played_by_type, media_type, item_id, entry):
             aggregate["media_id"] = entry.get("media_id")
 
 
+def _group_catalog_statistics(acc, user, pass_memo):
+    """Group titles after collecting the viewer's actual plays and tracker state."""
+    from app.services.floppy_identity import item_group_keys
+
+    kinds = (
+        MediaTypes.MOVIE.value,
+        MediaTypes.TV.value,
+        MediaTypes.SEASON.value,
+        MediaTypes.EPISODE.value,
+        MediaTypes.ANIME.value,
+    )
+    tables = (
+        (acc.items_by_type, _merge_item_meta),
+        (acc.top_played_by_type, _merge_top_played_entry),
+    )
+    ids = {
+        pk for table, _merge in tables for kind in kinds for pk in table.get(kind, {})
+    }
+    if len(ids) <= 1:
+        return
+
+    groups = pass_memo.setdefault(("catalog_item_groups", user.pk), {})
+    pending = sorted(ids - groups.keys())
+    groups.update(dict.fromkeys(pending))
+    groups.update(item_group_keys(
+        user, Item.objects.filter(floppy_identity__has_relationships=True), pending,
+    ))
+    for table, merge in tables:
+        for kind in kinds:
+            entries = table.get(kind, {})
+            representatives = {}
+            aliases = {}
+            for pk in sorted(entries):
+                if group := groups.get(pk):
+                    aliases[pk] = representatives.setdefault(group, pk)
+            if not any(pk != representative for pk, representative in aliases.items()):
+                continue
+            table[kind] = {}
+            for pk, entry in entries.items():
+                merge(table, kind, aliases.get(pk, pk), entry)
+
+
 _MUSIC_FILL_FIELDS = (
     "name",
     "image",
@@ -2959,6 +3001,7 @@ def _aggregate_statistics_from_days(
     _merge_album_trackers(
         acc, user, active_types, start_date, end_date, is_all_time_query
     )
+    _group_catalog_statistics(acc, user, pass_memo)
     clock.mark("undated")
 
     media_count, distribution_types, status_distribution, status_payload = (

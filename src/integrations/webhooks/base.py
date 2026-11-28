@@ -1,9 +1,11 @@
+import hashlib
 import logging
 import re
 from datetime import UTC, datetime
 from http import HTTPStatus
 
 import requests
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -15,7 +17,7 @@ from app.models import MediaTypes, ProviderMetadataStatus, Sources, Status
 from app.providers import tvmaze
 from app.providers.services import ProviderAPIError
 from app.services.completion import select_preferred_activity_entry
-from integrations import episode_remap
+from integrations import episode_remap, external_references
 from integrations.matching import split_title_country, split_title_year, title_matches
 from integrations.webhooks import anime_mappings, write_policy
 
@@ -78,6 +80,95 @@ class BaseWebhookProcessor:
     def _set_outcome(self, outcome):
         """Record this run's structured outcome for the worker's log line."""
         self.outcome = outcome
+
+    def _retain_playback(self, user, payload, scope, identity, media_type):
+        """Keep an authenticated delivery even when a server cannot identify the play."""
+        self._source_event = None
+        if (
+            not scope
+            or not identity
+            or media_type not in {"movie", "episode"}
+            or not self._is_played(payload)
+        ):
+            return True
+        server, profile = scope
+        metadata = {}
+        if self.SOURCE_LABEL == "plex":
+            source_account = f"{server}::{profile}"
+        else:
+            media_source_id = payload.get("MediaSourceId") or (
+                payload.get("PlaybackInfo") or {}
+            ).get("MediaSourceId")
+            if (
+                isinstance(media_source_id, str)
+                and media_source_id
+                and media_source_id != str(identity[1])
+            ):
+                # Only keep an opaque version key. Plugins may use paths or URLs as source IDs.
+                if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", media_source_id):
+                    media_source_id = (
+                        "hash:"
+                        + hashlib.sha256(
+                            media_source_id.encode("utf-8", errors="surrogatepass")
+                        ).hexdigest()
+                    )
+                metadata["media_source_id"] = media_source_id
+            source_account = external_references.server_account_scope(
+                profile, server, media_source_id=metadata.get("media_source_id", "")
+            )
+        reference = external_references.save_observation(
+            user,
+            self.SOURCE_LABEL,
+            source_account,
+            *identity,
+            media_type,
+            metadata=metadata,
+        )
+        self._source_event = external_references.retain_playback_event(
+            reference,
+            account_key=profile,
+            server_key=server,
+            event_id=None,
+            delivery_id=getattr(self, "_event_id", "") or "",
+            occurred_at=self._get_played_at(payload) or self._event_now(),
+        )
+        if self._source_event.status != "uncertain" or reference.review_status in {
+            "ignored",
+            "needs_review",
+        }:
+            return False
+        return not reference.sourceplaybackevent_set.filter(
+            status="deleted",
+            occurred_at=self._source_event.occurred_at,
+        ).exists()
+
+    def _claim_playback(self):
+        from integrations.models import SourcePlaybackEvent
+
+        event = getattr(self, "_source_event", None)
+        if not event:
+            return True
+        observation = SourcePlaybackEvent.objects.filter(
+            pk=event.pk, reference_id=event.reference_id, user_id=event.user_id
+        )
+        reference = external_references.lock_playback_references(observation).get(
+            event.reference_id
+        )
+        if not reference or reference.review_status in {"ignored", "needs_review"}:
+            return False
+        return observation.filter(status="uncertain").update(status="applying")
+
+    def _save_movie_state(self, movie, *, played):
+        event = getattr(self, "_source_event", None)
+        with transaction.atomic():
+            if played and not self._claim_playback():
+                return
+            movie.save()
+            if event and played:
+                play = app.models.MoviePlay.objects.create(
+                    movie=movie, end_date=movie.end_date, entry_source=self.SOURCE_LABEL
+                )
+                external_references.bind_source_play(event, play)
 
     def _event_now(self):
         """Return when this event happened, to the minute, for a new play.
@@ -1397,7 +1488,13 @@ class BaseWebhookProcessor:
             if ext_id:
                 response = app.providers.tmdb.find(ext_id, ext_type)
                 if not show_ids_only and response.get("tv_episode_results"):
-                    result = response["tv_episode_results"][0]
+                    candidates = response["tv_episode_results"]
+                    if episode_ids and len(candidates) != 1:
+                        logger.warning(
+                            "Ignoring ambiguous episode identifier from TMDB find"
+                        )
+                        return None, None, None
+                    result = candidates[0]
                     return (
                         result.get("show_id"),
                         result.get("season_number"),
@@ -1720,7 +1817,7 @@ class BaseWebhookProcessor:
                 current_instance.entry_source = self.SOURCE_LABEL
 
             if current_instance.tracker.changed():
-                current_instance.save()
+                self._save_movie_state(current_instance, played=movie_played)
                 logger.info(
                     "Updated existing movie instance to status: %s",
                     current_instance.status,
@@ -1756,7 +1853,7 @@ class BaseWebhookProcessor:
                 )
                 live_playback.close_resume_point_without_play(user.id, movie_item.id)
             else:
-                app.models.Movie.objects.create(
+                new_movie = app.models.Movie(
                     item=movie_item,
                     user=user,
                     progress=progress,
@@ -1767,6 +1864,7 @@ class BaseWebhookProcessor:
                     end_date=now if movie_played else None,
                     entry_source=self.SOURCE_LABEL,
                 )
+                self._save_movie_state(new_movie, played=movie_played)
                 logger.info(
                     "Created new movie instance with status: %s",
                     Status.COMPLETED.value
@@ -2662,6 +2760,18 @@ class BaseWebhookProcessor:
             item_season_metadata,
         )
 
+        self.record_episode_play(user, episode_item, season_instance, tv_instance, payload)
+
+        # Queue collection metadata update for TV show (not episode-specific)
+        self._queue_collection_metadata_update_for_tv(payload, user, tv_item)
+        return episode_item
+
+    def record_episode_play(
+        self, user, episode_item, season_instance, tv_instance, payload
+    ):
+        """Apply the shared play, duplicate, manual-mark and open-check-in rules."""
+        season_number = episode_item.season_number
+        episode_number = episode_item.episode_number
         if self._is_played(payload):
             now = self._get_played_at(payload) or self._event_now()
             # Check for duplicate episode records: webhooks are sometimes
@@ -2684,7 +2794,7 @@ class BaseWebhookProcessor:
                 logger.debug(
                     "Skipping duplicate episode record near %s: %s S%02dE%02d",
                     now,
-                    tv_metadata["title"],
+                    tv_instance.item.title,
                     season_number,
                     episode_number,
                 )
@@ -2721,32 +2831,53 @@ class BaseWebhookProcessor:
                     open_play.end_date = now
                     open_play.save()
                 else:
-                    app.models.Episode.objects.create(
-                        item=episode_item,
-                        related_season=season_instance,
-                        end_date=now,
-                        entry_source=self.SOURCE_LABEL,
-                    )
+                    with transaction.atomic():
+                        event = getattr(self, "_source_event", None)
+                        if event and event.reference.media_type != "episode":
+                            return
+                        if not self._claim_playback():
+                            return
+                        play = app.models.Episode.objects.create(
+                            item=episode_item, related_season=season_instance,
+                            end_date=now, entry_source=self.SOURCE_LABEL,
+                        )
+                        if event:
+                            external_references.bind_source_play(event, play)
                 if self.SOURCE_LABEL and not season_instance.entry_source:
                     season_instance.entry_source = self.SOURCE_LABEL
                     season_instance.save(update_fields=["entry_source"])
                 logger.info(
                     "Marked episode as played: %s S%02dE%02d",
-                    tv_metadata["title"],
+                    tv_instance.item.title,
                     season_number,
                     episode_number,
                 )
         else:
             logger.debug(
                 "Episode not marked as played: %s S%02dE%02d",
-                tv_metadata["title"],
+                tv_instance.item.title,
                 season_number,
                 episode_number,
             )
 
-        # Queue collection metadata update for TV show (not episode-specific)
-        self._queue_collection_metadata_update_for_tv(payload, user, tv_item)
-        return episode_item
+    def _save_flat_anime(self, play, event):
+        if event is None:
+            play.save()
+            return
+        with transaction.atomic():
+            if not self._claim_playback():
+                return
+            if app.models.Anime.objects.filter(
+                user=play.user,
+                item=play.item,
+                status=Status.COMPLETED.value,
+                end_date=event.occurred_at,
+            ).exists():
+                type(event).objects.filter(pk=event.pk).update(status="uncertain")
+                return
+            play.entry_source = self.SOURCE_LABEL
+            play.save()
+            external_references.bind_source_play(event, play)
 
     def _handle_anime(self, media_id, episode_number, payload, user):
         """Handle anime playback event."""
@@ -2772,6 +2903,20 @@ class BaseWebhookProcessor:
 
         from integrations.imports import helpers as import_helpers
 
+        event = getattr(self, "_source_event", None)
+        reported_movie = (
+            event is not None
+            and event.reference.media_type == "movie"
+            and anime_metadata.get("source") == Sources.MAL.value
+            and str(anime_metadata.get("media_id")) == str(media_id)
+            and anime_metadata.get("media_type") == MediaTypes.ANIME.value
+            and (anime_metadata.get("details") or {}).get("format") == "Movie"
+        )
+        if event and event.reference.media_type == "movie" and (
+            not reported_movie or user.group_scrobbled_anime
+        ):
+            # A standalone movie receipt contains no evidence that any grouped episode was watched.
+            return ANIME_EPISODE_REFUSED
         anime_item, _ = import_helpers.get_or_create_item_across_buckets(
             user=user,
             media_id=media_id,
@@ -2780,7 +2925,21 @@ class BaseWebhookProcessor:
             defaults={
                 "title": anime_metadata["title"],
                 "image": anime_metadata["image"],
+                **({"format": "Movie"} if reported_movie else {}),
             },
+        )
+        if reported_movie and not anime_item.format:
+            app.models.Item.objects.filter(
+                pk=anime_item.pk, format=anime_item.format
+            ).update(format="Movie")
+            anime_item.refresh_from_db()
+        from app.services.floppy_identity import identity_for_item
+
+        movie_event = (
+            event
+            if reported_movie
+            and getattr(identity_for_item(anime_item), "kind", None) == "movie"
+            else None
         )
         metadata_resolution.upsert_provider_links(
             anime_item,
@@ -2842,6 +3001,8 @@ class BaseWebhookProcessor:
 
         anime_instances = app.models.Anime.objects.filter(item=anime_item, user=user)
         current_instance = select_preferred_activity_entry(anime_instances)
+        if movie_event and current_instance and current_instance.addressed_identity_id:
+            current_instance = None
 
         if self._is_manual_mark(payload) and current_instance is not None:
             # A tap on something already watched is agreement: it adds no
@@ -2850,7 +3011,7 @@ class BaseWebhookProcessor:
                 return True
             episode_number = max(episode_number, current_instance.progress or 0)
 
-        now = self._event_now()
+        now = movie_event.occurred_at if movie_event else self._event_now()
         is_completed = episode_number == anime_metadata["max_progress"]
         status = Status.COMPLETED.value if is_completed else Status.IN_PROGRESS.value
 
@@ -2866,7 +3027,9 @@ class BaseWebhookProcessor:
                 current_instance.status = status
 
             if current_instance.tracker.changed():
-                current_instance.save()
+                self._save_flat_anime(
+                    current_instance, movie_event if is_completed else None
+                )
                 logger.info(
                     "Updated existing anime instance to status: %s with progress %d",
                     current_instance.status,
@@ -2878,7 +3041,7 @@ class BaseWebhookProcessor:
                     current_instance.item,
                 )
         else:
-            app.models.Anime.objects.create(
+            play = app.models.Anime(
                 item=anime_item,
                 user=user,
                 progress=episode_number,
@@ -2886,6 +3049,7 @@ class BaseWebhookProcessor:
                 start_date=now if not is_completed else None,
                 end_date=now if is_completed else None,
             )
+            self._save_flat_anime(play, movie_event if is_completed else None)
             logger.info(
                 "Created new anime instance with status: %s and progress %d",
                 status,

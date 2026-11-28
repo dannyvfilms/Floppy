@@ -574,7 +574,7 @@ def _entry_url(entry):
     if not item:
         return None
     try:
-        return media_url(item) or None
+        return media_url(item, prefer_permanent=False) or None
     except Exception:
         return None
 

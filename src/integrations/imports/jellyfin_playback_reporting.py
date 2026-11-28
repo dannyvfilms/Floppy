@@ -9,13 +9,20 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import NAMESPACE_URL, uuid5
 
+from django.db import DatabaseError, models, transaction
+from django.db.models.functions import Coalesce, Greatest
 from django.utils import timezone
 
 from app import fork_services_episode, fork_services_movie
 from app import fork_services_play_dedupe as play_dedupe
 from app.models import Episode, MediaTypes, MoviePlay
-from integrations import import_progress
-from integrations.imports.helpers import MediaImportError, decrypt_or_raise
+from app.services.episode_evidence import listed_episode_id, lock_episode_series
+from integrations import external_references, import_progress
+from integrations.imports.helpers import (
+    MediaImportError,
+    decrypt_or_raise,
+    retry_on_lock,
+)
 from integrations.jellyfin_client import (
     JellyfinAuthError,
     JellyfinClient,
@@ -25,7 +32,7 @@ from integrations.jellyfin_sync import (
     _PROVIDER_FIELD_ORDER,
     _SOURCE_TO_JELLYFIN_PROVIDER,
 )
-from integrations.models import ImportRun
+from integrations.models import ImportRun, JellyfinAccount, SourcePlaybackEvent
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +40,7 @@ PLAYBACK_REPORTING_SOURCE = "jellyfin-playback-reporting"
 LIBRARY_BACKFILL_SOURCE = "jellyfin-library-backfill"
 MAX_WARNING_SAMPLES = 20
 MIN_COLUMNS = 9
+RECEIPT_BATCH_SIZE = 500
 _JELLYFIN_PROVIDER_TO_SOURCE = {
     provider: source for source, provider in _SOURCE_TO_JELLYFIN_PROVIDER.items()
 }
@@ -333,6 +341,9 @@ class JellyfinPlaybackReportingImporter:
         self.counts = {MediaTypes.MOVIE.value: 0, MediaTypes.EPISODE.value: 0}
         self.skipped_count = 0
         self.warnings: list[str] = []
+        if account and account.user_id != user.pk:
+            message = "This Jellyfin connection belongs to a different viewer."
+            raise MediaImportError(message)
 
     def import_data(self, payload: bytes | str) -> tuple[dict[str, int], str]:
         """Import rows and return created counts plus human-readable diagnostics."""
@@ -362,7 +373,7 @@ class JellyfinPlaybackReportingImporter:
             if row.user_id != user_id:
                 self._skip(f"Line {row.line_number}: row belongs to another Jellyfin user.")
                 continue
-            self._import_row(row, library)
+            self._observe_without_event_id(row, library)
 
         self._save_skipped_count()
         if self.skipped_count:
@@ -374,13 +385,15 @@ class JellyfinPlaybackReportingImporter:
     def import_activity_rows(
         self,
         entries: list[dict],
+        *,
+        minimum_cursor=0,
     ) -> tuple[dict[str, int], str, int | None]:
         """Import rows fetched from the Playback Reporting REST API.
 
         Unlike ``import_data``, ``entries`` come with a stable ``rowid`` from
         the plugin's own database, so each row gets a rowid-based identity
         instead of the TSV path's content hash. Returns counts, warnings, and
-        the highest rowid seen (for the caller to persist as a cursor).
+        the highest rowid retained by this call.
         """
         if not self.account or not self.account.is_connected:
             message = "Connect Jellyfin before importing Playback Reporting data."
@@ -389,6 +402,25 @@ class JellyfinPlaybackReportingImporter:
             message = "Jellyfin user identity is missing. Reconnect Jellyfin before importing."
             raise MediaImportError(message)
 
+        scope = self._scope()
+        ordered = sorted(
+            entries,
+            key=lambda entry: (
+                entry.get("rowid") if type(entry.get("rowid")) is int else 0
+            ),
+        )
+        max_rowid = minimum_cursor
+        for start in range(0, max(1, len(ordered)), RECEIPT_BATCH_SIZE):
+            batch = ordered[start : start + RECEIPT_BATCH_SIZE]
+            max_rowid = retry_on_lock(
+                lambda batch=batch, cursor=max_rowid: self._retain_activity(
+                    batch, scope, cursor
+                )
+            )
+        pending = SourcePlaybackEvent.objects.filter(**scope, status="pending")
+        total = retry_on_lock(pending.count)
+        if not total:
+            return self.counts, "\n".join(self.warnings), max_rowid
         api_key = decrypt_or_raise(self.account.api_key)
         client = JellyfinClient(
             self.account.base_url,
@@ -396,30 +428,21 @@ class JellyfinPlaybackReportingImporter:
             self.account.jellyfin_user_id,
         )
         library = self._load_library(client)
-        user_id = str(self.account.jellyfin_user_id)
+        index = last_pk = 0
 
-        max_rowid = None
-        total = len(entries)
-        for index, entry in enumerate(entries, start=1):
-            import_progress.report(index, total, "Jellyfin Playback Activity")
-            rowid = entry.get("rowid")
-            if isinstance(rowid, int):
-                max_rowid = rowid if max_rowid is None else max(max_rowid, rowid)
-
-            row = _row_from_api(entry)
-            if row is None:
-                self._skip(f"Row {rowid}: could not parse Playback Activity entry.")
-                continue
-            if row.user_id != user_id:
-                continue
-            self._import_row(
-                row,
-                library,
-                source_id=row.source_identity(
-                    rowid=rowid,
-                    scope=self.account.identity_scope,
-                ),
+        def next_batch():
+            return list(
+                pending.filter(pk__gt=last_pk)
+                .select_related("reference")
+                .order_by("pk")[:RECEIPT_BATCH_SIZE]
             )
+
+        while batch := retry_on_lock(next_batch):
+            for event in batch:
+                index += 1
+                import_progress.report(index, total, "Jellyfin Playback Activity")
+                retry_on_lock(lambda event=event: self._retry_event(event, library))
+            last_pk = batch[-1].pk
 
         self._save_skipped_count()
         if self.skipped_count:
@@ -427,6 +450,161 @@ class JellyfinPlaybackReportingImporter:
                 f"Playback Reporting skipped {self.skipped_count} row(s); see the details above."
             )
         return self.counts, "\n".join(dict.fromkeys(self.warnings)), max_rowid
+
+    def _retain_activity(self, entries, scope, minimum_cursor):
+        """Retain every eligible observation and advance its connection cursor together."""
+        maximum = minimum_cursor
+        account = self._connected_account()
+        with transaction.atomic():
+            # This first write also serializes SQLite, which has no row locks.
+            if not account.update(
+                playback_reporting_last_rowid=models.F("playback_reporting_last_rowid")
+            ):
+                message = "The Jellyfin connection changed while fetching its activity."
+                raise MediaImportError(message)
+            for entry in entries:
+                rowid = entry.get("rowid")
+                if type(rowid) is int and rowid > 0:
+                    maximum = max(maximum, rowid)
+                else:
+                    rowid = None
+                row = _row_from_api({**entry, "rowid": rowid})
+                if not row:
+                    self._skip(f"Row {rowid}: could not parse Playback Activity entry.")
+                    continue
+                if row.user_id != scope["account_key"] or row.item_type.lower() not in {
+                    "movie",
+                    "episode",
+                }:
+                    continue
+                self._retain_row(row, rowid, scope)
+            account.update(
+                playback_reporting_last_rowid=Greatest(
+                    Coalesce(
+                        "playback_reporting_last_rowid",
+                        0,
+                        output_field=models.BigIntegerField(),
+                    ),
+                    models.Value(maximum),
+                    output_field=models.BigIntegerField(),
+                ),
+            )
+        return maximum
+
+    def _connected_account(self):
+        return JellyfinAccount.objects.filter(
+            pk=self.account.pk,
+            user=self.user,
+            user__is_active=True,
+            server_id=self.account.server_id,
+            jellyfin_user_id=self.account.jellyfin_user_id,
+            base_url=self.account.base_url,
+            connection_broken=False,
+        ).exclude(api_key="")
+
+    def _scope(self):
+        return {
+            "user": self.user,
+            "provider": "jellyfin",
+            "account_key": self.account.jellyfin_user_id,
+            "server_key": self.account.server_id
+            or hashlib.sha256(self.account.base_url.encode()).hexdigest(),
+        }
+
+    def _retain_row(self, row, rowid, scope):
+        source_account = external_references.server_account_scope(
+            scope["account_key"], scope["server_key"]
+        )
+        reference = external_references.save_observation(
+            self.user,
+            "jellyfin",
+            source_account,
+            "item_id",
+            row.item_id,
+            row.item_type.lower(),
+        )
+        return external_references.retain_playback_event(
+            reference,
+            account_key=scope["account_key"],
+            server_key=scope["server_key"],
+            event_id=rowid,
+            occurred_at=row.date_created,
+            duration_seconds=row.play_duration,
+        )
+
+    def _observe_without_event_id(self, row, library, *, source_id=None, played=False):
+        if row.item_type.lower() not in {"movie", "episode"}:
+            self._skip(
+                f"Line {row.line_number}: unsupported item type {row.item_type!r}."
+            )
+            return
+        with transaction.atomic():
+            if not self._connected_account().update(
+                playback_reporting_last_rowid=models.F("playback_reporting_last_rowid")
+            ):
+                message = "The Jellyfin connection changed while fetching its activity."
+                raise MediaImportError(message)
+            event = self._retain_row(row, None, self._scope())
+            if event.reference.review_status in {"ignored", "needs_review"}:
+                return
+            if SourcePlaybackEvent.objects.filter(
+                reference=event.reference,
+                status="deleted",
+                occurred_at=row.date_created,
+            ).exists():
+                self._skip(
+                    f"Line {row.line_number}: an earlier delivery at this time was deleted."
+                )
+                return
+            before = self.counts[row.item_type.lower()]
+            play = self._import_row(
+                row, library, source_id=source_id, played=played, event=event
+            )
+            if play is not None and self.counts[row.item_type.lower()] > before:
+                external_references.bind_source_play(event, play)
+
+    def _retry_event(self, event, library):
+        row = PlaybackReportingRow(
+            event.occurred_at,
+            event.account_key,
+            event.reference.external_identity,
+            event.reference.media_type,
+            "",
+            "",
+            "",
+            "",
+            event.duration_seconds,
+            int(event.event_id),
+        )
+        with transaction.atomic():
+            if not self._connected_account().update(
+                playback_reporting_last_rowid=models.F("playback_reporting_last_rowid")
+            ):
+                return
+            pending = SourcePlaybackEvent.objects.filter(
+                pk=event.pk, reference_id=event.reference_id, status="pending",
+                reference__user=self.user, **self._scope(),
+            )
+            reference = external_references.lock_playback_references(pending).get(
+                event.reference_id
+            )
+            if not reference or not pending.update(status="applying"):
+                return
+            event.reference = reference
+            play = None
+            if reference.review_status not in {"ignored", "needs_review"}:
+                play = self._import_row(
+                    row,
+                    library,
+                    source_id=f"{PLAYBACK_REPORTING_SOURCE}:event:{event.pk}",
+                    event=event,
+                )
+            if play is None:
+                SourcePlaybackEvent.objects.filter(pk=event.pk).update(
+                    status=event.status
+                )
+                return
+            external_references.bind_source_play(event, play)
 
     def import_library_backfill(self) -> tuple[dict[str, int], str]:
         """Backfill history from Jellyfin's current Played/LastPlayedDate state.
@@ -465,7 +643,7 @@ class JellyfinPlaybackReportingImporter:
             if row is None:
                 self._skip(f"Item {item_id}: missing a usable last-played date.")
                 continue
-            self._import_row(
+            self._observe_without_event_id(
                 row,
                 library,
                 source_id=f"{LIBRARY_BACKFILL_SOURCE}:{item_id}",
@@ -499,70 +677,244 @@ class JellyfinPlaybackReportingImporter:
         *,
         source_id: str | None = None,
         played: bool = False,
-    ) -> None:
+        event=None,
+    ):
         item = library.get(row.item_id)
         normalized_type = row.item_type.casefold()
         if item is None:
-            self._skip(f"Line {row.line_number}: Jellyfin item {row.item_id} was not found.")
-            return
+            self._skip(
+                f"Line {row.line_number}: Jellyfin item {row.item_id} was not found."
+            )
+            return None
         if normalized_type not in {"movie", "episode"}:
-            self._skip(f"Line {row.line_number}: unsupported item type {row.item_type!r}.")
-            return
+            self._skip(
+                f"Line {row.line_number}: unsupported item type {row.item_type!r}."
+            )
+            return None
         if str(item.get("Type", "")).casefold() != normalized_type:
-            self._skip(f"Line {row.line_number}: Jellyfin item type did not match the export.")
-            return
+            self._skip(
+                f"Line {row.line_number}: Jellyfin item type did not match the export."
+            )
+            return None
 
         # Played is authoritative only for the core-library backfill. The
         # library's current Played flag cannot prove a historical session ended.
         if not played:
             runtime_ticks = item.get("RunTimeTicks")
             if not isinstance(runtime_ticks, int) or runtime_ticks <= 0:
-                self._skip(f"Line {row.line_number}: Jellyfin runtime was missing or invalid.")
-                return
+                self._skip(
+                    f"Line {row.line_number}: Jellyfin runtime was missing or invalid."
+                )
+                return None
             if row.play_duration * 10_000_000 * 5 < runtime_ticks * 4:
+                if event:
+                    event.status = "ineligible"
                 self._skip(f"Line {row.line_number}: session was below 80% of runtime.")
-                return
+                return None
 
         candidates = _provider_candidates(item)
         series_item = None
         episode_numbers = None
-        if normalized_type == "episode":
+        target = (
+            event.reference.corrected_item
+            if event and event.reference.review_status == "corrected"
+            else None
+        )
+        if normalized_type == "episode" and not target:
             series_item = library.get(str(item.get("SeriesId")))
             episode_numbers = _episode_numbers(item)
-            if series_item is None or str(series_item.get("Type", "")).casefold() != "series":
-                self._skip(f"Line {row.line_number}: parent Jellyfin series was not found.")
-                return
+            if (
+                series_item is None
+                or str(series_item.get("Type", "")).casefold() != "series"
+            ):
+                self._skip(
+                    f"Line {row.line_number}: parent Jellyfin series was not found."
+                )
+                return None
             if episode_numbers is None:
-                self._skip(f"Line {row.line_number}: season/episode numbers were invalid.")
-                return
+                self._skip(
+                    f"Line {row.line_number}: season/episode numbers were invalid."
+                )
+                return None
             candidates = _provider_candidates(series_item)
 
+        if target and target.media_type != normalized_type:
+            self._skip(
+                f"Line {row.line_number}: the saved correction has a different type."
+            )
+            return None
+        if target:
+            candidates = [(target.source, target.media_id)]
+            episode_numbers = (target.season_number, target.episode_number)
         if not candidates:
             self._skip(f"Line {row.line_number}: no supported provider ID was found.")
-            return
+            return None
 
         source, media_id = candidates[0]
+        if event and normalized_type == "episode" and not target:
+            SourcePlaybackEvent.objects.filter(pk=event.pk).update(
+                candidate_provider=source, candidate_series=media_id
+            )
+            lock_episode_series([(source, media_id)])
+            official = listed_episode_id(source, media_id, *episode_numbers)
+            if not official or (source, official) not in _provider_candidates(item):
+                self._skip(
+                    f"Line {row.line_number}: waiting for verified episode identity."
+                )
+                return None
+        if event and event.event_id:
+            legacy_id = row.source_identity(
+                rowid=event.event_id, scope=self.account.identity_scope
+            )
+            if normalized_type == "movie":
+                legacy = MoviePlay.objects.filter(
+                    movie__user=self.user,
+                    movie__item__source=source,
+                    movie__item__media_id=media_id,
+                    external_id=legacy_id,
+                    end_date=row.date_created,
+                ).first()
+            else:
+                legacy = Episode.all_objects.filter(
+                    related_season__user=self.user,
+                    item__source=source,
+                    item__media_id=media_id,
+                    item__season_number=episode_numbers[0],
+                    item__episode_number=episode_numbers[1],
+                    watch_operation_id=uuid5(NAMESPACE_URL, legacy_id),
+                    end_date=row.date_created,
+                ).first()
+            if legacy is not None:
+                if not self.account.identity_scope:
+                    event.status = "uncertain"
+                    self._skip(
+                        f"Line {row.line_number}: the earlier row ID has no server scope."
+                    )
+                    return None
+                if hasattr(legacy, "source_event"):
+                    self._skip(
+                        f"Line {row.line_number}: the old play has a different source binding."
+                    )
+                    return None
+                actual = (
+                    legacy.movie.item if normalized_type == "movie" else legacy.item
+                )
+                if (target and actual.pk != target.pk) or (
+                    normalized_type == "episode"
+                    and not target
+                    and (
+                        actual.episode_order_id
+                        or actual.provider_episode_id != official
+                    )
+                ):
+                    self._skip(
+                        f"Line {row.line_number}: the old play's physical target is unresolved."
+                    )
+                    return None
+                return legacy
+            if self._overlaps_unidentified_play(
+                event, row, source, media_id, episode_numbers, item
+            ):
+                event.status = "uncertain"
+                self._skip(
+                    f"Line {row.line_number}: an earlier import has no event ID to compare."
+                )
+                return None
         source_id = source_id or row.source_identity()
         window = _playback_window(row, item)
+        prior_count = self.counts[normalized_type]
         try:
-            if normalized_type == "movie":
-                self._import_movie(row, media_id, source, source_id, window)
-            else:
-                self._import_episode(
-                    row,
-                    media_id,
-                    source,
-                    source_id,
-                    episode_numbers,
-                    window,
-                )
+            with transaction.atomic():
+                if normalized_type == "movie":
+                    play = self._import_movie(
+                        row, media_id, source, source_id, window, event=event
+                    )
+                else:
+                    play = self._import_episode(
+                        row,
+                        media_id,
+                        source,
+                        source_id,
+                        episode_numbers,
+                        window,
+                        event=event,
+                    )
+                if event and play is not None:
+                    actual = (
+                        play.movie.item if isinstance(play, MoviePlay) else play.item
+                    )
+                    if (
+                        (actual.source, actual.media_id) != (source, media_id)
+                        or (target and actual.pk != target.pk)
+                        or (
+                            not target
+                            and normalized_type == "episode"
+                            and (
+                                actual.episode_order_id
+                                or actual.provider_episode_id != official
+                                or listed_episode_id(source, media_id, *episode_numbers)
+                                != official
+                            )
+                        )
+                    ):
+                        transaction.set_rollback(True)
+                        self.counts[normalized_type] = prior_count
+                        self._skip(
+                            f"Line {row.line_number}: playback target changed during resolution."
+                        )
+                        return None
+                return play
+        except DatabaseError:
+            self.counts[normalized_type] = prior_count
+            raise
         except Exception as error:  # provider metadata failures are row-level skips
+            self.counts[normalized_type] = prior_count
             logger.warning(
                 "Playback Reporting row %s could not be imported: %s",
                 row.line_number,
                 error,
             )
             self._skip(f"Line {row.line_number}: could not resolve metadata ({error}).")
+
+    def _overlaps_unidentified_play(self, event, row, source, media_id, numbers, item):
+        if SourcePlaybackEvent.objects.filter(
+            user_id=event.user_id,
+            provider=event.provider,
+            account_key=event.account_key,
+            server_key=event.server_key,
+            reference__external_identity=event.reference.external_identity,
+            reference__media_type=event.reference.media_type,
+            event_id="",
+            status__in=("played", "deleted"),
+            occurred_at__range=_playback_window(row, item),
+        ).exists():
+            return True
+        # Before event receipts, TSV and core-library imports persisted only a
+        # content hash or item key. A nearby legacy play can only be held for review.
+        if row.item_type.lower() == "movie":
+            candidates = MoviePlay.objects.filter(
+                movie__user=self.user,
+                movie__item__source=source,
+                movie__item__media_id=media_id,
+                source_event__isnull=True,
+                entry_source="jellyfin",
+            ).filter(
+                models.Q(external_id__startswith=f"{PLAYBACK_REPORTING_SOURCE}:hash:")
+                | models.Q(external_id__startswith=f"{LIBRARY_BACKFILL_SOURCE}:")
+            )
+        else:
+            candidates = Episode.all_objects.filter(
+                related_season__user=self.user,
+                item__source=source,
+                item__media_id=media_id,
+                item__season_number=numbers[0],
+                item__episode_number=numbers[1],
+                source_event__isnull=True,
+                entry_source="jellyfin",
+                watch_operation_id__isnull=False,
+            )
+        start, end = _playback_window(row, item)
+        return candidates.filter(end_date__gte=start, end_date__lte=end).exists()
 
     def _import_movie(
         self,
@@ -571,39 +923,45 @@ class JellyfinPlaybackReportingImporter:
         source: str,
         source_id: str,
         window: tuple[datetime, datetime],
-    ) -> None:
-        if MoviePlay.objects.filter(
+        *,
+        event=None,
+    ):
+        existing = MoviePlay.objects.filter(
             movie__user=self.user,
             external_id=source_id,
-        ).exists():
+        ).first()
+        if existing:
             self._skip(f"Line {row.line_number}: already imported.")
-            return
+            return existing
 
         # The same play may already have been recorded by the Jellyfin webhook
         # (#1162), which timestamps a play at playback-stop while this import
         # uses playback-start, so the two rows never share an external_id.
-        known = play_dedupe.existing_movie_play_times(
-            self.user,
-            media_ids=[media_id],
-            source=source,
-        )
-        duplicate = any(known.is_duplicate(media_id, moment) for moment in window)
-        if duplicate:
-            self._skip(f"Line {row.line_number}: duplicate of an existing play.")
-            return
+        if not event or not event.event_id:
+            known = play_dedupe.existing_movie_play_times(
+                self.user, media_ids=[media_id], source=source
+            )
+            if any(known.is_duplicate(media_id, moment) for moment in window):
+                self._skip(
+                    f"Line {row.line_number}: possible overlap with an existing play."
+                )
+                return None
 
         movie = fork_services_movie.resolve_or_create_movie(self.user, media_id, source)
         import_run_id = import_progress.get_current_import_run_id()
         if import_run_id and movie.import_run_id != import_run_id:
             movie.import_run_id = import_run_id
             movie.save(update_fields=["import_run"])
-        _, created = movie.watch(
-            row.date_created, external_id=source_id, entry_source="jellyfin",
+        play, created = movie.watch(
+            row.date_created,
+            external_id=source_id,
+            entry_source="jellyfin",
         )
         if created:
             self.counts[MediaTypes.MOVIE.value] += 1
         else:
             self._skip(f"Line {row.line_number}: already imported.")
+        return play
 
     def _import_episode(
         self,
@@ -613,29 +971,36 @@ class JellyfinPlaybackReportingImporter:
         source_id: str,
         episode_numbers: tuple[int, int] | None,
         window: tuple[datetime, datetime],
-    ) -> None:
+        *,
+        event=None,
+    ):
         if episode_numbers is None:
             self._skip(f"Line {row.line_number}: season/episode numbers were invalid.")
-            return
+            return None
         season_number, episode_number = episode_numbers
         operation_id = uuid5(NAMESPACE_URL, source_id)
-        if Episode.objects.filter(watch_operation_id=operation_id).exists():
+        existing = Episode.objects.filter(
+            watch_operation_id=operation_id, related_season__user=self.user
+        ).first()
+        if existing:
             self._skip(f"Line {row.line_number}: already imported.")
-            return
+            return existing
 
         # The same play may already have been recorded by the Jellyfin webhook
         # (#1162), which timestamps a play at playback-stop while this import
         # uses playback-start, so the two rows never share a watch_operation_id.
-        known = play_dedupe.existing_episode_play_times(
-            self.user,
-            media_ids=[media_id],
-            source=source,
-        )
-        key = (media_id, season_number, episode_number)
-        duplicate = any(known.is_duplicate(key, moment) for moment in window)
-        if duplicate:
-            self._skip(f"Line {row.line_number}: duplicate of an existing play.")
-            return
+        if not event or not event.event_id:
+            known = play_dedupe.existing_episode_play_times(
+                self.user, media_ids=[media_id], source=source
+            )
+            if any(
+                known.is_duplicate((media_id, season_number, episode_number), moment)
+                for moment in window
+            ):
+                self._skip(
+                    f"Line {row.line_number}: possible overlap with an existing play."
+                )
+                return None
 
         season = fork_services_episode.resolve_or_create_season(
             self.user,
@@ -653,6 +1018,7 @@ class JellyfinPlaybackReportingImporter:
             self.counts[MediaTypes.EPISODE.value] += 1
         else:
             self._skip(f"Line {row.line_number}: already imported.")
+        return result.episode
 
     def _skip(self, message: str) -> None:
         self.skipped_count += 1

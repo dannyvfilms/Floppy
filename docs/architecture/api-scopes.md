@@ -260,6 +260,7 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/exports/backup-status/` | GET | NEVER |
 | `/api/v1/exports/history/` | GET | `exports:read` |
 | `/api/v1/exports/schedules/` | DELETE GET POST | DELETE NEVER; GET `exports:read`; POST NEVER |
+| `/api/v1/floppy/{kind}/{public_id}/fields/{field}/` | DELETE PUT | `metadata:write` |
 | `/api/v1/history/` | GET | `watchlist:read` |
 | `/api/v1/history/days/{day_key}/` | GET | `watchlist:read` |
 | `/api/v1/history/entries/{media_type}/{instance_id}/` | DELETE PATCH | `watchlist:write` |
@@ -450,6 +451,7 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/user/home-screen/lists/` | GET | `user:read` |
 | `/api/v1/user/import-settings/` | GET PUT | GET `user:read`; PUT `user:write` |
 | `/api/v1/user/library-maintenance/` | GET POST | GET `user:read`; POST NEVER |
+| `/api/v1/user/metadata-preferences/` | GET PATCH | GET `user:read`; PATCH `user:write` |
 | `/api/v1/user/navigation/` | GET | `user:read` |
 | `/api/v1/user/notifications/` | GET PATCH | GET `user:read`; PATCH `user:write` |
 | `/api/v1/user/notifications/exclusions/` | DELETE GET POST | DELETE `user:write`; GET `user:read`; POST `user:write` |
@@ -481,3 +483,19 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 
 If no existing scope fits, add one to `SCOPE_DESCRIPTIONS` and document it here.
 Do not reach for `ANY_SCOPE` to avoid the decision.
+
+### Permanent movie, show, season and episode addresses
+
+Video detail and stored metadata responses include `field_selection` entries with the displayed value, origin, provider and language. A value from a related source can also include its typed Floppy address. `metadata_active_fields` lists the fields to apply over legacy presentation. `provider_ratings` keeps each visible provider's score, scale and vote count together. Public views use public defaults.
+
+Read or PATCH `/api/v1/user/metadata-preferences/` to manage `default_order`, individual `field_orders` and `rating_visibility`. Each submitted field order replaces that field's priority list. An empty list restores the default. The preference and provider keys appear in the verified OpenAPI schema. A viewer with `metadata:write` and an owned record can PUT a single `value` at the supplied `metadata_field_url_template`. An empty string explicitly displays a blank. DELETE the same URL to restore the normal selection. Both operations return the updated private projection.
+
+The existing item metadata PATCH also saves supported display fields privately for an ordinary video catalog record. Manual Items and the viewer's explicit Custom provider retain their shared editing behavior. An archived Floppy address retains its original source label and the viewer's existing overrides. Its owner can clear an existing override while the address remains visible. New overrides require a live, owned Item.
+
+The typed resource is `/api/v1/floppy/{kind}/{uuid}/`. It reads the saved Item and cached provider data without contacting a catalog. Stored public shows and seasons retain the published children in their own library and episode order. Public reads see only public catalogue metadata or an exact item in the supplied public list. A signed-in read uses `watchlist:read`. Detail responses include the original bookmark, the viewer's permitted relationship and edition choices, and action URLs. Links and controls are filtered by both account and token authority. An unavailable source retains its original title and address.
+
+The `link/` and `unlink/` operations require `metadata:write`. Both endpoints of a personal correction must be in the viewer's own records or lists. A shared decision additionally requires the Django permission `app.manage_floppy_catalog`. Supply the other Floppy UUID in `target`, a `relationship` of `title`, `edition`, `version` or `part`, and a `scope` of `personal` or `shared`. Parts are directional, from the package to its part. An edition link identifies selectable alternatives. A version link states that two provider records refer to the same edition.
+
+Use `relationship: source`, `scope: personal` and an integer `source_reference_id` in place of `target` to attach or detach an imported server record. The caller must own that reference. A detach must name its original or current authorized title.
+
+Use `watchlist:write` and POST `watch/` for an individual movie or episode. Supply `operation_id` to retry the same watch and `played_at` to set its date. An ambiguous edition returns HTTP 409 with `code: edition_required`. Resubmit with an available edition UUID. The play retains its original Floppy address through a later split. PATCH or DELETE the returned `play_url` to change that instance's date or remove it. Its address qualifies the integer play ID with the storage type (`movieplay`, `episode` or `anime`). Each request checks the original viewer's entitlement to the play. Show and season reads can publish the permanent addresses of individually available children.

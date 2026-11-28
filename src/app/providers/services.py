@@ -47,6 +47,7 @@ from app.providers import (
     tmdb,
     tvdb,
 )
+from app.services.metadata_observations import successful_provider_response
 
 logger = logging.getLogger(__name__)
 TRANSIENT_HTTP_STATUS_CODES = frozenset(
@@ -97,6 +98,23 @@ REQUEST_TIMEOUT_INTERACTIVE = 10
 COMICVINE_REQUEST_TIMEOUT = 20
 
 _interactive_request = contextvars.ContextVar("_interactive_request", default=False)
+_cached_provider_reads = contextvars.ContextVar("_cached_provider_reads", default=False)
+
+
+@contextmanager
+def cached_provider_reads(*, enabled=True):
+    """Allow provider cache hits while preventing network I/O during stored detail reads."""
+    token = _cached_provider_reads.set(enabled or _cached_provider_reads.get())
+    try:
+        yield
+    finally:
+        _cached_provider_reads.reset(token)
+
+
+def require_live_provider(provider):
+    """Stop a cache-only detail read before provider authentication or transport."""
+    if _cached_provider_reads.get():
+        raise ProviderCacheMissError(provider)
 
 
 def request_timeout(default=None):
@@ -517,6 +535,7 @@ def resilient_request(method, url, **kwargs):
     provider response without api_request()'s retry/cooldown handling
     (e.g. Trakt device-code polling, HowLongToBeat scraping).
     """
+    require_live_provider("catalog")
     request_func = {
         "GET": session.get,
         "POST": session.post,
@@ -616,6 +635,19 @@ class ProviderAPIError(Exception):
             message += f": {details}"
         message += ". Check the logs for more details."
         super().__init__(message)
+
+
+class ProviderCacheMissError(ProviderAPIError):
+    """A stored detail read reached an uncached provider value without sending a request."""
+
+    response = None
+    status_code = None
+
+    def __init__(self, provider):
+        """Identify the missing cache entry without reporting a provider outage."""
+        self.provider = provider
+        self.provider_label = Sources(provider).label if provider in Sources.values else provider.title()
+        Exception.__init__(self, "No cached provider response.")
 
 
 class ProviderNotConfiguredError(ProviderAPIError):
@@ -804,6 +836,7 @@ def api_request(
     Returns:
         Parsed JSON dict, ElementTree for XML or str for text
     """
+    require_live_provider(provider)
     if cache.get(_rate_limit_cooldown_key(provider, headers)):
         logger.warning("%s request skipped: provider is in rate-limit cooldown", provider)
         raise ProviderAPIError(
@@ -1192,6 +1225,7 @@ def _resolve_video_metadata(media_id, source):
     return metadata
 
 
+@successful_provider_response()
 def get_media_metadata(
     media_type,
     media_id,
@@ -1248,6 +1282,15 @@ def get_media_metadata(
         if media_type == "tv_with_seasons":
             media_type = MediaTypes.TV.value
         return _ensure_title_fields(manual.metadata(media_id, media_type))
+
+    if _cached_provider_reads.get():
+        # An identifier from one catalog must not hit another catalog's cache.
+        catalog_type = "tv" if media_type == "tv_with_seasons" else media_type
+        if (
+            catalog_type in {"movie", "tv", "season", "episode", "anime"}
+            and source not in config.get_sources(catalog_type)
+        ):
+            raise ProviderCacheMissError(source)
 
     def tmdb_season_metadata():
         """Return TMDB season metadata or raise a not-found error."""

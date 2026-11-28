@@ -42,6 +42,7 @@ from app.models import (
     Book,
     Comic,
     Episode,
+    FloppyIdentity,
     Game,
     Manga,
     MediaTypes,
@@ -779,7 +780,7 @@ def _attach_session_notes(days):
     ids_by_media_type = defaultdict(set)
     for day in days:
         for entry in day.get("entries", []):
-            instance_id = entry.get("instance_id")
+            instance_id = entry.get("tracker_id") or entry.get("instance_id")
             media_type = entry.get("media_type")
             if instance_id is not None and media_type != MediaTypes.MUSIC.value:
                 ids_by_media_type[media_type].add(instance_id)
@@ -807,7 +808,7 @@ def _attach_session_notes(days):
     for day in days:
         for entry in day.get("entries", []):
             media_notes = notes_by_media_type.get(entry.get("media_type"), {})
-            entry["notes"] = media_notes.get(entry.get("instance_id"), "")
+            entry["notes"] = media_notes.get(entry.get("tracker_id") or entry.get("instance_id"), "")
 
 
 def _build_session_history_stats(history_days):
@@ -922,6 +923,8 @@ def _history_feed_sessions(history_days, user):
             sessions.append(
                 {
                     "key": entry.get("entry_key") or f"session-{len(sessions)}",
+                    "instance_id": entry.get("instance_id"),
+                    **({"record_type": entry["record_type"]} if entry.get("record_type") else {}),
                     "date": date_key,
                     "when": when,
                     "label": _history_feed_verb(entry),
@@ -936,10 +939,73 @@ def _history_feed_sessions(history_days, user):
     return sessions
 
 
+def _session_episode(request, filters):
+    """Choose an exact authorized episode for the owner's activity calendar."""
+    from app.services.floppy_identity import (
+        can_view_identity,
+        resolve_identity,
+        source_identities,
+    )
+
+    if "floppy_id" in request.GET or "floppy_kind" in request.GET:
+        if request.GET.get("floppy_kind") != "episode":
+            raise FloppyIdentity.DoesNotExist
+        identity = resolve_identity("episode", request.GET.get("floppy_id"))
+    elif (
+        filters.get("media_type") in {"tv", "episode", "anime"}
+        and filters.get("source")
+        and filters.get("media_id")
+        and filters.get("season_number") is not None
+        and filters.get("episode_number") is not None
+    ):
+        addresses = source_identities(
+            filters["source"],
+            "episode",
+            filters["media_id"],
+            season_number=filters["season_number"],
+            episode_number=filters["episode_number"],
+            library_media_type=request.GET.get("library_media_type"),
+        )
+        if not request.GET.get("library_media_type"):
+            addresses = (
+                addresses.filter(library_media_type="anime")
+                if filters["media_type"] == "anime"
+                else addresses.exclude(library_media_type="anime")
+            )
+        candidates = list(addresses.select_related("item")[:2])
+        if not candidates:
+            return None
+        if len(candidates) != 1:
+            if not all(can_view_identity(candidate, request.user) for candidate in candidates):
+                raise FloppyIdentity.DoesNotExist
+            raise FloppyIdentity.MultipleObjectsReturned
+        identity = candidates[0]
+    else:
+        return None
+    if not can_view_identity(identity, request.user):
+        raise FloppyIdentity.DoesNotExist
+    return identity
+
+
 @require_GET
 def activity_sessions_modal(request):
     """Return the in-place, date-grouped activity history for one media item."""
     filters, logging_style = _parse_history_filters(request)
+
+    try:
+        episode = _session_episode(request, filters)
+    except FloppyIdentity.DoesNotExist:
+        return JsonResponse({"detail": "Episode not found."}, status=404)
+    except FloppyIdentity.MultipleObjectsReturned:
+        return JsonResponse(
+            {
+                "detail": "Choose a permanent episode address.",
+                "code": "ambiguous_episode",
+            },
+            status=409,
+        )
+    if episode:
+        filters = {"media_type": "tv", "episode_identity": episode}
     history_days = history_cache_reader.get_history_days(
         request.user,
         filters,
@@ -1447,7 +1513,9 @@ def _history_feed_activity_url(entry):
     media_id = item.get("media_id")
     source = item.get("source")
     params = {}
-    if media_type == MediaTypes.MUSIC.value and album.get("id"):
+    if media_type == "episode" and item.get("floppy_kind") == "episode" and item.get("floppy_id"):
+        params = {"floppy_kind": "episode", "floppy_id": item["floppy_id"]}
+    elif media_type == MediaTypes.MUSIC.value and album.get("id"):
         params["album"] = album["id"]
     elif media_type == MediaTypes.PODCAST.value and show.get("id"):
         params["media_type"] = MediaTypes.PODCAST.value
@@ -1523,7 +1591,9 @@ def _history_feed_entry(entry, history_mode, user, request, index=0):
             when = user_tags.user_date_format(played_at, user)
         else:
             when = user_tags.user_datetime_format(played_at, user)
+    detached = bool(entry.get("tracking_item") and not entry.get("item"))
     return {
+        "unlinked": detached,
         "key": entry.get("entry_key") or f"history-entry-{index}",
         # The full shared card the release page renders: status/runtime chips,
         # hover actions and the play-count line. Callers that only need the row
@@ -1552,12 +1622,12 @@ def _history_feed_entry(entry, history_mode, user, request, index=0):
         "runtimeMinutes": entry.get("runtime_minutes") or 0,
         "canEdit": bool(track),
         "canDelete": False,
-        "canViewActivity": history_mode != "release",
+        "canViewActivity": history_mode != "release" and not detached,
         "editUrl": track.get("url") if track else None,
         "editTarget": track.get("target") if track else None,
         "editVals": track.get("vals") if track else None,
         "activityUrl": _history_feed_activity_url(entry)
-        if history_mode != "release"
+        if history_mode != "release" and not detached
         else None,
         "activityTarget": "#session-history-modal-host",
         "activityVals": {},

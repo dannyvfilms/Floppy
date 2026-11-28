@@ -3,6 +3,7 @@ from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
+from billiard.exceptions import SoftTimeLimitExceeded
 from django.contrib.auth import get_user_model
 from django.test import TestCase, tag
 
@@ -431,6 +432,45 @@ class ImportYamtrackRaggedRows(TestCase):
             book.end_date,
             datetime(2023, 1, 9, 5, 0, 0, tzinfo=UTC),
         )
+
+    def test_manual_receipt_warnings_still_precede_source_receipt_warnings(self):
+        data = BytesIO(
+            b"row_type,manual_play_data,source_playback_data\n"
+            b"source_playback_event,,{},unexpected\n"
+            b"manual_play,{},\n"
+            b"source_playback_event,,{}\n"
+        )
+
+        _, warnings = yamtrack.importer(data, self.user, "new")
+
+        self.assertEqual(
+            warnings.splitlines(),
+            [
+                "Skipped a malformed manual watch receipt.",
+                "Skipping row 1: it has more columns than the header.",
+                "Skipped a malformed playback source observation.",
+            ],
+        )
+
+    def test_manual_receipt_timeout_still_defers_pending_source_receipts(self):
+        data = BytesIO(
+            b"row_type,manual_play_data,source_playback_data\n"
+            b"source_playback_event,,{}\n"
+            b"manual_play,{},\n"
+        )
+
+        with (
+            patch.object(
+                yamtrack.playback_portable,
+                "restore_manual",
+                side_effect=SoftTimeLimitExceeded,
+            ),
+            patch.object(yamtrack.playback_portable, "restore_source") as restore_source,
+        ):
+            _, warnings = yamtrack.importer(data, self.user, "new")
+
+        restore_source.assert_not_called()
+        self.assertIn("Import stopped partway", warnings)
 
 
 @tag("network")

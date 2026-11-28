@@ -1139,6 +1139,31 @@ class Metadata(TestCase):
             1,
         )
 
+    @patch("app.providers.tmdb.services.api_request")
+    def test_verified_series_id_uses_the_addressed_series_assertion(self, request):
+        """A cached title match cannot supply a missing or malformed assertion."""
+        tmdb.set_tvdb_id_override("1396", "9999")
+        self.addCleanup(cache.clear)
+        request.return_value = {"id": 1396, "tvdb_id": 81189}
+        self.assertEqual(tmdb.verified_tvdb_series_id("1396"), "81189")
+        self.assertEqual(request.call_args.args, (
+            Sources.TMDB.value, "GET", f"{tmdb.base_url}/tv/1396/external_ids",
+        ))
+        for payload in (
+            None, [], {}, {"tvdb_id": 81189}, {"id": 1, "tvdb_id": 81189},
+            {"id": "1396", "tvdb_id": 81189}, {"id": 1396, "tvdb_id": None},
+            {"id": 1396, "tvdb_id": -1}, {"id": 1396, "tvdb_id": True},
+            {"id": 1396, "tvdb_id": "81189/episodes/3"},
+        ):
+            with self.subTest(payload=payload):
+                request.return_value = payload
+                self.assertIsNone(tmdb.verified_tvdb_series_id("1396"))
+        request.reset_mock()
+        for invalid in (None, "", "0", "01", "12/season/1", "\N{FULLWIDTH DIGIT ONE}"):
+            with self.subTest(invalid=invalid):
+                self.assertIsNone(tmdb.verified_tvdb_series_id(invalid))
+        request.assert_not_called()
+
     @patch("app.providers.tvdb.search")
     @override_settings(TVDB_API_KEY="test-tvdb-key")
     def test_resolve_tvdb_id_for_tmdb_show_uses_existing_tvdb_id_without_search(

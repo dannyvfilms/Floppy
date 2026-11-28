@@ -24,7 +24,7 @@ from health_check.mixins import CheckMixin
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
-from app import history_cache, metadata_utils
+from app import history_cache, local_covers, metadata_utils
 from app.activity_builders import (
     _get_game_lengths_refresh_lock,
     _queue_game_lengths_refresh,
@@ -49,7 +49,14 @@ from app.models import (
 )
 from app.providers import services, tmdb
 from app.services import metadata_resolution
-from app.services.metadata_sync import enrich_synced_item, sync_podcast_show_from_rss
+from app.services.identity_watches import episode_watch_summary
+from app.services.metadata_observations import capture_provider_observations
+from app.services.metadata_sync import (
+    catalog_sync_payload,
+    enrich_synced_item,
+    season_sync_episode_items,
+    sync_podcast_show_from_rss,
+)
 from app.statistics import (
     get_activity_data,
     get_media_type_distribution,
@@ -89,6 +96,7 @@ from .contract_serializers import (
     CompleteEpisodeResponseSerializer,
     CompleteGameResponseSerializer,
     CompleteMediaResponseSerializer,
+    ConsumptionHistoryPageSerializer,
     ConsumptionResponseSerializer,
     DetailErrorSerializer,
     ListItemsEnvelopeSerializer,
@@ -1830,7 +1838,8 @@ class MediaConsumptionHistoryView(drf_views.APIView):
 
     serializer_class = HistorySerializer
 
-    @extend_schema(parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM])
+    @extend_schema(operation_id="listMediaConsumptions", parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM],
+                   responses={200: ConsumptionHistoryPageSerializer})
     def get(self, request, media_type, source, media_id):
         """Retrieve the history timeline for a specific media."""
         limit, offset, err = parse_limit_offset(request)
@@ -1852,7 +1861,7 @@ class MediaConsumptionHistoryView(drf_views.APIView):
             )
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.history_trackers(
                 request.user,
                 media_id,
                 media_type,
@@ -1901,6 +1910,9 @@ class MediaConsumptionHistoryView(drf_views.APIView):
             serializer_class=HistorySerializer,
             many=True,
         )
+        if media_type == MediaTypes.MOVIE.value:
+            for row, payload in zip(paginated_data["results"], consumptions, strict=True):
+                payload.update(fork_helpers.movie_history_address(row))
         paginated_data["results"] = consumptions
         return Response(paginated_data, status=HTTP.OK)
 
@@ -1910,8 +1922,17 @@ class MediaConsumptionEntryDetailView(drf_views.APIView):
     """Media consumption history entry detail view."""
 
     serializer_class = HistorySerializer
+    tracker_item_param = OpenApiParameter(
+        "tracker_item_id", int, OpenApiParameter.QUERY,
+        description="Original Item ID from a separate Library entry. Addresses its tracker row by entry_id.",
+    )
+    record_type_param = OpenApiParameter(
+        "record_type", str, OpenApiParameter.QUERY, enum=["movie_play"],
+        description="Addresses an exact movie play when a legacy tracker uses the same ID.",
+    )
 
-    @extend_schema(parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM])
+    @extend_schema(parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM, tracker_item_param, record_type_param],
+                   responses={204: None, 409: DetailErrorSerializer})
     def delete(self, request, media_type, source, media_id, consumption_id):
         """Delete a specific consumption history entry for a specific media."""
         if not check_valid_type(media_type):
@@ -1929,12 +1950,13 @@ class MediaConsumptionEntryDetailView(drf_views.APIView):
             )
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.history_trackers(
                 request.user,
                 media_id,
                 media_type,
                 source,
                 library_media_type=request.query_params.get("library_media_type"),
+                separate="tracker_item_id" in request.query_params,
             )
         except Exception:
             logger.exception("Internal Server Error.")
@@ -1952,6 +1974,8 @@ class MediaConsumptionEntryDetailView(drf_views.APIView):
             user_medias,
             media_type,
             consumption_id,
+            tracker_item_id=request.query_params.get("tracker_item_id"),
+            record_type=request.query_params.get("record_type"),
         )
         if not consumption:
             return Response(
@@ -1969,7 +1993,8 @@ class MediaConsumptionEntryDetailView(drf_views.APIView):
 
         return Response(status=HTTP.NO_CONTENT)
 
-    @extend_schema(parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM])
+    @extend_schema(parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM, tracker_item_param, record_type_param],
+                   responses={200: ConsumptionResponseSerializer, 409: DetailErrorSerializer})
     def get(self, request, media_type, source, media_id, consumption_id):
         """Retrieve a specific consumption history entry for a specific media."""
         if not check_valid_type(media_type):
@@ -1987,12 +2012,13 @@ class MediaConsumptionEntryDetailView(drf_views.APIView):
             )
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.history_trackers(
                 request.user,
                 media_id,
                 media_type,
                 source,
                 library_media_type=request.query_params.get("library_media_type"),
+                separate="tracker_item_id" in request.query_params,
             )
         except Exception:
             logger.exception(HTTP.INTERNAL_SERVER_ERROR.phrase)
@@ -2010,6 +2036,8 @@ class MediaConsumptionEntryDetailView(drf_views.APIView):
             user_medias,
             media_type,
             consumption_id,
+            tracker_item_id=request.query_params.get("tracker_item_id"),
+            record_type=request.query_params.get("record_type"),
         )
         if not consumption:
             return Response(
@@ -2027,7 +2055,7 @@ class MediaConsumptionEntryDetailView(drf_views.APIView):
         return Response(serialized_data, status=HTTP.OK)
 
     @extend_schema(
-        parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM],
+        parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM, tracker_item_param, record_type_param],
         operation_id="updateMediaConsumption",
         request=MediaUpdateRequestSerializer,
         responses={
@@ -2035,6 +2063,7 @@ class MediaConsumptionEntryDetailView(drf_views.APIView):
             400: DetailErrorSerializer,
             403: DetailErrorSerializer,
             404: DetailErrorSerializer,
+            409: DetailErrorSerializer,
             500: DetailErrorSerializer,
         },
     )
@@ -2056,12 +2085,13 @@ class MediaConsumptionEntryDetailView(drf_views.APIView):
             )
 
         try:
-            user_medias = BasicMedia.objects.filter_media(
+            user_medias = fork_helpers.history_trackers(
                 request.user,
                 media_id,
                 media_type,
                 source,
                 library_media_type=request.query_params.get("library_media_type"),
+                separate="tracker_item_id" in request.query_params,
             )
         except Exception:
             logger.exception(HTTP.INTERNAL_SERVER_ERROR.phrase)
@@ -2079,6 +2109,8 @@ class MediaConsumptionEntryDetailView(drf_views.APIView):
             user_medias,
             media_type,
             consumption_id,
+            tracker_item_id=request.query_params.get("tracker_item_id"),
+            record_type=request.query_params.get("record_type"),
         )
         if not consumption:
             return Response(
@@ -2579,6 +2611,7 @@ class MediaSyncView(drf_views.APIView):
     """Sync media view."""
 
     @extend_schema(parameters=[MEDIA_TYPE_PARAM])
+    @capture_provider_observations()
     def post(self, request, media_type, source, media_id):  # FORK: was `_`
         """Trigger sync of metadata from provider (non-manual sources only)."""
         if not check_valid_type(media_type):
@@ -2612,7 +2645,14 @@ class MediaSyncView(drf_views.APIView):
                     status=HTTP.ACCEPTED,
                 )
 
-        language = metadata_resolution.metadata_language_default(request.user)
+        library_media_type = request.data.get("library_media_type") or None
+        item = resolve_item_queryset(
+            media_id,
+            source,
+            media_type,
+            library_media_type=library_media_type,
+        ).first()
+        language = metadata_resolution.metadata_language_default(request.user, item)
         provider_cache_keys = metadata_utils.provider_metadata_cache_keys(
             source,
             media_type,
@@ -2637,23 +2677,13 @@ class MediaSyncView(drf_views.APIView):
         cache.delete_many(provider_cache_keys)
 
         try:
-            metadata = services.get_media_metadata(
+            metadata = catalog_sync_payload(
                 media_type,
                 media_id,
                 source,
-                language=language,
+                language=language, item=item, user=request.user,
             )
 
-            # FORK: bucket-aware resolution + localized title fields, mirroring
-            # app/metadata_sync_views.py. A raw update_or_create can clobber the
-            # wrong grouped-anime bucket row and drops original/localized titles.
-            library_media_type = request.data.get("library_media_type") or None
-            item = resolve_item_queryset(
-                media_id,
-                source,
-                media_type,
-                library_media_type=library_media_type,
-            ).first()
             item_fields = {
                 **Item.title_fields_from_metadata(metadata),
                 "image": metadata["image"],
@@ -2667,6 +2697,7 @@ class MediaSyncView(drf_views.APIView):
                     **item_fields,
                 )
             else:
+                item_fields["image"] = local_covers.provider_image_update(item_fields["image"])
                 Item.objects.filter(pk=item.pk).update(**item_fields)
                 item.refresh_from_db()
 
@@ -3192,6 +3223,8 @@ class MediaSeasonEpisodesView(drf_views.APIView):
 
         lists_by_number = {}
         tracked_by_number = {}
+        item_ids_by_number = {}
+        identity_by_number = {}
         if episode_numbers:
             episode_items = filter_item_bucket(
                 Item.objects.filter(
@@ -3204,12 +3237,18 @@ class MediaSeasonEpisodesView(drf_views.APIView):
                 MediaTypes.EPISODE.value,
                 library_media_type=request.query_params.get("library_media_type"),
             ).order_by("id")
-            item_ids_by_number = {}
-            for episode_number, item_id in episode_items.values_list(
+            for episode_number, item_id, floppy_id in episode_items.values_list(
                 "episode_number",
                 "id",
+                "floppy_identity__pk",
             ):
-                item_ids_by_number.setdefault(episode_number, item_id)
+                if episode_number not in item_ids_by_number:
+                    item_ids_by_number[episode_number] = item_id
+                    if floppy_id:
+                        identity_by_number[episode_number] = str(floppy_id)
+                else:
+                    # A source position alone cannot choose between episode orders.
+                    identity_by_number.pop(episode_number, None)
             lists_by_item_id = CustomListItem.objects.get_user_item_lists_map(
                 user,
                 item_ids_by_number.values(),
@@ -3253,8 +3292,10 @@ class MediaSeasonEpisodesView(drf_views.APIView):
         # FORK: the web season cards print the provider's overview, air date and
         # runtime, and whether the viewer owns a copy; the stored item has none.
         collected_numbers = set()
+        watch_summaries = {}
         ratings_by_number = {}
         if episode_numbers:
+            watch_summaries = episode_watch_summary(user, item_ids_by_number.values())
             owned = set(
                 CollectionEntry.objects.filter(
                     user=user, item_id__in=item_ids_by_number.values(),
@@ -3282,11 +3323,19 @@ class MediaSeasonEpisodesView(drf_views.APIView):
         ).exists()
         for row in paginated["results"]:
             number = (row.get("item") or {}).get("episode_number")
+            if public_id := identity_by_number.get(number):
+                row["item"].update(floppy_id=public_id, floppy_kind="episode")
             provider = provider_rows.get(number) or {}
             row["overview"] = provider.get("overview") or provider.get("synopsis") or ""
             row["air_date"] = provider.get("air_date") or ""
             row["runtime"] = provider.get("runtime")
             row["collected"] = number in collected_numbers
+            watch_count, last_watched = watch_summaries.get(
+                item_ids_by_number.get(number), (0, None)
+            )
+            row["watched"] = bool(watch_count)
+            row["watch_count"] = watch_count
+            row["last_watched_at"] = last_watched
             tracked = tracked_by_number.get(number)
             score = getattr(tracked, "score", None)
             if score is None:
@@ -3832,6 +3881,7 @@ class MediaSeasonSyncView(drf_views.APIView):
 
     # FORK: request arg was `_` upstream
     @extend_schema(parameters=[MEDIA_TYPE_PARAM])
+    @capture_provider_observations()
     def post(self, request, media_type, source, media_id, season_number):
         """Trigger sync of metadata from provider (non-manual sources only)."""
         # TODO: see if it can be simplified reducing the number of return statements
@@ -3863,7 +3913,15 @@ class MediaSeasonSyncView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
 
-        language = metadata_resolution.metadata_language_default(request.user)
+        library_media_type = request.data.get("library_media_type") or None
+        item = resolve_item_queryset(
+            media_id,
+            source,
+            "season",
+            season_number=season_number,
+            library_media_type=library_media_type,
+        ).first()
+        language = metadata_resolution.metadata_language_default(request.user, item)
         provider_cache_keys = metadata_utils.provider_metadata_cache_keys(
             source,
             MediaTypes.SEASON.value,
@@ -3889,24 +3947,14 @@ class MediaSeasonSyncView(drf_views.APIView):
         cache.delete_many(provider_cache_keys)
 
         try:
-            metadata = services.get_media_metadata(
+            metadata = catalog_sync_payload(
                 "season",
                 media_id,
                 source,
                 [season_number],
-                language=language,
+                language=language, item=item, user=request.user,
             )
 
-            # FORK: bucket-aware resolution + localized title fields, mirroring
-            # app/metadata_sync_views.py (see the tv-level sync above).
-            library_media_type = request.data.get("library_media_type") or None
-            item = resolve_item_queryset(
-                media_id,
-                source,
-                "season",
-                season_number=season_number,
-                library_media_type=library_media_type,
-            ).first()
             item_fields = {
                 **Item.title_fields_from_metadata(metadata),
                 "image": metadata["image"],
@@ -3921,6 +3969,7 @@ class MediaSeasonSyncView(drf_views.APIView):
                     **item_fields,
                 )
             else:
+                item_fields["image"] = local_covers.provider_image_update(item_fields["image"])
                 Item.objects.filter(pk=item.pk).update(**item_fields)
                 item.refresh_from_db()
 
@@ -3944,26 +3993,8 @@ class MediaSeasonSyncView(drf_views.APIView):
                 metadata,
                 [],
             )
-            # FORK: episode Item rows live in a translated library bucket
-            # (season bucket unless it is "season", else "episode" — see
-            # app/models/tv.py) and store the EPISODE title, not the show
-            # title. Upstream's loop would clobber every episode title with
-            # the season title and could hit the wrong grouped-anime rows.
-            episode_bucket = (
-                item.library_media_type
-                if item.library_media_type
-                and item.library_media_type != MediaTypes.SEASON.value
-                else MediaTypes.EPISODE.value
-            )
             existing_episodes = {
-                ep.episode_number: ep
-                for ep in Item.objects.filter(
-                    source=source,
-                    media_type=MediaTypes.EPISODE.value,
-                    media_id=media_id,
-                    season_number=season_number,
-                    library_media_type=episode_bucket,
-                ).order_by("id")
+                episode.episode_number: episode for episode in season_sync_episode_items(item).order_by("pk")
             }
 
             episodes_to_update = []
@@ -3984,7 +4015,7 @@ class MediaSeasonSyncView(drf_views.APIView):
                             episode_item_ids_with_title_changes.add(episode_item.pk)
                         for field, value in episode_title_fields.items():
                             setattr(episode_item, field, value)
-                    episode_item.image = episode_data["image"]
+                    episode_item.image = local_covers.provider_image_update(episode_data["image"])
                     episodes_to_update.append(episode_item)
 
             if episodes_to_update:

@@ -1,6 +1,46 @@
 // Pure detail-page model mapping shared by the native detail screen and its
 // tests. All server access stays in detailTransport.js.
+import { METADATA_PROVIDER_ALIASES } from '../../../frontend/ui/floppyIdentity.js';
 import { formatUserDate, formatUserDateTime } from './userDate.js';
+
+/** Join a site-relative path to the Floppy server address without doubling prefixes. */
+export function resolveServerUrl(path, serverUrl) {
+  if (!path || typeof path !== 'string') return path;
+  if (/^(?:https?:|data:|\/\/)/i.test(path) || !serverUrl) return path;
+  try {
+    return new URL(path.startsWith('/') ? path : `/${path}`, serverUrl).href;
+  } catch {
+    return `${String(serverUrl).replace(/\/+$/, '')}${path.startsWith('/') ? '' : '/'}${path}`;
+  }
+}
+
+/** Normalize a snake_case or camelCase API identity payload to transport camelCase. */
+export function normalizeApiIdentity(raw, extras = {}) {
+  if (!raw) return null;
+  const mediaType = extras.mediaType || raw.mediaType || raw.media_type;
+  const mediaId = raw.mediaId ?? raw.media_id;
+  if (!mediaType || !raw.source || mediaId == null) return null;
+  const season = raw.seasonNumber ?? raw.season_number;
+  const episode = raw.episodeNumber ?? raw.episode_number;
+  const libraryMediaType = raw.libraryMediaType || raw.library_media_type
+    || (raw.parent_media_type === 'anime' ? 'anime' : undefined);
+  return {
+    ...extras,
+    mediaType,
+    source: raw.source,
+    mediaId: String(mediaId),
+    ...(season != null ? { seasonNumber: Number(season) } : {}),
+    ...(episode != null ? { episodeNumber: Number(episode) } : {}),
+    ...(libraryMediaType ? { libraryMediaType } : {}),
+  };
+}
+
+/** Summarize an owned collection copy's format attributes. */
+export function collectionCopySummary(entry) {
+  return [entry?.media_type, entry?.resolution, entry?.hdr, entry?.is_3d ? '3D' : '']
+    .filter(Boolean)
+    .join(' \u00b7 ');
+}
 
 const STATUS_LABELS = {
   0: 'Planning',
@@ -115,30 +155,60 @@ export function identityKey(identity) {
 
 /** API path for one item; seasons and episodes live under the tv routes. */
 export function mediaPath(identity) {
-  const { mediaType, source, mediaId, seasonNumber, episodeNumber } = identity;
-  const seasoned = mediaType === 'season' || mediaType === 'episode';
-  let path = `/api/v1/media/${encodeURIComponent(seasoned ? 'tv' : mediaType)}`
+  const { mediaType, source, mediaId, seasonNumber, episodeNumber } = identity || {};
+  const coordinated = mediaType === 'season' || mediaType === 'episode' || mediaType === 'tv';
+  let path = `/api/v1/media/${encodeURIComponent(coordinated ? 'tv' : mediaType)}`
     + `/${encodeURIComponent(source)}`
     + `/${encodeURIComponent(mediaId)}`;
-  if (seasoned && seasonNumber != null) path += `/${encodeURIComponent(seasonNumber)}`;
-  if (mediaType === 'episode' && episodeNumber != null) path += `/${encodeURIComponent(episodeNumber)}`;
+  if (coordinated && seasonNumber != null) path += `/${encodeURIComponent(seasonNumber)}`;
+  if (coordinated && episodeNumber != null && (mediaType === 'episode' || mediaType === 'tv')) path += `/${encodeURIComponent(episodeNumber)}`;
   return path;
+}
+
+export function detailScopeParams(identity) {
+  const params = new URLSearchParams();
+  if (identity.publicView) params.set('public_view', '1');
+  if (identity.publicList) params.set('public_list', identity.publicList);
+  const kind = identity.detailType || (['season', 'episode'].includes(identity.mediaType) ? identity.mediaType : null);
+  if (kind) params.set('detail_type', kind);
+  if (identity.seasonNumber != null) params.set('season_number', String(identity.seasonNumber));
+  if (identity.episodeNumber != null) params.set('episode_number', String(identity.episodeNumber));
+  if (identity.mediaType === 'anime' || identity.libraryMediaType === 'anime') params.set('library_media_type', 'anime');
+  return params;
+}
+
+/** Build /api/v1/history/sessions/ query params shared by Detail and History screens. */
+export function buildSessionQuery({
+  mediaType, detailType, mediaId, source, seasonNumber, episodeNumber,
+  albumId, podcastShowId, floppyKind, floppyId, preferFloppyOnly = false,
+}) {
+  if (preferFloppyOnly && mediaType === 'episode' && floppyKind === 'episode' && floppyId) {
+    return { floppy_kind: 'episode', floppy_id: floppyId };
+  }
+  if (albumId) return { album: albumId };
+  if (podcastShowId) return { media_type: 'podcast', podcast_show: podcastShowId };
+  if (!mediaType) return null;
+  const query = {
+    media_type: ['season', 'episode'].includes(mediaType) || ['season', 'episode'].includes(detailType)
+      ? 'tv' : mediaType,
+  };
+  if (mediaId != null && mediaId !== '') query.media_id = mediaId;
+  if (source != null && source !== '') query.source = source;
+  if (seasonNumber != null) query.season_number = seasonNumber;
+  if (episodeNumber != null) query.episode_number = episodeNumber;
+  if (floppyKind === 'episode' && floppyId) {
+    query.floppy_kind = 'episode';
+    query.floppy_id = floppyId;
+  }
+  if (mediaType === 'game' || mediaType === 'boardgame') query.logging_style = 'sessions';
+  return query;
 }
 
 export function activitySessionQuery(identity) {
   if (identity.musicKind === 'album') return { album: identity.musicId };
   if (identity.podcastId) return { media_type: 'podcast', podcast_show: identity.podcastId };
   if (!identity.mediaType || !identity.mediaId || !identity.source) return null;
-  const query = {
-    media_type: ['season', 'episode'].includes(identity.mediaType) || ['season', 'episode'].includes(identity.detailType)
-      ? 'tv' : identity.mediaType,
-    media_id: identity.mediaId,
-    source: identity.source,
-  };
-  if (identity.seasonNumber != null) query.season_number = identity.seasonNumber;
-  if (identity.episodeNumber != null) query.episode_number = identity.episodeNumber;
-  if (identity.mediaType === 'game' || identity.mediaType === 'boardgame') query.logging_style = 'sessions';
-  return query;
+  return buildSessionQuery(identity);
 }
 
 export function seasonEpisodesPath(identity, seasonNumber) {
@@ -168,6 +238,9 @@ function episodeIdentity(identity, seasonNumber, episodeNumber) {
 }
 
 function watchedSummary(row) {
+  if (typeof row.watched === 'boolean') {
+    return row.watched ? ['Watched', dateLabel(row.last_watched_at)].filter(Boolean).join(' ') : '';
+  }
   const status = statusLabel(row.status);
   if (row.end_date) {
     const date = dateLabel(row.end_date);
@@ -246,7 +319,12 @@ export function episodesFromPayload(payload, identity, seasonNumber) {
   return rows.map(row => {
     const item = row.item || {};
     const number = row.display_episode_number ?? item.episode_number;
-    const watched = Boolean(row.watched || row.end_date) || statusLabel(row.status) === 'Completed';
+    const airDate = formatUserDate(row.air_date || item.release_datetime);
+    const hasWatchState = typeof row.watched === 'boolean';
+    const watched = hasWatchState ? row.watched : Boolean(row.end_date) || statusLabel(row.status) === 'Completed';
+    const lastWatch = dateLabel(hasWatchState ? row.last_watched_at : row.end_date);
+    const count = row.watch_count;
+    const watchesLabel = Number.isInteger(count) && count > 0 ? `${count}\u00d7 watched` : 'Watched';
     const scaleMax = Number(row.scale_max || row.scaleMax || payload?.scale_max) || 10;
     return {
       key: `episode-${item.source || identity.source}-${item.season_number ?? seasonNumber}-${item.episode_number}`,
@@ -254,13 +332,14 @@ export function episodesFromPayload(payload, identity, seasonNumber) {
       code: `E${number}`,
       title: item.title || `Episode ${number}`,
       image: item.image ? { src: item.image } : null,
-      dateLabel: dateLabel(row.end_date || item.release_datetime),
-      subtitle: [`Episode ${number}`, formatUserDate(row.air_date || item.release_datetime), episodeRuntime(row.runtime ?? item.runtime_minutes)]
+      dateLabel: hasWatchState ? airDate : dateLabel(row.end_date || item.release_datetime),
+      airDate,
+      subtitle: [`Episode ${number}`, airDate, episodeRuntime(row.runtime ?? item.runtime_minutes)]
         .filter(Boolean).join(' \u2022 '),
       overview: row.overview || item.synopsis || 'No synopsis available.',
       collected: Boolean(row.collected),
-      endedLabel: watched ? `Ended: ${dateLabel(row.end_date) || 'No date provided'}` : '',
-      playsLabel: watched ? '1\u00d7 watched' : '',
+      endedLabel: watched && lastWatch ? `Ended: ${lastWatch}` : '',
+      playsLabel: watched ? watchesLabel : '',
       runtime: episodeRuntime(row.runtime ?? item.runtime_minutes),
       watched,
       score: Object.hasOwn(row, 'display_score') ? row.display_score
@@ -271,7 +350,10 @@ export function episodesFromPayload(payload, identity, seasonNumber) {
       canRate: row.can_rate !== false,
       canList: row.can_list !== false,
       history: { summary: watchedSummary(row) },
-      identity: episodeIdentity({ ...identity, source: item.source || identity.source, mediaId: item.media_id || identity.mediaId }, item.season_number ?? seasonNumber, item.episode_number),
+      identity: {
+        ...episodeIdentity({ ...identity, source: item.source || identity.source, mediaId: item.media_id || identity.mediaId }, item.season_number ?? seasonNumber, item.episode_number),
+        ...(item.floppy_kind === 'episode' && item.floppy_id ? { floppyKind: 'episode', floppyId: item.floppy_id } : {}),
+      },
       href: item.url || '',
     };
   });
@@ -644,6 +726,60 @@ function countLabel(count, noun) {
 
 const SOURCE_NAMES = { tmdb: 'TMDB', tvdb: 'TVDB', mal: 'MAL', igdb: 'IGDB', mangaupdates: 'MU', openlibrary: 'OL' };
 
+/** Only explicitly configured fields supersede the active detail or card fallback. */
+export function selectedDetailField(model, field, fallback) {
+  return model?.metadata_active_fields?.includes(field) && model.field_selection?.[field]
+    ? (model.field_selection[field].value ?? '') : fallback;
+}
+
+export function detailSynopsisFromPayload(payload) {
+  const description = payload.field_selection?.description;
+  return {
+    text: selectedDetailField(payload, 'description', payload.synopsis || ''),
+    previewLines: 3,
+    intentionallyBlank: payload.metadata_active_fields?.includes('description')
+      && description?.origin === 'manual' && description.value === '',
+  };
+}
+
+export function detailArtworkUri(model, field, fallback, server) {
+  const raw = selectedDetailField(model, field, fallback);
+  const selected = model.field_selection?.[field];
+  const uri = raw && selected?.value === raw && selected.image_url ? selected.image_url : raw;
+  return resolveServerUrl(uri, server);
+}
+
+export function selectedDetailGallery(payload, gallery) {
+  const fields = payload?.metadata_active_fields || [];
+  if (!gallery || (!fields.includes('backdrop') && !fields.includes('logo'))) return gallery;
+  const artwork = { ...gallery };
+  for (const kind of ['hero', 'overview']) {
+    if (!gallery[kind]) continue;
+    artwork[kind] = { ...gallery[kind] };
+    if (fields.includes('backdrop')) artwork[kind].url = '';
+    if (fields.includes('logo')) artwork[kind].logo_url = '';
+  }
+  return artwork;
+}
+
+export function needsDetailGallery(payload) {
+  const art = payload?.artwork;
+  return Boolean(art?.gallery_supported && payload.source_available !== false
+    && !payload.metadata_active_fields?.includes('backdrop')
+    && !art.backdrop && !art.gallery?.hero?.url && !art.gallery?.overview?.url);
+}
+
+export function visibleProviderChips(chips, visibility, source) {
+  if (!visibility) return chips;
+  return chips.filter(chip => {
+    if (chip.kind === 'viewer' || chip.text) return true;
+    const label = String(chip.label || '').toLowerCase();
+    const provider = chip.key === 'provider'
+      ? (chip.provider || chip.source || METADATA_PROVIDER_ALIASES[label] || source) : chip.key;
+    return visibility[provider] !== false;
+  });
+}
+
 function scoreChips(detail, mediaType) {
   const chips = [];
   // The web chip is gated by a vote count, including zero, rather than a
@@ -673,10 +809,22 @@ function scoreChips(detail, mediaType) {
  * Merge the server's stored chips (Trakt, IMDb, MAL, OpenCritic) into the
  * chips the detail payload already yields, in the web row's order.
  */
-export function mergeScoreChips(base, scores) {
+export function mergeScoreChips(base, scores, fallbackProviderLogo = '') {
   const chips = [...(base || [])];
   for (const row of scores?.chips || []) {
-    if (row.key === 'provider') continue;
+    if (row.key === 'provider') {
+      if (chips.some(existing => existing.key === 'provider')) continue;
+      chips.push({
+        key: 'provider',
+        provider: row.provider || row.source,
+        label: String(row.label || '').toUpperCase(),
+        value: row.rating == null ? '-' : Number(row.rating).toFixed(1),
+        count: countLabel(row.count, 'vote'),
+        graph: 'provider',
+        logo: row.logo_src || row.logo || fallbackProviderLogo || '',
+      });
+      continue;
+    }
     const value = row.rating == null ? '-' : (row.key === 'opencritic' ? String(row.rating) : Number(row.rating).toFixed(1));
     const chip = {
       key: row.key,

@@ -6,6 +6,7 @@ from app import live_playback
 from app.log_safety import exception_summary, mapping_keys, presence_map, safe_url
 from app.models import MediaTypes, Sources
 from app.services import music_scrobble
+from app.services.episode_evidence import record_server_observation
 from integrations import external_references, plex_audiobook_sync
 from integrations import plex as plex_api
 from integrations.imports import plex_audiobooks
@@ -242,6 +243,16 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
             self._set_outcome("live")
             return None
 
+        raw_media = payload.get("Metadata") or {}
+        scope = self._report_scope(user, payload)
+        identity = external_references.plex_identity(raw_media)
+        if identity and identity[0] != "plex_rating_key":
+            # A catalog GUID may be shared by different editions on this server.
+            identity = None
+        if not self._retain_playback(
+            user, payload, scope, identity, raw_media.get("type")
+        ):
+            return None
         if not any(
             ids.get(key) for key in ("tmdb_id", "imdb_id", "tvdb_id", "anidb_id")
         ):
@@ -259,6 +270,8 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
         # for review; earlier ID pre-resolution may legitimately miss.
         self._unresolved_series_title = None
         processed_item = self._process_media(payload, user, ids)
+        if processed_item and raw_media.get("type") == "episode" and scope:
+            self._record_episode_report(user, processed_item, payload, scope)
         # A title search that could not pick one show is the last guess
         # before the event is dropped; queue it for review rather than lose
         # it silently (issue #1279).
@@ -266,8 +279,7 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
             payload,
             user,
             matched_item=processed_item,
-            needs_review=processed_item is None
-            and bool(self._unresolved_series_title),
+            needs_review=processed_item is None and bool(self._unresolved_series_title),
         )
         self._set_outcome("persisted" if processed_item else "unmatched")
         if (
@@ -281,6 +293,56 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
                 **playback_context,
             )
         return None
+
+    def _report_scope(self, user, payload):
+        """Match the source server and consuming Plex profile independently."""
+        profile = getattr(user, "plex_account", None)
+        account = self._plex_account(user)
+        server = self._server_uuid(payload)
+        profile_id = str((payload.get("Account") or {}).get("id") or "")
+        if (
+            not profile
+            or not profile.is_connected
+            or not re.fullmatch(r"[0-9]+", profile_id)
+            or profile_id != profile.plex_account_id
+            or not account
+            or not account.is_connected
+            or not isinstance(server, str)
+            or not server
+            or (
+                server != account.machine_identifier
+                and not plex_api.find_cached_section(account.sections, server)
+            )
+        ):
+            return None
+        return server, profile.plex_account_id
+
+    @staticmethod
+    def _record_episode_report(user, item, payload, scope):
+        """Keep only explicit, nonconflicting episode GUIDs from the server."""
+        server, profile_id = scope
+        metadata = payload["Metadata"]
+        claims = {}
+        for guid in metadata.get("Guid") or [metadata.get("guid")]:
+            raw = guid.get("id") if isinstance(guid, dict) else guid
+            if not isinstance(raw, str):
+                continue
+            match = re.fullmatch(r"(tmdb|tvdb)://([1-9][0-9]*)|imdb://(tt[0-9]+)", raw)
+            if match:
+                provider = match[1] or "imdb"
+                native_id = match[2] or match[3]
+                if provider in claims and claims[provider] != native_id:
+                    return
+                claims[provider] = native_id
+        if claims:
+            record_server_observation(
+                user,
+                item,
+                issuer="plex",
+                server=server,
+                account_id=profile_id,
+                reported_ids=claims,
+            )
 
     def _get_live_playback_media_type(self, payload):
         """Map raw Plex metadata type into a playback card media type."""

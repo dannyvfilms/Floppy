@@ -6,7 +6,7 @@ permissions and URLs. Icons travel as parsed shapes, never as markup.
 """
 
 from django.urls import reverse
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy as _
 
 from app.icon_specs import file_icon
 

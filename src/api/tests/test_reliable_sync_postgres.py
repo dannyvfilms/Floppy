@@ -77,6 +77,43 @@ class ReliableSyncCommitOrderTests(TransactionTestCase):
                 return
         self.fail("Reader never blocked on the uncommitted writer's sequence lock")
 
+    def test_first_progress_during_catalog_publication_sees_new_group_once(self):
+        """Hold the publishing transaction open through the first FK-backed progress insert."""
+        from app.models import PlaybackProgress
+        from app.services.floppy_identity import identity_for_item, set_relationship
+
+        left = identity_for_item(self.item)
+        item = Item.objects.create(media_type="movie", source="tvdb", media_id="993002", title="Other source")
+        right = identity_for_item(item)
+        editor = get_user_model().objects.create_user(username="catalog-editor", is_superuser=True)
+        context = self.bootstrap()
+        barrier, backend = threading.Barrier(2), []
+
+        def first_position():
+            close_old_connections()
+            try:
+                with transaction.atomic(), connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_backend_pid()")
+                    backend.append(cursor.fetchone()[0])
+                    barrier.wait(timeout=15)
+                    PlaybackProgress.objects.create(user_id=self.user.pk,item_id=item.pk,position_seconds=8)
+                    cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            with transaction.atomic():
+                set_relationship(editor, left, right, "link", shared=True)
+                future = executor.submit(first_position)
+                barrier.wait(timeout=15)
+                self.assert_backend_waiting_on_writer(backend[0])
+            future.result(timeout=15)
+        result = self.client.get(context["feeds"]["progress"], **self.headers)
+        self.assertEqual(result.status_code,200,result.data)
+        rows = result.data["results"]
+        self.assertEqual([(row["floppy_id"],row["group_id"],row["position_seconds"]) for row in rows],
+                         [(str(right.pk),str(left.pk),8)])
+
     def test_bootstrap_waits_for_allocated_uncommitted_event(self):
         """Bootstrap includes a prior committed event, never an invisible watermark."""
         # Enable emission so the writer allocates an event even before bootstrap.

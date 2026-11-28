@@ -15,7 +15,15 @@ from unittest.mock import patch
 from django.utils import timezone
 
 from app import live_playback
-from app.models import Item, MediaTypes, Movie, PlaybackProgress, Sources, Status
+from app.models import (
+    Episode,
+    Item,
+    MediaTypes,
+    Movie,
+    PlaybackProgress,
+    Sources,
+    Status,
+)
 from integrations.models import IntegrationToken
 
 from .base import FloppyApiTestCase
@@ -118,18 +126,37 @@ class NuvioTvScrobbleContractTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, HTTP.OK)
         self.assertTrue(self._matrix().exists())
 
-    @patch("api.fork_views_scrobble.GenericScrobbleProcessor.process_payload")
-    def test_an_episode_stop_carries_what_floppy_needs_to_find_it(self, process):
-        """Show title, coordinates and ids reach the processor unchanged."""
-        response = self._scrobble(EPISODE_STOP_FINISHED)
+    def test_an_episode_stop_carries_what_floppy_needs_to_find_it(self):
+        """An installed NuvioTV client can finish an IMDb-only show on a TMDB-only server."""
+        series = "95396"
+        metadata = {
+            "media_id": series,
+            "title": "Severance",
+            "image": "",
+            "genres": [],
+            "season/1": {
+                "episodes": [{"episode_number": 1, "title": "Good News About Hell"}]
+            },
+        }
+        with (
+            patch("app.providers.tvdb.enabled", return_value=False),
+            patch(
+                "app.providers.tmdb.find",
+                return_value={"tv_results": [{"id": int(series)}]},
+            ) as find,
+            patch("app.providers.tmdb.tv_with_seasons", return_value=metadata),
+        ):
+            response = self._scrobble(EPISODE_STOP_FINISHED)
 
-        self.assertEqual(response.status_code, HTTP.OK)
-        sent = process.call_args.args[0]
-        self.assertEqual(sent["media_type"], "episode")
-        self.assertEqual(sent["ids"], {"imdb": "tt11280740"})
-        self.assertEqual(sent["series_title"], "Severance")
-        self.assertEqual((sent["season_number"], sent["episode_number"]), (1, 1))
-        self.assertIs(sent["completed"], True)
+        self.assertEqual(response.status_code, HTTP.OK, response.data)
+        find.assert_called_once_with("tt11280740", "imdb_id")
+        play = Episode.objects.get(
+            related_season__user=self.user1, item__media_id=series
+        )
+        self.assertEqual(
+            (play.item.source, play.item.season_number, play.item.episode_number),
+            ("tmdb", 1, 1),
+        )
 
     def test_an_unresolvable_stop_is_a_client_error_not_a_crash(self):
         """NuvioTV logs the failure and moves on; it must be a 4xx, not a 500."""

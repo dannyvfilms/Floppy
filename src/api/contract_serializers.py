@@ -261,6 +261,20 @@ class ConsumptionResponseSerializer(serializers.Serializer):
     external_id = serializers.CharField(allow_blank=True, allow_null=True)
 
 
+class ConsumptionHistoryRowSerializer(ConsumptionResponseSerializer):
+    """Movie history distinguishes each movie tracker from each real play."""
+
+    record_type = serializers.ChoiceField(choices=("movie_play", "movie_tracker"), required=False)
+    edit_url = serializers.CharField(required=False)
+
+
+class ConsumptionHistoryPageSerializer(serializers.Serializer):
+    """Bounded timeline of one viewer's physical entries."""
+
+    pagination = PaginationSerializer()
+    results = ConsumptionHistoryRowSerializer(many=True)
+
+
 class MediaTypeStatusSerializer(serializers.Serializer):
     """Whether the media type of this item is enabled for the user."""
 

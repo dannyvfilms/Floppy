@@ -1,12 +1,15 @@
 import re
+from collections import defaultdict
 from datetime import UTC, datetime
 
 from django.conf import settings
 from django.db import models
 from django.db.models import (
     Case,
+    Exists,
     IntegerField,
     Min,
+    OuterRef,
     Q,
     UniqueConstraint,
     Value,
@@ -15,8 +18,17 @@ from django.db.models import (
 from django.utils import timezone
 
 from app import config
-from app.models import TV, Anime, Item, MediaTypes, Season, Sources, Status
-from app.services.item_merge import dedupe_cross_provider_items
+from app.models import (
+    TV,
+    Anime,
+    FloppyIdentityDecision,
+    Item,
+    MediaTypes,
+    Season,
+    Sources,
+    Status,
+)
+from app.services.floppy_identity import identity_group_expression
 from integrations.anime_mapping import resolve_provider_series_id
 
 # Statuses that represent inactive tracking
@@ -117,15 +129,35 @@ def is_released_datetime(value, now=None):
     return value <= now
 
 
-# Columns dedupe_cross_provider_items reads; every other Item column is skipped.
-_DEDUPE_ITEM_FIELDS = (
-    "id",
-    "media_id",
-    "media_type",
-    "season_number",
-    "source",
-    "provider_external_ids",
-)
+def series_address(item):
+    """Distinguish shows sharing a native ID by source and library bucket."""
+    return item.source, item.media_id, item.library_media_type == MediaTypes.ANIME.value
+
+
+def _active_series_query(items, prefix):
+    scopes = defaultdict(set)
+    for item in items:
+        source, media_id, anime = series_address(item)
+        scopes[source, anime].add(media_id)
+    result = Q(pk__in=[])
+    for (source, anime), native in scopes.items():
+        bucket = Q(**{f"{prefix}library_media_type": MediaTypes.ANIME.value})
+        result |= Q(**{f"{prefix}source": source, f"{prefix}media_id__in": native}) & (
+            bucket if anime else ~bucket
+        )
+    return result
+
+
+def _distinct_edition(viewer, anchor):
+    return Exists(
+        FloppyIdentityDecision.objects.filter(
+            Q(owner__isnull=True) | Q(owner=viewer),
+            Q(left_id=OuterRef(anchor)) | Q(right_id=OuterRef(anchor)),
+            family="edition",
+            linked=True,
+            current=True,
+        )
+    )
 
 
 class EventManager(models.Manager):
@@ -148,7 +180,7 @@ class EventManager(models.Manager):
         ]
 
         # Build base query for non-TV media types
-        user_query = Q()
+        user_query = Q(pk__in=[])
         active_status_query = Q()
 
         for media_type in non_tv_types:
@@ -171,143 +203,134 @@ class EventManager(models.Manager):
             combined_query,
             datetime__gte=start_datetime,
             datetime__lte=end_datetime,
-        ).select_related("item")
+        ).select_related("item", "item__floppy_identity")
 
-        hidden_item_ids = self.hidden_duplicate_item_ids(
-            user,
-            enabled_types,
-            active_tv_items,
+        hidden_anime = self.hidden_anime_item_ids(user, enabled_types)
+        if hidden_anime:
+            queryset = queryset.exclude(item_id__in=hidden_anime)
+        hidden_events = self.hidden_duplicate_release_ids(
+            user, queryset, active_tv_items
         )
-        if hidden_item_ids:
-            queryset = queryset.exclude(item_id__in=hidden_item_ids)
-
+        if hidden_events:
+            queryset = queryset.exclude(pk__in=hidden_events)
         return self.sort_with_sentinel_last(queryset)
 
-    def hidden_duplicate_item_ids(self, user, enabled_types, active_tv_items=None):
-        """Return `Item` ids to exclude because a preferred duplicate exists.
-
-        Combines the TMDB/TVDB cross-provider dedup (#639) with the
-        Anime/TV cross-bucket dedup (#968), so both the calendar and
-        release notifications hide the same duplicates.
-        """
-        return self._cross_provider_hidden_season_item_ids(
-            user,
-            enabled_types,
-            active_tv_items,
-        ) | self._cross_bucket_hidden_anime_item_ids(
-            user,
-            enabled_types,
-        )
-
     def _active_tv_items(self, user):
-        """Return the user's actively-tracked TV `Item`s with only the dedupe fields.
-
-        The calendar needs this list twice (which shows to include, which
-        duplicates to hide). Loading every column, including the large JSON
-        ones, for thousands of shows was most of the page's time.
-        """
         return list(
             Item.objects.filter(
-                # Select from the user's own TV rows: excluding through the
-                # reverse relation would also match other accounts' trackers.
                 id__in=TV.objects.filter(user=user)
                 .exclude(status__in=INACTIVE_TRACKING_STATUSES)
                 .values("item_id"),
                 media_type=MediaTypes.TV.value,
             )
-            .only(*_DEDUPE_ITEM_FIELDS),
-        )
-
-    def _active_tv_show_media_ids(self, user, active_tv_items=None):
-        """Return media_ids of the user's actively-tracked TV shows, deduped across providers."""
-        items = (
-            self._active_tv_items(user) if active_tv_items is None else active_tv_items
-        )
-        if not items:
-            return []
-
-        preferred_source = getattr(
-            user,
-            "tv_metadata_source_default",
-            Sources.TMDB.value,
-        )
-        deduped = dedupe_cross_provider_items(items, preferred_source)
-        return [item.media_id for item in deduped]
-
-    def _cross_provider_hidden_season_item_ids(
-        self,
-        user,
-        enabled_types,
-        active_tv_items=None,
-    ):
-        """Return Season `Item` ids to hide because a preferred counterpart exists.
-
-        A user can legitimately track the same show under both a TMDB and a
-        TVDB identity (the #620 dual-identity model); each identity gets its
-        own independent Season `Item`s and `Event`s. Without this, the
-        calendar shows the same real episode twice - once per identity
-        (#639). Uses the same verified cached cross-provider mapping already
-        used for Home rows; Season rows fall back to their matching TMDB TV
-        item's mapping when the child row has no `tvdb_id` of its own.
-        """
-        if not (
-            MediaTypes.TV.value in enabled_types
-            or MediaTypes.SEASON.value in enabled_types
-        ):
-            return set()
-
-        all_active_tv_items = (
-            self._active_tv_items(user) if active_tv_items is None else active_tv_items
-        )
-        if not all_active_tv_items:
-            return set()
-
-        preferred_source = getattr(
-            user,
-            "tv_metadata_source_default",
-            Sources.TMDB.value,
-        )
-        kept_tv_media_ids = {
-            item.media_id
-            for item in dedupe_cross_provider_items(
-                all_active_tv_items,
-                preferred_source,
-            )
-        }
-
-        # Seasons of TV shows discarded by the parent-level dedup above are
-        # duplicates too, even when their own season numbers don't line up
-        # with the kept show's (e.g. TMDB absolute S1 vs TVDB split S4) and
-        # so wouldn't be caught by the per-show dedupe below (#1202).
-        discarded_tv_media_ids = {
-            item.media_id
-            for item in all_active_tv_items
-            if item.media_id not in kept_tv_media_ids
-        }
-        hidden_ids = set(
-            Item.objects.filter(
-                media_type=MediaTypes.SEASON.value,
-                media_id__in=discarded_tv_media_ids,
-            ).values_list("id", flat=True),
-        )
-
-        season_items = list(
-            Item.objects.filter(
-                media_type=MediaTypes.SEASON.value,
-                media_id__in=kept_tv_media_ids,
-            ).only(*_DEDUPE_ITEM_FIELDS),
-        )
-        if season_items:
-            deduped = dedupe_cross_provider_items(season_items, preferred_source)
-            if len(deduped) < len(season_items):
-                kept_ids = {item.id for item in deduped}
-                hidden_ids.update(
-                    item.id for item in season_items if item.id not in kept_ids
+            .annotate(
+                release_group=Case(
+                    When(
+                        Q(floppy_identity__has_relationships=True)
+                        & ~_distinct_edition(user, "floppy_identity__pk"),
+                        then=identity_group_expression(user),
+                    ),
+                    default=None,
+                    output_field=models.CharField(),
                 )
+            )
+            .only("id", "media_id", "source", "library_media_type")
+        )
 
-        return hidden_ids
+    def hidden_duplicate_release_ids(self, user, eligible_events, active_tv_items=None):
+        """Hide an equivalent available release only inside the authorized result set."""
+        shows = (
+            self._active_tv_items(user) if active_tv_items is None else active_tv_items
+        )
+        parents = {
+            series_address(item): item.release_group
+            for item in shows
+            if item.release_group
+        }
+        if len(parents) == len(set(parents.values())):
+            return set()
+        events = list(
+            eligible_events.filter(
+                item__media_type="season",
+                item__floppy_identity__has_relationships=True,
+                item__episode_order_id__isnull=True,
+            )
+            .exclude(_distinct_edition(user, "item__floppy_identity__pk"))
+            .annotate(
+                season_group=identity_group_expression(user, item_field="item_id")
+            )
+            .values_list(
+                "pk",
+                "item__source",
+                "item__media_id",
+                "item__library_media_type",
+                "item__season_number",
+                "season_group",
+                "content_number",
+                "datetime",
+                "release_type",
+                "region",
+            )
+        )
+        episodes = defaultdict(set)
+        numbered = {event[6] for event in events if event[6] is not None}
+        if numbered:
+            members = (
+                Item.objects.filter(
+                    media_type="episode",
+                    media_id__in={row[2] for row in events},
+                    season_number__in={row[4] for row in events},
+                    episode_number__in=numbered,
+                    floppy_identity__has_relationships=True,
+                    episode_order_id__isnull=True,
+                )
+                .exclude(_distinct_edition(user, "floppy_identity__pk"))
+                .annotate(episode_group=identity_group_expression(user))
+                .values_list(
+                    "source",
+                    "media_id",
+                    "library_media_type",
+                    "season_number",
+                    "episode_number",
+                    "episode_group",
+                )
+            )
+            for source, native, bucket, season, number, group in members:
+                episodes[source, native, bucket == "anime", season, number].add(group)
+        matches = defaultdict(list)
+        for (
+            pk,
+            source,
+            native,
+            bucket,
+            season,
+            season_group,
+            number,
+            release,
+            kind,
+            region,
+        ) in events:
+            series = (source, native, bucket == "anime")
+            if series not in parents:
+                continue
+            episode_group = None
+            if number is not None:
+                candidates = episodes[(*series, season, number)]
+                if len(candidates) != 1:
+                    continue
+                episode_group = next(iter(candidates))
+            key = (parents[series], season_group, episode_group, release, kind, region)
+            matches[key].append((source, pk))
+        preferred = user.tv_metadata_source_default
+        return {
+            pk
+            for values in matches.values()
+            if any(source == preferred for source, _ in values)
+            for source, pk in values
+            if source != preferred
+        }
 
-    def _cross_bucket_hidden_anime_item_ids(self, user, enabled_types):
+    def hidden_anime_item_ids(self, user, enabled_types):
         """Return Anime `Item` ids to hide because a tracked TV counterpart exists.
 
         A user can track the same real show both in the Anime bucket (MAL)
@@ -341,7 +364,11 @@ class EventManager(models.Manager):
                 .exclude(status__in=INACTIVE_TRACKING_STATUSES)
                 .values("item_id"),
             )
-            .only(*_DEDUPE_ITEM_FIELDS, "title"),
+            .annotate(
+                catalog_group=identity_group_expression(user),
+                touched=models.F("floppy_identity__has_relationships"),
+            )
+            .only("id", "media_id", "title"),
         )
         if not active_anime_items:
             return set()
@@ -352,30 +379,69 @@ class EventManager(models.Manager):
                 item__media_type=MediaTypes.TV.value,
             )
             .exclude(status__in=INACTIVE_TRACKING_STATUSES)
-            .values_list("item__source", "item__media_id", "item__title"),
+            .annotate(
+                catalog_group=identity_group_expression(user, item_field="item_id")
+            )
+            .values_list(
+                "item__source",
+                "item__media_id",
+                "item__title",
+                "catalog_group",
+                "item__floppy_identity__has_relationships",
+            ),
         )
         if not active_tv_rows:
             return set()
-
-        active_tv_shows = {(source, media_id) for source, media_id, _ in active_tv_rows}
-        active_tv_title_slugs = {
-            slug
-            for _, _, title in active_tv_rows
-            if (slug := _normalize_anime_title(title))
+        by_catalog, by_title = defaultdict(set), defaultdict(set)
+        for source, native, title, group, _touched in active_tv_rows:
+            by_catalog[source, native].add(group)
+            if slug := _normalize_anime_title(title):
+                by_title[slug].add(group)
+        anime_groups = {
+            item.catalog_group for item in active_anime_items if item.touched
         }
-
+        tv_groups = {group for _, _, _, group, touched in active_tv_rows if touched}
+        separated = defaultdict(set)
+        if anime_groups and tv_groups:
+            groups = {key.removeprefix("floppy:") for key in anime_groups | tv_groups}
+            negatives = (
+                FloppyIdentityDecision.objects.filter(
+                    Q(owner=user) | Q(owner__isnull=True),
+                    Q(left_id__in=groups)
+                    | Q(left__shared_group_id__in=groups)
+                    | Q(
+                        left__personal_memberships__owner=user,
+                        left__personal_memberships__group_id__in=groups,
+                    ),
+                    current=True,
+                    family="title",
+                    linked=False,
+                )
+                .annotate(
+                    first=identity_group_expression(
+                        user, item_field="left__item_id", identity_field="left_id"
+                    ),
+                    second=identity_group_expression(
+                        user, item_field="right__item_id", identity_field="right_id"
+                    ),
+                )
+                .values_list("first", "second")
+            )
+            for left, right in negatives:
+                separated[left].add(right)
+                separated[right].add(left)
         hidden_ids = set()
         for anime_item in active_anime_items:
-            tmdb_id = resolve_provider_series_id(anime_item.media_id, "tmdb")
-            tvdb_id = resolve_provider_series_id(anime_item.media_id, "tvdb")
-            has_verified_match = (
-                tmdb_id and (Sources.TMDB.value, tmdb_id) in active_tv_shows
-            ) or (tvdb_id and (Sources.TVDB.value, tvdb_id) in active_tv_shows)
-            title_slug = _normalize_anime_title(anime_item.title)
-            has_title_fallback_match = title_slug and title_slug in active_tv_title_slugs
-            if has_verified_match or has_title_fallback_match:
-                hidden_ids.add(anime_item.id)
-
+            candidates = set(by_title[_normalize_anime_title(anime_item.title)])
+            for source in (Sources.TMDB.value, Sources.TVDB.value):
+                native = resolve_provider_series_id(anime_item.media_id, source)
+                if native:
+                    candidates.update(by_catalog[source, native])
+            if (
+                anime_item.catalog_group in tv_groups
+                or candidates - separated[anime_item.catalog_group]
+            ):
+                hidden_ids.add(anime_item.pk)
         return hidden_ids
 
     def _build_tv_query(self, user, enabled_types, active_tv_items=None):
@@ -386,51 +452,63 @@ class EventManager(models.Manager):
         ):
             return Q()
 
-        # Get active TV shows
-        active_tv_shows = self._active_tv_show_media_ids(user, active_tv_items)
-
-        if not active_tv_shows:
-            return Q()
-
-        season_query = Q(
-            item__media_type=MediaTypes.SEASON.value,
-            item__media_id__in=active_tv_shows,
+        shows = (
+            self._active_tv_items(user) if active_tv_items is None else active_tv_items
         )
-        hidden_season_ids = self._dropped_season_item_ids(user, active_tv_shows)
-        if hidden_season_ids:
-            season_query &= ~Q(item_id__in=hidden_season_ids)
-        return season_query
+        season_query = Q(
+            item__media_type=MediaTypes.SEASON.value
+        ) & _active_series_query(shows, "item__")
+        if not shows:
+            return season_query
+        blocked = self._dropped_season_item_ids(user, shows)
+        return season_query & ~Q(item_id__in=blocked) if blocked else season_query
 
-    def _dropped_season_item_ids(self, user, show_media_ids):
-        """Return Season `Item` ids hidden by a dropped or paused season.
-
-        A dropped/paused season hides itself and every later season of the
-        same show. This used to be a correlated EXISTS in the calendar query,
-        which SQLite ran once per event in the month, each time walking every
-        season the user tracks: at 10k items that was 2 of the page's 3.4
-        seconds (SURFACE-16). Two small queries up front give the same rows.
-        """
-        first_hidden_number = dict(
+    def _dropped_season_item_ids(self, user, shows):
+        """Suppress the paused or dropped season and later seasons in the same catalog."""
+        thresholds = {}
+        for source, native, bucket, order, first in (
             Season.objects.filter(
+                _active_series_query(shows, "item__"),
                 user=user,
                 status__in=INACTIVE_TRACKING_STATUSES,
-                item__media_id__in=show_media_ids,
                 item__season_number__isnull=False,
             )
-            .values("item__media_id")
-            .annotate(first_number=Min("item__season_number"))
-            .values_list("item__media_id", "first_number"),
-        )
-        if not first_hidden_number:
+            .values(
+                "item__source",
+                "item__media_id",
+                "item__library_media_type",
+                "item__episode_order_id",
+            )
+            .annotate(first=Min("item__season_number"))
+            .values_list(
+                "item__source",
+                "item__media_id",
+                "item__library_media_type",
+                "item__episode_order_id",
+                "first",
+            )
+        ):
+            key = (source, native, bucket == "anime", order)
+            thresholds[key] = min(first, thresholds.get(key, first))
+        if not thresholds:
             return []
         return [
-            item_id
-            for item_id, media_id, season_number in Item.objects.filter(
-                media_type=MediaTypes.SEASON.value,
-                media_id__in=first_hidden_number,
+            pk
+            for pk, source, native, bucket, order, number in Item.objects.filter(
+                media_type="season",
+                media_id__in={key[1] for key in thresholds},
                 season_number__isnull=False,
-            ).values_list("id", "media_id", "season_number")
-            if season_number >= first_hidden_number[media_id]
+            ).values_list(
+                "pk",
+                "source",
+                "media_id",
+                "library_media_type",
+                "episode_order_id",
+                "season_number",
+            )
+            if (first := thresholds.get((source, native, bucket == "anime", order)))
+            is not None
+            and number >= first
         ]
 
     def sort_with_sentinel_last(self, queryset):

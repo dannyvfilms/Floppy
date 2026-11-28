@@ -3,13 +3,16 @@
 import logging
 
 import requests
+from django.apps import apps
+from django.conf import settings
 from django.core.cache import cache
+from django.db.models import Q
 from django.utils import timezone
 
 from app import credits as credit_helpers
 from app import game_artwork, metadata_utils, view_constants
 from app.log_safety import exception_summary
-from app.models import MediaTypes, Sources
+from app.models import CollectionEntry, Item, MediaTypes, MetadataFieldOverride, Sources
 from app.providers import services
 from app.services import game_lengths as game_length_services
 from app.services import metadata_resolution
@@ -25,6 +28,57 @@ def _save_provider_metadata_status(item, status):
     item.provider_metadata_status = status
     item.save(update_fields=["provider_metadata_status"])
     return item
+
+
+def season_sync_episode_items(season):
+    """Return the exact physical season's children, excluding other buckets and orders."""
+    bucket = season.library_media_type
+    return Item.objects.filter(
+        source=season.source,
+        media_id=season.media_id,
+        media_type="episode",
+        season_number=season.season_number,
+        episode_order_id=season.episode_order_id,
+        library_media_type=bucket if bucket and bucket != "season" else "episode",
+    )
+
+
+def catalog_sync_payload(media_type, media_id, source, *args, user, item, language):
+    """Publish a personal localization but use a neutral response for shared catalog fields."""
+    from app.services.metadata_observations import normalize_language
+
+    localized = services.get_media_metadata(
+        media_type, media_id, source, *args, language=language
+    )
+    if (
+        source not in {Sources.TMDB.value, Sources.TVDB.value}
+        or media_type not in {"movie", "tv", "season", "episode", "anime"}
+        or normalize_language(language) == normalize_language(settings.TMDB_LANG)
+    ):
+        return localized
+    scoped = bool(user.metadata_field_preferences)
+    if item and not scoped:
+        model = apps.get_model("app", item.media_type)
+        owner = "related_season__user" if item.media_type == "episode" else "user"
+        address = Q(identity__item_id=item.pk)
+        if item.media_type == "season":
+            address |= Q(
+                identity__item_id__in=season_sync_episode_items(item).values("pk")
+            )
+        scoped = (
+            MetadataFieldOverride.objects.filter(address).exists()
+            or model.objects.filter(item=item)
+            .exclude(**{f"{owner}__metadata_field_preferences": {}})
+            .exists()
+            or CollectionEntry.objects.filter(item=item)
+            .exclude(user__metadata_field_preferences={})
+            .exists()
+        )
+    if scoped:
+        return services.get_media_metadata(
+            media_type, media_id, source, *args, language=settings.TMDB_LANG
+        )
+    return localized
 
 
 def enrich_synced_item(

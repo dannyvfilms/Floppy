@@ -1049,6 +1049,8 @@ class HistoryTimelineTests(FloppyApiTestCase):
         )
         self.assertEqual(history_entry["title"], "Pilot")
         self.assertEqual(history_entry["item"]["title"], "Pilot")
+        self.assertEqual(history_entry["item"]["floppy_kind"], "episode")
+        self.assertEqual(history_entry["item"]["floppy_id"], str(episode.item.floppy_identity.pk))
         self.assertIn(
             "/details/tvdb/tv/81189/pilot/season/1/episode/1",
             history_entry["url"],

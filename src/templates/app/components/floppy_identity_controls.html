@@ -1,0 +1,93 @@
+{% load i18n %}
+{% if request.floppy_controls %}
+  <div class="my-3">
+    {{ request.floppy_controls|json_script:"floppy-identity-props" }}
+    <div data-floppy-identity-root data-props-id="floppy-identity-props">
+      {% if request.floppy_controls.model.record_choices %}
+        <h1>{% translate "Choose a record" %}</h1>
+        <ul>{% for choice in request.floppy_controls.model.record_choices %}
+          <li><a href="{{ choice.url }}">{{ choice.title }} ({{ choice.source }}, {{ choice.floppy_id }})</a></li>
+        {% endfor %}</ul>
+      {% else %}
+      {% if request.floppy_controls.model.metadata_archived or request.floppy_controls.model.unavailable_title %}
+        {% with selected=request.floppy_controls.model.field_selection.title %}
+          {% if selected.origin == "manual" %}
+            {% if selected.value %}<h1>{{ selected.value }}</h1>{% endif %}
+          {% else %}<h1>{{ request.floppy_controls.model.unavailable_title }}</h1>{% endif %}
+        <p>{% translate "The original catalog record is no longer available." %}</p>
+          {% if selected.origin == "manual" and selected.value != request.floppy_controls.model.unavailable_title %}
+            <p>{% translate "Original title:" %} {{ request.floppy_controls.model.unavailable_title }}</p>
+          {% endif %}
+        {% endwith %}
+        {% if request.floppy_controls.model.watches %}
+          <h2>{% blocktranslate with total=request.floppy_controls.model.watch_count %}Your watches ({{ total }}){% endblocktranslate %}</h2>
+          <ul>{% for watch in request.floppy_controls.model.watches %}
+            <li>{% blocktranslate with id=watch.play_id %}Watch #{{ id }}{% endblocktranslate %} · {% if watch.date_label %}{{ watch.date_label }}{% else %}{% translate "Date unavailable" %}{% endif %}</li>
+          {% endfor %}</ul>
+          {% if request.floppy_controls.model.watches|length < request.floppy_controls.model.watch_count %}
+            <p>{% blocktranslate with count_shown=request.floppy_controls.model.watches|length %}Showing the most recent {{ count_shown }}.{% endblocktranslate %}</p>
+          {% endif %}
+        {% endif %}
+      {% endif %}
+      <details>
+        <summary>{% translate "Floppy ID" %}</summary>
+        <a href="{{ request.floppy_controls.model.canonical_url }}">{{ request.floppy_controls.model.floppy_id }}</a>
+        {% if request.floppy_controls.model.identity_actions.watch %}
+          <form method="post" action="{{ request.floppy_controls.action }}">
+            {% csrf_token %}
+            <input type="hidden" name="intent" value="{{ request.floppy_controls.token }}">
+            <input type="hidden" name="action" value="watch">
+            {% if request.floppy_controls.model.editions|length > 1 %}
+              <label>{% translate "Edition" %}
+                <select name="edition" required>
+                  <option value="">{% translate "Choose an edition" %}</option>
+                  {% for edition in request.floppy_controls.model.editions %}
+                    <option value="{{ edition.floppy_id }}">{{ edition.title }} ({{ edition.source }})</option>
+                  {% endfor %}
+                </select>
+              </label>
+            {% endif %}
+            <button type="submit">{% translate "Record a watch" %}</button>
+          </form>
+        {% endif %}
+        {% if request.floppy_controls.model.relationships %}
+          <ul>{% for row in request.floppy_controls.model.relationships %}
+            <li>{{ row.title }} · {{ row.relationship }} · {{ row.scope }}</li>
+          {% endfor %}</ul>
+        {% endif %}
+        {% if request.floppy_controls.model.identity_actions.personal_link or request.floppy_controls.model.identity_actions.shared_link %}
+          <form method="post" action="{{ request.floppy_controls.action }}">
+            {% csrf_token %}
+            <input type="hidden" name="intent" value="{{ request.floppy_controls.token }}">
+            <label>{% translate "Other Floppy link or ID" %}<input name="target" required></label>
+            <label>{% translate "Relationship" %}
+              <select name="relationship"><option value="title">{% translate "Same title" %}</option><option value="edition">{% translate "Edition" %}</option><option value="version">{% translate "Same edition" %}</option><option value="part">{% translate "Part" %}</option></select>
+            </label>
+            <label>{% translate "Applies to" %}
+              <select name="scope">
+                {% if request.floppy_controls.model.identity_actions.personal_link %}<option value="personal">{% translate "Only me" %}</option>{% endif %}
+                {% if request.floppy_controls.model.identity_actions.shared_link %}<option value="shared">{% translate "Shared catalog" %}</option>{% endif %}
+              </select>
+            </label>
+            <button name="action" value="link">{% translate "Link" %}</button>
+            <button name="action" value="unlink">{% translate "Unlink" %}</button>
+          </form>
+        {% endif %}
+        {% if request.floppy_controls.model.identity_actions.source_link %}
+          <form method="post" action="{{ request.floppy_controls.action }}">
+            {% csrf_token %}
+            <h3>{% translate "Source records" %}</h3>
+            {% for row in request.floppy_controls.model.source_records %}<p>{{ row.integration }} · #{{ row.id }} · {{ row.review_status }}</p>{% endfor %}
+            <input type="hidden" name="intent" value="{{ request.floppy_controls.token }}">
+            <input type="hidden" name="relationship" value="source">
+            <input type="hidden" name="scope" value="personal">
+            <label>{% translate "Source record number" %}<input name="source_reference_id" type="number" min="1" required></label>
+            <button name="action" value="link">{% translate "Attach source" %}</button>
+            {% if request.floppy_controls.model.identity_actions.source_unlink %}<button name="action" value="unlink">{% translate "Detach source" %}</button>{% endif %}
+          </form>
+        {% endif %}
+      </details>
+      {% endif %}
+    </div>
+  </div>
+{% endif %}

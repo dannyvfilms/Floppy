@@ -471,6 +471,7 @@ def metadata_page(user, provider, context):
     status = metadata_status(user, provider)
     return {
         "status": status, "sources": entries, "contributions": metadata_contributions(provider, status, entries),
+        "fieldPreferencesUrl": reverse("api_metadata_preferences") if provider["slug"] in {"tmdb", "tvdb"} and not user.is_demo else "",
         "editable": any(entry["editable"] for entry in entries),
         "supplemental": provider.get("metadata_role") == "supplemental",
         "imported": provider.get("metadata_role") == "imported",

@@ -3,6 +3,7 @@
 import logging
 from collections import defaultdict
 from datetime import datetime, timedelta
+from itertools import batched
 from types import SimpleNamespace
 
 from django.apps import apps
@@ -20,6 +21,7 @@ from app.play_duration import (
     elapsed_minutes_by_hour,
     play_minutes,
 )
+from app.services.identity_watches import effective_play_item
 from app.statistics_day_cache import (
     STATISTICS_DAY_CACHE_TIMEOUT,
     _day_cache_key,
@@ -160,6 +162,191 @@ def _fetch_overlap_rows(
     )
 
 
+_MOVIE_STAT_FIELDS = (
+    "id", "end_date", "start_date", "created_at", "status", "score", "item_id",
+    "item__source", "item__runtime_minutes", "item__genres", "item__release_datetime",
+)
+
+
+def _effective_tracker_id(trackers, original_item, original_tracker):
+    """Read the viewer's tracker for a rebound play or retain its original tracker."""
+    return models.Case(
+        models.When(stats_item_id=models.F(original_item), then=models.F(original_tracker)),
+        default=models.Subquery(
+            trackers.filter(item_id=models.OuterRef("stats_item_id"))
+            .order_by("pk").values("pk")[:1],
+        ),
+    )
+
+
+def _movie_stat_rows(user, start, end):
+    """Read each concrete movie watch, with a fallback for older tracker-only rows."""
+    movie = apps.get_model("app", "Movie")
+    play = apps.get_model("app", "MoviePlay")
+    legacy = (
+        movie.objects.filter(user=user)
+        .filter(_overlap_day_filter(start, end))
+        .filter(~models.Exists(play.objects.filter(movie_id=models.OuterRef("pk"))))
+        .order_by()
+        .values(*_MOVIE_STAT_FIELDS)
+    )
+    watches = (
+        play.objects.filter(movie__user=user, end_date__gte=start, end_date__lt=end)
+        .annotate(stats_item_id=effective_play_item("movie__item_id"))
+        .annotate(
+            stat_start=models.Value(None, output_field=models.DateTimeField()),
+            stat_status=models.F("movie__status"),
+            stat_score=models.F("movie__score"),
+            stat_tracker_id=_effective_tracker_id(
+                movie.objects.filter(user=user), "movie__item_id", "movie_id",
+            ),
+        )
+        .order_by()
+        .values(
+            "stat_tracker_id", "end_date", "stat_start", "created_at", "stat_status", "stat_score",
+            "stats_item_id", "movie__item__source", "movie__item__runtime_minutes",
+            "movie__item__genres", "movie__item__release_datetime",
+        )
+    )
+    return legacy.union(watches, all=True)
+
+
+def _anime_stat_rows(user, start, end):
+    """Retain flat anime progress and move only the title attribution of an addressed play."""
+    anime = apps.get_model("app", "Anime")
+    return (
+        anime.objects.filter(user=user)
+        .filter(_overlap_day_filter(start, end))
+        .annotate(stats_item_id=effective_play_item("item_id"))
+        .annotate(
+            stats_tracker_id=_effective_tracker_id(
+                anime.objects.filter(user=user), "item_id", "pk",
+            )
+        )
+        .values(
+            "item_id",
+            "stats_item_id",
+            "stats_tracker_id",
+            "start_date",
+            "end_date",
+            "created_at",
+            "status",
+            "score",
+            "progress",
+            "item__runtime_minutes",
+            "item__genres",
+        )
+    )
+
+
+_EPISODE_STAT_FIELDS = (
+    "item_id",
+    "end_date",
+    "item__runtime_minutes",
+    "item__media_id",
+    "item__source",
+    "item__season_number",
+    "related_season_id",
+    "related_season__item_id",
+    "related_season__status",
+    "related_season__score",
+    "related_season__created_at",
+    "related_season__related_tv_id",
+    "related_season__related_tv__item_id",
+    "related_season__related_tv__status",
+    "related_season__related_tv__score",
+    "related_season__related_tv__created_at",
+    "related_season__related_tv__item__genres",
+    "related_season__related_tv__item__library_media_type",
+    "related_season__related_tv__item__release_datetime",
+)
+
+
+def _episode_stat_rows(user, start, end):
+    """Keep the real play's time and resolve its current title for this viewer."""
+    episode = apps.get_model("app", "Episode")
+    item_model = apps.get_model("app", "Item")
+    season_model = apps.get_model("app", "Season")
+    rows = (
+        episode.all_objects.filter(
+            episode.watch_q(),
+            related_season__user=user,
+            end_date__gte=start,
+            end_date__lt=end,
+        )
+        .annotate(stats_item_id=effective_play_item("item_id"))
+        .values(*_EPISODE_STAT_FIELDS, "stats_item_id")
+        .iterator(chunk_size=1000)
+    )
+
+    def address(item):
+        return (
+            item.source, item.media_id, item.season_number, item.episode_order_id,
+            item.library_media_type == MediaTypes.ANIME.value,
+        )
+
+    for batch in batched(rows, 128):
+        moved_ids = {
+            row["stats_item_id"] for row in batch
+            if row["stats_item_id"] and row["stats_item_id"] != row["item_id"]
+        }
+        targets = (
+            item_model.objects.only(
+                "source", "media_id", "season_number", "episode_order_id",
+                "library_media_type",
+            ).in_bulk(moved_ids)
+            if moved_ids else {}
+        )
+        scope = Q(pk__in=[])
+        anime = Q(item__library_media_type=MediaTypes.ANIME.value)
+        for item in targets.values():
+            scope |= Q(
+                item__source=item.source, item__media_id=item.media_id,
+                item__season_number=item.season_number,
+                item__episode_order_id=item.episode_order_id,
+            ) & (anime if address(item)[-1] else ~anime)
+        seasons = {
+            address(tracker.item): tracker
+            for tracker in season_model.objects.filter(scope, user=user)
+            .select_related("item", "related_tv__item")
+            .defer("item__watch_providers", "related_tv__item__watch_providers")
+            .order_by("-pk")
+        }
+        for row in batch:
+            effective = row.pop("stats_item_id")
+            if effective == row["item_id"]:
+                yield row
+                continue
+            target = targets.get(effective)
+            tracker = seasons.get(address(target)) if target else None
+            if target:
+                row.update({
+                    "item_id": target.pk, "item__media_id": target.media_id,
+                    "item__source": target.source, "item__season_number": target.season_number,
+                })
+            for field in _EPISODE_STAT_FIELDS:
+                if field.startswith("related_season") and field != "related_season__related_tv__item__library_media_type":
+                    row[field] = None
+            if tracker is not None:
+                tv = tracker.related_tv
+                row.update({
+                    "related_season_id": tracker.pk,
+                    "related_season__item_id": tracker.item_id,
+                    "related_season__status": tracker.status,
+                    "related_season__score": tracker.score,
+                    "related_season__created_at": tracker.created_at,
+                    "related_season__related_tv_id": tv.pk,
+                    "related_season__related_tv__item_id": tv.item_id,
+                    "related_season__related_tv__status": tv.status,
+                    "related_season__related_tv__score": tv.score,
+                    "related_season__related_tv__created_at": tv.created_at,
+                    "related_season__related_tv__item__genres": tv.item.genres,
+                    "related_season__related_tv__item__library_media_type": tv.item.library_media_type,
+                    "related_season__related_tv__item__release_datetime": tv.item.release_datetime,
+                })
+            yield row
+
+
 # Days further apart than this get separate prefetches. One prefetch is about a
 # dozen queries; a span reads every row between its first and last day, so
 # fetching a day four years back together with today read four years of rows.
@@ -235,37 +422,7 @@ def _build_prefetch_for_range(user, day_list):
         MediaTypes.TV.value in active_media_types
         or MediaTypes.SEASON.value in active_media_types
     ):
-        Episode = apps.get_model("app", "Episode")
-        episode_rows = list(
-            Episode.all_objects.filter(
-                Episode.watch_q(),
-                related_season__user=user,
-                end_date__gte=range_start,
-                end_date__lt=range_end,
-            )
-            .values(
-                "item_id",
-                "end_date",
-                "item__runtime_minutes",
-                "item__media_id",
-                "item__source",
-                "item__season_number",
-                "related_season_id",
-                "related_season__item_id",
-                "related_season__status",
-                "related_season__score",
-                "related_season__created_at",
-                "related_season__related_tv_id",
-                "related_season__related_tv__item_id",
-                "related_season__related_tv__status",
-                "related_season__related_tv__score",
-                "related_season__related_tv__created_at",
-                "related_season__related_tv__item__genres",
-                "related_season__related_tv__item__library_media_type",
-                "related_season__related_tv__item__release_datetime",
-            )
-            .iterator(chunk_size=2000),
-        )
+        episode_rows = list(_episode_stat_rows(user, range_start, range_end))
         prefetch["episode"] = _bucket_single_field_rows(
             episode_rows, "end_date", day_list_set
         )
@@ -281,24 +438,8 @@ def _build_prefetch_for_range(user, day_list):
                         credit_candidates.add(candidate)
 
     if MediaTypes.MOVIE.value in active_media_types:
-        Movie = apps.get_model("app", "Movie")
         movie_rows = list(
-            Movie.objects.filter(user=user)
-            .filter(_overlap_day_filter(range_start, range_end))
-            .values(
-                "id",
-                "end_date",
-                "start_date",
-                "created_at",
-                "status",
-                "score",
-                "item_id",
-                "item__source",
-                "item__runtime_minutes",
-                "item__genres",
-                "item__release_datetime",
-            )
-            .iterator(chunk_size=2000),
+            _movie_stat_rows(user, range_start, range_end).iterator(chunk_size=2000)
         )
         prefetch["movie"] = _bucket_overlap_rows(movie_rows, day_list_set)
         for row in movie_rows:
@@ -306,24 +447,7 @@ def _build_prefetch_for_range(user, day_list):
                 credit_candidates.add(row["item_id"])
 
     if MediaTypes.ANIME.value in active_media_types:
-        Anime = apps.get_model("app", "Anime")
-        anime_rows = list(
-            Anime.objects.filter(user=user)
-            .filter(_overlap_day_filter(range_start, range_end))
-            .values(
-                "id",
-                "item_id",
-                "end_date",
-                "start_date",
-                "created_at",
-                "status",
-                "score",
-                "progress",
-                "item__runtime_minutes",
-                "item__genres",
-            )
-            .iterator(chunk_size=2000),
-        )
+        anime_rows = _anime_stat_rows(user, range_start, range_end).iterator(chunk_size=2000)
         prefetch["anime"] = _bucket_overlap_rows(anime_rows, day_list_set)
 
     if MediaTypes.GAME.value in active_media_types:
@@ -1236,37 +1360,7 @@ def build_stats_for_day(
         if prefetch is not None:
             episodes = prefetch.get("episode", {}).get(day, [])
         else:
-            Episode = apps.get_model("app", "Episode")
-            episodes = (
-                Episode.all_objects.filter(
-                    Episode.watch_q(),
-                    related_season__user=user,
-                    end_date__gte=day_start,
-                    end_date__lt=day_end,
-                )
-                .values(
-                    "item_id",
-                    "end_date",
-                    "item__runtime_minutes",
-                    "item__media_id",
-                    "item__source",
-                    "item__season_number",
-                    "related_season_id",
-                    "related_season__item_id",
-                    "related_season__status",
-                    "related_season__score",
-                    "related_season__created_at",
-                    "related_season__related_tv_id",
-                    "related_season__related_tv__item_id",
-                    "related_season__related_tv__status",
-                    "related_season__related_tv__score",
-                    "related_season__related_tv__created_at",
-                    "related_season__related_tv__item__genres",
-                    "related_season__related_tv__item__library_media_type",
-                    "related_season__related_tv__item__release_datetime",
-                )
-                .iterator(chunk_size=1000)
-            )
+            episodes = _episode_stat_rows(user, day_start, day_end)
         for row in episodes:
             play_dt = row.get("end_date")
             ep_lib_type = row.get(
@@ -1362,29 +1456,10 @@ def build_stats_for_day(
                 )
 
     if MediaTypes.MOVIE.value in active_media_types:
-        Movie = apps.get_model("app", "Movie")
-        movie_rows = _fetch_overlap_rows(
-            Movie,
-            user,
-            day,
-            day_start,
-            day_end,
-            (
-                "id",
-                "end_date",
-                "start_date",
-                "created_at",
-                "status",
-                "score",
-                "item_id",
-                "item__source",
-                "item__runtime_minutes",
-                "item__genres",
-                "item__release_datetime",
-            ),
-            1000,
-            "movie",
-            prefetch,
+        movie_rows = (
+            prefetch.get("movie", {}).get(day, [])
+            if prefetch is not None
+            else _movie_stat_rows(user, day_start, day_end).iterator(chunk_size=1000)
         )
         for row in movie_rows:
             activity_dt = (
@@ -1452,28 +1527,10 @@ def build_stats_for_day(
                     )
 
     if MediaTypes.ANIME.value in active_media_types:
-        Anime = apps.get_model("app", "Anime")
-        anime_rows = _fetch_overlap_rows(
-            Anime,
-            user,
-            day,
-            day_start,
-            day_end,
-            (
-                "id",
-                "item_id",
-                "end_date",
-                "start_date",
-                "created_at",
-                "status",
-                "score",
-                "progress",
-                "item__runtime_minutes",
-                "item__genres",
-            ),
-            500,
-            "anime",
-            prefetch,
+        anime_rows = (
+            prefetch.get("anime", {}).get(day, [])
+            if prefetch is not None
+            else _anime_stat_rows(user, day_start, day_end).iterator(chunk_size=500)
         )
         for row in anime_rows:
             activity_dt = (
@@ -1481,8 +1538,8 @@ def build_stats_for_day(
             )
             _update_item_meta(
                 MediaTypes.ANIME.value,
-                row.get("item_id"),
-                row.get("id"),
+                row.get("stats_item_id", row.get("item_id")),
+                row.get("stats_tracker_id", row.get("id")),
                 row.get("status"),
                 row.get("score"),
                 activity_dt,
@@ -1504,8 +1561,8 @@ def build_stats_for_day(
                 minutes_by_type[MediaTypes.ANIME.value] += total_minutes
                 _update_top_played(
                     MediaTypes.ANIME.value,
-                    row.get("item_id"),
-                    row.get("id"),
+                    row.get("stats_item_id", row.get("item_id")),
+                    row.get("stats_tracker_id", row.get("id")),
                     minutes=total_minutes,
                     plays=1,
                     episode_count=progress,

@@ -321,11 +321,16 @@ class LibraryItemIdsView(drf_views.APIView):
                 {"detail": f"Invalid {exc.parameter}: {exc.message}"},
                 status=HTTP.BAD_REQUEST,
             )
+        if filters.separate_entries:
+            from app.media_list_entry_grouping import preference_field
+
+            if not preference_field(media_type):
+                return Response({"detail": "This media type does not support separate entries"}, status=HTTP.BAD_REQUEST)
         engine = LibraryQueryExecutor(
             request.user,
             from_media_list_filters(filters, media_list_media_types(filters, media_type)),
         )
-        return Response({"item_ids": sorted(engine.ids())}, status=HTTP.OK)
+        return Response({"item_ids": engine.bulk_item_ids(separate=filters.separate_entries)}, status=HTTP.OK)
 
 
 def _call_web_view(view, request, data, *args):

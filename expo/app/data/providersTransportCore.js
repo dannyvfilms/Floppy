@@ -1,15 +1,9 @@
+import { resolveServerUrl } from './detailTransportCore.js';
+
 const BASE = '/api/v1/providers/';
 const slugPath = (slug, suffix = '') => `${BASE}${encodeURIComponent(slug)}/${suffix}`;
 
 const array = value => (Array.isArray(value) ? value : []);
-
-// The server sends logos as site-relative paths (/static/...). Native has no
-// site to resolve them against, so they are joined to the server address.
-function absoluteLogo(serverUrl, path) {
-  if (!path || typeof path !== 'string') return path;
-  if (/^(https?:|data:)/i.test(path)) return path;
-  return `${String(serverUrl || '').replace(/\/+$/, '')}${path.startsWith('/') ? '' : '/'}${path}`;
-}
 
 // The directory endpoint returns the shared directory model (filters, options,
 // items). Each item carries its connection status so the list shows health.
@@ -22,7 +16,7 @@ export function directoryFromPayload(payload, serverUrl = '') {
     media: array(model.media),
     items: array(model.items)
       .filter(item => item && item.slug)
-      .map(item => (item.logo ? { ...item, logo: absoluteLogo(serverUrl, item.logo) } : item)),
+      .map(item => (item.logo ? { ...item, logo: resolveServerUrl(item.logo, serverUrl) } : item)),
     canPin: model.canPin !== false,
   };
 }
@@ -33,7 +27,7 @@ export function directoryFromPayload(payload, serverUrl = '') {
 export function detailFromPayload(payload, serverUrl = '') {
   const data = payload && typeof payload === 'object' ? payload : {};
   const page = { ...(data.page || {}), contentOwner: 'react' };
-  if (page.provider?.logo) page.provider = { ...page.provider, logo: absoluteLogo(serverUrl, page.provider.logo) };
+  if (page.provider?.logo) page.provider = { ...page.provider, logo: resolveServerUrl(page.provider.logo, serverUrl) };
   const connection = data.connection || {};
   return {
     slug: data.slug || '',
@@ -88,6 +82,8 @@ export function createRemoteProvidersActions(request, serverUrl = '') {
     pin: (slug, pinned) => send('POST', `${BASE}pin/`, { provider: slug, pinned: Boolean(pinned) }),
     connect: (slug, values) => send('POST', slugPath(slug, 'connect/'), values || {}),
     disconnect: (slug, body) => send('POST', slugPath(slug, 'disconnect/'), body || {}),
+    loadFieldPreferences: () => request('/api/v1/user/metadata-preferences/'),
+    saveFieldPreferences: values => send('PATCH', '/api/v1/user/metadata-preferences/', values),
     metadataAction: (slug, body) => send('POST', slugPath(slug, 'metadata/'), body),
     startLink: (slug, body) => send('POST', slugPath(slug, 'connect/start/'), body || {}),
     pollLink: slug => request(slugPath(slug, 'connect/poll/')),
@@ -116,6 +112,8 @@ export function createLocalProvidersActions(reason) {
     connect: local,
     disconnect: local,
     metadataAction: local,
+    loadFieldPreferences: local,
+    saveFieldPreferences: local,
     startLink: local,
     pollLink: local,
     cancelLink: local,

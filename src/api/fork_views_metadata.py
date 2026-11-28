@@ -6,34 +6,44 @@ import logging
 from http import HTTPStatus as HTTP  # noqa: N814
 
 from django.apps import apps
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
 from app import custom_metadata
-from app import metadata_sync_views as web_metadata_views
 from app.fork_services_episode import resolve_or_create_season
 from app.models import (
     BasicMedia,
+    FloppyIdentity,
     Item,
     MediaTypes,
-    MetadataProviderPreference,
     Sources,
     Status,
 )
 from app.providers import tmdb
-from app.services import metadata_resolution
+from app.services import metadata_fields, metadata_resolution
+from app.services.floppy_identity import (
+    PUBLIC_DETAIL_SOURCES,
+    can_view_identity,
+    can_view_private_item,
+    identity_for_item,
+)
 from app.services.metadata_projection import project_item_metadata
 from integrations.state.ratings import rating_edit
 
+from .authentication import HasScope
 from .contract_serializers import DetailErrorSerializer
 from .errors import failure_response
+from .fork_views_settings import _demo_denied
 from .helpers import (
     apply_episode_score,
     body_too_large_response,
     check_valid_type,
+    filter_item_bucket,
     get_tracked_season,
     resolve_episode_coordinate_for_request,
     validate_episode_score,
@@ -42,9 +52,12 @@ from .schema import (
     LIBRARY_MEDIA_TYPE_PARAM,
     MEDIA_TYPE_PARAM,
     MEDIA_TYPE_TV_ONLY_PARAM,
+    METADATA_PREFERENCES_SCHEMA,
+    METADATA_SELECTION_SCHEMA,
 )
 
 logger = logging.getLogger(__name__)
+PRIVATE_METADATA_HEADERS = {"Cache-Control": "private, no-store"}
 
 
 def _owned_media_queryset(user, item):
@@ -70,44 +83,77 @@ def _get_owned_tracked_item(user, item_id):
     return item
 
 
+def _project_fields(request, item, viewer):
+    payload = project_item_metadata(item)
+    if identity := identity_for_item(item):
+        selection = metadata_fields.select_metadata_fields(item, viewer)
+        payload["fields"] = metadata_fields.apply_metadata_fields(payload["fields"], selection)
+        payload.update(metadata_fields.selection_controls(
+            selection, identity,
+            can_edit=viewer and not viewer.is_demo and HasScope("metadata:write").has_permission(request, None)
+            and metadata_fields.can_edit_fields(identity, viewer),
+        ))
+        displayed = dict(payload["fields"])
+        displayed.setdefault("release_date", displayed.get("release_datetime"))
+        if item.media_type == "episode":
+            displayed.setdefault("episode_thumbnail", displayed.get("image"))
+            if "episode_thumbnail" in selection["active_fields"]:
+                payload["fields"]["image"] = displayed["episode_thumbnail"]
+        payload["field_selection"] = metadata_fields.display_field_sources(displayed, selection)
+    return payload
+
+
+def _visible_metadata_item(item, viewer, public_list):
+    if item.media_type not in {"movie", "tv", "season", "episode", "anime"} or item.source in PUBLIC_DETAIL_SOURCES:
+        return True
+    if identity := identity_for_item(item):
+        return can_view_identity(identity, viewer, public_list=public_list)
+    return can_view_private_item(item, viewer, public_list=public_list)
+
+
 def _metadata_response(request, **lookup):
     """Project one catalog item, adding the viewer's region watch providers."""
-    item = Item.objects.filter(**lookup).first()
-    if item is None:
+    viewer = request.user if request.query_params.get("public_view") != "1" else None
+    rows = filter_item_bucket(
+        Item.objects.filter(**lookup), lookup["media_type"],
+        library_media_type=request.query_params.get("library_media_type"),
+    )
+    item = rows.select_related("floppy_identity").order_by("pk").first()
+    if item is None or not _visible_metadata_item(item, viewer, request.query_params.get("public_list")):
         return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
-    payload = project_item_metadata(item)
+    payload = _project_fields(request, item, viewer)
     payload["item_id"] = item.id
     names = tmdb.item_watch_provider_names(
         item,
-        getattr(request.user, "watch_provider_region", ""),
+        getattr(viewer, "watch_provider_region", ""),
     )
     if names:
-        region = request.user.watch_provider_region
+        region = viewer.watch_provider_region
         payload["watch_providers"] = {region: names}
     if item.media_type == MediaTypes.TV.value:
         # Match the detail page's stored-episode runtime calculation, including
         # this viewer's dropped seasons, without fetching provider metadata.
-        media = _owned_media_queryset(request.user, item).first() or apps.get_model("app", "tv")(item=item)
+        tracked = _owned_media_queryset(viewer, item).first() if viewer else None
+        media = tracked or apps.get_model("app", "tv")(item=item)
         BasicMedia.objects.annotate_max_progress([media], item.media_type)
         total_runtime = media.formatted_total_runtime
         if total_runtime and total_runtime != "--":
             payload["total_runtime"] = total_runtime
-    return Response(payload, status=HTTP.OK)
+    return Response(payload, status=HTTP.OK, headers=PRIVATE_METADATA_HEADERS)
 
 
 # /api/v1/media/[type]/[source]/[id]/metadata/
 class MediaMetadataView(drf_views.APIView):
     """Return stored metadata for one item by its provider identity.
 
-    Like ``MediaStateView``, this serves every valid catalog item, tracked or
-    not: the native detail page opens from Discover and search results, where
-    the item is not in the caller's library yet. Stored metadata is provider
-    catalog data, not user data; tracking state has its own endpoint.
+    Discover and search can open public catalog records before the caller
+    tracks them. Private sources require access to the exact item. Personal
+    field selections are visible only to the requesting viewer.
     ``watch_providers`` maps the viewer's configured region to provider names
     and is omitted when no region is set or nothing streams there.
     """
 
-    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM], responses={200: METADATA_SELECTION_SCHEMA})
     def get(self, request, media_type, source, media_id):
         """Project the item's stored metadata for the native detail page."""
         return _metadata_response(
@@ -123,9 +169,9 @@ class MediaSeasonMetadataView(drf_views.APIView):
     """Return stored metadata for one season of a show."""
 
     @extend_schema(
-        parameters=[MEDIA_TYPE_TV_ONLY_PARAM],
+        parameters=[MEDIA_TYPE_TV_ONLY_PARAM, LIBRARY_MEDIA_TYPE_PARAM],
         operation_id="retrieveMediaSeasonMetadata",
-        responses={200: OpenApiTypes.OBJECT, 404: DetailErrorSerializer},
+        responses={200: METADATA_SELECTION_SCHEMA, 404: DetailErrorSerializer},
     )
     def get(self, request, media_type, source, media_id, season_number):
         """Project the stored season Item by its number."""
@@ -159,15 +205,80 @@ class MediaEpisodeMetadataView(MediaSeasonMetadataView):
     """Return stored metadata for one episode of a show."""
 
     @extend_schema(
-        parameters=[MEDIA_TYPE_TV_ONLY_PARAM],
+        parameters=[MEDIA_TYPE_TV_ONLY_PARAM, LIBRARY_MEDIA_TYPE_PARAM],
         operation_id="retrieveMediaEpisodeMetadata",
-        responses={200: OpenApiTypes.OBJECT, 404: DetailErrorSerializer},
+        responses={200: METADATA_SELECTION_SCHEMA, 404: DetailErrorSerializer},
     )
     def get(self, request, media_type, source, media_id, season_number, episode_number):
         """Project the stored episode Item by its coordinates."""
         return self._project(
             request, media_type, source, media_id, season_number, episode_number,
         )
+
+
+class MetadataPreferencesView(drf_views.APIView):
+    """Read or change the signed-in viewer's field priorities and rating visibility."""
+
+    @extend_schema(responses={200: METADATA_PREFERENCES_SCHEMA})
+    def get(self, request):
+        """Read the viewer's default order, field exceptions and rating choices."""
+        return Response(metadata_fields.metadata_preferences(request.user), headers=PRIVATE_METADATA_HEADERS)
+
+    @extend_schema(request={"application/json": METADATA_PREFERENCES_SCHEMA}, responses={200: METADATA_PREFERENCES_SCHEMA, 400: DetailErrorSerializer})
+    def patch(self, request):
+        """Merge supplied keys. An empty order removes that priority override."""
+        if (denied := _demo_denied(request.user)) is not None:
+            return denied
+        try:
+            preferences = metadata_fields.update_metadata_preferences(request.user, request.data)
+        except ValidationError as error:
+            return Response({"detail": " ".join(error.messages)}, status=HTTP.BAD_REQUEST)
+        return Response(preferences, headers=PRIVATE_METADATA_HEADERS)
+
+
+class FloppyMetadataFieldView(drf_views.APIView):
+    """Set or clear a private override on the exact owned catalog address."""
+
+    field_parameter = OpenApiParameter("field", str, OpenApiParameter.PATH, enum=list(metadata_fields.FIELDS))
+
+    @extend_schema(
+        parameters=[field_parameter],
+        request={"application/json": {"type": "object", "additionalProperties": False, "required": ["value"],
+                 "properties": {"value": {"type": "string", "description": "An empty string explicitly displays a blank."}}}},
+        responses={200: METADATA_SELECTION_SCHEMA, 400: DetailErrorSerializer, 404: DetailErrorSerializer},
+    )
+    def put(self, request, kind, public_id, field):
+        """Write a value for this viewer; the shared catalog is unchanged."""
+        return self._update(request, kind, public_id, field)
+
+    @extend_schema(parameters=[field_parameter], responses={200: METADATA_SELECTION_SCHEMA, 400: DetailErrorSerializer, 404: DetailErrorSerializer})
+    def delete(self, request, kind, public_id, field):
+        """Remove this viewer's override, restoring the usual field selection."""
+        return self._update(request, kind, public_id, field)
+
+    @staticmethod
+    def _update(request, kind, public_id, field):
+        if (denied := _demo_denied(request.user)) is not None:
+            return denied
+        identity = get_object_or_404(FloppyIdentity.objects.select_related("item"), kind=kind, pk=public_id)
+        try:
+            if request.method == "PUT":
+                if not isinstance(request.data, dict) or set(request.data) != {"value"}:
+                    if not metadata_fields.can_edit_fields(identity, request.user):
+                        return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
+                    return Response({"detail": "Supply a single value."}, status=HTTP.BAD_REQUEST)
+                metadata_fields.write_metadata_override(identity, request.user, field, request.data["value"])
+            else:
+                metadata_fields.clear_metadata_override(identity, request.user, field)
+        except PermissionDenied:
+            return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
+        except ValidationError as error:
+            return Response({"detail": " ".join(error.messages)}, status=HTTP.BAD_REQUEST)
+        if identity.item_id:
+            selection = metadata_fields.select_metadata_fields(identity.item, request.user)
+            return Response(metadata_fields.selection_controls(selection, identity, can_edit=True), headers=PRIVATE_METADATA_HEADERS)
+        selection = metadata_fields.archived_metadata_fields(identity, request.user)
+        return Response(metadata_fields.selection_controls(selection, identity, can_edit=bool(selection["active_fields"])), headers=PRIVATE_METADATA_HEADERS)
 
 
 # /api/v1/metadata/items/[item_id]/image/
@@ -203,6 +314,7 @@ class ItemImageView(drf_views.APIView):
 class ItemMetadataView(drf_views.APIView):
     """Read a normalized projection, or override custom metadata."""
 
+    @extend_schema(responses={200: METADATA_SELECTION_SCHEMA, 404: DetailErrorSerializer})
     def get(self, request, item_id):
         """Return the normalized projection with attribution and freshness."""
         item = _get_owned_tracked_item(request.user, item_id)
@@ -212,7 +324,10 @@ class ItemMetadataView(drf_views.APIView):
                 status=HTTP.NOT_FOUND,
             )
 
-        return Response(project_item_metadata(item), status=HTTP.OK)
+        viewer = request.user if request.query_params.get("public_view") != "1" else None
+        if not _visible_metadata_item(item, viewer, request.query_params.get("public_list")):
+            return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
+        return Response(_project_fields(request, item, viewer), status=HTTP.OK, headers=PRIVATE_METADATA_HEADERS)
 
     def patch(self, request, item_id):
         """Apply custom-metadata overrides (mirrors update_manual_item_metadata)."""
@@ -229,13 +344,18 @@ class ItemMetadataView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
 
-        form = custom_metadata.ManualMetadataForm(request.data, item=item)
+        form = custom_metadata.ManualMetadataForm(request.data, item=item, partial=True)
         if not form.is_valid():
             return Response(
                 {"detail": "Invalid metadata.", "errors": form.errors},
                 status=HTTP.BAD_REQUEST,
             )
-        update_fields = form.save()
+        try:
+            update_fields = custom_metadata.save_metadata_form_for_viewer(form, request.user)
+        except PermissionDenied:
+            return Response({"detail": "Item not found in your library."}, status=HTTP.NOT_FOUND)
+        except ValidationError as error:
+            return Response({"detail": " ".join(error.messages)}, status=HTTP.BAD_REQUEST)
         return Response(
             {"id": item.id, "updated_fields": sorted(update_fields or [])},
             status=HTTP.OK,
@@ -271,10 +391,7 @@ class MediaProviderPreferenceView(drf_views.APIView):
         item = self._get_item(media_type, source, media_id)
         if item is None:
             return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
-        preference = MetadataProviderPreference.objects.filter(
-            user=request.user,
-            item=item,
-        ).first()
+        preference = metadata_resolution.metadata_provider_preference(request.user, item)
         options = [
             choice.value
             for choice in metadata_resolution.available_metadata_provider_options(
@@ -319,24 +436,7 @@ class MediaProviderPreferenceView(drf_views.APIView):
                 status=HTTP.BAD_REQUEST,
             )
 
-        supports_custom = custom_metadata.supports_custom_provider(media_type)
-        if provider == Sources.MANUAL.value and supports_custom:
-            current_display_metadata = (
-                web_metadata_views._resolve_current_display_metadata_payload(
-                    user=request.user,
-                    item=item,
-                    media_type=media_type,
-                    media_id=media_id,
-                    source=source,
-                )
-            )
-            custom_metadata.snapshot_custom_metadata(item, current_display_metadata)
-
-        MetadataProviderPreference.objects.update_or_create(
-            user=request.user,
-            item=item,
-            defaults={"provider": provider},
-        )
+        custom_metadata.set_provider_preference(request.user, item, media_type, provider)
         return Response({"provider": provider}, status=HTTP.OK)
 
 

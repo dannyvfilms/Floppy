@@ -464,6 +464,8 @@ def update_episode_references(episodes, user):
 
     # Update references
     for episode in episodes:
+        if episode.portable_play_id and episode.related_season_id:
+            continue
         season_key = (
             episode.item.media_id,
             episode.item.season_number,
@@ -801,7 +803,7 @@ def prepare_bulk_media(bulk_media_list, user, *, exclude_tv_ids=(), exclude_seas
     planned_seasons = {}
     for episode in bulk_media_list.get(MediaTypes.EPISODE.value, []):
         item = episode.item
-        if not active_shows or item.episode_order_id:
+        if not active_shows or item.episode_order_id or episode.portable_play_id:
             ordered_episodes.append(episode)
             continue
         targets = resolve_incoming(

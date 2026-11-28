@@ -249,7 +249,7 @@ class PullJellyfinHistoryTaskTests(TestCase):
     @patch("integrations.jellyfin_client.JellyfinClient.fetch_max_playback_activity_rowid")
     @patch("integrations.jellyfin_client.JellyfinClient.fetch_playback_activity")
     @patch("integrations.jellyfin_client.JellyfinClient.probe_playback_reporting")
-    def test_skips_full_backfill_after_prior_manual_import(
+    def test_first_pull_reads_each_server_after_prior_manual_import(
         self,
         mock_probe,
         mock_fetch,
@@ -258,7 +258,7 @@ class PullJellyfinHistoryTaskTests(TestCase):
         mock_decrypt_task,
         mock_decrypt_importer,
     ):
-        """A prior manual TSV import means the first API pull starts fresh, not from 0."""
+        """An earlier TSV upload cannot vouch for this server's unread events."""
         ImportRun.objects.create(
             user=self.user,
             source="jellyfin_playback_reporting",
@@ -271,8 +271,8 @@ class PullJellyfinHistoryTaskTests(TestCase):
 
         pull_jellyfin_history(self.user.id)
 
-        mock_max_rowid.assert_called_once()
-        mock_fetch.assert_called_once_with(42, 2000)
+        mock_max_rowid.assert_not_called()
+        mock_fetch.assert_called_once_with(0, 2000)
 
     @patch(
         "integrations.imports.jellyfin_playback_reporting.decrypt_or_raise",

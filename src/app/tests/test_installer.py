@@ -209,7 +209,16 @@ class ResumeUpdateTests(SimpleTestCase):
             check=True,
         )
         subprocess.run(  # noqa: S603
-            ["git", "-C", str(remote), "commit", "--quiet", "-m", "v1"],  # noqa: S607
+            [  # noqa: S607
+                "git",
+                "-C",
+                str(remote),
+                "commit",
+                "--no-gpg-sign",
+                "--quiet",
+                "-m",
+                "v1",
+            ],
             check=True,
         )
         subprocess.run(  # noqa: S603
@@ -233,7 +242,16 @@ class ResumeUpdateTests(SimpleTestCase):
         (remote / "f").write_text(contents, encoding="utf-8")
         subprocess.run(["git", "-C", str(remote), "add", "f"], check=True)  # noqa: S603, S607
         subprocess.run(  # noqa: S603
-            ["git", "-C", str(remote), "commit", "--quiet", "-m", contents],  # noqa: S607
+            [  # noqa: S607
+                "git",
+                "-C",
+                str(remote),
+                "commit",
+                "--no-gpg-sign",
+                "--quiet",
+                "-m",
+                contents,
+            ],
             check=True,
         )
 

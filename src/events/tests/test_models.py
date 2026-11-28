@@ -378,7 +378,7 @@ class EventManagerCrossProviderDedupTests(TestCase):
         self.credentials = {"username": "dedup-cal-user", "password": "testpass123"}
         self.user = get_user_model().objects.create_user(**self.credentials)
 
-    def _tv_pair(self, tvdb_id="81189"):
+    def _tv_pair(self, tvdb_id="81189", *, verified=True):
         """Create a show tracked under both a TMDB and a verified TVDB identity."""
         tmdb_show = Item.objects.create(
             title="Breaking Bad",
@@ -422,7 +422,50 @@ class EventManagerCrossProviderDedupTests(TestCase):
             image="",
             season_number=1,
         )
+        if verified:
+            self._confirm_releases(tmdb_show, tvdb_show, tmdb_season, tvdb_season)
         return tmdb_season, tvdb_season
+
+    def _confirm_releases(self, first, peer, season, peer_season):
+        from app.services.tv_switch_decision import (
+            SwitchDecision,
+            record_verified_switch,
+        )
+
+        episodes = [
+            Item.objects.create(
+                source=show.source,
+                media_id=show.media_id,
+                media_type="episode",
+                title="Verified premiere",
+                season_number=parent.season_number,
+                episode_number=1,
+                provider_episode_id=native,
+            )
+            for show, parent, native in (
+                (first, season, "24"),
+                (peer, peer_season, "35"),
+            )
+        ]
+        decision = SwitchDecision(
+            first.pk,
+            first.source,
+            first.media_id,
+            peer.source,
+            peer.media_id,
+            self.user.pk,
+            revision="verified provider fixture",
+            target_seasons={season.season_number: peer_season.season_number},
+            target_episode_coords={
+                (season.season_number, 1): (peer_season.season_number, 1)
+            },
+            target_episode_ids={(season.season_number, 1): "35"},
+        )
+        self.assertTrue(
+            record_verified_switch(
+                decision, [(first, peer), (season, peer_season), tuple(episodes)]
+            )
+        )
 
     def test_get_user_events_hides_non_preferred_duplicate(self):
         tmdb_season, tvdb_season = self._tv_pair()
@@ -524,15 +567,8 @@ class EventManagerCrossProviderDedupTests(TestCase):
 
         self.assertCountEqual(list(events), [remake_event, tvdb_event])
 
-    def test_get_user_events_hides_absolute_numbered_show_seasons(self):
-        """TMDB absolute numbering vs TVDB split seasons must fully dedupe (#1007).
-
-        TMDB puts every episode under one absolute "Season 1"; TVDB splits the
-        same show into Seasons 1-2. Season-number matching alone only hides
-        TVDB Season 1 (leaving TVDB Season 2 to duplicate the calendar), so
-        the show-level dedupe in `_active_tv_show_media_ids` must exclude the
-        non-preferred show's media_id before its seasons are ever queried.
-        """
+    def test_get_user_events_keeps_an_unmatched_split_season(self):
+        """An absolute season can cover a release whose split season has no verified peer."""
         tvdb_id = "81189"
         tmdb_show = Item.objects.create(
             title="Re:Zero",
@@ -585,6 +621,7 @@ class EventManagerCrossProviderDedupTests(TestCase):
         )
         self.user.tv_metadata_source_default = Sources.TMDB.value
         self.user.save(update_fields=["tv_metadata_source_default"])
+        self._confirm_releases(tmdb_show, tvdb_show, tmdb_season1, tvdb_season1)
         when = timezone.now() + datetime.timedelta(days=1)
         tmdb_event = Event.objects.create(
             item=tmdb_season1,
@@ -592,11 +629,13 @@ class EventManagerCrossProviderDedupTests(TestCase):
             datetime=when,
         )
         Event.objects.create(item=tvdb_season1, content_number=1, datetime=when)
-        Event.objects.create(item=tvdb_season2, content_number=1, datetime=when)
+        separate = Event.objects.create(
+            item=tvdb_season2, content_number=1, datetime=when
+        )
 
         events = Event.objects.get_user_events(self.user, when.date(), when.date())
 
-        self.assertEqual(list(events), [tmdb_event])
+        self.assertCountEqual(events, [tmdb_event, separate])
 
     def test_get_user_events_stays_a_queryset_for_media_type_filtering(self):
         """download_calendar chains a media-type filter after get_user_events."""
@@ -608,6 +647,91 @@ class EventManagerCrossProviderDedupTests(TestCase):
         filtered = events.filter(item__media_type__in=[MediaTypes.SEASON.value])
 
         self.assertEqual(filtered.count(), 1)
+
+    def test_calendar_and_notification_keep_only_releases_actually_available_to_viewer(
+        self,
+    ):
+        from app.services.floppy_identity import identity_for_item, set_relationship
+        from events.notifications import get_user_releases
+
+        tmdb, tvdb = self._tv_pair(verified=False)
+        shows = [
+            Item.objects.get(media_type="tv", source=x.source, media_id=x.media_id)
+            for x in (tmdb, tvdb)
+        ]
+        other = get_user_model().objects.create_user(username="other-calendar")
+        for show in shows:
+            TV.objects.create(user=other, item=show, status=Status.PLANNING.value)
+        when = timezone.now()
+        first, second = [
+            Event.objects.create(item=season, content_number=1, datetime=when)
+            for season in (tmdb, tvdb)
+        ]
+        unmatched = Event.objects.create(item=tvdb, content_number=2, datetime=when)
+
+        def calendar(owner):
+            return Event.objects.get_user_events(owner, when.date(), when.date())
+
+        self.assertCountEqual(calendar(self.user), [first, second, unmatched])
+        self._confirm_releases(*shows, tmdb, tvdb)
+        self.assertCountEqual(calendar(self.user), [first, unmatched])
+        self.assertCountEqual(calendar(other), [first, second, unmatched])
+        targets = {
+            (row.item_id, row.content_number): row for row in (second, unmatched)
+        }
+        self.assertCountEqual(
+            get_user_releases([self.user], targets)[self.user.pk], [second, unmatched]
+        )
+        targets[first.item_id, 1] = first
+        self.assertCountEqual(
+            get_user_releases([self.user], targets)[self.user.pk], [first, unmatched]
+        )
+        set_relationship(
+            self.user, *(identity_for_item(show) for show in shows), "unlink"
+        )
+        self.assertCountEqual(calendar(self.user), [first, second, unmatched])
+        self.assertCountEqual(
+            get_user_releases([self.user], targets)[self.user.pk],
+            [first, second, unmatched],
+        )
+
+    def test_known_distinct_editions_keep_both_releases(self):
+        from app.services.floppy_identity import identity_for_item, set_relationship
+
+        seasons = self._tv_pair()
+        admin = get_user_model().objects.create_superuser(username="edition-editor")
+        set_relationship(
+            admin,
+            *(identity_for_item(season) for season in seasons),
+            "link_edition",
+            shared=True,
+        )
+        when = timezone.now()
+        events = [
+            Event.objects.create(item=season, content_number=1, datetime=when)
+            for season in seasons
+        ]
+        self.assertCountEqual(
+            Event.objects.get_user_events(self.user, when.date(), when.date()), events
+        )
+
+    def test_provider_id_collision_does_not_include_another_sources_release(self):
+        from events.notifications import get_user_releases
+
+        tmdb, tvdb = self._tv_pair(tvdb_id="1396", verified=False)
+        TV.objects.filter(user=self.user, item__source="tvdb").delete()
+        when = timezone.now()
+        first, second = [
+            Event.objects.create(item=season, content_number=1, datetime=when)
+            for season in (tmdb, tvdb)
+        ]
+        self.assertCountEqual(
+            Event.objects.get_user_events(self.user, when.date(), when.date()), [first]
+        )
+        targets = {(event.item_id, 1): event for event in (first, second)}
+        self.assertCountEqual(
+            get_user_releases([self.user], targets)[self.user.pk], [first]
+        )
 
 
 class EventManagerCrossBucketAnimeDedupTests(TestCase):
@@ -672,9 +796,7 @@ class EventManagerCrossBucketAnimeDedupTests(TestCase):
 
         with mock.patch(
             "events.models.resolve_provider_series_id",
-            side_effect=lambda mal_id, provider: (
-                "1396" if provider == "tmdb" else None
-            ),
+            side_effect=lambda mal_id, provider: "1396" if provider == "tmdb" else None,
         ):
             events = Event.objects.get_user_events(self.user, when.date(), when.date())
 
@@ -723,6 +845,32 @@ class EventManagerCrossBucketAnimeDedupTests(TestCase):
             events = Event.objects.get_user_events(self.user, when.date(), when.date())
 
         self.assertEqual(list(events), [anime_event])
+
+    def test_explicit_personal_separation_overrides_anime_mapping(self):
+        from app.services.floppy_identity import identity_for_item, set_relationship
+
+        anime = self._anime_item()
+        anime.format = "Anime"
+        anime.save(update_fields=["format"])
+        season = self._tv_show()
+        show = Item.objects.get(
+            source=season.source, media_id=season.media_id, media_type="tv"
+        )
+        set_relationship(
+            self.user, identity_for_item(anime), identity_for_item(show), "unlink"
+        )
+        when = timezone.now()
+        events = [
+            Event.objects.create(item=item, content_number=1, datetime=when)
+            for item in (anime, season)
+        ]
+        with mock.patch(
+            "events.models.resolve_provider_series_id", return_value=season.media_id
+        ):
+            self.assertCountEqual(
+                Event.objects.get_user_events(self.user, when.date(), when.date()),
+                events,
+            )
 
     def test_keeps_both_when_mapping_does_not_match_tracked_show(self):
         anime_item = self._anime_item()

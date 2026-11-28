@@ -2,26 +2,22 @@ import React, { useState } from 'react';
 import { mountRoot } from '../settings/root';
 import {
   EpisodeOrdering,
+  FloppyIdentityControls,
   MetadataMatchResults,
   TvProviderSwitch,
 } from './MetadataReview';
 import { rootStyle } from './rootStyle.web';
+import { copyText } from './clipboard.web';
+import { metadataFieldRequest } from './floppyIdentity';
+import { linkRequest, readThemePalette, submitNativeForm } from '../providers/transport.web';
 
 function readPalette() {
   const css = rootStyle();
   const token = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
   return {
+    ...readThemePalette(),
     background: token('--color-page-bg', '#18181b'),
-    surface: token('--color-surface', '#27272a'),
-    surfaceStrong: token('--color-surface-strong', '#3f3f46'),
-    surfaceMuted: token('--color-surface-muted', '#52525b'),
-    border: token('--color-surface-border', '#3f3f46'),
-    text: token('--color-text', '#fafafa'),
-    textSecondary: token('--color-text-secondary', '#d4d4d8'),
-    textMuted: token('--color-text-muted', '#a1a1aa'),
-    accent: token('--color-accent', '#6366f1'),
     accentStrong: token('--color-accent-strong', '#4f46e5'),
-    accentText: token('--color-accent-contrast', '#ffffff'),
     success: token('--color-status-clean', '#34d399'),
     successSoft: 'rgba(52, 211, 153, 0.2)',
     warning: token('--color-warning', '#fbbf24'),
@@ -30,30 +26,11 @@ function readPalette() {
     danger: token('--color-danger', '#f87171'),
     dangerSoft: 'rgba(248, 113, 113, 0.2)',
     radius: 8,
-    focusStyle: {},
   };
 }
 
 function submitForm(action, csrf, fields) {
-  const form = document.createElement('form');
-  form.method = 'post';
-  form.action = action;
-  form.style.display = 'none';
-  const add = (name, value) => {
-    const input = document.createElement('input');
-    input.type = 'hidden';
-    input.name = name;
-    input.value = value;
-    form.append(input);
-  };
-  add('csrfmiddlewaretoken', csrf || '');
-  Object.entries(fields).forEach(([name, value]) => {
-    (Array.isArray(value) ? value : [value]).forEach(item => {
-      if (item !== undefined && item !== null) add(name, item);
-    });
-  });
-  document.body.append(form);
-  form.submit();
+  return submitNativeForm({ action, csrf, values: fields });
 }
 
 function navigate(url) {
@@ -96,14 +73,19 @@ function EpisodeOrderingAdapter({ props }) {
 }
 
 function TvProviderSwitchAdapter({ props }) {
-  const [palette] = useState(readPalette);
   return <TvProviderSwitch
     model={props.model}
     labels={props.labels}
-    palette={palette}
-    onMove={() => submitForm(props.actions.move, props.csrf, {})}
-    onCancel={() => navigate(props.model?.cancelUrl)}
-    onBack={() => navigate(props.model?.backUrl)} />;
+    palette={{
+      text: 'var(--color-text)', textMuted: 'var(--color-text-muted)', border: 'var(--color-text)',
+      warningBorder: 'rgba(254, 154, 0, 0.4)', warningSoft: 'rgba(254, 154, 0, 0.1)',
+      radius: 'var(--theme-radius)', fontFamily: 'inherit',
+      focusStyle: { outlineStyle: 'solid', outlineWidth: 2, outlineColor: 'var(--color-accent)' },
+    }}
+    onMove={() => submitForm(props.actions.move, props.csrf, {
+      switch_revision: props.model.switchRevision,
+    })}
+    linkProps={href => ({ href })} />;
 }
 
 function MetadataMatchResultsAdapter({ host, props }) {
@@ -152,6 +134,20 @@ function MetadataMatchResultsAdapter({ host, props }) {
 
 export function mountEpisodeOrdering(host, props) {
   return mountRoot(host, <EpisodeOrderingAdapter props={props} />);
+}
+
+export function mountFloppyIdentity(host, props) {
+  const model = { ...props.model };
+  if (model.canonical_url) model.canonical_url = new URL(model.canonical_url, window.location.origin).href;
+  return mountRoot(host, <FloppyIdentityControls model={model} palette={readPalette()} onCopy={copyText}
+    linkProps={url => ({ href: url })} onOpen={navigate}
+    onSaveField={async (field, value) => {
+      const req = metadataFieldRequest(model.metadata_field_url_template, field, value);
+      if (!req) throw new Error('Invalid metadata field action.');
+      await linkRequest({ url: req.path, method: req.method, csrf: props.csrf, values: req.body });
+      window.location.reload();
+    }}
+    onAction={(command, payload) => submitForm(props.action, props.csrf, { ...payload, action: command, intent: props.token })} />);
 }
 
 export function mountTvProviderSwitch(host, props) {

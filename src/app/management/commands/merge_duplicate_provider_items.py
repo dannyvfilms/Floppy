@@ -1,30 +1,18 @@
-"""Merge TMDB TV/season Items that duplicate an existing TVDB Item (#620).
-
-Importers that only ever resolve shows via TMDB (Trakt, mdblist) can create a
-second, independent `Item` tree for a show a TVDB-preferring user already
-tracks, since nothing reconciled the two until now. This repairs libraries
-that already accumulated such duplicates.
-
-Read-only by default. Pass --apply to write. Matching is always via a
-verified TVDB id resolution (see `app.services.item_merge`), never title -
-an unresolvable or structurally-incompatible pair is left alone.
-"""
+"""Report or move tracking from TMDB to an existing, verified TVDB show."""
 
 from django.core.management.base import BaseCommand
 
 from app.models import Item, MediaTypes, Sources
 from app.providers import tvdb
-from app.services import item_merge
-from app.services.tv_provider_migration import migrate_tv_item_to_tvdb
+from app.services.tv_switch_decision import migrate_tv_item_to_tvdb
 
 
 class Command(BaseCommand):
     """Merge duplicate TMDB/TVDB Items for the same TV show."""
 
     help = (
-        "Merge TMDB TV Items that duplicate an existing TVDB Item for the "
-        "same show, folding watch history, tags, and other user data onto "
-        "the TVDB item"
+        "Move tracking to an existing TVDB listing when the two shows can be "
+        "matched safely. Both provider listings are retained."
     )
 
     def add_arguments(self, parser):
@@ -38,7 +26,7 @@ class Command(BaseCommand):
             "--username",
             type=str,
             default=None,
-            help="Only process shows tracked by this user",
+            help="Select shows tracked by this user. The move covers every owner of a selected show.",
         )
 
     def handle(self, *_args, **options):
@@ -77,28 +65,24 @@ class Command(BaseCommand):
 
     def _process_item(self, item, counts):
         """Check one TMDB show for a verified TVDB duplicate and act on it."""
-        duplicate = item_merge.find_cross_provider_duplicate(item)
-        if duplicate is None:
-            counts["skipped"] += 1
-            return
-
-        label = f"{item.title} (TMDB {item.media_id} -> TVDB {duplicate.media_id})"
-
-        if not self.apply:
-            self.stdout.write(f"Would merge: {label}")
-            counts["would_merge"] += 1
-            return
-
+        label = f"{item.title} (TMDB {item.media_id})"
         try:
-            result = migrate_tv_item_to_tvdb(item)
+            result = migrate_tv_item_to_tvdb(
+                item, dry_run=not self.apply, existing_only=True
+            )
         except Exception as exc:
             self.stdout.write(self.style.ERROR(f"Error merging {label}: {exc}"))
             counts["errored"] += 1
             return
 
+        if result.target_media_id:
+            label += f" -> TVDB {result.target_media_id}"
         if result.migrated:
             self.stdout.write(f"Merged: {label}")
             counts["merged"] += 1
+        elif not self.apply and not result.reason:
+            self.stdout.write(f"Would merge: {label}")
+            counts["would_merge"] += 1
         else:
             self.stdout.write(f"Skipped {label}: {result.reason}")
             counts["skipped"] += 1

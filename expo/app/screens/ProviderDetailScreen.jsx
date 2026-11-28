@@ -107,6 +107,8 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
       }).filter(([, value]) => value)))}
       onImportFile={write(({ name, content, contentBase64, mode, accountId }) => transport.importFile(slug, { name, content, contentBase64, mode, accountId }))}
       onSaveForm={write((key, values) => transport.saveForm(slug, key, values, tab))}
+      onLoadFieldPreferences={transport.loadFieldPreferences}
+      onSaveFieldPreferences={transport.saveFieldPreferences}
       onSaveSource={write(({ key, source, animeMode }) => transport.metadataAction(slug, { action: 'source', key, source, ...(animeMode ? { animeMode } : {}) }))}
       onMove={write(({ key }) => transport.metadataAction(slug, { action: 'move', key }))}
       onSaveProxy={write(proxyUrl => transport.metadataAction(slug, { action: 'proxy', proxyUrl }))}

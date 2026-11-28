@@ -6,13 +6,10 @@ that knowledge came from.
 Nothing here fetches. It projects what is already stored, so publishing it does
 not extend any provider's terms beyond what Floppy already cached.
 
-**Not yet separated: user overrides.** Floppy writes a manual metadata edit onto
-the item row itself, so a correction someone typed and a value a provider
-returned are the same field by the time they reach here, and this cannot tell
-them apart. Splitting them is Nuvio programme B9 and needs the custom-metadata
-write path to store overrides separately first. Until then this projection
-reports what Floppy holds, not who authored it — so do not use it to decide
-whether a refresh may overwrite a field.
+This base projection describes the shared Item. Historical Item columns can
+combine catalog imports and shared edits. Video detail adapters also call
+``metadata_fields`` to publish the requesting viewer's selection, its origin,
+and each provider's independent rating.
 """
 
 from django.utils import timezone
@@ -79,6 +76,6 @@ def project_item_metadata(item):
         },
         "freshness": _freshness(item),
         "fields": provider,
-        # Authorship is not yet distinguishable; see the module docstring.
+        # This label concerns the shared Item columns, including older imports.
         "authorship": "unseparated",
     }

@@ -311,6 +311,37 @@ second viewing recorded elsewhere is not lost. An episode is addressed with
 state in Floppy's sync ledger only. It adds no library entry, does not turn
 a Planning entry into Completed, and does not retract a play.
 
+### Episode resume coordinates
+
+For episode resume writes, send the **series** IDs in `ids`. The season and
+episode numbers use a provider’s default order. A TMDB-only or TVDB-only series
+ID selects that provider’s order. With multiple catalog IDs, send
+`coordinate_source` as `tmdb` or `tvdb`. A client with an IMDb series ID can
+specify the order explicitly. Preserve the returned provider and coordinates
+alongside `episode_ids` when saving a local match. Floppy returns the
+coordinates of the viewer’s existing TVDB or TMDB home. A foreign write to
+a custom order or an unverified edition returns HTTP 409.
+
+For example, to save a position supplied by TheTVDB for the Pilot of
+*Breaking Bad*, send this body to `PUT /api/v1/playback/progress/`.
+
+```json
+{"media_type":"episode","ids":{"tvdb":"81189"},"coordinate_source":"tvdb","season_number":1,"episode_number":1,"position_seconds":120}
+```
+
+Floppy translates foreign numbers only after verifying both the series and a
+unique episode in each provider’s default order. When it cannot do that,
+it returns HTTP 409 with `code: "ambiguous_episode"` and preserves the
+existing position. A retry may succeed after the missing catalog evidence
+arrives. The same check protects a clear, every scrobble stop (including a completed
+play with a rating), and an unwatch. A stop can also identify an episode
+directly with its TVDB or IMDb episode ID when the provider confirms its
+parent and numbering. An older NuvioTV scrobble can identify a series by
+IMDb alone. With TMDB as the sole catalog, Floppy uses its series numbering.
+With TheTVDB enabled, both verified default orders must identify the same
+episode at the submitted coordinates. An active episode in the now-playing
+response and webhook uses the same separate series and episode ID objects.
+
 ## 4. Offline retries
 
 Send `client_event_id` (or the `Idempotency-Key` header) on every mutation.
@@ -363,6 +394,7 @@ A client that shows Floppy's resume positions and watched flags (for example a
 | `media_type`, `media_id`, `source` | Which title. For an episode, `media_id` is the **show's** id |
 | `season_number`, `episode_number` | Which episode. `null` for a movie. Without these, two episodes of one show are indistinguishable |
 | `ids` | Provider ids (`tmdb`, `imdb`, `tvdb`) to match against the client's own catalogue. An episode carries its show's ids |
+| `episode_ids` | Episode rows carry a separate object with verified episode IDs as strings, keyed by provider (`tmdb`, `tvdb`, `imdb`). Missing and conflicting IDs are omitted. |
 | `position_seconds`, `duration_seconds`, `completed` | Progress feed only. Absolute seconds, so a client does not have to guess from a percentage |
 | `watched`, `play_count`, `watched_at` | Watched-state feed only |
 | `origin_key` | Progress feed only. Skip rows whose `origin_key` is your own connection's: they are your echo |
@@ -381,6 +413,16 @@ Rules for applying them:
   repeat across the two reads; applying the same row twice is harmless.
 
 ## 6. Resets and expired cursors
+
+When a catalog correction changes a saved episode’s public IDs, a signed
+snapshot or change request using its previous context returns HTTP 409 with
+`sync_reset_required`. Bootstrap again and replace the saved snapshot to
+remove withdrawn IDs. Other viewers can continue using their existing
+contexts when their own episode IDs are unchanged.
+
+The legacy feeds report playback and watch activity. A catalog correction
+alone does not advance those cursors. Clients using a legacy feed can refresh
+their saved IDs from the current snapshot.
 
 If your cursor falls below what the server retains, you get:
 
@@ -578,3 +620,9 @@ revision you test before writing platform guidance.
 
 Both matrices use the same fixtures. A divergent fixture set between the two
 targets is a defect in this kit, not a platform difference.
+
+### Permanent titles and relationship corrections
+
+Stored video rows in watched and progress snapshots and change feeds include `floppy_kind`, `floppy_id` and `group_id`. Keep the original Floppy ID as the bookmark. Use the effective group ID for the current viewer's grouping. Existing provider IDs and episode coordinates retain their previous meanings.
+
+A changed relationship invalidates that viewer's signed context. On `sync_reset_required`, bootstrap again and read both snapshots. A legacy client receives current watched and resume rows as ordered upserts with `origin_key` set to `floppy:identity`. Preserve the play count, watch date and resume position in these updates. The correction itself adds no viewing activity. Catalog-only episode ID revisions use the context-reset contract described above.

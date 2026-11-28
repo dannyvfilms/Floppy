@@ -1,4 +1,5 @@
 import csv
+import json
 from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
@@ -8,8 +9,10 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import SuspiciousFileOperation
+from django.db import connection
 from django.db.models import Q
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from app.forms import BookForm
@@ -24,6 +27,8 @@ from app.models import (
     Book,
     CollectionEntry,
     Episode,
+    EpisodeOrder,
+    EpisodeOrderChange,
     Game,
     Item,
     ItemTag,
@@ -614,6 +619,63 @@ class ExportCSVTest(TestCase):
                     ),
                 )
             Episode.objects.bulk_create(episodes)
+
+    def test_tv_order_history_queries_do_not_grow_per_show(self):
+        owner = get_user_model().objects.create_user(username="order-owner")
+
+        def add_show(media_id):
+            item = Item.objects.create(
+                media_id=media_id,
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.TV.value,
+                title="Ordered show",
+            )
+            order = EpisodeOrder.objects.create(
+                show=item,
+                provider=Sources.TMDB.value,
+                series_id=media_id,
+                key="dvd",
+                label="DVD order",
+                revision="1",
+            )
+            with disable_fetch_releases():
+                show = TV.objects.create(
+                    item=item, user=owner, active_episode_order=order
+                )
+            EpisodeOrderChange.objects.create(
+                user=owner, tv=show, order=order, mappings=[{"episode": 1}]
+            )
+            EpisodeOrderChange.objects.create(
+                user=self.user, tv=show, order=order, mappings=[{"private": True}]
+            )
+
+        add_show("90100")
+        with CaptureQueriesContext(connection) as one_show:
+            list(exports.generate_rows(owner, ["tv"], False, False))
+        for media_id in range(90101, 90105):
+            add_show(str(media_id))
+        with CaptureQueriesContext(connection) as five_shows:
+            csv_rows = "".join(exports.generate_rows(owner, ["tv"], False, False))
+
+        for queries in (one_show, five_shows):
+            history_queries = [
+                query
+                for query in queries
+                if 'FROM "app_episodeorderchange"' in query["sql"]
+            ]
+            self.assertEqual(len(history_queries), 1)
+            self.assertFalse(
+                any('FROM "app_episodeorder"' in query["sql"] for query in queries)
+            )
+
+        rows = list(csv.DictReader(StringIO(csv_rows)))
+        self.assertEqual(len(rows), 5)
+        for row in rows:
+            self.assertEqual(json.loads(row["active_episode_order_data"])["key"], "dvd")
+            changes = json.loads(row["episode_order_history"])
+            self.assertEqual(
+                [change["mappings"] for change in changes], [[{"episode": 1}]]
+            )
 
     def test_export_csv_includes_every_episode_past_iterator_chunk_size(self):
         """All episodes are exported even when they outnumber the 500-row

@@ -3,7 +3,8 @@ from http import HTTPStatus as HTTP  # noqa: N814
 
 from django.urls import reverse
 
-from app.models import Game, Item, ItemTag, Movie, Status, Tag
+from app.models import Game, Item, ItemTag, Movie, MoviePlay, Status, Tag
+from app.services.floppy_identity import identity_for_item, set_relationship
 from lists.models import CustomList, CustomListItem
 
 from .base import FloppyApiTestCase
@@ -74,6 +75,40 @@ class SeparateEntryTests(LibraryEndpointsBase):
         first = response.json()["results"][0]["entry_id"]
         second = self.client.get("/api/v1/media/movie/", {"separate_entries": "1", "search": self.movies[0].title, "limit": 1, "offset": 1}, **self.auth_headers).json()["results"][0]["entry_id"]
         self.assertNotEqual(first, second)
+
+    def test_web_and_api_bulk_select_target_the_displayed_items(self):
+        left, right = self.movies[:2]
+        Movie.objects.filter(user=self.user1, item=left).update(score=4)
+        Movie.objects.filter(user=self.user1, item=right).update(score=9)
+        set_relationship(self.user1, identity_for_item(left), identity_for_item(right), "link")
+        api = "/api/v1/media/movie/item-ids/"
+        query = {"sort": "score", "direction": "desc", "rating_min": "4"}
+        self.assertEqual(self.client.get(api, query, **self.auth_headers).json()["item_ids"], [right.pk])
+        separate_query = {**query, "separate_entries": "1"}
+        self.assertEqual(self.client.get(api, separate_query, **self.auth_headers).json()["item_ids"], sorted([left.pk, right.pk]))
+        self.client.force_login(self.user1)
+        web_url = reverse("medialist", args=["movie"])
+        web_query = {**query, "bulk_ids": "1"}
+        self.assertEqual(self.client.get(web_url, web_query).json()["item_ids"], [right.pk])
+        self.user1.update_preference("movie_show_each_play", True)
+        self.assertEqual(self.client.get(web_url, web_query).json()["item_ids"], sorted([left.pk, right.pk]))
+
+    def test_tracker_address_never_selects_a_colliding_movie_play(self):
+        item = self.movies[0]
+        movie = Movie.objects.filter(user=self.user1, item=item).first()
+        play = MoviePlay.objects.create(pk=movie.pk, movie=movie)
+        path = f"/api/v1/media/movie/{item.source}/{item.media_id}/history/{movie.pk}/"
+        exact = f"{path}?tracker_item_id={item.pk}"
+        response = self.client.patch(exact, {"score": 8}, format="json", **self.auth_headers)
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        movie.refresh_from_db()
+        self.assertEqual(movie.score, 8)
+        self.assertTrue(MoviePlay.objects.filter(pk=play.pk).exists())
+        for bad_id in (self.movies[1].pk, "bad", "0"):
+            self.assertEqual(self.client.get(f"{path}?tracker_item_id={bad_id}", **self.auth_headers).status_code, HTTP.NOT_FOUND)
+        self.assertEqual(self.client.delete(path, **self.auth_headers).status_code, HTTP.NO_CONTENT)
+        self.assertTrue(Movie.objects.filter(pk=movie.pk).exists())
+        self.assertFalse(MoviePlay.objects.filter(pk=play.pk).exists())
 
     def test_preference_and_invalid_modes(self):
         """The toggle is persisted only for supported types and boolean inputs."""

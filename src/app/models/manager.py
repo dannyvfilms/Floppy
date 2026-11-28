@@ -3176,6 +3176,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         episode_number=None,
         library_media_type=None,
         annotate_progress=True,
+        item_id=None,
     ):
         """Filter user media object with prefetch_related applied."""
         queryset = self.filter_media(
@@ -3187,6 +3188,8 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             episode_number,
             library_media_type,
         )
+        if item_id is not None:
+            queryset = queryset.filter(item_id=item_id)
         queryset = self._apply_prefetch_related(queryset, media_type)
         queryset = queryset.select_related("item")
         if annotate_progress:

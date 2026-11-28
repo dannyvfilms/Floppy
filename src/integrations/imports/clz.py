@@ -32,6 +32,7 @@ from app.helpers import MODEL_MAP
 from app.models import (
     CollectionEntry,
     CollectionEntrySource,
+    FloppyIdentity,
     Item,
     ItemTag,
     MediaTypes,
@@ -1286,8 +1287,18 @@ def _delete_if_unused(item):
     """
     if item.source != Sources.MANUAL.value:
         return
+    # An explicit link or split uses the Item. Fence a concurrent catalog edit
+    # on the same address until it is retained or turned into a tombstone.
+    if FloppyIdentity.objects.select_for_update().filter(item=item).values_list(
+        "has_relationships", flat=True
+    ).first():
+        return
+    item = Item.objects.select_for_update().filter(pk=item.pk).first()
+    if item is None:
+        return
     for relation in item._meta.related_objects:
-        manager = relation.related_model._base_manager
-        if manager.filter(**{relation.field.name: item}).exists():
+        if relation.related_model is FloppyIdentity:
+            continue
+        if relation.related_model._base_manager.filter(**{relation.field.name: item}).exists():
             return
     item.delete()

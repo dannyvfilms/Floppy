@@ -307,6 +307,144 @@ class SeerrRequestTests(FloppyApiTestCase):
 class CollectionEntriesTests(FloppyApiTestCase):
     """GET /media/{type}/{source}/{id}/collection/entries/ finds one title's copies."""
 
+    def test_flat_anime_keeps_legacy_child_copies_before_and_after_root_is_saved(self):
+        from app.models import CollectionEntry
+
+        series = {"media_id": "flat-collection", "source": Sources.MAL.value}
+        episode = Item.objects.create(
+            **series,
+            media_type="episode",
+            season_number=1,
+            episode_number=1,
+            title="Cour",
+        )
+        CollectionEntry.objects.create(item=episode, user=self.user1, resolution="720p")
+        self.client.force_login(self.user1)
+        url = "/api/v1/media/anime/mal/flat-collection/collection/entries/"
+        for saved in (False, True):
+            if saved:
+                Item.objects.create(**series, media_type="anime", title="Show")
+            self.assertEqual(
+                [
+                    row["item_id"]
+                    for row in self.client.get(url).json()["context_copies"]
+                ],
+                [episode.pk],
+            )
+
+    def test_grouped_show_lists_only_copies_in_its_library_and_order(self):
+        from app.models import CollectionEntry, EpisodeOrder
+
+        catalog = {"source": "tmdb", "media_id": "paired-collection"}
+        families = {}
+        for bucket, quality in (("anime", "720p"), ("tv", "2160p")):
+            common = {**catalog, "library_media_type": bucket}
+            show = Item.objects.create(media_type="tv", title=bucket, **common)
+            season = Item.objects.create(
+                media_type="season", title=bucket, season_number=1, **common
+            )
+            episode = Item.objects.create(
+                media_type="episode",
+                title=bucket,
+                season_number=1,
+                episode_number=1,
+                **common,
+            )
+            CollectionEntry.objects.create(
+                item=episode, user=self.user1, resolution=quality
+            )
+            families[bucket] = (show, season, episode, quality)
+        grouped_show = families["anime"][0]
+        other_order = EpisodeOrder.objects.create(
+            show=grouped_show,
+            provider="tmdb",
+            series_id=grouped_show.media_id,
+            key="dvd",
+            revision="1",
+        )
+        other_episode = Item.objects.create(
+            **catalog,
+            library_media_type="anime",
+            media_type="episode",
+            title="DVD order",
+            season_number=1,
+            episode_number=2,
+            episode_order=other_order,
+        )
+        CollectionEntry.objects.create(
+            item=other_episode, user=self.user1, resolution="1080p"
+        )
+        self.client.force_login(self.user1)
+        for path_type, params, bucket in (
+            ("anime", {}, "anime"),
+            ("tv", {}, "tv"),
+            ("tv", {"library_media_type": "anime"}, "anime"),
+        ):
+            with self.subTest(path=path_type, params=params):
+                _, season, episode, quality = families[bucket]
+                url = f"/api/v1/media/{path_type}/tmdb/{grouped_show.media_id}/collection/entries/"
+                response = self.client.get(url, params)
+                self.assertEqual(response.status_code, HTTP.OK)
+                data = response.json()
+                self.assertEqual(
+                    data["stats"],
+                    {
+                        "total_seasons": 1,
+                        "collected_seasons": 1,
+                        "total_episodes": 1,
+                        "collected_episodes": 1,
+                    },
+                )
+                self.assertEqual(
+                    [copy["item_id"] for copy in data["context_copies"]], [episode.pk]
+                )
+                self.assertEqual(
+                    data["resolution_counts"], [{"resolution": quality, "count": 1}]
+                )
+                (audit,) = data["audit_entries"]
+                self.assertEqual(audit["id"], season.pk)
+                self.assertEqual(audit["metadata"]["resolution"], quality)
+                self.assertEqual([row["id"] for row in audit["episodes"]], [episode.pk])
+        for bucket, (show, season, _episode, quality) in families.items():
+            modal = self.client.get(
+                reverse("collection_modal", args=[show.source, bucket, show.media_id])
+            )
+            self.assertEqual(modal.context["item"].pk, show.pk)
+            (row,) = modal.context["season_audit_entries"]
+            self.assertEqual(row["season_item_id"], season.pk)
+            self.assertEqual(row["collection_entry"]["resolution"], quality)
+        season, episode = families["anime"][1:3]
+        api_audit = reverse("api_collection_season_audit", args=[season.pk])
+        web_edit = reverse("collection_update_season", args=[season.pk])
+        web_remove = reverse("collection_remove_season", args=[season.pk])
+        for web in (True, False):
+            if web:
+                edit = self.client.post(
+                    web_edit, {"resolution": "1080p"}, HTTP_HX_REQUEST="true"
+                )
+            else:
+                edit = self.client.patch(
+                    api_audit, {"resolution": "1080p"}, content_type="application/json"
+                )
+            self.assertEqual(edit.status_code, HTTP.OK)
+            copies = CollectionEntry.objects.filter(user=self.user1)
+            self.assertEqual(copies.get(item=episode).resolution, "1080p")
+            self.assertEqual(copies.get(item=families["tv"][2]).resolution, "2160p")
+            if web:
+                removed = self.client.post(web_remove, HTTP_HX_REQUEST="true")
+                self.assertEqual(removed.status_code, HTTP.OK)
+            else:
+                self.assertEqual(
+                    self.client.delete(api_audit).status_code, HTTP.NO_CONTENT
+                )
+            self.assertFalse(copies.filter(item=episode).exists())
+            self.assertTrue(copies.filter(item=other_episode).exists())
+            self.assertTrue(copies.filter(item=families["tv"][2]).exists())
+            if web:
+                CollectionEntry.objects.create(
+                    item=episode, user=self.user1, resolution="720p"
+                )
+
     def test_season_disclosure_includes_missing_episodes_for_current_user(self):
         from app.models import CollectionEntry
 

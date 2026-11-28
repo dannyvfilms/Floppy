@@ -16,12 +16,70 @@ import {
   mediaPath,
   notesFromConsumptions,
   statusLabel,
+  detailArtworkUri,
+  detailSynopsisFromPayload,
+  needsDetailGallery,
+  selectedDetailField,
+  selectedDetailGallery,
+  visibleProviderChips,
   trackingFromState,
   trackingEntriesFromPayload,
 } from './detailTransportCore.js';
 import { scoreChipsFromPayload, trackingFactsFromPayload, viewerRatingFromPayload } from '../surfaces/detailActions.mjs';
 import { assertFields, recorded } from './recordedAnswers.mjs';
 import { getDatePreferences, setDatePreferences } from './userDate.js';
+
+test('rating visibility alone preserves legacy metadata while suppressing stale provider badges', () => {
+  const payload = { rating_visibility: { tmdb: false, imdb: false }, metadata_active_fields: [],
+    field_selection: { title: { value: null }, poster: { value: null } } };
+  assert.equal(selectedDetailField(payload, 'title', 'Legacy title'), 'Legacy title');
+  assert.equal(selectedDetailField(payload, 'poster', '/legacy.jpg'), '/legacy.jpg');
+  const chips = [{ key: 'provider', label: 'TMDB' }, { key: 'imdb' }, { key: 'trakt', value: 0 }, { kind: 'viewer', key: 'viewer' }];
+  assert.deepEqual(visibleProviderChips(chips, payload.rating_visibility, 'tvdb'), chips.slice(2));
+  for (const [provider, label] of Object.entries({ tmdb: 'TMDB', tvdb: 'TheTVDB', imdb: 'IMDb', mal: 'MyAnimeList', trakt: 'Trakt', simkl: 'Simkl' })) {
+    const zero = [{ key: 'provider', label, value: 0, count: null }];
+    assert.deepEqual(visibleProviderChips(zero, { [provider]: false }, 'tmdb'), []);
+    assert.deepEqual(visibleProviderChips(zero, { [provider]: true }, 'tmdb'), zero);
+  }
+});
+
+test('an empty chosen field cannot fall back to card artwork or supplemental gallery art', () => {
+  const payload = { metadata_active_fields: ['title', 'poster', 'backdrop'], field_selection: {
+    title: { value: '' }, poster: { value: null }, backdrop: { value: '' },
+  } };
+  assert.equal(selectedDetailField(payload, 'title', 'Tapped card'), '');
+  assert.equal(selectedDetailField(payload, 'poster', '/card.jpg'), '');
+  const gallery = { hero: { url: '/old.jpg', logo_url: '/logo.png' }, photos: ['still'] };
+  assert.deepEqual(selectedDetailGallery(payload, gallery), { hero: { url: '', logo_url: '/logo.png' }, photos: ['still'] });
+  assert.equal(selectedDetailGallery({}, gallery), gallery);
+});
+
+test('chosen artwork uses the configured Floppy image cache and preserves an empty override', () => {
+  const poster = 'https://artworks.thetvdb.com/series/poster.jpg';
+  const model = { metadata_active_fields: ['poster'], field_selection: { poster: { value: poster, image_url: '/prefix/cache/p.jpg' } } };
+  const base = 'https://my-floppy.example/prefix/';
+  assert.equal(detailArtworkUri(model, 'poster', '/old.jpg', base), 'https://my-floppy.example/prefix/cache/p.jpg');
+  assert.equal(detailArtworkUri({ ...model, metadata_active_fields: [] }, 'poster', '/local/cover.jpg', base), 'https://my-floppy.example/local/cover.jpg');
+  assert.equal(detailArtworkUri({ ...model, field_selection: { poster: { value: '' } } }, 'poster', '/old.jpg', base), '');
+});
+
+test('deferred galleries can load for live titles while archived or selected artwork stays stored', () => {
+  const payload = { artwork: { gallery_supported: true, backdrop: '', gallery: {} } };
+  assert.equal(needsDetailGallery({ ...payload, source_available: true }), true);
+  assert.equal(needsDetailGallery({ ...payload, source_available: false }), false);
+  assert.equal(needsDetailGallery({ ...payload, metadata_active_fields: ['backdrop'] }), false);
+  assert.equal(needsDetailGallery({ artwork: { ...payload.artwork, gallery: { hero: { url: '/cache/backdrop' } } } }), false);
+  assert.equal(needsDetailGallery(payload), true);
+});
+
+test('an intentional blank description suppresses the missing-synopsis message only for its owner', () => {
+  const payload = { synopsis: 'Former synopsis', metadata_active_fields: ['description'],
+    field_selection: { description: { origin: 'manual', value: '' } } };
+  assert.deepEqual(detailSynopsisFromPayload(payload), { text: '', previewLines: 3, intentionallyBlank: true });
+  assert.deepEqual(detailSynopsisFromPayload({ ...payload, field_selection: { description: { origin: 'unavailable', value: null } } }),
+    { text: '', previewLines: 3, intentionallyBlank: false });
+  assert.equal(detailSynopsisFromPayload({ ...payload, metadata_active_fields: [] }).text, 'Former synopsis');
+});
 
 test('activity sessions use the web history filters for detail identities', () => {
   assert.deepEqual(activitySessionQuery({ mediaType: 'episode', source: 'tmdb', mediaId: '42', seasonNumber: 0, episodeNumber: 3 }),
@@ -31,6 +89,19 @@ test('activity sessions use the web history filters for detail identities', () =
   assert.deepEqual(activitySessionQuery({ musicKind: 'album', musicId: 7 }), { album: 7 });
   assert.deepEqual(activitySessionQuery({ podcastId: 8 }), { media_type: 'podcast', podcast_show: 8 });
   assert.equal(activitySessionQuery({ musicKind: 'artist' }), null);
+});
+
+test('a season row opens history at its own published episode address', () => {
+  const identity = { floppyKind: 'season', floppyId: 'season-id', source: 'tmdb', mediaId: '42' };
+  const rows = episodesFromPayload([
+    { item: { episode_number: 8, floppy_kind: 'episode', floppy_id: 'episode-id' } },
+    { item: { episode_number: 9 } },
+  ], identity, 1);
+  assert.deepEqual(activitySessionQuery(rows[0].identity), {
+    media_type: 'tv', media_id: '42', source: 'tmdb', season_number: 1, episode_number: 8,
+    floppy_kind: 'episode', floppy_id: 'episode-id',
+  });
+  assert.equal(activitySessionQuery(rows[1].identity).floppy_id, undefined);
 });
 
 test('identityFromItem prefers an explicit identity object', () => {
@@ -200,7 +271,7 @@ test('identityKey separates episodes of one show', () => {
 
 test('episodesFromPayload keeps the season and episode on each row identity', () => {
   const rows = episodesFromPayload(
-    { results: [{ item: { episode_number: 3, title: 'Three' }, end_date: '2026-01-02T00:00:00Z' }] },
+    { results: [{ item: { episode_number: 3, title: 'Three' }, air_date: '2014-03-09', end_date: '2026-01-02T00:00:00Z' }] },
     { source: 'tmdb', mediaId: '7' },
     2,
   );
@@ -208,12 +279,34 @@ test('episodesFromPayload keeps the season and episode on each row identity', ()
     mediaType: 'episode', source: 'tmdb', mediaId: '7', seasonNumber: 2, episodeNumber: 3,
   });
   assert.equal(rows[0].watched, true);
+  assert.match(rows[0].airDate, /2014/);
+  assert.match(rows[0].dateLabel, /2026/);
 });
 
 test('activityLineWithWatched puts the watched time in front like the web hero', () => {
   assert.equal(activityLineWithWatched('Progress: 4/6', '2h 48min'), '2h 48min (4/6)');
   assert.equal(activityLineWithWatched('Progress: 4/6', ''), 'Progress: 4/6');
   assert.equal(activityLineWithWatched('', '42min'), '42min');
+});
+
+test('season episode rows respect a linked or detached watch even with older physical state', () => {
+  const row = { item: { episode_number: 1 }, air_date: '2014-03-09', status: 3, end_date: '2024-01-02T20:00:00Z' };
+  const [detached, linked, completionOnly] = episodesFromPayload([
+    { ...row, watched: false },
+    { ...row, watched: true, watch_count: 3, last_watched_at: '2025-04-08T20:00:00Z' },
+    { ...row, watched: true },
+  ], { source: 'tmdb', mediaId: '7' }, 1);
+  assert.equal(detached.watched, false);
+  assert.equal(detached.history.summary, '');
+  assert.equal(detached.endedLabel, '');
+  assert.equal(detached.playsLabel, '');
+  assert.equal(detached.dateLabel, detached.airDate);
+  assert.equal(linked.playsLabel, '3× watched');
+  assert.match(linked.history.summary, /2025/);
+  assert.match(linked.endedLabel, /2025/);
+  assert.equal(completionOnly.history.summary, 'Watched');
+  assert.equal(completionOnly.playsLabel, 'Watched');
+  assert.equal(completionOnly.endedLabel, '');
 });
 
 test('hero duration, progress, metadata and dates follow the PWA order', () => {
@@ -432,4 +525,70 @@ test('recorded detail answers carry every tracking field the detail page reads',
   assert.deepEqual(trackingEntriesFromPayload(untracked), { entries: [], count: 0, hasMore: false });
   assert.equal(viewerRatingFromPayload(untracked), null);
   assert.equal(untracked.capabilities.can_track, true);
+});
+
+test('shared floppyIdentity parsers enforce strict UUIDs and preserve or strip prefixes as requested', async () => {
+  const {
+    parseFloppyRef,
+    parseFloppyPath,
+    resolveFloppyActionPath,
+    metadataFieldRequest,
+    floppyActionKey,
+    floppyEditionOptions,
+  } = await import('../../../frontend/ui/floppyIdentity.js');
+  const uuid = 'a6d29bd9-ac67-40fd-9e6d-f41e31731848';
+  assert.equal(parseFloppyRef(`https://example.test/dw/floppy/movie/${uuid}/?x=1`), uuid);
+  assert.equal(parseFloppyRef('not-a-uuid'), null);
+  assert.deepEqual(parseFloppyPath(`/dw/floppy/season/${uuid}/`), { floppyKind: 'season', floppyId: uuid });
+  assert.equal(
+    resolveFloppyActionPath(`/dw/api/v1/floppy/movie/${uuid}/watch/`, { kind: 'movie', id: uuid, action: 'watch' }),
+    `/api/v1/floppy/movie/${uuid}/watch/`,
+  );
+  assert.equal(resolveFloppyActionPath(`/api/v1/floppy/movie/${uuid}/watch/`, { kind: 'episode' }), null);
+  assert.equal(resolveFloppyActionPath('/api/v1/floppy/movie/000000000000000000000000000000000000/watch/'), null);
+  const template = `/dw/api/v1/floppy/movie/${uuid}/fields/{field}/`;
+  assert.deepEqual(metadataFieldRequest(template, 'title', 'Custom', { stripPrefix: false }), {
+    path: `/dw/api/v1/floppy/movie/${uuid}/fields/title/`, method: 'PUT', body: { value: 'Custom' },
+  });
+  assert.deepEqual(metadataFieldRequest(template, 'title', null, { stripPrefix: true }), {
+    path: `/api/v1/floppy/movie/${uuid}/fields/title/`, method: 'DELETE', body: undefined,
+  });
+  assert.equal(metadataFieldRequest(template, '../bad', 'x'), null);
+  assert.equal(floppyActionKey('link', { scope: 'shared' }), 'shared_link');
+  assert.equal(floppyActionKey('link', { scope: 'personal' }), 'personal_link');
+  assert.equal(floppyActionKey('unlink', { relationship: 'source' }), 'source_unlink');
+  assert.deepEqual(floppyEditionOptions([{ floppy_id: uuid, title: 'Cut', source: 'tmdb' }]), [
+    { value: '', label: 'Choose an edition' },
+    { value: uuid, label: 'Cut (tmdb)' },
+  ]);
+});
+
+test('mergeScoreChips maps provider chips with fallback logo and preserves zero-vote ratings', async () => {
+  const { mergeScoreChips, resolveServerUrl, collectionCopySummary } = await import('./detailTransportCore.js');
+  const chips = mergeScoreChips([], {
+    chips: [
+      { key: 'provider', label: 'tmdb', rating: 7.8, count: 0 },
+      { key: 'imdb', label: 'IMDb', rating: 8.4, count: 1200 },
+    ],
+    logos: { imdb: '/static/imdb.svg' },
+  }, '/static/tmdb.svg');
+  assert.deepEqual(chips, [
+    { key: 'provider', provider: undefined, label: 'TMDB', value: '7.8', count: '0 votes', graph: 'provider', logo: '/static/tmdb.svg' },
+    { key: 'imdb', label: 'IMDb', value: '8.4', count: '1,200 ratings', url: '', logo: '/static/imdb.svg', graph: null },
+  ]);
+  const withServerLogo = mergeScoreChips([], {
+    chips: [{ key: 'provider', label: 'tvdb', rating: 0, count: 1 }],
+    logos: { provider: '/static/tvdb.svg' },
+  }, '/static/fallback.svg');
+  assert.equal(withServerLogo[0].value, '0.0');
+  assert.equal(withServerLogo[0].count, '1 vote');
+  assert.equal(withServerLogo[0].logo, '/static/tvdb.svg');
+  assert.equal(resolveServerUrl('/media/a.jpg', 'https://host.test/app/'), 'https://host.test/media/a.jpg');
+  assert.equal(resolveServerUrl('https://cdn.test/a.jpg', 'https://host.test'), 'https://cdn.test/a.jpg');
+  assert.equal(
+    collectionCopySummary({ media_type: '4K UHD', resolution: '2160p', hdr: 'Dolby Vision', is_3d: true }),
+    '4K UHD \u00b7 2160p \u00b7 Dolby Vision \u00b7 3D',
+  );
+  assert.equal(collectionCopySummary({ media_type: 'Blu-ray', is_3d: false }), 'Blu-ray');
+  assert.equal(collectionCopySummary({}), '');
 });
