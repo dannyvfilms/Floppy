@@ -365,7 +365,9 @@ def store_provider_episode_count(media_id, source, count, *, season_number=None)
     queryset update sends no `post_save`, so no cache is cleared and no
     backfill is queued. Returns the number of rows changed.
     """
-    if not _store_episode_counts.get():
+    from app.services.metadata_observations import targets_existing_item
+
+    if not _store_episode_counts.get() or targets_existing_item():
         return 0
     count = _coerce_episode_count(count)
     if count is None:

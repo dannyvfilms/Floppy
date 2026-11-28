@@ -1,8 +1,11 @@
 # FORK: tests for the native detail-page endpoints.
+from datetime import UTC, datetime
 from http import HTTPStatus as HTTP  # noqa: N814
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from django.core.cache import cache
+from django.test import override_settings
 from django.urls import reverse
 
 from app.models import (
@@ -11,6 +14,8 @@ from app.models import (
     Episode,
     Item,
     MediaTypes,
+    MetadataFieldOverride,
+    MetadataObservation,
     Season,
     Sources,
     Status,
@@ -761,6 +766,168 @@ class ArtworkAndScoresTests(FloppyApiTestCase):
         logos = response.json()["logos"]
         self.assertTrue(logos["provider"].endswith("myanimelist-logo.svg"))
         self.assertTrue(logos["imdb"].startswith("http"))
+
+    def test_scores_replace_the_legacy_mal_chip_without_duplication(self):
+        MetadataObservation.objects.create(
+            item=self.item,
+            provider="mal",
+            ratings={"mal": {"score": 8.6, "scale": 10, "vote_count": 61}},
+        )
+        path = "/api/v1/media/tv/mal/9200/scores/"
+        chips = {row["key"]: row for row in self.client.get(path).json()["chips"]}
+        self.assertNotIn("provider", chips)
+        self.assertEqual((chips["mal"]["rating"], chips["mal"]["count"]), (8.6, 61))
+        self.assertTrue(
+            self.client.get(path)
+            .json()["logos"]["mal"]
+            .endswith("myanimelist-logo.svg")
+        )
+
+        Item.objects.filter(pk=self.item.pk).update(
+            provider_rating=7.9, provider_rating_count=50
+        )
+        chips = {row["key"]: row for row in self.client.get(path).json()["chips"]}
+        self.assertNotIn("mal", chips)
+        self.assertEqual(
+            (chips["provider"]["rating"], chips["provider"]["count"]), (8.6, 61)
+        )
+
+    @override_settings(ROTTEN_TOMATOES=True)
+    def test_stored_mal_scores_use_the_localized_title(self):
+        Item.objects.filter(pk=self.item.pk).update(
+            localized_title="English Title",
+            original_title="Romanized Title",
+            release_datetime=datetime(2019, 1, 1, tzinfo=UTC),
+            format="TV",
+        )
+        rt = {
+            "url": "https://www.rottentomatoes.com/tv/english_title",
+            "popcornmeter": {"value": "90"},
+        }
+        cache.set("rt_scores_tvSeries_english title_2019", rt)
+        response = self.client.get("/api/v1/media/tv/mal/9200/scores/")
+        self.assertEqual(response.status_code, HTTP.OK)
+        chips = {row["key"]: row for row in response.json()["chips"]}
+        self.assertIn("popcornmeter", chips)
+        self.assertEqual(chips["popcornmeter"]["value"], "90%")
+
+    @override_settings(ROTTEN_TOMATOES=True)
+    def test_season_scores_use_the_first_air_date_and_title_of_the_show(self):
+        show = Item.objects.create(
+            source="tmdb",
+            media_type="tv",
+            media_id="9102",
+            title="Original Series",
+            release_datetime=datetime(2012, 1, 1, tzinfo=UTC),
+        )
+        season = Item.objects.create(
+            source=show.source,
+            media_type="season",
+            media_id=show.media_id,
+            season_number=2,
+            title="Second Season",
+            release_datetime=datetime(2013, 1, 1, tzinfo=UTC),
+        )
+        self._metadata_mock.return_value = {
+            "media_type": "tv",
+            "title": show.title,
+            "details": {"first_air_date": "2012-01-01"},
+            "season/2": {
+                "media_type": "season",
+                "title": season.title,
+                "details": {"first_air_date": "2013-01-01"},
+            },
+        }
+        url = "https://www.rottentomatoes.com/tv/original_series"
+        cache.set("rt_match_tvSeries_original series_2012", {"url": url})
+        cache.set(
+            f"rt_season_scores_{url}_2",
+            {
+                "url": f"{url}/s02",
+                "tomatometer": {"value": "87"},
+            },
+        )
+        canonical = reverse(
+            "api_floppy_identity", args=("season", season.floppy_identity.pk)
+        )
+        supplemental = reverse(
+            "api_media_season_scores", args=("tv", "tmdb", show.media_id, 2)
+        )
+        for path, field in ((canonical, "score_chips"), (supplemental, "chips")):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, HTTP.OK, response.data)
+            chips = {row["key"]: row for row in response.json()[field] if "key" in row}
+            self.assertIn("tomatometer", chips)
+            self.assertEqual(chips["tomatometer"]["url"], f"{url}/s02")
+            self.assertEqual(chips["tomatometer"]["value"], "87%")
+
+    def test_warm_detail_cache_keeps_the_primary_observed_rating(self):
+        item = self.items_by_type["movie"][0]
+        MetadataObservation.objects.create(
+            item=item,
+            provider="tmdb",
+            ratings={"tmdb": {"score": 8.2, "scale": 10, "vote_count": 14}},
+        )
+        self._metadata_mock.return_value.update(
+            source="tmdb", media_type="movie", score=8.2, score_count=14
+        )
+        response = self.client.get(
+            reverse("api_floppy_identity", args=("movie", item.floppy_identity.pk))
+        )
+        self.assertEqual(response.status_code, HTTP.OK, response.data)
+        sources = [
+            row
+            for row in response.json()["score_chips"]
+            if row.get("provider") == "tmdb"
+        ]
+        self.assertEqual(
+            [(row["rating"], row["count"]) for row in sources], [(8.2, 14)]
+        )
+
+    @override_settings(ROTTEN_TOMATOES=True)
+    def test_title_and_date_overrides_leave_ratings_on_the_source_title(self):
+        item = self.items_by_type["movie"][0]
+        identity = item.floppy_identity
+        for field, value in (("title", "Viewer title"), ("release_date", "2020-01-02")):
+            MetadataFieldOverride.objects.create(
+                user=self.user1, identity=identity, field=field, value=value
+            )
+        self._metadata_mock.return_value = {
+            "source": "tmdb",
+            "media_type": "movie",
+            "media_id": item.media_id,
+            "title": "Original Film",
+            "details": {"release_date": "2010-01-01"},
+            "image": item.image,
+            "related": {},
+            "max_progress": None,
+            "score_count": 14,
+        }
+        url = "https://www.rottentomatoes.com/m/original_film"
+        cache.set("rt_match_movie_original film_2010", {"url": url})
+        cache.set(
+            "rt_scores_movie_original film_2010",
+            {
+                "url": url,
+                "tomatometer": {"value": "93"},
+            },
+        )
+        response = self.client.get(
+            reverse("api_floppy_identity", args=("movie", identity.pk))
+        )
+        self.assertEqual(response.status_code, HTTP.OK, response.data)
+        body = response.json()
+        self.assertEqual(body["title"], "Viewer title")
+        self.assertIn({"label": "release_date", "value": "2020-01-02"}, body["facts"])
+        chips = {row["key"]: row for row in body["score_chips"] if "key" in row}
+        self.assertIn("tomatometer", chips)
+        self.assertEqual(chips["tomatometer"]["value"], "93%")
+        web = self.client.get(
+            reverse("floppy_identity_detail", args=("movie", identity.pk))
+        )
+        self.assertContains(web, "Viewer title")
+        self.assertContains(web, "Rotten Tomatoes Tomatometer")
+        self.assertContains(web, url)
 
     def test_issues_page_a_comic_volume(self):
         """A comic volume lists its provider issues with the viewer's read state."""

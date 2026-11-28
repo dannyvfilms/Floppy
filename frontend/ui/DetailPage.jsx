@@ -61,6 +61,7 @@ function ScoreChip({ chip, palette, onPress, compact }) {
         : <Text style={[styles.scoreBrand, { color: palette.text }]}>{String(chip.label).slice(0, 4).toUpperCase()}</Text>}
     </View>
     <View style={styles.scoreText}>
+      {chip.visibleLabel ? <Text numberOfLines={1} style={[styles.scoreLabel, { color: palette.text }]}>{chip.visibleLabel}</Text> : null}
       <Text style={[styles.scoreValue, { color: palette.text }]}>{chip.value}</Text>
       {count ? <Text numberOfLines={1} style={[styles.scoreLabel, { color: palette.textSecondary }]}>{count}</Text> : null}
     </View>

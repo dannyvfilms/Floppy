@@ -29,7 +29,6 @@
       </div>
     </div>
 
-    {% include "app/components/floppy_identity_controls.html" %}
     {# Season + episode subtitle — mirrors season page's subtitle line #}
     <div class="mb-3 flex flex-col items-center justify-between gap-y-4 md:mb-1 md:flex-row md:gap-y-0">
       <div class="w-full">
@@ -199,7 +198,7 @@
 
     <div class="flex flex-col sm:contents">
       {# Score chips row — mirrors media_details.html order-2/order-1 chip row. Render whenever a TMDB score exists OR the viewer is logged in with an episode, so the always-present rating-chip slot is in the DOM on first load (before any watch) and episode_save can OOB-swap it in place. #}
-      {% if episode_metadata.score_count or imdb_score or not public_view and episode %}
+      {% if episode_metadata.score_count or imdb_score or observed_rating_chips or not public_view and episode %}
         <div class="order-2 mt-0 mb-5 flex w-full items-center justify-between gap-0.5 sm:order-1 sm:mt-4 sm:flex-wrap sm:justify-start sm:gap-2">
           {# TMDB provider score chip #}
           {% if episode_metadata.score_count %}
@@ -233,6 +232,7 @@
               <span class="text-[12px] text-[var(--color-text-secondary)] sm:text-sm">{% blocktranslate trimmed with value_1=imdb_score.rating_count|intcomma count count=imdb_score.rating_count %}{{ value_1 }} rating{% plural %}{{ value_1 }} ratings{% endblocktranslate %}</span>
             </{% if imdb_episode_url %}a{% else %}div{% endif %}>
           {% endif %}
+          {% include "app/components/detail_observed_rating_chips.html" %}
           {# User episode rating chip — always-present slot so it can be OOB-swapped into place on first watch without a page refresh. #}
           {% if not public_view and episode %}
             {% include "app/components/detail_episode_rating_chip.html" with episode=episode current_instance=current_instance episode_number=episode_number user=user csrf_token=csrf_token source=source media_id=media_id season_number=season_number public_view=public_view %}
@@ -365,6 +365,7 @@
   </div>
 </div>
 
+{% include "app/components/floppy_identity_controls.html" %}
 {# Your Notes — same component the movie/season pages use, pointed at the watch that carries the note. #}
 {# Rendered even with no notes yet: the empty section is the anchor episode_save's OOB swap replaces. #}
 <div class="flex flex-col">

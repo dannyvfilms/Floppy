@@ -71,7 +71,6 @@ _TYPED_VIDEO_KINDS = {
 
 
 def _row_phases(row):
-    """Identify the ordered import work a row participates in."""
     row_type = (row.get("row_type") or "").strip().lower()
     if row_type in ("", "media"):
         media_type = (row.get("media_type") or "").strip().lower()
@@ -1311,7 +1310,6 @@ class YamtrackImporter:
         elif (
             (needs_metadata or private_video) and not invalid_id and row.get("media_id")
         ):
-            # Known titles can have no artwork, including in an offline restore.
             item = (
                 app.models.Item.objects.filter(
                     source=row["source"],

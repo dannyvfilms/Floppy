@@ -101,7 +101,7 @@ build artifacts. The Python composition tag is documented in the register.
 - `SheetCloseButton.ios.jsx` sizes the glass control to the Duo rail; the Android and web control retains its existing size. The revised iOS alignment was inspected on a physical Duo; Android and web appearance is unchanged.
 - `AdaptivePresentationSheet.jsx` supplies the shared header and delegates rail close placement to its iOS host. The Duo sheet was inspected on device; Android and web rendering remain unverified.
 - On an iOS vertical rail, `SheetHost.ios.jsx` uses a native navigation toolbar cancellation action to place the shared sheet's close button below system status controls; the body retains its prior edge spacing. Duo runtime inspection covered the Lists sheet at half and full height and dismissal. Expo web and Android keep their existing presentation and were not runtime inspected for this change.
-- Detail Rotten Tomatoes extras: `app.providers.rottentomatoes` resolves RT page URLs and scores via site search (match cached a week). `_build_detail_link_sections` (`src/app/detail_builders.py`) emits the chip only from the cached match — the API detail payload and Expo links sheet read that same cache path — while `views.rt_extras` (`api/rt-extras/...`) resolves lazily and returns `src/templates/app/components/rt_extras.html`: OOB Tomatometer/Popcornmeter cards into `detail_score_chips.html`'s `detail-score-rt` slot plus a link chip into `detail_action_buttons.html`'s external-links section, on movie/TV/anime/season pages. Episode pages carry no RT extras.
+- Detail Rotten Tomatoes extras: `app.providers.rottentomatoes` resolves page URLs and scores via site search and caches matches for a week. Movies, shows, anime and seasons display cached scores when the viewer enables Rotten Tomatoes ratings. The links menu reads the cached page URL separately. The Web fragment `views.rt_extras` can resolve a cache miss on legacy pages and update the score row and links menu. Permanent Web detail pages, REST and Expo read stored scores. Episode pages carry no Rotten Tomatoes extras.
 - `SheetHost.ios.jsx` also takes `railItems` from `AdaptivePresentationSheet` and shows them as grouped `primaryAction` toggles under Close; `expo/app/surfaces/TrackPresentation.jsx` (`TrackPresentation`, `trackRailItems`) supplies the Tracking sections for `DetailFeatures` and `MediaCardSlot`, and the form drops its Section row while they are on the rail. The item list stays fixed while the sheet is open and the native stack is keyed on the item count, or the body loses its touch handler or goes blank (`docs/architecture/device-poses.md`). `SheetHost.jsx` (Android, web) ignores the items, so those platforms keep the Section row. iOS runtime on the closed iPhone Duo simulator; a rail-less iPhone, Android and web were not run.
 - `expo/app/surfaces/DetailFeatures.jsx` (Expo detail action-row dialogs use the shared adaptive sheet with the sidebar background token and existing embedded tracking/tag/forms, including grouped source and external links from `DetailSlot`; web Detail remains on its existing dialogs; progress, collection and other consumers remain on `Modal`). Links, tracking, notes, tags, lists and More to Cover were inspected on a physical Duo; other actions, browser and Android runtime verification remain pending.
 - Detail external links: `_build_detail_link_sections` (`src/app/detail_builders.py`) emits a Trakt chip for movie/TV/anime/season detail pages from `Item.provider_external_ids` (`trakt_slug`/`trakt_id`, persisted by `app.services.trakt_popularity`); the web links popover, `/api/v1/.../detail/` payload and the Expo links sheet consume the same data, so no presentation changed.
@@ -278,6 +278,8 @@ Status: `Partial / coexisting`
 - `src/templates/app/components/detail_score_chip.html`
 - `src/templates/app/components/detail_score_chip_slot.html`
 - `src/templates/app/components/detail_score_chips.html`
+- `src/templates/app/components/detail_observed_rating_chips.html` (web-only fallback for enabled ratings from stored provider observations in title, season and episode rows; retires when those rows adopt the shared React score row)
+- `expo/app/data/detailTransportCore.js` (supplies the separate Rotten Tomatoes labels, counts and links to the Expo score cards)
 - `src/templates/app/components/rt_extras.html`
 - `src/templates/app/components/media_card_rate_button.html`
 - `src/templates/app/components/media_card_rating.html`
@@ -516,6 +518,11 @@ Status: `Legacy`
 
 ## DETAIL
 
+Django's title and season score rows and the episode header include
+`src/templates/app/components/detail_observed_rating_chips.html` for saved
+secondary-provider scores. It uses the existing web provider score card structure.
+Expo's iOS and Android detail screens use the same score data in `DetailScoreRow`.
+
 On iOS and Android, `expo/app/surfaces/DetailSlot.jsx` reads the grouped-anime
 flag from the detail response. `DetailFeatures.jsx` shows seasons through
 `WindowedRail` and `MediaCard`, including when the show opens by its permanent
@@ -613,7 +620,8 @@ Status: `Partial / coexisting` — Expo uses the shared detail composition; the 
 
 - Shared `DetailView` slots (`actionsSlot`, `scoreSlot`, `sectionsSlot`, `childrenSlot`, `onOpenPerson`, `onOpenTitle`) with `DetailActionBar`, `DetailScoreRow`, `DetailCollectionBlock`, `DetailNotesBlock`, `DetailRelatedGrid`, `DetailIssueCards`, `DetailEpisodeCards` and `DetailEpisodeHeader`: `Partial / coexisting`, `Primitives`; native `DetailScreen` owns the page payload and navigation, and `surfaces/DetailFeatures.jsx` owns the track dialog and check-in, tags, notes, lists, activity history, progress card, collection copies, cover and edition pickers, Seerr and metadata sync through `detailTransport.js`/`mediaCardTransport.js`. Web detail and episode shells below remain until their composition and interactions migrate. Browser: compared with the web pages at 375px through the Expo web build (film, show, season, episode, anime, comic, book); one check-in, note, list membership, tag and track save were written and undone. iOS and Android runtime not verified.
 
-- `src/templates/app/components/detail_action_buttons.html` (links menu also lists the viewer's Plex/Jellyfin, Seerr and Radarr/Sonarr pages as "Players"/"Requests"/"Downloads" groups; data from `integrations/arr_library.server_link_groups`, see INTEGRATION-PANELS; template unchanged)
+- `src/templates/app/components/detail_action_buttons.html`
+- `src/templates/app/components/detail_link_menu.html` (details and episodes share player, request and download links from `integrations.arr_library.server_link_groups`; see INTEGRATION-PANELS)
 - `src/templates/app/components/detail_activity_subtitle_slot.html`
 - `src/templates/app/components/detail_mobile_meta.html`
 - `src/templates/app/components/detail_notes_section.html`
@@ -635,7 +643,7 @@ Status: `Partial / coexisting` — Expo uses the shared detail composition; the 
 - `src/api/fork_urls.py`
 - `frontend/pages/DetailView.jsx`
 - `frontend/ui/DetailComposition.jsx`
-- `frontend/ui/DetailPage.jsx` (action bar, score row, collection, notes, related grid, issue and episode cards; mounted by `expo/app/surfaces/DetailFeatures.jsx`)
+- `frontend/ui/DetailPage.jsx` (action bar, score row with named Tomatometer and Popcornmeter cards, collection, notes, related grid, issue and episode cards; mounted by `expo/app/surfaces/DetailFeatures.jsx`)
 - `frontend/ui/DetailEpisode.jsx` (episode title line and picker; mounted by `expo/app/surfaces/DetailFeatures.jsx`)
 
 ## CHILDREN
@@ -853,15 +861,15 @@ Status: `Legacy`
 
 Status: `Partial / coexisting`. Web mounts `TvProviderSwitch` over the server form. The form remains the no-JavaScript fallback. Expo submits bulk moves from provider settings.
 
-- `frontend/ui/MetadataReview.jsx` owns `TvProviderSwitch` and `FloppyIdentityControls` (reusing shared `Disclosure` from `frontend/providers/MetadataFields.jsx`). The identity disclosure presents a permanent link, authorized record corrections, personal integration source records, retained relationships and edition-specific watches. Ambiguous provider bookmarks list the visible original records. A removed movie or episode shows the original title and the viewing account’s retained watches, with dates from the shared watch summary.
+- `frontend/ui/MetadataReview.jsx` owns `TvProviderSwitch` and `FloppyIdentityControls` (reusing shared `Disclosure` from `frontend/providers/MetadataFields.jsx` with uniform 36px touch targets and compact vertical pairing). The identity disclosure presents a permanent link, authorized record corrections, personal integration source records, retained relationships and edition-specific watches. Ambiguous provider bookmarks list the visible original records. A removed movie or episode shows the original title and the viewing account’s retained watches, with dates from the shared watch summary.
 - `frontend/ui/floppyIdentity.js` owns pure permanent-address parsing, Floppy action-path validation, metadata-field request building, edition choice formatting, and metadata field/provider label constants shared across `MetadataReview.jsx`, `TrackForm.jsx`, `MetadataFields.jsx`, `mountMetadataReview.jsx`, and Expo transports.
-- `frontend/ui/mountMetadataReview.jsx` posts Django's signed CSRF-protected forms (reusing `submitNativeForm` and `readThemePalette` from `frontend/providers/transport.web.js`) and opens provider-bookmark choices.
+- `frontend/ui/mountMetadataReview.jsx` posts Django's signed CSRF-protected forms (reusing `submitNativeForm` and `readThemePalette` from `frontend/providers/transport.web.js`), observes `document.documentElement` theme attribute changes via `MutationObserver` so live theme switches repaint mounted islands without reload, and opens provider-bookmark choices. The web provider-switch confirmation uses the resolved theme palette (`--color-accent`, `--color-warning-text`, `--color-error-text`, `--color-status-clean`) and shared `Button`, and submits the signed `switch_revision` from the Django view.
 - `expo/app/screens/DetailScreen.jsx` mounts the same identity controls and dispatches actions through `expo/app/data/detailTransport.js`. `src/app/services/floppy_identity.py` supplies the server-authorized capabilities to both transports.
 - `src/integrations/external_references.py` scopes attached and detached source records to their owner and applies the chosen target.
 - `src/app/metadata_sync_views.py` (web review, reason and submit)
 - `expo/app/screens/ProviderDetailScreen.jsx` and `expo/app/data/providersTransportCore.js` (native bulk action)
 - `src/static/js/episodeOrderReview.js`
-- `src/templates/app/components/floppy_identity_controls.html` (signed no-JavaScript fallback on movie, show, season and episode pages)
+- `src/templates/app/components/floppy_identity_controls.html` (signed no-JavaScript fallback rendered below the top hero block on movie, show, season and episode pages)
 - `src/templates/app/components/library_move_results.html`
 - `src/templates/app/components/remap_search_results.html`
 - `src/templates/app/episode_ordering.html`
@@ -960,6 +968,8 @@ Status: `Partial / coexisting`
 ## LISTS
 
 Status: `Legacy`
+
+- `expo/app/screens/ListDetailScreen.jsx` and `expo/app/data/listTransportCore.js` use the linked tracker's optional rating address. The shared rating control keeps the saved list entry's display and navigation.
 
 Native ListsPageView/ListCard hide metadata through an opt-in prop, and ListDetailScreen offers desktop selection and its existing bulk bar in tier mode. The native import dialog consumes MdblistConnect with server-provided scheduling choices; Sidebar consumes per-server/user pins. Server list, import and tier consumers remain until shared adoption. Browser recheck pending; iOS and Android not verified.
 
@@ -1134,7 +1144,7 @@ Status: `Partial / coexisting`
 
 ## SET-METADATA
 
-- `frontend/providers/MetadataFields.jsx` renders personal field priorities and rating switches under `ProviderMetadataView` on TMDB and TheTVDB, exports shared `Disclosure` for `FloppyIdentityControls`, and reads field/provider maps from `frontend/ui/floppyIdentity.js`. `FloppyIdentityControls` uses its field detail panel on permanent movie, show, season and episode addresses for sources, language, artwork, ratings and per-title overrides. The provider API supplies write permissions. The browser adapters use session CSRF. Expo uses its authenticated request transport. Both keep artwork on the instance's configured image-cache path.
+- `frontend/providers/MetadataFields.jsx` renders personal field priorities and rating switches under `ProviderMetadataView` on TMDB, TheTVDB and MyAnimeList, exports shared `Disclosure` for `FloppyIdentityControls`, and reads field and provider maps from `frontend/ui/floppyIdentity.js`. `FloppyIdentityControls` uses its field detail panel on permanent movie, show, season and episode addresses for sources, language, artwork, ratings and per-title overrides. Only episodes expose an episode thumbnail override. The provider API supplies write permissions. The browser adapters use session CSRF. Expo uses its authenticated request transport. Both keep artwork on the instance's configured image-cache path.
 
 Status: `Partial / coexisting`
 

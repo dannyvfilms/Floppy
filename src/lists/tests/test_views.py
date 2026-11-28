@@ -599,7 +599,6 @@ class ListDetailViewTests(TestCase):
         )
 
     def test_public_list_preserves_movie_and_show_kometa_anchors(self):
-        """Keep external provider bookmarks beside permanent presentation links."""
         self.custom_list.visibility = "public"
         self.custom_list.save(update_fields=["visibility"])
         self.client.logout()

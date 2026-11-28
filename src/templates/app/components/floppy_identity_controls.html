@@ -1,6 +1,6 @@
 {% load i18n %}
 {% if request.floppy_controls %}
-  <div class="my-3">
+  <div class="mt-2 mb-6">
     {{ request.floppy_controls|json_script:"floppy-identity-props" }}
     <div data-floppy-identity-root data-props-id="floppy-identity-props">
       {% if request.floppy_controls.model.record_choices %}

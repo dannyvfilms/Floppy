@@ -27,7 +27,6 @@ function call(path, options) {
 export function submitFloppyAction(path, payload) {
   const apiPath = resolveFloppyActionPath(path);
   if (!apiPath) return Promise.reject(new Error('Invalid Floppy action.'));
-  // The authenticated session supplies the configured deployment prefix.
   return call(apiPath, { method: 'POST', body: payload });
 }
 

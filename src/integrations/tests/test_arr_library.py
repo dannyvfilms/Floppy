@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from app.detail_builders import build_detail_link_sections
 from app.models import CollectionEntry, Item
+from app.services.episode_ordering import persist_order
 from integrations import arr_library, seerr_api
 from integrations.imports import helpers
 from integrations.imports import radarr as radarr_import
@@ -679,6 +680,74 @@ class ServerLinkGroupsTests(TestCase):
         )
         self.assertEqual(tvdb["Downloads"], tmdb["Downloads"])
         self.assertNotIn("Requests", tvdb)  # Seerr pages are by TMDB id
+
+    def test_custom_order_seerr_link_uses_the_known_tmdb_series(self):
+        root = Item.objects.create(source="tmdb", media_type="tv", media_id="97546")
+        order = persist_order(root, "tmdb", root.media_id, "alt", "Alternate", {})
+        item = Item.objects.create(
+            source="tmdb",
+            media_type="season",
+            media_id=order.media_id,
+            episode_order=order,
+            season_number=1,
+        )
+        links = dict(
+            arr_library.server_link_groups(
+                self.user,
+                item.source,
+                item.media_type,
+                item.media_id,
+                item=item,
+            )
+        )
+
+        self.assertEqual(
+            links["Requests"], [("Seerr", "https://seerr.local/tv/97546", "seerr")]
+        )
+        self.assertNotIn("Requests", self._groups("season", order.media_id))
+
+    def test_plex_episode_copy_precedes_the_newer_show_copy(self):
+        PlexAccount.objects.create(
+            user=self.user,
+            plex_token="token",
+            plex_username="plex",
+            machine_identifier="srv",
+        )
+        episode = Item.objects.create(
+            source="tmdb",
+            media_type="episode",
+            media_id="97546",
+            season_number=1,
+            episode_number=2,
+        )
+        show = Item.objects.create(
+            source="tmdb", media_type="tv", media_id=episode.media_id
+        )
+        exact = CollectionEntry.objects.create(
+            user=self.user, item=episode, plex_rating_key="42"
+        )
+        CollectionEntry.objects.create(user=self.user, item=show, plex_rating_key="43")
+
+        def plex_link():
+            return dict(
+                arr_library.server_link_groups(
+                    self.user,
+                    episode.source,
+                    episode.media_type,
+                    episode.media_id,
+                    item=episode,
+                )
+            )["Players"][0]
+
+        self.assertEqual(
+            plex_link(),
+            ("Plex", arr_library.PLEX_WEB.format(machine="srv", key="42"), "plex"),
+        )
+        exact.delete()
+        self.assertEqual(
+            plex_link(),
+            ("Plex", arr_library.PLEX_WEB.format(machine="srv", key="43"), "plex"),
+        )
 
     def test_a_deleted_instance_and_another_users_pages_do_not_link(self):
         other = get_user_model().objects.create_user(username="other")

@@ -2612,7 +2612,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium mounted TvProviderSwitch at phone and desktop widths. A blocked move kept both original episodes. Clicking the enabled confirmation posted the signed revision with CSRF and moved only the selected viewer's show. On episode detail, Chromium linked and split source listings, recorded a watch and attached, detached and reattached the same Jellyfin record while preserving the owner and play. A removed movie’s permanent address displayed the owner’s retained watch. Unrelated and public views showed the archived title alone. The chooser and match-result components have separate verification needs."
+          "evidence": "Chromium verified themed buttons and the summary panel at phone and desktop widths. The enabled move posted its signed revision and CSRF token and redirected to the permanent show address. Earlier runtime checks verified a blocked move kept both original episodes. On episode detail, Chromium linked and split source listings, recorded a watch and attached, detached and reattached the same Jellyfin record while preserving the owner and play. A removed movie’s permanent address displayed the owner’s retained watch. Unrelated and public views showed the archived title alone. The chooser and match-result components have separate verification needs."
         },
         "ios": {
           "status": "verified",
@@ -2772,9 +2772,9 @@
       ],
       "register": "SET-METADATA",
       "verification": {
-        "web": { "status": "verified", "evidence": "In Chromium, the owner ranked metadata providers, hid a rating, saved a private title, deliberately left it blank, then restored the provider title." },
-        "ios": { "status": "verified", "evidence": "The signed-in Expo app on iOS Simulator submitted ranked provider preferences, a private title, an explicit blank, restoration and a rating visibility change. The show detail displayed its field sources." },
-        "android": { "status": "verified", "evidence": "The signed-in Expo app on Android Emulator submitted ranked provider preferences, a private title, an explicit blank, restoration and a rating visibility change. The show detail displayed its field sources." }
+        "web": { "status": "verified", "evidence": "Chromium inspected the MyAnimeList Metadata tab with three provider ranks and the Rotten Tomatoes and OpenCritic switches. The detail picker restricted episode-thumbnail controls to episodes. Earlier interaction checks covered saving, blanking and restoring the private title." },
+        "ios": { "status": "verified", "evidence": "On iPhone 18 Pro Simulator Expo Go showed the MyAnimeList Metadata tab, the rating switches, and sourced TVDB artwork. Earlier interaction checks covered submitting provider order and saving, blanking and restoring the private title." },
+        "android": { "status": "verified", "evidence": "On Android API 35 Emulator Expo Go showed the MyAnimeList Metadata tab, the rating switches, and sourced TVDB artwork. Earlier interaction checks covered submitting provider order and saving, blanking and restoring the private title." }
       }
     },
     "frontend/providers/ProviderMetadataView.jsx": {
@@ -3688,15 +3688,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Django’s season episode card is the web reference for DetailEpisodeCards. Chromium showed the owner’s latest linked watch, repeat count and note marker. A second viewer saw only their own watch. The Django season header also honored Trakt rating visibility in Chromium."
+          "evidence": "Django owns the browser score row and episode cards. Chromium verified that a saved TheTVDB rating uses the provider card, logo and vote count, and that both Rotten Tomatoes meters disappear when hidden. The season header honored Trakt visibility. The owner’s linked watch, repeat count and note marker stayed viewer-scoped."
         },
         "ios": {
           "status": "verified",
-          "evidence": "On iOS Simulator DetailEpisodeCards displayed the linked finale’s air date, latest watch date and three genuine watches. The row opened the owner’s three dates in the activity calendar. DetailScoreRow honored the viewer’s Trakt rating visibility for a season."
+          "evidence": "On iPhone 18 Pro Simulator DetailScoreRow displayed distinct Tomatometer and Popcornmeter names with their percentages. Season Trakt visibility and the linked finale’s three watch dates were also verified."
         },
         "android": {
           "status": "verified",
-          "evidence": "On Android Emulator DetailEpisodeCards displayed the linked finale’s air date, latest watch date and three genuine watches. The row opened the owner’s three dates in the activity calendar. DetailScoreRow honored the viewer’s Trakt rating visibility for a season."
+          "evidence": "On Android API 35 Emulator DetailScoreRow displayed distinct Tomatometer and Popcornmeter names with their percentages. Season Trakt visibility and the linked finale’s three watch dates were also verified."
         }
       }
     },
@@ -4229,6 +4229,7 @@
         "METADATA_FIELDS",
         "METADATA_PROVIDERS",
         "METADATA_CATALOGS",
+        "METADATA_RATING_PROVIDERS",
         "METADATA_PROVIDER_ALIASES",
         "EDITION_REQUIRED_MESSAGE",
         "parseFloppyRef",

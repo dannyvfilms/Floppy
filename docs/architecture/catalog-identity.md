@@ -1,6 +1,6 @@
 # Catalog identity and playback
 
-Floppy gives each physical movie, show, season and episode record a typed UUID. An identity keeps the original catalog address and survives removal of the physical Item. An unclassified anime listing receives a typed address after its catalog establishes whether it is a movie or an episodic title.
+Floppy gives each movie, show, season and episode record a typed UUID. The identity keeps the original catalog address after the Item is deleted. An anime listing receives a typed address once its catalog identifies it as a movie or an episodic title.
 
 - Web detail addresses use `/floppy/{kind}/{uuid}/`.
 - REST details use `/api/v1/floppy/{kind}/{uuid}/`.
@@ -25,19 +25,23 @@ The season's REST episode rows include `watched`, `watch_count` and `last_watche
 
 Flat History responses retain the provider-addressed `url`. The item includes its typed permanent address as `floppy_kind` and `floppy_id` when available.
 
-An eligible unresolved delivery is saved before the import advances its cursor. The worker can retry retained events when evidence changes. A delivery with a reliable key is unique within the registered source scope. When a source omits the key, the receipt retains that uncertainty. Deletion of a recognized source play preserves its receipt so redelivery cannot restore the watch.
+The importer saves eligible unresolved deliveries before advancing the cursor. The worker can retry them when evidence changes. Reliable keys identify one delivery within the registered source scope. Floppy marks receipts without a reliable key as uncertain. Deleting a recognized source play keeps its receipt so redelivery cannot restore the watch.
+
+Only an owner can attach playback to a manual Item. A saved mapping identifies the exact library bucket and episode order.
 
 Linked reads use indexed title membership. Shared membership and a viewer's explicit corrections remain separate. Affected signed sync contexts can request a fresh snapshot. Legacy feeds carry per-viewer changes in sequence. Link publication invalidates the relevant cached library and statistics data after commit.
 
+A manual list row keeps the saved Item's address. When the viewer's rating comes from a linked tracker they own, REST includes `tracking_address` for writing to that tracker.
+
 ## Field preferences
 
-Each viewer can select a provider order for detail fields and set a different order for titles, descriptions, posters, backdrops, logos, episode thumbnails and release dates. A field without its own order inherits the viewer's default. An explicitly listed order limits selection to those providers. Canonical detail reads use persisted fields and cached supplementary data. A confirmed withdrawal can fall through to another provider. A failed or partial response retains the last confirmed value.
+Each viewer can select a provider order for detail fields and set a different order for titles, descriptions, posters, backdrops, logos, episode thumbnails and release dates. A field without its own order inherits the viewer's default. An explicitly listed order limits selection to those providers. Canonical detail reads use persisted fields and cached supplementary data. A confirmed withdrawal can fall through to another provider. A failed or partial response retains the last confirmed value. Explicit metadata refresh and background backfill can save a requested secondary catalog’s fields on the tracked Item after verifying its provider address. The secondary observations retain their provider and language. An episode needs verified native membership in both catalogs before a secondary thumbnail can be saved.
 
 The deferred gallery can fetch photos and trailers for a live title using default metadata. Gallery reads use cached artwork when the selected detail is restricted to stored data.
 
-An eligible owner may set or clear a private value at the original typed address. An exact override wins over values inherited from linked records. An empty string is an intentional override. Clearing a live field clears the viewer’s overrides across its linked records. An archived address keeps its existing private override until its owner clears it. Shared Custom metadata and local covers retain their original visibility. An episode can use a backdrop from its known parent show. The field attribution records the supplying catalog, actual language when provided, and the source title. Older values can have unknown attribution.
+An eligible owner may set or clear a private value at the original typed address. An exact override wins over values inherited from linked live records. An empty string is an intentional override. Clearing a live field clears the viewer’s overrides across its linked live records. An archived address keeps its existing private override until its owner clears it. Shared Custom metadata and local covers retain their original visibility. An episode can use a backdrop from its known parent show. The field attribution records the supplying catalog, actual language when provided, and the source title. Older values can have unknown attribution.
 
-Provider ratings retain their own score, scale and vote count. A viewer can hide any supported provider independently of field preferences. Rating visibility and manual edits leave other viewers' settings and private ratings untouched.
+Provider ratings retain their own score, scale and vote count. Metadata orders use TMDB, TheTVDB and MyAnimeList. Rating visibility applies separately to TMDB, TheTVDB, IMDb, MyAnimeList, Trakt, Rotten Tomatoes and OpenCritic. Enabled scores with saved values can appear together in the detail score row. Rating visibility and manual edits leave other viewers' settings and private ratings untouched.
 
 ## Export and restore
 

@@ -197,7 +197,6 @@ def lock_switch_inventory():
         ItemProviderLink,
         WatchStateSequence,
     }
-    # Only the shape of each ownership predicate matters for table locks.
     for model, owner in owned_item_relations(0):
         models.add(model)
         for path in owner:

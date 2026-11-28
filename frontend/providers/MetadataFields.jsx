@@ -9,14 +9,15 @@ import {
   METADATA_CATALOGS as CATALOGS,
   METADATA_FIELDS as FIELDS,
   METADATA_PROVIDERS as PROVIDERS,
+  METADATA_RATING_PROVIDERS as RATING_PROVIDERS,
 } from '../ui/floppyIdentity';
 
 const FIELD_OPTIONS = Object.entries(FIELDS).map(([value, label]) => ({ value, label }));
-const RANKS = ['First', 'Second', 'Third', 'Fourth'];
-const RATING_PROVIDERS = Object.keys(PROVIDERS);
+const RANKS = ['First', 'Second', 'Third'].slice(0, CATALOGS.length);
 
 export function Disclosure({ label, open, onPress, colors, style, textStyle }) {
-  return <Pressable role="button" aria-expanded={open} accessibilityState={{ expanded: open }} onPress={onPress} style={style}>
+  return <Pressable role="button" aria-expanded={open} accessibilityState={{ expanded: open }} onPress={onPress}
+    style={[styles.disclosure, style]}>
     <Text style={textStyle || [styles.heading, { color: colors.textSecondary }]}>{label} {open ? '▴' : '▾'}</Text>
   </Pressable>;
 }
@@ -137,9 +138,10 @@ export function MetadataFieldDetails({ model, colors, buttons, onSave }) {
   const [requestedField, setField] = useState('title');
   const fields = model.field_selection || {};
   const archived = model.metadata_archived === true;
-  const editableFields = FIELD_OPTIONS.filter(({ value }) =>
-    (value !== 'episode_thumbnail' || model.floppy_kind === 'episode')
-    && (!archived || fields[value]?.origin === 'manual'));
+  const applicableFields = FIELD_OPTIONS.filter(({ value }) =>
+    value !== 'episode_thumbnail' || model.floppy_kind === 'episode');
+  const editableFields = applicableFields.filter(({ value }) =>
+    !archived || fields[value]?.origin === 'manual');
   const field = editableFields.some(row => row.value === requestedField) ? requestedField : editableFields[0]?.value;
   const ratings = Object.entries(model.provider_ratings || {});
   const canEdit = Boolean(field && model.metadata_field_url_template && onSave);
@@ -147,7 +149,7 @@ export function MetadataFieldDetails({ model, colors, buttons, onSave }) {
   return <View style={styles.section}>
     <Disclosure label="Metadata fields" open={open} onPress={() => setOpen(!open)} colors={colors} />
     {open ? <View style={[styles.panel, { borderColor: colors.border }]}>
-      {FIELD_OPTIONS.filter(row => fields[row.value]).map(({ value: key, label }) => {
+      {applicableFields.filter(row => fields[row.value]).map(({ value: key, label }) => {
         const selected = fields[key];
         const blank = selected.origin === 'manual' && selected.value === '';
         const value = !blank && ['title', 'description', 'release_date'].includes(key) ? selected.value : null;
@@ -184,7 +186,8 @@ export function MetadataFieldDetails({ model, colors, buttons, onSave }) {
 const styles = StyleSheet.create({
   section: { gap: 12, minWidth: 0 },
   field: { gap: 4, minWidth: 0 },
-  heading: { fontSize: 14, fontWeight: '600', paddingVertical: 4 },
+  disclosure: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 36 },
+  heading: { fontSize: 14, fontWeight: '600' },
   label: { fontSize: 15, fontWeight: '600' },
   panel: { borderWidth: 1, borderRadius: 8, padding: 16, gap: 16 },
   backdrop: { width: '100%', maxWidth: 400, aspectRatio: 16 / 9, borderRadius: 6 },

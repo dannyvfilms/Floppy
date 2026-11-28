@@ -1,12 +1,16 @@
 import logging
 import re
 
+from django.db.models import F, Q
+
 import app
 from app import live_playback
 from app.log_safety import exception_summary, mapping_keys, presence_map, safe_url
-from app.models import MediaTypes, Sources
+from app.models import MediaTypes, Sources, Status
+from app.providers.services import cached_provider_reads
 from app.services import music_scrobble
 from app.services.episode_evidence import record_server_observation
+from app.services.sync_lock import state_transaction
 from integrations import external_references, plex_audiobook_sync
 from integrations import plex as plex_api
 from integrations.imports import plex_audiobooks
@@ -15,6 +19,8 @@ from integrations.imports.helpers import (
     get_or_create_item_across_buckets,
 )
 from integrations.matching import unique_title_match
+from integrations.models import ExternalReference
+from integrations.models import ExternalReferenceReviewStatus as ReviewStatus
 
 from .base import BaseWebhookProcessor
 
@@ -124,7 +130,10 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
             )
             return None
 
-        media_type = self._get_media_type(payload)
+        is_rating = event_type == "media.rate"
+        media_type = (
+            self._get_rating_media_type(payload) if is_rating else self._get_media_type(payload)
+        )
         reference_media_type = (
             MediaTypes.EPISODE.value
             if media_type == MediaTypes.TV.value
@@ -139,23 +148,60 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
         exact_reference = self._stored_playback_reference(
             user, payload, scope, identity, reference_media_type,
         )
-        stored_target = external_references.reference_target(exact_reference)
-        if exact_reference and exact_reference.review_status != "resolved" and stored_target is None:
-            self._set_outcome("ignored")
-            return None
-
-        reference = exact_reference or external_references.lookup_plex_reference(
-            user,
-            self._source_plex_account,
-            raw_media,
-            reference_media_type,
-            payload=payload,
+        reference = exact_reference
+        if reference is None and not (scope and identity):
+            reference = external_references.lookup_plex_reference(
+                user, self._source_plex_account, raw_media, reference_media_type,
+                payload=payload, include_parent=False,
+            )
+        if reference_media_type == MediaTypes.EPISODE.value and (
+            reference is None
+            or reference.review_status not in (ReviewStatus.CORRECTED, ReviewStatus.IGNORED)
+        ):
+            parent = external_references.lookup_plex_parent_reference(
+                user, self._source_plex_account, raw_media, payload=payload,
+            )
+            if parent and (
+                parent.review_status in (ReviewStatus.CORRECTED, ReviewStatus.IGNORED)
+                or reference is None
+                or (
+                    reference.review_status == ReviewStatus.RESOLVED
+                    and (
+                        parent.review_status != ReviewStatus.RESOLVED
+                        or external_references.reference_target(reference) is None
+                    )
+                )
+            ):
+                reference = parent
+        accepted_target = external_references.reference_target(reference)
+        corrected = reference and reference.review_status == ReviewStatus.CORRECTED
+        stored_target = (
+            accepted_target
+            if reference
+            and reference.media_type == reference_media_type
+            and (reference == exact_reference or corrected)
+            else None
+        )
+        self._episode_parent_correction = (
+            reference
+            if corrected and accepted_target
+            and reference_media_type == MediaTypes.EPISODE.value
+            and reference.media_type == MediaTypes.TV.value
+            else None
         )
         self._active_match_reference = reference
-        if reference and reference.review_status == external_references.ExternalReferenceReviewStatus.IGNORED.value:
+        if reference and reference.review_status == ReviewStatus.IGNORED:
             self._set_outcome("ignored")
             return None
-        target = external_references.reference_target(reference, source=Sources.TMDB.value)
+        if reference and (
+            reference.review_status == ReviewStatus.NEEDS_REVIEW
+            or (corrected and accepted_target is None)
+        ):
+            if not is_rating and self._should_record_playback(event_type, payload):
+                self._retain_playback(user, payload, scope, identity, raw_media.get("type"))
+            self._set_outcome("unmatched")
+            return None
+
         if media_type == MediaTypes.MUSIC.value:
             if event_type not in ("media.play", "media.resume", "media.scrobble"):
                 self._set_outcome("ignored")
@@ -212,22 +258,24 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
             return music_entry
 
         # Handle rating events separately
-        if event_type == "media.rate":
+        if is_rating:
             result = self._process_rating(payload, user, reference=reference)
             self._set_outcome("persisted")
             return result
 
-        ids = {} if stored_target else self.resolve_external_ids(
-            payload,
-            allow_title_search=event_type not in ("media.pause", "media.stop"),
-        )
-        if target and target.media_type in (
-            MediaTypes.TV.value,
-            MediaTypes.EPISODE.value,
-            MediaTypes.MOVIE.value,
+        ids = {}
+        if not stored_target and self._episode_parent_correction is None:
+            ids = self.resolve_external_ids(
+                payload,
+                allow_title_search=event_type not in ("media.pause", "media.stop"),
+            )
+        if (
+            accepted_target
+            and accepted_target.source == Sources.TMDB.value
+            and accepted_target.media_type in (MediaTypes.TV, MediaTypes.EPISODE, MediaTypes.MOVIE)
         ):
             ids = dict(ids)
-            ids["tmdb_id"] = str(target.media_id)
+            ids["tmdb_id"] = str(accepted_target.media_id)
         logger.info(
             "Extracted Plex ID presence from payload: %s event_id=%s",
             presence_map(ids, ("tmdb_id", "imdb_id", "tvdb_id", "anidb_id")),
@@ -241,27 +289,20 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
             ids,
             playback_media_type,
             event_ts=getattr(self, "_event_ts", None),
-            target=stored_target,
+            mapped_item=stored_target,
         )
 
-        # Plex omits viewOffset at position 0, so a missing offset is a known
-        # zero (a skim), not an unknown position.
-        view_offset_ms = (payload.get("Metadata") or {}).get("viewOffset") or 0
-        if not self._should_record(
-            event_type,
-            played=self._is_played(payload),
-            position_seconds=view_offset_ms / 1000,
-            duration_seconds=live_playback._extract_duration_seconds(payload),
-        ):
+        if not self._should_record_playback(event_type, payload):
             # Play/resume/pause still updated the Now Playing card above.
             self._set_outcome("live")
             return None
 
         if not self._retain_playback(
-            user, payload, scope, identity, raw_media.get("type")
+            user, payload, scope, identity, raw_media.get("type"),
+            allow_held=self._episode_parent_correction is not None,
         ):
             return None
-        if stored_target is None and not any(
+        if stored_target is None and self._episode_parent_correction is None and not any(
             ids.get(key) for key in ("tmdb_id", "imdb_id", "tvdb_id", "anidb_id")
         ):
             self._remember_plex_reference(
@@ -278,7 +319,7 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
         # for review; earlier ID pre-resolution may legitimately miss.
         self._unresolved_series_title = None
         if stored_target:
-            processed_item = self._process_stored_playback(exact_reference, stored_target, payload, user)
+            processed_item = self._process_stored_playback(reference, stored_target, payload, user)
         else:
             processed_item = self._process_media(payload, user, ids)
         if processed_item and raw_media.get("type") == "episode" and scope:
@@ -305,6 +346,15 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
                 **playback_context,
             )
         return None
+
+    def _should_record_playback(self, event_type, payload):
+        offset = (payload.get("Metadata") or {}).get("viewOffset") or 0
+        return self._should_record(
+            event_type,
+            played=self._is_played(payload),
+            position_seconds=offset / 1000,
+            duration_seconds=live_playback._extract_duration_seconds(payload),
+        )
 
     def _report_scope(self, user, payload):
         """Match the source server and consuming Plex profile independently."""
@@ -380,7 +430,7 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
         playback_media_type,
         *,
         event_ts=None,
-        target=None,
+        mapped_item=None,
     ):
         """Update cache-backed live playback state for home-page UI."""
         if playback_media_type not in (
@@ -393,6 +443,7 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
         media_id = None
         season_number = None
         episode_number = None
+        target = mapped_item
 
         if target:
             media_id = target.media_id
@@ -403,8 +454,13 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
             season_number, episode_number = self._extract_season_episode_from_payload(
                 payload,
             )
+            correction = getattr(self, "_episode_parent_correction", None)
             reference = getattr(self, "_active_match_reference", None)
-            target = external_references.reference_target(reference, source=Sources.TMDB.value)
+            target = (
+                correction.corrected_item
+                if correction
+                else external_references.reference_target(reference, source=Sources.TMDB.value)
+            )
             if target and target.media_type == MediaTypes.EPISODE.value:
                 media_id = str(target.media_id)
                 season_number = target.season_number
@@ -469,6 +525,7 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
             playback_media_type=playback_media_type,
             media_id=media_id,
             source=target.source if target else Sources.TMDB.value,
+            mapped_item=mapped_item,
             season_number=season_number,
             episode_number=episode_number,
             store_progress=event_type not in ("media.stop", "media.scrobble"),
@@ -822,44 +879,39 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
                 )
                 return None
 
-        # Check if this is a rating removal event (-1.0)
+        corrected = reference and reference.review_status == ReviewStatus.CORRECTED
         try:
             rating_float = float(user_rating)
-            if rating_float == -1.0:
-                logger.info(
-                    "Detected Plex webhook rating removal for media_type=%s", media_type
-                )
-                # Resolve external IDs for removal
-                ids = self.resolve_external_ids(payload)
-                target = external_references.reference_target(reference, source=Sources.TMDB.value)
-                if target and target.media_type == media_type:
-                    ids = dict(ids)
-                    ids["tmdb_id"] = str(target.media_id)
-                if media_type == MediaTypes.TV.value:
-                    ids = self._resolve_tv_rating_ids(payload, ids)
-                elif media_type == MediaTypes.SEASON.value:
-                    ids = self._resolve_season_rating_ids(payload, ids)
-                has_rating_id = (
-                    bool(ids.get("tmdb_id"))
-                    if media_type in (MediaTypes.TV.value, MediaTypes.SEASON.value)
-                    else any(
-                        ids.get(key) for key in ("tmdb_id", "imdb_id", "tvdb_id")
-                    )
-                )
-                if not has_rating_id:
-                    logger.warning(
-                        "Ignoring Plex rating removal webhook because no ID was found"
-                    )
-                    return None
-                # Handle rating removal
-                if self._is_episode_rating(payload, media_type):
-                    self._apply_episode_rating(payload, user, ids, None, reference)
-                    return None
-                self._remove_rating(payload, user, ids, media_type)
-                return None
         except (TypeError, ValueError):
-            # Not a numeric value, continue with normal processing
-            pass
+            rating_float = None
+        if rating_float == -1.0:
+            if corrected:
+                return self._apply_corrected_rating(payload, user, reference, None)
+            logger.info(
+                "Detected Plex webhook rating removal for media_type=%s", media_type
+            )
+            ids = self.resolve_external_ids(payload)
+            target = external_references.reference_target(reference, source=Sources.TMDB.value)
+            if target and target.media_type == media_type:
+                ids = dict(ids)
+                ids["tmdb_id"] = str(target.media_id)
+            if media_type == MediaTypes.TV.value:
+                ids = self._resolve_tv_rating_ids(payload, ids)
+            elif media_type == MediaTypes.SEASON.value:
+                ids = self._resolve_season_rating_ids(payload, ids)
+            has_rating_id = (
+                bool(ids.get("tmdb_id"))
+                if media_type in (MediaTypes.TV.value, MediaTypes.SEASON.value)
+                else any(ids.get(key) for key in ("tmdb_id", "imdb_id", "tvdb_id"))
+            )
+            if not has_rating_id:
+                logger.warning("Ignoring Plex rating removal webhook because no ID was found")
+                return None
+            if self._is_episode_rating(payload, media_type):
+                self._apply_episode_rating(payload, user, ids, None, reference)
+            else:
+                self._remove_rating(payload, user, ids, media_type)
+            return None
 
         # Normalize rating
         normalized_rating = self._normalize_rating(
@@ -870,6 +922,8 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
         if normalized_rating is None:
             logger.warning("Invalid Plex rating value received; skipped")
             return None
+        if corrected:
+            return self._apply_corrected_rating(payload, user, reference, normalized_rating)
 
         logger.info("Processing Plex rating for media_type=%s", media_type)
 
@@ -918,6 +972,50 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
             return None
 
         return normalized_rating
+
+    @cached_provider_reads()
+    def _apply_corrected_rating(self, payload, user, reference, rating):
+        with state_transaction(user.pk):
+            current = ExternalReference.objects.select_for_update().get(pk=reference.pk)
+            if current.review_status != ReviewStatus.CORRECTED:
+                return None
+            target = external_references.reference_target(current)
+            if target is None:
+                return None
+            if (payload.get("Metadata") or {}).get("type") == "episode":
+                return self._rate_corrected_episode(payload, user, current, target, rating)
+            model = {"anime": app.models.Anime, "movie": app.models.Movie, "tv": app.models.TV}.get(target.media_type)
+            if model is None:
+                return None
+            entries = model.objects.filter(user=user, item=target)
+            if rating is not None and target.media_type != MediaTypes.ANIME.value and not entries.exists():
+                defaults = {"status": Status.IN_PROGRESS.value}
+                if target.media_type == MediaTypes.MOVIE.value:
+                    defaults = {"status": Status.COMPLETED.value, "progress": 1}
+                entries.get_or_create(user=user, item=target, defaults=defaults)
+            for entry in entries.exclude(score=rating):
+                entry.score = rating
+                entry.save(update_fields=["score"])
+        return rating
+
+    def _rate_corrected_episode(self, payload, user, reference, target, rating):
+        from app.services.episode_scores import set_episode_score
+
+        episodes = app.models.Episode.objects.filter(related_season__user=user)
+        if target.media_type == MediaTypes.EPISODE.value:
+            episodes = episodes.filter(item=target)
+        elif target.media_type == MediaTypes.TV.value:
+            season_number, episode_number = external_references.map_episode_coordinates(
+                reference, *self._extract_season_episode_from_payload(payload),
+            )
+            season = self._corrected_episode_season(user, target.pk, season_number)
+            if season is None:
+                return None
+            episodes = episodes.filter(related_season=season, item__episode_number=episode_number)
+        else:
+            return None
+        set_episode_score(episodes, rating, user.pk)
+        return rating
 
     def _is_episode_rating(self, payload, media_type):
         metadata_type = (
@@ -1392,6 +1490,9 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
             season_number, episode_number = self._extract_season_episode_from_payload(
                 payload,
             )
+            correction = getattr(self, "_episode_parent_correction", None)
+            if correction and correction.corrected_item.source != Sources.TMDB.value:
+                return self._process_corrected_episode(payload, user, correction)
             reference = getattr(self, "_active_match_reference", None)
             target = external_references.reference_target(reference, source=Sources.TMDB.value)
             if target and target.media_type == MediaTypes.EPISODE.value:
@@ -1403,16 +1504,83 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
                     season_number,
                     episode_number,
                 )
+            routing = {} if self._payload_numbering_is_tvdb() else {"allow_title_fallback": False}
             return self._process_tv(
-                payload,
-                user,
-                ids,
-                season_number,
-                episode_number,
+                payload, user, ids, season_number, episode_number, **routing,
             )
         if media_type == MediaTypes.MOVIE.value:
             return self._process_movie(payload, user, ids)
         return None
+
+    @staticmethod
+    def _corrected_episode_season(user, show_id, season_number):
+        seasons = app.models.Season.objects.filter(
+            user=user, related_tv__user=user, related_tv__item_id=show_id,
+            item__season_number=season_number,
+        ).filter(
+            Q(item__episode_order_id=F("related_tv__active_episode_order_id"))
+            | Q(item__episode_order__isnull=True, related_tv__active_episode_order__isnull=True),
+        ).select_related("item", "related_tv")
+        candidates = list(seasons[:2])
+        return candidates[0] if len(candidates) == 1 else None
+
+    @cached_provider_reads()
+    def _process_corrected_episode(self, payload, user, correction):
+        season_number, episode_number = external_references.map_episode_coordinates(
+            correction, *self._extract_season_episode_from_payload(payload),
+        )
+        season = self._corrected_episode_season(user, correction.corrected_item_id, season_number)
+        if season is None or episode_number is None:
+            return None
+        parent = season.item
+        episode_bucket = parent.library_media_type
+        if episode_bucket == MediaTypes.SEASON.value:
+            episode_bucket = MediaTypes.EPISODE.value
+        episode = app.models.Item.objects.filter(
+            media_type=MediaTypes.EPISODE.value, source=parent.source, media_id=parent.media_id,
+            season_number=season_number, episode_number=episode_number,
+            episode_order_id=parent.episode_order_id, library_media_type=episode_bucket,
+        ).first()
+        if episode is None:
+            return None
+        if self.record_episode_play(user, episode, season, season.related_tv, payload) is False:
+            return None
+        return episode
+
+    def record_episode_play(self, user, episode_item, season_instance, tv_instance, payload):
+        """Resolve a held receipt only after its corrected parent yields the exact episode."""
+        correction = getattr(self, "_episode_parent_correction", None)
+        event = getattr(self, "_source_event", None)
+        if not correction or not event:
+            return super().record_episode_play(user, episode_item, season_instance, tv_instance, payload)
+        with state_transaction(user.pk):
+            locked = {
+                ref.pk: ref for ref in ExternalReference.objects.select_for_update()
+                .filter(user=user, pk__in=(correction.pk, event.reference_id)).order_by("pk")
+            }
+            parent, child = locked.get(correction.pk), locked.get(event.reference_id)
+            if (
+                parent is None or child is None
+                or parent.review_status != ReviewStatus.CORRECTED
+                or parent.episode_mapping != correction.episode_mapping
+                or parent.corrected_item_id != correction.corrected_item_id
+                or external_references.reference_target(parent) is None
+                or child.review_status in (ReviewStatus.CORRECTED, ReviewStatus.IGNORED)
+            ):
+                return False
+            if child.review_status == ReviewStatus.NEEDS_REVIEW:
+                coordinates = external_references.map_episode_coordinates(
+                    parent, *self._extract_season_episode_from_payload(payload),
+                )
+                if (
+                    tv_instance.item_id != parent.corrected_item_id
+                    or coordinates != (episode_item.season_number, episode_item.episode_number)
+                ):
+                    return False
+                child.review_status = ReviewStatus.RESOLVED
+                child.matched_item = episode_item
+                child.save(update_fields=["review_status", "matched_item", "updated_at"])
+            return super().record_episode_play(user, episode_item, season_instance, tv_instance, payload)
 
     def _remember_plex_reference(
         self,
@@ -2203,6 +2371,7 @@ class PlexWebhookProcessor(BaseWebhookProcessor):
             reference is not None
             and reference.review_status
             == external_references.ExternalReferenceReviewStatus.CORRECTED
+            and external_references.reference_target(reference, source=Sources.TMDB.value)
         )
 
     def _extract_season_episode_from_payload(self, payload):

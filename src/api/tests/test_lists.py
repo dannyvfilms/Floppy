@@ -4,9 +4,10 @@ from unittest.mock import patch
 from django.urls import reverse
 from django.utils import timezone
 
-from app.models import Item, MediaTypes, Movie, Status
+from app.models import Episode, Item, MediaTypes, Movie, MoviePlay, Status
 from app.services.floppy_identity import set_relationship
-from lists.models import CustomList, CustomListItem
+from lists.models import CustomList, CustomListItem, ListActivity, ListActivityType
+from lists.views_helpers import _get_completed_item_ids
 
 from .base import FloppyApiTestCase
 from .helpers import check_complete_lists_structure, check_pagination_structure
@@ -57,6 +58,41 @@ class ListsTests(FloppyApiTestCase):
         self.assertEqual(page.context["completed_count"], 1)
         self.assertContains(page, original.title)
 
+    def test_linked_list_serializes_the_aggregate_score_of_an_unrated_tracker(self):
+        older = self.movie_medias[0]
+        older.score = 8
+        older.save(update_fields=["score"])
+        peer = Item.objects.create(
+            media_type="movie",
+            source="tvdb",
+            media_id="30200",
+            title="Linked film",
+        )
+        newer = Movie.objects.create(user=self.user1, item=peer)
+        custom_list = CustomList.objects.create(owner=self.user1, name="Linked movies")
+        CustomListItem.objects.create(custom_list=custom_list, item=older.item)
+        set_relationship(
+            self.user1,
+            older.item.floppy_identity,
+            peer.floppy_identity,
+            "link",
+        )
+
+        for view, key in (("api_list_detail", "items"), ("api_list_add_item", None)):
+            with self.subTest(view=view):
+                response = self.call_api(
+                    "get",
+                    view,
+                    args=(custom_list.pk,),
+                    headers=self.auth_headers,
+                )
+                self.assertEqual(response.status_code, 200)
+                payload = response.json()
+                (row,) = (payload[key] if key else payload)["results"]
+                self.assertEqual((row["consumption_id"], row["score"]), (newer.pk, 8))
+        newer.refresh_from_db()
+        self.assertIsNone(newer.score)
+
     def test_add_linked_show_to_list_returns_duplicate(self):
         original = Item.objects.create(media_type="tv", source="tmdb", media_id="2188")
         peer = Item.objects.create(media_type="tv", source="tvdb", media_id="79000")
@@ -72,6 +108,192 @@ class ListsTests(FloppyApiTestCase):
 
         self.assertEqual(response.status_code, 409, response.json())
         self.assertEqual(list(custom_list.items.values_list("pk", flat=True)), [original.pk])
+
+    def test_sort_by_itemid_uses_the_listed_item(self):
+        listed, other = self.items_by_type[MediaTypes.MOVIE.value][:2]
+        peer = Item.objects.create(media_type="movie", source="tvdb", media_id="30200")
+        Movie.objects.filter(user=self.user1, item=listed).delete()
+        Movie.objects.create(user=self.user1, item=peer)
+        set_relationship(self.user1, listed.floppy_identity, peer.floppy_identity, "link")
+        custom_list = CustomList.objects.create(owner=self.user1, name="Sort linked movies")
+        for item in (other, listed):
+            CustomListItem.objects.create(custom_list=custom_list, item=item)
+
+        response = self.client.get(
+            reverse("api_list_add_item", args=(custom_list.pk,)),
+            {"sort": "itemid"},
+            **self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([row["id"] for row in response.json()["results"]], [listed.pk, other.pk])
+
+    def test_list_delete_distinguishes_linked_entries_from_library_buckets(self):
+        addressed = Item.objects.create(media_type="tv", source="tmdb", media_id="2188")
+        peers = [
+            Item.objects.create(media_type="tv", source=source, media_id="79000")
+            for source in ("tmdb", "tvdb")
+        ]
+        custom_list = CustomList.objects.create(owner=self.user1, name="Linked copies")
+        editor = self.user1.__class__.objects.create_superuser("linked-list-editor")
+        for peer in peers:
+            set_relationship(editor, addressed.floppy_identity, peer.floppy_identity, "link", shared=True)
+            CustomListItem.objects.create(custom_list=custom_list, item=peer)
+        url = reverse("api_media_list_detail", args=("tv", "tmdb", addressed.media_id, custom_list.pk))
+
+        response = self.client.delete(url, **self.auth_headers)
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["code"], "AMBIGUOUS_LINKED_LIST_ITEM")
+        self.assertCountEqual(custom_list.items.all(), peers)
+        for item in (
+            addressed,
+            Item.objects.create(
+                media_type="tv", source="tmdb", media_id=addressed.media_id,
+                library_media_type="anime",
+            ),
+        ):
+            CustomListItem.objects.create(custom_list=custom_list, item=item)
+
+        response = self.client.delete(url, **self.auth_headers)
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["code"], "AMBIGUOUS_LIBRARY_BUCKET")
+        response = self.client.delete(f"{url}?library_media_type=tv", **self.auth_headers)
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(custom_list.items.count(), 3)
+        self.assertFalse(custom_list.items.filter(pk=addressed.pk).exists())
+
+    def test_list_reads_toggles_and_removes_peer_as_collaborator(self):
+        original = Item.objects.create(media_type="tv", source="tmdb", media_id="2188")
+        peer = Item.objects.create(media_type="tv", source="tvdb", media_id="79000")
+        custom_list = CustomList.objects.create(owner=self.user1, name="Linked shows")
+        custom_list.collaborators.add(self.user2)
+        membership = CustomListItem.objects.create(custom_list=custom_list, item=original)
+        editor = self.user1.__class__.objects.create_superuser("shared-catalog-editor")
+        set_relationship(editor, original.floppy_identity, peer.floppy_identity, "link", shared=True)
+
+        args = ("tv", "tvdb", peer.media_id)
+        response = self.call_api("get", "api_media_lists", args=args, headers=self.auth_headers2)
+        self.assertEqual(response.json()["results"], [
+            {"list_id": custom_list.pk, "list_item_id": membership.list_item_id},
+        ])
+        self.assertTrue(CustomList.objects.get_editable_lists_with_item(
+            self.user2, peer,
+        ).get(pk=custom_list.pk).has_item)
+        response = self.call_api("put", "api_media_list_detail", args=(*args, custom_list.pk), headers=self.auth_headers2)
+        self.assertEqual(response.status_code, 409, response.json())
+
+        self.client.force_login(self.user2)
+        toggle = {"custom_list_id": custom_list.pk, "item_id": peer.pk, "format": "json"}
+        modal = self.client.get(reverse("lists_modal", args=("tvdb", "tv", peer.media_id)), {"format": "json"})
+        self.assertEqual(modal.status_code, 200)
+        self.assertTrue(next(row for row in modal.json()["lists"] if row["id"] == custom_list.pk)["hasItem"])
+        response = self.client.post(reverse("list_item_toggle"), toggle)
+        self.assertEqual(response.json(), {"success": True, "hasItem": False})
+        self.assertFalse(custom_list.items.exists())
+        self.assertTrue(ListActivity.objects.filter(
+            custom_list=custom_list, user=self.user2, item=original,
+            activity_type=ListActivityType.ITEM_REMOVED,
+        ).exists())
+
+        CustomListItem.objects.create(custom_list=custom_list, item=original)
+        response = self.call_api("delete", "api_media_list_detail", args=(*args, custom_list.pk), headers=self.auth_headers2)
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(custom_list.items.exists())
+
+        custom_list.collaborators.remove(self.user2)
+        custom_list.viewers.add(self.user2)
+        CustomListItem.objects.create(custom_list=custom_list, item=original)
+        self.assertTrue(CustomList.objects.get_user_lists_with_item(
+            self.user2, Item.objects.get(pk=peer.pk),
+        ).get(pk=custom_list.pk).has_item)
+        self.assertEqual(self.client.post(reverse("list_item_toggle"), toggle).status_code, 403)
+        response = self.call_api("delete", "api_media_list_detail", args=(*args, custom_list.pk), headers=self.auth_headers2)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(list(custom_list.items.values_list("pk", flat=True)), [original.pk])
+
+    def test_linked_flat_anime_list_uses_tv_trackers_own_progress_denominator(self):
+        tracked = self.tv_medias[0]
+        tracked.item.provider_episode_count = 10
+        tracked.item.save(update_fields=["provider_episode_count"])
+        anime = Item.objects.create(
+            media_type="anime", source="mal", media_id="91001", title="Anime listing",
+            format="TV", provider_episode_count=99,
+        )
+        custom_list = CustomList.objects.create(owner=self.user1, name="Anime show")
+        CustomListItem.objects.create(custom_list=custom_list, item=anime)
+        set_relationship(self.user1, anime.floppy_identity, tracked.item.floppy_identity, "link")
+
+        response = self.call_api("get", "api_list_detail", args=(custom_list.pk,), headers=self.auth_headers)
+        self.assertEqual(response.status_code, 200)
+        row, = response.json()["items"]["results"]
+        self.assertEqual(row["id"], anime.pk)
+        self.assertTrue(row["tracked"])
+        self.assertEqual(row["consumption_id"], tracked.pk)
+        self.assertEqual(row["total_episodes_left"], 10 - row["progress"])
+        self.assertIn("list_date_added", row)
+        self.assertIsNotNone(row["list_date_added"])
+        response = self.client.patch(
+            row["tracking_address"], {"score": 7}, format="json", **self.auth_headers,
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        tracked.refresh_from_db()
+        self.assertEqual(tracked.score, 7)
+
+    def test_native_list_rating_addresses_viewers_exact_linked_movie_tracker(self):
+        tracked = self.movie_medias[0]
+        listing = Item.objects.create(
+            media_type="anime", source="mal", media_id="91001", title="Anime listing",
+            format="Movie",
+        )
+        custom_list = CustomList.objects.create(owner=self.user1, name="Alias movie")
+        CustomListItem.objects.create(custom_list=custom_list, item=listing)
+        set_relationship(self.user1, listing.floppy_identity, tracked.item.floppy_identity, "link")
+        play = MoviePlay.objects.create(pk=tracked.pk, movie=tracked, end_date=timezone.now())
+        custom_list.viewers.add(self.user2)
+
+        for view, key in (("api_list_detail", "items"), ("api_list_add_item", None)):
+            payload = self.call_api("get", view, args=(custom_list.pk,), headers=self.auth_headers).json()
+            if key:
+                payload = payload[key]
+            row, = payload["results"]
+            self.assertEqual(row["id"], listing.pk)
+            self.assertEqual(row["item"]["source"], "mal")
+            address = row["tracking_address"]
+            self.assertIn(f"tracker_item_id={tracked.item_id}", address)
+
+        response = self.client.patch(address, {"score": 8}, format="json", **self.auth_headers)
+        self.assertEqual(response.status_code, 200, response.data)
+        tracked.refresh_from_db()
+        self.assertEqual(tracked.score, 8)
+        self.assertTrue(MoviePlay.objects.filter(pk=play.pk, movie=tracked).exists())
+        viewer = self.call_api("get", "api_list_detail", args=(custom_list.pk,), headers=self.auth_headers2)
+        self.assertNotIn("tracking_address", viewer.json()["items"]["results"][0])
+        denied = self.client.patch(address, {"score": 6}, format="json", **self.auth_headers2)
+        self.assertEqual(denied.status_code, 404, denied.data)
+        unsupported = self.call_api(
+            "patch", "api_media_detail", args=("anime", "mal", listing.media_id),
+            payload={"score": 6}, headers=self.auth_headers,
+        )
+        self.assertEqual(unsupported.json()["code"], "MEDIA_NOT_TRACKED")
+        tracked.refresh_from_db()
+        self.assertEqual(tracked.score, 8)
+
+    def test_list_completion_counts_an_undated_completed_episode_only(self):
+        completed, in_progress = self.episode_medias[:2]
+        Episode.objects.filter(pk=completed.pk).update(status=Status.COMPLETED.value, end_date=None)
+        Episode.objects.filter(pk=in_progress.pk).update(status=Status.IN_PROGRESS.value, end_date=timezone.now())
+        custom_list = CustomList.objects.create(owner=self.user1, name="Episode list")
+        for row in (completed, in_progress):
+            CustomListItem.objects.create(custom_list=custom_list, item_id=row.item_id)
+
+        response = self.call_api("get", "api_lists", headers=self.auth_headers)
+        row = next(row for row in response.json()["results"] if row["id"] == custom_list.pk)
+        self.assertEqual((row["items_count"], row["completed_count"]), (2, 1))
+        self.assertEqual(_get_completed_item_ids(
+            self.user1, [completed.item_id, in_progress.item_id],
+        ), {completed.item_id})
 
     def test_lists_get_returns_paginated_payload(self):
         """Lists endpoint should return the standard pagination envelope."""

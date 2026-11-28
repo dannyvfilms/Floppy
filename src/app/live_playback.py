@@ -506,6 +506,7 @@ def apply_playback_event(
     store_progress: bool = False,
     provider_completed: bool | None = None,
     image: str | None = None,
+    mapped_item: Item | None = None,
     checkin_token: str | None = None,
     ends_at_ts: int | None = None,
     event_ts: float | None = None,
@@ -641,6 +642,7 @@ def apply_playback_event(
                 episode_number=stop_episode,
                 view_offset_seconds=view_offset_seconds,
                 duration_seconds=duration_seconds,
+                item=mapped_item,
                 provider_completed=provider_completed,
                 event_at=event_ts,
             )
@@ -668,6 +670,7 @@ def apply_playback_event(
                 episode_number=store_episode,
                 view_offset_seconds=view_offset_seconds,
                 duration_seconds=duration_seconds,
+                item=mapped_item,
                 provider_completed=provider_completed,
                 event_at=event_ts,
             )
@@ -771,6 +774,8 @@ def apply_playback_event(
         "pause_expires_at_ts": None,
         "scrobble_expires_at_ts": None,
     }
+    if mapped_item is not None:
+        state["mapped_item_id"] = mapped_item.pk
 
     if checkin_token:
         state["checkin_token"] = checkin_token
@@ -804,7 +809,16 @@ def apply_playback_event(
         rating_key=rating_key,
         media_id=media_id,
         playback_media_type=playback_media_type,
-    ) and existing_state.get("image"):
+    ) and (
+        existing_state.get("image")
+        and existing_state.get("mapped_item_id") == state.get("mapped_item_id")
+        and not (
+            mapped_item
+            and state["source"] == Sources.TMDB.value
+            and existing_state["image"] == mapped_item.image
+            and existing_state.get("image_source") != "fallback"
+        )
+    ):
         state["image"] = existing_state["image"]
         state["image_source"] = existing_state.get("image_source")
         state["image_resolved_at_ts"] = existing_state.get(
@@ -819,7 +833,10 @@ def apply_playback_event(
     else:
         # Runs in the webhook Celery worker, so provider calls are
         # allowed here; the request path only ever reads the result.
-        _attach_resolved_image(state)
+        from app.providers.services import cached_provider_reads
+
+        with cached_provider_reads(enabled=mapped_item is not None):
+            _attach_resolved_image(state)
 
     set_user_playback_state(user_id, state, slot)
 
@@ -844,6 +861,7 @@ def apply_playback_event(
             episode_number=store_episode,
             view_offset_seconds=view_offset_seconds,
             duration_seconds=duration_seconds,
+            item=mapped_item,
             provider_completed=provider_completed,
             event_at=event_ts,
         )
@@ -856,6 +874,7 @@ def apply_plex_event(
     playback_media_type: str | None,
     media_id: str | None = None,
     source: str = Sources.TMDB.value,
+    mapped_item: Item | None = None,
     season_number: int | None = None,
     episode_number: int | None = None,
     store_progress: bool = True,
@@ -878,6 +897,7 @@ def apply_plex_event(
         playback_media_type=playback_media_type,
         media_id=media_id,
         source=source,
+        mapped_item=mapped_item,
         rating_key=str(raw_rk).strip() or None,
         title=metadata.get("title"),
         series_title=metadata.get("grandparentTitle"),
@@ -984,14 +1004,17 @@ def _learn_runtime(state: dict, duration_seconds: int | None) -> None:
 
 def _resolve_state_item(state: dict):
     """Look up a DB Item matching the playback state."""
-    media_id = str(state.get("media_id") or "").strip()
-    source = state.get("source") or Sources.TMDB.value
-    playback_media_type = state.get("media_type")
+    items = Item.objects.select_related("floppy_identity")
+    if mapped_item_id := state.get("mapped_item_id"):
+        return items.filter(pk=mapped_item_id).first()
 
+    media_id = str(state.get("media_id") or "").strip()
     if not media_id:
         return None
 
-    items = Item.objects.select_related("floppy_identity")
+    source = state.get("source") or Sources.TMDB.value
+    playback_media_type = state.get("media_type")
+
     if playback_media_type == MediaTypes.MOVIE.value:
         return items.filter(
             media_id=media_id,
@@ -1203,14 +1226,16 @@ def _fetch_episode_still(show_id, season_number, episode_number):
     if cached is not None:
         return cached
 
+    from app.providers import services, tmdb
+
     result = (None, "none")
     try:
-        from app.providers import tmdb
-
         ep_data = tmdb.episode(show_id, season_number, episode_number)
         image = ep_data.get("image")
         if helpers.has_real_image(image):
             result = (image, ep_data.get("image_source") or "primary")
+    except services.ProviderCacheMissError:
+        return result
     except Exception:  # noqa: S110
         pass
 
@@ -1242,7 +1267,10 @@ def resolve_state_image(user_id: int, slot: str | None = None) -> None:
     state = cache.get(_cache_key(user_id, slot))
     if not state or state.get("image"):
         return
-    _attach_resolved_image(state)
+    from app.providers.services import cached_provider_reads
+
+    with cached_provider_reads(enabled=bool(state.get("mapped_item_id"))):
+        _attach_resolved_image(state)
     if state.get("image"):
         set_user_playback_state(user_id, state, slot)
 
@@ -1315,7 +1343,8 @@ def _resolve_landscape_image(state, state_item):
         backdrop = helpers.get_tmdb_backdrop_image(MediaTypes.TV.value, show_id)
         if backdrop:
             return backdrop, "fallback"
-
+        if state.get("mapped_item_id") and state_item and helpers.has_real_image(state_item.image):
+            return state_item.image, "fallback"
         return settings.IMG_NONE, "none"
 
     # ── Movie / other: use backdrop ────────────────────────────
@@ -1333,7 +1362,7 @@ def _resolve_landscape_image(state, state_item):
             return backdrop, "primary"
 
     if state_item and helpers.has_real_image(getattr(state_item, "image", None)):
-        return state_item.image, "primary"
+        return state_item.image, "fallback" if state.get("mapped_item_id") else "primary"
 
     return settings.IMG_NONE, "none"
 

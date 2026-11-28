@@ -1,6 +1,6 @@
 """Legacy and reliable synchronization over the state and change tables."""
 
-from http import HTTPStatus as HTTP  # noqa: N814
+from http import HTTPStatus
 from urllib.parse import urlencode
 
 from django.core import signing
@@ -332,15 +332,16 @@ def change_feed(request, resource):
         cursor = int(request.query_params.get("cursor", "0"))
     except ValueError:
         return Response(
-            {"detail": "cursor must be an integer sequence."}, status=HTTP.BAD_REQUEST
+            {"detail": "cursor must be an integer sequence."},
+            status=HTTPStatus.BAD_REQUEST,
         )
     try:
         limit = min(int(request.query_params.get("limit", 100)), 200 if watched else 500)
     except ValueError:
-        return Response({"detail": "limit must be an integer."}, status=HTTP.BAD_REQUEST)
+        return Response({"detail": "limit must be an integer."}, status=HTTPStatus.BAD_REQUEST)
 
     if limit < 0:
-        return Response({"detail": "limit must be non-negative."}, status=HTTP.BAD_REQUEST)
+        return Response({"detail": "limit must be non-negative."}, status=HTTPStatus.BAD_REQUEST)
 
     retained_range = retained_change_range if watched else retained_progress_range
     oldest, newest = retained_range(request.user)
@@ -358,7 +359,7 @@ def change_feed(request, resource):
                 "oldest_sequence": oldest,
                 "newest_sequence": newest,
             },
-            status=HTTP.CONFLICT,
+            status=HTTPStatus.CONFLICT,
         )
 
     acknowledge_cursor(request, resource, cursor)

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import {
   EpisodeOrdering,
@@ -17,16 +17,26 @@ function readPalette() {
   return {
     ...readThemePalette(),
     background: token('--color-page-bg', '#18181b'),
-    accentStrong: token('--color-accent-strong', '#4f46e5'),
-    success: token('--color-status-clean', '#34d399'),
     successSoft: 'rgba(52, 211, 153, 0.2)',
-    warning: token('--color-warning', '#fbbf24'),
     warningSoft: 'rgba(251, 191, 36, 0.2)',
     accentSoft: 'rgba(99, 102, 241, 0.2)',
-    danger: token('--color-danger', '#f87171'),
     dangerSoft: 'rgba(248, 113, 113, 0.2)',
     radius: 8,
   };
+}
+
+function useLivePalette() {
+  const [palette, setPalette] = useState(readPalette);
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return undefined;
+    const observer = new MutationObserver(() => setPalette(readPalette()));
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class', 'style', 'data-theme'],
+    });
+    return () => observer.disconnect();
+  }, []);
+  return palette;
 }
 
 function submitForm(action, csrf, fields) {
@@ -38,7 +48,7 @@ function navigate(url) {
 }
 
 function EpisodeOrderingAdapter({ props }) {
-  const [palette] = useState(readPalette);
+  const palette = useLivePalette();
 
   function review(choice) {
     submitForm(props.actions.review, props.csrf, {
@@ -73,23 +83,20 @@ function EpisodeOrderingAdapter({ props }) {
 }
 
 function TvProviderSwitchAdapter({ props }) {
+  const palette = useLivePalette();
   return <TvProviderSwitch
     model={props.model}
     labels={props.labels}
-    palette={{
-      text: 'var(--color-text)', textMuted: 'var(--color-text-muted)', border: 'var(--color-text)',
-      warningBorder: 'rgba(254, 154, 0, 0.4)', warningSoft: 'rgba(254, 154, 0, 0.1)',
-      radius: 'var(--theme-radius)', fontFamily: 'inherit',
-      focusStyle: { outlineStyle: 'solid', outlineWidth: 2, outlineColor: 'var(--color-accent)' },
-    }}
+    palette={palette}
     onMove={() => submitForm(props.actions.move, props.csrf, {
       switch_revision: props.model.switchRevision,
     })}
-    linkProps={href => ({ href })} />;
+    onCancel={() => navigate(props.model?.cancelUrl)}
+    onBack={() => navigate(props.model?.backUrl)} />;
 }
 
 function MetadataMatchResultsAdapter({ host, props }) {
-  const [palette] = useState(readPalette);
+  const palette = useLivePalette();
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
 
@@ -136,10 +143,9 @@ export function mountEpisodeOrdering(host, props) {
   return mountRoot(host, <EpisodeOrderingAdapter props={props} />);
 }
 
-export function mountFloppyIdentity(host, props) {
-  const model = { ...props.model };
-  if (model.canonical_url) model.canonical_url = new URL(model.canonical_url, window.location.origin).href;
-  return mountRoot(host, <FloppyIdentityControls model={model} palette={readPalette()} onCopy={copyText}
+function FloppyIdentityAdapter({ model, props }) {
+  const palette = useLivePalette();
+  return <FloppyIdentityControls model={model} palette={palette} onCopy={copyText}
     linkProps={url => ({ href: url })} onOpen={navigate}
     onSaveField={async (field, value) => {
       const req = metadataFieldRequest(model.metadata_field_url_template, field, value);
@@ -147,7 +153,13 @@ export function mountFloppyIdentity(host, props) {
       await linkRequest({ url: req.path, method: req.method, csrf: props.csrf, values: req.body });
       window.location.reload();
     }}
-    onAction={(command, payload) => submitForm(props.action, props.csrf, { ...payload, action: command, intent: props.token })} />);
+    onAction={(command, payload) => submitForm(props.action, props.csrf, { ...payload, action: command, intent: props.token })} />;
+}
+
+export function mountFloppyIdentity(host, props) {
+  const model = { ...props.model };
+  if (model.canonical_url) model.canonical_url = new URL(model.canonical_url, window.location.origin).href;
+  return mountRoot(host, <FloppyIdentityAdapter model={model} props={props} />);
 }
 
 export function mountTvProviderSwitch(host, props) {

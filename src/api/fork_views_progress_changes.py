@@ -1,5 +1,3 @@
-"""Ordered change feed for resume progress."""
-
 from drf_spectacular.utils import extend_schema
 from rest_framework import views as drf_views
 

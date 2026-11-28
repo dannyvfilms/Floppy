@@ -992,6 +992,7 @@ class Anime(Media):
             and not self.addressed_identity_id
             and self.item.source == Sources.MAL.value
             and self.item.media_type == MediaTypes.ANIME.value
+            and (self.item.format or "").strip().casefold() != "movie"
             and getattr(self.user, "group_scrobbled_anime", False)
         ):
             self._auto_migrate_completed_flat_anime()

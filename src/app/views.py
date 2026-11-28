@@ -353,6 +353,8 @@ from app.services import music as sync_services
 from app.services import trakt_popularity as trakt_popularity_service
 from app.services.metadata_fields import (
     apply_detail_selection,
+    metadata_preferences,
+    observed_rating_chips,
     stored_detail_metadata,
     visible_rating,
 )
@@ -815,6 +817,8 @@ def rt_extras(
     movie/TV/anime/season pages (which warms the match cache
     `build_detail_link_sections` reads on later renders).
     """
+    if not visible_rating(metadata_preferences(request.user), "rottentomatoes", True):
+        return HttpResponse("")
     rt_link = None
     rt_scores = None
 
@@ -1204,6 +1208,10 @@ def episode_details(
         "next_episode_number": next_episode_number,
         "episode_metadata": episode_metadata,
         "imdb_score": imdb_score,
+        "observed_rating_chips": observed_rating_chips(field_selection, exclude={
+            source if episode_metadata.get("score_count") is not None else None,
+            "imdb" if imdb_score else None,
+        }),
         "tmdb_episode_url": tmdb_episode_url,
         "imdb_episode_url": imdb_episode_url,
         "season_metadata": season_metadata,

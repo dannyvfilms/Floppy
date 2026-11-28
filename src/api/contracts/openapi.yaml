@@ -211,7 +211,9 @@ paths:
                         type: boolean
                       trakt:
                         type: boolean
-                      simkl:
+                      rottentomatoes:
+                        type: boolean
+                      opencritic:
                         type: boolean
                   metadata_field_url_template:
                     type: string
@@ -431,7 +433,9 @@ paths:
                         type: boolean
                       trakt:
                         type: boolean
-                      simkl:
+                      rottentomatoes:
+                        type: boolean
+                      opencritic:
                         type: boolean
                   metadata_field_url_template:
                     type: string
@@ -579,7 +583,9 @@ paths:
                         type: boolean
                       trakt:
                         type: boolean
-                      simkl:
+                      rottentomatoes:
+                        type: boolean
+                      opencritic:
                         type: boolean
                   metadata_field_url_template:
                     type: string
@@ -1894,8 +1900,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TrackedMediaEnvelope'
+                $ref: '#/components/schemas/ListItemsEnvelope'
           description: ''
+      x-required-scope: lists:read
   /api/v1/media/:
     get:
       operationId: listTrackedMedia
@@ -3409,7 +3416,9 @@ paths:
                         type: boolean
                       trakt:
                         type: boolean
-                      simkl:
+                      rottentomatoes:
+                        type: boolean
+                      opencritic:
                         type: boolean
                   metadata_field_url_template:
                     type: string
@@ -3690,7 +3699,9 @@ paths:
                         type: boolean
                       trakt:
                         type: boolean
-                      simkl:
+                      rottentomatoes:
+                        type: boolean
+                      opencritic:
                         type: boolean
                   metadata_field_url_template:
                     type: string
@@ -3960,7 +3971,9 @@ paths:
                         type: boolean
                       trakt:
                         type: boolean
-                      simkl:
+                      rottentomatoes:
+                        type: boolean
+                      opencritic:
                         type: boolean
                   metadata_field_url_template:
                     type: string
@@ -4646,7 +4659,9 @@ paths:
                         type: boolean
                       trakt:
                         type: boolean
-                      simkl:
+                      rottentomatoes:
+                        type: boolean
+                      opencritic:
                         type: boolean
                   metadata_field_url_template:
                     type: string
@@ -5017,7 +5032,9 @@ paths:
                         type: boolean
                       trakt:
                         type: boolean
-                      simkl:
+                      rottentomatoes:
+                        type: boolean
+                      opencritic:
                         type: boolean
                   metadata_field_url_template:
                     type: string
@@ -6681,7 +6698,6 @@ paths:
                       enum:
                       - tmdb
                       - tvdb
-                      - imdb
                       - mal
                   field_orders:
                     type: object
@@ -6695,7 +6711,6 @@ paths:
                           enum:
                           - tmdb
                           - tvdb
-                          - imdb
                           - mal
                       description:
                         type: array
@@ -6705,7 +6720,6 @@ paths:
                           enum:
                           - tmdb
                           - tvdb
-                          - imdb
                           - mal
                       poster:
                         type: array
@@ -6715,7 +6729,6 @@ paths:
                           enum:
                           - tmdb
                           - tvdb
-                          - imdb
                           - mal
                       backdrop:
                         type: array
@@ -6725,7 +6738,6 @@ paths:
                           enum:
                           - tmdb
                           - tvdb
-                          - imdb
                           - mal
                       logo:
                         type: array
@@ -6735,7 +6747,6 @@ paths:
                           enum:
                           - tmdb
                           - tvdb
-                          - imdb
                           - mal
                       episode_thumbnail:
                         type: array
@@ -6745,7 +6756,6 @@ paths:
                           enum:
                           - tmdb
                           - tvdb
-                          - imdb
                           - mal
                       release_date:
                         type: array
@@ -6755,7 +6765,6 @@ paths:
                           enum:
                           - tmdb
                           - tvdb
-                          - imdb
                           - mal
                   rating_visibility:
                     type: object
@@ -6771,7 +6780,9 @@ paths:
                         type: boolean
                       trakt:
                         type: boolean
-                      simkl:
+                      rottentomatoes:
+                        type: boolean
+                      opencritic:
                         type: boolean
           description: ''
       x-required-scope: user:read
@@ -6795,7 +6806,6 @@ paths:
                     enum:
                     - tmdb
                     - tvdb
-                    - imdb
                     - mal
                 field_orders:
                   type: object
@@ -6809,7 +6819,6 @@ paths:
                         enum:
                         - tmdb
                         - tvdb
-                        - imdb
                         - mal
                     description:
                       type: array
@@ -6819,7 +6828,6 @@ paths:
                         enum:
                         - tmdb
                         - tvdb
-                        - imdb
                         - mal
                     poster:
                       type: array
@@ -6829,7 +6837,6 @@ paths:
                         enum:
                         - tmdb
                         - tvdb
-                        - imdb
                         - mal
                     backdrop:
                       type: array
@@ -6839,7 +6846,6 @@ paths:
                         enum:
                         - tmdb
                         - tvdb
-                        - imdb
                         - mal
                     logo:
                       type: array
@@ -6849,7 +6855,6 @@ paths:
                         enum:
                         - tmdb
                         - tvdb
-                        - imdb
                         - mal
                     episode_thumbnail:
                       type: array
@@ -6859,7 +6864,6 @@ paths:
                         enum:
                         - tmdb
                         - tvdb
-                        - imdb
                         - mal
                     release_date:
                       type: array
@@ -6869,7 +6873,6 @@ paths:
                         enum:
                         - tmdb
                         - tvdb
-                        - imdb
                         - mal
                 rating_visibility:
                   type: object
@@ -6885,7 +6888,9 @@ paths:
                       type: boolean
                     trakt:
                       type: boolean
-                    simkl:
+                    rottentomatoes:
+                      type: boolean
+                    opencritic:
                       type: boolean
       security:
       - bearerAuth: []
@@ -6907,7 +6912,6 @@ paths:
                       enum:
                       - tmdb
                       - tvdb
-                      - imdb
                       - mal
                   field_orders:
                     type: object
@@ -6921,7 +6925,6 @@ paths:
                           enum:
                           - tmdb
                           - tvdb
-                          - imdb
                           - mal
                       description:
                         type: array
@@ -6931,7 +6934,6 @@ paths:
                           enum:
                           - tmdb
                           - tvdb
-                          - imdb
                           - mal
                       poster:
                         type: array
@@ -6941,7 +6943,6 @@ paths:
                           enum:
                           - tmdb
                           - tvdb
-                          - imdb
                           - mal
                       backdrop:
                         type: array
@@ -6951,7 +6952,6 @@ paths:
                           enum:
                           - tmdb
                           - tvdb
-                          - imdb
                           - mal
                       logo:
                         type: array
@@ -6961,7 +6961,6 @@ paths:
                           enum:
                           - tmdb
                           - tvdb
-                          - imdb
                           - mal
                       episode_thumbnail:
                         type: array
@@ -6971,7 +6970,6 @@ paths:
                           enum:
                           - tmdb
                           - tvdb
-                          - imdb
                           - mal
                       release_date:
                         type: array
@@ -6981,7 +6979,6 @@ paths:
                           enum:
                           - tmdb
                           - tvdb
-                          - imdb
                           - mal
                   rating_visibility:
                     type: object
@@ -6997,7 +6994,9 @@ paths:
                         type: boolean
                       trakt:
                         type: boolean
-                      simkl:
+                      rottentomatoes:
+                        type: boolean
+                      opencritic:
                         type: boolean
           description: ''
         '400':
@@ -8223,6 +8222,147 @@ components:
       - timezone
       - track_time
       - version
+    ListItemResponse:
+      type: object
+      description: 'A list entry: the tracked media plus its rank in this list.'
+      properties:
+        id:
+          type: integer
+          nullable: true
+        consumption_id:
+          type: integer
+          nullable: true
+        item:
+          type: object
+          additionalProperties: {}
+          nullable: true
+        item_id:
+          type: string
+          nullable: true
+        parent_id:
+          type: string
+          nullable: true
+        tracked:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When this entry last changed in any way (status, score, progress,
+            dates, notes, lists, tags, episodes watched). Use it with `updated_since`
+            on the media list to sync only what changed.
+        score:
+          type: number
+          format: double
+          nullable: true
+        scored_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the score was last set, changed or cleared; null when
+            never scored or when the rating predates this field.
+        status:
+          type: integer
+          nullable: true
+        progress:
+          type: number
+          format: double
+          nullable: true
+        episodes_left:
+          type: integer
+          nullable: true
+        total_episodes_left:
+          type: integer
+          nullable: true
+        progress_scope:
+          type: string
+          nullable: true
+        progress_unit:
+          type: string
+          nullable: true
+        progressed_at:
+          type: string
+          format: date-time
+          nullable: true
+        start_date:
+          type: string
+          format: date-time
+          nullable: true
+        end_date:
+          type: string
+          format: date-time
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        source:
+          type: string
+          nullable: true
+        lists:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        next_episode:
+          allOf:
+          - $ref: '#/components/schemas/NextEpisode'
+          nullable: true
+        show:
+          allOf:
+          - $ref: '#/components/schemas/Show'
+          nullable: true
+        rank:
+          type: integer
+          nullable: true
+          description: The item's rank in an outside ranking, set with PUT /api/v1/lists/{list_id}/items/ranks/;
+            null when it has none. The order of the entries is the list's custom order.
+        tracking_address:
+          type: string
+          description: Relative API path for rating the viewer's tracker when it belongs
+            to a linked listing.
+      required:
+      - consumption_id
+      - created_at
+      - end_date
+      - episodes_left
+      - id
+      - item
+      - item_id
+      - lists
+      - next_episode
+      - notes
+      - parent_id
+      - progress
+      - progress_scope
+      - progress_unit
+      - progressed_at
+      - rank
+      - score
+      - scored_at
+      - show
+      - source
+      - start_date
+      - status
+      - total_episodes_left
+      - tracked
+      - updated_at
+    ListItemsEnvelope:
+      type: object
+      description: Paginated list entries.
+      properties:
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListItemResponse'
+      required:
+      - pagination
+      - results
     ListenBrainzError:
       type: object
       description: ListenBrainz-compatible error body.

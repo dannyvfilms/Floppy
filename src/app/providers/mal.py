@@ -154,7 +154,7 @@ def search(media_type, query, page, *, include_nsfw=None):
 def anime(media_id):
     """Return the metadata for the selected anime or manga from MyAnimeList."""
     cache_key = f"{Sources.MAL.value}_{MediaTypes.ANIME.value}_{media_id}"
-    data = cache.get(cache_key)
+    data = None if metadata_observations.needs_fresh_observation() else cache.get(cache_key)
 
     if data is None:
         url = f"{base_url}/anime/{media_id}"

@@ -511,7 +511,6 @@ class ScrobbleView(drf_views.APIView):
         return Response({"detail": "accepted"}, status=HTTP.OK)
 
     def _apply_scrobble(self, request, data):
-        """Apply the stop, retract, or live event at its resolved coordinate."""
         action = data["action"]
         media_type = data["media_type"]
         ids = data["ids"]

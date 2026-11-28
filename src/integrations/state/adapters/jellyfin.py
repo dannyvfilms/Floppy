@@ -91,7 +91,7 @@ class JellyfinStateAdapter:
         }
         if len(mapped) == 1:
             return next(iter(mapped))
-        if getattr(item, "episode_order_id", None):
+        if mapped or getattr(item, "episode_order_id", None):
             return None
 
         provider = _PROVIDER_BY_SOURCE.get(item.source)

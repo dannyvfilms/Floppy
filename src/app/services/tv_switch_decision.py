@@ -88,6 +88,7 @@ class SwitchDecision:
     season_numbers: tuple[int, ...] = ()
     evidence_seasons: tuple[int, ...] = ()
     evidence_episodes: tuple[tuple[int, int], ...] = ()
+    episode_details_missing: bool = False
     target_seasons: dict[int, int] = field(default_factory=dict)
     target_season_ids: dict[int, str] = field(default_factory=dict)
     target_listing_ids: dict[int, dict[int, str]] = field(default_factory=dict)
@@ -224,7 +225,6 @@ def _owned_rows(item_ids, source_ids, destinations, owners, tracked_pairs):
             **{f"{owner_field}__in": owners},
         )
         if not switch_moves_relation(model):
-            # These three logs continue to address the preserved source Item.
             if model._meta.label_lower in {
                 "app.progresschange",
                 "app.watchstatechange",
@@ -272,6 +272,20 @@ def _owned_rows(item_ids, source_ids, destinations, owners, tracked_pairs):
         if rows:
             sections.append((model._meta.label_lower, rows))
     return sections, ""
+
+
+def _episode_details_missing(source, target, coord, target_season, native_id=None):
+    native, _ = source.identity(coord, native_id)
+    if not native:
+        return False
+    forward, conflict = source.foreign_id("episode", native, target.provider)
+    if conflict or forward or target.claimants.get(("episode", source.provider, native)):
+        return False
+    target_coord = (target_season, coord[1])
+    return coord not in source.detail_responses or (
+        target.identity(target_coord)[0] is not None
+        and target_coord not in target.detail_responses
+    )
 
 
 def _child_destinations(decision, items, trackers, seasons, episodes, other_items):
@@ -348,7 +362,16 @@ def _child_destinations(decision, items, trackers, seasons, episodes, other_item
     season_map, season_ids, episode_map, episode_ids, destinations = {}, {}, {}, {}, {}
     for number in season_numbers:
         dest = match_season(source, target, number)
-        if dest is None or dest in season_ids:
+        if dest is None:
+            native, _ = source.identity((number, None))
+            forward, conflict = source.foreign_id("season", native, target.provider)
+            if native and not conflict and not forward and not target.claimants.get(("season", source.provider, native)):
+                decision = replace(decision, episode_details_missing=any(
+                    _episode_details_missing(source, target, coord, number)
+                    for coord in source.members.get(number, ())
+                ))
+            raise _HoldSwitchError(_SEASONS, decision)
+        if dest in season_ids:
             raise _HoldSwitchError(_SEASONS, decision)
         season_map[number] = dest
         season_ids[dest] = target.identity((dest, None))[0]
@@ -367,7 +390,14 @@ def _child_destinations(decision, items, trackers, seasons, episodes, other_item
         source_pk = source_addresses[coord]
         native_id = item_by_pk[source_pk].provider_episode_id
         pair = match_episode(source, target, *coord, native_id) if native_id else None
-        if pair is None or pair[0] != season_map[coord[0]]:
+        if pair is None:
+            dest = season_map[coord[0]]
+            missing = bool(native_id) and _episode_details_missing(source, target, coord, dest, native_id)
+            raise _HoldSwitchError(_EPISODES, replace(
+                decision, target_seasons=season_map, season_numbers=tuple(sorted(season_ids)),
+                episode_details_missing=missing,
+            ))
+        if pair[0] != season_map[coord[0]]:
             raise _HoldSwitchError(_EPISODES, decision)
         dest_coord = pair[:2]
         dest_pk = target_addresses.get(dest_coord)
@@ -838,6 +868,8 @@ def missing_episode_manifests(decision):
     """Check for absent evidence without treating a current contradiction as missing."""
     if decision.reason not in {_SEASONS, _EPISODES} or not decision.evidence_seasons:
         return False
+    if decision.episode_details_missing:
+        return True
     listings = {}
     for provider, media_id in (
         (decision.source, decision.source_media_id),
@@ -863,15 +895,29 @@ def _collect_tvdb_source_evidence(decision):
     target_seasons = tmdb.tv(target_id).get("related", {}).get("seasons", ())
     numbers = sorted({row["season_number"] for row in target_seasons} | set(seasons))
     target = tmdb.tv_with_seasons(target_id, numbers, refresh_evidence=True)
+    episode_locations = defaultdict(set)
+    season_locations = defaultdict(set)
+    for number in numbers:
+        listing = target.get(f"season/{number}") or {}
+        tvdb_season_id = (listing.get("season_ids") or {}).get("tvdb")
+        if tvdb_season_id:
+            season_locations[str(tvdb_season_id)].add(number)
+        for row in listing.get("episodes", ()):
+            native = row.get("provider_episode_id")
+            if native and row.get("episode_number") is not None:
+                episode_locations[str(native)].add((number, row["episode_number"]))
+
     track_coords = set(decision.evidence_episodes)
+    season_fallbacks = {}
     for number in seasons:
         listing = source.get(f"season/{number}") or {}
-        if not (listing.get("season_ids") or {}).get("tvdb"):
+        tvdb_season_id = (listing.get("season_ids") or {}).get("tvdb")
+        if not tvdb_season_id:
             return None
-        if not any(
-            (target.get(f"season/{candidate}", {}).get("season_ids") or {}).get("tvdb")
-            == listing["season_ids"]["tvdb"] for candidate in numbers
-        ):
+        peers = season_locations[str(tvdb_season_id)]
+        if len(peers) == 1:
+            season_fallbacks[number] = next(iter(peers))
+        elif not peers:
             track_coords.update(
                 (number, row["episode_number"])
                 for row in listing.get("episodes", ())
@@ -882,7 +928,11 @@ def _collect_tvdb_source_evidence(decision):
         ids = detail.get("episode_ids") or {}
         if not ids.get("tvdb"):
             return None
-        if not ids.get("tmdb"):
+        if native := ids.get("tmdb"):
+            candidates = episode_locations[str(native)]
+            if not candidates:
+                continue
+        else:
             match = tmdb.find(ids["tvdb"], "tvdb_id")
             candidates = {
                 (row["season_number"], row["episode_number"])
@@ -891,10 +941,14 @@ def _collect_tvdb_source_evidence(decision):
                 and row.get("season_number") is not None
                 and row.get("episode_number") is not None
             }
-            if len(candidates) > 1:
-                return None
-            coords = next(iter(candidates), (season, episode))
+        if len(candidates) > 1:
+            return None
+        coords = next(iter(candidates), (season_fallbacks.get(season, season), episode))
+        try:
             tmdb.episode(target_id, *coords, refresh_evidence=True)
+        except services.ProviderAPIError as error:
+            if candidates or error.status_code != requests.codes.not_found:
+                raise
     return target
 
 

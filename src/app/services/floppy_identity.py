@@ -843,7 +843,6 @@ def apply_verified_links(pairs, *, shared, verified_owner, owners, evidence):
             refresh = defaultdict(set)
             for before, after in pairs:
                 left, right = by_item.get(before.pk), by_item.get(after.pk)
-                # Reused endpoints see the relationship flags set by earlier pairs.
                 _require_allowed_link(left, right, owners)
                 _change(
                     None,

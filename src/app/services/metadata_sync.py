@@ -17,6 +17,10 @@ from app.providers import services
 from app.services import game_lengths as game_length_services
 from app.services import metadata_resolution
 from app.services import trakt_popularity as trakt_popularity_service
+from app.services.metadata_observations import (
+    refresh_secondary_episode_observations,
+    refresh_secondary_provider_observations,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +45,12 @@ def season_sync_episode_items(season):
         episode_order_id=season.episode_order_id,
         library_media_type=bucket if bucket and bucket != "season" else "episode",
     )
+
+
+def refresh_synced_episodes(episodes, user):
+    """Capture secondary fields for existing episodes refreshed with their season."""
+    if user.metadata_field_preferences:
+        refresh_secondary_episode_observations(episodes, user)
 
 
 def catalog_sync_payload(media_type, media_id, source, *args, user, item, language):
@@ -183,6 +193,7 @@ def enrich_synced_item(
 
         populate_genres_for_item_sync(item, metadata)
 
+    refresh_secondary_provider_observations(item, user)
     preferred_provider = metadata_resolution.get_preferred_provider(
         user,
         item,

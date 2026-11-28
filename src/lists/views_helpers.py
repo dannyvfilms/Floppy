@@ -6,6 +6,7 @@ pure helpers called by views in views.py (and its submodules).
 """
 
 import logging
+from collections import defaultdict
 from copy import copy
 from dataclasses import replace
 
@@ -32,7 +33,7 @@ from app.services import metadata_resolution
 from app.services.floppy_identity import linked_item_groups
 from integrations.imports import helpers as import_helpers
 from integrations.models import TraktAccount
-from lists.models import CustomList, CustomListItem
+from lists.models import CustomList, CustomListItem, list_membership_item_ids
 from users.models import ListDetailSortChoices, ListSortChoices
 
 logger = logging.getLogger(__name__)
@@ -222,7 +223,7 @@ def _completed_items(user):
     from app.services.floppy_identity import items_with_linked_peers
 
     completed = Q(pk__in=Episode.objects.filter(
-        related_season__user=user, end_date__isnull=False,
+        related_season__user=user, status=Status.COMPLETED.value, dropped=False,
     ).values("item_id"))
     for media_type in MediaTypes.values:
         if media_type == MediaTypes.EPISODE.value:
@@ -794,13 +795,21 @@ def _attach_media_with_aggregation(item_list, media_user, *, linked_groups=None)
     media_by_item_id = {}
     if linked_groups is None:
         linked_groups = linked_item_groups(item_list, media_user)
-    media_types_in_items = {item.media_type for item in item_list}
+    ids_by_type = defaultdict(set)
+    ids = {item.pk for item in item_list}
+    for item in item_list:
+        ids_by_type[item.media_type].add(item.pk)
+    external_peers = set().union(*linked_groups.values()) - ids
+    if external_peers:
+        for item_id, media_type in Item.objects.filter(pk__in=external_peers).values_list(
+            "pk", "media_type",
+        ):
+            ids_by_type[media_type].add(item_id)
     media_manager = MediaManager()
+    entries_by_item = {}
 
-    for media_type in media_types_in_items:
+    for media_type, item_ids in ids_by_type.items():
         model = apps.get_model("app", media_type)
-        items = [item for item in item_list if item.media_type == media_type]
-        item_ids = {peer_id for item in items for peer_id in linked_groups.get(item.pk, (item.pk,))}
 
         if media_type == MediaTypes.EPISODE.value:
             filter_kwargs = {
@@ -829,7 +838,6 @@ def _attach_media_with_aggregation(item_list, media_user, *, linked_groups=None)
         queryset = media_manager._apply_prefetch_related(queryset, media_type)
         media_manager.annotate_max_progress(queryset, media_type)
 
-        entries_by_item = {}
         for entry in queryset:
             if media_type == MediaTypes.EPISODE.value:
                 # Episode does not inherit Media; expose compatible fields for list templates.
@@ -845,20 +853,22 @@ def _attach_media_with_aggregation(item_list, media_user, *, linked_groups=None)
                     )
             entries_by_item.setdefault(entry.item_id, []).append(entry)
 
-        for item in items:
-            peers = linked_groups.get(item.pk)
-            entries = (
-                [entry for peer in peers for entry in entries_by_item.get(peer, ())]
-                if peers
-                else entries_by_item.get(item.pk, [])
-            )
-            if not entries:
-                continue
-            entries.sort(key=lambda entry: (entry.created_at, entry.pk), reverse=True)
-            display_media = copy(entries[0]) if peers else entries[0]
-            if len(entries) > 1 and media_type != MediaTypes.EPISODE.value:
-                media_manager._aggregate_item_data(display_media, entries)
-            media_by_item_id[item.pk] = display_media
+    for item in item_list:
+        peers = linked_groups.get(item.pk)
+        entries = [
+            entry for peer in peers or (item.pk,) for entry in entries_by_item.get(peer, ())
+        ]
+        if not entries:
+            continue
+        entries.sort(key=lambda entry: (entry.created_at, entry.pk), reverse=True)
+        display_media = copy(entries[0]) if peers else entries[0]
+        if peers:
+            display_media.list_display_item = item
+        if len(entries) > 1 and item.media_type != MediaTypes.EPISODE.value:
+            media_manager._aggregate_item_data(display_media, entries)
+            if any(entry.item.media_type != display_media.item.media_type for entry in entries):
+                display_media.aggregated_progress = display_media.progress
+        media_by_item_id[item.pk] = display_media
 
     from app.services.podcast_list_tracking import podcast_show_trackers_for_items
 
@@ -875,14 +885,7 @@ def _attach_media_with_aggregation(item_list, media_user, *, linked_groups=None)
 
 
 def _attach_kometa_detail_urls(items_page):
-    """Keep provider-shaped anchors for Kometa's list-page parser.
-
-    Kometa's Floppy/Yamtrack builder extracts IDs from detail-page anchors. Its
-    episode-aware parser recognises TVDB paths, while a TMDB episode path is
-    reduced to the parent show. Keep Floppy's normal link as the visible target
-    and add a parser-compatible link only when the local library already knows
-    the show's numeric TVDB ID.
-    """
+    """Kometa's YamTrack parser reads TVDB episode anchors and treats TMDB paths as shows."""
     from app.templatetags.app_tags import media_url
 
     items = list(getattr(items_page, "object_list", items_page) or [])
@@ -1025,19 +1028,13 @@ def list_has_item_identity(custom_list, item, *, viewer=None):
     The same title can be stored as several Item rows (one per library bucket),
     so checking only ``item.id`` would let a second bucket's row in twice.
     """
-    from app.services.floppy_identity import identity_for_item, member_item_ids
-
-    if custom_list.items.filter(
-        media_id=item.media_id,
-        source=item.source,
-        media_type=item.media_type,
-        season_number=item.season_number,
-        episode_number=item.episode_number,
-    ).exists():
-        return True
-    identity = identity_for_item(item)
-    if identity and (identity.has_relationships or identity.shared_group_id):
-        return custom_list.items.filter(
-            pk__in=member_item_ids(identity, viewer or custom_list.owner),
-        ).exists()
-    return False
+    return custom_list.items.filter(
+        Q(
+            media_id=item.media_id,
+            source=item.source,
+            media_type=item.media_type,
+            season_number=item.season_number,
+            episode_number=item.episode_number,
+        )
+        | Q(pk__in=list_membership_item_ids(item, viewer or custom_list.owner)),
+    ).exists()

@@ -213,7 +213,6 @@ class NativeRecordingsTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        # Fixture tracking reads can reuse cached provider counts from earlier tests.
         cache.clear()
         restart_id_sequences()
         cls.user = User.objects.create_user(username="recorded", password="x")

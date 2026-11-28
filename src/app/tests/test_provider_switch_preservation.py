@@ -142,6 +142,9 @@ class ProviderSwitchPreservationTests(TestCase):
         with (
             patch.object(tmdb.services, "api_request", side_effect=verified_series),
             patch.object(
+                tmdb, "tv", return_value=catalog("tv", self.series["tmdb"], "tmdb")
+            ),
+            patch.object(
                 tvdb,
                 "_get_series_extended",
                 return_value={
@@ -160,6 +163,11 @@ class ProviderSwitchPreservationTests(TestCase):
                 library_migration.services, "get_media_metadata", side_effect=catalog
             ),
             patch.object(tvdb, "enabled", return_value=True),
+            patch.object(
+                tmdb,
+                "tv_with_seasons",
+                return_value=catalog("tv_with_seasons", self.series["tmdb"], "tmdb"),
+            ),
             patch.object(
                 tvdb,
                 "tv_with_seasons",

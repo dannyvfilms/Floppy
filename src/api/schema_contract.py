@@ -158,9 +158,6 @@ STATIC_SPECTACULAR_SETTINGS = {
 _OBJECT_SCHEMA = {"type": "object", "additionalProperties": True}
 _ARRAY_SCHEMA = {"type": "array", "items": _OBJECT_SCHEMA}
 _TRACKED_MEDIA_REF = {"$ref": "#/components/schemas/TrackedMediaResponse"}
-_TRACKED_MEDIA_ENVELOPE_REF = {
-    "$ref": "#/components/schemas/TrackedMediaEnvelope"
-}
 _TAG_SCHEMA = {
     "type": "object",
     "required": ["id", "name", "created_at"],
@@ -280,9 +277,6 @@ _STATIC_OPERATION_OVERRIDES = {
     ("/api/v1/lists/", "POST"): {"responses": {201: _LIST_SCHEMA}},
     ("/api/v1/lists/{list_id}/", "PATCH"): {"responses": {200: _LIST_SCHEMA}},
     ("/api/v1/lists/{list_id}/", "DELETE"): {"responses": {204: None}},
-    ("/api/v1/lists/{list_id}/items/", "GET"): {
-        "responses": {200: _TRACKED_MEDIA_ENVELOPE_REF}
-    },
     ("/api/v1/media/{media_type}/{source}/{media_id}/lists/{list_id}/", "PUT"): {
         "responses": {200: _MINIMIZED_LIST_ARRAY_SCHEMA}
     },

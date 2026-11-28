@@ -33,6 +33,12 @@ def _safe(obj, attr):
     return getattr(obj, attr, None)
 
 
+def _tracking_item(item, media):
+    if _safe(media, "list_display_item") is not None:
+        return _safe(media, "item") or item
+    return item
+
+
 def card_shape(media_type, video_landscape=False):
     """Poster, square or landscape: the artwork's aspect ratio."""
     if media_type in SQUARE_TYPES:
@@ -448,18 +454,24 @@ def card_model(ctx):
         image = show.image
     video = media_type == MediaTypes.VIDEO.value
     actions = card_actions(ctx)
-    source = _safe(item, "source")
-    media_id = _safe(item, "media_id")
+    tracked_item = _tracking_item(item, ctx.get("media"))
+    tracking_type = (
+        _safe(tracked_item, "media_type")
+        if _safe(tracked_item, "id") != _safe(item, "id")
+        else media_type
+    )
+    source = _safe(tracked_item, "source")
+    media_id = _safe(tracked_item, "media_id")
     # These types use the generic consumption API. Episodes, videos and music
     # entities have different write semantics and must keep their own actions.
     quick_types = {"movie", "tv", "season", "anime", "manga", "book", "comic", "comicissue", "game", "boardgame"}
     quick_status = None
-    if (media_type in quick_types and source and media_id and actions
+    if (tracking_type in quick_types and source and media_id and actions
             and not (source == "manual" and not ctx.get("media"))
             and any(action.get("modal") == "track" for action in actions["items"])):
         quick_status = {
-            "identity": {"mediaType": media_type, "source": source, "mediaId": str(media_id),
-                         "seasonNumber": _safe(item, "season_number"), "instanceId": _safe(ctx.get("media"), "id")},
+            "identity": {"mediaType": tracking_type, "source": source, "mediaId": str(media_id),
+                         "seasonNumber": _safe(tracked_item, "season_number"), "instanceId": _safe(ctx.get("media"), "id")},
             "tracked": bool(ctx.get("media")),
             "status": _safe(ctx.get("media"), "aggregated_status") or _safe(ctx.get("media"), "status") or "",
         }
@@ -756,6 +768,7 @@ def card_actions(ctx):
     if ctx.get("is_recommend_mode") or ctx.get("public_view") or mode == "none":
         return None
     item, media = ctx["item"], ctx.get("media")
+    tracked_item = _tracking_item(item, media)
     media_type = ctx.get("card_media_type") or _safe(item, "media_type")
     uid = ctx.get("card_uid")
     suffix = f"-{uid}" if uid else ""
@@ -836,7 +849,10 @@ def card_actions(ctx):
             )
         items.append(lists_button())
     elif _safe(item, "media_type") == MediaTypes.EPISODE.value:
-        vals = {"return_url": return_url, "episode_number": str(_safe(item, "episode_number"))}
+        vals = {
+            "return_url": return_url,
+            "episode_number": str(_safe(tracked_item, "episode_number")),
+        }
         vals.update({"instance_id": str(media_pk)} if media else {"is_create": "1"})
         items.append(
             track_button(
@@ -844,10 +860,10 @@ def card_actions(ctx):
                 reverse(
                     "track_modal",
                     kwargs={
-                        "source": _safe(item, "source"),
+                        "source": _safe(tracked_item, "source"),
                         "media_type": "episode",
-                        "media_id": _safe(item, "media_id"),
-                        "season_number": _safe(item, "season_number"),
+                        "media_id": _safe(tracked_item, "media_id"),
+                        "season_number": _safe(tracked_item, "season_number"),
                     },
                 ),
                 vals,
@@ -892,7 +908,7 @@ def card_actions(ctx):
             items.append(
                 track_button(
                     _("Add to tracker"),
-                    app_tags.media_view_url("track_modal", item),
+                    app_tags.media_view_url("track_modal", tracked_item),
                     vals,
                     f"#{track_id}",
                 ),
@@ -1041,7 +1057,7 @@ def rating_model(ctx, media_type):
     if not rate_url and editable and _safe(media, "id"):
         rate_url = reverse(
             "update_media_score",
-            args=[_safe(item, "media_type"), _safe(media, "id")],
+            args=[_safe(_tracking_item(item, media), "media_type"), _safe(media, "id")],
         )
     if not rate_url and label is None:
         return None

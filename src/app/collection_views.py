@@ -185,6 +185,12 @@ def _scored_item_query(user, item_media_types):
     from app.services.floppy_identity import items_with_linked_peers
 
     scored = Q(pk__in=[])
+    item_media_types = set(item_media_types)
+    video_types = {MediaTypes.MOVIE.value, MediaTypes.TV.value}
+    if MediaTypes.ANIME.value in item_media_types:
+        item_media_types.update(video_types)
+    elif not video_types.isdisjoint(item_media_types):
+        item_media_types.add(MediaTypes.ANIME.value)
     for item_media_type in item_media_types:
         try:
             model = apps.get_model("app", item_media_type)

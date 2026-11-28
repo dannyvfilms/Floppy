@@ -724,7 +724,6 @@ function countLabel(count, noun) {
 
 const SOURCE_NAMES = { tmdb: 'TMDB', tvdb: 'TVDB', mal: 'MAL', igdb: 'IGDB', mangaupdates: 'MU', openlibrary: 'OL' };
 
-/** Only explicitly configured fields supersede the active detail or card fallback. */
 export function selectedDetailField(model, field, fallback) {
   return model?.metadata_active_fields?.includes(field) && model.field_selection?.[field]
     ? (model.field_selection[field].value ?? '') : fallback;
@@ -772,8 +771,8 @@ export function visibleProviderChips(chips, visibility, source) {
   return chips.filter(chip => {
     if (chip.kind === 'viewer' || chip.text) return true;
     const label = String(chip.label || '').toLowerCase();
-    const provider = chip.key === 'provider'
-      ? (chip.provider || chip.source || METADATA_PROVIDER_ALIASES[label] || source) : chip.key;
+    const provider = chip.provider || (chip.key === 'provider'
+      ? (chip.source || METADATA_PROVIDER_ALIASES[label] || source) : chip.key);
     return visibility[provider] !== false;
   });
 }
@@ -823,14 +822,16 @@ export function mergeScoreChips(base, scores, fallbackProviderLogo = '') {
       });
       continue;
     }
-    const value = row.rating == null ? '-' : (row.key === 'opencritic' ? String(row.rating) : Number(row.rating).toFixed(1));
+    const value = row.value ?? (row.rating == null ? '-' : (row.key === 'opencritic' ? String(row.rating) : Number(row.rating).toFixed(1)));
     const chip = {
       key: row.key,
+      ...(row.provider ? { provider: row.provider } : {}),
       label: row.label,
+      ...(row.provider === 'rottentomatoes' ? { visibleLabel: row.label } : {}),
       value,
       count: row.key === 'opencritic'
         ? (row.percentRecommended != null ? `${row.percentRecommended}% recommend` : (row.tier || ''))
-        : countLabel(row.count, 'rating'),
+        : row.provider === 'rottentomatoes' ? (row.count || '') : countLabel(row.count, 'rating'),
       url: row.url || '',
       logo: scores?.logos?.[row.key] || '',
       graph: row.key === 'trakt' ? 'trakt' : null,
@@ -841,8 +842,9 @@ export function mergeScoreChips(base, scores, fallbackProviderLogo = '') {
   }
   const provider = chips.findIndex(existing => existing.key === 'provider');
   if (provider >= 0 && scores?.logos?.provider) chips[provider] = { ...chips[provider], logo: scores.logos.provider };
-  const order = ['provider', 'trakt', 'imdb', 'mal', 'opencritic'];
-  return chips.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+  const order = ['provider', 'tmdb', 'tvdb', 'trakt', 'imdb', 'mal', 'opencritic', 'tomatometer', 'popcornmeter'];
+  const ranks = new Map(order.map((key, index) => [key, index]));
+  return chips.sort((a, b) => (ranks.get(a.key) ?? order.length) - (ranks.get(b.key) ?? order.length));
 }
 
 /** The carousel payload as the native hero, trailer and gallery read it. */

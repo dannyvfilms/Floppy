@@ -19,6 +19,7 @@ from app.log_safety import redact_secrets
 from app.models import Status
 from app.providers import credentials
 from app.services import metadata_resolution
+from app.services.metadata_fields import CATALOG_PROVIDERS
 from app.templatetags.app_tags import media_type_readable, media_type_readable_plural
 from integrations.models import ImportRun
 from users import helpers, views
@@ -471,7 +472,7 @@ def metadata_page(user, provider, context):
     status = metadata_status(user, provider)
     return {
         "status": status, "sources": entries, "contributions": metadata_contributions(provider, status, entries),
-        "fieldPreferencesUrl": reverse("api_metadata_preferences") if provider["slug"] in {"tmdb", "tvdb"} and not user.is_demo else "",
+        "fieldPreferencesUrl": reverse("api_metadata_preferences") if provider["slug"] in CATALOG_PROVIDERS and not user.is_demo else "",
         "editable": any(entry["editable"] for entry in entries),
         "supplemental": provider.get("metadata_role") == "supplemental",
         "imported": provider.get("metadata_role") == "imported",

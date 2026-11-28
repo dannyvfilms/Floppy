@@ -127,7 +127,9 @@ class BaseWebhookProcessor:
             matched_item=target, metadata=metadata,
         )
 
-    def _retain_playback(self, user, payload, scope, identity, media_type):
+    def _retain_playback(
+        self, user, payload, scope, identity, media_type, *, allow_held=False,
+    ):
         """Keep an authenticated delivery even when a server cannot identify the play."""
         self._source_event = None
         if (
@@ -155,10 +157,11 @@ class BaseWebhookProcessor:
             delivery_id=getattr(self, "_event_id", "") or "",
             occurred_at=self._get_played_at(payload) or self._event_now(),
         )
-        if self._source_event.status != "uncertain" or reference.review_status in {
-            "ignored",
-            "needs_review",
-        }:
+        if (
+            self._source_event.status != "uncertain"
+            or reference.review_status == "ignored"
+            or (reference.review_status == "needs_review" and not allow_held)
+        ):
             return False
         return not reference.sourceplaybackevent_set.filter(
             status="deleted",
@@ -325,8 +328,8 @@ class BaseWebhookProcessor:
                 return self._record_mapped_movie(user, target, payload)
             if target.media_type == MediaTypes.ANIME.value and reference.media_type == "movie":
                 event = getattr(self, "_source_event", None)
-                progress = int(self._is_played(payload))
-                self._record_mapped_anime(user, target, progress, 1, payload, event)
+                if self._is_played(payload):
+                    self._record_mapped_anime(user, target, 1, 1, payload, event)
                 return target
             if target.media_type == MediaTypes.EPISODE.value:
                 season = _retained_season(user.pk, target)
@@ -352,7 +355,10 @@ class BaseWebhookProcessor:
             return self._process_movie(payload, user, ids)
         return None
 
-    def _process_tv(self, payload, user, ids, season_number=None, episode_number=None):
+    def _process_tv(
+        self, payload, user, ids, season_number=None, episode_number=None, *,
+        allow_title_fallback=True,
+    ):
         """Process TV episode webhook.
 
         Args:
@@ -464,7 +470,7 @@ class BaseWebhookProcessor:
         media_id, found_season, found_episode = self._find_tv_media_id(
             ids,
             series_title=series_title,
-            allow_title_fallback=True,
+            allow_title_fallback=allow_title_fallback,
             season_number=payload_season,
             episode_ids=self.TV_IDS_ARE_EPISODE_LEVEL,
             user=user,
@@ -548,7 +554,7 @@ class BaseWebhookProcessor:
                         fallback_media_id = None  # Mark as failed so title search runs
 
             # Last resort: search by title if all ID-based lookups failed
-            if not fallback_media_id and not tv_metadata:
+            if allow_title_fallback and not fallback_media_id and not tv_metadata:
                 series_title = self._extract_series_title(payload)
                 if series_title:
                     logger.info(
@@ -2816,9 +2822,9 @@ class BaseWebhookProcessor:
             item_season_metadata,
         )
 
-        self.record_episode_play(user, episode_item, season_instance, tv_instance, payload)
+        if self.record_episode_play(user, episode_item, season_instance, tv_instance, payload) is False:
+            return None
 
-        # Queue collection metadata update for TV show (not episode-specific)
         self._queue_collection_metadata_update_for_tv(payload, user, tv_item)
         return episode_item
 

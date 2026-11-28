@@ -66,6 +66,7 @@ from app.services.metadata_sync import (
 from app.services.metadata_sync import (
     catalog_sync_payload,
     enrich_synced_item,
+    refresh_synced_episodes,
     season_sync_episode_items,
     sync_podcast_show_from_rss,
 )
@@ -2054,6 +2055,7 @@ def sync_metadata(request, source, media_type, media_id, season_number=None):
                     updated_count,
                     title,
                 )
+                refresh_synced_episodes(episodes_to_update, request.user)
 
             if episode_item_ids_with_title_changes:
                 history_user_ids = (

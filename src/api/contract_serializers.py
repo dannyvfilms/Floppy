@@ -466,6 +466,10 @@ class ListItemResponseSerializer(TrackedMediaResponseSerializer):
             "The order of the entries is the list's custom order."
         ),
     )
+    tracking_address = serializers.CharField(
+        required=False,
+        help_text="Relative API path for rating the viewer's tracker when it belongs to a linked listing.",
+    )
 
 
 class ListItemsEnvelopeSerializer(serializers.Serializer):

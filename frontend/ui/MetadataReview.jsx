@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { CopyField } from './CopyField';
 import { SelectField } from './SelectField';
@@ -613,7 +613,7 @@ export function FloppyIdentityControls({ model, palette, onCopy, onAction, onSav
       </View>)}
     </View>
   </View>;
-  return <View style={styles.identityGroup} testID="floppy-identity-controls">
+  return <View style={styles.identityRoot} testID="floppy-identity-controls">
     {archived ? <>
       {archivedTitle ? <SectionHeading level={1} palette={colors}>{archivedTitle}</SectionHeading> : null}
       <Text style={{ color: colors.textSecondary }}>The original catalog record is no longer available.</Text>
@@ -631,8 +631,7 @@ export function FloppyIdentityControls({ model, palette, onCopy, onAction, onSav
         </Text> : null}
       </View> : null}
     </> : null}
-    <Disclosure label="Floppy ID" open={open} onPress={() => setOpen(!open)} colors={colors}
-      style={styles.identityToggle} textStyle={{ color: colors.textSecondary, fontWeight: '600' }} />
+    <Disclosure label="Floppy ID" open={open} onPress={() => setOpen(!open)} colors={colors} />
     {open ? <View style={[styles.identityPanel, { borderColor: colors.border }]}>
       <CopyField label="Permanent link" value={model.canonical_url} palette={colors} buttonPalette={buttons} onCopy={onCopy} />
       {actions.watch ? <View style={styles.identityGroup}>
@@ -683,57 +682,52 @@ export function FloppyIdentityControls({ model, palette, onCopy, onAction, onSav
 }
 
 // Web confirms single-show moves here. Expo uses the bulk library move.
-export function TvProviderSwitch({ model = {}, labels, palette, onMove, onCancel, onBack, linkProps }) {
+export function TvProviderSwitch({ model = {}, labels, palette, onMove, onCancel, onBack }) {
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
-  const { width } = useWindowDimensions();
   const missing = model.missing || [];
-  const text = { color: colors.text, fontFamily: colors.fontFamily };
-  const panel = { borderColor: colors.border, borderRadius: colors.radius };
-  const facts = [
-    [`${copy.matchedOn} ${model.targetLabel || ''}`, model.targetTitle || ''],
-    [copy.trackedSeasons, model.seasons ?? 0],
-    [copy.watchedEpisodes, model.episodes ?? 0],
-  ];
-  const rows = width < 640 ? [facts.slice(0, 2), facts.slice(2)] : [facts];
-  const backUrl = model.error ? model.backUrl : model.cancelUrl;
-  return <View style={styles.switchStack}>
-    <View style={styles.switchHeader}>
-      <Text accessibilityRole="header" aria-level={1} style={[styles.switchHeading, text]}>{copy.moveTracking}</Text>
-      {model.itemTitle ? <Text style={[styles.switchTitle, text]}>{model.itemTitle}</Text> : null}
+  return <View style={styles.stack}>
+    <View style={styles.header}>
+      <SectionHeading level={1} palette={colors}>{copy.moveTracking}</SectionHeading>
+      {model.itemTitle ? <Text style={[styles.leadTitle, { color: colors.textSecondary }]}>{model.itemTitle}</Text> : null}
     </View>
-    {model.error ? <View accessibilityRole="alert" style={[styles.switchPanel, panel]}>
-      <Text style={[styles.switchBody, text]}>{model.error}</Text>
-    </View> : <>
-      <Text style={[styles.switchBody, text]}>{model.copy || copy.moveCopy}</Text>
-      <View style={[styles.switchPanel, styles.switchGrid, panel]}>
-        {rows.map(row => <View key={row[0][0]} style={styles.summaryRow}>
-          {row.map(([label, value]) => <View key={label} style={styles.summaryCell}>
-            <Text style={[styles.summaryLabel, text, { color: colors.textMuted }]}>{label}</Text>
-            <Text style={[styles.summaryValue, text]}>{value}</Text>
-          </View>)}
-          {row.length === 1 ? <View style={styles.summaryCell} /> : null}
-        </View>)}
+    {model.error ? <View style={styles.stack}>
+      <View accessibilityRole="alert" style={[styles.card, { backgroundColor: colors.dangerSoft, borderColor: colors.danger }]}>
+        <Text style={[styles.copy, { color: colors.text }]}>{model.error}</Text>
       </View>
-      {missing.length ? <View accessibilityRole="alert" style={[styles.switchPanel, styles.switchWarning, {
-        borderColor: colors.warningBorder || colors.warning, borderRadius: colors.radius, backgroundColor: colors.warningSoft,
+      <Button label={copy.back} tone="surface" onPress={onBack} palette={buttonPalette(colors)} />
+    </View> : <View style={styles.stack}>
+      <Text style={[styles.copy, { color: colors.textSecondary }]}>{model.copy || copy.moveCopy}</Text>
+      <View style={[styles.summary, { backgroundColor: colors.surfaceStrong, borderColor: colors.border }]}>
+        <View style={styles.summaryCell}>
+          <Text style={[styles.summaryLabel, { color: colors.textMuted }]}>
+            {`${copy.matchedOn} ${model.targetLabel || ''}`}
+          </Text>
+          <Text style={[styles.summaryValue, { color: colors.text }]}>{model.targetTitle || ''}</Text>
+        </View>
+        <View style={styles.summaryCell}>
+          <Text style={[styles.summaryLabel, { color: colors.textMuted }]}>{copy.trackedSeasons}</Text>
+          <Text style={[styles.summaryValue, { color: colors.text }]}>{model.seasons ?? 0}</Text>
+        </View>
+        <View style={styles.summaryCell}>
+          <Text style={[styles.summaryLabel, { color: colors.textMuted }]}>{copy.watchedEpisodes}</Text>
+          <Text style={[styles.summaryValue, { color: colors.text }]}>{model.episodes ?? 0}</Text>
+        </View>
+      </View>
+      {missing.length ? <View accessibilityRole="alert" style={[styles.card, {
+        backgroundColor: colors.warningSoft, borderColor: colors.warning,
       }]}>
-        <Text style={[styles.summaryValue, text]}>{model.missingTitle || copy.missingTitle}</Text>
-        <Text style={[styles.switchBody, text]}>{`${copy.missing} ${missing.join(', ')}`}</Text>
+        <Text style={[styles.summaryValue, { color: colors.text }]}>
+          {model.missingTitle || copy.missingTitle}
+        </Text>
+        <Text style={[styles.copy, { color: colors.textSecondary }]}>{`${copy.missing} ${missing.join(', ')}`}</Text>
       </View> : null}
-    </>}
-    <View style={styles.switchActions}>
-      {!model.error ? <Pressable accessibilityRole="button" disabled={missing.length > 0}
-        accessibilityState={{ disabled: missing.length > 0 }} onPress={onMove}
-        style={({ focused, pressed }) => [styles.switchAction, styles.switchMove, panel,
-          (missing.length > 0 || pressed) && styles.switchDim, focused && colors.focusStyle]}>
-        <Text style={[styles.summaryValue, text]}>{model.moveLabel || copy.moveTo}</Text>
-      </Pressable> : null}
-      <Pressable accessibilityRole="link" {...linkProps?.(backUrl)} onPress={model.error ? onBack : onCancel}
-        style={({ focused, pressed }) => [styles.switchAction, pressed && styles.switchDim, focused && colors.focusStyle]}>
-        <Text style={[styles.switchBody, text]}>{model.error ? copy.back : copy.cancel}</Text>
-      </Pressable>
-    </View>
+      <View style={styles.actions}>
+        <Button label={model.moveLabel || copy.moveTo} disabled={missing.length > 0}
+          onPress={onMove} palette={buttonPalette(colors)} />
+        <Button label={copy.cancel} tone="surface" onPress={onCancel} palette={buttonPalette(colors)} />
+      </View>
+    </View>}
   </View>;
 }
 
@@ -790,8 +784,8 @@ export function MetadataMatchResults({
 }
 
 const styles = StyleSheet.create({
+  identityRoot: { gap: 2, width: '100%' },
   identityGroup: { gap: 10, width: '100%' },
-  identityToggle: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 40 },
   identityPanel: { gap: 16, padding: 16, borderWidth: 1, borderRadius: 8, maxWidth: 640 },
   stack: { gap: 12 },
   header: { gap: 6 },
@@ -839,22 +833,10 @@ const styles = StyleSheet.create({
   checkLabel: { flexShrink: 1, fontSize: 12, lineHeight: 17 },
   combineField: { gap: 4 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
-  switchStack: { gap: 24 },
-  switchHeader: { gap: 8 },
-  switchHeading: { fontSize: 30, lineHeight: 36, fontWeight: '700' },
-  switchTitle: { fontSize: 18, lineHeight: 28 },
-  switchBody: { fontSize: 16, lineHeight: 24 },
-  switchPanel: { borderWidth: 1, padding: 16 },
-  switchGrid: { gap: 12 },
-  summaryRow: { flexDirection: 'row', gap: 12 },
-  summaryCell: { flex: 1, minWidth: 0 },
-  summaryLabel: { fontSize: 14, lineHeight: 20 },
-  summaryValue: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
-  switchWarning: { gap: 8 },
-  switchActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
-  switchAction: { paddingHorizontal: 16, paddingVertical: 8 },
-  switchMove: { borderWidth: 1 },
-  switchDim: { opacity: 0.5 },
+  summary: { flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1, borderRadius: 10, padding: 14, gap: 14 },
+  summaryCell: { flexGrow: 1, flexBasis: 140, gap: 3 },
+  summaryLabel: { fontSize: 12, lineHeight: 17 },
+  summaryValue: { fontSize: 14, fontWeight: '700' },
   error: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10 },
   resultRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, paddingVertical: 9 },
   resultImage: { width: 34, height: 50, borderRadius: 5, backgroundColor: '#3f3f46' },

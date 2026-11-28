@@ -11,8 +11,6 @@ from django.test import TransactionTestCase
 
 @skipIf(os.environ.get("FLOPPY_TEST_FAST_DB") == "1", "Requires migration replay")
 class MetadataObservationUpgradeTests(TransactionTestCase):
-    """Display metadata tables and user preferences survive upgrade and rollback."""
-
     def test_existing_address_and_owner_survive_upgrade_and_rollback(self):
         before = [
             ("app", "0234_videoplay_sources"),

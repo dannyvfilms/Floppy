@@ -463,19 +463,8 @@ def retained_destination(event, item=None):
     if reference.review_status in {"ignored", "needs_review"}:
         return None
     if reference.review_status == "corrected":
-        from app.services.floppy_identity import (
-            PUBLIC_DETAIL_SOURCES,
-            can_view_identity,
-            identity_for_item,
-        )
-
-        target = reference.corrected_item
-        if not target or target.media_type != reference.media_type:
-            return None
-        if target.source in PUBLIC_DETAIL_SOURCES:
-            return target
-        identity = identity_for_item(target)
-        return target if identity and can_view_identity(identity, event.user) else None
+        target = external_references.reference_target(reference)
+        return target if target and target.media_type == reference.media_type else None
     metadata = reference.metadata
     if reference.media_type == MediaTypes.MOVIE.value:
         reported = episode_evidence.native_id(metadata.get("tmdb_movie_id"))
@@ -540,11 +529,11 @@ def matches_source_season(season, item):
 
 def _retained_season(user_id, item):
     anime = item.library_media_type == "anime"
-    season_bucket, tv_bucket = ("anime", "anime") if anime else ("season", "tv")
+    season_buckets, tv_bucket = (("anime",), "anime") if anime else (("season", "tv"), "tv")
     seasons = app.models.Season.objects.filter(
         user_id=user_id, related_tv__user_id=user_id, item__source=item.source,
         item__media_id=item.media_id, item__season_number=item.season_number,
-        item__episode_order_id=item.episode_order_id, item__library_media_type=season_bucket,
+        item__episode_order_id=item.episode_order_id, item__library_media_type__in=season_buckets,
         related_tv__active_episode_order_id=item.episode_order_id,
     )
     candidates = list(seasons.select_related("item", "related_tv__item")[:2])
@@ -552,10 +541,15 @@ def _retained_season(user_id, item):
         return candidates[0] if len(candidates) == 1 and matches_source_season(candidates[0], item) else None
 
     parent_items = app.models.Item.objects.filter(source=item.source, media_id=item.media_id, episode_order=None)
-    season_item = parent_items.filter(media_type="season", season_number=item.season_number,
-                                      library_media_type=season_bucket).first()
+    season_items = list(parent_items.filter(
+        media_type="season", season_number=item.season_number,
+        library_media_type__in=season_buckets,
+    )[:2])
     tv_item = parent_items.filter(media_type="tv", library_media_type=tv_bucket).first()
-    if not season_item or not tv_item or app.models.Season.objects.filter(user_id=user_id, item=season_item).exists():
+    if len(season_items) != 1 or not tv_item:
+        return None
+    season_item = season_items[0]
+    if app.models.Season.objects.filter(user_id=user_id, item=season_item).exists():
         return None
     if app.models.TV.objects.filter(user_id=user_id, provider_switch_origin=tv_item).exclude(item=tv_item).exists():
         return None

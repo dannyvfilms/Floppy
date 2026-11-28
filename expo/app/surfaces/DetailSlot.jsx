@@ -375,8 +375,6 @@ export async function loadDetailModel(item, options = {}) {
     episodePage: options.episodePage,
   };
   try {
-    // Video detail selects stored artwork before requesting any supplemental gallery.
-    // Game artwork still loads alongside its detail.
     const wantsGallery = options.gallery !== false;
     const mayHaveGallery = wantsGallery && requestIdentity.source === 'igdb' && requestIdentity.mediaType === 'game';
     const galleryRequest = mayHaveGallery

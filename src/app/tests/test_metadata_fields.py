@@ -1,24 +1,39 @@
 """Metadata choices must preserve provider evidence and isolate viewer edits."""
 
-from unittest.mock import patch
+from datetime import UTC, datetime
+from unittest.mock import call, patch
 
+import requests
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.template.loader import render_to_string
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
-from app.models import TV, Item, MetadataObservation
+from app.models import TV, Item, ItemProviderLink, MetadataObservation
+from app.providers import tvdb
+from app.services.episode_evidence import replace_provider_observations
+from app.services.episode_matching import EpisodeCatalogue
+from app.services.episode_ordering import persist_order
 from app.services.floppy_identity import set_relationship
 from app.services.metadata_fields import (
     apply_carousel_fields,
     apply_metadata_fields,
+    archived_metadata_fields,
     clear_metadata_override,
     display_field_sources,
+    metadata_preferences,
     select_metadata_fields,
     update_metadata_preferences,
     write_metadata_override,
 )
+from app.services.metadata_observations import (
+    refresh_secondary_provider_observations,
+    tvdb_record,
+)
+from app.services.metadata_sync import refresh_synced_episodes
 from app.templatetags.app_tags import display_title
 
 
@@ -90,6 +105,540 @@ class MetadataFieldTests(TestCase):
         self.assertIn(self.image, html)
         self.assertNotIn("detail-mobile-hero__backdrop", html)
         self.assertNotIn("detail-carousel-content", html)
+
+    def test_old_rating_and_catalog_preferences_are_ignored_on_read(self):
+        self.viewer.metadata_field_preferences = {
+            "default_order": ["imdb", "tvdb", "tmdb"],
+            "field_orders": {"poster": ["imdb"], "title": ["imdb", "mal"]},
+            "rating_visibility": {"simkl": False, "imdb": False},
+        }
+        self.assertEqual(metadata_preferences(self.viewer), {
+            "default_order": ["tvdb", "tmdb"],
+            "field_orders": {"title": ["mal"]},
+            "rating_visibility": {"imdb": False},
+        })
+        with self.assertRaises(ValidationError):
+            update_metadata_preferences(self.viewer, {"default_order": ["imdb"]})
+
+    def test_secondary_observation_without_a_peer_item_uses_the_stored_source(self):
+        item = Item.objects.create(
+            source="tmdb", media_type="tv", media_id="1423",
+            title="Only tracked source", provider_external_ids={"tvdb_id": "1432"},
+            image=self.image,
+        )
+        TV.objects.create(user=self.viewer, item=item)
+        update_metadata_preferences(self.viewer, {"field_orders": {"poster": ["tvdb", "tmdb"]}})
+
+        def fetch(kind, media_id, source, *args, **kwargs):
+            self.assertEqual((kind, media_id, source), ("tv", "1432", "tvdb"))
+            tvdb_record("tv", media_id, {"id": "1432", "image": poster}, kwargs["language"])
+            tvdb_record("tv", "999", {"id": "999", "image": self.image}, kwargs["language"])
+            return {}
+
+        with (
+            patch("app.providers.credentials.is_configured", return_value=True),
+            patch("app.providers.services.get_media_metadata", side_effect=fetch),
+        ):
+            poster = self.peer_image
+            refresh_secondary_provider_observations(item, self.viewer)
+            selected = select_metadata_fields(item, self.viewer)["field_selection"]["poster"]
+            self.assertEqual((selected["value"], selected["provider"]), (self.peer_image, "tvdb"))
+            self.assertFalse(Item.objects.filter(source="tvdb", media_id="1432").exists())
+            item.refresh_from_db()
+            self.assertEqual(item.image, self.image)
+
+            poster = ""
+            refresh_secondary_provider_observations(item, self.viewer)
+            selected = select_metadata_fields(item, self.viewer)["field_selection"]["poster"]
+            self.assertEqual((selected["value"], selected["origin"]), (self.image, "unknown"))
+
+    def test_mal_refresh_requires_a_tmdb_id_in_the_matching_namespace(self):
+        update_metadata_preferences(self.viewer, {"default_order": ["tmdb"]})
+
+        for format_name, kind, opposite_type, route_type in (
+            ("OVA", "show", "movie", "tv"),
+            ("Movie", "movie", "tv", "movie"),
+        ):
+            with self.subTest(format=format_name):
+                item = Item.objects.create(
+                    source="mal",
+                    media_type="anime",
+                    media_id="1423" if kind == "show" else "1424",
+                    format=format_name,
+                    title="Original anime",
+                    provider_external_ids={"tmdb_id": "1432"},
+                )
+                self.assertEqual(item.floppy_identity.kind, kind)
+                ItemProviderLink.objects.create(
+                    item=item,
+                    provider="tmdb",
+                    provider_media_type=opposite_type,
+                    provider_media_id="1432",
+                )
+
+                with (
+                    patch("app.providers.credentials.is_configured", return_value=True),
+                    patch("app.providers.services.get_media_metadata") as outbound,
+                ):
+                    refresh_secondary_provider_observations(item, self.viewer)
+                    outbound.assert_not_called()
+                    ItemProviderLink.objects.create(
+                        item=item,
+                        provider="tmdb",
+                        provider_media_type=route_type,
+                        provider_media_id="1433",
+                    )
+                    refresh_secondary_provider_observations(item, self.viewer)
+                    outbound.assert_called_once_with(
+                        route_type, "1433", "tmdb", None, None, language="en"
+                    )
+
+    def test_season_sync_captures_only_the_verified_episode_observation(self):
+        first, second, unverified = [
+            Item.objects.create(
+                source="tmdb",
+                media_type="episode",
+                media_id=self.tmdb.media_id,
+                season_number=1,
+                episode_number=number,
+                provider_episode_id=native,
+                title=f"Episode {number}",
+            )
+            for number, native in [(1, "66"), (2, "67"), (3, "68")]
+        ]
+        Item.objects.create(
+            source="tmdb",
+            media_type="season",
+            media_id=first.media_id,
+            season_number=1,
+            title="Season 1",
+        )
+        target = "270633"
+        now = timezone.now()
+        for provider, series, season, season_native, episodes in (
+            (
+                "tmdb",
+                self.tmdb.media_id,
+                1,
+                "1082",
+                [
+                    (1, "66", {"tvdb": "99"}),
+                    (2, "67", {"tvdb": "101"}),
+                    (3, "68", {}),
+                ],
+            ),
+            (
+                "tvdb",
+                target,
+                2,
+                "1083",
+                [
+                    (3, "99", {}),
+                    (4, "101", {}),
+                    (5, "102", {}),
+                ],
+            ),
+        ):
+            replace_provider_observations(
+                provider,
+                series,
+                season,
+                issuer=f"{provider}_season_listing",
+                subject=f"season:{season}",
+                order_key="default",
+                edition="default",
+                observations=[
+                    {
+                        "entity_type": "season",
+                        "native_id": season_native,
+                        "episode_number": None,
+                        "cross_ids": {},
+                    },
+                    *[
+                        {
+                            "entity_type": "episode",
+                            "native_id": native,
+                            "episode_number": number,
+                            "cross_ids": references,
+                        }
+                        for number, native, references in episodes
+                    ],
+                ],
+                started_at=now,
+            )
+        self.tmdb.provider_external_ids = {"tvdb_id": target}
+        self.tmdb.save(update_fields=["provider_external_ids"])
+        update_metadata_preferences(
+            self.viewer, {"field_orders": {"episode_thumbnail": ["tvdb", "tmdb"]}}
+        )
+
+        def fetch(kind, series, provider, *args, language, **kwargs):
+            if kind == "season":
+                self.assertEqual((series, provider), (first.media_id, "tmdb"))
+                return {"title": "Season 1", "image": self.image, "episodes": []}
+            self.assertEqual(
+                (kind, series, provider), ("tv_with_seasons", target, "tvdb")
+            )
+            self.assertEqual(args, ([2], None))
+            for number, native, image in (
+                (3, "100", self.image),
+                (3, "99", self.peer_image),
+                (4, "101", self.peer_image),
+                (5, "102", self.peer_image),
+            ):
+                tvdb_record(
+                    "episode",
+                    series,
+                    {"id": native, "number": number, "image": image},
+                    language,
+                    season=2,
+                    episode=number,
+                )
+            return {}
+
+        self.client.force_login(self.viewer)
+        with (
+            patch("app.providers.credentials.is_configured", return_value=True),
+            patch(
+                "app.providers.services.get_media_metadata", side_effect=fetch
+            ) as outbound,
+            patch(
+                "app.providers.tmdb.process_episodes",
+                return_value=[
+                    {
+                        "episode_number": number,
+                        "title": f"Episode {number}",
+                        "image": self.image,
+                    }
+                    for number in (1, 2, 3)
+                ],
+            ),
+            patch.object(Item, "fetch_releases"),
+        ):
+            for url, status in (
+                (
+                    reverse(
+                        "sync_metadata", args=("tmdb", "season", first.media_id, 1)
+                    ),
+                    302,
+                ),
+                (
+                    reverse(
+                        "api_media_season_sync", args=("tv", "tmdb", first.media_id, 1)
+                    ),
+                    202,
+                ),
+            ):
+                with self.subTest(url=url):
+                    outbound.reset_mock()
+                    MetadataObservation.objects.filter(
+                        item__in=[first, second, unverified]
+                    ).delete()
+                    self.assertEqual(self.client.post(url).status_code, status)
+                    self.assertEqual(
+                        sum(call.args[2] == "tvdb" for call in outbound.call_args_list),
+                        1,
+                    )
+                    for item in (first, second):
+                        selection = select_metadata_fields(item, self.viewer)
+                        self.assertEqual(
+                            selection["field_selection"]["episode_thumbnail"]["value"],
+                            self.peer_image,
+                        )
+                    self.assertFalse(
+                        MetadataObservation.objects.filter(
+                            item=unverified, provider="tvdb"
+                        ).exists()
+                    )
+        self.assertFalse(
+            Item.objects.filter(source="tvdb", media_type="episode").exists()
+        )
+
+    @override_settings(TVDB_API_KEY="fixture")
+    def test_twelve_episode_refresh_bounds_catalogue_reads_and_provider_requests(self):
+        tmdb_series = self.tmdb.media_id
+        tvdb_series = self.tvdb.media_id
+        tmdb_slot = {
+            "id": 100,
+            "season_number": 1,
+            "name": "Season 1",
+            "air_date": "",
+            "episode_count": 12,
+        }
+        tvdb_slot = {
+            "id": 200,
+            "number": 1,
+            "name": "Season 1",
+            "type": {"name": "Aired Order"},
+        }
+        tmdb_episodes = [
+            {
+                "id": 1000 + number,
+                "season_number": 1,
+                "episode_number": number,
+                "name": f"TMDB episode {number}",
+                "air_date": "",
+                "runtime": 42,
+                "vote_count": 0,
+                "still_path": f"/still-{number}.jpg",
+            }
+            for number in range(1, 13)
+        ]
+        tvdb_episodes = [
+            {
+                "id": 2000 + number,
+                "seasonNumber": 1,
+                "number": number,
+                "name": f"TVDB episode {number}",
+                "image": self.peer_image,
+            }
+            for number in range(1, 13)
+        ]
+        tmdb_show = {
+            "id": int(tmdb_series),
+            "name": "Series",
+            "original_name": "Series",
+            "number_of_episodes": 12,
+            "number_of_seasons": 1,
+            "vote_average": 0,
+            "vote_count": 0,
+            "first_air_date": "",
+            "last_air_date": "",
+            "status": "Ended",
+            "episode_run_time": [],
+            "production_companies": [],
+            "production_countries": [],
+            "spoken_languages": [],
+            "poster_path": None,
+            "overview": "",
+            "genres": [],
+            "external_ids": {"tvdb_id": int(tvdb_series)},
+            "seasons": [tmdb_slot],
+            "season/1": {
+                **tmdb_slot,
+                "episodes": tmdb_episodes,
+                "poster_path": None,
+                "overview": "",
+                "vote_average": 0,
+            },
+        }
+        tvdb_paths = {
+            f"series/{tvdb_series}/extended": {
+                "id": int(tvdb_series),
+                "name": "Series",
+                "seasons": [tvdb_slot],
+            },
+            f"series/{tvdb_series}/translations/eng": {
+                "name": "Series",
+                "language": "eng",
+            },
+            "seasons/200/extended": {**tvdb_slot, "episodes": tvdb_episodes},
+            "seasons/200/translations/eng": {"name": "Season 1", "language": "eng"},
+            f"series/{tvdb_series}/episodes/default/eng": {"episodes": tvdb_episodes},
+        }
+
+        def fetch(provider, method, url, **_kwargs):
+            self.assertEqual(method, "GET")
+            if provider == "tmdb":
+                self.assertTrue(url.endswith(f"/tv/{tmdb_series}"), url)
+                return tmdb_show
+            self.assertEqual(provider, "tvdb")
+            return {"data": tvdb_paths[url.removeprefix(f"{tvdb.base_url}/")]}
+
+        for show, peer, own_offset, peer_offset in (
+            (self.tmdb, self.tvdb, 1000, 2000),
+            (self.tvdb, self.tmdb, 2000, 1000),
+        ):
+            with self.subTest(target=peer.source):
+                cache.clear()
+                cache.set(tvdb._token_cache_key(), "fixture-token")
+                show.provider_external_ids = {f"{peer.source}_id": peer.media_id}
+                show.save(update_fields=["provider_external_ids"])
+                update_metadata_preferences(
+                    self.viewer, {"default_order": [peer.source]}
+                )
+                now = timezone.now()
+                for parent, offset, aliases in (
+                    (show, own_offset, {peer.source: peer_offset}),
+                    (peer, peer_offset, {}),
+                ):
+                    replace_provider_observations(
+                        parent.source,
+                        parent.media_id,
+                        1,
+                        issuer=f"{parent.source}_season_listing",
+                        subject="season:1",
+                        order_key="default",
+                        edition="default",
+                        started_at=now,
+                        observations=[
+                            {
+                                "entity_type": "season",
+                                "native_id": str(offset // 10),
+                                "episode_number": None,
+                                "cross_ids": {},
+                            },
+                            *[
+                                {
+                                    "entity_type": "episode",
+                                    "native_id": str(offset + number),
+                                    "episode_number": number,
+                                    "cross_ids": {
+                                        provider: str(peer_id + number)
+                                        for provider, peer_id in aliases.items()
+                                    },
+                                }
+                                for number in range(1, 13)
+                            ],
+                        ],
+                    )
+                episodes = Item.objects.bulk_create(
+                    [
+                        Item(
+                            source=show.source,
+                            media_type="episode",
+                            media_id=show.media_id,
+                            season_number=1,
+                            episode_number=number,
+                            provider_episode_id=str(own_offset + number),
+                        )
+                        for number in range(1, 13)
+                    ]
+                )
+                with (
+                    patch(
+                        "app.providers.services.api_request", side_effect=fetch
+                    ) as outbound,
+                    patch(
+                        "app.services.episode_matching.EpisodeCatalogue",
+                        wraps=EpisodeCatalogue,
+                    ) as catalogue,
+                ):
+                    refresh_synced_episodes(episodes, self.viewer)
+
+                self.assertEqual(
+                    catalogue.call_args_list,
+                    [
+                        call(show.source, show.media_id, peer.source),
+                        call(peer.source, peer.media_id, show.source),
+                    ],
+                )
+                paths = [entry.args[2] for entry in outbound.call_args_list]
+                if peer.source == "tmdb":
+                    self.assertEqual(len(paths), 1)
+                else:
+                    self.assertEqual(
+                        paths, [f"{tvdb.base_url}/{path}" for path in tvdb_paths]
+                    )
+                stored = MetadataObservation.objects.filter(
+                    item__in=episodes, provider=peer.source
+                )
+                self.assertEqual(stored.count(), 12)
+                self.assertEqual(
+                    {entry.fields["title"]["value"] for entry in stored},
+                    {
+                        f"{peer.source.upper()} episode {number}"
+                        for number in range(1, 13)
+                    },
+                )
+
+    def test_episode_refresh_keeps_going_after_a_series_address_failure(self):
+        update_metadata_preferences(self.viewer, {"default_order": ["tvdb"]})
+        episodes = [
+            Item.objects.create(
+                source="tmdb",
+                media_type="episode",
+                media_id=show.media_id,
+                season_number=1,
+                episode_number=number,
+                provider_episode_id=native,
+            )
+            for show, number, native in (
+                (self.tmdb, 1, "101"),
+                (self.tmdb, 2, "102"),
+                (
+                    Item.objects.create(source="tmdb", media_type="tv", media_id="732"),
+                    1,
+                    "701",
+                ),
+            )
+        ]
+        with (
+            patch("app.providers.credentials.is_configured", return_value=True),
+            patch(
+                "app.services.metadata_resolution.resolve_provider_media_id",
+                side_effect=[requests.Timeout(), "733"],
+            ) as resolve,
+            patch(
+                "app.services.episode_matching.match_episode",
+                return_value=(1, 1, "801"),
+            ),
+            patch("app.providers.services.get_media_metadata") as fetch,
+        ):
+            refresh_synced_episodes(episodes, self.viewer)
+
+        self.assertEqual(resolve.call_count, 2)
+        fetch.assert_called_once_with(
+            "tv_with_seasons", "733", "tvdb", [1], None, language="en"
+        )
+
+    @override_settings(ROTTEN_TOMATOES=True)
+    def test_untracked_custom_order_season_uses_stored_show_for_rt(self):
+        root = Item.objects.create(
+            source="tmdb",
+            media_type="tv",
+            media_id="51717",
+            title="Series with an order",
+            release_datetime=datetime(2024, 11, 17, tzinfo=UTC),
+        )
+        order = persist_order(
+            root,
+            "tmdb",
+            root.media_id,
+            "alt",
+            "Alternate",
+            {
+                "episodes": [
+                    {
+                        "season_number": 2,
+                        "episode_number": 1,
+                        "provider_episode_id": "891",
+                        "title": "Pilot",
+                    },
+                ]
+            },
+        )
+        season = Item.objects.create(
+            source="tmdb",
+            media_type="season",
+            media_id=order.media_id,
+            title=root.title,
+            episode_order=order,
+            season_number=2,
+        )
+        url = "https://www.rottentomatoes.com/tv/series_with_an_order"
+        cache.set("rt_match_tvSeries_series with an order_2024", {"url": url})
+        stored = {"tomatometer": {"value": "83"}}
+        cache.set(f"rt_season_scores_{url}_2", stored)
+        self.client.force_login(self.viewer)
+
+        response = self.client.get(
+            reverse(
+                "floppy_identity_detail",
+                args=["season", season.floppy_identity.pk],
+            )
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["rt_scores"], stored)
+        self.assertIn(
+            f"{url}/s02",
+            [
+                link["url"]
+                for section in response.context["detail_link_sections"]
+                for link in section["entries"]
+            ],
+        )
 
     def test_cold_older_canonical_item_needs_no_provider_network(self):
         MetadataObservation.objects.all().delete()
@@ -231,6 +780,26 @@ class MetadataFieldTests(TestCase):
         for item in (self.tmdb, self.tvdb):
             self.assertNotEqual(title(item, self.viewer)["origin"], "manual")
         self.assertEqual(title(self.tvdb, self.other)["value"], "Another viewer's title")
+
+    def test_clearing_live_field_keeps_linked_archived_override(self):
+        left, right = self.tmdb.floppy_identity, self.tvdb.floppy_identity
+        TV.objects.create(user=self.viewer, item=self.tvdb)
+        write_metadata_override(left, self.viewer, "title", "My current title")
+        write_metadata_override(right, self.viewer, "title", "My archived title")
+        self.tvdb.delete()
+        right.refresh_from_db()
+
+        clear_metadata_override(left, self.viewer, "title")
+
+        self.assertNotEqual(self.fields()["title"]["origin"], "manual")
+        self.assertEqual(
+            archived_metadata_fields(right, self.viewer)["field_selection"]["title"][
+                "value"
+            ],
+            "My archived title",
+        )
+        clear_metadata_override(right, self.viewer, "title")
+        self.assertFalse(archived_metadata_fields(right, self.viewer)["active"])
 
     def test_provider_rating_visibility_retains_zero_and_missing_count_independently(
         self,

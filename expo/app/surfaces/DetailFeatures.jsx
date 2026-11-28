@@ -136,6 +136,8 @@ export const detailPagePalette = {
     imdb: { fill: 'rgba(251, 191, 36, 0.10)', border: 'rgba(251, 191, 36, 0.26)' },
     mal: { fill: 'rgba(129, 140, 248, 0.10)', border: 'rgba(129, 140, 248, 0.26)' },
     opencritic: { fill: 'rgba(251, 146, 60, 0.10)', border: 'rgba(251, 146, 60, 0.26)' },
+    tomatometer: { fill: 'rgba(248, 113, 113, 0.10)', border: 'rgba(248, 113, 113, 0.26)' },
+    popcornmeter: { fill: 'rgba(251, 146, 60, 0.10)', border: 'rgba(251, 146, 60, 0.26)' },
   },
   surfaceBorder: themePalette.border,
   placeholder: themePalette.surfaceStrong,
@@ -497,7 +499,6 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     historyStale.current = false;
     reload(['header']);
   }, [reload]);
-  // Flat anime lists episodes through a separate preview endpoint.
   const episodesRef = useRef(episodes);
   episodesRef.current = episodes;
   const loadEpisodes = useCallback(async (more = false) => {

@@ -7,7 +7,7 @@ from functools import partial
 from django.db import models, transaction
 from django.db.models.functions import Coalesce, TruncDate
 
-from app.models import Anime, Episode, MediaTypes, Status
+from app.models import Anime, Episode, MediaTypes, Sources, Status
 from integrations.models import (
     ExternalReference,
     ExternalReferenceReviewStatus,
@@ -172,7 +172,9 @@ def lookup_reference(
     return None
 
 
-def lookup_plex_reference(user, account, metadata, media_type, *, payload=None):
+def lookup_plex_reference(
+    user, account, metadata, media_type, *, payload=None, include_parent=True,
+):
     """Find an episode decision first, then its show-level decision."""
     source_account = plex_source_account(account, payload=payload)
     identity = plex_identity(metadata)
@@ -183,10 +185,11 @@ def lookup_plex_reference(user, account, metadata, media_type, *, payload=None):
             source_account,
             *identity,
             media_type,
+            include_show_for_episode=include_parent,
         )
         if reference:
             return reference
-    if media_type == MediaTypes.EPISODE.value:
+    if include_parent and media_type == MediaTypes.EPISODE.value:
         show_identity = plex_identity(metadata, show=True)
         if show_identity:
             return lookup_reference(
@@ -200,9 +203,29 @@ def lookup_plex_reference(user, account, metadata, media_type, *, payload=None):
     return None
 
 
+def lookup_plex_parent_reference(user, account, metadata, *, payload):
+    """Resolve the real parent address without reusing an episode's identity."""
+    key = metadata.get("grandparentRatingKey") or metadata.get("grandparentKey")
+    guid = metadata.get("grandparentGuid")
+    if key:
+        namespace, value = "plex_rating_key", str(key).rstrip("/").rsplit("/", 1)[-1]
+    elif isinstance(guid, str) and guid.lower().startswith("plex://show/"):
+        namespace, value = "plex_guid", guid
+    else:
+        return None
+    return lookup_reference(
+        user, "plex", plex_source_account(account, payload=payload),
+        namespace, value, MediaTypes.TV.value, include_show_for_episode=False,
+    )
+
+
 def reference_target(reference, *, source=None):
     """Return the effective, typed Item for an accepted source reference."""
-    from app.services.floppy_identity import PUBLIC_DETAIL_SOURCES, identity_for_item
+    from app.services.floppy_identity import (
+        PUBLIC_DETAIL_SOURCES,
+        identity_for_item,
+        owns_catalog_item,
+    )
 
     if not reference or reference.review_status not in {
         ExternalReferenceReviewStatus.RESOLVED, ExternalReferenceReviewStatus.CORRECTED,
@@ -211,8 +234,12 @@ def reference_target(reference, *, source=None):
     target = reference.corrected_item
     if target is None and reference.review_status == ExternalReferenceReviewStatus.RESOLVED:
         target = reference.matched_item
-    if not target or target.source not in PUBLIC_DETAIL_SOURCES or (
-        source is not None and target.source != source
+    if not target or (source is not None and target.source != source):
+        return None
+    if target.source not in PUBLIC_DETAIL_SOURCES and not (
+        target.source == Sources.MANUAL.value
+        and reference.review_status == ExternalReferenceReviewStatus.CORRECTED
+        and owns_catalog_item(reference.user, target.pk)
     ):
         return None
     if target.media_type == reference.media_type:
@@ -512,7 +539,11 @@ def playback_source_records(actor, identity):
 
 def set_playback_source_target(actor, reference_id, target=None, *, addressed=None):
     """Correct or detach just this owner's server record and its attributed plays."""
-    from app.services.floppy_identity import can_view_identity, identity_for_item
+    from app.services.floppy_identity import (
+        PUBLIC_DETAIL_SOURCES,
+        identity_for_item,
+        owns_catalog_item,
+    )
 
     if not getattr(actor, "is_authenticated", False) or not actor.is_active:
         raise ExternalReference.DoesNotExist
@@ -530,7 +561,13 @@ def set_playback_source_target(actor, reference_id, target=None, *, addressed=No
             if (
                 not identity
                 or identity.kind != reference.media_type
-                or not can_view_identity(identity, actor)
+                or (
+                    target.source not in PUBLIC_DETAIL_SOURCES
+                    and (
+                        target.source != Sources.MANUAL.value
+                        or not owns_catalog_item(actor, target.pk)
+                    )
+                )
                 or (addressed and identity.pk != addressed.pk)
             ):
                 raise ExternalReference.DoesNotExist
@@ -594,6 +631,24 @@ def schedule_playback_retries(*, provider=None, series_id=None, reference_id=Non
 
 def source_playback_item_id(*, fallback):
     """Effective catalog item of a viewer's concrete MoviePlay or Episode row."""
+    from app.services.floppy_identity import PUBLIC_DETAIL_SOURCES
+    from app.services.sync_lock import owned_catalog_relations
+
+    prefix = "source_event__reference__"
+    private_owner = models.Q(pk__in=[])
+    for model, owner in owned_catalog_relations():
+        private_owner |= models.Exists(model.objects.filter(
+            item_id=models.OuterRef(f"{prefix}corrected_item_id"),
+            **{owner: models.OuterRef(f"{prefix}user_id")},
+        ))
+    permitted = models.Q(**{f"{prefix}corrected_item__source__in": PUBLIC_DETAIL_SOURCES}) | (
+        models.Q(**{
+            f"{prefix}corrected_item__source": Sources.MANUAL.value,
+            f"{prefix}user__is_active": True,
+            "source_event__user_id": models.F(f"{prefix}user_id"),
+        })
+        & private_owner
+    )
     return models.Case(
         models.When(source_event__isnull=True, then=models.F(fallback)),
         models.When(
@@ -601,9 +656,11 @@ def source_playback_item_id(*, fallback):
             then=models.Value(None),
         ),
         models.When(
-            source_event__reference__review_status="corrected",
-            source_event__reference__corrected_item__floppy_identity__kind=models.F(
-                "source_event__reference__media_type"
+            permitted & models.Q(
+                source_event__reference__review_status="corrected",
+                source_event__reference__corrected_item__floppy_identity__kind=models.F(
+                    "source_event__reference__media_type"
+                ),
             ),
             then=models.F("source_event__reference__corrected_item_id"),
         ),
@@ -690,7 +747,9 @@ def jellyfin_item_references(account, item_ids, media_type):
             corrected_item__isnull=True,
             matched_item_id__in=item_ids,
         ),
-    ).select_related("corrected_item__floppy_identity", "matched_item__floppy_identity")
+    ).select_related(
+        "user", "corrected_item__floppy_identity", "matched_item__floppy_identity"
+    )
     return [
         reference for reference in references
         if reference.source_account == server_account_scope(

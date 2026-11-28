@@ -733,7 +733,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
         : entry
     )));
     try {
-      await transport.rateItem({ item: { identity: item.identity }, score });
+      await transport.rateItem({ item, score });
     } catch (cause) {
       setItems(previousItems);
       setNotice(cause?.message || 'The rating could not be saved.');

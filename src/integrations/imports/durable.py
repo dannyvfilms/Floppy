@@ -611,7 +611,6 @@ def persist(run, owner, user):
 
     warnings = []
     fast_chunks = 0
-    # A resumed worker must use the committed position and its adaptive batch size.
     run.refresh_from_db(fields=["commit_cursor", "chunk_rows"])
     while run.commit_cursor < run.prepared_state["entries"]:
         candidates = list(run.prepared_entries.filter(ordinal__gte=run.commit_cursor)[:run.chunk_rows])

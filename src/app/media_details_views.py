@@ -80,6 +80,8 @@ from app.services.metadata_fallback import stored_metadata_fallback
 from app.services.metadata_fields import (
     apply_carousel_fields,
     apply_detail_selection,
+    metadata_preferences,
+    observed_rating_chips,
     stored_detail_metadata,
     visible_rating,
 )
@@ -1156,6 +1158,7 @@ def media_details(
             media_metadata.update(Item.title_fields_from_metadata(media_metadata))
 
     identity_media_metadata = media_metadata
+    rt_metadata = media_metadata
 
     if render_secondary_only and detail_item and isinstance(media_metadata, dict):
         title_fields = Item.title_fields_from_metadata(
@@ -1438,11 +1441,15 @@ def media_details(
     trakt_score = _build_trakt_popularity_context(detail_item, media_type)
     imdb_score = _build_imdb_rating_context(detail_item, media_type)
     mal_score = _build_mal_rating_context(detail_item, media_type)
-    trakt_score = visible_rating(field_selection, "trakt", trakt_score)
-    imdb_score = visible_rating(field_selection, "imdb", imdb_score)
-    mal_score = visible_rating(field_selection, "mal", mal_score)
-    opencritic_score = _build_opencritic_context(detail_item, media_type)
-    if media_type == MediaTypes.GAME.value:
+    rating_selection = field_selection or metadata_preferences(None if public_view else request.user)
+    trakt_score = visible_rating(rating_selection, "trakt", trakt_score)
+    imdb_score = visible_rating(rating_selection, "imdb", imdb_score)
+    mal_score = visible_rating(rating_selection, "mal", mal_score)
+    opencritic_score = visible_rating(
+        rating_selection, "opencritic", _build_opencritic_context(detail_item, media_type),
+    )
+    rt_visible = visible_rating(rating_selection, "rottentomatoes", True)
+    if media_type == MediaTypes.GAME.value and visible_rating(rating_selection, "opencritic", True):
         _best_effort_detail_followup(
             lambda: opencritic_scores.queue_refresh(detail_item, request.user),
             operation_name="OpenCritic refresh enqueue",
@@ -2204,6 +2211,14 @@ def media_details(
         "imdb_score": imdb_score,
         "mal_score": mal_score,
         "opencritic_score": opencritic_score,
+        "observed_rating_chips": observed_rating_chips(field_selection, exclude={
+            display_provider if media_metadata.get("score_count") is not None else None,
+            "trakt" if trakt_score else None, "imdb" if imdb_score else None,
+            "mal" if mal_score else None,
+        }),
+        "rt_scores": (
+            rottentomatoes.cached_scores(rt_metadata, item=detail_item) if rt_visible else {}
+        ),
         "game_lengths": game_lengths,
         "youtube_watch_url": (
             reverse(
@@ -2241,6 +2256,8 @@ def media_details(
             item=detail_item,
             # The secondary fragment has no links menu, so it skips the lookups.
             viewer=None if public_view or render_secondary_only else request.user,
+            rt_metadata=rt_metadata,
+            rt_item=detail_item,
         ),
         "rt_extras_url": (
             reverse(
@@ -2252,6 +2269,7 @@ def media_details(
                 },
             )
             if media_type in rottentomatoes.LINKED_MEDIA_TYPES
+            and rt_visible and not (field_selection and field_selection["stored_only"])
             else None
         ),
         "detail_tag_sections": build_detail_tag_sections(

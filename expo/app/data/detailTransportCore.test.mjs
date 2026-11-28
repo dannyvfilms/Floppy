@@ -563,6 +563,20 @@ test('shared floppyIdentity parsers enforce strict UUIDs and preserve or strip p
   ]);
 });
 
+test('Rotten Tomatoes meters keep distinct visible labels alongside counts', async () => {
+  const { mergeScoreChips } = await import('./detailTransportCore.js');
+  const chips = mergeScoreChips([], {
+    chips: [
+      { provider: 'rottentomatoes', key: 'tomatometer', label: 'Tomatometer', value: '94%', count: '120 reviews' },
+      { provider: 'rottentomatoes', key: 'popcornmeter', label: 'Popcornmeter', value: '90%', count: '1,000+ ratings' },
+    ],
+  });
+  assert.deepEqual(chips.map(({ visibleLabel, value, count }) => [visibleLabel, value, count]), [
+    ['Tomatometer', '94%', '120 reviews'],
+    ['Popcornmeter', '90%', '1,000+ ratings'],
+  ]);
+});
+
 test('mergeScoreChips maps provider chips with fallback logo and preserves zero-vote ratings', async () => {
   const { mergeScoreChips, resolveServerUrl, collectionCopySummary } = await import('./detailTransportCore.js');
   const chips = mergeScoreChips([], {

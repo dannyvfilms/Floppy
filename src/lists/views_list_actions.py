@@ -53,6 +53,7 @@ from lists.models import (
     CustomListItem,
     ListActivity,
     ListActivityType,
+    list_membership_item_ids,
 )
 from lists.views_helpers import (
     _build_list_url_template,
@@ -585,33 +586,28 @@ def _toggle_list_membership(custom_list, item, user):
     """Add or remove ``item`` and record the activity in one transaction."""
     with transaction.atomic():
         CustomListItem.objects.lock_custom_lists([custom_list.id])
-        custom_list_item = CustomListItem.objects.filter(
+        memberships = list(CustomListItem.objects.filter(
             custom_list=custom_list,
-            item=item,
-        ).first()
-        if custom_list_item is not None:
-            # Instance-level delete renumbers the per-list sequence.
-            custom_list_item.delete()
-            has_item = False
-            activity_type = ListActivityType.ITEM_REMOVED
-        elif list_has_item_identity(custom_list, item, viewer=user):
+            item_id__in=list_membership_item_ids(item, user),
+        ).select_related("item").order_by("-list_item_id"))
+        if memberships:
+            for membership in memberships:
+                membership.delete()
+                ListActivity.objects.create(
+                    custom_list=custom_list, user=user,
+                    activity_type=ListActivityType.ITEM_REMOVED, item=membership.item,
+                )
+            return False
+        if list_has_item_identity(custom_list, item, viewer=user):
             return True
-        else:
-            CustomListItem.objects.create(
-                custom_list=custom_list,
-                item=item,
-                added_by=user,
-            )
-            has_item = True
-            activity_type = ListActivityType.ITEM_ADDED
-
+        CustomListItem.objects.create(custom_list=custom_list, item=item, added_by=user)
         ListActivity.objects.create(
             custom_list=custom_list,
             user=user,
-            activity_type=activity_type,
+            activity_type=ListActivityType.ITEM_ADDED,
             item=item,
         )
-    return has_item
+    return True
 
 
 @require_POST

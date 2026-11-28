@@ -1,5 +1,6 @@
 """Capture field provenance from official provider responses during metadata refreshes."""
 
+import logging
 import math
 import re
 from collections import defaultdict
@@ -8,14 +9,19 @@ from contextvars import ContextVar
 from datetime import date
 from urllib.parse import urlsplit
 
+import requests
 from django.conf import settings
+from django.db.models import prefetch_related_objects
 from django.utils import timezone
 
 from app.services.episode_evidence import coordinate, native_id
 
+logger = logging.getLogger(__name__)
+
 MAX_LANGUAGE_LENGTH = 35
 _capture = ContextVar("metadata_field_observations", default=None)
 _fresh = ContextVar("fresh_metadata_observation", default=False)
+_targeted = ContextVar("targeted_metadata_observation", default=False)
 
 
 def normalize_language(value):
@@ -44,23 +50,26 @@ def needs_fresh_observation():
 
 
 @contextmanager
-def capture_provider_observations(*, fresh=False):
-    """Keep provider I/O outside publication; item creation may finish during the refresh."""
-    if _capture.get() is not None:
+def capture_provider_observations(*, fresh=False, targets=None):
+    """Stage fields for verified addresses or their existing provider records."""
+    if _capture.get() is not None and targets is None:
         yield
         return
     collected = {}
     token = _capture.set((timezone.now(), collected))
     fresh_token = _fresh.set(fresh)
+    targeted_token = _targeted.set(targets is not None)
     try:
         yield
         if collected:
             from app.services.sync_lock import run_catalog_write
 
             run_catalog_write(
-                lambda: _publish(collected), "publish provider metadata observations"
+                lambda: _publish(collected, targets=targets),
+                "publish provider metadata observations",
             )
     finally:
+        _targeted.reset(targeted_token)
         _fresh.reset(fresh_token)
         _capture.reset(token)
 
@@ -85,8 +94,41 @@ def successful_provider_response():
         existing_ratings.update(ratings)
 
 
-def _publish(collected):
+def _target_item_ids(targets, addresses):
+    from app.models import Item
+
+    address_fields = (
+        "source",
+        "media_type",
+        "library_media_type",
+        "media_id",
+        "season_number",
+        "episode_number",
+        "episode_order_id",
+        "provider_episode_id",
+    )
+    targets = [(item, address) for item, address in targets if address in addresses]
+    current = {
+        pk: tuple(fields)
+        for pk, *fields in Item.objects.filter(pk__in={item.pk for item, _ in targets})
+        .order_by("pk")
+        .select_for_update()
+        .values_list("pk", *address_fields)
+    }
+    matched = defaultdict(list)
+    for item, address in targets:
+        if current.get(item.pk) == tuple(
+            getattr(item, field) for field in address_fields
+        ):
+            matched[address].append(item.pk)
+    return matched
+
+
+def _publish(collected, *, targets=None):
     from app.models import Item, MetadataObservation
+
+    if targets is not None:
+        target_ids = _target_item_ids(targets, {key[:-1] for key in collected})
 
     by_series = defaultdict(lambda: defaultdict(dict))
     for (
@@ -100,27 +142,34 @@ def _publish(collected):
     ), facts in collected.items():
         by_series[provider, kind, series][season, number, native][language] = facts
     for (provider, kind, series), addresses in sorted(by_series.items()):
-        rows = Item.objects.filter(
-            source=provider,
-            media_type=kind,
-            media_id=series,
-            episode_order__isnull=True,
-        )
-        seasons = {season for season, _, _ in addresses}
-        rows = (
-            rows.filter(season_number__in=seasons)
-            if None not in seasons
-            else rows.filter(season_number__isnull=True)
-        )
-        matches = {}
-        for pk, season, number, native in (
-            rows.order_by("pk")
-            .select_for_update()
-            .values_list("pk", "season_number", "episode_number", "provider_episode_id")
-        ):
-            address = (season, number, native if kind == "episode" else None)
-            if address in addresses:
-                matches[pk] = addresses[address]
+        if targets is not None:
+            matches = {
+                pk: languages
+                for address, languages in addresses.items()
+                for pk in target_ids.get((provider, kind, series, *address), ())
+            }
+        else:
+            rows = Item.objects.filter(
+                source=provider,
+                media_type=kind,
+                media_id=series,
+                episode_order__isnull=True,
+            )
+            seasons = {season for season, _, _ in addresses}
+            rows = (
+                rows.filter(season_number__in=seasons)
+                if None not in seasons
+                else rows.filter(season_number__isnull=True)
+            )
+            matches = {}
+            for pk, season, number, native in (
+                rows.order_by("pk")
+                .select_for_update()
+                .values_list("pk", "season_number", "episode_number", "provider_episode_id")
+            ):
+                address = (season, number, native if kind == "episode" else None)
+                if address in addresses:
+                    matches[pk] = addresses[address]
         if not matches:
             continue
         prior = {
@@ -170,6 +219,240 @@ def _publish(collected):
             update_fields=["fields", "ratings", "observed_at"],
             unique_fields=["item", "provider", "requested_language"],
         )
+
+
+def targets_existing_item():
+    """Check whether this refresh may publish only to its addressed Item."""
+    return _targeted.get()
+
+
+def _secondary_address(item, provider, catalogues):
+    from app.log_safety import exception_summary
+    from app.providers import services
+
+    try:
+        return _resolve_secondary_address(item, provider, catalogues)
+    except (services.ProviderAPIError, requests.RequestException, ValueError) as error:
+        logger.warning(
+            "secondary_metadata_refresh_failed item_id=%s provider=%s error=%s",
+            item.pk,
+            provider,
+            exception_summary(error),
+        )
+        return None
+
+
+def _resolve_secondary_address(item, provider, catalogues):
+    from app.models import Item
+    from app.services import metadata_resolution
+    from app.services.episode_matching import (
+        EpisodeCatalogue,
+        match_episode,
+        match_season,
+    )
+    from app.services.floppy_identity import identity_for_item
+
+    identity = identity_for_item(item)
+    if not identity:
+        return None
+    if identity.kind in {"season", "episode"}:
+        if {item.source, provider} != {"tmdb", "tvdb"} or item.episode_order_id:
+            return None
+        key = (item.source, item.media_id, item.library_media_type == "anime", provider)
+        if key not in catalogues:
+            catalogues[key] = None
+            parent = Item.objects.in_series(item).filter(media_type="tv").first()
+            series = native_id(
+                metadata_resolution.resolve_provider_media_id(
+                    parent,
+                    provider,
+                    route_media_type="tv",
+                    persist_links=False,
+                )
+            )
+            if series:
+                catalogues[key] = (
+                    EpisodeCatalogue(item.source, item.media_id, provider),
+                    EpisodeCatalogue(provider, series, item.source),
+                )
+        if catalogues[key] is None:
+            return None
+        source, target = catalogues[key]
+        series = target.series_id
+        if identity.kind == "season":
+            season = match_season(source, target, item.season_number)
+            return (
+                (provider, "season", series, season, None, None)
+                if season is not None
+                else None
+            )
+        if item.provider_episode_id and (
+            pair := match_episode(
+                source,
+                target,
+                item.season_number,
+                item.episode_number,
+                item.provider_episode_id,
+            )
+        ):
+            season, episode, native = pair
+            return provider, "episode", series, season, episode, native
+        return None
+    kind = (
+        "anime" if provider == "mal" else "tv" if identity.kind == "show" else "movie"
+    )
+    media_id = native_id(
+        metadata_resolution.resolve_provider_media_id(
+            item,
+            provider,
+            route_media_type=kind,
+            persist_links=False,
+        )
+    )
+    return (provider, kind, media_id, None, None, None) if media_id else None
+
+
+def _secondary_providers(viewer, media_type):
+    from app.providers import credentials
+    from app.services.metadata_fields import CATALOG_PROVIDERS, metadata_preferences
+
+    preferences = metadata_preferences(viewer)
+    providers = set(preferences["default_order"])
+    for field, order in preferences["field_orders"].items():
+        if field != "episode_thumbnail" or media_type == "episode":
+            providers.update(order)
+    return [
+        provider
+        for provider in CATALOG_PROVIDERS
+        if provider in providers and credentials.is_configured(provider, viewer)
+    ]
+
+
+def _fetch_secondary_observations(
+    targets, *, provider, kind, media_id, seasons, episode=None, language
+):
+    from app.log_safety import exception_summary
+    from app.providers import services, tvdb
+
+    try:
+        with capture_provider_observations(fresh=True, targets=targets):
+            if provider == "tvdb" and kind == "movie":
+                tvdb.observe_movie_fields(media_id, language)
+            else:
+                services.get_media_metadata(
+                    kind,
+                    media_id,
+                    provider,
+                    seasons,
+                    episode,
+                    language=language,
+                )
+    except (services.ProviderAPIError, requests.RequestException, ValueError) as error:
+        logger.warning(
+            "secondary_metadata_refresh_failed item_id=%s provider=%s error=%s",
+            targets[0][0].pk,
+            provider,
+            exception_summary(error),
+        )
+        return False
+    return True
+
+
+def refresh_secondary_provider_observations(item, viewer, *, refreshed=None):
+    """Fetch preferred catalogs for an already verified address on explicit refresh."""
+    from app.services import metadata_resolution
+
+    providers = _secondary_providers(viewer, item.media_type)
+    if not providers:
+        return
+    language = metadata_resolution.metadata_language_default(viewer, item)
+    for provider in providers:
+        if provider == item.source or (
+            refreshed is not None and (provider, language) in refreshed
+        ):
+            continue
+        address = _secondary_address(item, provider, {})
+        if not address:
+            continue
+        _, kind, media_id, season, episode, _ = address
+        fetched = _fetch_secondary_observations(
+            [(item, address)],
+            provider=provider,
+            kind=kind,
+            media_id=media_id,
+            seasons=[season] if season is not None else None,
+            episode=episode,
+            language=language,
+        )
+        if fetched and refreshed is not None:
+            refreshed.add((provider, language))
+
+
+def refresh_secondary_episode_observations(episodes, viewer):
+    """Fetch each preferred series and language once for the verified episodes."""
+    from app.models import MetadataProviderPreference
+    from app.services import metadata_resolution
+
+    providers = _secondary_providers(viewer, "episode")
+    if not providers:
+        return
+    episodes = [
+        item
+        for item in episodes
+        if item.provider_episode_id and not item.episode_order_id
+    ]
+    if not episodes:
+        return
+    prefetch_related_objects(episodes, "floppy_identity")
+    preferences = {
+        preference.item_id: preference
+        for preference in MetadataProviderPreference.objects.filter(
+            user=viewer, item_id__in=[item.pk for item in episodes]
+        )
+    }
+
+    batches = defaultdict(list)
+    catalogues = {}
+    for item in episodes:
+        for provider in providers:
+            if provider != item.source and (
+                address := _secondary_address(item, provider, catalogues)
+            ):
+                language = metadata_resolution.metadata_language_default(
+                    viewer,
+                    preference=preferences.get(item.pk),
+                )
+                batches[provider, address[2], language].append((item, address))
+    for (provider, media_id, language), targets in batches.items():
+        _fetch_secondary_observations(
+            targets,
+            provider=provider,
+            kind="tv_with_seasons",
+            media_id=media_id,
+            seasons=sorted({address[3] for _, address in targets}),
+            language=language,
+        )
+
+
+def backfill_secondary_provider_observations(item):
+    """Collect the secondary fields requested by the Item's active trackers."""
+    from django.apps import apps
+    from django.contrib.auth import get_user_model
+
+    from app.providers.credentials import current_user_scope
+
+    if item.media_type not in {"movie", "tv", "season", "episode", "anime"}:
+        return
+    tracker = apps.get_model("app", item.media_type)
+    owner_field = "related_season__user_id" if item.media_type == "episode" else "user_id"
+    owners = get_user_model().objects.filter(
+        pk__in=tracker.objects.filter(item=item).values(owner_field),
+        is_active=True,
+    ).exclude(metadata_field_preferences={})
+    refreshed = set()
+    for owner in owners.iterator():
+        with current_user_scope(owner):
+            refresh_secondary_provider_observations(item, owner, refreshed=refreshed)
 
 
 def _observe(
@@ -394,7 +677,7 @@ def tvdb_record(
     if not collecting() or not isinstance(row, dict):
         return
     native = native_id(row.get("id"))
-    if not native or (kind == "tv" and str(series) != native):
+    if not native or (kind in {"movie", "tv"} and str(series) != native):
         return
     if "seriesId" in row and native_id(row["seriesId"]) != str(series):
         return

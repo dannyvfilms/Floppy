@@ -1181,6 +1181,8 @@ class PlexWebhookTests(TestCase):
 
         processor._active_match_reference = ExternalReference(
             review_status=ExternalReferenceReviewStatus.CORRECTED,
+            media_type="tv",
+            corrected_item=Item(source="tmdb", media_type="tv", media_id="11235"),
         )
         processor._process_tv(self._rag_payload(2, 1), self.user, ids, 2, 1)
         self.assertEqual(handle_tv_episode.call_args.args[1:3], (2, 1))

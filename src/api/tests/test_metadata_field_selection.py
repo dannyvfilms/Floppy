@@ -67,6 +67,55 @@ class MetadataSelectionTests(FloppyApiTestCase):
             self.assertIn("tvdb", other["provider_ratings"])
             self.assertNotIn("metadata_field_url_template", other)
 
+    def test_stored_cross_provider_and_rotten_tomatoes_ratings_reach_the_top_row(self):
+        browser = Client()
+        browser.force_login(self.user1)
+        self._metadata_mock.return_value.update(
+            media_id=self.item.media_id, media_type="movie", source="tmdb",
+        )
+        web = reverse("floppy_identity_detail", args=("movie", self.item.floppy_identity.pk))
+        scores = reverse("api_media_scores", args=("movie", "tmdb", self.item.media_id))
+        rt = {
+            "url": "https://www.rottentomatoes.com/m/film",
+            "tomatometer": {"value": 94, "suffix": "%"},
+            "popcornmeter": {"value": 90, "suffix": "%"},
+        }
+
+        with patch("app.providers.rottentomatoes.cached_scores", return_value=rt):
+            for path, field in ((self.canonical, "score_chips"), (scores, "chips")):
+                response = self.client.get(path, **self.auth_headers)
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue({"tvdb", "tomatometer", "popcornmeter"} <= {
+                    row["key"] for row in response.json()[field] if "key" in row
+                })
+            result = browser.get(web)
+            self.assertContains(result, 'data-score-provider="tvdb"')
+            self.assertContains(result, "Rotten Tomatoes Tomatometer")
+            self.client.patch(self.preferences, {
+                "rating_visibility": {"tvdb": False, "rottentomatoes": False},
+            }, format="json", **self.auth_headers)
+            self.assertNotContains(browser.get(web), "Rotten Tomatoes Tomatometer")
+            for path, field in ((self.canonical, "score_chips"), (scores, "chips")):
+                response = self.client.get(path, **self.auth_headers)
+                self.assertFalse({"tvdb", "tomatometer", "popcornmeter"} & {
+                    row["key"] for row in response.json()[field] if "key" in row
+                })
+
+    def test_opencritic_visibility_applies_to_games(self):
+        game = Item.objects.create(
+            source="igdb", media_type="game", media_id="23871", title="Game",
+            opencritic_score=79, opencritic_url="https://opencritic.com/game/150/game",
+        )
+        url = reverse("api_media_scores", args=("game", "igdb", game.media_id))
+
+        self.assertIn("opencritic", {chip["key"] for chip in self.client.get(url, **self.auth_headers).json()["chips"]})
+        response = self.client.patch(
+            self.preferences, {"rating_visibility": {"opencritic": False}},
+            format="json", **self.auth_headers,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("opencritic", {chip["key"] for chip in self.client.get(url, **self.auth_headers).json()["chips"]})
+
     def test_canonical_detail_reuses_the_viewers_item_preference(self):
         browser = Client()
         browser.force_login(self.user1)

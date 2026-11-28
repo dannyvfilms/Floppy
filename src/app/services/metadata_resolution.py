@@ -1054,10 +1054,9 @@ def resolve_provider_media_id(
         {"max_retries": retry_max_retries} if retry_max_retries is not None else {}
     )
 
+    provider_links = ItemProviderLink.objects.filter(item=item, provider=provider)
     provider_link = (
-        ItemProviderLink.objects.filter(
-            item=item,
-            provider=provider,
+        provider_links.filter(
             provider_media_type=provider_media_type,
             season_number=season_number,
         )
@@ -1068,20 +1067,17 @@ def resolve_provider_media_id(
         return provider_link.provider_media_id
 
     external_key = PROVIDER_EXTERNAL_ID_KEYS.get(provider)
-    tmdb_id_is_known_movie = (
+    external_id = (item.provider_external_ids or {}).get(external_key) if external_key else None
+    tmdb_media_types = (MediaTypes.TV.value, MediaTypes.MOVIE.value)
+    if external_id and not (
         item.source == Sources.MAL.value
-        and route_media_type == MediaTypes.ANIME.value
         and provider == Sources.TMDB.value
-        and ItemProviderLink.objects.filter(
-            item=item,
-            provider=Sources.TMDB.value,
-            provider_media_type=MediaTypes.MOVIE.value,
-        ).exists()
-    )
-    if external_key and not tmdb_id_is_known_movie:
-        external_ids = item.provider_external_ids or {}
-        if external_ids.get(external_key):
-            return str(external_ids[external_key])
+        and provider_media_type in tmdb_media_types
+        and provider_links.filter(provider_media_type__in=tmdb_media_types)
+        .exclude(provider_media_type=provider_media_type)
+        .exists()
+    ):
+        return str(external_id)
 
     if (
         item.source == Sources.MAL.value

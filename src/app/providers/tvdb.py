@@ -79,7 +79,7 @@ def _series_extended_cache_key(media_id, language=None):
 def _get_series_extended(media_id, language=None, *, refresh=False):
     """Return one cached, translated series extended payload."""
     cache_key = _series_extended_cache_key(media_id, language)
-    data = None if refresh else cache.get(cache_key)
+    data = None if refresh or metadata_observations.needs_fresh_observation() else cache.get(cache_key)
     if data is None:
         record = _unwrap_data(_request(f"series/{media_id}/extended"))
         if not isinstance(record, dict):
@@ -1423,12 +1423,54 @@ def search(media_type, query, page, language=None):
     return data
 
 
+def movie_external_ids(media_id):
+    """Return unambiguous IMDb and TMDB IDs from the official movie record."""
+    if not (media_id := episode_evidence.native_id(media_id)):
+        return {}
+    row = _unwrap_data(_request(f"movies/{media_id}/extended"))
+    if not isinstance(row, dict) or episode_evidence.native_id(row.get("id")) != media_id:
+        return {}
+
+    tmdb_ids, imdb_ids = set(), set()
+    for remote in _coerce_list(row.get("remoteIds")):
+        if not isinstance(remote, dict):
+            continue
+        name = str(remote.get("sourceName") or "").strip().casefold()
+        value = str(remote.get("id") or "").strip()
+        if name == "imdb" and (external_id := episode_evidence.imdb_id(value)):
+            imdb_ids.add(external_id)
+        elif name in {"themoviedb.com", "themoviedb.com - movie", "tmdb", "tmdb movie"}:
+            match = re.fullmatch(
+                r"([1-9][0-9]{0,19})(?:-[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*)?", value,
+            )
+            if match:
+                tmdb_ids.add(match[1])
+    return {
+        provider: next(iter(ids))
+        for provider, ids in (("tmdb", tmdb_ids), ("imdb", imdb_ids))
+        if len(ids) == 1
+    }
+
+
+def observe_movie_fields(media_id, language=None):
+    """Capture a movie's official fields without changing the tracked catalog."""
+    row = _unwrap_data(_request(f"movies/{media_id}/extended"))
+    if not isinstance(row, dict) or episode_evidence.native_id(row.get("id")) != media_id:
+        return
+    row = _with_preferred_translation(row, "movies", language)
+    if isinstance(first_release := row.get("first_release"), dict) and "date" in first_release:
+        row = {**row, "firstAired": first_release["date"]}
+    metadata_observations.tvdb_record(
+        "movie", media_id, row, language, artwork_types=_observation_artwork_types(row),
+    )
+
+
 def tv(media_id, *, routed_media_type=MediaTypes.TV.value, language=None):
     """Return normalized TVDB series metadata."""
     cache_key = _cache_key(
         routed_media_type, media_id, _preferred_language_code(language)
     )
-    data = cache.get(cache_key)
+    data = None if metadata_observations.needs_fresh_observation() else cache.get(cache_key)
     if data is None:
         response = _get_series_extended(media_id, language)
         data = _build_series_metadata(
@@ -1596,7 +1638,7 @@ def tv_with_seasons(
         cache_key = _season_cache_key(
             media_id, season_number, routed_media_type, language
         )
-        season_metadata = None if refresh_evidence else cache.get(cache_key)
+        season_metadata = None if refresh_evidence or metadata_observations.needs_fresh_observation() else cache.get(cache_key)
         if season_metadata is None:
             season_row = seasons_by_number.get(season_number)
             if not season_row:
@@ -1648,7 +1690,12 @@ def tv_with_seasons(
                 )
         season_payloads[f"season/{season_number}"] = season_metadata
 
-    return tv(media_id, routed_media_type=routed_media_type, language=language) | season_payloads
+    series_metadata = (
+        _build_series_metadata(series_data, media_type=routed_media_type, language=language)
+        if metadata_observations.needs_fresh_observation()
+        else tv(media_id, routed_media_type=routed_media_type, language=language)
+    )
+    return series_metadata | season_payloads
 
 
 def episode_by_id(episode_id, *, refresh_evidence=False, expected_address=None):
@@ -1852,13 +1899,13 @@ def episode(
     refresh_evidence=False,
 ):
     """Return normalized episode metadata from a TVDB season payload."""
-    season_payload = tv_with_seasons(
+    series_payload = tv_with_seasons(
         media_id,
         [season_number],
         routed_media_type=routed_media_type,
         language=language,
-    ).get(f"season/{season_number}", {})
-    series_payload = tv(media_id, routed_media_type=routed_media_type, language=language)
+    )
+    season_payload = series_payload.get(f"season/{season_number}", {})
     matched_episode = None
     for episode_row in season_payload.get("episodes", []):
         if str(episode_row.get("episode_number")) == str(episode_number):

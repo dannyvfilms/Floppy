@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
+from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import NAMESPACE_URL, uuid5
@@ -15,12 +16,20 @@ from django.utils import timezone
 
 from app import fork_services_episode, fork_services_movie
 from app import fork_services_play_dedupe as play_dedupe
-from app.models import Episode, MediaTypes, MoviePlay
-from app.services.episode_evidence import listed_episode_id, lock_episode_series
+from app.models import Anime, Episode, MediaTypes, MoviePlay, Sources, Status
+from app.providers import services, tmdb, tvdb
+from app.providers.services import cached_provider_reads
+from app.services.episode_evidence import (
+    imdb_id,
+    listed_episode_id,
+    lock_episode_series,
+    native_id,
+)
 from integrations import external_references, import_progress
 from integrations.imports.helpers import (
     MediaImportError,
     decrypt_or_raise,
+    find_item_across_buckets,
     retry_on_lock,
 )
 from integrations.jellyfin_client import (
@@ -242,6 +251,31 @@ def _provider_candidates(item: dict) -> list[tuple[str, str]]:
         if value and source:
             candidates.append((source, str(value)))
     return candidates
+
+
+def _find_tmdb_movie_id(candidates):
+    ids = dict(candidates)
+    checked_imdb_id = imdb_id(ids.get(Sources.IMDB.value))
+    if checked_imdb_id and (match := _tmdb_movie_by_imdb(checked_imdb_id)):
+        return match
+    if tvdb_id := ids.get(Sources.TVDB.value):
+        remote_ids = tvdb.movie_external_ids(tvdb_id)
+        if tmdb_id := remote_ids.get(Sources.TMDB.value):
+            return tmdb_id
+        remote_imdb_id = remote_ids.get(Sources.IMDB.value)
+        if remote_imdb_id and remote_imdb_id != checked_imdb_id:
+            return _tmdb_movie_by_imdb(remote_imdb_id)
+    return None
+
+
+def _tmdb_movie_by_imdb(external_id):
+    response = tmdb.find(external_id, "imdb_id")
+    ids = {
+        media_id
+        for result in (response or {}).get("movie_results") or []
+        if isinstance(result, dict) and (media_id := native_id(result.get("id")))
+    }
+    return next(iter(ids)) if len(ids) == 1 else None
 
 
 def _row_from_api(entry: dict) -> PlaybackReportingRow | None:
@@ -538,7 +572,7 @@ class JellyfinPlaybackReportingImporter:
                 f"Line {row.line_number}: unsupported item type {row.item_type!r}."
             )
             return
-        with transaction.atomic():
+        with ExitStack() as provider_scope, transaction.atomic():
             if not self._connected_account().update(
                 playback_reporting_last_rowid=models.F("playback_reporting_last_rowid")
             ):
@@ -557,8 +591,10 @@ class JellyfinPlaybackReportingImporter:
                 )
                 return
             before = self.counts[row.item_type.lower()]
+            target = external_references.reference_target(event.reference)
+            provider_scope.enter_context(cached_provider_reads(enabled=target is not None))
             play = self._import_row(
-                row, library, source_id=source_id, played=played, event=event
+                row, library, source_id=source_id, played=played, event=event, target=target,
             )
             if play is not None and self.counts[row.item_type.lower()] > before:
                 external_references.bind_source_play(event, play)
@@ -576,7 +612,7 @@ class JellyfinPlaybackReportingImporter:
             event.duration_seconds,
             int(event.event_id),
         )
-        with transaction.atomic():
+        with ExitStack() as provider_scope, transaction.atomic():
             if not self._connected_account().update(
                 playback_reporting_last_rowid=models.F("playback_reporting_last_rowid")
             ):
@@ -593,11 +629,14 @@ class JellyfinPlaybackReportingImporter:
             event.reference = reference
             play = None
             if reference.review_status not in {"ignored", "needs_review"}:
+                target = external_references.reference_target(reference)
+                provider_scope.enter_context(cached_provider_reads(enabled=target is not None))
                 play = self._import_row(
                     row,
                     library,
                     source_id=f"{PLAYBACK_REPORTING_SOURCE}:event:{event.pk}",
                     event=event,
+                    target=target,
                 )
             if play is None:
                 SourcePlaybackEvent.objects.filter(pk=event.pk).update(
@@ -678,6 +717,7 @@ class JellyfinPlaybackReportingImporter:
         source_id: str | None = None,
         played: bool = False,
         event=None,
+        target=None,
     ):
         item = library.get(row.item_id)
         normalized_type = row.item_type.casefold()
@@ -715,7 +755,6 @@ class JellyfinPlaybackReportingImporter:
         candidates = _provider_candidates(item)
         series_item = None
         episode_numbers = None
-        target = external_references.reference_target(event.reference) if event else None
         if event and event.reference.review_status == "corrected" and target is None:
             self._skip(f"Line {row.line_number}: the saved correction is unavailable.")
             return None
@@ -737,7 +776,10 @@ class JellyfinPlaybackReportingImporter:
                 return None
             candidates = _provider_candidates(series_item)
 
-        if target and target.media_type != normalized_type:
+        anime_movie = bool(
+            target and normalized_type == "movie" and target.media_type == MediaTypes.ANIME.value
+        )
+        if target and target.media_type != normalized_type and not anime_movie:
             self._skip(
                 f"Line {row.line_number}: the saved correction has a different type."
             )
@@ -750,6 +792,23 @@ class JellyfinPlaybackReportingImporter:
             return None
 
         source, media_id = candidates[0]
+        if normalized_type == "movie" and target is None and source != Sources.TMDB.value:
+            target = find_item_across_buckets(
+                user=self.user, preferred_bucket=MediaTypes.MOVIE.value,
+                media_id=media_id, source=source, media_type=MediaTypes.MOVIE.value,
+            )
+            if target is None:
+                try:
+                    tmdb_id = _find_tmdb_movie_id(candidates)
+                except (services.ProviderAPIError, ValueError) as error:
+                    self._skip(
+                        f"Line {row.line_number}: could not resolve movie metadata ({error})."
+                    )
+                    return None
+                if not tmdb_id:
+                    self._skip(f"Line {row.line_number}: no matching TMDB movie was found.")
+                    return None
+                source, media_id = Sources.TMDB.value, tmdb_id
         if event and normalized_type == "episode" and not target:
             reported = set(_provider_candidates(item))
             providers = {provider for provider, _ in reported}
@@ -836,9 +895,11 @@ class JellyfinPlaybackReportingImporter:
         prior_count = self.counts[normalized_type]
         try:
             with transaction.atomic():
-                if normalized_type == "movie":
+                if anime_movie:
+                    play = self._import_anime_movie(row, target, window, event)
+                elif normalized_type == "movie":
                     play = self._import_movie(
-                        row, media_id, source, source_id, window, event=event
+                        row, media_id, source, source_id, window, event=event, target=target
                     )
                 else:
                     play = self._import_episode(
@@ -849,6 +910,7 @@ class JellyfinPlaybackReportingImporter:
                         episode_numbers,
                         window,
                         event=event,
+                        target=target,
                     )
                 if event and play is not None:
                     actual = (
@@ -936,6 +998,7 @@ class JellyfinPlaybackReportingImporter:
         window: tuple[datetime, datetime],
         *,
         event=None,
+        target=None,
     ):
         existing = MoviePlay.objects.filter(
             movie__user=self.user,
@@ -958,7 +1021,7 @@ class JellyfinPlaybackReportingImporter:
                 )
                 return None
 
-        movie = fork_services_movie.resolve_or_create_movie(self.user, media_id, source)
+        movie = fork_services_movie.resolve_or_create_movie(self.user, media_id, source, item=target)
         import_run_id = import_progress.get_current_import_run_id()
         if import_run_id and movie.import_run_id != import_run_id:
             movie.import_run_id = import_run_id
@@ -974,6 +1037,23 @@ class JellyfinPlaybackReportingImporter:
             self._skip(f"Line {row.line_number}: already imported.")
         return play
 
+    def _import_anime_movie(self, row, target, window, event):
+        dates = (row.date_created, row.date_created) if event.event_id else window
+        if Anime.objects.filter(
+            user=self.user, item=target, status=Status.COMPLETED.value,
+            end_date__range=dates,
+        ).exists():
+            event.status = "uncertain"
+            self._skip(f"Line {row.line_number}: possible overlap with an existing play.")
+            return None
+        play = Anime.objects.create(
+            user=self.user, item=target, progress=1, status=Status.COMPLETED.value,
+            end_date=row.date_created, entry_source="jellyfin",
+            import_run_id=import_progress.get_current_import_run_id(),
+        )
+        self.counts[MediaTypes.MOVIE.value] += 1
+        return play
+
     def _import_episode(
         self,
         row: PlaybackReportingRow,
@@ -984,6 +1064,7 @@ class JellyfinPlaybackReportingImporter:
         window: tuple[datetime, datetime],
         *,
         event=None,
+        target=None,
     ):
         if episode_numbers is None:
             self._skip(f"Line {row.line_number}: season/episode numbers were invalid.")
@@ -1013,17 +1094,26 @@ class JellyfinPlaybackReportingImporter:
                 )
                 return None
 
-        season = fork_services_episode.resolve_or_create_season(
-            self.user,
-            media_id,
-            source,
-            season_number,
-        )
+        if target:
+            from integrations.imports.trakt import _retained_season
+
+            season = _retained_season(self.user.pk, target)
+            if season is None:
+                self._skip(f"Line {row.line_number}: saved episode has no unambiguous active season.")
+                return None
+        else:
+            season = fork_services_episode.resolve_or_create_season(
+                self.user,
+                media_id,
+                source,
+                season_number,
+            )
         result = season.watch(
             episode_number,
             row.date_created,
             watch_operation_id=operation_id,
             entry_source="jellyfin",
+            episode_item=target,
         )
         if result.created:
             self.counts[MediaTypes.EPISODE.value] += 1

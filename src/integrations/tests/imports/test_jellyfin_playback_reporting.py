@@ -8,6 +8,7 @@ from django.test import TestCase
 
 from app.models import (
     TV,
+    Anime,
     Episode,
     Item,
     MediaTypes,
@@ -17,6 +18,7 @@ from app.models import (
     Sources,
     Status,
 )
+from integrations import external_references
 from integrations.imports.jellyfin_playback_reporting import (
     JellyfinPlaybackReportingImporter,
     parse_tsv,
@@ -191,6 +193,98 @@ class PlaybackReportingImporterTests(TestCase):
         self.assertEqual(movie.plays.count(), 1)
         mock_decrypt.assert_called()
 
+    @patch("integrations.imports.jellyfin_playback_reporting.decrypt_or_raise", return_value="api-key")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("app.providers.tvdb._request")
+    @patch("app.providers.tmdb.find")
+    @patch("app.providers.tmdb.movie", return_value={"title": "Resolved film", "max_progress": 1})
+    def test_unmapped_movies_use_typed_provider_ids(
+        self, movie, find, tvdb_request, library, _decrypt,
+    ):
+        library.return_value = [
+            {
+                "Id": f"jf-{provider}", "Type": "Movie", "RunTimeTicks": 1_200_000_000,
+                "ProviderIds": {provider: media_id},
+            }
+            for provider, media_id in (("Imdb", "tt0000111"), ("Tvdb", "222"))
+        ]
+        find.return_value = {"movie_results": [{"id": 333}], "tv_results": [{"id": 111}]}
+        tvdb_request.return_value = {"data": {
+            "id": 222,
+            "remoteIds": [{"sourceName": "TheMovieDB.com", "id": "444-film"}],
+        }}
+        report = "\n".join(playback_row(item_id=f"jf-{provider}") for provider in ("Imdb", "Tvdb"))
+
+        counts, warnings = JellyfinPlaybackReportingImporter(self.user, self.account).import_data(report)
+
+        self.assertEqual(counts["movie"], 2, warnings)
+        self.assertEqual({call.args[0] for call in movie.call_args_list}, {"333", "444"})
+        find.assert_called_once_with("tt0000111", "imdb_id")
+        self.assertIn("movies/222/extended", tvdb_request.call_args.args)
+        self.assertCountEqual(
+            MoviePlay.objects.filter(movie__user=self.user).values_list(
+                "movie__item__source", "movie__item__media_id",
+            ),
+            [("tmdb", "333"), ("tmdb", "444")],
+        )
+
+    @patch("integrations.imports.jellyfin_playback_reporting.decrypt_or_raise", return_value="api-key")
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    @patch("app.providers.tvdb._request", return_value={"data": {
+        "id": 222,
+        "remoteIds": [{"sourceName": "TheMovieDB.com - TV", "id": "333"}],
+    }})
+    @patch("app.providers.tmdb.movie", return_value={"title": "Unrelated film", "max_progress": 1})
+    def test_tvdb_movie_without_cross_reference_retains_the_unmatched_play(
+        self, movie, _tvdb_request, library, _decrypt,
+    ):
+        library.return_value = [{
+            "Id": "jf-item", "Type": "Movie", "RunTimeTicks": 1_200_000_000,
+            "ProviderIds": {"Tvdb": "222"},
+        }]
+
+        counts, warnings = JellyfinPlaybackReportingImporter(self.user, self.account).import_data(playback_row())
+
+        self.assertEqual(counts["movie"], 0)
+        self.assertIn("no matching TMDB movie", warnings)
+        movie.assert_not_called()
+        self.assertEqual(SourcePlaybackEvent.objects.get(user=self.user).status, "uncertain")
+        self.assertFalse(MoviePlay.objects.filter(movie__user=self.user).exists())
+
+    @patch(
+        "integrations.imports.jellyfin_playback_reporting.decrypt_or_raise",
+        return_value="api-key",
+    )
+    @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
+    def test_imports_a_mapped_mal_movie_without_catalog_ids(self, mock_library, _decrypt):
+        self.account.server_id = "server-one"
+        self.account.save(update_fields=["server_id"])
+        self.user.group_scrobbled_anime = True
+        self.user.save(update_fields=["group_scrobbled_anime"])
+        item = Item.objects.create(
+            source="mal", media_type="anime", format="Movie", media_id="1889", title="Film",
+        )
+        scope = external_references.server_account_scope("jf-user", "server-one")
+        reference = external_references.save_observation(
+            self.user, "jellyfin", scope, "item_id", "jf-item", "movie", matched_item=item,
+        )
+        mock_library.return_value = [{
+            "Id": "jf-item", "Type": "Movie", "RunTimeTicks": 1_200_000_000, "ProviderIds": {},
+        }]
+        with (
+            patch("requests.sessions.Session.request") as outbound,
+            patch.object(Anime, "_auto_migrate_completed_flat_anime") as group_anime,
+        ):
+            counts, warnings = JellyfinPlaybackReportingImporter(
+                self.user, self.account,
+            ).import_data(playback_row())
+            self.assertEqual((counts["movie"], warnings), (1, ""))
+            self.assertEqual(outbound.call_count, 0)
+            group_anime.assert_not_called()
+        event = SourcePlaybackEvent.objects.get(reference=reference)
+        self.assertEqual((event.status, event.source_item_id), ("played", item.pk))
+        self.assertEqual(event.anime_play.item_id, item.pk)
+
     @patch(
         "integrations.imports.jellyfin_playback_reporting.decrypt_or_raise",
         return_value="api-key",
@@ -199,7 +293,7 @@ class PlaybackReportingImporterTests(TestCase):
         "integrations.imports.jellyfin_playback_reporting.fork_services_episode.resolve_or_create_season"
     )
     @patch("integrations.jellyfin_client.JellyfinClient.iter_library_items")
-    def test_resolves_episode_by_series_provider_id_and_numbers(
+    def test_resolves_tvdb_only_episode_on_a_dual_provider_series(
         self,
         mock_library,
         mock_resolve_season,
@@ -245,7 +339,7 @@ class PlaybackReportingImporterTests(TestCase):
             {
                 "Id": "jf-series",
                 "Type": "Series",
-                "ProviderIds": {"Tvdb": "42"},
+                "ProviderIds": {"Tmdb": "240", "Tvdb": "42"},
             },
             {
                 "Id": "jf-episode",

@@ -44,7 +44,7 @@ from app.models import (
     Sources,
     Status,
 )
-from app.providers import manual, services, tmdb
+from app.providers import manual, rottentomatoes, services, tmdb
 from app.services import metadata_resolution
 from app.services import trakt_popularity as trakt_popularity_service
 from app.services.floppy_identity import identity_for_item
@@ -55,6 +55,8 @@ from app.services.identity_watches import (
 from app.services.metadata_fields import (
     apply_carousel_fields,
     apply_detail_selection,
+    metadata_preferences,
+    observed_rating_chips,
     stored_detail_metadata,
     visible_rating,
 )
@@ -1103,6 +1105,12 @@ def season_details(
             season_metadata["season_title"] = season_metadata["title"]
             season_metadata["season_header_title"] = season_metadata["title"]
 
+    rating_selection = field_selection or metadata_preferences(None if public_view else request.user)
+    trakt_score = visible_rating(rating_selection, "trakt", trakt_score)
+    rt_visible = visible_rating(rating_selection, "rottentomatoes", True)
+    rt_item = show_item or (
+        season_item if season_item and season_item.episode_order_id else None
+    )
     context = {
         "user": request.user,
         "media": season_metadata,
@@ -1124,7 +1132,19 @@ def season_details(
             fetching_collection_data if not public_view else False
         ),
         "item_id_for_polling": item_id_for_polling if not public_view else None,
-        "trakt_score": visible_rating(field_selection, "trakt", trakt_score),
+        "trakt_score": trakt_score,
+        "observed_rating_chips": observed_rating_chips(field_selection, exclude={
+            source if season_metadata.get("score_count") is not None else None,
+            "trakt" if trakt_score else None,
+        }),
+        "rt_scores": (
+            rottentomatoes.cached_scores(
+                tv_with_seasons_metadata,
+                item=rt_item,
+                season_number=season_number,
+            )
+            if rt_visible else {}
+        ),
         "watch_providers": tmdb.filter_providers(
             season_metadata.get("providers"),
             request.user.watch_provider_region
@@ -1144,6 +1164,9 @@ def season_details(
             item=season_item,
             # The secondary fragment has no links menu, so it skips the lookups.
             viewer=None if public_view or render_secondary_only else request.user,
+            rt_metadata=tv_with_seasons_metadata,
+            rt_item=rt_item,
+            rt_season_number=season_number,
         ),
         "rt_extras_url": reverse(
             "rt_extras",
@@ -1153,7 +1176,7 @@ def season_details(
                 "media_id": media_id,
                 "season_number": season_number,
             },
-        ),
+        ) if rt_visible and not (field_selection and field_selection["stored_only"]) else None,
         "detail_tag_sections": build_detail_tag_sections(
             season_metadata,
             season_item,

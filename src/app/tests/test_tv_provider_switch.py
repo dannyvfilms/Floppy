@@ -1,6 +1,6 @@
 """Moving one user's tracked show between TMDB and TVDB (#1242)."""
 
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import requests
 from django.contrib.auth import get_user_model
@@ -13,6 +13,7 @@ from app.models import TV, Episode, Item, MediaTypes, Season, Sources, Status
 from app.models.credits import MetadataProviderPreference
 from app.models.episode_evidence import EpisodeEvidence
 from app.models.watch_state import WatchState, WatchStateChange, WatchStateSequence
+from app.providers.services import ProviderAPIError
 from app.services.episode_evidence import replace_provider_observations
 from app.services.episode_matching import episode_imdb_ids, verified_episode_ids
 from app.services.library_migration import (
@@ -21,6 +22,7 @@ from app.services.library_migration import (
     switch_tv_provider,
     tv_provider_switch_target,
 )
+from app.services.tv_switch_decision import SwitchDecision, _collect_episode_evidence
 from integrations.models import PlexWatchlistSyncItem
 from lists.models import CustomList, CustomListItem, ListActivity, ListActivityType
 
@@ -293,12 +295,68 @@ class TvProviderSwitchTests(TestCase):
         )
 
     def test_preview_collects_missing_evidence_once(self):
+        self._preview_collects_missing_evidence()
+
+    def test_preview_collects_episode_details_when_both_listings_exist(self):
+        self._preview_collects_missing_evidence(with_listings=True)
+
+    @patch("app.services.tv_switch_decision.tmdb.episode")
+    @patch("app.services.tv_switch_decision.tmdb.find")
+    @patch("app.services.tv_switch_decision.tmdb.tv_with_seasons")
+    @patch("app.services.tv_switch_decision.tmdb.tv")
+    @patch("app.services.tv_switch_decision.tvdb.episode")
+    @patch("app.services.tv_switch_decision.tvdb.tv_with_seasons")
+    def test_tvdb_evidence_probes_shifted_episode_after_missing_coordinate(
+        self, tvdb_list, tvdb_episode, tmdb_show, tmdb_list, find, tmdb_episode,
+    ):
+        decision = SwitchDecision(
+            1, "tvdb", "81189", "tmdb", "1396", self.user.pk,
+            evidence_seasons=(1,), evidence_episodes=((1, 1), (1, 2)),
+        )
+        tvdb_list.return_value = {"season/1": {"season_ids": {"tvdb": "4567"}}}
+        tvdb_episode.side_effect = [
+            {"episode_ids": {"tvdb": "349232"}},
+            {"episode_ids": {"tvdb": "349233", "tmdb": "62086"}},
+        ]
+        tmdb_show.return_value = {"related": {"seasons": [{"season_number": 2}]}}
+        tmdb_list.return_value = {
+            "season/2": {"episodes": [{"provider_episode_id": "62086", "episode_number": 5}]},
+        }
+        find.return_value = {"tv_episode_results": []}
+        missing = requests.Response()
+        missing.status_code = 404
+        tmdb_episode.side_effect = [
+            ProviderAPIError("tmdb", requests.HTTPError(response=missing)),
+            {"episode_ids": {"tmdb": "62086", "tvdb": "349233"}},
+        ]
+
+        self.assertEqual(_collect_episode_evidence(decision), tmdb_list.return_value)
+        self.assertEqual(tmdb_episode.call_args_list, [
+            call("1396", 1, 1, refresh_evidence=True),
+            call("1396", 2, 5, refresh_evidence=True),
+        ])
+
+    def _preview_collects_missing_evidence(self, *, with_listings=False):
         show, _, episode = self._tracked_pilot()
 
         target_metadata = {}
+        if with_listings:
+            self._catalog("tmdb", 1, "3572", [(1, "62085", None)], cross_season="4567")
+            target = self._catalog("tvdb", 1, "4567", [(1, "349232", None)])
+            target_metadata.update(_show_metadata("tvdb", "81189", "Show") | target)
 
         def collect(decision):
             self.assertEqual(decision.evidence_episodes, ((1, 1),))
+            if with_listings:
+                replace_provider_observations(
+                    "tmdb", show.media_id, 1, issuer="tmdb_episode_details",
+                    subject="episode:1", order_key="default", edition="default",
+                    observations=[{
+                        "entity_type": "episode", "native_id": "62085",
+                        "episode_number": 1, "cross_ids": {"tvdb": "349232"},
+                    }],
+                )
+                return target_metadata
             self._catalog(
                 "tmdb", 1, "3572", [(1, "62085", "349232")], cross_season="4567",
             )

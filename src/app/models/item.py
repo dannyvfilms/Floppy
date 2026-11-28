@@ -141,7 +141,6 @@ class ItemQuerySet(models.QuerySet):
             )
         else:
             result = super().bulk_create(objs, *args, **kwargs)
-        # Inspect what the conflict policy actually inserted or updated.
         fence_show_aliases(
             lambda: (
                 (item, old.get(item.pk, {}), item.provider_external_ids)

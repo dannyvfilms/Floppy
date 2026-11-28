@@ -44,7 +44,7 @@ from app.detail_secondary_props import (
     sidebar_labels,
 )
 from app.models import CollectionEntry, Episode, Item, MediaTypes
-from app.providers import manual, services, tmdb
+from app.providers import manual, rottentomatoes, services, tmdb
 from app.services import metadata_fields, metadata_resolution, youtube_game_watch
 from app.services.metadata_fallback import stored_metadata_fallback
 from app.tag_views import build_detail_tag_sections
@@ -629,6 +629,7 @@ class DetailPageView(drf_views.APIView):
             return response
         tracked = None if public_view else _owned_media(viewer, item)
         preference_language = None
+        provider_metadata = None
 
         try:
             with services.interactive_request_scope():
@@ -705,6 +706,8 @@ class DetailPageView(drf_views.APIView):
             metadata = stored_metadata_fallback(item, include_children=stored_detail)
 
         metadata = dict(metadata) if isinstance(metadata, dict) else {}
+        rt_metadata = (provider_metadata or {}) if detail_type == "season" else metadata
+        rt_season_number = season_number if detail_type == "season" else None
         if selection:
             metadata = metadata_fields.apply_metadata_fields(
                 metadata, selection, detail_kind=identity.kind
@@ -798,22 +801,27 @@ class DetailPageView(drf_views.APIView):
             metadata["image"] = f"https://i.ytimg.com/vi/{media_id}/hqdefault.jpg"
 
         score_chips = []
+        rating_selection = selection or metadata_fields.metadata_preferences(scope_viewer)
         score_builders = (
-            ("Trakt", _build_trakt_popularity_context(item, media_type)),
-            ("IMDb", _build_imdb_rating_context(item, media_type)),
-            ("MyAnimeList", _build_mal_rating_context(item, media_type)),
-            ("OpenCritic", _build_opencritic_context(item, media_type)),
+            ("trakt", "Trakt", _build_trakt_popularity_context(item, media_type)),
+            ("imdb", "IMDb", _build_imdb_rating_context(item, media_type)),
+            ("mal", "MyAnimeList", _build_mal_rating_context(item, media_type)),
+            ("opencritic", "OpenCritic", _build_opencritic_context(item, media_type)),
         )
-        rating_sources = {"Trakt": "trakt", "IMDb": "imdb", "MyAnimeList": "mal"}
-        for label, legacy_score in score_builders:
-            score = legacy_score
-            provider = rating_sources.get(label)
-            if selection and provider:
-                saved = selection["provider_ratings"].get(provider)
-                if saved:
-                    score = {**(score or {}), "rating": saved["score"], "rating_count": saved["vote_count"], "scale": saved["scale"]}
-            if score := metadata_fields.visible_rating(selection, provider, score):
-                score_chips.append({"label": label, **_primitive(score)})
+        for provider, label, legacy_score in score_builders:
+            if score := metadata_fields.visible_rating(rating_selection, provider, legacy_score):
+                score_chips.append({"key": provider, "label": label, **_primitive(score)})
+        for observed in metadata_fields.observed_rating_chips(selection):
+            existing = next((chip for chip in score_chips if chip["key"] == observed["key"]), None)
+            if existing is None:
+                score_chips.append(observed)
+            else:
+                existing.update(observed, rating_count=observed["count"])
+        if metadata_fields.visible_rating(rating_selection, "rottentomatoes", True):
+            rt_scores = rottentomatoes.cached_scores(
+                rt_metadata, item=item, season_number=rt_season_number,
+            )
+            score_chips.extend(rottentomatoes.score_chips(rt_scores))
         if not public_view and tracked is not None and tracked.score is not None:
             score_chips.insert(0, {"label": "Your score", "value": _primitive(tracked.score), "kind": "viewer"})
 
@@ -913,6 +921,9 @@ class DetailPageView(drf_views.APIView):
             metadata.get("display_provider") or source,
             item=item,
             viewer=None if public_view else viewer,
+            rt_metadata=rt_metadata,
+            rt_item=item,
+            rt_season_number=rt_season_number,
         )
         _apply_cached_hltb_link(metadata, item)
         game_lengths = _build_game_lengths_context(item) if media_type == app_models.MediaTypes.GAME.value else None
@@ -1363,7 +1374,6 @@ def _collection_entries(request, tracked_type, **lookup):
             serializer_class=CollectionEntrySerializer,
         ),
     }
-    # Descendant copies are context for the title's collection audit.
     context_items = candidates
     if tracked_type in (MediaTypes.TV.value, MediaTypes.ANIME.value, MediaTypes.SEASON.value):
         # A collected episode can predate its parent Item.
@@ -1804,6 +1814,9 @@ _SCORE_LOGOS = {
     "trakt": "img/trakt-logo.svg",
     "imdb": "img/imdb-logo.png",
     "opencritic": "img/opencritic-logo.svg",
+    "tvdb": "img/tvdb-logo.png",
+    "tomatometer": "img/rottentomatoes-logo.svg",
+    "popcornmeter": "img/rottentomatoes-logo.svg",
 }
 
 
@@ -1967,6 +1980,7 @@ class MediaScoresView(drf_views.APIView):
 
         episode = request.query_params.get("episode_number")
         try:
+            season_number = int(season_number) if season_number is not None else None
             item = _stored_item(media_type, source, media_id, season_number, episode_number=episode,
                                 library_media_type=request.query_params.get("library_media_type"))
         except (TypeError, ValueError):
@@ -1978,9 +1992,11 @@ class MediaScoresView(drf_views.APIView):
         viewer = request.user if request.query_params.get("public_view") != "1" else None
         if item and not _visible_metadata_item(item, viewer, request.query_params.get("public_list")):
             return Response({"detail": "Media not found."}, status=HTTP.NOT_FOUND)
-        visibility = metadata_fields.metadata_preferences(viewer)["rating_visibility"] if route_type in {"tv", "season", "episode", "movie", "anime"} else {}
+        selection = metadata_fields.select_metadata_fields(item, viewer) if item else None
+        visibility = (selection or metadata_fields.metadata_preferences(viewer))["rating_visibility"]
         if item is not None:
-            if item.provider_rating is not None and item.provider_rating_count is not None:
+            has_primary = item.provider_rating is not None and item.provider_rating_count is not None
+            if has_primary:
                 chips.append({
                     "key": "provider",
                     "label": source,
@@ -1996,7 +2012,7 @@ class MediaScoresView(drf_views.APIView):
                 chips.append({"key": "imdb", "label": "IMDb",
                               "rating": imdb["rating"], "count": imdb["rating_count"]})
             mal = _build_mal_rating_context(item, route_type)
-            if mal:
+            if mal and (source != "mal" or not has_primary):
                 chips.append({"key": "mal", "label": "MyAnimeList",
                               "rating": mal["rating"], "count": mal["rating_count"]})
             critic = _build_opencritic_context(item, route_type)
@@ -2006,6 +2022,23 @@ class MediaScoresView(drf_views.APIView):
                     "count": None, "percentRecommended": critic["percent_recommended"],
                     "tier": critic["tier"], "url": critic["url"],
                 })
+        if selection:
+            for observed in metadata_fields.observed_rating_chips(selection):
+                key = observed["key"]
+                if key == source and not any(chip["key"] == key for chip in chips):
+                    key = "provider"
+                existing = next((chip for chip in chips if chip["key"] == key), None)
+                row = {**observed, "key": key}
+                if existing is None:
+                    chips.append(row)
+                else:
+                    existing.update(row)
+        if item and visibility.get("rottentomatoes", True):
+            rt_scores = rottentomatoes.cached_scores(
+                None, item=item,
+                season_number=season_number if route_type == "season" else None,
+            )
+            chips.extend(rottentomatoes.score_chips(rt_scores))
         graphs = {}
         if route_type in (MediaTypes.TV.value, MediaTypes.ANIME.value):
             for key, flags in (("provider", {}), ("trakt", {"use_trakt": True}),
@@ -2035,12 +2068,15 @@ class MediaScoresView(drf_views.APIView):
             key: request.build_absolute_uri(static(path))
             for key, path in {
                 "provider": _SCORE_LOGOS.get(source),
-                **{key: _SCORE_LOGOS[key] for key in ("trakt", "imdb", "mal", "opencritic")},
+                **{key: _SCORE_LOGOS[key] for key in ("trakt", "imdb", "mal", "opencritic", "tmdb", "tvdb", "tomatometer", "popcornmeter")},
             }.items()
             if path
         }
         return Response({
-            "chips": [chip for chip in chips if visibility.get(source if chip["key"] == "provider" else chip["key"], True)],
+            "chips": [
+                chip for chip in chips
+                if visibility.get(chip.get("provider") or (source if chip["key"] == "provider" else chip["key"]), True)
+            ],
             "graphs": graphs, "gameLengths": game_lengths, "logos": logos,
         }, headers=PRIVATE_METADATA_HEADERS)
 

@@ -14,11 +14,12 @@ import logging
 from urllib.parse import urlencode
 
 from django.core.cache import cache
-from django.db.models import Q
+from django.db.models import Case, Q, When
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from app.models import MediaTypes, Sources
+from app.services.episode_evidence import native_id
 from integrations.imports.helpers import (
     ConnectionAuthError,
     MediaImportError,
@@ -340,21 +341,19 @@ def start_search(user, app, instance_id, kind, arr_id, season=None):
 PLEX_WEB = "https://app.plex.tv/desktop/#!/server/{machine}/details?key=%2Flibrary%2Fmetadata%2F{key}"
 
 
-def _plex_link(user, source, item_type, media_id):
+def _plex_link(user, pages_scope, item_type, item_ids):
     """Return the Plex web page for the viewer's copy, from the cached rating key."""
     from app.models import CollectionEntry
 
     # The copy is looked up before the account: most titles have no Plex copy,
     # and the missing account would cost its own query on every detail page.
+    scope = Q(item_id__in=item_ids)
+    for provider, media_id in pages_scope:
+        scope |= Q(item__source=provider, item__media_id=media_id, item__media_type=item_type)
     entry = (
-        CollectionEntry.objects.filter(
-            user=user,
-            item__source=source,
-            item__media_type=item_type,
-            item__media_id=str(media_id),
-            plex_rating_key__isnull=False,
-        )
+        CollectionEntry.objects.filter(scope, user=user, plex_rating_key__isnull=False)
         .exclude(plex_rating_key="")
+        .order_by(Case(When(item_id__in=item_ids, then=0), default=1), "-collected_at", "pk")
         .values("plex_rating_key", "plex_uri")
         .first()
     )
@@ -408,11 +407,11 @@ def server_link_groups(user, source, media_type, media_id, *, item=None):
     item_ids = (item.pk,) if item else ()
     if identity and (identity.has_relationships or identity.shared_group_id):
         members = list(member_identities(identity, user).values_list("source", "media_id", "item_id"))
-        pairs.update((provider, native_id) for provider, native_id, _ in members)
+        pairs.update((provider, media_id) for provider, media_id, _ in members)
         item_ids = tuple(pk for _, _, pk in members if pk is not None)
     pages_scope = Q(pk__in=[])
-    for provider, native_id in pairs:
-        pages_scope |= Q(provider=provider, media_id=native_id)
+    for provider, series_id in pairs:
+        pages_scope |= Q(provider=provider, media_id=series_id)
     pages = list(
         SourcePage.objects.filter(
             pages_scope, user=user, source__in=(arr, "jellyfin"), media_type=item_type,
@@ -421,7 +420,7 @@ def server_link_groups(user, source, media_type, media_id, *, item=None):
     groups = []
 
     players = []
-    plex = _plex_link(user, source, item_type, media_id)
+    plex = _plex_link(user, pairs, item_type, item_ids)
     if plex:
         players.append(plex)
     # Emby is left out: it reports playback only, so it cannot say what is
@@ -442,14 +441,10 @@ def server_link_groups(user, source, media_type, media_id, *, item=None):
 
     linked_accounts = set()
     seen_pages = set()
-    for instance_id, path in jellyfin_pages:
-        account = by_instance.get(instance_id)
-        if account and (account.pk, path) not in seen_pages:
-            seen_pages.add((account.pk, path))
-            linked_accounts.add(account.pk)
-            server_query = "&" + urlencode({"serverId": account.server_id}) if account.server_id else ""
-            players.append(jellyfin_link(account, path + server_query))
-    if identity:
+
+    def add_reference_links():
+        if not identity:
+            return
         reference_type = "tv" if identity.kind == "show" else identity.kind
         for account in jellyfin_accounts:
             if account.pk in linked_accounts:
@@ -460,13 +455,39 @@ def server_link_groups(user, source, media_type, media_id, *, item=None):
                 if account.server_id:
                     query["serverId"] = account.server_id
                 players.append(jellyfin_link(account, "web/#/details?" + urlencode(query)))
+                linked_accounts.add(account.pk)
+
+    exact_episode = identity and identity.kind == "episode"
+    if exact_episode:
+        add_reference_links()
+    for instance_id, path in jellyfin_pages:
+        account = by_instance.get(instance_id)
+        if account and account.pk not in linked_accounts and (account.pk, path) not in seen_pages:
+            seen_pages.add((account.pk, path))
+            server_query = "&" + urlencode({"serverId": account.server_id}) if account.server_id else ""
+            players.append(jellyfin_link(account, path + server_query))
+    if not exact_episode:
+        linked_accounts.update(account_id for account_id, _path in seen_pages)
+        add_reference_links()
     if players:
         groups.append(("Players", players))
 
-    if user.seerr_url and source == Sources.TMDB.value:
-        seerr_type = "movie" if arr == "radarr" else "tv"
-        url = f"{user.seerr_url.rstrip('/')}/{seerr_type}/{media_id}"
-        groups.append(("Requests", [("Seerr", url, "seerr")]))
+    if user.seerr_url:
+        tmdb_ids = {
+            tmdb_id for provider, candidate in pairs
+            if provider == Sources.TMDB.value and (tmdb_id := native_id(candidate))
+        }
+        seerr_id = native_id(media_id) if source == Sources.TMDB.value else None
+        if seerr_id is None and item and item.episode_order_id:
+            order = item.episode_order
+            if order.provider == Sources.TMDB.value:
+                seerr_id = native_id(order.series_id)
+        if seerr_id is None and len(tmdb_ids) == 1:
+            seerr_id = next(iter(tmdb_ids))
+        if seerr_id:
+            seerr_type = "movie" if arr == "radarr" else "tv"
+            url = f"{user.seerr_url.rstrip('/')}/{seerr_type}/{seerr_id}"
+            groups.append(("Requests", [("Seerr", url, "seerr")]))
 
     arr_pages = [(instance_id, path) for app, instance_id, path in pages if app == arr]
     instances = (

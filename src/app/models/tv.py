@@ -1861,12 +1861,14 @@ class Season(Media):
         end_date,
         watch_operation_id=None,
         external_id=None,
+        *,
+        episode_item=None,
         **episode_fields,
     ):
         """Create or add a repeat to an episode of the season."""
         from app import fork_services_episode
 
-        item = self.get_episode_item(episode_number)
+        item = episode_item if episode_item is not None else self.get_episode_item(episode_number)
 
         result = fork_services_episode.create_episode_watch(
             self,

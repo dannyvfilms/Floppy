@@ -32,6 +32,7 @@ class EpisodeCatalogue:
         self.claimants = defaultdict(set)
         self.members = defaultdict(set)
         self.listed_seasons = set()
+        self.detail_responses = set()
         self.invalid = set()
         self.revisions = []
         if manifests is None:
@@ -46,8 +47,10 @@ class EpisodeCatalogue:
                 continue
             self.revisions.append((manifest.pk, manifest.revision, manifest.valid))
             season = manifest.season_number
+            scope, _, number = manifest.subject.partition(":")
+            if scope == "episode" and number.isdecimal():
+                self.detail_responses.add((season, int(number)))
             if not manifest.valid:
-                scope, _, number = manifest.subject.partition(":")
                 self.invalid.add(
                     (
                         season,

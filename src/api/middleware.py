@@ -180,7 +180,6 @@ class ApiJsonErrorMiddleware:
             return None
 
         if is_stale_switch_address(exception):
-            # The shared database middleware handles this conflict on web and API.
             return None
 
         busy = database_busy_response(exception, request=request)

@@ -38,8 +38,8 @@ FIELDS = (
     "episode_thumbnail",
     "release_date",
 )
-CATALOG_PROVIDERS = ("tmdb", "tvdb", "imdb", "mal")
-RATING_PROVIDERS = (*CATALOG_PROVIDERS, "trakt", "simkl")
+CATALOG_PROVIDERS = ("tmdb", "tvdb", "mal")
+RATING_PROVIDERS = ("tmdb", "tvdb", "imdb", "mal", "trakt", "rottentomatoes", "opencritic")
 ARTWORK_FIELDS = {"poster", "backdrop", "logo", "episode_thumbnail"}
 DETAIL_KEYS = {
     "title": "title",
@@ -61,10 +61,19 @@ DETAIL_DATE_KEYS = {
 def metadata_preferences(viewer):
     """Read preferences with their public shape, including for anonymous reads."""
     data = getattr(viewer, "metadata_field_preferences", {})
+    def known_providers(order):
+        return [provider for provider in order if provider in CATALOG_PROVIDERS]
+
     return {
-        "default_order": list(data.get("default_order", ())),
-        "field_orders": dict(data.get("field_orders", {})),
-        "rating_visibility": dict(data.get("rating_visibility", {})),
+        "default_order": known_providers(data.get("default_order", ())),
+        "field_orders": {
+            field: order for field, stored in data.get("field_orders", {}).items()
+            if field in FIELDS and (order := known_providers(stored))
+        },
+        "rating_visibility": {
+            provider: visible for provider, visible in data.get("rating_visibility", {}).items()
+            if provider in RATING_PROVIDERS
+        },
     }
 
 
@@ -193,7 +202,8 @@ def clear_metadata_override(identity, viewer, field):
     overrides = MetadataFieldOverride.objects.filter(user=viewer, field=field)
     if identity.item_id and (identity.has_relationships or identity.shared_group_id):
         lock_identity_graph()
-        overrides.filter(identity__in=member_identities(identity, viewer)).delete()
+        members = member_identities(identity, viewer).filter(item_id__isnull=False)
+        overrides.filter(identity__in=members).delete()
         return
     removed, _ = overrides.filter(identity=identity).delete()
     if not identity.item_id and not removed:
@@ -332,9 +342,14 @@ def select_metadata_fields(
     if owner:
         rows = MetadataFieldOverride.objects.filter(user=owner)
         if identity.has_relationships or identity.shared_group_id:
-            peers = member_identities(identity, owner).exclude(pk=identity.pk)
+            peers = (
+                member_identities(identity, owner)
+                .filter(item_id__isnull=False)
+                .exclude(pk=identity.pk)
+            )
             inherited = rows.filter(identity__in=peers).order_by(
-                "identity__original_item_id", "identity_id",
+                "identity__original_item_id",
+                "identity_id",
             )
             for field, value in inherited.values_list("field", "value"):
                 overrides.setdefault(field, value)
@@ -504,6 +519,20 @@ def visible_rating(selection, provider, rating):
     if selection and not selection["rating_visibility"].get(provider, True):
         return None
     return rating
+
+
+def observed_rating_chips(selection, *, exclude=()):
+    """Return visible saved ratings for the shared detail score rows."""
+    labels = {"tmdb": "TMDB", "tvdb": "TheTVDB", "imdb": "IMDb", "mal": "MyAnimeList", "trakt": "Trakt"}
+    ratings = (selection or {}).get("provider_ratings", {})
+    return [
+        {
+            "key": provider, "provider": provider, "label": labels[provider],
+            "rating": rating["score"], "count": rating["vote_count"], "scale": rating["scale"],
+        }
+        for provider in labels
+        if provider not in exclude and (rating := ratings.get(provider))
+    ]
 
 
 def apply_metadata_fields(metadata, selection, *, detail_kind=None):

@@ -17,10 +17,13 @@ export const METADATA_PROVIDERS = {
   imdb: 'IMDb',
   mal: 'MyAnimeList',
   trakt: 'Trakt',
-  simkl: 'Simkl',
+  rottentomatoes: 'Rotten Tomatoes',
+  opencritic: 'OpenCritic',
 };
 
-export const METADATA_CATALOGS = ['tmdb', 'tvdb', 'imdb', 'mal'];
+export const METADATA_CATALOGS = ['tmdb', 'tvdb', 'mal'];
+
+export const METADATA_RATING_PROVIDERS = ['tmdb', 'tvdb', 'imdb', 'mal', 'trakt', 'rottentomatoes', 'opencritic'];
 
 export const METADATA_PROVIDER_ALIASES = {
   tmdb: 'tmdb',
@@ -30,6 +33,9 @@ export const METADATA_PROVIDER_ALIASES = {
   myanimelist: 'mal',
   mal: 'mal',
   trakt: 'trakt',
+  rottentomatoes: 'rottentomatoes',
+  'rotten tomatoes': 'rottentomatoes',
+  opencritic: 'opencritic',
   simkl: 'simkl',
 };
 

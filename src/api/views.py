@@ -54,6 +54,7 @@ from app.services.metadata_observations import capture_provider_observations
 from app.services.metadata_sync import (
     catalog_sync_payload,
     enrich_synced_item,
+    refresh_synced_episodes,
     season_sync_episode_items,
     sync_podcast_show_from_rss,
 )
@@ -72,7 +73,7 @@ from integrations.oauth_scope_info import has_full_account_access
 from integrations.state.ratings import rating_edit
 from lists import tasks as list_tasks
 from lists.forms import CustomListForm, validate_public_slug
-from lists.models import CustomList, CustomListItem
+from lists.models import AmbiguousLinkedListItems, CustomList, CustomListItem
 from lists.views_helpers import (
     _build_media_type_breakdown,
     _get_list_completed_counts,
@@ -675,7 +676,12 @@ class ListDetailView(drf_views.APIView):
         if err:
             return err
         lists_by_item_id = build_lists_by_item_id(user, paginated_data["results"])
-        item_ids = [getattr(entry, "item_id", None) or entry.pk for entry in paginated_data["results"]]
+        item_ids = [
+            entry.list_display_item.pk
+            if hasattr(entry, "list_display_item")
+            else getattr(entry, "item_id", None) or entry.pk
+            for entry in paginated_data["results"]
+        ]
         list_added_by_item_id = dict(
             CustomListItem.objects.filter(custom_list=user_list, item_id__in=item_ids)
             .values_list("item_id", "date_added")
@@ -686,6 +692,7 @@ class ListDetailView(drf_views.APIView):
                 "paginated_items": paginated_data,
                 "lists_by_item_id": lists_by_item_id,
                 "list_added_by_item_id": list_added_by_item_id,
+                "list_rating_viewer_id": user.pk,
                 "completed_counts": _get_list_completed_counts(media_user, [user_list.id]),
                 "media_type_breakdown": _build_media_type_breakdown(user_list),
             },
@@ -890,6 +897,7 @@ class ListItemsView(drf_views.APIView):
             context={
                 "serialize_items_as_media": True,
                 "lists_by_item_id": lists_by_item_id,
+                "list_rating_viewer_id": user.pk,
             },
             homogeneous=False,
         )
@@ -2269,11 +2277,20 @@ class MediaListDetailView(drf_views.APIView):
                 source,
                 media_type,
                 library_media_type=request.query_params.get("library_media_type"),
+                viewer=user,
             )
         except CustomListItem.DoesNotExist:
             return Response(
                 {"detail": "Media not found in the list."},
                 status=HTTP.NOT_FOUND,
+            )
+        except AmbiguousLinkedListItems:
+            return Response(
+                {
+                    "detail": "Choose the exact linked list entry to remove.",
+                    "code": "AMBIGUOUS_LINKED_LIST_ITEM",
+                },
+                status=HTTP.CONFLICT,
             )
         except CustomListItem.MultipleObjectsReturned:
             return Response(
@@ -3561,6 +3578,7 @@ class MediaSeasonConsumptionEntryDetailView(drf_views.APIView):
         return Response(serialized_data, status=HTTP.OK)
 
     @extend_schema(parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM])
+    @rating_edit
     def patch(
         self,
         request,
@@ -3772,6 +3790,8 @@ class MediaSeasonListDetailView(drf_views.APIView):
                 source,
                 MediaTypes.SEASON.value,
                 season_number=season_number,
+                library_media_type=request.query_params.get("library_media_type"),
+                viewer=user,
             )
         except CustomListItem.DoesNotExist:
             return Response(
@@ -3779,6 +3799,11 @@ class MediaSeasonListDetailView(drf_views.APIView):
                 status=HTTP.NOT_FOUND,
             )
 
+        except CustomListItem.MultipleObjectsReturned:
+            return Response(
+                {"detail": "Choose the list entry to remove."},
+                status=HTTP.CONFLICT,
+            )
         list_item.delete()
         return Response(status=HTTP.NO_CONTENT)
 
@@ -4025,6 +4050,7 @@ class MediaSeasonSyncView(drf_views.APIView):
                     ["title", "original_title", "localized_title", "image"],
                     batch_size=100,
                 )
+                refresh_synced_episodes(episodes_to_update, request.user)
 
             if episode_item_ids_with_title_changes:
                 history_user_ids = (
@@ -5006,6 +5032,8 @@ class MediaEpisodeListDetailView(drf_views.APIView):
                 MediaTypes.EPISODE.value,
                 season_number=season_number,
                 episode_number=episode_number,
+                library_media_type=request.query_params.get("library_media_type"),
+                viewer=user,
             )
         except CustomListItem.DoesNotExist:
             return Response(
@@ -5013,6 +5041,11 @@ class MediaEpisodeListDetailView(drf_views.APIView):
                 status=HTTP.NOT_FOUND,
             )
 
+        except CustomListItem.MultipleObjectsReturned:
+            return Response(
+                {"detail": "Choose the list entry to remove."},
+                status=HTTP.CONFLICT,
+            )
         list_item.delete()
         return Response(status=HTTP.NO_CONTENT)
 
