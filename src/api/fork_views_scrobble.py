@@ -5,13 +5,21 @@
 import logging
 from http import HTTPStatus as HTTP  # noqa: N814
 
+from django.db.models import Q
 from drf_spectacular.utils import extend_schema
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
 import app.providers.tmdb
 from app import live_playback
-from app.models import MediaTypes, PlaybackProgress, Sources
+from app.models import (
+    MediaTypes,
+    Movie,
+    MoviePlay,
+    PlaybackProgress,
+    Sources,
+    Status,
+)
 from app.providers import services
 from app.providers.services import ProviderAPIError
 from app.services.sync_lock import state_transaction
@@ -165,6 +173,23 @@ def _runtime_seconds(item):
     return usable * 60 if usable else 0
 
 
+def _has_remaining_viewing(user, item):
+    """Whether a finished viewing of a movie is still recorded after unwatch.
+
+    The saved resume point is only cleared once none is left, so unmarking one
+    viewing never wipes the position of another one in progress (#2210).
+    """
+    if item.media_type != MediaTypes.MOVIE.value:
+        return False
+    movies = Movie.objects.filter(user=user, item=item)
+    return (
+        movies.filter(
+            Q(status=Status.COMPLETED.value) | Q(end_date__isnull=False)
+        ).exists()
+        or MoviePlay.objects.filter(movie__in=movies).exists()
+    )
+
+
 # /api/v1/scrobble/
 class ScrobbleView(drf_views.APIView):
     """Generic start/pause/stop/unwatch events for third-party clients.
@@ -275,7 +300,9 @@ class ScrobbleView(drf_views.APIView):
                         "type": "string",
                         "format": "date-time",
                         "nullable": True,
-                        "description": "Only used by 'stop'. Defaults to now.",
+                        "description": "Used by 'stop' (defaults to now) and "
+                        "by movie 'unwatch', where it names which viewing to "
+                        "retract: the one finished at this time.",
                     },
                     "score": {
                         "type": "number",
@@ -470,15 +497,25 @@ class ScrobbleView(drf_views.APIView):
                 status=HTTP.NOT_FOUND,
             )
 
+        retracted = False
         if item is not None:
-            retract_watch(request.user, item)
-            with state_transaction(request.user.pk):
-                PlaybackProgress.objects.filter(
-                    user=request.user,
-                    item=item,
-                ).delete()
+            raw_played_at = data.get("played_at")
+            result = retract_watch(
+                request.user,
+                item,
+                played_at=try_parse_datetime_input(raw_played_at)
+                if raw_played_at
+                else None,
+            )
+            retracted = bool(result.deleted_plays or result.rows_reverted)
+            if not _has_remaining_viewing(request.user, item):
+                with state_transaction(request.user.pk):
+                    PlaybackProgress.objects.filter(
+                        user=request.user,
+                        item=item,
+                    ).delete()
 
-        return Response({"detail": "accepted"}, status=HTTP.OK)
+        return Response({"detail": "accepted", "retracted": retracted}, status=HTTP.OK)
 
     def _pause_is_resumable(self, user, media_type, ids, data):
         """Whether a pause is a real resume point worth persisting.

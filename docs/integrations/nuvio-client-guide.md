@@ -298,14 +298,25 @@ POST /api/v1/scrobble/
 
 | Situation | Result |
 |---|---|
-| Title has a watch | The recorded watch is retracted and its resume point is cleared |
+| Title has exactly one watch | That watch is retracted and its resume point is cleared |
+| Movie has several watches and the request carries `played_at` | Only the watch finished at that time (within one second) is retracted |
+| Movie has several watches and no `played_at` | Nothing is retracted: Floppy cannot tell which viewing you mean, so every viewing, date, note and score is kept |
+| `played_at` matches no watch, or the watch holds several plays | Nothing is retracted |
 | Title is already unwatched | Accepted; nothing changes |
 | Same `client_event_id` again | The first result, no second mutation |
 
-This is a retraction, not a history wipe. Floppy removes the watch the client
-recorded and leaves plays it cannot attribute to the request alone, so a
-second viewing recorded elsewhere is not lost. An episode is addressed with
-`season_number` and `episode_number` like a stop.
+The response is `{"detail": "accepted", "retracted": true|false}`. `retracted`
+is `false` when nothing was changed, including the ambiguous cases above; the
+request is still accepted so a retry never fails. A client that marked a movie
+watched should send the same `played_at` on its `unwatch` as on the `stop`
+that recorded it, so the unmark is exact even after a rewatch. The saved
+resume point is cleared only when no watched viewing remains, so unmarking one
+viewing never wipes a rewatch in progress.
+
+This is a retraction, not a history wipe. Floppy never matches a viewing by
+title and never reverts one it cannot attribute, so a second viewing recorded
+elsewhere is not lost. An episode is addressed with `season_number` and
+`episode_number` like a stop; with no attribution it drops only the latest play.
 
 **Do not use `PUT .../watched-state/` for this.** It records the watched
 state in Floppy's sync ledger only. It adds no library entry, does not turn
