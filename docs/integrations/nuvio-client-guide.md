@@ -448,10 +448,20 @@ wins over `progress_percent`.
 
 | NuvioTV event | Sent to Floppy | Result in Floppy |
 |---|---|---|
-| Playback starts or pauses | `start` / `pause`, `progress_percent` | Now Playing card at that position |
+| Playback starts | `start`, `progress_percent` | Now Playing card at that position |
+| Playback pauses at 1% or more | `pause`, `progress_percent` | Now Playing card, plus resume point stored and In Progress, never Completed |
 | Stop at 80% or more | `stop`, `progress_percent`, `completed: true` | Completed, one play, resume point stored |
 | Stop from 1% to 80% | `stop`, `progress_percent`, `completed: false` | In Progress, never Completed, resume point stored |
 | Stop under 1% | Not sent | Nothing (a skim) |
+
+A `pause` is persisted because a player can exit while paused and never send a
+`stop`. It writes exactly what an unfinished stop writes (`completed` is forced
+to false, so a pause at 95% is still In Progress), and only when it carries a
+position: `progress_percent` of at least 1, or `position_seconds` past the same
+skim floor a stop uses. A missing, zero or skim-length offset stays live-card
+only. Repeated pauses update one resume point and add no history. A pause never
+overwrites the progress of a title whose last stop completed it. A later `stop`
+still completes the title as before.
 
 It identifies a title by `imdb`, `tmdb` or `tvdb` as strings, plus `anidb` for
 anime. An event with none of them, an episode with no season and episode number,
