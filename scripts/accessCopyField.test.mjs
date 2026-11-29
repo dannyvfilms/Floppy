@@ -180,15 +180,20 @@ test('Copy writes the token from the input through the Clipboard API', async () 
   const announcement = host.querySelector('span[aria-live]');
   assert.equal(announcement.getAttribute('aria-live'), 'polite');
   assert.equal(announcement.textContent, '');
-  await press(COPY);
+  // Clear the recorder so it holds only names rendered after the copy.
+  const copy = globalThis.__buttons[COPY].onPress;
+  globalThis.__buttons = {};
+  await act(async () => { await copy(); await tick(); });
   assert.deepEqual(written, [SECRET]);
-  // The icon button now announces the copied state.
-  assert.ok(globalThis.__buttons['Copied!'], 'copied state is exposed on the icon button');
+  // Only the live region announces the copied state; the icon button keeps its
+  // copy name so screen readers do not announce "Copied!" twice.
   assert.equal(announcement.textContent, 'Copied!');
+  assert.ok(globalThis.__buttons[COPY], 'icon button keeps its copy name after copying');
+  assert.equal(globalThis.__buttons['Copied!'], undefined);
 
   // The value is read at copy time from the adapter-owned node.
   input.value = 'flp_rotated';
-  await press('Copied!');
+  await press(COPY);
   assert.deepEqual(written, [SECRET, 'flp_rotated']);
   await act(async () => dispose());
 });
@@ -206,7 +211,7 @@ test('inline Copy is disabled until the pending clipboard write settles', async 
   assert.equal(globalThis.__buttons[COPY].onPress, undefined);
 
   await act(async () => { finishWrite(); await copy; });
-  assert.equal(globalThis.__buttons['Copied!'].disabled, false);
+  assert.equal(globalThis.__buttons[COPY].disabled, false);
   await act(async () => dispose());
 });
 

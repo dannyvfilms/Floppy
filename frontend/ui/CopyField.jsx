@@ -112,7 +112,7 @@ export function CopyField({
           {valueSlot || <Text selectable accessibilityLabel={`${label}: ${value}`} style={[styles.value, { color: colors.textSecondary }]}>{value}</Text>}
         </View>
         <Pressable accessibilityRole="button"
-          accessibilityLabel={copied ? copiedLabel : `${copyLabel} ${label}`}
+          accessibilityLabel={`${copyLabel} ${label}`}
           accessibilityState={{ disabled: unavailable, busy }}
           disabled={unavailable} onPress={unavailable ? undefined : copy}
           style={[styles.inlineButton, { opacity: blocked ? 0.5 : 1 }]}>
