@@ -58,14 +58,26 @@ def _revert_status(row):
     return True
 
 
+def _is_viewing(row):
+    """Whether a tracking row records a finished viewing of the movie."""
+    return row.status == Status.COMPLETED.value or row.end_date is not None
+
+
+def _same_moment(left, right):
+    """Whether two timestamps name the same instant, to client precision."""
+    return left is not None and abs((left - right).total_seconds()) <= 1
+
+
 @transaction.atomic
-def retract_movie_watch(user, item, *, external_id=None):
+def retract_movie_watch(user, item, *, external_id=None, played_at=None):
     """Retract a movie watch, keeping unattributable plays.
 
     With an ``external_id`` this removes exactly the play that event created.
-    Without one it reverts the row's status and keeps every play, because
-    "this movie is not watched any more" is not evidence about which viewing
-    was wrong.
+    With ``played_at`` it reverts only the single play-less viewing finished at
+    that moment. Without either, "this movie is not watched any more" is not
+    evidence about which viewing was wrong, so the row is reverted only when it
+    is the one unambiguous viewing; two or more completed viewings, or one that
+    holds several plays, are all kept (#2210).
     """
     from app.models import Movie, MoviePlay
 
@@ -73,21 +85,46 @@ def retract_movie_watch(user, item, *, external_id=None):
     if not rows:
         return RetractionResult()
 
+    plays = MoviePlay.objects.filter(movie__in=rows)
     deleted = 0
+    touched = set()
     if external_id:
-        deleted, _ = MoviePlay.objects.filter(
-            movie__in=rows,
-            external_id=external_id,
-        ).delete()
+        touched = set(
+            plays.filter(external_id=external_id).values_list("movie_id", flat=True),
+        )
+        deleted, _ = plays.filter(external_id=external_id).delete()
 
-    preserved = MoviePlay.objects.filter(movie__in=rows).count()
-    reverted = sum(_revert_status(row) for row in rows)
+    play_movie_ids = set(plays.values_list("movie_id", flat=True))
+    viewings = [row for row in rows if _is_viewing(row)]
+    if external_id:
+        # A row that lost its last play has no viewing left; one that still
+        # has plays keeps its status and takes the latest remaining date.
+        targets = [
+            row for row in rows if row.pk in touched and row.pk not in play_movie_ids
+        ]
+        for row in rows:
+            if row.pk in touched and row.pk in play_movie_ids:
+                latest = row.plays.order_by("-end_date", "-id").first()
+                row.end_date = latest.end_date
+                row.save(update_fields=["end_date"])
+    elif played_at is not None:
+        targets = [
+            row
+            for row in viewings
+            if row.pk not in play_movie_ids and _same_moment(row.end_date, played_at)
+        ][:1]
+    elif len(viewings) <= 1 and not play_movie_ids:
+        targets = rows
+    else:
+        targets = []
+
+    reverted = sum(_revert_status(row) for row in targets)
 
     return RetractionResult(
         deleted_plays=deleted,
-        preserved_plays=preserved,
+        preserved_plays=plays.count(),
         rows_reverted=reverted,
-        attributable=bool(external_id and deleted),
+        attributable=bool(deleted or (played_at is not None and reverted)),
     )
 
 
@@ -143,10 +180,22 @@ def retract_episode_watch(
     )
 
 
-def retract_watch(user, item, *, external_id=None, watch_operation_id=None):
+def retract_watch(
+    user,
+    item,
+    *,
+    external_id=None,
+    watch_operation_id=None,
+    played_at=None,
+):
     """Retract a watch for any item type that has one."""
     if item.media_type == MediaTypes.MOVIE.value:
-        return retract_movie_watch(user, item, external_id=external_id)
+        return retract_movie_watch(
+            user,
+            item,
+            external_id=external_id,
+            played_at=played_at,
+        )
     if item.media_type == MediaTypes.EPISODE.value:
         return retract_episode_watch(
             user,
