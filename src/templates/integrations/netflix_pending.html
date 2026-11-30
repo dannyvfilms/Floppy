@@ -19,6 +19,9 @@
     </p>
   </header>
 
+  {# The island replaces this whole block with the grouped review. Without JavaScript the per-row list below does the same work. #}
+  {% if review_props %}{{ review_props|json_script:"netflix-review-props" }}{% endif %}
+  <div{% if review_props %} data-netflix-review-root data-props-id="netflix-review-props"{% endif %} class="space-y-6" x-ignore hx-disable>
   {% if rows %}
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div class="flex items-center gap-3 text-sm">
@@ -81,8 +84,6 @@
     {% else %}<span class="text-[var(--color-text-muted)]">{% translate "Next" %} &rarr;</span>{% endif %}
   </div>
 
-  {% if review_props %}{{ review_props|json_script:"netflix-review-props" }}{% endif %}
-  <div data-netflix-review-root{% if review_props %} data-props-id="netflix-review-props"{% endif %} x-ignore hx-disable>
   <div class="space-y-3">
     {% for row in rows %}
     <details {% if row.status == 'pending' %}open{% endif %}
@@ -188,7 +189,6 @@
     </details>
     {% endfor %}
   </div>
-  </div>
   {% else %}
   <p class="text-[var(--color-text-muted)]">
     {% if title_filter %}
@@ -200,5 +200,6 @@
     {% endif %}
   </p>
   {% endif %}
+  </div>
 </div>
 {% endblock content %}

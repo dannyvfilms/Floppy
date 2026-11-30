@@ -11,6 +11,7 @@ from collections import Counter
 from datetime import date, datetime
 
 from django.utils import timezone
+from django.utils.translation import gettext
 
 from app.models import MediaTypes
 from app.providers import services
@@ -110,6 +111,80 @@ def find_group(user, group_id):
     return None
 
 
+def labels():
+    """Return the review page's words, translated for the current request."""
+    return {
+        "title": gettext("Netflix review"),
+        "intro": gettext("Rows from your Netflix history that could not be matched on their own, grouped by show. Fix a group once; rows that match cleanly are recorded together."),
+        "netflixReported": gettext("Netflix reported"),
+        "moreRows": gettext("+ %(count)s more rows"),
+        "filter": gettext("Filter by title"),
+        "loading": gettext("Loading"),
+        "failed": gettext("Something went wrong. Try again."),
+        "retryLoad": gettext("Try again"),
+        "empty": gettext("Nothing to review."),
+        "needLook": gettext("%(count)s rows to review"),
+        "groups": gettext("%(count)s groups"),
+        "rows": gettext("%(count)s rows"),
+        "noShow": gettext("No show chosen"),
+        "unreadableDates": gettext("Unreadable dates"),
+        "unmatchedTitles": gettext("Unmatched titles"),
+        "ambiguousTitles": gettext("Titles with several matches"),
+        "clean": gettext("%(count)s ready"),
+        "look": gettext("%(count)s need a look"),
+        "fits": gettext("fits %(fits)s of %(count)s"),
+        "matchSummary": gettext("%(fits)s of %(count)s rows match this show. Fix or dismiss the rest."),
+        "allMatch": gettext("Every row matches. Record to finish this group."),
+        "chooseShow": gettext("Choose show"),
+        "season": gettext("Season"),
+        "episode": gettext("Episode"),
+        "auto": gettext("From the title"),
+        "showRows": gettext("Show rows"),
+        "hideRows": gettext("Hide rows"),
+        "recordClean": gettext("Record %(count)s ready rows"),
+        "dismissGroup": gettext("Dismiss group"),
+        "confirmDismiss": gettext("Press again to dismiss %(count)s rows"),
+        "dismissRow": gettext("Dismiss row"),
+        "searchRow": gettext("Search TMDB"),
+        "search": gettext("Search"),
+        "searching": gettext("Searching"),
+        "noResults": gettext("No results. Try a shorter title."),
+        "movie": gettext("Movie"),
+        "tv": gettext("TV show"),
+        "selected": gettext("%(count)s selected"),
+        "selectRow": gettext("Select row"),
+        "selectAll": gettext("Select all rows"),
+        "numberInOrder": gettext("Number in watch order"),
+        "fromEpisode": gettext("from episode"),
+        "dismissSelected": gettext("Dismiss selected"),
+        "readyRows": gettext("%(count)s rows are ready to record."),
+        "review": gettext("Review"),
+        "hide": gettext("Hide"),
+        "showMore": gettext("Show more"),
+        "watchedDate": gettext("Watched date (YYYY-MM-DD)"),
+        "recording": gettext("Recording %(done)s of %(count)s"),
+        "recorded": gettext("Recorded %(count)s rows."),
+        "recordErrors": gettext("%(count)s rows could not be recorded."),
+        "dismissedRows": gettext("Dismissed %(count)s rows."),
+        "history": gettext("Recorded and dismissed rows"),
+        "rematch": gettext("Re-run auto-matching"),
+        "reason_ambiguous": gettext("Several TMDB titles share this name. Pick the one you watched."),
+        "reason_no_match": gettext("TMDB search found no title with this name. Search for it, or export your history in English."),
+        "reason_no_episode": gettext("Netflix gave no season or episode. Number the rows in the order you watched them."),
+        "reason_episode_not_found": gettext("The show was found, but not these episodes."),
+        "reason_date": gettext("Netflix wrote a date that could not be read. Set it to record the row."),
+        "reason_unknown": gettext("These rows could not be matched automatically."),
+        "problem_no_show": gettext("No show chosen"),
+        "problem_no_title": gettext("No title chosen"),
+        "problem_no_episode": gettext("Netflix gave no episode"),
+        "problem_episode_not_found": gettext("Episode name not found"),
+        "problem_no_season": gettext("Season unknown"),
+        "problem_missing_episode": gettext("That episode is not in the season"),
+        "problem_date": gettext("Date needed"),
+        "problem_provider": gettext("TMDB is unavailable"),
+    }
+
+
 def overview(user):
     """Return every group with the counts the page header shows."""
     groups = [summary for summary, _rows in group_rows(pending_rows(user))]
@@ -140,7 +215,15 @@ def preview_group(user, body):
         season=_positive_int(body.get("season")),
         start_episode=_positive_int(body.get("start_episode")),
     )
-    return {"rows": results, "fits": sum(result["ok"] for result in results)}
+    try:
+        seasons = sorted(netflix.NetflixResolver(user)._show_seasons(str(tmdb_id)))
+    except services.ProviderAPIError:
+        seasons = []
+    return {
+        "rows": results,
+        "fits": sum(result["ok"] for result in results),
+        "seasons": seasons,
+    }
 
 
 def row_payload(row):

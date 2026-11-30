@@ -1442,6 +1442,11 @@ class NetflixPendingViewTests(TestCase):
             response, 'data-props-id="netflix-review-props"'
         )
 
+        # History, filtered and searched pages stay server rendered.
+        for query in ("?show=all", "?filter=x"):
+            response = self.client.get(reverse("netflix_pending") + query)
+            self.assertNotContains(response, "data-netflix-review-root")
+
     def test_review_page_paginates_hundred_per_page(self):
         for i in range(150):
             self._row(title=f"Show {i:03d}: Episode {i}")
@@ -1449,10 +1454,8 @@ class NetflixPendingViewTests(TestCase):
         response = self.client.get(reverse("netflix_pending"))
         self.assertEqual(response.context["page_obj"].paginator.num_pages, 2)
         self.assertEqual(len(response.context["rows"]), 100)
-        # The island only ever receives the current page.
-        self.assertEqual(
-            len(response.context["review_props"]["model"]["rows"]), 100
-        )
+        # The island loads groups itself, so no rows ride along in the page.
+        self.assertNotIn("model", response.context["review_props"])
 
         response = self.client.get(reverse("netflix_pending") + "?page=2")
         self.assertEqual(len(response.context["rows"]), 50)

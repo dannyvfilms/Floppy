@@ -1847,65 +1847,22 @@ def netflix_pending(request):
             "results": results,
         }
 
+    # The island triages pending rows by group. The recorded-and-dismissed list
+    # and a filtered or searched page stay server rendered.
     review_props = None
-    if page_obj.object_list:
+    if not (show_all or title_filter or search_row_id):
         review_props = {
             "csrf": get_token(request),
-            "model": {
-                "showAll": show_all,
-                "actions": {"searchUrl": reverse("netflix_pending")},
-                "rows": [
-                    {
-                        "id": row.id,
-                        "title": row.title,
-                        "watchedAt": (
-                            row.watched_at.isoformat() if row.watched_at else None
-                        ),
-                        "mediaType": row.media_type,
-                        "seasonNumber": row.season_number,
-                        "episodeNumber": row.episode_number,
-                        "status": row.status,
-                        "resolvedTitle": (
-                            row.resolved_item.title if row.resolved_item_id else None
-                        ),
-                        "resolvedAt": (
-                            row.resolved_at.date().isoformat()
-                            if row.resolved_at
-                            else None
-                        ),
-                        "resolveUrl": reverse(
-                            "netflix_pending_resolve", args=[row.id]
-                        ),
-                        "dismissUrl": reverse(
-                            "netflix_pending_dismiss", args=[row.id]
-                        ),
-                    }
-                    for row in page_obj.object_list
-                ],
+            "urls": {
+                "groups": reverse("netflix_triage_groups"),
+                "preview": reverse("netflix_triage_preview"),
+                "apply": reverse("netflix_triage_apply"),
+                "dismiss": reverse("netflix_triage_dismiss"),
+                "search": reverse("netflix_pending"),
+                "rematch": reverse("netflix_pending_retry"),
+                "history": f"{reverse('netflix_pending')}?show=all",
             },
-            "labels": {
-                "search": gettext("Search"),
-                "record": gettext("Record play"),
-                "dismiss": gettext("Dismiss row"),
-                "season": gettext("Season"),
-                "episode": gettext("Episode"),
-                "movie": gettext("Movie"),
-                "tv": gettext("TV show"),
-                "titleToSearch": gettext("Title to search"),
-                "mediaType": gettext("Media type"),
-                "searchHint": gettext("Search above, then choose the right title."),
-                "noResults": gettext(
-                    "No results for that title and type. Try the other type or a shorter title."
-                ),
-                "searching": gettext("Searching"),
-                "searchFailed": gettext("Search failed. Try again."),
-                "resolved": gettext("Recorded as “%(title)s”."),
-                "resolvedShort": gettext("Recorded."),
-                "dismissed": gettext("Dismissed, no play recorded."),
-                "empty": gettext(
-                    "Nothing to review: every imported row was matched automatically."
-                ),
-            },
+            "labels": netflix_triage.labels(),
         }
 
     return render(

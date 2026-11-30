@@ -1,40 +1,44 @@
 import React from 'react';
 import { mountRoot } from '../settings/root';
-import { linkRequest, readThemePalette, submitNativeForm } from '../providers/transport.web';
-import { NetflixReviewView } from './NetflixReviewView';
+import { readThemePalette, submitNativeForm } from '../providers/transport.web';
+import { NetflixTriage } from '../ui/NetflixTriage';
 
 // Web transport for the Netflix review island. The server keeps the routes,
-// permissions and the no-JavaScript fallback; this adapter owns the fetch for
-// search results and the form POSTs for record/dismiss.
+// permissions and the no-JavaScript fallback; this adapter owns the requests.
 
-function searchUrl(baseUrl, query, mediaType) {
-  const params = new URLSearchParams({ format: 'json', q: query, type: mediaType });
-  return `${baseUrl}?${params.toString()}`;
+async function request(url, { csrf, body } = {}) {
+  const response = await fetch(url, {
+    method: body ? 'POST' : 'GET',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRFToken': csrf || '' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!response.ok) throw new Error('Something went wrong. Try again.');
+  return response.json();
 }
 
 export function mountNetflixReview(host, props) {
-  const { model = {}, labels } = props || {};
-  const palette = readThemePalette();
-  const search = async ({ query, mediaType }) => {
-    // GET: the search branch of the view is read-only and CSRF-exempt.
-    const body = await linkRequest({
-      url: searchUrl(model.actions?.searchUrl || '', query, mediaType),
-      method: 'GET',
-    });
-    return body.results || [];
+  const { urls, csrf, labels } = props;
+  const withQuery = (url, params) => `${url}?${new URLSearchParams(params).toString()}`;
+  const transport = {
+    load: () => request(urls.groups),
+    loadGroup: id => request(withQuery(urls.groups, { group: id })),
+    preview: body => request(urls.preview, { csrf, body }),
+    apply: items => request(urls.apply, { csrf, body: { items } }),
+    dismiss: ids => request(urls.dismiss, { csrf, body: { row_ids: ids } }),
+    search: async (query, mediaType) => {
+      const body = await request(withQuery(urls.search, { format: 'json', q: query, type: mediaType }));
+      return (body.results || []).map(result => ({
+        id: String(result.media_id), title: result.title, year: result.year, mediaType,
+      }));
+    },
   };
-  const resolve = ({ row, values }) => {
-    submitNativeForm({ action: row.resolveUrl, csrf: props.csrf, values });
-  };
-  const dismiss = ({ row }) => {
-    submitNativeForm({ action: row.dismissUrl, csrf: props.csrf });
-  };
-  return mountRoot(host, React.createElement(NetflixReviewView, {
-    model,
-    labels,
-    palette,
-    onSearch: search,
-    onResolve: resolve,
-    onDismiss: dismiss,
+  return mountRoot(host, React.createElement(NetflixTriage, {
+    transport,
+    // The server header above the island already introduces the page.
+    labels: { ...labels, intro: '' },
+    palette: readThemePalette(),
+    onOpenHistory: () => window.location.assign(urls.history),
+    onRematch: () => submitNativeForm({ action: urls.rematch, csrf }),
   }));
 }
