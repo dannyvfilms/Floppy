@@ -65,7 +65,7 @@ TRACKING = {
 # These import actions require a user-supplied export and cannot recur.
 FILE_ONLY_IMPORTS = frozenset({
     "clz", "yamtrack_native", "hltb", "playnite", "grouvee", "imdb", "goodreads",
-    "storygraph", "youtube", "wetrakr", "tvtime",
+    "storygraph", "youtube", "tvtime",
 })
 ONE_TIME_IMPORTS = FILE_ONLY_IMPORTS | {"mangabaka"}
 
@@ -206,7 +206,7 @@ IMPORT_DESCRIPTIONS = {
     "psn": "Sync played games and hours from PlayStation.",
     "imdb": "Import ratings from IMDB.",
     "tvtime": "Import watch history from a TV Time data export.",
-    "wetrakr": "Import history, ratings, notes and lists from a WeTrakr data export.",
+    "wetrakr": "Import history, ratings, notes and lists from WeTrakr.",
     "goodreads": "Import a backup from Goodreads.",
     "hardcover": "Import an export from Hardcover.",
     "storygraph": "Import an export from StoryGraph.",

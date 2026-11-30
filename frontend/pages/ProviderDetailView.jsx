@@ -40,7 +40,7 @@ export const providerDetailCopy = {
 const FORMS_BY_TAB = {
   connection: ['koreader', 'seerr_settings'],
   tracking: ['jellyfin_events', 'plex_usernames', 'seerr_settings', 'group_scrobbled_anime'],
-  import: ['plex_mark_watched', 'hardcover_sync'],
+  import: ['plex_mark_watched', 'hardcover_sync', 'wetrakr_import'],
 };
 const FORM_TITLES = {
   jellyfin_events: 'Jellyfin Webhook Events',
@@ -49,6 +49,7 @@ const FORM_TITLES = {
   koreader: 'KOReader',
   seerr_settings: 'Seerr Settings',
   hardcover_sync: 'Hardcover sync',
+  wetrakr_import: 'Import from your account',
   group_scrobbled_anime: 'Media Server Scrobbles',
 };
 
@@ -288,13 +289,22 @@ export function ProviderDetailView({
     import: <View style={styles.stack}>
       {detail.importPreferences && onSavePreferences ? <ImportPreferencesCard model={importPreferencesModel(detail.importPreferences)}
         onSave={onSavePreferences} palette={palette} buttonPalette={buttonPalette} /> : null}
+      {slug === 'wetrakr' ? <>
+        {detail.accountImportAction?.href ? <SettingsCard palette={{ ...palette, background: palette.surface ?? palette.background }}>
+          <Text style={[styles.copy, { color: palette.textMuted }]}>{detail.accountImportAction.description}</Text>
+          <View style={styles.row}>
+            <Button label={detail.accountImportAction.label} onPress={() => onTab?.('connection')} palette={buttonPalette} />
+          </View>
+        </SettingsCard> : null}
+        <FormStack tab="import" {...formProps} />
+      </> : null}
       <ProviderImportPanel slug={slug} connection={connection} schedules={schedules} hasFileImport={Boolean(detail.fileImport)}
         defaults={detail.importPreferences?.values} palette={palette} buttonPalette={buttonPalette}
         onSync={onSync} onImport={onImport} onDeleteSchedule={onDeleteSchedule} />
       {detail.fileImport ? <FileImportCard model={detail.fileImport} copy={copy} onImportFile={onImportFile}
         pickFiles={pickFiles} onOpenUrl={onOpenUrl} onOpenActivity={onOpenActivity ? () => onOpenActivity('activity') : undefined}
         palette={palette} buttonPalette={buttonPalette} /> : null}
-      <FormStack tab="import" {...formProps} />
+      {slug === 'wetrakr' ? null : <FormStack tab="import" {...formProps} />}
       {(detail.fileImports || []).map(upload => <FileImportCard key={upload.id} model={upload} copy={copy}
         onImportFile={onImportFile} pickFiles={pickFiles} onOpenUrl={onOpenUrl}
         onOpenActivity={onOpenActivity ? () => onOpenActivity('activity') : undefined}

@@ -151,6 +151,20 @@ def build(request, slug, tab, context):
         ], {"mode": user.import_mode}, submit="Sync now")
         forms["hardcover_sync"]["followPreferences"] = True
         forms["hardcover_sync"]["blockedLabel"] = _("This import mode is not supported by this provider.")
+    elif slug == "wetrakr" and tab == "import" and context.get("wetrakr_import_ready"):
+        forms["wetrakr_import"] = _form(request, "wetrakr-import", "import_wetrakr_account", [
+            {"name": "frequency", "type": "select", "label": _("Import Frequency"), "value": "once",
+             "options": [{"value": "once", "label": _("One Time Import")}, {"value": "daily", "label": _("Every Day")},
+                         {"value": "2days", "label": _("Every 2 Days")}]},
+            {"name": "time", "type": "time", "label": _("Import Time"), "value": str(user.import_time)[:5], "required": True,
+             "showWhen": {"name": "frequency", "not": "once"}},
+        ], {"mode": user.import_mode}, submit="Import")
+        forms["wetrakr_import"].update(
+            title=_("Import from your account"),
+            intro=_("Bring in your plays, watchlist, ratings, notes and lists."),
+        )
+        forms["wetrakr_import"]["followPreferences"] = True
+        forms["wetrakr_import"]["blockedLabel"] = _("This import mode is not supported by this provider.")
     elif slug == "koreader":
         account = context.get("koreader_account")
         connected = bool(account and (account.is_connected() if callable(account.is_connected) else account.is_connected))

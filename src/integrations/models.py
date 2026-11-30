@@ -2825,6 +2825,9 @@ class WeTrakrAccount(DeviceLoginAccount):
         on_delete=models.CASCADE,
         related_name="wetrakr_account",
     )
+    # WeTrakr's last-activity time at the last complete import. Scheduled
+    # imports read only what changed after it.
+    import_cursor = models.DateTimeField(null=True, blank=True)
 
 
 class SimklAccount(DeviceLoginAccount):

@@ -395,7 +395,18 @@ def provider_detail(request, slug):
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
     if (tab == "connection" and slug in {"jellyfin", "seerr", "plex"}) or (tab in {"connection", "import", "tracking"} and slug == "stremio"):
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
-    if slug in {"plex", "jellyfin", "seerr", "koreader", "hardcover"}:
+    if slug == "wetrakr" and tab == "import":
+        account = getattr(request.user, "wetrakr_account", None)
+        context["wetrakr_import_ready"] = bool(account and account.is_connected)
+        if not context["wetrakr_import_ready"]:
+            context["account_import_action"] = {
+                "description": _("Connect WeTrakr to import automatically."),
+                "label": _("Open Connection"),
+                "action": "",
+                "href": reverse("provider_detail", args=[slug]) + "?tab=connection",
+                "csrf": get_token(request), "next": request.get_full_path(),
+            }
+    if slug in {"plex", "jellyfin", "seerr", "koreader", "hardcover", "wetrakr"}:
         context["provider_forms"] = provider_forms.build(request, slug, tab, context)
     if slug == "jellyfin" and tab in {"sync", "import"}:
         # One set of cards per connection; the web template and the native client both read these.
@@ -470,15 +481,20 @@ def provider_detail(request, slug):
         pending = bool(account and account.is_pending)
         connected = bool(account and account.is_connected)
         attention = bool(account and account.connection_broken and not pending)
-        sends = {"wetrakr": _("plays, statuses and ratings"), "simkl": _("plays")}[slug]
+        offers = {
+            "wetrakr": _("Link your WeTrakr account to import from it and send to it."),
+            "simkl": _("Link your SIMKL account to send your plays."),
+        }[slug]
         context["account_connection"] = provider_ui.account_connection(
             request, connected=connected, saved=bool(account) and not pending, attention=attention,
             fields=[], follow_up=None, connect_url=reverse(f"{slug}_connect"), disconnect_url=reverse(f"{slug}_disconnect"),
             link_slug="simkl-send" if slug == "simkl" else slug, link_label=provider["label"],
             messages={
-                "connected": _("Your %(label)s account is linked. Choose what Floppy sends on the Sync tab.") % {"label": label},
+                "connected": _("Your WeTrakr account is linked. Use the Import and Sync tabs.")
+                if slug == "wetrakr"
+                else _("Your %(label)s account is linked. Choose what Floppy sends on the Sync tab.") % {"label": label},
                 "attention": _("%(label)s rejected your login. Reconnect to continue.") % {"label": label},
-                "disconnected": _("Link your %(label)s account to send your %(sends)s.") % {"label": label, "sends": sends},
+                "disconnected": offers,
             },
             summary={"url": "", "lastSync": "", "error": redact_secrets(account.last_error_message or "")} if attention and account.last_error_message else None,
             device=provider_ui.device_login(account.user_code, account.verification_url, account.device_interval, account.device_expires_at) if pending else None,
