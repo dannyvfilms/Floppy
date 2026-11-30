@@ -132,7 +132,7 @@ function Row({ row, group, state, seasons, selected, edit, onSelect, onEdit, onD
           <Circle label={`${labels.season}: ${row.title}`} text={state.season != null ? `S${pad(state.season)}` : 'S–'}
             onPress={() => setMenu(open => !open)} palette={palette} />
           <TextInput value={edit.episode != null ? String(edit.episode) : state.episode != null ? String(state.episode) : ''}
-            placeholder="E" placeholderTextColor={palette.textMuted} keyboardType="number-pad"
+            placeholder="E" placeholderTextColor="rgba(255, 255, 255, 0.7)" keyboardType="number-pad"
             accessibilityLabel={`${labels.episode}: ${row.title}`}
             onChangeText={text => onEdit({ episode: Number.parseInt(text, 10) || undefined })}
             style={[styles.episodeInput, { color: palette.text, backgroundColor: FILLS.plain }]} />
@@ -151,7 +151,7 @@ function Row({ row, group, state, seasons, selected, edit, onSelect, onEdit, onD
   </View>;
 }
 
-function Group({ group, transport, onChanged, labels, palette, wide }) {
+function Group({ group, transport, onChanged, onNotice, labels, palette, wide }) {
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   const [seasonMenu, setSeasonMenu] = useState(false);
@@ -235,14 +235,15 @@ function Group({ group, transport, onChanged, labels, palette, wide }) {
       recorded.push(...result.recorded);
       errors += result.errors.length;
     }
-    setNote([fill(labels.recorded, { count: recorded.length }),
-      errors ? fill(labels.recordErrors, { count: errors }) : ''].filter(Boolean).join(' '));
+    const message = [fill(labels.recorded, { count: recorded.length }),
+      errors ? fill(labels.recordErrors, { count: errors }) : ''].filter(Boolean).join(' ');
+    onNotice(message);
     forget(recorded);
   });
 
   const dismiss = ids => guarded(async () => {
     const dismissed = (await transport.dismiss(ids)).dismissed;
-    setNote(fill(labels.dismissedRows, { count: dismissed.length }));
+    onNotice(fill(labels.dismissedRows, { count: dismissed.length }));
     forget(dismissed);
   });
 
@@ -257,6 +258,7 @@ function Group({ group, transport, onChanged, labels, palette, wide }) {
       const dismissed = [];
       for (const slice of slices(ids)) dismissed.push(...(await transport.dismiss(slice)).dismissed);
       setRows(ids.filter(id => !dismissed.includes(id)).map(id => ({ id })));
+      onNotice(fill(labels.dismissedRows, { count: dismissed.length }));
       onChanged(group.id, ids.length - dismissed.length, dismissed.length);
     });
   };
@@ -279,8 +281,11 @@ function Group({ group, transport, onChanged, labels, palette, wide }) {
 
   const name = groupName(group, labels);
   const title = group.kind === 'show' ? (choice ? showTitle(choice) : labels.noShow) : name;
-  const meta = [fill(labels.rows, { count }), group.firstWatched && group.firstWatched !== group.lastWatched
-    ? `${group.firstWatched} – ${group.lastWatched}` : group.firstWatched].filter(Boolean).join(' · ');
+  // Once rows are loaded the dates follow what is still in the group.
+  const dates = rows ? rows.map(row => row.watchedAt).filter(Boolean).sort() : [group.firstWatched, group.lastWatched].filter(Boolean);
+  const first = dates[0];
+  const last = dates[dates.length - 1];
+  const meta = [fill(labels.rows, { count }), first && first !== last ? `${first} – ${last}` : first].filter(Boolean).join(' · ');
   const why = choice
     ? (failing.length ? fill(labels.matchSummary, { fits: ready.length, count: states.length }) : labels.allMatch)
     : labels[`reason_${group.reason}`] || labels.reason_unknown;
@@ -382,6 +387,7 @@ export function NetflixTriage({ transport, labels, palette, onOpenHistory, onRem
   const [model, setModel] = useState(null);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('');
+  const [notice, setNotice] = useState('');
   const [limit, setLimit] = useState(GROUP_PAGE);
 
   const load = useCallback(async () => {
@@ -419,6 +425,7 @@ export function NetflixTriage({ transport, labels, palette, onOpenHistory, onRem
       {link(copy.rematch, onRematch)}
       {link(copy.history, onOpenHistory)}
     </View>
+    {notice ? <Text accessibilityLiveRegion="polite" style={[styles.small, { color: palette.text }]}>{notice}</Text> : null}
     {error ? <View style={styles.tools}>
       <Text accessibilityLiveRegion="polite" style={[styles.small, { color: palette.danger }]}>{error}</Text>
       {link(copy.retryLoad, load)}
@@ -426,7 +433,7 @@ export function NetflixTriage({ transport, labels, palette, onOpenHistory, onRem
     {!model && !error ? <Text style={[styles.small, muted]}>{copy.loading}</Text> : null}
     {model && !groups.length ? <Text style={[styles.small, muted]}>{copy.empty}</Text> : null}
     {groups.slice(0, limit).map(group => <Group key={group.id} group={group} transport={transport}
-      onChanged={changed} labels={copy} palette={palette} wide={wide} />)}
+      onChanged={changed} onNotice={setNotice} labels={copy} palette={palette} wide={wide} />)}
     {groups.length > limit ? link(copy.showMore, () => setLimit(limit + GROUP_PAGE)) : null}
   </View>;
 }

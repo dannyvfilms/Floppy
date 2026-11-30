@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fill, filterGroups, recordItem, rowState, slices, DEFAULT_LABELS } from './netflixTriageModel.js';
+import { fill, filterGroups, recordItem, rowState, slices, DEFAULT_LABELS } from '../frontend/ui/netflixTriageModel.js';
 
 const group = { kind: 'show', name: 'The Office', samples: ['The Office: Season 3: The Convict'] };
 const show = { id: '2316', title: 'The Office', year: 2005, mediaType: 'tv' };

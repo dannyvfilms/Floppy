@@ -216,42 +216,32 @@ unparseable date, or a series row missing S/E — are saved as
 so re-imports stay quiet. It holds the parsed media type and S/E so the
 review page can pre-fill them.
 
-The review page (`/import/netflix/pending`,
-`src/templates/integrations/netflix_pending.html`) is a standalone page
-with a React island for the row list: `data-netflix-review-root` carries
-the server-rendered rows as the no-JavaScript fallback, and
-`netflix-review-props` (JSON) feeds the shared presentation
-`frontend/pages/NetflixReviewView.jsx`, mounted by
-`frontend/pages/mountNetflixReview.jsx` (search via the view's
-`?format=json` branch, resolve/dismiss via form POSTs through
-`transport.web.js`). Each row card has a per-row TMDB search (top 8,
-movie/TV toggle), the resolve form (which posts back to the shared
-`NetflixResolver.record_play`), and a dismiss button. Resolved/dismissed
-rows stay visible under `?show=all` with their outcome; nothing is ever
-deleted. Rows are scoped to the logged-in user in every view.
+A parked row also keeps why it was parked (`reason`), the series name parsed
+from its title (`series_key`) and the TMDB results the search offered
+(`candidates`).
 
-The list is server-paged (`?page=`, 100 rows via Django's `Paginator`)
-and globally filtered by title (`?filter=`, `title__icontains`). The
-filter input, the Prev/Next links, the row count and the Pending/All tabs
-are plain server-rendered chrome around the island — they work in the
-no-JavaScript fallback and the React island renders only the current
-page's cards (the island's props carry one page's rows). Resolve/dismiss
-redirect back through the same list, preserving `show`/`filter`/`page`
-(`_netflix_review_return`), and the per-row TMDB search form carries them
-as hidden inputs. A filter that matches nothing offers a "Clear filter"
-reset link.
+## Review: triage by group
 
-The tabs row's "Re-run auto-matching" button (server chrome, plain POST
-form, pending tab only) queues the `retry_netflix_pending` Celery task on
-the default queue: it re-runs every pending row through the same
-`_attempt_record` pipeline the import uses (`resolve_row` shortcuts,
-episode matching, `record_play`), records the plays that now resolve —
-stamped with the `ImportRun` that parked the row, so undo stays correct —
-and removes those rows; everything else stays for manual review. The page
-redirects back immediately with a queued message; rows without a watch
-date cannot be re-matched and stay pending. The task survives a
-`SoftTimeLimitExceeded` mid-run: the remainder simply stays pending and
-the button can be pressed again.
+`integrations/netflix_triage.py` holds the rules. The web page and the apps
+both call it (`/import/netflix/triage…` and `/api/v1/imports/netflix/…`).
+
+- Rows group by series name; movie-shaped rows sharing a colon prefix group as
+  an unlabelled show; rows with an unreadable date group together; the rest
+  group by reason.
+- `preview` matches every row of a group against one show without writing.
+  The picker shows how many rows each candidate would match.
+- Watch-order numbering assigns episodes to rows that name none, oldest first.
+- Rows that match cleanly are recorded together, at most 100 per request,
+  through `record_play`, stamped with the run that parked them.
+- Dismissed and recorded rows are kept.
+
+The shared presentation is `frontend/ui/NetflixTriage.jsx`. The server-rendered
+list in `netflix_pending.html` remains the no-JavaScript path and the view of
+history (`?show=all`) and filtered pages.
+
+"Re-run auto-matching" queues `retry_netflix_pending`, which re-runs every
+pending row through the import's record pipeline and removes the rows that now
+record.
 
 ## Deliberate boundaries
 
