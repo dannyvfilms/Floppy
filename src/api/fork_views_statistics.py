@@ -98,12 +98,17 @@ def _resolve_range(request):
     start_date_param = request.GET.get("start_date")
     end_date_param = request.GET.get("end_date")
     requested_range = request.GET.get("range_name")
+    named_range = (
+        requested_range
+        if requested_range in statistics_cache.PREDEFINED_RANGES
+        else None
+    )
 
-    if requested_range in statistics_cache.PREDEFINED_RANGES:
+    if named_range:
         # A named range resolves on the server so the dates use the account's
         # timezone, not the device's.
         start_date_param, end_date_param = _get_predefined_range_date_strings(
-            requested_range,
+            named_range,
             today,
             _TIME_FORMAT,
         )
@@ -149,7 +154,10 @@ def _resolve_range(request):
             tz,
         )
 
-    range_name = _identify_predefined_range(start_date, end_date)
+    # An explicitly requested range keeps its name: on the 30th of a month
+    # "Last 30 Days" and "This Month" cover the same dates, and re-labelling
+    # them would name the other one.
+    range_name = named_range or _identify_predefined_range(start_date, end_date)
     return start_date, end_date, range_name, None
 
 
