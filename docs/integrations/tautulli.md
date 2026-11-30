@@ -35,12 +35,21 @@ Tautulli does not need to be public.
 
 ## Unfinished sessions
 
-A session that stopped part-way marks the title In Progress and stores the resume
-position, using the same minimum as a media-server stop
-(`write_policy.minimum_stop_position_seconds`). Shorter skims are ignored. Only
-titles that are untracked or already In Progress are touched; a finished,
-planned, paused or dropped title is left alone. A later finished session
-completes it. A first import can therefore add old half-watched titles.
+A session that stopped part-way stores its resume position, using the same
+minimum as a media-server stop (`write_policy.minimum_stop_position_seconds`).
+Shorter skims are ignored. The position is kept whatever the title's status, and
+is stored as finished when a later play already completed it.
+
+## Status
+
+- Films and shows the import adds are In Progress, or Paused when their latest
+  activity is more than 30 days old. This includes shows with only some episodes
+  watched.
+- A session from the last 30 days moves a Paused title back to In Progress.
+- Dropped is never changed. Other existing statuses are left alone by
+  unfinished sessions.
+- A title that is recent when imported is not paused later by this import;
+  Floppy's own Auto-pause setting covers that.
 
 ## Matching
 

@@ -4,6 +4,7 @@ The fake follows Tautulli's documented ``/api/v2`` envelopes; no live server.
 """
 
 import json
+import time
 from datetime import UTC, datetime
 from unittest.mock import patch
 
@@ -16,6 +17,7 @@ from django_celery_beat.models import PeriodicTask
 
 from app import log_safety
 from app.models import (
+    TV,
     DeletedMedia,
     Episode,
     Item,
@@ -41,6 +43,11 @@ SHOW_ID = "1396"
 def stamp(minutes=0, days=0):
     """Return a Unix time offset from the base moment."""
     return int(BASE.timestamp()) + minutes * 60 + days * 86400
+
+
+def recent(days):
+    """Return a Unix time that many days before now."""
+    return int(time.time()) - days * 86400
 
 
 def row(row_id, *, stopped=None, **overrides):
@@ -351,11 +358,17 @@ class TautulliImportTests(TautulliTestCase):
         self.assertFalse(Movie.objects.exists())
         self.assertFalse(TautulliImportedPlay.objects.exists())
 
-    def test_unfinished_sessions_are_in_progress_with_a_resume_point(self):
+    def test_recent_unfinished_sessions_are_in_progress_with_a_resume_point(self):
         self.make_account()
         self.server.history = [
-            row(1, watched_status=0.25, percent_complete=25),
-            episode_row(2, 1, watched_status=0.5, percent_complete=50),
+            row(1, stopped=recent(2), watched_status=0.25, percent_complete=25),
+            episode_row(
+                2,
+                1,
+                stopped=recent(3),
+                watched_status=0.5,
+                percent_complete=50,
+            ),
         ]
 
         counts, _warnings = self.run_import()
@@ -374,6 +387,40 @@ class TautulliImportTests(TautulliTestCase):
             [(1410, False), (2085, False)],
         )
         self.assertEqual(self.run_import("full")[0], {"movie": 0, "episode": 0})
+
+    def test_titles_untouched_for_30_days_are_paused(self):
+        self.make_account()
+        self.server.history = [
+            row(1, watched_status=0.25, percent_complete=25),
+            episode_row(2, 1),
+        ]
+
+        self.run_import()
+
+        self.assertEqual(Movie.objects.get().status, Status.PAUSED.value)
+        self.assertEqual(TV.objects.get().status, Status.PAUSED.value)
+        self.assertEqual(Season.objects.get().status, Status.PAUSED.value)
+        self.assertEqual(Episode.objects.count(), 1)
+        self.assertEqual(PlaybackProgress.objects.count(), 1)
+
+    def test_a_recent_session_picks_a_paused_title_back_up(self):
+        self.make_account()
+        self.server.history = [
+            row(1, watched_status=0.25, percent_complete=25),
+            episode_row(2, 1),
+        ]
+        self.run_import()
+        self.server.history += [
+            row(3, stopped=recent(1), watched_status=0.5, percent_complete=50),
+            episode_row(4, 2, stopped=recent(1)),
+        ]
+
+        self.run_import("full")
+
+        self.assertEqual(Movie.objects.get().status, Status.IN_PROGRESS.value)
+        self.assertEqual(TV.objects.get().status, Status.IN_PROGRESS.value)
+        self.assertEqual(Season.objects.get().status, Status.IN_PROGRESS.value)
+        self.assertEqual(PlaybackProgress.objects.get().position_seconds, 4170)
 
     def test_finishing_later_completes_the_in_progress_title(self):
         self.make_account()
@@ -398,7 +445,7 @@ class TautulliImportTests(TautulliTestCase):
 
         self.assertEqual(self.run_import()[0]["movie"], 1)
 
-    def test_unfinished_session_leaves_a_chosen_status_alone(self):
+    def test_dropped_stays_dropped_but_keeps_the_position(self):
         self.make_account()
         item = Item.objects.create(
             media_id=MOVIE_ID,
@@ -408,12 +455,28 @@ class TautulliImportTests(TautulliTestCase):
             image="",
         )
         Movie.objects.create(item=item, user=self.user, status=Status.DROPPED.value)
-        self.server.history = [row(1, watched_status=0.5, percent_complete=50)]
+        self.server.history = [
+            row(1, stopped=recent(1), watched_status=0.5, percent_complete=50),
+        ]
 
         self.run_import()
 
         self.assertEqual(Movie.objects.get().status, Status.DROPPED.value)
-        self.assertFalse(PlaybackProgress.objects.exists())
+        self.assertEqual(PlaybackProgress.objects.get().position_seconds, 4170)
+
+    def test_an_old_partial_session_before_a_finish_offers_no_resume(self):
+        self.make_account()
+        self.server.history = [row(1, stopped=stamp(days=30))]
+        self.run_import()
+        self.server.history.insert(
+            0,
+            row(2, watched_status=0.5, percent_complete=50),
+        )
+
+        self.run_import("full")
+
+        self.assertEqual(Movie.objects.get().status, Status.COMPLETED.value)
+        self.assertTrue(PlaybackProgress.objects.get().completed)
 
     def test_ignores_rows_of_another_user_even_if_the_server_returns_them(self):
         account = self.make_account()

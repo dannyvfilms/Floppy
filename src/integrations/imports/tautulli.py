@@ -1,8 +1,9 @@
 """Import one Plex user's play history from a connected Tautulli server.
 
-Each finished Tautulli session becomes one Floppy play. An unfinished one marks
-a title Floppy does not track yet In Progress, with its resume position, under
-the same minimum as a media-server stop. Resumed sessions share
+Each finished Tautulli session becomes one Floppy play. An unfinished one keeps
+its resume position, under the same minimum as a media-server stop. Titles this
+import adds are In Progress, or Paused when their latest activity is over 30
+days old. Dropped is the user's choice and is never changed. Resumed sessions share
 a ``reference_id``, so they count once; a rewatch gets a new one. Handled
 sessions are remembered in ``TautulliImportedPlay``, so a rerun adds nothing
 and never brings back a play the user has since deleted. Existing plays are
@@ -51,6 +52,8 @@ MAX_WARNINGS = 20
 # ``watched_status`` is graded (0, 0.25 ... 1); only 1 passed the server's own
 # "watched" threshold.
 WATCHED = 1
+# A part-watched title or part-finished show this old is Paused, not In Progress.
+STALE_AFTER = timedelta(days=30)
 
 
 class _UnmatchedError(Exception):
@@ -130,6 +133,9 @@ class TautulliImporter:
         self._claimed = set()
         # Films already counted when they showed up unfinished in this run.
         self._started = set()
+        # Movie and TV entries this run added, to pause the stale ones.
+        self._new_movies = set()
+        self._new_shows = set()
         self._deleted = helpers.get_deleted_media(user)
         self._tracked = PlexWebhookProcessor()
         self._tracked.SOURCE_LABEL = ENTRY_SOURCE
@@ -144,12 +150,16 @@ class TautulliImporter:
                 flat=True,
             ),
         )
-        for index, (row, total) in enumerate(
-            self.client.iter_history(self.account.tautulli_user_id, after=after),
-            start=1,
-        ):
-            import_progress.report(index, max(total, index), "Tautulli history")
-            self._row(row, handled)
+        try:
+            for index, (row, total) in enumerate(
+                self.client.iter_history(self.account.tautulli_user_id, after=after),
+                start=1,
+            ):
+                import_progress.report(index, max(total, index), "Tautulli history")
+                self._row(row, handled)
+        finally:
+            # Also after a failure: saved sessions are not read again.
+            self._pause_stale()
 
         import_run_id = import_progress.get_current_import_run_id()
         skipped = sum(self.skipped.values())
@@ -441,13 +451,7 @@ class TautulliImporter:
             episode_orders.apply_targets(self.user, targets, watched_at=watched)
             return plays.count() > before
 
-        # Keep a show the user already tracks from TVDB in its own entry.
-        tracked = self._tracked._find_existing_tracked_tv_item(self.user, ids, show_id)
-        media_id, source = (
-            (tracked.media_id, tracked.source)
-            if tracked
-            else (show_id, Sources.TMDB.value)
-        )
+        media_id, source = self._show_home(ids, show_id)
         operation_id = uuid5(NAMESPACE_URL, f"{ENTRY_SOURCE}:{self.user.id}:{key}")
         episodes = app.models.Episode.objects.filter(
             related_season__user=self.user,
@@ -473,12 +477,15 @@ class TautulliImporter:
             return False
 
         with transaction.atomic():
+            new_show = self._tracked_show(media_id, source) is None
             season = fork_services_episode.resolve_or_create_season(
                 self.user,
                 media_id,
                 source,
                 season_number,
             )
+            if new_show:
+                self._new_shows.add(season.related_tv.pk)
             result = season.watch(
                 episode_number,
                 watched,
@@ -528,28 +535,18 @@ class TautulliImporter:
             return None
         return position, duration
 
-    def _save_position(self, item, point, stopped):
-        upsert_playback_progress(
-            self.user,
-            item,
-            point[0],
-            point[1],
-            event_at=stopped.timestamp(),
-        )
-
     def _unfinished(self, row, media_type, stopped):
-        """Mark a part-watched title In Progress.
+        """Keep a part-watched session's position, and list the title if new.
 
-        Returns True when it newly appears in the library, False when only a
-        resume position moved, and None when nothing was written. A title with
-        any other status, or already watched, is left alone.
+        Returns True when the title newly appears in the library, False when
+        only a position was saved, and None for a skim that records nothing.
+        Only a missing or Paused entry changes status.
         """
-        started = _moment(row.get("started")) or stopped
         if media_type == "movie":
-            return self._unfinished_movie(row, started, stopped)
-        return self._unfinished_episode(row, started, stopped)
+            return self._unfinished_movie(row, stopped)
+        return self._unfinished_episode(row, stopped)
 
-    def _unfinished_movie(self, row, started, stopped):
+    def _unfinished_movie(self, row, stopped):
         media_id, duration = self._movie_id(row)
         point = self._resume_point(row, duration)
         if point is None:
@@ -562,26 +559,33 @@ class TautulliImporter:
             item__media_id=media_id,
             item__source=Sources.TMDB.value,
         )
-        if movies.exclude(status=Status.IN_PROGRESS.value).exists() or (
-            app.models.MoviePlay.objects.filter(movie__in=movies).exists()
-        ):
-            return None
+        finishes = [
+            *movies.values_list("end_date", flat=True),
+            *app.models.MoviePlay.objects.filter(movie__in=movies).values_list(
+                "end_date",
+                flat=True,
+            ),
+        ]
         with transaction.atomic():
             created = not movies.exists()
-            movie = fork_services_movie.resolve_or_create_movie(
-                self.user,
-                media_id,
-                Sources.TMDB.value,
-            )
             if created:
-                movie.start_date = started
+                movie = fork_services_movie.resolve_or_create_movie(
+                    self.user,
+                    media_id,
+                    Sources.TMDB.value,
+                )
+                movie.start_date = _moment(row.get("started")) or stopped
                 movie.entry_source = ENTRY_SOURCE
                 movie.save(update_fields=["start_date", "entry_source"])
                 self._stamp_run(movie)
-            self._save_position(movie.item, point, stopped)
+                self._new_movies.add(movie.pk)
+            else:
+                movie = movies.order_by("-created_at").first()
+                self._resume_paused(movie, stopped)
+            self._save_position(movie.item, point, stopped, finishes)
         return created
 
-    def _unfinished_episode(self, row, started, stopped):
+    def _unfinished_episode(self, row, stopped):
         show_id, season_number, episode_number, ids = self._episode_coordinates(row)
         metadata = self._season(show_id, season_number).get(episode_number) or {}
         runtime = _int(metadata.get("runtime"))
@@ -595,41 +599,110 @@ class TautulliImporter:
         if show_id in self._deleted[MediaTypes.TV.value][Sources.TMDB.value]:
             reason = "deleted in Floppy"
             raise _UnmatchedError(reason)
-        tracked = self._tracked._find_existing_tracked_tv_item(self.user, ids, show_id)
-        media_id, source = (
-            (tracked.media_id, tracked.source)
-            if tracked
-            else (show_id, Sources.TMDB.value)
-        )
-        shows = app.models.TV.objects.filter(
-            user=self.user,
-            item__media_id=media_id,
-            item__source=source,
-        )
-        if shows.exclude(status=Status.IN_PROGRESS.value).exists():
-            return None
-        if app.models.Episode.objects.filter(
+        media_id, source = self._show_home(ids, show_id)
+        show = self._tracked_show(media_id, source)
+        finishes = app.models.Episode.objects.filter(
             related_season__user=self.user,
             item__media_id=media_id,
             item__source=source,
             item__season_number=season_number,
             item__episode_number=episode_number,
-        ).exists():
-            return None
+        ).values_list("end_date", flat=True)
         with transaction.atomic():
-            created = not shows.exists()
+            created = show is None
+            if not created:
+                self._resume_paused(show, stopped)
+            # A show that is not being watched gains no new season entry; only
+            # the episode's identity is needed to hold the position.
             season = fork_services_episode.resolve_or_create_season(
                 self.user,
                 media_id,
                 source,
                 season_number,
+                prepare_only=not created and show.status != Status.IN_PROGRESS.value,
             )
+            if created:
+                self._new_shows.add(season.related_tv.pk)
             self._save_position(
                 season.get_episode_item(episode_number),
                 point,
                 stopped,
+                list(finishes),
             )
         return created
+
+    # --- status -----------------------------------------------------------------
+
+    def _show_home(self, ids, show_id):
+        """Return the ``(media_id, source)`` this show is tracked under."""
+        # Keep a show the user already tracks from TVDB in its own entry.
+        tracked = self._tracked._find_existing_tracked_tv_item(self.user, ids, show_id)
+        if tracked:
+            return tracked.media_id, tracked.source
+        return show_id, Sources.TMDB.value
+
+    def _tracked_show(self, media_id, source):
+        return app.models.TV.objects.filter(
+            user=self.user,
+            item__media_id=media_id,
+            item__source=source,
+        ).first()
+
+    def _resume_paused(self, entry, stopped):
+        """Move a Paused entry to In Progress for a recent session only."""
+        if (
+            entry.status == Status.PAUSED.value
+            and stopped > timezone.now() - STALE_AFTER
+        ):
+            entry.status = Status.IN_PROGRESS.value
+            entry.save()
+
+    def _pause_stale(self):
+        """Pause what this run added if its latest activity is old."""
+        cutoff = timezone.now() - STALE_AFTER
+        positions = app.models.PlaybackProgress.objects.filter(user=self.user)
+        for movie in app.models.Movie.objects.filter(
+            pk__in=self._new_movies,
+            status=Status.IN_PROGRESS.value,
+        ).select_related("item"):
+            latest = positions.filter(item=movie.item).values_list(
+                "last_event_at",
+                flat=True,
+            )
+            self._pause_if_older(movie, latest, cutoff)
+        for show in app.models.TV.objects.filter(
+            pk__in=self._new_shows,
+            status=Status.IN_PROGRESS.value,
+        ).select_related("item"):
+            same_show = {
+                "item__media_id": show.item.media_id,
+                "item__source": show.item.source,
+            }
+            latest = [
+                *positions.filter(**same_show).values_list("last_event_at", flat=True),
+                *app.models.Episode.objects.filter(
+                    related_season__user=self.user,
+                    **same_show,
+                ).values_list("end_date", flat=True),
+            ]
+            self._pause_if_older(show, latest, cutoff)
+
+    def _pause_if_older(self, entry, moments, cutoff):
+        known = [moment for moment in moments if moment]
+        if known and max(known) < cutoff:
+            entry.status = Status.PAUSED.value
+            entry.save()
+
+    def _save_position(self, item, point, stopped, finishes):
+        """Store the position; closed when a later play already finished it."""
+        upsert_playback_progress(
+            self.user,
+            item,
+            point[0],
+            point[1],
+            completed=any(moment and moment >= stopped for moment in finishes),
+            event_at=stopped.timestamp(),
+        )
 
     def _stamp_run(self, movie):
         import_run_id = import_progress.get_current_import_run_id()
