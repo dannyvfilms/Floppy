@@ -1150,6 +1150,8 @@ PR #1878: The browser file-import mount now supplies a DOM chooser to the univer
 - `src/templates/users/components/provider_import.html`
 - `src/templates/users/import_data.html`
 - `src/templates/users/components/file_import_island.html`
+- `src/templates/users/components/import_sources_fallback.html`
+- `src/templates/users/components/import_sources_island.html`
 - `src/templates/users/components/settings_form_island.html`
 
 YouTube Takeout accepts `.tgz`/`.tar.gz` in the shared `ProviderFileImportView.jsx` upload model and the retained Django fallback. A focused Chromium browser check verifies the React-mounted provider picker accept list and description; React owns the provider-page import card, while the server fallback serves legacy import surfaces. Retire the fallback when those surfaces are removed. iOS/Android remain unverified.
@@ -1699,6 +1701,16 @@ DropdownMenu → DropdownMenuContent owns keyboard-driven layout inside the moda
 Track modal on web (2026-11-24): `TrackForm` takes `groupedContent`, which under 1024 px (phones and an open iPhone Duo; desktop is unchanged) uses the Expo grouped rows (Details and Dates groups, date rows with calendar and time steppers, Presets) and `TrackTabsGrouped` tab bodies (Discover, Status history) inside the web tab navigation and footer; `trackDatePanels.jsx` (`TrackTimeSteppers`) is the shared time panel for web and Android. Web runtime verified (375 px phone; desktop confirmed unchanged); iOS unchanged; Android not verified. Left server-rendered or on the existing tag dialog: Metadata, Collection, Episode plays (richer than the Expo bodies) and Tags (tag deletion has no grouped equivalent yet).
 
 Track modal follow-up (2026-11-24): Score uses the Status picker, rows follow Expo's order, date rows clear with an X button, `MarkdownNotes` has a `grouped` design (Write/Preview and tools on one row, borderless text area in a card, hint behind an info icon), and the grouped form takes Expo's Delete row and Cancel / Update footer used by the grouped Track form, and Expo's `trackFields` offers Source for every type that accepts it.
+
+- 2026-11-29 WeTrakr account import (#1292): on the Import tab `frontend/pages/ProviderDetailView.jsx` shows the WeTrakr account form (provider form `wetrakr_import`) and, when not connected, a "Connect first" card from `accountImportAction` (`expo/app/data/providersTransportCore.js`), both above the file upload. Web keeps the server template (`provider_import.html`) with the settings-form island. Browser: checked. iOS: checked in the simulator (Expo Go). Android: not verified.
+
+- 2026-11-29 provider import sources (#1292): a provider with more than one way to import (WeTrakr, Hardcover, Trakt, Jellyfin) shows one card with a `Source` dropdown (`frontend/providers/ProviderFileImportView.jsx`, model built by `users.provider_ui`); AniList (`ImportSettings.jsx`) uses the same dropdown instead of its toggle. Frequency, time and mode come only from the import preferences card, including `ProviderImportPanel.jsx`. Server fallback: `import_sources_fallback.html`. This replaces the earlier WeTrakr-only layout. Browser: default state seen for WeTrakr only; switching sources and iOS not yet checked. Android: not verified.
+
+- 2026-11-30 AniList source labels (`ImportSettings.jsx`, `ProviderSettingsView.jsx`): the Source options read "Public profile" and "Private profile", as on Trakt. Browser: settings-card tests pass. iOS and Android: not verified.
+
+- 2026-11-30 native import card: with a `Source` dropdown the Expo Import tab draws the "Import options" card above the schedules (`ProviderDetailView.jsx`), matching the web. iOS: account and export-file sources checked for WeTrakr in the simulator. Android: not verified.
+
+- 2026-11-30 AniList and Jellyfin on the shared import layout (#1292): both draw `Import preferences` beside the Source card like the other providers. AniList's own `ImportSettings` composition is removed (`ImportSettings.jsx` keeps `ImportPreferencesCard`); Jellyfin's automatic-pull toggle is now the `Import Frequency` choice on a per-connection preferences card (`hideTime`, `note`, connection save in `mountImportPreferences.jsx`/`transport.web.js` and `ProviderDetailView.jsx`).
 
 ListenBrainz import: `src/users/provider_ui.py` (`FILE_IMPORTS["listenbrainz"]`) feeds the shared
 `ProviderFileImportView` on web and Expo; `src/integrations/imports/listenbrainz.py` reads the upload

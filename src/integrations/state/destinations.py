@@ -35,6 +35,7 @@ from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
+from django_celery_beat.models import PeriodicTask
 
 from integrations.imports.helpers import decrypt, encrypt
 from integrations.models import (
@@ -75,6 +76,10 @@ class PushDestination:
     export_task: str = ""
     #: Returns the counts the export button shows, for a bound user.
     preview: object = None
+    #: Names of recurring Celery tasks that need this login, removed with it.
+    schedule_tasks: tuple = ()
+    #: Account columns that belong to one login and are cleared by a new one.
+    reset_on_connect: dict = field(default_factory=dict)
     #: Shown when no app key is configured; defaults to the usual wording.
     missing_key_message: str = ""
     extra: dict = field(default_factory=dict)
@@ -173,6 +178,7 @@ class PushDestination:
                 last_failed_at=None,
                 failure_count=0,
                 **self.api.token_fields(tokens),
+                **self.reset_on_connect,
             )
             binding, _ = get_or_create_binding(
                 user,
@@ -318,6 +324,11 @@ class PushDestination:
                 except InvalidToken:
                     login = None
             self.account_model.objects.filter(user=request.user).delete()
+            if self.schedule_tasks:
+                PeriodicTask.objects.filter(
+                    task__in=self.schedule_tasks,
+                    kwargs__regex=rf'"user_id": {request.user.pk}[,}}]',
+                ).delete()
         if login is not None:
             try:
                 self.api.logout(*login)

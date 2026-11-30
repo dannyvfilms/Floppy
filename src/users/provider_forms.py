@@ -34,7 +34,7 @@ def _connection_status(user, account):
     return "\n".join(lines)
 
 
-def _pull_status(user, account):
+def pull_status(user, account):
     """Describe the history pull's mode, last run and last error for one connection."""
     from users.templatetags.user_tags import user_datetime_format
 
@@ -103,11 +103,13 @@ def jellyfin_connection_forms(request, tab, accounts, pull_interval_minutes):
                  "value": account.pull_history_enabled},
             ], {**base, **carry("push_watched_enabled", "push_unwatched_enabled",
                                 "scheduled_push_enabled", "instant_push_enabled")}, submit="Save Settings")
-            history.update(tab="import", title=titled(_("Jellyfin → Floppy")), intro=_pull_status(user, account))
+            # Drawn as the Import preferences card; kept here so a native client can save it.
+            history.update(tab="source", title=titled(_("Jellyfin → Floppy")), intro=pull_status(user, account))
             forms.append((f"jellyfin_history_{account.id}", history))
+            # Not drawn as its own card: it is the server source of the import
+            # card, kept here so a native client can submit it.
             pull = _form(request, f"jellyfin-pull-{account.id}", "jellyfin_pull_now", [], base, submit="Import history now")
-            pull.update(tab="import", title=titled(_("Import history now")), intro=_(
-                "No manual export needed. Floppy pulls your watch history straight from your Jellyfin server: full per-play history via the Playback Reporting plugin's API when it's reachable with an admin key, otherwise a one-event-per-item backfill of what Jellyfin currently marks as watched."))
+            pull.update(tab="source")
             forms.append((f"jellyfin_pull_{account.id}", pull))
     return forms
 
@@ -151,6 +153,14 @@ def build(request, slug, tab, context):
         ], {"mode": user.import_mode}, submit="Sync now")
         forms["hardcover_sync"]["followPreferences"] = True
         forms["hardcover_sync"]["blockedLabel"] = _("This import mode is not supported by this provider.")
+    elif slug == "wetrakr" and tab == "import" and context.get("wetrakr_import_ready"):
+        forms["wetrakr_import"] = _form(request, "wetrakr-import", "import_wetrakr_account", [
+            {"name": "frequency", "type": "select", "label": _("Import Frequency"), "value": "once",
+             "options": [{"value": "once", "label": _("One Time Import")}, {"value": "daily", "label": _("Every Day")},
+                         {"value": "2days", "label": _("Every 2 Days")}]},
+            {"name": "time", "type": "time", "label": _("Import Time"), "value": str(user.import_time)[:5], "required": True,
+             "showWhen": {"name": "frequency", "not": "once"}},
+        ], {"mode": user.import_mode}, submit="Import")
     elif slug == "koreader":
         account = context.get("koreader_account")
         connected = bool(account and (account.is_connected() if callable(account.is_connected) else account.is_connected))

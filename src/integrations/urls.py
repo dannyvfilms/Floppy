@@ -161,6 +161,11 @@ urlpatterns = [
     path("import/tvtime", views.import_tvtime, name="import_tvtime"),
     path("import/wetrakr", views.import_wetrakr, name="import_wetrakr"),
     path(
+        "import/wetrakr/account",
+        views.import_wetrakr_account,
+        name="import_wetrakr_account",
+    ),
+    path(
         "import/audiobookshelf/connect",
         views.audiobookshelf_connect,
         name="audiobookshelf_connect",

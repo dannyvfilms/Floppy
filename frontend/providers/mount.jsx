@@ -8,7 +8,6 @@ import {
   confirmAction,
   copyText,
   readThemePalette,
-  savePreferenceValues,
   submitNativeForm,
 } from './transport.web';
 
@@ -59,32 +58,14 @@ function providerPalette() {
 function draftFromFallback(host, model) {
   // Preserve edits made to the fallback while the lazy module was loading.
   // These are local drafts only; no saved keys arrive in the serialized model.
-  const draft = { instance: {}, personal: {}, preferences: {} };
+  const draft = { instance: {}, personal: {} };
   for (const form of host.querySelectorAll('form')) {
     const scope = form.getAttribute('action') === model.credentials?.personalUrl ? 'personal' : 'instance';
     for (const input of form.querySelectorAll('input[name="client_id"], input[name="client_secret"]')) {
       if (!input.disabled && input.value !== input.defaultValue) draft[scope][input.name] = input.value;
     }
   }
-  const username = host.querySelector('input[name="user"]');
-  if (username && username.value !== username.defaultValue) draft.username = username.value;
-  const privateImport = host.querySelector('input[x-model="usePrivateImport"]');
-  if (privateImport?.checked) draft.privateImport = true;
-  for (const [name, key] of [['import_frequency', 'frequency'], ['import_mode', 'mode'], ['import_time', 'time']]) {
-    const field = host.querySelector(`[name="${name}"]`);
-    if (!field) continue;
-    const original = field.tagName === 'SELECT' ? [...field.options].find(option => option.defaultSelected)?.value ?? field.options[0].value : field.defaultValue;
-    if (field.value !== original) draft.preferences[key] = field.value;
-  }
   return draft;
-}
-
-function importValues(preferences = {}) {
-  return {
-    frequency: preferences.frequency ?? '',
-    time: preferences.time ?? '',
-    mode: preferences.mode ?? '',
-  };
 }
 
 export function mountProvider(host, model) {
@@ -94,7 +75,6 @@ export function mountProvider(host, model) {
   const onOpenUrl = url => { if (url) window.location.assign(url); };
   const onNavigate = url => { if (url) window.location.assign(url); };
   const credentials = model.credentials;
-  const imports = model.imports || model.import;
   const account = model.account || model.accountConnection;
   const metadata = model.metadata;
   const csrf = model.csrf;
@@ -119,19 +99,6 @@ export function mountProvider(host, model) {
       csrf,
       returnTo,
       values: { source: credentials?.slug },
-    });
-  }
-
-  function savePreferences(values) {
-    return savePreferenceValues({ url: imports?.saveUrl, csrf, values });
-  }
-
-  function startImport({ private: isPrivate, username, preferences }) {
-    return submitNativeForm({
-      action: isPrivate ? imports?.privateUrl : imports?.publicUrl,
-      csrf,
-      returnTo,
-      values: { ...importValues(preferences), ...(isPrivate ? {} : { user: username }) },
     });
   }
 
@@ -229,18 +196,6 @@ export function mountProvider(host, model) {
         onDisconnect={disconnectAccount}
         onCopy={copyText}
         labels={model.credentials?.labels}
-      />,
-      import: ({ palette: slotPalette, buttonPalette }) => <ProviderSettingsView
-        model={{ ...model, imports, labels: model.labels }}
-        tab="import"
-        palette={slotPalette}
-        buttonPalette={buttonPalette}
-        onImport={startImport}
-        onSavePreferences={savePreferences}
-        onConfigure={() => onNavigate(model.urls?.connection)}
-        onOpenLink={onOpenLink}
-        onCopy={copyText}
-        labels={model.imports?.labels}
       />,
       activity: ({ palette: slotPalette, buttonPalette }) => <ProviderActivityView
         model={{ labels: model.labels, csrf, next: returnTo }}

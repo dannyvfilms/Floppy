@@ -492,6 +492,32 @@ def import_wetrakr_export(file, user_id, mode):
     return _run_file_import(wetrakr.importer, file, user_id, mode)
 
 
+@shared_task(
+    name="Import from WeTrakr",
+    soft_time_limit=WETRAKR_IMPORT_SOFT_TIME_LIMIT,
+    time_limit=WETRAKR_IMPORT_TIME_LIMIT,
+)
+def import_wetrakr(user_id, mode="new"):
+    """Celery task for importing everything from a connected WeTrakr account."""
+    return import_media(wetrakr.account_importer, None, user_id, mode)
+
+
+@shared_task(
+    name="Import from WeTrakr (Recurring)",
+    soft_time_limit=WETRAKR_IMPORT_SOFT_TIME_LIMIT,
+    time_limit=WETRAKR_IMPORT_TIME_LIMIT,
+)
+def import_wetrakr_recurring(user_id, mode="new"):
+    """Scheduled WeTrakr import: only what changed since the last one."""
+    return import_media(
+        wetrakr.account_importer,
+        None,
+        user_id,
+        mode,
+        incremental=True,
+    )
+
+
 @shared_task(name="Import from Steam")
 def import_steam(username, user_id, mode):
     """Celery task for importing game data from Steam."""
