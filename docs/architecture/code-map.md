@@ -126,7 +126,8 @@ never left in the old file for others to reach into.
 modules so far: `src/integrations/webhook_views.py` (media-server and Seerr
 webhooks), `src/integrations/cover_proxy_views.py` (Audiobookshelf and Plex
 cover proxies), `src/integrations/stremio_views.py` (Stremio connect and the
-add-on), `src/integrations/mal_sync_views.py` (MyAnimeList sync). Their shared
+add-on), `src/integrations/mal_sync_views.py` (MyAnimeList sync),
+`src/integrations/tautulli_views.py` (Tautulli connect, user choice and webhook). Their shared
 helpers are in `src/integrations/view_helpers.py`. Connect and import views
 for the other sources are still in `views.py`; a new view for a split subject
 goes in that subject's module.

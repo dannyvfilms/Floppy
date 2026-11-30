@@ -1,7 +1,9 @@
+import json
 import logging
 
 from celery import current_task, shared_task
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.db.models import Q
 from django.utils import timezone
 
@@ -44,6 +46,7 @@ from integrations.imports import (
     storygraph,
     storyteller,
     stremio,
+    tautulli,
     trakt,
     trakt_collection,
     trakt_export,
@@ -69,6 +72,8 @@ from integrations.tasks._import_helpers import (
     LISTENBRAINZ_IMPORT_TIME_LIMIT,
     STREMIO_IMPORT_SOFT_TIME_LIMIT,
     STREMIO_IMPORT_TIME_LIMIT,
+    TAUTULLI_IMPORT_SOFT_TIME_LIMIT,
+    TAUTULLI_IMPORT_TIME_LIMIT,
     WETRAKR_IMPORT_SOFT_TIME_LIMIT,
     WETRAKR_IMPORT_TIME_LIMIT,
     YOUTUBE_TAKEOUT_IMPORT_SOFT_TIME_LIMIT,
@@ -114,6 +119,7 @@ DAY_SCOPED_IMPORTERS = (
     plex.mark_watched_importer,
     mdblist.importer,
     stremio.importer,
+    tautulli.importer,
 )
 
 # A sync that dies leaves its lock behind; it expires on its own after this.
@@ -516,6 +522,87 @@ def import_wetrakr_recurring(user_id, mode="new"):
         mode,
         incremental=True,
     )
+
+
+TAUTULLI_RECURRING_TASK_NAME = "Import from Tautulli (Recurring)"
+
+
+def ensure_tautulli_schedule(user):
+    """Create the hourly catch-up for webhooks that never arrived."""
+    from django_celery_beat.models import IntervalSchedule, PeriodicTask
+
+    if PeriodicTask.objects.filter(
+        task=TAUTULLI_RECURRING_TASK_NAME,
+        **helpers.periodic_task_user_kwargs(user.id),
+    ).exists():
+        return
+    interval, _ = IntervalSchedule.objects.get_or_create(
+        every=1,
+        period=IntervalSchedule.HOURS,
+    )
+    PeriodicTask.objects.create(
+        # The Activity tab reads the username between "for " and " (every".
+        name=f"Import from Tautulli for {user.username} (every hour)",
+        task=TAUTULLI_RECURRING_TASK_NAME,
+        interval=interval,
+        kwargs=json.dumps({"user_id": user.id}),
+        start_time=timezone.now(),
+        enabled=True,
+    )
+
+
+def remove_tautulli_schedule(user):
+    """Drop the user's hourly Tautulli catch-up."""
+    from django_celery_beat.models import PeriodicTask
+
+    PeriodicTask.objects.filter(
+        task=TAUTULLI_RECURRING_TASK_NAME,
+        **helpers.periodic_task_user_kwargs(user.id),
+    ).delete()
+
+
+def _run_tautulli_import(user_id, *, full=False):
+    """Serialize syncs for one account: a webhook can land during a long import."""
+    lock = f"tautulli-import:{user_id}"
+    again = f"{lock}:again"
+    if not cache.add(lock, 1, TAUTULLI_IMPORT_TIME_LIMIT):
+        cache.set(again, 1, TAUTULLI_IMPORT_TIME_LIMIT)
+        return "A Tautulli import is already running."
+    try:
+        return import_media(
+            tautulli.importer,
+            tautulli.FULL if full else None,
+            user_id,
+            "new",
+        )
+    finally:
+        cache.delete(lock)
+        if cache.get(again):
+            cache.delete(again)
+            import_tautulli_recurring.apply_async(
+                kwargs={"user_id": user_id},
+                countdown=60,
+            )
+
+
+@shared_task(
+    name="Import from Tautulli",
+    soft_time_limit=TAUTULLI_IMPORT_SOFT_TIME_LIMIT,
+    time_limit=TAUTULLI_IMPORT_TIME_LIMIT,
+)
+def import_tautulli(user_id, full=False):
+    """Import the connected user's Tautulli history now."""
+    return _run_tautulli_import(user_id, full=full)
+
+
+@shared_task(
+    name=TAUTULLI_RECURRING_TASK_NAME,
+    soft_time_limit=TAUTULLI_IMPORT_SOFT_TIME_LIMIT,
+    time_limit=TAUTULLI_IMPORT_TIME_LIMIT,
+)
+def import_tautulli_recurring(user_id):
+    """Catch up on new Tautulli history (hourly, and after a webhook)."""
+    return _run_tautulli_import(user_id)
 
 
 @shared_task(name="Import from Steam")

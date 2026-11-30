@@ -1715,3 +1715,8 @@ Track modal follow-up (2026-11-24): Score uses the Status picker, rows follow Ex
 ListenBrainz import: `src/users/provider_ui.py` (`FILE_IMPORTS["listenbrainz"]`) feeds the shared
 `ProviderFileImportView` on web and Expo; `src/integrations/imports/listenbrainz.py` reads the upload
 and records plays through `src/integrations/webhooks/listenbrainz.py`.
+
+Tautulli (issue #1449, 2026-11-30): `src/users/provider_forms.tautulli_forms`, `provider_guides._tautulli_guide`
+and `provider_views.ACCOUNT_CONNECTIONS["tautulli"]` feed the shared settings components on web and Expo;
+`src/integrations/tautulli_views.py` handles the posts and `src/static/img/tautulli-logo.svg` is its icon.
+Web: browser checked. iOS and Android: not verified.

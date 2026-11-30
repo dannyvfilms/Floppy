@@ -247,6 +247,10 @@ SOURCES_CONFIG = {
         "name": "Last.fm",
         "logo": static("img/lastfm-logo.png"),
     },
+    "tautulli": {
+        "name": "Tautulli",
+        "logo": static("img/tautulli-logo.svg"),
+    },
     "koito": {
         "name": "Koito",
         "logo": static("img/koito-logo.svg"),

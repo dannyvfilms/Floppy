@@ -239,7 +239,7 @@
       <div data-import-preferences-root data-props-id="import-preferences-props">
     {% endif %}
     {# Import settings #}
-    {% if provider_tab == 'import' and import_slug in 'radarr,sonarr,mylar,kapowarr,stremio,audiobookshelf,kavita,komga,storyteller,pocketcasts,gpodder,lastfm,koito,psn' %}
+    {% if provider_tab == 'import' and import_slug in 'radarr,sonarr,mylar,kapowarr,stremio,audiobookshelf,kavita,komga,storyteller,pocketcasts,gpodder,lastfm,koito,psn,tautulli' %}
     {% translate "Import preferences" as preferences_title %}
     {% translate "Read only" as access_label %}
     {% settings_card title=preferences_title tone="warning" badge=access_label %}
@@ -249,6 +249,7 @@
         {% elif import_slug == 'audiobookshelf' %}{% blocktranslate with minutes=audiobookshelf_poll_interval %}Every {{ minutes }} minutes{% endblocktranslate %}
         {% elif import_slug == 'lastfm' %}{% blocktranslate with minutes=lastfm_poll_interval %}Every {{ minutes }} minutes{% endblocktranslate %}
         {% elif import_slug == 'koito' %}{% translate "Every 15 minutes" %}
+        {% elif import_slug == 'tautulli' %}{% translate "Every hour" %}
         {% elif import_slug == 'psn' %}{% translate "Every 3 hours" %}
         {% else %}{% translate "Every 2 hours" %}{% endif %}</p></div>
       <div><h3 class="text-sm text-[var(--color-text-muted)]">{% translate "Import mode" %}</h3><p>{% if import_slug == 'kavita' or import_slug == 'komga' or import_slug == 'audiobookshelf' %}{% translate "Sync reading progress" %}{% elif import_slug == 'radarr' or import_slug == 'sonarr' or import_slug == 'mylar' or import_slug == 'kapowarr' %}{% translate "Sync owned collection" %}{% else %}{% translate "Only sync new items" %}{% endif %}</p></div>
@@ -354,7 +355,7 @@
       <p x-cloak x-show="standardImportsDisabled()" class="text-sm text-[var(--color-text-muted)]">{% translate "This import mode is not supported by this provider." %}</p>
     {% endif %}
     {% if provider_tab != 'import' and not provider_slug %}<button type="button" @click="openModal('{{ import_slug }}')" class="px-4 py-2 rounded-md bg-indigo-600 text-white cursor-pointer">{% if provider_tab == 'connection' %}{% translate "Open connection setup" %}{% else %}{% translate "Open import options" %}{% endif %}</button>{% endif %}
-    {% if provider_tab == 'import' and not provider.state.account_saved and import_slug in 'radarr,sonarr,mylar,kapowarr,stremio,kavita,komga,storyteller,pocketcasts,gpodder,lastfm,koito,psn' %}
+    {% if provider_tab == 'import' and not provider.state.account_saved and import_slug in 'radarr,sonarr,mylar,kapowarr,stremio,kavita,komga,storyteller,pocketcasts,gpodder,lastfm,koito,psn,tautulli' %}
       <div class="rounded-lg border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] p-4 text-sm text-[var(--color-text-muted)]">
         {% translate "Connect this provider before starting an import." %}
         <a href="{% url 'provider_detail' provider_slug %}?tab=connection" class="text-[var(--color-link)] hover:underline">{% translate "Open Connection" %}</a>
@@ -1848,6 +1849,18 @@
         </div>
 {% if provider_tab != 'import' %}</div></div>{% endif %}
 
+    {% endif %}
+    {% if import_slug == 'tautulli' %}
+        {# Tautulli: the connection and user choice live on the Connection tab. #}
+        <div class="ui-section-stack">
+          {% if tautulli_account.tautulli_user_id %}
+            {% include "users/components/settings_form_island.html" with form_model=provider_forms.tautulli_sync form_props_id="form-tautulli_sync" %}
+            {% include "users/components/settings_form_island.html" with form_model=provider_forms.tautulli_full form_props_id="form-tautulli_full" %}
+          {% else %}
+            <p class="text-sm text-[var(--color-text-muted)]">{% translate "Choose your Tautulli user before importing." %}
+              <a href="{% url 'provider_detail' 'tautulli' %}?tab=connection" class="text-[var(--color-link)] hover:underline">{% translate "Open Connection" %}</a></p>
+          {% endif %}
+        </div>
     {% endif %}
     {% if import_slug == 'koito' %}
         {# Koito #}
