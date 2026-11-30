@@ -408,6 +408,7 @@ class ImportDataViewTests(TestCase):
             "import_youtube_takeout",
             "import_wetrakr",
             "import_tvtime",
+            "import_listenbrainz",
         )
         for route in upload_routes:
             with self.subTest(route=route):

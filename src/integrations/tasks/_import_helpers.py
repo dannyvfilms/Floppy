@@ -89,8 +89,14 @@ WETRAKR_IMPORT_TIME_LIMIT = 120 * 60
 YOUTUBE_TAKEOUT_IMPORT_SOFT_TIME_LIMIT = 4 * 60 * 60
 YOUTUBE_TAKEOUT_IMPORT_TIME_LIMIT = YOUTUBE_TAKEOUT_IMPORT_SOFT_TIME_LIMIT + 5 * 60
 
+# A long ListenBrainz history is hundreds of thousands of listens, each written
+# on its own. Uploading the file again after a limit skips what already landed.
+LISTENBRAINZ_IMPORT_SOFT_TIME_LIMIT = 4 * 60 * 60
+LISTENBRAINZ_IMPORT_TIME_LIMIT = LISTENBRAINZ_IMPORT_SOFT_TIME_LIMIT + 5 * 60
+
 # ImportRun.source -> hard limit, for sources that outlive the global one.
 SOURCE_TIME_LIMITS = {
+    "listenbrainz": LISTENBRAINZ_IMPORT_TIME_LIMIT,
     "stremio": STREMIO_IMPORT_TIME_LIMIT,
     "wetrakr": WETRAKR_IMPORT_TIME_LIMIT,
     "youtube_takeout": YOUTUBE_TAKEOUT_IMPORT_TIME_LIMIT,
