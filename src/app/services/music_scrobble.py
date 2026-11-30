@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.utils.text import slugify
 
+from app.helpers import coerce_int as _coerce_int
 from app.log_safety import exception_summary
 from app.models import (
     Album,
@@ -34,6 +35,7 @@ from app.services.music import (
     sync_artist_discography,
     sync_music_item_genres_from_album,
 )
+from app.services.tracker_fold import fold_tracker_into
 from integrations import import_progress
 
 logger = logging.getLogger(__name__)
@@ -112,12 +114,17 @@ def is_duplicate_scrobble(
     artist_name: str,
     track_title: str,
     album_title: str | None,
+    recording_mbid: str | None = None,
 ) -> bool:
     """Check if a scrobble has already been recorded.
 
-    Matches on (user, played_at_uts, artist, track, album) to prevent duplicates
-    from pagination overlap, API inconsistencies, or the same listen arriving
-    through more than one ingest path.
+    Matches on (user, played_at_uts) plus either the same media identity or the
+    same artist, track and album, to prevent duplicates from pagination overlap,
+    repeated history imports, or the same listen arriving through more than one
+    ingest path.
+
+    One Music row holds every play of a track and only its latest `end_date`, so
+    earlier plays are looked up in the row's history.
 
     Args:
         user: User instance
@@ -125,6 +132,7 @@ def is_duplicate_scrobble(
         artist_name: Artist name
         track_title: Track title
         album_title: Album title, or None when unknown
+        recording_mbid: MusicBrainz recording ID, when the source sent one
 
     Returns:
         True if duplicate found, False otherwise
@@ -133,31 +141,47 @@ def is_duplicate_scrobble(
     try:
         played_at = datetime.fromtimestamp(played_at_uts, tz=UTC)
         played_at = timezone.localtime(played_at)
-    except (ValueError, TypeError, OSError):
+    except (ValueError, TypeError, OSError, OverflowError):
         return False
 
-    # Find existing Music entries with same end_date (within 1 second tolerance
-    # for timezone conversion) and matching artist/track/album
-    existing = Music.objects.filter(
-        user=user,
-        end_date__gte=played_at - timedelta(seconds=1),
-        end_date__lte=played_at + timedelta(seconds=1),
-    ).select_related("artist", "album", "track")
+    media_id = _select_media_id(recording_mbid, None, artist_name, track_title)
+    candidates = Music.objects.filter(user=user).filter(
+        models.Q(item__media_id=media_id)
+        | models.Q(track__title=track_title, artist__name=artist_name)
+    )
+    # "Unknown Album" is what a play without a release name is stored under.
+    wanted_album = album_title or "Unknown Album"
+    music_ids = [
+        music_id
+        for music_id, item_media_id, album in candidates.values_list(
+            "id", "item__media_id", "album__title"
+        )
+        if item_media_id == media_id or (album or "Unknown Album") == wanted_album
+    ]
+    if not music_ids:
+        return False
 
-    for music in existing:
-        # Check exact match on all fields
-        if (
-            music.artist
-            and music.artist.name == artist_name
-            and music.track
-            and music.track.title == track_title
-        ):
-            # Album match (can be None)
-            music_album = music.album.title if music.album else None
-            if music_album == album_title or (not music_album and not album_title):
-                return True
+    # Within 1 second, to tolerate timezone conversion.
+    window = {
+        "end_date__gte": played_at - timedelta(seconds=1),
+        "end_date__lte": played_at + timedelta(seconds=1),
+    }
+    return (
+        Music.objects.filter(id__in=music_ids, **window).exists()
+        or Music.history.filter(id__in=music_ids, **window).exists()
+    )
 
-    return False
+
+def is_duplicate_event(event: MusicPlaybackEvent) -> bool:
+    """Apply `is_duplicate_scrobble` to a normalized playback event."""
+    return is_duplicate_scrobble(
+        event.user,
+        int(event.played_at.timestamp()),
+        event.artist_name,
+        event.track_title,
+        event.album_title,
+        recording_mbid=event.external_ids.get("musicbrainz_recording"),
+    )
 
 
 def record_music_playback(event: MusicPlaybackEvent) -> Music | None:
@@ -972,11 +996,7 @@ def _dedupe_albums(
                 user=tracker.user, album=primary
             ).first()
             if existing:
-                if tracker.start_date and (
-                    not existing.start_date or tracker.start_date < existing.start_date
-                ):
-                    existing.start_date = tracker.start_date
-                    existing.save(update_fields=["start_date"])
+                fold_tracker_into(tracker, existing)
                 tracker.delete()
             else:
                 tracker.album = primary
@@ -1356,14 +1376,6 @@ def _parse_release_date(release_date: str | None):
             release_date = f"{release_date}-01"
         return parse_date(release_date)
     except Exception:
-        return None
-
-
-def _coerce_int(value: int | None) -> int | None:
-    """Return value as int if possible."""
-    try:
-        return int(value) if value is not None else None
-    except (TypeError, ValueError):
         return None
 
 

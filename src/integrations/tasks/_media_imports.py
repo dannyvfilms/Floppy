@@ -6,7 +6,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 import events
-from app import backfill_queue, cache_safety, statistics_sync
+from app import backfill_queue, cache_safety, cache_utils, statistics_sync
 from app.mixins import disable_fetch_releases
 from app.providers import credentials
 from app.services.watch_state import importing_watch_state
@@ -28,6 +28,7 @@ from integrations.imports import (
     kitsu,
     komga,
     koreader,
+    listenbrainz,
     mal,
     mangabaka,
     mdblist,
@@ -64,8 +65,14 @@ from integrations.tasks import _jellyfin_health
 from integrations.tasks._import_helpers import (
     GOODREADS_IMPORT_TASK_NAME,
     LEGACY_GOODREADS_IMPORT_TASK_NAMES,
+    LISTENBRAINZ_IMPORT_SOFT_TIME_LIMIT,
+    LISTENBRAINZ_IMPORT_TIME_LIMIT,
     STREMIO_IMPORT_SOFT_TIME_LIMIT,
     STREMIO_IMPORT_TIME_LIMIT,
+    WETRAKR_IMPORT_SOFT_TIME_LIMIT,
+    WETRAKR_IMPORT_TIME_LIMIT,
+    YOUTUBE_TAKEOUT_IMPORT_SOFT_TIME_LIMIT,
+    YOUTUBE_TAKEOUT_IMPORT_TIME_LIMIT,
     _run_file_import,
     format_import_message,
     format_watchlist_sync_message,
@@ -114,6 +121,16 @@ PSN_IMPORT_LOCK_SECONDS = 15 * 60
 
 
 
+# Sources that read "Watchlist only" and "Collection only" themselves, and the
+# ones among them that hold collection data.
+MODE_AWARE_SOURCES = frozenset(
+    {"plex", "trakt", "trakt_export", "wetrakr", "mdblist", "trakt_collection"},
+)
+COLLECTION_SOURCES = frozenset(
+    {"plex", "trakt", "trakt_export", "mdblist", "trakt_collection"},
+)
+
+
 def import_media(
     importer_func,
     identifier,
@@ -134,6 +151,14 @@ def import_media(
     day_scoped = importer_func in DAY_SCOPED_IMPORTERS
 
     source = getattr(importer_func, "__module__", "").rsplit(".", 1)[-1]
+    if mode == "update_collection" and source not in COLLECTION_SOURCES:
+        return f"{source.replace('_', ' ').title()} has no collection data, so there was nothing to update."
+    # A source that reads these modes itself keeps its own rules; every other
+    # source runs as "new" so no existing entry is touched.
+    watchlist_scope = False
+    if mode in helpers.SINGLE_PURPOSE_MODES and source not in MODE_AWARE_SOURCES:
+        watchlist_scope = mode == "watchlist"
+        mode = "new"
     import_run = None
     state = {}
     if importer_func is trakt.importer:
@@ -168,6 +193,7 @@ def import_media(
             # A Celery task runs no middleware, so without this the importer
             # would not see the user's personal provider keys (#1488).
             credentials.current_user_scope(user),
+            helpers.watchlist_only_scope(watchlist_scope),
             helpers.record_bulk_rows() as bulk_rows,
             importing_watch_state(),
         ):
@@ -259,6 +285,13 @@ def import_media(
             getattr(importer_func, "__name__", importer_func),
             user_id,
         )
+
+    if has_imported_media(imported_counts):
+        # Importers write in bulk, which sends no save signal, so nothing
+        # else clears the library pages and Home for these rows. Any type can
+        # be among them, TV included, so the time-left order goes too. A poll
+        # that imported nothing clears nothing.
+        cache_utils.clear_library_view_caches(user_id, media_types=("tv",))
 
     # Queue collection metadata update task for media server imports
     _queue_post_import_collection_update(user_id, importer_func)
@@ -449,7 +482,11 @@ def import_trakt_export(file, user_id, mode):
     )
 
 
-@shared_task(name="Import WeTrakr data export")
+@shared_task(
+    name="Import WeTrakr data export",
+    soft_time_limit=WETRAKR_IMPORT_SOFT_TIME_LIMIT,
+    time_limit=WETRAKR_IMPORT_TIME_LIMIT,
+)
 def import_wetrakr_export(file, user_id, mode):
     """Celery task for importing a WeTrakr data export archive."""
     return _run_file_import(wetrakr.importer, file, user_id, mode)
@@ -559,10 +596,24 @@ def import_hardcover_account(user_id, mode="new", username=None):
     return import_media(hardcover.sync_importer, None, user_id, mode)
 
 
-@shared_task(name="Import from YouTube Takeout")
+@shared_task(
+    name="Import from YouTube Takeout",
+    soft_time_limit=YOUTUBE_TAKEOUT_IMPORT_SOFT_TIME_LIMIT,
+    time_limit=YOUTUBE_TAKEOUT_IMPORT_TIME_LIMIT,
+)
 def import_youtube_takeout(file, user_id, mode):
     """Celery task for importing YouTube watch history from Google Takeout."""
     return _run_file_import(youtube_takeout.importer, file, user_id, mode)
+
+
+@shared_task(
+    name="Import from ListenBrainz",
+    soft_time_limit=LISTENBRAINZ_IMPORT_SOFT_TIME_LIMIT,
+    time_limit=LISTENBRAINZ_IMPORT_TIME_LIMIT,
+)
+def import_listenbrainz(file, user_id, mode):
+    """Celery task for importing a ListenBrainz data export."""
+    return _run_file_import(listenbrainz.importer, file, user_id, mode)
 
 
 @shared_task(name="Import from StoryGraph")
@@ -607,13 +658,14 @@ def sync_plex_mark_watched(user_id):
 
 
 @shared_task(name="Import from Jellyfin Playback Reporting")
-def import_jellyfin_playback_reporting(file, user_id, mode="new"):
-    """Import a Jellyfin Playback Reporting TSV backup."""
+def import_jellyfin_playback_reporting(file, user_id, mode="new", account_id=None):
+    """Import a Jellyfin Playback Reporting TSV backup into one connection."""
     return _run_file_import(
         jellyfin_playback_reporting.importer,
         file,
         user_id,
         mode,
+        account_id=account_id,
     )
 
 
@@ -680,6 +732,28 @@ def import_kapowarr_recurring(instance_id):
     )
 
 
+@shared_task(name="Remove Collection Source States")
+def remove_collection_source_states(user_id, source, instance_id):
+    """Drop a disconnected arr instance's collection rows outside the request.
+
+    A large library holds tens of thousands of rows, each reconciled on its
+    own, which is far too slow for a web worker (#1911).
+    """
+    from integrations.source_sync import prune_collection_source_states
+
+    user = get_user_model().objects.get(pk=user_id)
+    removed = prune_collection_source_states(
+        user=user,
+        source=source,
+        source_instance_id=instance_id,
+        keep_item_ids=(),
+    )
+    logger.info(
+        "Removed %s %s collection rows for instance %s", removed, source, instance_id
+    )
+    return removed
+
+
 @shared_task(name="Import from Sonarr")
 def import_sonarr(user_id, mode="new", username=None, instance_id=None):
     """Celery task for importing TV collection data from Sonarr."""
@@ -740,11 +814,13 @@ def sync_plex_watchlist(user_id, mode="watchlist"):
 
 
 @shared_task(bind=True, name=JELLYFIN_PUSH_TASK_NAME)
-def push_jellyfin_watched(self, user_id):
-    """Celery task for pushing Floppy watched state to Jellyfin."""
+def push_jellyfin_watched(self, user_id, account_id=None):
+    """Celery task for pushing Floppy watched state to one Jellyfin connection."""
     # Events arriving from here on need a push of their own, so let the next
     # webhook queue one.
-    cache_safety.release_lock(_jellyfin_health.instant_push_lock_key(user_id))
+    cache_safety.release_lock(
+        _jellyfin_health.instant_push_lock_key(user_id, account_id),
+    )
 
     user = get_user_model().objects.get(id=user_id)
     if not user.is_active:
@@ -752,7 +828,13 @@ def push_jellyfin_watched(self, user_id):
         # provider work against the user's server, so it must not run.
         logger.info("jellyfin_push_skipped_inactive_user user_id=%s", user_id)
         return "Skipped: the account is deactivated."
-    account = getattr(user, "jellyfin_account", None)
+    account, queued = _jellyfin_health.pick_account(
+        push_jellyfin_watched,
+        user,
+        account_id,
+    )
+    if queued:
+        return queued
     if not _jellyfin_health.has_credentials(account):
         msg = "Connect Jellyfin before syncing."
         raise helpers.MediaImportError(msg)

@@ -1,5 +1,33 @@
 # Coding Agent Instructions
 
+## Mandatory completion gate
+
+An authorized implementation is not eligible for a final response until every
+applicable deliverable is complete, explicitly waived by the user, or prevented
+by a demonstrated external blocker. The request, accepted plan, architectural
+rules, documentation and registries, validation, and review artifacts are
+cumulative obligations. Completing the main fix or passing targeted tests does
+not narrow the assignment. Simplicity, efficiency, minimal changes, context
+preservation and risk-based validation govern how work is done, not which
+mandatory deliverables can be omitted.
+
+For non-trivial work, maintain a lightweight checklist of these obligations and
+their evidence. Preserve outstanding items through compaction and handoffs. Before
+the final response audit every item as complete with evidence, explicitly waived,
+or externally blocked with evidence. Continue working on any outstanding item;
+do not ask to continue work already authorized. A summary of remaining work is
+not completion. Finishing local work does not itself authorize a commit or push.
+
+Difficulty, unfamiliar architecture, migration, simulator startup, evidence
+collection, elapsed effort, token use, or the possibility of intermediate review
+are reasons to continue, not blockers. A blocker is an external condition that
+prevents a specific obligation despite sustained reasonable attempts. Record the
+failed approaches and evidence, alternatives tried, independent work completed,
+and the specific intervention needed. Continue all work unaffected by the blocker
+and deliver the strongest available evidence without overstating its level.
+Use the existing UI architecture/parity checks and screenshot workflows as
+evidence for the gate; their success alone does not establish task completion.
+
 ## Standing UI migration rule
 
 Whenever an agent creates, edits, or updates a UI component—including copy or
@@ -28,7 +56,85 @@ Solve architectural incompatibilities; do not bypass checks or reclassify compon
 If reasonable solutions encounter an external blocker, report evidence and attempts;
 the affected work remains incomplete. Record actual platform verification separately.
 
+## Cross-platform by default
+
+Web, iOS and Android are all first-class. Unless the task names one platform, a UI
+change lands on every applicable surface in the same PR. Never ship web-only or
+native-only by accident; a deliberate carve-out is stated in the PR with its reason.
+"Implemented on all platforms" and "verified on all platforms" are separate claims.
+
+Parity is the default for behaviour, performance and bug fixes, not only for UI. Web
+and native apps operate at parity unless the user asks for a device-specific
+carve-out or a real platform limit forces one. When a problem is found or fixed on
+one platform (a slow flip, a failing request, late artwork, a layout bug), ask the
+same question of the other before calling it done: does it have the same problem,
+and does the same improvement apply? Then apply it, or measure and report why it does
+not. A platform-tuned fix (for example native-only image windowing) must name the
+other platform's status in the summary: same change applied, different change
+applied, or no change needed with evidence. Do not leave the other platform unmeasured
+and silent. Shared components and server changes are the default route to parity.
+
+Every device-specific carve-out gets a short comment at the code that makes it, saying
+why the platforms differ (for example "native mounts only nearby cards; web already
+lazy-loads images"). A reader who is asked or challenged later should find the reason
+next to the code, not only in a PR. Also list the carve-out in the register entry.
+
+- Before editing, trace which component each surface (web adapter, `expo/`,
+  and any platform-specific file) actually imports. Do not assume a shared component is
+  active everywhere. `npm run check:page-parity` shows the registry state.
+- Platform-specific appearance is fine. Platform-specific feature loss is not, unless
+  asked for or forced by a real platform limit. No WebViews or web-only fallbacks just to
+  pass a check.
+- Run `scripts/env_capabilities.sh` once per session (add `--bootstrap` on a fresh
+  cloud checkout) to learn what can run here. Do not re-probe; do not install toolchains,
+  boot paid hosted runtimes or change account settings without asking.
+- Identify affected states and platforms before implementation. Capture before and
+  after for every visible change with the strongest evidence the
+  environment offers (`docs/agents/pr_screenshots.md`, `scripts/review_screenshots.py`).
+  Extend those; do not build a second system. If the baseline was missed, recover it
+  in an isolated checkout or another safe supported workflow without overwriting work.
+  Open the images, fix regressions and recapture as needed. On a
+  Mac, `docs/agents/native_cloud_runtimes.md` is the recipe for real iOS and Android
+  frames (`scripts/native_shots.sh <label>`).
+- A review artifact for a user-facing change includes at least one Expo simulator frame
+  (iOS Simulator or Android emulator, whichever is available) showing the real feature, next to
+  the web shots; web-only shots are an incomplete artifact. If no simulator can be loaded,
+  record the blocker and attempts.
+- Provide the user a review artifact for every user-facing change: a clearly labeled
+  before/after comparison that shows the affected state and is linked or displayed in
+  the completion message (and in the PR description when preparing a PR). A script,
+  passing test, or uninspected or undelivered file is not an artifact. Use the
+  existing screenshot workflow for visual changes; use an appropriate recording or
+  concrete before/after output for behavior that still images cannot show. Keep task
+  artifacts out of tracked documentation. If either side cannot be captured, provide
+  the available evidence, state the blocker and do not claim the comparison is complete.
+- The v26.10.29 web release is the visual baseline for React and React Native components.
+  Treat a layout or visual change from it as a regression unless a redesign is documented.
+- Report one evidence level per platform (web, iOS, Android), never a combined pass:
+  1. **Runtime**: the real Expo app ran on a simulator, emulator, device or hosted
+     runtime and screenshots were inspected. On a Mac, if Xcode or an Android SDK is
+     installed, start the simulator rather than treating it as unavailable.
+  2. **Expo Web + logic**: real shared components rendered in Chromium, plus tests of
+     native-only layout and state logic. Native appearance is unverified. A web
+     screenshot is never evidence of iOS or Android rendering.
+  3. **Structural**: builds, platform routing and tests pass; no rendering evidence.
+  4. **Unverified**: say what blocked it and the remaining risk.
+- Reviewers (human, Codex, `/code-review`) treat a UI diff that touches only one
+  surface as a finding unless the PR names the carve-out, and treat a missing evidence
+  level for an applicable platform as a gap to report, not to assume.
+
 ## Operating Principles
+
+Do not stop an authorized task merely because it requires a migration, unfamiliar
+architecture, or verification work. Implement the necessary changes and use the
+available devices and tools; report incomplete work only after making a sustained
+attempt and identifying a concrete blocker that prevents further progress.
+When the user demonstrates a defect or asks you to inspect it in the course of a
+fix, treat the demonstration as part of the work: investigate, implement the fix,
+and verify it. Do not end with findings alone when a fix is within the authorized
+task and can be made safely.
+
+When the user supplies a plan and asks for the work, execute it through implementation and verification; do not stop after restating the scope. Continue until complete or an evidenced external blocker prevents further progress.
 
 Keep it simple. Simple is better than complex.
 Make the smallest maintainable change that solves the actual request.
@@ -42,12 +148,9 @@ Correct the user when appropriate.
 
 ## Success Criteria
 
-Done means:
-
-- the requested behavior is implemented
-- the change is minimal and follows existing patterns (Unless a large task was assigned)
-- risky behavior was validated, or validation was intentionally skipped with a reason
-- remaining risks are stated plainly
+Done means the mandatory completion gate is satisfied for every applicable
+obligation, including behavior, accepted plan, migration, registries, validation
+and delivered review evidence. State residual risks accurately.
 
 ## Context Discipline
 
@@ -72,6 +175,7 @@ When context gets large, summarize the current task state and keep only:
 - relevant file paths
 - changed behavior
 - unresolved risks
+- the complete outstanding obligations checklist and evidence/blocker state
 
 ## Subagents
 
@@ -114,6 +218,7 @@ Before adding helpers, maps, files, abstractions, or validation layers, ask:
 
 Do not create new abstractions, helper layers, provider interfaces, background tasks, docs, or config files unless the current task clearly needs them.
 Before adding a new function, class, setting, management command, or integration hook, check whether an existing pattern already solves the same problem.
+A change that adds a module or moves a responsibility updates `docs/architecture/code-map.md` in the same PR (`python3 scripts/check_code_map.py` checks its paths).
 
 For bugs, patch the narrow failing path first.
 For small behavior changes, make the direct edit first.
@@ -137,9 +242,12 @@ For complex tasks:
 
 ## Validation
 
-Match validation to risk.
+Match discretionary validation to risk. This guidance never overrides validation,
+platform runtime evidence, builds, or review artifacts required by the user,
+accepted plan, or standing rules; apply the mandatory completion gate first.
 
-Skip validation by default for low-risk changes and say so plainly.
+Skip discretionary validation by default for low-risk changes and say so plainly;
+never skip a required check or review artifact on this basis.
 
 Never skip validation when touching:
 
@@ -278,7 +386,9 @@ After work, summarize:
 - validation run, or why skipped
 - remaining risk
 
-Keep summaries short. Do not explain obvious edits.
+Only issue a final response after the mandatory completion audit. Link or display
+the actual required review artifacts and report platform evidence independently.
+Keep summaries short without omitting required evidence or genuine blockers.
 
 Oververbosity:low
 
@@ -288,6 +398,8 @@ Floppy is a Django 5.2 app for self-hosted media tracking with Celery workers an
 ## Branch Policy
 - `upstream` (formerly named `dev` in this fork) must be an exact mirror of `FuzzyGrim/Yamtrack:dev`. Never commit to it, target it with a PR, or add fork-only edits. Refresh it only by exact fast-forward/reset to the upstream remote.
 - `latest` is the fork integration branch for day-to-day work and semantic upstream ports. Do not merge or rebase `upstream` into `latest`.
+- Keep the main `app` workspace checked out on `latest`; use separate worktrees for other branches. Preserve uncommitted work before switching branches.
+- Serve `latest` on Django `0.0.0.0:8000` and Expo/Metro port `8081` for local development. Ensure both services use the `latest` checkout and the intended local database.
 - `release` is for versioned release/container publication flow, not the primary integration branch.
 
 ## Upstream Resolution Workflow
@@ -308,6 +420,7 @@ For each new outcome in `last-reviewed..upstream/dev`:
 Models/migrations and divergent UI normally require manual adaptation. Provider modules and isolated importers may permit small ports. CI, Docker, and dependencies move as coherent platform packages. Branding, version bumps, merge commits, generated churn, and individual dependency-bot commits are normally discarded with the ledger's reason codes.
 
 ## Repository Map
+- Start at `docs/architecture/code-map.md`: which module owns a subject, where new code goes, and what to search before adding a helper.
 - `src/` Django project code (apps: `app`, `users`, `lists`, `integrations`, `events`; config in `config/`).
 - `src/templates/` and `src/static/` for UI templates and CSS assets.
 - `src/static/css/main.css` is the committed Tailwind output loaded by templates.
@@ -337,8 +450,12 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - `docs/agents/migration_sync_playbook.md`: hard-gate flow for adapting accepted upstream migration outcomes to Floppy's current graph.
 - `docs/agents/view_authentication.md`: guide for view authentication and declaring public route exemptions.
 - `docs/agents/pr_screenshots.md`: `scripts/pr_screenshots.py` captures before/after screenshots of a PR and posts them to its description.
+- `docs/agents/native_cloud_runtimes.md`: how to get real iOS and Android screenshots: locally with Expo Go, the booted simulators and `scripts/native_shots.sh` (tested), or hosted via a contributor's own Expo account (opt-in; nothing runs in CI).
+- `docs/architecture/device-poses.md`: the six Duo poses (closed, open, partial; vertical, horizontal), how a device with no hinge gets one from its size, and how Expo and the PWA read and address them.
 - `docs/architecture/log-redaction.md`: the log boundary contract — where credentials are removed, what the rules match, and what they do not cover.
+- `docs/architecture/log-levels.md`: what each log level means, the start/progress/finish lines every long-running process must write so a hang is visible, and what the Settings > Advanced downloads include.
 - `docs/architecture/theming.md`: the theme resolution contract and the six theme states any colour change must hold.
+- `docs/architecture/podcast-plays.md`: what a podcast listen is (`PodcastPlay`), the one service that writes it, how a direct tracker save is carried onto its play, and the API lifecycle.
 - `docs/architecture/webhook-write-rules.md`: when a media-server webhook may write tracking rows — the shared policy table every integration is listed in, its exceptions, and the test that catches a missing row.
 - `docs/architecture/webhook-delivery.md`: the sync/async boundary, expected webhook queue latency, the structured `event_id`/`queue_delay_ms`/`outcome` log contract, time limits, and the ordering guard that stops a late play erasing a scrobble (#1708).
 - `docs/architecture/connection-health.md`: when an integration account may be marked `connection_broken` (rejected credentials only), how scheduled work re-probes it, and the test that catches a direct write.
@@ -351,9 +468,12 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - `docs/architecture/local-covers.md`: covers a person uploads, links or picks — where the files live, what is accepted, how they are fetched, who may change and see them.
 - `docs/architecture/media-card.md`: the one media card and its surfaces — what may differ between pages and why, how a page loads the viewer's rating and status, and the test that catches a grid that drifts.
 - `docs/architecture/history-memory.md`: what a History request costs a web worker — the item columns history must not load, which paths are bounded by the response and which are still bounded by the history.
+- `docs/architecture/in-place-navigation.md`: how to make a link swap the page in place with `hx-boost` instead of a full reload — what the app guarantees, what a page must clean up, when not to use it, and how to check it.
+- `docs/architecture/view-caches.md`: the media list, Home and time-left caches — the one function that clears them, what each kind of change clears, and which write paths must call it.
 - `docs/integrations/nuvio-client-guide.md`: what a third-party tracking client implements, with `api.tests.test_nuvio_conformance` as its runnable half.
 - `docs/integrations/flexget.md`: how a download tool (FlexGet's `floppy_list`, or `curl`) reads lists and reports owned media by provider id, with `api.tests.test_fork_media_collection` as its runnable half.
 - `docs/integrations/wetrakr.md`: sending plays, statuses and ratings out to WeTrakr — what is verified, what is only transcribed from its docs, and how to check it against a real account.
+- `docs/integrations/simkl.md`: sending plays out to SIMKL, and which pieces are shared with WeTrakr so the next destination is a description plus an adapter.
 - `docs/integrations/recommendations-api.md`: the recommendations endpoint for media-server plugins, with `api.tests.test_fork_discover.RecommendationsTests` as its runnable half.
 
 
@@ -366,7 +486,7 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - Generate the domain guide: `PYTHONPATH=src uv run --no-sync python -m app.domain_vocabulary`
 - Check the domain guide: `PYTHONPATH=src uv run --no-sync python -m app.domain_vocabulary --check`
 - Regenerate the verified OpenAPI artifact: `SECRET=test-only uv run --no-sync python src/manage.py spectacular --custom-settings api.schema_contract.STATIC_SPECTACULAR_SETTINGS --fail-on-warn --validate --file src/api/contracts/openapi.yaml`
-- Run Celery (two workers in one command, mirrors production):
+- Run Celery (two workers in one command, mirrors production). On macOS first `export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES`, or a forked worker child that imports `psutil` is killed by the Objective-C runtime ("crashed on child side of fork pre-exec"):
   ```bash
   PYTHONPATH=src uv run --no-sync celery -A config worker --queues interactive --hostname celery-interactive@%h --loglevel DEBUG &
   PYTHONPATH=src uv run --no-sync celery -A config worker --queues celery --beat --scheduler django --hostname celery@%h --loglevel DEBUG
@@ -392,12 +512,22 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
   architecture registry. Run the architecture, build and relevant regression checks.
   Report browser, iOS and Android evidence independently; builds do not establish
   runtime verification. An unresolved external blocker leaves the task incomplete.
+- Expo ↔ PWA page parity and what remains: `docs/ui/expo-parity-audit.md`.
+- Expo build progress per page and component (React Native vs DOM, shared vs unique, owner sign-off): `python3 scripts/expo_dashboard.py --serve`; how to read it and how a sign-off is recorded: `docs/ui/expo-dashboard.md`. Never add or edit a `- Sign-off:` line in the register yourself; it is the owner's.
 - Provider pages use the shared provider model and page components; see
   `docs/ui/provider-pages.md`. Existing `frontend/ui/controls.jsx` is web-only:
   use its behavior as a migration source, not a universal dependency. See
   `docs/ui/react-components.md` and `docs/ui/settings-cards.md` for current consumers.
 
 ## Frontend Tooling
+- React UI bundles are committed. After changes to `frontend/`, the UI build
+  script, or npm dependencies, run `npm ci --ignore-scripts`,
+  `npm run build:ui` and `npm run check:ui`. Commit the regenerated
+  `src/static/ui/` files with the source. Never hand-edit hashed bundles or
+  claim completion if the verification fails.
+  The merge train may later refresh an approved PR's bundles automatically when
+  `latest` changed them too (`docs/architecture/merge-train-throughput.md`); that
+  does not relax committing verified bundles with your change.
 - Tailwind CLI install (supported): `brew install tailwindcss`.
 - Alternatives: `npm/pnpm/yarn add -D tailwindcss` and run `npx tailwindcss ...`, or download the standalone Tailwind binary and add it to `PATH`.
 - Note: `README.md` may reference output to `tailwind.css`; the supported committed output path is `src/static/css/main.css`.
@@ -406,6 +536,7 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 ## Testing
 
 Run tests through `scripts/test.sh`, in this priority order:
+These defaults do not waive any check required by the completion gate.
 
 1. **Targeted (default while iterating):** `scripts/test.sh <dotted.label> [...]` — run only the tests for what you touched, e.g. `scripts/test.sh app.tests.views.test_media_details` or a whole app label like `scripts/test.sh lists`.
 2. **Fast suite (default before finishing):** `scripts/test.sh` — the whole suite minus tests tagged `slow` (benchmarks and Playwright integration). Output is bounded (`--buffer` suppresses stdout of passing tests) and no `playwright install` is needed.
@@ -413,12 +544,16 @@ Run tests through `scripts/test.sh`, in this priority order:
 
 Notes:
 - **Local diff selection:** `scripts/test.sh --affected` uses `.floppy/affected.coverage` when present. Record it with `scripts/test.sh --affected-record`. Missing or uncovered lines fall back to direct importing tests or the owning app. Templates, static, the lockfile, settings, and the runner run the fast suite; docs-only changes run nothing. This is an iteration aid: application PRs and publication gates run the complete offline suite, including slow/browser tests.
+- **Saved test database:** a local real-migration run replays migrations once, then restores the saved result from `.floppy/` until any migration, the lockfile, settings or the runner changes. The run prints one `[test-db]` line saying which happened. `FLOPPY_TEST_DB_TEMPLATE=0` forces a replay. CI builds the file once per run and its shards restore it; the upgrade, PostgreSQL, image and coverage jobs still replay. See `docs/architecture/test-suite-cost.md`.
+- **Shards:** `scripts/test.sh --shards N [label ...]` runs N separate serial processes, each with `FLOPPY_TEST_SHARD=i/N`, split by test module (`src/config/test_sharding.py`). It waits for all of them, prints each exit status with a bounded summary, keeps full logs in `.floppy/shards/`, and fails if any shard failed. No labels means the fast suite. Never use Django's `--parallel` pool for this; it loses results (`docs/architecture/test-suite-cost.md`, "Cause 3"). CI runs a browser shard plus five unit shards and fails `test (3.12)` unless every required test ran exactly once; see "Balanced shards" in that document.
+- JavaScript logic tests: `npm run test:js`, seconds, run after any change under `frontend/` or `expo/`. It runs every `*.test.mjs` once (lint CI runs it too) and fails if a new test file is in none of its lists.
 - Quick confidence: `uv run --no-sync ruff check src`
 - Deployment confidence: `uv run --no-sync python src/manage.py floppy_preflight` — paths,
   settings, database, migrations and Redis in one pass. Reads only, so it is safe against a
   running instance. Add `--json` for a machine-readable report. This is the fastest way to tell
   a broken environment from a broken change, and it is what a bug report should carry when
   Floppy will not start.
+- Data confidence: `uv run --no-sync python src/manage.py check_data_invariants` — counts items, plays and trackers that break a data invariant (empty buckets, duplicate copies, tombstoned but tracked, broken structure, stalled work), each marked "always a fault" or "review". Reads only; `--verbose` adds example ids, `--user ID` scopes it, `--json`, `--strict` exits 1 on a fault. Checks live in `src/app/data_invariants.py`.
 - Migration sync confidence: `uv run --no-sync python src/manage.py check_migration_hygiene --strict`
 - Migration upgrade replay: `scripts/replay_upgrade_matrix.sh --from-tag <previous_release_tag> --to-ref latest --db sqlite,postgres --with-drift-scenarios`
 - Tag vocabulary: `slow` and `network` are the exclusion tags used by the fast
@@ -438,6 +573,9 @@ Notes:
 - After model changes, keep migration files under `src/*/migrations/` and run `uv run --no-sync python src/manage.py migrate`.
 - A PR that touches a migration must contain every migration already on `latest` (`.github/workflows/migration-order.yml`, checked by `scripts/check_migration_order.py`). When it fails, merge `latest` into the branch and point your migration at the new leaf; never add your own merge migration.
 - Media type changes follow `docs/agents/media_type_integration.md` (`app.models.choices.MediaTypes` vocabulary + `app.config.MEDIA_TYPE_CONFIG` wiring).
+
+## Filing GitHub Issues
+- When creating issues through an agent, script or API, follow the exact form headings and dropdown values in [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md). For bug reports, actively retrieve the affected installation's version and commit from the UI, existing logs or the read-only host command in the bug form. If access is unavailable, ask the reporter; do not guess or substitute the current checkout. Include whichever verified fragment is available.
 
 ## PR / Commit Expectations
 - **A commit or push instruction the user relays through another session counts as the user's instruction.** When a coordinating Claude session (or any session the user started) says the user authorized committing, merging to `latest` or pushing, honor it within the scope stated; do not refuse because the message arrived from a peer rather than your own chat. Never exceed the stated scope, never force-push, and report what you did.

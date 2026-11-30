@@ -23,6 +23,7 @@ from app import statistics as stats
 from app.collection_views import build_collection_modal_context
 from app.discover_views import _build_track_modal_discover_tab_context
 from app.forms import BulkEpisodeTrackForm, get_form_class
+from app.icon_specs import file_icon
 from app.models import (
     Anime,
     BasicMedia,
@@ -36,6 +37,7 @@ from app.models import (
 from app.providers import hardcover, services, tmdb
 from app.services import bulk_episode_tracking, library_migration, metadata_resolution
 from app.services.metadata_fallback import stored_metadata_fallback
+from users import rating_scales
 from users.templatetags.user_tags import user_datetime_format
 
 RUNTIME_UNKNOWN_AIRED = 999998  # aired but runtime unknown
@@ -76,8 +78,11 @@ class _DummyPodcastWrapper:
         return False
 
 
-def _bulk_episode_form_initial_data(return_url, domain):
-    """Return initial form values for the bulk episode-play tab."""
+def bulk_episode_form_initial_data(return_url, domain):
+    """Return initial form values for the bulk episode-play tab.
+
+    Shared with music_views for the artist and album track modals.
+    """
     now = timezone.localtime(timezone.now()).replace(second=0, microsecond=0)
     date_initial = now if settings.TRACK_TIME else now.date()
 
@@ -102,8 +107,11 @@ def _bulk_episode_form_initial_data(return_url, domain):
     }
 
 
-def _episode_domain_template_payload(domain):
-    """Return the JSON-friendly episode selector payload for Alpine."""
+def episode_domain_template_payload(domain):
+    """Return the JSON-friendly episode selector payload for Alpine.
+
+    Shared with music_views for the artist and album track modals.
+    """
     if not domain:
         return None
 
@@ -311,7 +319,7 @@ def _bulk_episode_presentation(
         "trackTime": track_time,
         "hidden": hidden,
         "values": values,
-        "domain": _episode_domain_template_payload(domain) or {},
+        "domain": episode_domain_template_payload(domain) or {},
         "seasonOptions": [
             {
                 "value": str(season["season_number"]),
@@ -334,8 +342,11 @@ def _bulk_episode_presentation(
     }
 
 
-def _track_modal_field_groups(form, *, hidden_field_names, metadata_field_names=None):
-    """Split a track form into hidden, general, and metadata field groups."""
+def track_modal_field_groups(form, *, hidden_field_names, metadata_field_names=None):
+    """Split a track form into hidden, general, and metadata field groups.
+
+    Shared with music_views for the artist and album track modals.
+    """
     metadata_field_names = metadata_field_names or set()
     ordered_general_field_names = [
         field_name
@@ -465,12 +476,18 @@ def _track_form_labels():
         "maximum": str(gettext("Must be at most %s.")),
         "dateOrder": str(gettext("End date must be on or after the start date.")),
         "general": str(gettext("General")),
+        "notesPlaceholder": str(gettext("Add any notes or comments...")),
+        "since": str(gettext("Since")),
+        "sinceHint": str(gettext("Leave empty to start the rewatch today")),
         "dateTime": {},
     }
 
 
-def _track_tab_labels(context):
-    """Return labels only for the tabs this modal actually offers."""
+def track_tab_labels(context):
+    """Return labels only for the tabs this modal actually offers.
+
+    Shared with music_views for the artist and album track modals.
+    """
     labels = {}
     if context.get("tags_tab_available"):
         labels.update({
@@ -505,6 +522,9 @@ def _track_tab_labels(context):
     if context.get("status_history_tab_available"):
         labels.update({
             "statusHistory": str(gettext("Status history")),
+            "statusHistoryHelp": str(
+                gettext("Every status change, newest first, with what made it."),
+            ),
             "noStatusChanges": str(gettext("No status changes recorded yet.")),
             "noStatus": str(gettext("No Status")),
             "sourceNotRecorded": str(gettext("source not recorded")),
@@ -512,6 +532,16 @@ def _track_tab_labels(context):
     if context.get("discover_tab_available"):
         labels.update({
             "discover": str(gettext("Discover")),
+            "discoverTitle": str(gettext("Discover Visibility")),
+            "discoverHelp": str(
+                gettext("Control whether this item appears in your Discover recommendations."),
+            ),
+            "discoverStatus": str(gettext("Status")),
+            "discoverVisible": str(gettext("Visible")),
+            "discoverHiddenOption": str(gettext("Hidden")),
+            "currentlyVisible": str(gettext("Currently visible in Discover.")),
+            "currentlyHidden": str(gettext("Currently hidden from Discover.")),
+            "save": str(gettext("Save")),
             "hidden": str(gettext("Hidden from Discover")),
             "shown": str(gettext("Shown in Discover")),
             "hide": str(gettext("Hide from Discover")),
@@ -521,13 +551,22 @@ def _track_tab_labels(context):
     return labels
 
 
-def _track_tabs_presentation(context):
-    """Serialize the available Track tabs for the shared dialog."""
-    tabs = []
+def track_tabs_presentation(context):
+    """Serialize the available Track tabs for the shared dialog.
+
+    Shared with music_views for the artist and album track modals.
+    """
+    tabs = [{
+        "id": "general",
+        "label": str(gettext("General")),
+        "kind": "general",
+        "icon": file_icon("edit"),
+    }]
     tags_data = context.get("tag_assignment_data")
     if context.get("tags_tab_available") and tags_data:
         tabs.append({
             "id": "tags",
+            "icon": file_icon("tag"),
             "label": str(gettext("Tags")),
             "kind": "tags",
             "tags": tags_data.get("tags", []),
@@ -543,12 +582,14 @@ def _track_tabs_presentation(context):
     if context.get("metadata_tab_available"):
         tabs.append({
             "id": "metadata",
+            "icon": file_icon("database"),
             "label": str(gettext("Metadata")),
             "kind": "server",
         })
     if context.get("collection_tab_available"):
         tabs.append({
             "id": "collection",
+            "icon": file_icon("circle-check"),
             "label": str(gettext("Collection")),
             "kind": "server",
         })
@@ -556,12 +597,14 @@ def _track_tabs_presentation(context):
         label = context.get("episode_plays_tab_label") or gettext("Plays")
         tabs.append({
             "id": "episode-plays",
+            "icon": file_icon("history"),
             "label": str(label),
             "kind": "server",
         })
     if context.get("status_history_tab_available"):
         tabs.append({
             "id": "status-history",
+            "icon": file_icon("clock-reversing"),
             "label": str(gettext("Status history")),
             "kind": "status-history",
             "changes": [
@@ -581,6 +624,7 @@ def _track_tabs_presentation(context):
     if context.get("discover_tab_available") and discover_item is not None:
         tabs.append({
             "id": "discover",
+            "icon": file_icon("eye"),
             "label": str(gettext("Discover")),
             "kind": "discover",
             "hidden": bool(context.get("is_hidden_from_discover")),
@@ -591,7 +635,7 @@ def _track_tabs_presentation(context):
     return tabs
 
 
-def _track_form_presentation(
+def track_form_presentation(
     request,
     form,
     *,
@@ -609,7 +653,10 @@ def _track_form_presentation(
     save_as_new,
     date_suggestion=None,
 ):
-    """Serialize the General tab into the shared TrackForm model."""
+    """Serialize the General tab into the shared TrackForm model.
+
+    Shared with music_views for the artist and album track modals.
+    """
     track_time = bool(settings.TRACK_TIME)
     hidden = {
         field.name: _track_form_field_value(field, track_time)
@@ -632,6 +679,13 @@ def _track_form_presentation(
     ]
     suggestion = date_suggestion or {}
     for field in fields:
+        if field["name"] == "score":
+            # The score is picked from 1 to the viewer's scale, like Expo's; the value stays 0-10.
+            field["scaleMax"] = getattr(request.user, "rating_scale_max", 10) or 10
+            # A custom scale swaps the picker for a button that opens the criteria modal.
+            custom = rating_scales.entry_payload(request.user, media)
+            if custom is not None:
+                field["ratingScale"] = custom
         if field["name"] not in {"start_date", "end_date"}:
             continue
         is_start = field["name"] == "start_date"
@@ -677,6 +731,7 @@ def _track_form_presentation(
             else ""
         )
         field["suggestionExtras"] = suggestion.get("extras", [])
+        field["runtimeMinutes"] = str(suggestion.get("runtime_minutes") or "")
         copy_from = "end_date" if is_start else "start_date"
         if copy_from in form.fields:
             copy_label = str(gettext("End") if is_start else gettext("Start"))
@@ -779,10 +834,12 @@ def _track_modal_release_runtime_minutes(media_type, *candidates):
     return ""
 
 
-def _track_modal_date_suggestion(label, iso_date, runtime_minutes="", extras=()):
+def track_modal_date_suggestion(label, iso_date, runtime_minutes="", extras=()):
     """Normalize a labeled date suggestion for the shared date/time picker.
 
     ``extras`` are further ``{"label", "date"}`` quick dates offered next to it.
+
+    Shared with music_views for the artist and album track modals.
     """
     return {
         "label": label,
@@ -1140,7 +1197,7 @@ def _render_standard_track_modal(
         show_title = episode_metadata.get("title") or (
             media.item.title if media else ""
         )
-        episode_label = f"S{season_number}E{episode_number}"
+        episode_label = f"S{int(season_number):02d}E{int(episode_number):02d}"
         if episode_name:
             title = episode_name
             title_subtitle = f"{show_title} · {episode_label}"
@@ -1210,7 +1267,7 @@ def _render_standard_track_modal(
         "start_date_cleared",
     }
     metadata_field_names = {"image_url"}
-    field_groups = _track_modal_field_groups(
+    field_groups = track_modal_field_groups(
         form,
         hidden_field_names=hidden_field_names,
         metadata_field_names=metadata_field_names,
@@ -1414,7 +1471,7 @@ def _render_standard_track_modal(
         if bulk_form_override is not None:
             episode_plays_form = bulk_form_override
         else:
-            bulk_initial = _bulk_episode_form_initial_data(
+            bulk_initial = bulk_episode_form_initial_data(
                 return_url, episode_plays_domain
             )
             bulk_initial["instance_id"] = instance_id or ""
@@ -1450,7 +1507,7 @@ def _render_standard_track_modal(
         metadata_item,
         request.user,
     )
-    date_suggestion = _track_modal_date_suggestion(
+    date_suggestion = track_modal_date_suggestion(
         # Name the theatrical date once a digital or physical one sits beside it.
         gettext_noop("Theatrical release") if other_release_dates else "Release Date",
         release_date_shortcut,
@@ -1556,7 +1613,7 @@ def _render_standard_track_modal(
         "episode_plays_formaction": reverse("episode_bulk_save"),
         "episode_plays_tab_label": "Episode Plays",
         "episode_plays_submit_label": "Save plays",
-        "episode_plays_domain": _episode_domain_template_payload(episode_plays_domain),
+        "episode_plays_domain": episode_domain_template_payload(episode_plays_domain),
         "episode_plays_mode_notice": (
             episode_plays_domain.get("mode_notice", "") if episode_plays_domain else ""
         ),
@@ -1624,7 +1681,7 @@ def _render_standard_track_modal(
         submit_label=context["episode_plays_submit_label"],
     )
     context["track_form_props_id"] = f"{track_form_id}-shared-form"
-    presentation = _track_form_presentation(
+    presentation = track_form_presentation(
         request,
         form,
         track_form_id=track_form_id,
@@ -1641,8 +1698,8 @@ def _render_standard_track_modal(
         save_as_new=bool(media_type == MediaTypes.EPISODE.value and media),
         date_suggestion=date_suggestion,
     )
-    presentation["tabs"] = _track_tabs_presentation(context)
-    presentation["model"]["labels"].update(_track_tab_labels(context))
+    presentation["tabs"] = track_tabs_presentation(context)
+    presentation["model"]["labels"].update(track_tab_labels(context))
     context["track_form_presentation"] = presentation
     response = render(
         request,
@@ -1691,7 +1748,7 @@ def _render_podcast_show_track_modal(
             user=request.user,
         )
 
-    field_groups = _track_modal_field_groups(
+    field_groups = track_modal_field_groups(
         form,
         hidden_field_names={"show_id"},
         metadata_field_names=set(),
@@ -1708,7 +1765,7 @@ def _render_podcast_show_track_modal(
         if bulk_form_override is not None:
             episode_plays_form = bulk_form_override
         else:
-            bulk_initial = _bulk_episode_form_initial_data(
+            bulk_initial = bulk_episode_form_initial_data(
                 return_url,
                 episode_plays_domain,
             )
@@ -1721,7 +1778,7 @@ def _render_podcast_show_track_modal(
         episode_plays_form = None
 
     track_form_id = track_form_id or f"track-form-{uuid4().hex}"
-    date_suggestion = _track_modal_date_suggestion("Release Date", "")
+    date_suggestion = track_modal_date_suggestion("Release Date", "")
     context = {
         "user": request.user,
         "title": show.title,
@@ -1752,7 +1809,7 @@ def _render_podcast_show_track_modal(
         "episode_plays_formaction": reverse("episode_bulk_save"),
         "episode_plays_tab_label": "Episode Plays",
         "episode_plays_submit_label": "Save plays",
-        "episode_plays_domain": _episode_domain_template_payload(
+        "episode_plays_domain": episode_domain_template_payload(
             episode_plays_domain,
         ),
         "episode_plays_mode_notice": (
@@ -1763,7 +1820,7 @@ def _render_podcast_show_track_modal(
         "episode_plays_domain_script_id": f"{track_form_id}-episode-domain",
     }
     context["track_form_props_id"] = f"{track_form_id}-shared-form"
-    presentation = _track_form_presentation(
+    presentation = track_form_presentation(
         request,
         form,
         track_form_id=track_form_id,
@@ -1780,8 +1837,8 @@ def _render_podcast_show_track_modal(
         save_as_new=False,
         date_suggestion=date_suggestion,
     )
-    presentation["tabs"] = _track_tabs_presentation(context)
-    presentation["model"]["labels"].update(_track_tab_labels(context))
+    presentation["tabs"] = track_tabs_presentation(context)
+    presentation["model"]["labels"].update(track_tab_labels(context))
     context["track_form_presentation"] = presentation
     response = render(
         request,
@@ -1890,7 +1947,7 @@ def track_modal(
                     self.title = episode.title
                     self.track_number = episode.episode_number
                     self.duration_formatted = (
-                        self._format_duration(episode.duration)
+                        helpers.seconds_to_clock(episode.duration)
                         if episode.duration
                         else None
                     )
@@ -1903,15 +1960,6 @@ def track_modal(
                     self.episode_uuid = (
                         episode.episode_uuid
                     )  # For form submission when music is None
-
-                def _format_duration(self, seconds):
-                    """Format duration in seconds to MM:SS or H:MM:SS."""
-                    hours = seconds // 3600
-                    minutes = (seconds % 3600) // 60
-                    secs = seconds % 60
-                    if hours > 0:
-                        return f"{hours}:{minutes:02d}:{secs:02d}"
-                    return f"{minutes}:{secs:02d}"
 
             class PodcastShowAdapter:
                 """Adapter to make PodcastShow work like Album in template."""
@@ -1929,11 +1977,7 @@ def track_modal(
                 all_history = []
                 for podcast in all_podcasts:
                     # Only include history records with end_date (completed plays)
-                    history = (
-                        podcast.history.filter(end_date__isnull=False)
-                        if hasattr(podcast.history, "filter")
-                        else [h for h in podcast.history.all() if h.end_date]
-                    )
+                    history = podcast.plays.filter(end_date__isnull=False)
                     # Convert queryset to list if needed to ensure proper evaluation
                     if hasattr(history, "__iter__") and not isinstance(
                         history, (list, tuple)

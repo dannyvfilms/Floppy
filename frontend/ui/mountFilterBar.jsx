@@ -24,6 +24,25 @@ const rangeFields = {
   },
 };
 
+// The Search media type menu's tokens, so the dropdowns draw like every other app dropdown.
+const menuPalette = {
+  background: 'var(--color-page-bg)',
+  surface: 'var(--color-surface)',
+  surfaceStrong: 'var(--color-surface-strong)',
+  surfaceMuted: 'var(--color-surface-muted)',
+  surfaceHover: 'var(--color-surface-hover)',
+  border: 'var(--color-surface-muted)',
+  text: 'var(--color-text)',
+  textSecondary: 'var(--color-text-secondary)',
+  textMuted: 'var(--color-text-muted)',
+  accent: 'var(--color-accent)',
+  accentStrong: 'var(--color-accent)',
+  accentText: 'var(--color-accent-contrast)',
+  danger: 'var(--color-danger)',
+  disabled: 'var(--color-text-muted)',
+  overlay: 'rgba(0, 0, 0, 0.5)',
+};
+
 function rangeState(data, fields) {
   if (!fields) {
     return { from: '', to: '', within: '', unit: 'days' };
@@ -92,7 +111,7 @@ function writeIntent(data, intent, props) {
     }
     return;
   }
-  if (intent.type === 'field' || intent.type === 'toggleField' || intent.type === 'clearField' || intent.type === 'fieldMode') {
+  if (['field', 'toggleField', 'clearField', 'fieldMode', 'fieldText'].includes(intent.type)) {
     const section = props.options?.sections?.find((item) => item.key === intent.key);
     if (!section) {
       return;
@@ -101,6 +120,11 @@ function writeIntent(data, intent, props) {
       if (section.modeState) {
         data[section.modeState] = intent.value;
       }
+      return;
+    }
+    if (intent.type === 'fieldText') {
+      data[section.state] = intent.value;
+      data[section.modeState] = intent.mode;
       return;
     }
     if (intent.type === 'clearField') {
@@ -188,6 +212,10 @@ function Adapter({ host, props }) {
       return;
     }
     writeIntent(data, intent, props);
+    if (props.options?.sections?.some(section => section.key === 'title') &&
+        (intent.type === 'fieldText' || intent.key === 'author' || intent.type === 'clear')) {
+      window.dispatchEvent(new CustomEvent('bulk-actions-clear'));
+    }
     if (intent.type === 'set' && intent.key === 'view' && typeof data.layoutHref === 'function') {
       window.location.assign(data.layoutHref(intent.value));
       return;
@@ -198,8 +226,8 @@ function Adapter({ host, props }) {
     }, 0);
   }
 
-  return <FilterBar filters={filters} options={props.options} labels={props.labels}
-    palette={props.palette} busy={props.busy} disabled={props.disabled}
+  return <FilterBar variant="toolbar" showClear={false} filters={filters} options={props.options} labels={props.labels}
+    palette={props.palette || menuPalette} busy={props.busy} disabled={props.disabled}
     resultCount={props.resultCount} onChange={commit} />;
 }
 

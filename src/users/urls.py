@@ -11,6 +11,7 @@ from users import (
 urlpatterns = [
     path("settings/providers", provider_views.providers, name="providers"),
     path("settings/providers/pin", provider_views.pin_provider, name="pin_settings_provider"),
+    path("settings/sidebar-pins", provider_views.save_sidebar_pins, name="sidebar_pins"),
     path("settings/activity", provider_views.activity, name="provider_activity"),
     path("settings/data", provider_views.data_management, name="data_management"),
     path("settings/access", provider_views.access_tokens, name="access_tokens"),
@@ -210,6 +211,11 @@ urlpatterns = [
     ),
     path("settings/advanced/logs", views.export_logs, name="export_logs"),
     path(
+        "settings/advanced/diagnostics",
+        views.export_diagnostics,
+        name="export_diagnostics",
+    ),
+    path(
         "settings/advanced/server-port",
         server_port_views.update_server_port,
         name="update_server_port",
@@ -220,6 +226,11 @@ urlpatterns = [
         "delete_import_schedule",
         views.delete_import_schedule,
         name="delete_import_schedule",
+    ),
+    path(
+        "edit_import_schedule",
+        views.edit_import_schedule,
+        name="edit_import_schedule",
     ),
     path(
         "rollback_import_run/<int:run_id>",

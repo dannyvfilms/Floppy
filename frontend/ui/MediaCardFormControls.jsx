@@ -1,3 +1,5 @@
+import { ModalCloseButton } from './Modal';
+import { Title } from './Title';
 import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Spinner } from './Spinner';
@@ -27,11 +29,11 @@ function resolvePalette(palette) {
 export function FormHeader({ title, closeLabel, onClose, closeRef, palette }) {
   const colors = resolvePalette(palette);
   return <View style={styles.header}>
-    <Text accessibilityRole="header" style={[styles.headerTitle, { color: colors.text }]}>{title}</Text>
-    {onClose ? <Pressable ref={closeRef} accessibilityRole="button" accessibilityLabel={closeLabel} onPress={onClose}
+    <Title color={colors.text} style={styles.headerTitle}>{title}</Title>
+    {onClose ? <ModalCloseButton ref={closeRef} accessibilityRole="button" accessibilityLabel={closeLabel} onPress={onClose}
       style={({ focused }) => [styles.close, focused && colors.focusStyle]}>
       <Text style={[styles.closeText, { color: colors.textMuted }]}>×</Text>
-    </Pressable> : null}
+    </ModalCloseButton> : null}
   </View>;
 }
 
@@ -109,6 +111,7 @@ export function FormSelect({
           accessibilityRole="radio"
           accessibilityLabel={option.label}
           accessibilityState={{ checked: selected }}
+          aria-checked={selected}
           onPress={() => onChange?.(option.value)}
           style={({ pressed, hovered }) => [
             styles.option,
@@ -145,7 +148,7 @@ export function FormError({ message, palette }) {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 4 },
-  headerTitle: { flexShrink: 1, fontSize: 18, fontWeight: '700' },
+  headerTitle: { flexShrink: 1 },
   close: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   closeText: { fontSize: 24, lineHeight: 26 },
   field: { gap: 6 },

@@ -1,8 +1,7 @@
+import { Modal, ModalCloseButton } from './Modal';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,8 +9,13 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { actionIcons } from './actionIcons';
 import { Button } from './Button';
+import { Icon } from './Icon';
+import { MediaCard } from './MediaCard';
+import { highlightCardModel } from './cardModels';
 import { DateTimePicker } from './DateTimePicker';
+import { SortMenu } from './StatisticsSections';
 
 const DEFAULT_PALETTE = {
   background: '#18181b',
@@ -31,11 +35,17 @@ const DEFAULT_PALETTE = {
   success: '#10b981',
   radius: 18,
   radiusSmall: 6,
+  menuSurface: '#1f1f23',
+  menuBorder: '#3f3f46',
+  ratingStar: '#facc15',
+  activeDay: '#34d399',
+  streak: '#fb7185',
 };
 
 const DEFAULT_LABELS = {
   range: 'Range',
   mediaType: 'Media type',
+  compareTo: 'Compare to:',
   refresh: 'Refresh statistics',
   refreshing: 'Refreshing statistics',
   close: 'Close',
@@ -215,7 +225,7 @@ function SummaryCard({
   icon, color, iconBackground, label, value, valueSuffix, caption, valueColor, info, palette, layout,
 }) {
   const [infoOpen, setInfoOpen] = useState(false);
-  return <View style={[styles.summaryCard, layout.card, layout.minHeight && {
+  return <View testID="stats-summary-card" style={[styles.summaryCard, layout.card, layout.minHeight && {
     minHeight: layout.minHeight,
   }, {
     backgroundColor: palette.surface,
@@ -230,13 +240,13 @@ function SummaryCard({
       <ActivityGlyph name={icon} size={layout.iconSize} color={color} />
     </View>
     <View style={styles.summaryCopy}>
-      <Text style={[styles.summaryLabel, {
+      <Text testID="stats-summary-label" style={[styles.summaryLabel, {
         fontSize: layout.labelSize,
         lineHeight: layout.labelLine,
         color: palette.textMuted,
       }]}
         numberOfLines={1}>{label}</Text>
-      <Text style={[styles.summaryValue, {
+      <Text testID="stats-summary-value" style={[styles.summaryValue, {
         fontSize: layout.valueSize,
         lineHeight: Math.round(layout.valueSize * 1.33),
         color: valueColor || palette.text,
@@ -292,7 +302,7 @@ export function StatisticsHero({ model, labels, palette }) {
     }]}>
       {copy.spent} <Text style={{ color: colors.link }}>{formatNumber(totalHours)}</Text> {copy.hours}
     </Text>
-    <Text numberOfLines={1} style={[styles.heroLine, {
+    <Text testID="stats-hero-count" numberOfLines={1} style={[styles.heroLine, {
       fontSize: titleSize,
       lineHeight: titleSize * 1.1,
       color: colors.text,
@@ -313,37 +323,10 @@ export function StatisticsHero({ model, labels, palette }) {
 
 function HighlightCard({ item, palette, onSelectHighlight, style }) {
   const pressable = Boolean(item.href && onSelectHighlight);
-  const body = <View style={[styles.highlightCard, { backgroundColor: palette.surface }, style]}>
-    {item.image
-      ? <Image source={{ uri: item.image }} style={styles.highlightImage}
-        resizeMode="cover" accessibilityIgnoresInvertColors
-        accessibilityLabel={item.title || item.label} />
-      : <View style={[styles.highlightImage, { backgroundColor: palette.surfaceStrong }]} />}
-    <View pointerEvents="none" style={styles.highlightShade}>
-      {Array.from({ length: 26 }, (_, index) => {
-        const ratio = (index + 1) / 26;
-        return <View key={index} style={{
-          flex: 1,
-          backgroundColor: `rgba(9, 11, 24, ${(0.03 + 0.9 * ratio ** 1.4).toFixed(3)})`,
-        }} />;
-      })}
-    </View>
-    <View style={styles.highlightBody}>
-      <Text style={[styles.highlightLabel, { color: palette.textMuted }]} numberOfLines={1}>
-        {item.label}
-      </Text>
-      <Text style={[styles.highlightTitle, { color: palette.text }]} numberOfLines={1}>
-        {item.title || DEFAULT_LABELS.notAvailable}
-      </Text>
-    </View>
-  </View>;
-  if (!pressable) return <View style={style ? { flex: 1 } : undefined}>{body}</View>;
-  return <Pressable accessibilityRole="link"
-    accessibilityLabel={`${item.label}: ${item.title}`}
-    onPress={() => onSelectHighlight?.(item)}
-    style={({ pressed }) => [style ? { flex: 1 } : undefined, pressed && styles.pressed]}>
-    {body}
-  </Pressable>;
+  const card = <MediaCard variant="grid" model={highlightCardModel(item, DEFAULT_LABELS.notAvailable)} width="100%"
+    palette={{ ...palette, card: palette.surface }}
+    onOpen={pressable ? () => onSelectHighlight?.(item) : undefined} />;
+  return <View style={style ? { flex: 1 } : undefined}>{card}</View>;
 }
 
 export function StatisticsHighlights({ model, labels, palette, onSelectHighlight }) {
@@ -450,13 +433,13 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
     <SummaryCard key="completed" icon="completed" color={colors.link}
       iconBackground="rgba(79, 70, 229, 0.2)" label={copy.completed}
       value={completedValue} valueSuffix={completedSuffix} palette={colors} layout={layout} />,
-    <SummaryCard key="rating" icon="rating" color="#facc15"
+    <SummaryCard key="rating" icon="rating" color={colors.ratingStar}
       iconBackground="rgba(202, 138, 4, 0.2)" label={copy.averageRating}
       value={ratingValue} valueSuffix={ratingSuffix} palette={colors} layout={layout} />,
-    <SummaryCard key="active" icon="calendar" color="#34d399"
+    <SummaryCard key="active" icon="calendar" color={colors.activeDay}
       iconBackground="rgba(5, 150, 105, 0.2)" label={copy.mostActiveDay}
       value={mostActiveValue} caption={mostActiveCaption} palette={colors} layout={layout} />,
-    <SummaryCard key="streak" icon="flame" color="#fb7185"
+    <SummaryCard key="streak" icon="flame" color={colors.streak}
       iconBackground="rgba(220, 38, 38, 0.2)" label={copy.currentStreak}
       value={streakValue} caption={streakCaption} palette={colors} layout={layout}
       info={summary.longestStreakStart ? {
@@ -481,9 +464,9 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
     while (row.length < columns) row.push(null);
     rows.push(row);
   }
-  return <View style={[styles.summaryColumn, { gap }]}>
-    {rows.map((row, rowIndex) => <View key={rowIndex} style={[styles.summaryRow, { gap }]}>
-      {row.map((card, cardIndex) => <View key={cardIndex} style={styles.summaryCell}>
+  return <View testID="stats-summary-cards" style={[styles.summaryColumn, { gap }]}>
+    {rows.map((row, rowIndex) => <View key={rowIndex} testID="stats-summary-row" style={[styles.summaryRow, { gap }]}>
+      {row.map((card, cardIndex) => <View key={cardIndex} testID="stats-summary-cell" style={styles.summaryCell}>
         {card}
       </View>)}
     </View>)}
@@ -533,6 +516,8 @@ export function StatisticsToolbar({
   onChangeRange,
   onChangeMediaTypes,
   onRefresh,
+  comparison,
+  onCompareMode,
 }) {
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
@@ -594,22 +579,32 @@ export function StatisticsToolbar({
         accessibilityState={{ expanded: open === 'range' }}
         onPress={() => setOpen(open === 'range' ? null : 'range')}
         style={({ pressed }) => [styles.trigger, { backgroundColor: colors.surface, borderColor: colors.border }, open === 'range' && { borderColor: colors.accent }, pressed && styles.pressed]}>
-        <Text style={[styles.triggerGlyph, { color: colors.link }]}>{'\u25A6'}</Text>
-        <Text style={[styles.triggerText, { color: colors.textSecondary }]} numberOfLines={1}>{rangeLabel}</Text>
-        <Text style={[styles.chevron, { color: colors.textMuted }]}>{'\u25BE'}</Text>
+        <Icon spec={actionIcons.calendar} color={colors.link} size={20} />
+        <Text style={[styles.triggerText, { color: colors.text }]} numberOfLines={1}>{rangeLabel}</Text>
+        <Icon spec={actionIcons.chevronDown} color={colors.textMuted} size={16} />
       </Pressable>
       <Pressable accessibilityRole="button"
         accessibilityLabel={`${copy.mediaType}: ${mediaLabel}`}
         accessibilityState={{ expanded: open === 'media' }}
         onPress={() => setOpen(open === 'media' ? null : 'media')}
         style={({ pressed }) => [styles.trigger, { backgroundColor: colors.surface, borderColor: colors.border }, open === 'media' && { borderColor: colors.accent }, pressed && styles.pressed]}>
-        <Text style={[styles.triggerGlyph, { color: colors.link }]}>{'\u2304'}</Text>
-        <Text style={[styles.triggerText, { color: colors.textSecondary }]} numberOfLines={1}>{mediaLabel}</Text>
-        <Text style={[styles.chevron, { color: colors.textMuted }]}>{'\u25BE'}</Text>
+        <Icon spec={actionIcons.funnel} color={colors.link} size={20} />
+        <Text style={[styles.triggerText, { color: colors.text }]} numberOfLines={1}>{mediaLabel}</Text>
+        <Icon spec={actionIcons.chevronDown} color={colors.textMuted} size={16} />
       </Pressable>
-      <Button label={refreshing ? copy.refreshing : copy.refresh} tone="surface"
-        busy={refreshing} onPress={() => onRefresh?.()}
-        palette={buttonPalette(colors)} />
+      <View style={styles.compareRow}>
+        {comparison?.options?.length ? <View style={[styles.compareBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text style={[styles.compareLabel, { color: colors.textMuted }]}>{copy.compareTo}</Text>
+          <SortMenu bare options={comparison.options} selected={comparison.selected}
+            palette={colors} onChange={onCompareMode} label={copy.compareTo} />
+        </View> : <View style={styles.compareFill} />}
+        <Pressable accessibilityRole="button" accessibilityLabel={refreshing ? copy.refreshing : copy.refresh}
+          accessibilityState={{ busy: refreshing, disabled: refreshing }}
+          disabled={refreshing} onPress={() => onRefresh?.()}
+          style={({ pressed }) => [styles.refreshButton, { backgroundColor: colors.surface, borderColor: colors.border, opacity: refreshing ? 0.5 : 1 }, pressed && styles.pressed]}>
+          <Icon spec={actionIcons.refresh} color={colors.link} size={20} />
+        </Pressable>
+      </View>
     </View>
     {model.updatedLabel ? <Text style={[styles.updated, { color: colors.textMuted }]}>
       {copy.updated} {model.updatedLabel}
@@ -622,10 +617,10 @@ export function StatisticsToolbar({
         <View style={[styles.sheet, { backgroundColor: colors.surfaceStrong, borderColor: colors.border }, compact && styles.sheetCompact]}>
           <View style={[styles.sheetHeader, { borderBottomColor: colors.border }]}>
             <Text style={[styles.sheetTitle, { color: colors.text }]}>{copy.range}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={copy.close}
+            <ModalCloseButton accessibilityRole="button" accessibilityLabel={copy.close}
               onPress={close} style={({ pressed }) => [styles.closeButton, { backgroundColor: colors.surfaceMuted }, pressed && styles.pressed]}>
               <Text style={[styles.closeText, { color: colors.textSecondary }]}>{'\u00D7'}</Text>
-            </Pressable>
+            </ModalCloseButton>
           </View>
           <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetContent}
             keyboardShouldPersistTaps="handled">
@@ -678,10 +673,10 @@ export function StatisticsToolbar({
         <View style={[styles.sheet, { backgroundColor: colors.surfaceStrong, borderColor: colors.border }, compact && styles.sheetCompact]}>
           <View style={[styles.sheetHeader, { borderBottomColor: colors.border }]}>
             <Text style={[styles.sheetTitle, { color: colors.text }]}>{copy.mediaType}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={copy.close}
+            <ModalCloseButton accessibilityRole="button" accessibilityLabel={copy.close}
               onPress={close} style={({ pressed }) => [styles.closeButton, { backgroundColor: colors.surfaceMuted }, pressed && styles.pressed]}>
               <Text style={[styles.closeText, { color: colors.textSecondary }]}>{'\u00D7'}</Text>
-            </Pressable>
+            </ModalCloseButton>
           </View>
           <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetContent}
             keyboardShouldPersistTaps="handled">
@@ -725,6 +720,8 @@ export function StatisticsSummary({
   onRefresh,
   onSelectHighlight,
   onRetry,
+  comparison,
+  onCompareMode,
 }) {
   const colors = mergePalette(palette);
   const loading = Boolean(model.loading);
@@ -734,6 +731,8 @@ export function StatisticsSummary({
     <StatisticsToolbar model={model} labels={labels} palette={colors}
       onChangeRange={onChangeRange}
       onChangeMediaTypes={onChangeMediaTypes}
+      comparison={comparison}
+      onCompareMode={onCompareMode}
       onRefresh={onRefresh} />
     {error ? <StatisticsState kind="error" labels={labels} palette={colors} onRetry={onRetry} />
       : loading ? <StatisticsState kind="loading" labels={labels} palette={colors} />
@@ -747,19 +746,24 @@ const styles = StyleSheet.create({
   root: { gap: 16, width: '100%' },
   toolbar: { gap: 8, width: '100%' },
   toolbarCompact: { gap: 6 },
-  toolbarButtons: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  toolbarButtons: { gap: 12, width: '100%' },
   trigger: {
-    minHeight: 40,
-    maxWidth: 240,
+    minHeight: 52,
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+    gap: 12,
+    paddingHorizontal: 16,
+    borderRadius: 12,
     borderWidth: 1,
   },
+  compareRow: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10 },
+  compareBox: { flex: 1, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1 },
+  compareFill: { flex: 1 },
+  compareLabel: { fontSize: 14 },
+  refreshButton: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1 },
   triggerGlyph: { fontSize: 14, fontWeight: '700' },
-  triggerText: { flexShrink: 1, fontSize: 13, fontWeight: '600' },
+  triggerText: { flex: 1, fontSize: 16, fontWeight: '600' },
   chevron: { fontSize: 12 },
   updated: { fontSize: 11 },
   hero: { gap: 0, justifyContent: 'center' },
@@ -784,11 +788,6 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
   },
-  highlightImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
-  highlightShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '68%' },
-  highlightBody: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 12, gap: 4 },
-  highlightLabel: { fontSize: 12, lineHeight: 16, letterSpacing: 0.6, textTransform: 'uppercase' },
-  highlightTitle: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
   highlightDots: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 12, marginBottom: 12 },
   highlightDot: { width: 8, height: 8, borderRadius: 4 },
   summaryColumn: { width: '100%' },
@@ -800,7 +799,8 @@ const styles = StyleSheet.create({
     overflow: 'visible',
   },
   summaryIcon: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  summaryCopy: { flexShrink: 1, minWidth: 0, gap: 0 },
+  // maxWidth keeps a stacked card's one-line text inside it with a wide font.
+  summaryCopy: { flexShrink: 1, minWidth: 0, maxWidth: '100%', gap: 0 },
   summaryLabel: { fontWeight: '500' },
   summaryValue: { fontWeight: '700' },
   summaryCaptionRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },

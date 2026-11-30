@@ -276,7 +276,7 @@
         <div class="grid grid-cols-1 {% if provider_tab != 'import' %}md:grid-cols-2{% endif %} gap-4">
           <div>
             <label class="block text-sm text-[var(--color-text-muted)] mb-2">{% translate "Import Frequency" %}</label>
-            {% if provider_tab == 'import' and import_slug in 'mangabaka,clz,yamtrack_native,hltb,playnite,grouvee,imdb,goodreads,storygraph,youtube,wetrakr,tvtime' %}
+            {% if provider_tab == 'import' and import_slug in 'mangabaka,clz,yamtrack_native,hltb,playnite,grouvee,imdb,goodreads,storygraph,youtube,wetrakr,tvtime,listenbrainz' %}
               <input type="hidden" name="import_frequency" x-model="importFrequency">
               <div class="relative">
                 <select disabled aria-label="{% translate 'Import Frequency' %}" class="w-full py-2 px-3 bg-[var(--color-surface)] rounded-md text-[var(--color-text)] text-sm border border-gray-600 appearance-none">
@@ -3283,7 +3283,7 @@
             <label class="block text-sm text-[var(--color-text-muted)] mb-2">{% translate "Hardcover API Key" %}</label>
             <input type="password"
                    name="hardcover_api_key"
-                   placeholder="{% translate "Optional — also settable in Providers > Hardcover > Connection" %}"
+                   placeholder="{% translate "Optional: also settable in Providers > Hardcover > Connection" %}"
                    class="w-full py-2 px-3 mb-3 bg-[var(--color-surface)] rounded-md text-[var(--color-text)] text-sm border border-gray-600 focus:border-indigo-500 focus:outline-none focus:ring focus:ring-indigo-200 focus:ring-opacity-50"
                    :disabled="standardImportsDisabled()">
             <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors mb-3"
@@ -3328,6 +3328,57 @@
             {% endif %}
           </div>
         </div>
+{% if provider_tab != 'import' %}</div></div>{% endif %}
+
+    {% endif %}
+    {% if import_slug == 'listenbrainz' %}
+        {# ListenBrainz #}
+        {% if provider_tab != 'import' %}
+<div x-show="activeModal === 'listenbrainz'"
+             x-cloak
+             @keydown.escape.window="closeModal()"
+             x-transition.opacity.duration.150ms
+             class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+             @mousedown.self="closeModal()">
+          <div class="modal-max-height overflow-y-auto w-full"
+               style="width: min(96vw, 32rem);">
+            <button type="button"
+                    @click="closeModal()"
+                    class="block w-fit ml-auto mb-2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer p-1 rounded-md hover:bg-[var(--color-surface-hover)] bg-[var(--color-surface)]">
+              {% include "app/icons/x.svg" with classes="w-4 h-4" %}
+            </button>
+{% endif %}
+{% if provider_tab == 'import' and file_import %}
+      {{ file_import|json_script:"file-import-props" }}
+      <div data-file-import-root data-props-id="file-import-props" x-ignore hx-disable>
+        {% include "users/components/file_import_fallback.html" %}
+      </div>
+{% else %}
+        <div class="{% if provider_tab != 'import' %}bg-[var(--color-surface-strong)] p-4 rounded-lg{% endif %}">
+          <div class="flex items-center mb-3">{% if provider_tab != 'import' %}{% source_display "listenbrainz" %}{% endif %}{% include "users/components/import_upload_badge.html" %}</div>
+          <p class="text-sm text-[var(--color-text-muted)] mb-3">{% translate "Import your ListenBrainz history (Settings -> Export data). Upload the .zip, or a .jsonl or .json file of listens. Plays you already have are skipped." %}</p>
+          <form method="post"
+                action="{% url 'import_listenbrainz' %}"
+                enctype="multipart/form-data">
+            {% csrf_token %}
+              {% if provider_navigation %}<input type="hidden" name="next" value="{{ request.GET.next|default:request.get_full_path }}">{% endif %}
+            <input type="hidden" name="frequency" x-model="importFrequency">
+            <input type="hidden" name="time" x-model="importTime">
+            <input type="hidden" name="mode" x-model="importMode">
+            <label class="flex items-center justify-center w-full px-4 py-2 text-sm rounded-md transition-colors"
+                   :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
+                   :disabled="standardImportsDisabled()">
+              <input name="listenbrainz_export"
+                     accept=".zip,.jsonl,.json"
+                     class="hidden"
+                     type="file"
+                     :disabled="standardImportsDisabled()"
+                     @change="!standardImportsDisabled() && $el.form.submit()">
+              {% translate "Select File" %}
+            </label>
+          </form>
+        </div>
+{% endif %}
 {% if provider_tab != 'import' %}</div></div>{% endif %}
 
     {% endif %}
@@ -3407,7 +3458,7 @@
 {% else %}
         <div class="{% if provider_tab != 'import' %}bg-[var(--color-surface-strong)] p-4 rounded-lg{% endif %}">
           <div class="flex items-center mb-3">{% if provider_tab != 'import' %}{% source_display "youtube" %}{% endif %}{% include "users/components/import_upload_badge.html" %}</div>
-          <p class="text-sm text-[var(--color-text-muted)] mb-3">{% translate "Export YouTube history from Google Takeout. Upload watch-history.json, watch-history.html, or the zip." %}</p>
+          <p class="text-sm text-[var(--color-text-muted)] mb-3">{% translate "Export YouTube history from Google Takeout. Upload watch-history.json, watch-history.html, the zip, or the .tgz archive." %}</p>
           <form method="post"
                 action="{% url 'import_youtube_takeout' %}"
                 enctype="multipart/form-data">
@@ -3418,7 +3469,7 @@
                    :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
                    :disabled="standardImportsDisabled()">
               <input name="youtube_takeout"
-                     accept=".json,.html,.zip"
+                     accept=".json,.html,.zip,.tgz,.tar.gz"
                      class="hidden"
                      type="file"
                      :disabled="standardImportsDisabled()"

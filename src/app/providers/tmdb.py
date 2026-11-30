@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.utils.html import strip_tags
 
 from app import backdrops, helpers
+from app.helpers import coerce_int as _coerce_int
 from app.log_safety import exception_summary
 from app.models import MediaTypes, Sources
 from app.providers import credentials, services
@@ -177,6 +178,9 @@ def get_external_links(external_ids, tmdb_id=None):
 
     if external_ids.get("imdb_id"):
         links["IMDb"] = f"https://www.imdb.com/title/{external_ids['imdb_id']}/"
+        links["IMDb Parent's Guide"] = (
+            f"https://www.imdb.com/title/{external_ids['imdb_id']}/parentalguide/"
+        )
 
     if external_ids.get("tvdb_id"):
         links["TVDB"] = (
@@ -455,6 +459,7 @@ def search(media_type, query, page, language=None):
                 "localized_title": get_localized_title(media),
                 "image": get_image_url(media["poster_path"]),
                 "year": get_year(media),
+                "origin_country": media.get("origin_country") or [],
             }
             for media in response["results"]
         ]
@@ -970,6 +975,34 @@ def get_tvdb_episode_image_map(tvdb_id, season_number, *, tmdb_media_id=None):
     return episode_images
 
 
+def _store_fetched_episode_counts(media_id, tv_data, seasons):
+    """Keep stored episode counts in step with payloads just fetched.
+
+    `seasons` maps "season/<number>" to its payload. See
+    `metadata_utils.store_provider_episode_count`.
+    """
+    from app import metadata_utils
+
+    for season_key, season_data in seasons.items():
+        season_number = season_key.removeprefix("season/")
+        episodes = season_data.get("episodes")
+        if season_number.isdecimal() and isinstance(episodes, list):
+            metadata_utils.store_provider_episode_count(
+                media_id,
+                Sources.TMDB.value,
+                len(episodes),
+                season_number=int(season_number),
+            )
+    if tv_data:
+        metadata_utils.store_provider_episode_count(
+            media_id,
+            Sources.TMDB.value,
+            metadata_utils.extract_item_metadata_values(tv_data)[
+                "provider_episode_count"
+            ],
+        )
+
+
 def fetch_and_cache_seasons(media_id, season_numbers, tv_data, language=None, *, missing_seasons=None):
     """Fetch uncached seasons from API and cache them."""
     url = f"{base_url}/tv/{media_id}"
@@ -1121,6 +1154,7 @@ def fetch_and_cache_seasons(media_id, season_numbers, tv_data, language=None, *,
                 fetched_tv_data,
             )
 
+    _store_fetched_episode_counts(media_id, fetched_tv_data, result_data)
     return result_data, fetched_tv_data
 
 
@@ -2085,16 +2119,6 @@ def get_score(score):
     return round(score, 1)
 
 
-def _coerce_int(value) -> int | None:
-    """Return a numeric int when possible."""
-    if value in (None, ""):
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return None
-
-
 def get_related(related_medias, media_type, parent_response=None, tv_media_id=None):
     """Return list of related media for the selected media."""
     related = []
@@ -2733,7 +2757,8 @@ def pinned_provider_matches(item, pinned_names):
     if not item or not pinned_names or not item.watch_providers:
         return []
 
-    pinned_set = set(pinned_names)
+    # The pin endpoint stores trimmed names, so compare trimmed on both sides.
+    pinned_set = {str(name).strip() for name in pinned_names}
     providers = {}
     for region_data in item.watch_providers.values():
         if not isinstance(region_data, dict):
@@ -2742,7 +2767,7 @@ def pinned_provider_matches(item, pinned_names):
             *region_data.get("flatrate", []),
             *region_data.get("free", []),
         ]:
-            if provider.get("provider_name") not in pinned_set:
+            if str(provider.get("provider_name") or "").strip() not in pinned_set:
                 continue
             providers[provider.get("provider_id")] = provider
 

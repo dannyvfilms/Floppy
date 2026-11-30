@@ -43,7 +43,11 @@ class FilterValues:
     include_no_status: bool = False
     status_match: str = STATUS_MATCH_LATEST
     search: str = ""
+    title: str = ""
+    title_mode: str = "contains"
     initial: str = ""
+    game_group_by: str = "item"
+    game_group: str = ""
     rating: str = "all"
     rating_min: str = ""
     rating_max: str = ""
@@ -60,6 +64,8 @@ class FilterValues:
     completed_date_to: str = ""
     date_added_from: str = ""
     date_added_to: str = ""
+    # ISO 8601 moment: keep items with a tracking row changed at or after it.
+    updated_since: str = ""
     release: str = "all"
     release_date_from: str = ""
     release_date_to: str = ""
@@ -120,6 +126,7 @@ class LibraryQuery:
     sort_list_id: int | None = None
     union_list_ids: tuple[int, ...] = ()
     include_collection_only: bool = False
+    include_podcast_shows: bool = False
     dedupe_cross_provider: bool = True
     routing: str = ROUTING_LIBRARY
     provider_region: str = ""

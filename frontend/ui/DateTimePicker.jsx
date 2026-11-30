@@ -1,6 +1,7 @@
+import { Modal, ModalCloseButton } from './Modal';
+import { Icon } from './Icon';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -66,6 +67,11 @@ const DEFAULT_LABELS = {
   earlierSecond: 'Earlier second',
   laterSecond: 'Later second',
   activity: 'View activity for',
+  activityIntensity: '{activity} {date}, {level} {dots}, {value} {measure}',
+  dot: 'dot',
+  dots: 'dots',
+  minutes: 'minutes',
+  entries: 'entries',
 };
 
 const DEFAULT_PALETTE = {
@@ -141,6 +147,32 @@ function Stepper({ label, value, onStep, palette, earlierLabel, laterLabel, styl
   );
 }
 
+// Same shapes as templates/app/icons/calendar.svg.
+const CALENDAR_ICON = {
+  viewBox: '0 0 24 24',
+  root: { fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
+  children: [
+    { tag: 'path', attrs: { d: 'M8 2v4' }, children: [] },
+    { tag: 'path', attrs: { d: 'M16 2v4' }, children: [] },
+    { tag: 'rect', attrs: { width: '18', height: '18', x: '3', y: '4', rx: '2' }, children: [] },
+    { tag: 'path', attrs: { d: 'M3 10h18' }, children: [] },
+  ],
+};
+
+// Drawn from plain views so the same control renders on web and native.
+function ChevronIcon({ color }) {
+  return <View accessible={false} style={{ width: 8, height: 8, marginTop: -3, borderColor: color,
+    borderRightWidth: 2, borderBottomWidth: 2, transform: [{ rotate: '45deg' }] }} />;
+}
+
+function CloseIcon({ color }) {
+  const bar = { position: 'absolute', width: 14, height: 2, borderRadius: 1, backgroundColor: color };
+  return <View accessible={false} style={{ width: 14, height: 14, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={[bar, { transform: [{ rotate: '45deg' }] }]} />
+    <View style={[bar, { transform: [{ rotate: '-45deg' }] }]} />
+  </View>;
+}
+
 export function DateTimePicker({
   value = '',
   onChange,
@@ -159,9 +191,14 @@ export function DateTimePicker({
   copyLabel = '',
   copyEmptyMessage = '',
   markerDays = [],
+  activityIntensity = {},
+  inline = false,
+  presets = false,
+  initialViewDate = '',
   selectableDays = null,
   onQuickAction,
   onOpenChange,
+  onViewMonthChange,
   open: controlledOpen,
   defaultOpen = false,
   palette: suppliedPalette,
@@ -177,10 +214,15 @@ export function DateTimePicker({
   const open = controlledOpen === undefined ? internalOpen : controlledOpen;
   const [view, setView] = useState('days');
   const valueParts = useMemo(() => parseDateValue(value), [value]);
-  const [viewYear, setViewYear] = useState(() => (valueParts || nowParts(today)).year);
-  const [viewMonth, setViewMonth] = useState(() => (valueParts || nowParts(today)).month);
-  const [focus, setFocus] = useState(() => valueParts || nowParts(today));
-  const [yearInput, setYearInput] = useState(String((valueParts || nowParts(today)).year));
+  const initialParts = parseDateValue(initialViewDate) || valueParts || nowParts(today);
+  const [viewYear, setViewYear] = useState(() => initialParts.year);
+  const [viewMonth, setViewMonth] = useState(() => initialParts.month);
+  const [focus, setFocus] = useState(() => initialParts);
+  const [yearInput, setYearInput] = useState(String(initialParts.year));
+
+  useEffect(() => {
+    onViewMonthChange?.({ year: viewYear, month: viewMonth });
+  }, [viewYear, viewMonth, onViewMonthChange]);
 
   useEffect(() => {
     if (!valueParts) return;
@@ -303,7 +345,7 @@ export function DateTimePicker({
 
   return (
     <View style={styles.wrapper} testID={testID}>
-      <View
+      {!inline ? <View
         style={[
           styles.field,
           {
@@ -316,6 +358,9 @@ export function DateTimePicker({
         {sheet && labels.mobileLabel ? (
           <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>{labels.mobileLabel}</Text>
         ) : null}
+        {labels.mobileLabel ? null : <View style={styles.fieldIcon}>
+          <Icon spec={CALENDAR_ICON} color={palette.textMuted} size={16} />
+        </View>}
         {hasValue ? (
           <Pressable
             accessibilityRole="button"
@@ -359,7 +404,7 @@ export function DateTimePicker({
             { backgroundColor: pressed ? palette.surfaceMuted : 'transparent' },
           ]}
         >
-          <Text style={[styles.iconGlyph, { color: palette.textMuted }]}>v</Text>
+          <ChevronIcon color={palette.textMuted} />
         </Pressable>
         {hasValue ? (
           <Pressable
@@ -371,45 +416,39 @@ export function DateTimePicker({
               { backgroundColor: pressed ? palette.surfaceMuted : 'transparent' },
             ]}
           >
-            <Text style={[styles.iconGlyph, { color: palette.textMuted }]}>x</Text>
+            <CloseIcon color={palette.textMuted} />
           </Pressable>
         ) : null}
-      </View>
+      </View> : null}
 
-      <Modal
-        transparent
-        visible={open}
-        animationType="fade"
-        onRequestClose={close}
-        statusBarTranslucent
-      >
-        <View style={styles.overlay}>
-          <Pressable
+      <PickerShell inline={inline} open={open} close={close}>
+        <View style={inline ? undefined : styles.overlay}>
+          {!inline ? <Pressable
             accessibilityRole="button"
             accessibilityLabel={labels.close}
             onPress={close}
             style={StyleSheet.absoluteFill}
-          />
+          /> : null}
           <View
-            accessibilityViewIsModal
+            accessibilityViewIsModal={!inline}
             style={[
-              styles.panel,
-              sheet ? styles.panelSheet : styles.panelFloating,
+              !inline && styles.panel,
+              !inline && (sheet ? styles.panelSheet : styles.panelFloating),
               {
-                backgroundColor: palette.surface,
+                backgroundColor: inline ? 'transparent' : palette.surface,
                 borderColor: palette.border,
                 borderRadius: sheet ? 16 : palette.radius,
-                maxHeight: sheet ? height * 0.85 : height - 48,
+                maxHeight: inline ? undefined : sheet ? height * 0.85 : height - 48,
               },
             ]}
             testID={panelTestID}
           >
-            {sheet ? (
+            {sheet && !inline ? (
               <View style={styles.panelHeader}>
                 <Text style={[styles.panelTitle, { color: palette.textSecondary }]}>
                   {labels.field || labels.picker}
                 </Text>
-                <Pressable
+                <ModalCloseButton
                   accessibilityRole="button"
                   accessibilityLabel={labels.close}
                   onPress={close}
@@ -418,13 +457,14 @@ export function DateTimePicker({
                     { backgroundColor: pressed ? palette.surfaceMuted : 'transparent' },
                   ]}
                 >
-                  <Text style={[styles.iconGlyph, { color: palette.textMuted }]}>x</Text>
-                </Pressable>
+                  <CloseIcon color={palette.textMuted} />
+                </ModalCloseButton>
               </View>
             ) : null}
-            <ScrollView
+            <PanelBody
+              inline={inline}
               keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.panelContent}
+              contentContainerStyle={inline ? undefined : styles.panelContent}
             >
               {view === 'days' ? (
                 <View>
@@ -481,6 +521,7 @@ export function DateTimePicker({
                         const selected = isSameDay(valueParts, cell);
                         const disabled = !isSelectableDay(selectableDays, cell);
                         const marked = isMarkedDay(markerDays, cell);
+                        const intensity = activityIntensity[key];
                         const current = isToday(cell, today);
                         const color = selected
                           ? palette.accentContrast
@@ -494,17 +535,19 @@ export function DateTimePicker({
                             key={key}
                             accessibilityRole="button"
                             accessibilityLabel={
-                              marked ? `${labels.activity} ${key}` : key
+                              intensity ? labels.activityIntensity.replace('{activity}', labels.activity).replace('{date}', key)
+                                .replace('{level}', String(intensity.level)).replace('{dots}', intensity.level === 1 ? labels.dot : labels.dots)
+                                .replace('{value}', String(intensity.value)).replace('{measure}', labels[intensity.measure] || intensity.measure)
+                                : marked ? `${labels.activity} ${key}` : key
                             }
                             accessibilityState={{ selected, disabled }}
+                            aria-selected={selected}
                             disabled={disabled}
                             onPress={() => selectDay(cell)}
                             style={({ pressed }) => [
                               styles.dayCell,
                               {
-                                backgroundColor: selected
-                                  ? palette.accent
-                                  : pressed && !disabled
+                                backgroundColor: !selected && pressed && !disabled
                                     ? palette.surfaceMuted
                                     : 'transparent',
                                 opacity: disabled ? 0.35 : !cell.inMonth ? 0.5 : 1,
@@ -512,6 +555,8 @@ export function DateTimePicker({
                             ]}
                             testID={`date-time-day-${key}`}
                           >
+                            {selected ? <View pointerEvents="none" accessible={false}
+                              style={[styles.selectedDayBackground, { backgroundColor: palette.accent }]} /> : null}
                             <Text
                               style={[
                                 styles.dayText,
@@ -523,17 +568,13 @@ export function DateTimePicker({
                             >
                               {cell.day}
                             </Text>
-                            {marked ? (
-                              <View
-                                style={[
-                                  styles.marker,
-                                  {
-                                    backgroundColor: selected
-                                      ? palette.accentContrast
-                                      : palette.accent,
-                                  },
-                                ]}
-                              />
+                            {marked || intensity ? (
+                              <View style={styles.markerRow} accessible={false}>
+                                {Array.from({ length: intensity?.level || 1 }, (_, index) => <View
+                                  key={index}
+                                  style={[styles.marker, { backgroundColor: selected ? palette.accentContrast : palette.accent }]}
+                                />)}
+                              </View>
                             ) : null}
                           </Pressable>
                         );
@@ -772,8 +813,26 @@ export function DateTimePicker({
                 </View>
               ) : null}
 
-              <View style={[styles.section, { borderTopColor: palette.border }]}>
+              {!inline || presets ? <View style={[styles.section, { borderTopColor: palette.border }]}>
                 <View style={styles.commonRow}>
+                  {/* Inline panels have no closed field, so the shortcuts that sit in it (Just finished, Start now) join the presets. */}
+                  {inline ? quickActionButtons.map(action => (
+                    <Pressable
+                      key={action.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={action.label}
+                      onPress={() => onQuickAction?.(action.id)}
+                      style={({ pressed }) => [
+                        styles.commonButton,
+                        {
+                          borderColor: palette.border,
+                          backgroundColor: pressed ? palette.surfaceMuted : 'transparent',
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.commonText, { color: palette.textSecondary }]}>{action.label}</Text>
+                    </Pressable>
+                  )) : null}
                   <Pressable
                     accessibilityRole="button"
                     onPress={applyNow}
@@ -865,13 +924,23 @@ export function DateTimePicker({
                     {copyEmptyMessage}
                   </Text>
                 ) : null}
-              </View>
-            </ScrollView>
+              </View> : null}
+            </PanelBody>
           </View>
         </View>
-      </Modal>
+      </PickerShell>
     </View>
   );
+}
+
+// An inline panel sits inside the host's own scrolling and sizes to its content; a nested ScrollView there can collapse to no height.
+function PanelBody({ inline, children, ...scrollProps }) {
+  return inline ? <View>{children}</View> : <ScrollView {...scrollProps}>{children}</ScrollView>;
+}
+
+function PickerShell({ inline, open, close, children }) {
+  if (inline) return children;
+  return <Modal transparent visible={open} animationType="fade" onRequestClose={close} statusBarTranslucent>{children}</Modal>;
 }
 
 const styles = StyleSheet.create({
@@ -911,6 +980,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 6,
   },
+  fieldIcon: { paddingLeft: 10 },
   iconGlyph: { fontSize: 14, fontWeight: '600' },
   overlay: {
     flex: 1,
@@ -963,9 +1033,9 @@ const styles = StyleSheet.create({
     margin: 1,
   },
   dayText: { fontSize: 14 },
+  selectedDayBackground: { position: 'absolute', top: 0, right: 0, bottom: -1, left: 0, borderRadius: 6 },
+  markerRow: { position: 'absolute', bottom: 4, flexDirection: 'row', gap: 2 },
   marker: {
-    position: 'absolute',
-    bottom: 3,
     width: 4,
     height: 4,
     borderRadius: 2,

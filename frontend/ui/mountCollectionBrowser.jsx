@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { CollectionView } from '../pages/CollectionView';
 import { MediaCard } from './MediaCard.web';
+import { rootStyle } from './rootStyle.web';
 
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -20,7 +21,7 @@ function resolveColor(value, fallback) {
 }
 
 function readPalette() {
-  const css = getComputedStyle(document.documentElement);
+  const css = rootStyle();
   const token = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
   const color = (name, fallback) => resolveColor(token(name, fallback), fallback);
   return {
@@ -179,7 +180,8 @@ function Adapter({ host, props }) {
     onOpenCopy={item => assign(item.href)}
     onLoadMore={loadMore}
     onLoadMoreGroup={loadMoreGroup}
-    renderCard={item => <MediaCard model={item.card} labels={props.labels} host={host} standalone />} />;
+    renderCard={item => <MediaCard model={item.card} labels={props.labels} host={host} standalone
+      variant={item.card?.shape === 'square' ? 'grid-square' : 'grid'} />} />;
 }
 
 export function mountCollectionBrowser(host, props) {

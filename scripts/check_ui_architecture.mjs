@@ -12,7 +12,7 @@ const forbiddenProps = new Set(['className', 'dangerouslySetInnerHTML', 'href', 
 const sourceExtensions = ['js', 'jsx', 'ts', 'tsx', 'mjs', 'cjs', 'mts', 'cts'];
 // Application shell screens live beside the Expo project, not in the reusable
 // presentation tree. They still receive the universal AST checks below.
-export const isNativeAppShellPresentation = path => /^native-proof\/app\/.+\.(jsx|tsx)$/.test(path);
+export const isNativeAppShellPresentation = path => /^expo\/app\/.+\.(jsx|tsx)$/.test(path);
 const hasEvidence = verification => ['web', 'ios', 'android'].every(platform => {
   const item = verification?.[platform];
   return item && ['verified', 'unverified'].includes(item.status) && typeof item.evidence === 'string' && item.evidence.trim().length > 0;
@@ -56,7 +56,7 @@ export function inspectUniversal(source, file = 'component.jsx', { nativeAdapter
       const name = node.source.value;
       if (name === 'react-native') { nativeImport = true; if (logic) fail(node, 'shared logic cannot depend on a renderer'); }
       else if (name !== 'react' && !name.startsWith('.') && !nativeAdapter) fail(node, `unapproved import '${name}'; move platform or transport dependencies into an adapter`);
-      if (nativeAdapter && !name.startsWith('.') && !/^(?:react$|react-native(?:-|\/|$)|@react-native\/|expo(?:-|\/|$)|@expo\/)/.test(name)) fail(node, `unapproved native dependency '${name}'; use a reviewed native platform API`);
+      if (nativeAdapter && !name.startsWith('.') && !/^(?:react$|@react-native-masked-view\/masked-view$|react-native(?:-|\/|$)|@react-native\/|expo(?:-|\/|$)|@expo\/)/.test(name)) fail(node, `unapproved native dependency '${name}'; use a reviewed native platform API`);
       if (nativeAdapter && /^(react-dom|react-native-web|react-native-webview|expo-dom|expo\/dom|htmx|alpinejs)(\/|$)/.test(name)) fail(node, `web-only import '${name}' cannot implement native presentation`);
       if (name.startsWith('.') && /\.(css|scss|sass|html|svg)$/.test(name)) fail(node, 'web asset import; provide cross-platform styles or an adapter');
       if (!nativeAdapter && name === 'react-native' && node.specifiers?.some(s => ['Platform', 'Linking', 'NativeModules', 'NativeEventEmitter', 'PermissionsAndroid'].includes(s.imported?.name))) fail(node, 'platform APIs belong in a platform adapter');
@@ -278,10 +278,10 @@ function main() {
     return execFileSync('git', ['show', ref], { cwd: root, encoding: 'utf8' });
   } : undefined;
   const errors = validateRegistry(registry, base, files, path => readFileSync(resolve(root, path), 'utf8'), undefined, readBase);
-  errors.push(...inspectUniversal(readFileSync(resolve(root, 'native-proof/App.js'), 'utf8'), 'native-proof/App.js'));
+  errors.push(...inspectUniversal(readFileSync(resolve(root, 'expo/App.js'), 'utf8'), 'expo/App.js'));
   const repositoryFiles = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: root, encoding: 'utf8' }).split('\0');
   for (const path of repositoryFiles) {
-    if (!/\.(jsx|tsx)$/.test(path) || path.startsWith('frontend/')) continue;
+    if (!/\.(jsx|tsx)$/.test(path) || path.startsWith('frontend/') || !existsSync(resolve(root, path))) continue; // deleted in the working tree: nothing to inspect
     if (isNativeAppShellPresentation(path)) {
       errors.push(...inspectUniversal(readFileSync(resolve(root, path), 'utf8'), path, { nativeAdapter: true, shell: true }));
       continue;

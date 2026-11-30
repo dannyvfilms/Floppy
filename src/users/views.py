@@ -34,7 +34,6 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.utils.formats import date_format
-from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.timesince import timesince
 from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -53,6 +52,8 @@ from app import (
 from app import helpers as app_helpers
 from app.discover.feeds import get_external_row_definitions
 from app.discover.registry import DISCOVER_MEDIA_TYPES
+from app.helpers import wants_json as _wants_json
+from app.log_safety import exception_summary
 from app.models import (
     Album,
     AlbumTracker,
@@ -66,9 +67,18 @@ from app.models import (
     Tag,
 )
 from app.providers import credentials, tmdb
+from app.signals import bulk_media_delete
 from app.templatetags import app_tags
 from config import run_state
-from integrations import exports, mal_sync, plex, seerr_api, stremio_catalog, tasks
+from integrations import (
+    exports,
+    mal_sync,
+    pending_auth,
+    plex,
+    seerr_api,
+    stremio_catalog,
+    tasks,
+)
 from integrations.imports import plex as plex_import
 from integrations.imports import psn as psn_import
 from integrations.imports import trakt as trakt_imports
@@ -86,7 +96,7 @@ from integrations.models import (
 )
 from integrations.plex_watchlist import WATCHLIST_TASK_NAME
 from users import appearance as appearance_config
-from users import cache_management, helpers, release_notes
+from users import cache_management, helpers, rating_scales, release_notes
 from users.advanced_props import about_props as build_about_props
 from users.advanced_props import advanced_props as build_advanced_props
 from users.advanced_props import server_port_props as build_server_port_props
@@ -346,8 +356,9 @@ def _refresh_cached_plex_sections(
         )
     except plex.PlexAuthError:
         return cached_sections, "Plex token expired or revoked. Please reconnect."
-    except Exception as exc:  # pragma: no cover - defensive
-        return cached_sections, f"Could not refresh Plex libraries: {exc}"
+    except Exception as exc:
+        logger.warning("Plex section refresh failed: %s", exception_summary(exc))
+        return cached_sections, "Could not refresh Plex libraries."
 
     return account.sections or [], None
 
@@ -575,7 +586,7 @@ def account(request):
         authenticator_secret = ""
         authenticator_uri = ""
         authenticator_qr_data_uri = ""
-        if show_authenticator_setup:
+        if show_authenticator_setup and getattr(request, "account_credentials_allowed", True):
             authenticator_secret = request.user.get_or_create_authenticator_secret()
             authenticator_uri = request.user.build_totp_uri()
             authenticator_qr_data_uri = _build_qr_data_uri(authenticator_uri)
@@ -716,8 +727,8 @@ def account(request):
                 fresh_recovery_codes = request.user.generate_recovery_codes()
                 show_authenticator_setup = False
                 message = (
-                    "Authenticator app enabled. Save your recovery codes now"
-                    "—if you lose both, you cannot self-recover."
+                    "Authenticator app enabled. Save your recovery codes now. "
+                    "If you lose both, you cannot self-recover."
                 )
                 if native:
                     return native_response(message=message, tone="success")
@@ -1115,7 +1126,7 @@ def sidebar(request):
         if fields_to_update:
             request.user.save(update_fields=fields_to_update)
             # Mixed Home rows depend on which media types are enabled.
-            cache_utils.clear_home_row_cache_for_user(request.user.id)
+            cache_utils.clear_library_view_caches(request.user.id, cache_utils.HOME_SETTING)
             messages.success(request, "Settings updated successfully.")
         else:
             messages.info(request, "No changes to save.")
@@ -1934,13 +1945,27 @@ def preferences(request):
             fields_to_update.append("top_talent_sort_by")
             top_talent_sort_changed = True
 
-        if (
+        if rating_scale and rating_scale.startswith("custom:"):
+            # A user-created scale: "custom:<id>" keeps the built-in value untouched.
+            custom = rating_scales.user_scales_by_id(
+                request.user,
+                rating_scale.removeprefix("custom:"),
+            )
+            if custom is not None and request.user.custom_rating_scale_id != custom.id:
+                request.user.custom_rating_scale = custom
+                fields_to_update.append("custom_rating_scale")
+                rating_scale_changed = True
+        elif (
             rating_scale
             and rating_scale in [choice[0] for choice in RatingScaleChoices.choices]
-            and request.user.rating_scale != rating_scale
+            and (
+                request.user.rating_scale != rating_scale
+                or request.user.custom_rating_scale_id
+            )
         ):
             request.user.rating_scale = rating_scale
-            fields_to_update.append("rating_scale")
+            request.user.custom_rating_scale = None
+            fields_to_update.extend(["rating_scale", "custom_rating_scale"])
             rating_scale_changed = True
 
         if hide_completed_recommendations_raw is not None:
@@ -2077,6 +2102,40 @@ def preferences(request):
         "session_duration_choices": SessionDurationChoices.choices,
         "week_start_day_choices": WeekStartDayChoices.choices,
         "currency_choices": User._meta.get_field("currency").choices,
+        "rating_scales": [
+            rating_scales.scale_payload(scale)
+            for scale in rating_scales.user_scales(request.user)
+        ],
+        "rating_scale_editor_props": {
+            "labels": {
+                "newTitle": gettext("Create Rating Scale"),
+                "editTitle": gettext("Edit Rating Scale"),
+                "subtitle": gettext(
+                    "Each criterion has its own range. Higher weights count more.",
+                ),
+                "name": gettext("Name"),
+                "namePlaceholder": gettext("Anime, Movies, Games"),
+                "criterionName": gettext("Criterion name"),
+                "range": gettext("Range"),
+                "to": gettext("to"),
+                "weight": gettext("Weight"),
+                "addCriterion": gettext("Add Criterion"),
+                "addTier": gettext("Add Weight Tier"),
+                "save": gettext("Save"),
+                "saving": gettext("Saving"),
+                "cancel": gettext("Cancel"),
+                "close": gettext("Close"),
+                "delete": gettext("Delete Rating Scale"),
+                "deleteHint": gettext(
+                    "Ratings already saved with this scale keep their scores.",
+                ),
+            },
+        },
+        "rating_scale_selected": (
+            f"custom:{request.user.custom_rating_scale_id}"
+            if request.user.custom_rating_scale_id
+            else request.user.rating_scale
+        ),
     }
 
     return render(request, "users/preferences.html", context)
@@ -2190,7 +2249,7 @@ def integrations_context(
             option["value"] for option in plex_library_options
         ]
 
-    jellyfin_account = getattr(user, "jellyfin_account", None)
+    jellyfin_accounts = list(user.jellyfin_accounts.order_by("id"))
     jellyfin_playback_reporting_import = (
         ImportRun.objects.filter(
             user=user,
@@ -2260,7 +2319,8 @@ def integrations_context(
         "match_saved_references": match_saved_references,
         "plex_share_recipients": plex_share_recipients,
         "plex_connected": bool(plex_account and plex_account.plex_token),
-        "jellyfin_account": jellyfin_account,
+        "jellyfin_accounts": jellyfin_accounts,
+        "jellyfin_any_connected": any(row.is_connected for row in jellyfin_accounts),
         "jellyfin_playback_reporting_import": jellyfin_playback_reporting_import,
         "jellyfin_pull_interval_minutes": tasks.JELLYFIN_PULL_INTERVAL_MINUTES,
         "seerr_global_webhook_enabled": bool(settings.SEERR_GLOBAL_WEBHOOK_SECRET),
@@ -2380,7 +2440,7 @@ def import_data_context(request):
 
     # Get Storyteller account and any in-progress device login
     storyteller_account = getattr(user, "storyteller_account", None)
-    storyteller_pending = request.session.get("storyteller_pending_auth")
+    storyteller_pending = pending_auth.get("storyteller_pending_auth", request.user.pk)
     koreader_account = getattr(user, "koreader_account", None)
     koreader_link_count = 0
     if koreader_account:
@@ -2619,7 +2679,9 @@ def import_data_activity(request):
     runs = ImportRun.objects.filter(user=user)
     if sources:
         import_tasks = {
-            key: [entry for entry in entries if entry["source"] in sources]
+            key: entries
+            if key == "schedule_frequencies"
+            else [entry for entry in entries if entry["source"] in sources]
             for key, entries in import_tasks.items()
         }
         runs = runs.filter(source__in=sources)
@@ -2643,6 +2705,12 @@ def import_data_activity(request):
         "import_runs": import_runs,
         "import_source_media": source_media,
         "provider_navigation": bool(sources),
+        # Delete all / Undo return here, not to the all-providers page.
+        "return_url": (
+            reverse("provider_detail", args=[source]) + "?tab=activity"
+            if sources
+            else ""
+        ),
     }
     response = render(request, "users/components/import_activity.html", context)
     if not is_active:
@@ -2672,11 +2740,12 @@ def import_data_plex_status(request):
                 "error": "Plex token expired or revoked. Please reconnect.",
             },
         )
-    except Exception as exc:  # pragma: no cover - defensive
+    except Exception as exc:
+        logger.warning("Plex account check failed: %s", exception_summary(exc))
         return JsonResponse(
             {
                 "state": "error",
-                "error": str(exc),
+                "error": "Could not verify the Plex account.",
             },
         )
 
@@ -2914,6 +2983,7 @@ def _outbound_state(account):
 
 def mal_export_context(request, slug=None):
     """Return existing outbound settings, scoped to a provider when requested."""
+    from integrations.simkl_views import simkl_status
     from integrations.tmdb_views import rating_sync_status
     from integrations.wetrakr_views import wetrakr_status
 
@@ -2978,12 +3048,23 @@ def mal_export_context(request, slug=None):
                 "body": "users/components/wetrakr_sync.html",
             }
         )
+    if slug in (None, "simkl"):
+        simkl_sync = simkl_status(user)
+        context["simkl_sync"] = simkl_sync
+        context["outbound_services"].append(
+            {
+                "slug": "simkl",
+                "description": gettext("Plays"),
+                "state": _outbound_state(simkl_sync["account"]),
+                "body": "users/components/simkl_sync.html",
+            }
+        )
     return context
 
 
 @require_GET
 def mal_export(request):
-    """Render the Sync to Trackers page: MyAnimeList, TMDb and WeTrakr."""
+    """Render the Sync to Trackers page: MyAnimeList, TMDb, WeTrakr and SIMKL."""
     return render(request, "users/mal_export.html", mal_export_context(request))
 
 
@@ -3320,15 +3401,6 @@ def delete_managed_user(request, user_id):
     return JsonResponse({"deleted": member_id})
 
 
-def _wants_json(request):
-    """Return whether the browser adapter asked for an in-place result."""
-    accept = request.headers.get("Accept", "")
-    return (
-        request.headers.get("X-Requested-With") == "XMLHttpRequest"
-        or "application/json" in accept
-    )
-
-
 @require_GET
 def advanced(request):
     """Render the advanced settings page."""
@@ -3339,7 +3411,8 @@ def advanced(request):
         "**Describe the issue:**\n\n\n"
         "**Steps to reproduce:**\n\n\n"
         "**Logs:** attach the file downloaded from Settings > Advanced > "
-        "Download Sanitized Logs"
+        "Download Sanitized Logs (administrators) or Download Diagnostic "
+        "Report (everyone else)"
     )
     context = {
         "tmdb_proxy_configured": bool(request.user.tmdb_proxy_url),
@@ -3449,6 +3522,27 @@ def export_logs(request):
 
     filename = f"floppy-logs-{timezone.localtime():%Y%m%d-%H%M%S}.txt"
     response = StreamingHttpResponse(lines(), content_type="text/plain")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
+
+
+@require_GET
+def export_diagnostics(request):
+    """Return a sanitized diagnostic report any signed-in user may download.
+
+    The full log stays superuser-only; see ``users.diagnostics``.
+    """
+    from users import diagnostics
+
+    log_files = _log_files(Path(settings.LOG_FILE).name)
+    report = diagnostics.build_report(
+        logs_since=_first_log_time(log_files[0]) if log_files else "",
+        last_unclean_exit=parse_datetime(
+            (run_state.read_state() or {}).get("last_unclean_at") or "",
+        ),
+    )
+    filename = f"floppy-diagnostics-{timezone.localtime():%Y%m%d-%H%M%S}.txt"
+    response = HttpResponse(report, content_type="text/plain; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
     return response
 
@@ -3567,13 +3661,22 @@ def bulk_delete_by_import_source(request, media_type, source):
         else None
     )
 
-    deleted_count, _ = doomed.delete()
+    item_ids = list(doomed.values_list("item_id", flat=True))
+    with bulk_media_delete(request.user, media_type, item_ids):
+        deleted_count, _ = doomed.delete()
 
     if music_catalog_ids is not None:
         deleted_count += _sweep_untracked_music_containers(
             request.user,
             *music_catalog_ids,
         )
+
+    # A finished run with no rows left has nothing to undo; do not offer it.
+    if not _import_source_media_summary(request.user, sources={source}):
+        ImportRun.objects.filter(user=request.user, source=source).exclude(
+            status=ImportRun.Status.RUNNING,
+        ).delete()
+    cache.delete(f"import_source_media:{request.user.pk}")
 
     if deleted_count:
         messages.success(request, f"Permanently deleted {deleted_count} item(s).")
@@ -4074,6 +4177,22 @@ def _task_belongs_to_user(task, user):
     return helpers.task_kwargs_belong_to_user(task.kwargs, user.pk)
 
 
+def _schedule_form_redirect(request):
+    """Return to the page that hosted the schedule form.
+
+    The activity cards render inside an htmx fragment, so the posted ``next``
+    or request path can point at the fragment itself. The Referer holds the
+    containing page; fall back to ``next`` and then the import settings page.
+    """
+    return redirect(
+        app_helpers.safe_return_url(
+            request,
+            request.headers.get("referer") or request.POST.get("next"),
+            reverse("import_data"),
+        )
+    )
+
+
 @require_POST
 def delete_import_schedule(request):
     """Delete an import schedule."""
@@ -4082,11 +4201,7 @@ def delete_import_schedule(request):
         task = PeriodicTask.objects.get(name=task_name)
     except PeriodicTask.DoesNotExist:
         messages.error(request, "Import schedule not found.")
-        return redirect(
-            app_helpers.safe_return_url(
-                request, request.POST.get("next"), reverse("import_data")
-            )
-        )
+        return _schedule_form_redirect(request)
 
     # Last.fm polling is a single shared task covering every connected
     # user (it has no per-user kwargs), so it can never match the
@@ -4095,19 +4210,11 @@ def delete_import_schedule(request):
     if task.task == "Poll Last.fm for all users":
         LastFMAccount.objects.filter(user=request.user).delete()
         messages.info(request, "Disconnected Last.fm.")
-        return redirect(
-            app_helpers.safe_return_url(
-                request, request.POST.get("next"), reverse("import_data")
-            )
-        )
+        return _schedule_form_redirect(request)
 
     if not _task_belongs_to_user(task, request.user):
         messages.error(request, "Import schedule not found.")
-        return redirect(
-            app_helpers.safe_return_url(
-                request, request.POST.get("next"), reverse("import_data")
-            )
-        )
+        return _schedule_form_redirect(request)
 
     if task.task == WATCHLIST_TASK_NAME:
         PlexAccount.objects.filter(user=request.user).update(
@@ -4119,11 +4226,71 @@ def delete_import_schedule(request):
         )
     task.delete()
     messages.success(request, "Import schedule deleted.")
-    return redirect(
-        app_helpers.safe_return_url(
-            request, request.POST.get("next"), reverse("import_data")
+    return _schedule_form_redirect(request)
+
+
+@require_POST
+def edit_import_schedule(request):
+    """Change the cadence of an existing periodic import schedule."""
+    import datetime as dt
+
+    from django_celery_beat.models import CrontabSchedule, IntervalSchedule
+
+    task_name = request.POST.get("task_name")
+    try:
+        task = PeriodicTask.objects.select_related("crontab", "interval").get(
+            name=task_name
         )
-    )
+    except PeriodicTask.DoesNotExist:
+        messages.error(request, "Import schedule not found.")
+        return _schedule_form_redirect(request)
+
+    # The shared Last.fm poll covers every connected user; one user cannot
+    # retime it for everyone else.
+    if task.task == "Poll Last.fm for all users" or not _task_belongs_to_user(
+        task, request.user
+    ):
+        messages.error(request, "Import schedule not found.")
+        return _schedule_form_redirect(request)
+
+    frequency = request.POST.get("frequency", "")
+    minutes = helpers.schedule_frequency_minutes(frequency)
+    if minutes is None and frequency not in helpers.SCHEDULE_DAY_OF_WEEK:
+        messages.error(request, "Invalid import frequency.")
+        return _schedule_form_redirect(request)
+
+    task.interval = None
+    task.crontab = None
+    task.clocked = None
+    task.solar = None
+    task.one_off = False
+    if minutes is not None:
+        task.interval, _ = IntervalSchedule.objects.get_or_create(
+            every=minutes,
+            period=IntervalSchedule.MINUTES,
+        )
+        # Reseed the interval anchor so the new cadence starts cleanly.
+        task.last_run_at = None
+        task.start_time = timezone.now()
+    else:
+        try:
+            parsed_time = dt.datetime.strptime(  # noqa: DTZ007  # date-only value; no timezone applies
+                request.POST.get("time") or "00:00", "%H:%M"
+            ).time()
+        except ValueError:
+            messages.error(request, "Invalid import time.")
+            return _schedule_form_redirect(request)
+        task.crontab, _ = CrontabSchedule.objects.get_or_create(
+            hour=parsed_time.hour,
+            minute=parsed_time.minute,
+            day_of_week=helpers.SCHEDULE_DAY_OF_WEEK[frequency],
+            timezone=timezone.get_default_timezone(),
+        )
+    # The task name keeps its original cadence text; identity lookups and the
+    # displayed schedule read the task/schedule objects, not the name.
+    task.save()
+    messages.success(request, "Import schedule updated.")
+    return _schedule_form_redirect(request)
 
 
 @require_POST
@@ -5056,14 +5223,13 @@ def saved_view_delete(request, view_id: int):
     if not request.user.is_demo:
         saved_view.delete()
 
-    next_url = request.POST.get("next", "")
-    if not url_has_allowed_host_and_scheme(
-        next_url,
-        allowed_hosts={request.get_host()},
-        require_https=request.is_secure(),
-    ):
-        next_url = saved_view.get_absolute_url().split("?")[0]
-    return redirect(next_url)
+    return redirect(
+        app_helpers.safe_return_url(
+            request,
+            request.POST.get("next", ""),
+            saved_view.get_absolute_url().split("?")[0],
+        ),
+    )
 
 
 @login_required

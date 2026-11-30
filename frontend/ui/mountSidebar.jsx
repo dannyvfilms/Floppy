@@ -1,13 +1,13 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
 import { Icon } from './Icon';
 import { Sidebar } from './Sidebar';
+import { rootStyle } from './rootStyle.web';
 
 // Browser integration for the shared sidebar: theme tokens, HTMX boost, the
 // localStorage pin/view keys, Sortable drag, navigation forms and the mobile
-// open state. The onboarding banner stays server-rendered and is lifted in as
-// a node slot.
+// open state.
 
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -26,7 +26,7 @@ function resolveColor(value, fallback) {
 }
 
 function readPalette() {
-  const css = getComputedStyle(document.documentElement);
+  const css = rootStyle();
   const token = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
   const color = (name, fallback) => resolveColor(token(name, fallback), fallback);
   const accent = color('--color-accent', '#6366f1');
@@ -37,6 +37,7 @@ function readPalette() {
     textMuted: color('--color-text-muted', '#adb5bd'),
     surface: color('--color-surface', '#2a2f35'),
     surfaceStrong: color('--color-surface-strong', '#343a40'),
+    surfaceMuted: color('--color-surface-muted', '#343a40'),
     surfaceHover: color('--color-surface-hover', '#3f3f46'),
     hoverDim: color('--color-hover-dim', 'rgba(255, 255, 255, 0.05)'),
     border: color('--color-border', '#343a40'),
@@ -126,15 +127,6 @@ function enableSortable(container, onMove) {
   return () => sortable.destroy();
 }
 
-function NodeSlot({ node }) {
-  const ref = useRef(null);
-  useLayoutEffect(() => {
-    if (!node || !ref.current) return;
-    if (node.parentNode !== ref.current) ref.current.replaceChildren(node);
-  }, [node]);
-  return <View ref={ref} />;
-}
-
 function MobileState({ host }) {
   useEffect(() => {
     const aside = host.closest?.('aside');
@@ -174,40 +166,58 @@ function useFinePointer() {
   return fine;
 }
 
-function SidebarView({ host, props, onboarding }) {
+function readPins() {
+  if (window.floppySidebarPins) return window.floppySidebarPins;
+  try {
+    const data = JSON.parse(document.getElementById('sidebar-pins-data')?.textContent || '{}');
+    return { nav: data?.nav || [], lists: data?.lists || [] };
+  } catch { return { nav: [], lists: [] }; }
+}
+
+// Lets sidebar.css lift the row-options layer above the phone drawer.
+const MENU_LAYER_PROPS = { dataSet: { menuDropdown: '1' } };
+
+function SidebarView({ host, props }) {
   const palette = usePalette();
   const finePointer = useFinePointer();
-  const pinsKey = `floppy:sidebar-pins:${props.userId}`;
-  const listsKey = `floppy:sidebar-lists:${props.userId}`;
-  const [pinned, setPinned] = useState(() => (readJson(pinsKey, []) || []).filter(key => props.pinKeys.includes(key)));
-  const [rawLists, setRawLists] = useState(() => readJson(listsKey, []));
+  const [pins, setPins] = useState(readPins);
+  const pinned = pins.nav.filter(key => props.pinKeys.includes(key));
+  const rawLists = pins.lists;
   const [pathname] = useState(() => window.location.pathname);
 
   useEffect(() => {
-    const onLists = () => setRawLists(readJson(listsKey, []));
-    window.addEventListener('sidebar-lists-changed', onLists);
-    return () => window.removeEventListener('sidebar-lists-changed', onLists);
-  }, [listsKey]);
+    const onPins = () => setPins(readPins());
+    window.addEventListener('sidebar-pins-changed', onPins);
+    return () => window.removeEventListener('sidebar-pins-changed', onPins);
+  }, []);
+
+  const savePins = useCallback(next => {
+    window.floppySidebarPins = next;
+    setPins(next);
+    window.dispatchEvent(new Event('sidebar-pins-changed'));
+    fetch(props.pinsUrl, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': props.csrfToken },
+      body: JSON.stringify(next),
+    }).catch(() => { /* The pins still apply to this page. */ });
+  }, [props.pinsUrl, props.csrfToken]);
 
   const togglePin = useCallback(key => {
-    const next = pinned.includes(key) ? pinned.filter(entry => entry !== key) : [...pinned, key];
-    setPinned(next);
-    writeJson(pinsKey, next);
-  }, [pinned, pinsKey]);
+    const nav = pinned.includes(key) ? pinned.filter(entry => entry !== key) : [...pinned, key];
+    savePins({ nav, lists: rawLists });
+  }, [pinned, rawLists, savePins]);
 
   const unpinList = useCallback(id => {
-    const next = rawLists.filter(entry => entry.id !== id);
-    setRawLists(next);
-    writeJson(listsKey, next);
-    window.dispatchEvent(new Event('sidebar-lists-changed'));
-  }, [rawLists, listsKey]);
+    savePins({ nav: pins.nav, lists: rawLists.filter(entry => entry.id !== id) });
+  }, [pins.nav, rawLists, savePins]);
 
   const decoratedLists = useMemo(() => rawLists.map(entry => ({
     ...entry,
     platformProps: { href: entry.url },
   })), [rawLists]);
 
-  const pins = useMemo(() => ({
+  const pinModel = useMemo(() => ({
     pinned,
     pinnedLists: decoratedLists,
     isPinned: key => pinned.includes(key),
@@ -232,6 +242,11 @@ function SidebarView({ host, props, onboarding }) {
       ...props,
       primary: props.primary.map(decorate),
       secondary: props.secondary.map(decorate),
+      bottom: {
+        ...props.bottom,
+        settings: decorate(props.bottom.settings),
+        logoutPlatformProps: { href: props.bottom.logoutAction, 'data-hx-boost': 'false' },
+      },
     };
   }, [props, rawLists, pathname]);
 
@@ -249,7 +264,9 @@ function SidebarView({ host, props, onboarding }) {
     reorderViews(props.reorderUrl, props.csrfToken, key, views.map(view => view.id));
   }, [props]);
 
-  const onLogout = useCallback(() => {
+  const onLogout = useCallback(event => {
+    if (event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
     submitForm(props.bottom.logoutAction, { csrfmiddlewaretoken: props.csrfToken });
   }, [props]);
 
@@ -260,15 +277,14 @@ function SidebarView({ host, props, onboarding }) {
   return <React.Fragment>
     <MobileState host={host} />
     <HtmxBridge host={host} />
-    <Sidebar model={model} pins={pins} palette={palette} labels={props.labels}
+    <Sidebar model={model} pins={pinModel} palette={palette} labels={props.labels}
       renderIcon={renderIcon} rowActions={finePointer ? 'hover' : 'always'} enableSortable={enableSortable}
       onNavigate={onNavigate} onToggleGroup={writeOpen} onToggleLists={open => writeOpen('lists', open)}
       onUnpinList={unpinList} onDeleteView={onDeleteView} onFinishReorder={onFinishReorder}
-      onLogout={onLogout} onboarding={<NodeSlot node={onboarding} />} />
+      onLogout={onLogout} menuLayerProps={MENU_LAYER_PROPS} />
   </React.Fragment>;
 }
 
 export function mountSidebar(host, props) {
-  const onboarding = host.querySelector('[data-sidebar-slot="onboarding"]');
-  return mountRoot(host, <SidebarView host={host} props={props} onboarding={onboarding} />);
+  return mountRoot(host, <SidebarView host={host} props={props} />);
 }

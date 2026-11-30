@@ -4,7 +4,9 @@ import { mountRoot } from '../settings/root';
 import { applyPreviewRefresh, readTags } from './mountTags';
 import { TagAssignmentDialog } from './TagManagement';
 import { TrackDialog } from './TrackDialog';
+import { renderTimeSteppers } from './trackDatePanels';
 import { initialTrackValues, normalizeTrackForm } from './mediaCardForms';
+import { rootStyle } from './rootStyle.web';
 
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -23,7 +25,7 @@ function resolveColor(value, fallback) {
 }
 
 function readPalette() {
-  const css = getComputedStyle(document.documentElement);
+  const css = rootStyle();
   const token = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
   const color = (name, fallback) => resolveColor(token(name, fallback), fallback);
   const palette = {
@@ -32,6 +34,10 @@ function readPalette() {
     textSecondary: color('--color-text-secondary', '#d4d4d8'),
     textMuted: color('--color-text-muted', '#a1a1aa'),
     surface: color('--color-surface', '#27272a'),
+    surfaceDim: color('--color-surface-dim', '#262a2f'),
+    tabActive: color('--color-border', '#2c3136'),
+    hoverDim: color('--color-hover-dim', '#23272b'),
+    inputBorder: '#4b5563',
     surfaceStrong: color('--color-surface-strong', '#3f3f46'),
     surfaceMuted: color('--color-surface-muted', '#52525b'),
     border: color('--color-surface-border', '#3f3f46'),
@@ -166,6 +172,7 @@ function TagsTab({ tab, itemTitle, palette, labels, onChange }) {
   return <TagAssignmentDialog
     open
     embedded
+    plain
     showClose={false}
     item={{ id: tab.itemId, title: itemTitle }}
     tags={tab.tags}
@@ -177,11 +184,19 @@ function TagsTab({ tab, itemTitle, palette, labels, onChange }) {
     onDelete={remove} />;
 }
 
+// The popup's open state is the Alpine `x-show` overlay around the React root. The server
+// modal root inside it is hidden on purpose once React takes over, so it can't be observed.
+function findPopup(host) {
+  return host.closest('[data-track-popup]')?.closest('[x-show]')
+    || host.closest('[data-track-modal-root]')
+    || null;
+}
+
 function useLegacyPopupOpen(host) {
   // The server wrapper owns the popup's open state through Alpine (`x-show`).
   // React renders the dialog in a portal, so without mirroring that state the
   // dialog escapes the hidden wrapper and covers the page from first paint.
-  const popup = host.closest('[data-track-modal-root]');
+  const popup = findPopup(host);
   const [open, setOpen] = useState(() => !popup || getComputedStyle(popup).display !== 'none');
   useLayoutEffect(() => {
     if (!popup) return undefined;
@@ -191,11 +206,18 @@ function useLegacyPopupOpen(host) {
     observer.observe(popup, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
     return () => observer.disconnect();
   }, [popup]);
-  return open;
+  const [flagOpen, setFlagOpen] = useState(true);
+  useLayoutEffect(() => {
+    // The card's Alpine flag is the record of open or closed. Episode tracking
+    // swaps this host into the card with no modal root above it, and a save
+    // swaps the popup out of the page, which a style observer can no longer see.
+    return window.watchTrackModalOpen?.(host, setFlagOpen) || undefined;
+  }, [host]);
+  return open && flagOpen;
 }
 
 function Adapter({ host, props }) {
-  const model = useMemo(() => normalizeTrackForm(props?.model || {}), [props]);
+  const model = useMemo(() => normalizeTrackForm(props?.model || props || {}), [props]);
   const initialValues = useMemo(() => initialTrackValues(model), [model]);
   const [values, setValues] = useState(initialValues);
   const [tabs, setTabs] = useState(() => props?.tabs || model.tabs || []);
@@ -232,9 +254,19 @@ function Adapter({ host, props }) {
     const fallback = root?.querySelector('[data-track-fallback]');
     if (!fallback) return undefined;
     const previous = fallback.style.display;
+    const background = root.style.backgroundColor;
+    const pointerEvents = root.style.pointerEvents;
     fallback.style.display = 'none';
-    return () => { fallback.style.display = previous; };
-  }, [host]);
+    if (model.variant === 'song') {
+      root.style.backgroundColor = 'transparent';
+      root.style.pointerEvents = 'none';
+    }
+    return () => {
+      fallback.style.display = previous;
+      root.style.backgroundColor = background;
+      root.style.pointerEvents = pointerEvents;
+    };
+  }, [host, model.variant]);
 
   function change(name, value) {
     setValues(current => ({ ...current, [name]: value }));
@@ -262,7 +294,7 @@ function Adapter({ host, props }) {
     setBusy(true);
     setServerError('');
     const request = ajax('POST', url, {
-      values: body,
+      values: payload,
       target,
       swap: model.swap || 'none',
     });
@@ -316,7 +348,7 @@ function Adapter({ host, props }) {
 
   return <TrackDialog
     open
-    maxWidth={1152}
+    maxWidth={model.variant === 'song' ? 400 : 1152}
     showHeader
     model={model}
     values={values}
@@ -326,7 +358,10 @@ function Adapter({ host, props }) {
     busy={busy}
     labels={labels}
     palette={palette}
+    groupedContent
+    renderTimeWheels={renderTimeSteppers}
     tabs={decorated}
+    generalPrefix={model.variant === 'song' ? <ServerTabBody host={host} selector="song-details" /> : null}
     onChange={change}
     onSubmit={next => send(model.action, {}, next)}
     onDelete={next => send(model.deleteAction, {}, next)}
@@ -335,7 +370,7 @@ function Adapter({ host, props }) {
     onDiscoverToggle={toggleDiscover}
     onSecondaryAction={(action, next) => send(action.url, action.body || {}, next)}
     onRetry={() => setServerError('')}
-    onClose={() => window.closeTrackModal?.(legacyForm() || host)} />;
+    onClose={() => window.closeTrackModal?.(findPopup(host) || legacyForm() || host)} />;
 }
 
 export function mountTrackForm(host, props) {

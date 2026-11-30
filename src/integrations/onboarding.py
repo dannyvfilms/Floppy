@@ -347,6 +347,14 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         upload_field_name="storygraph_csv",
     ),
     OnboardingSource(
+        "listenbrainz",
+        (MUSIC,),
+        "upload",
+        tags=("music",),
+        connect_url_name="import_listenbrainz",
+        upload_field_name="listenbrainz_export",
+    ),
+    OnboardingSource(
         "yamtrack",
         ALL_MEDIA_TYPES,
         "upload",

@@ -1,7 +1,8 @@
+import { Modal, ModalCloseButton } from './Modal';
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +13,11 @@ import {
 import { ArtworkImage } from './ArtworkImage';
 import { Badge } from './Badge';
 import { Button } from './Button';
+import { CollectionExpandRow, CollectionGroup, CollectionRow } from './CollectionCopies';
+import { Icon } from './Icon';
+import { MediaCard } from './MediaCard';
+import { actionIcons } from './actionIcons';
+import { creditCardModel, personCardModel } from './cardModels';
 
 // Shared person, studio, credit, gallery and medium-extra presentation. Values
 // arrive already shaped by the server or feature adapter; these components
@@ -46,6 +52,7 @@ const DEFAULT_LABELS = {
   showLess: 'Show less',
   viewReads: 'View Reads in History',
   viewPlays: 'View Plays in History',
+  addToLists: 'Add to lists',
   visitWebsite: 'Visit Website',
   source: 'Source',
   born: 'Born',
@@ -65,11 +72,15 @@ const DEFAULT_LABELS = {
   close: 'Close',
   timeToBeat: 'Time to Beat',
   submissions: 'submissions',
-  timeToBeatPending: 'Fetching cached time-to-beat data in the background.',
-  timeToBeatEmpty: 'Time-to-beat data is not available yet.',
-  watchedOnYouTube: 'Watched on YouTube',
-  started: 'Started',
-  youtubeEstimate: 'Estimated from how far you got in each video. Your playtime is not affected.',
+  timeToBeatPending: 'Fetching',
+  timeToBeatEmpty: 'Not available',
+  youtubeTimeUnavailable: 'Unavailable',
+  youtubeCalculating: 'Calculating',
+  youtubeMissingTime: 'Watch time is unavailable for some videos.',
+  time: 'Time',
+  timePlayed: 'Time Played',
+  timeWatched: 'Time Watched',
+  youtubeWatchBasis: 'Uses playback progress or the full runtime of completed videos.',
   readingActivity: 'Reading Activity',
   listeningTime: 'Listening Time',
   mostRead: 'Most Read',
@@ -137,11 +148,13 @@ export function PersonHero({
   labels,
   palette,
   onViewHistory,
+  onAddToLists,
   onOpenSource,
   canViewHistory = true,
   biographyLines = 5,
   headingLevel = 2,
   actionPalette,
+  actionSize,
   showBiography = true,
 }) {
   const copy = mergeLabels(labels);
@@ -159,17 +172,19 @@ export function PersonHero({
   return <View style={[styles.hero, wide && styles.heroWide]}>
     <View style={[styles.heroMedia, wide && styles.heroMediaWide]}>
       <Artwork uri={person.imageUrl} title={person.name} palette={colors} />
-      {onViewHistory && canViewHistory ? <View style={[styles.heroAction, { backgroundColor: colors.surface }]}>
-        <Button label={person.isAuthor ? copy.viewReads : copy.viewPlays} width="full"
-          onPress={onViewHistory} palette={actionPalette || { radius: colors.radiusSmall }} />
+      {(onViewHistory && canViewHistory) || onAddToLists ? <View style={[styles.heroAction, { backgroundColor: colors.surface, gap: 8 }]}>
+        {onViewHistory && canViewHistory ? <Button label={person.isAuthor ? copy.viewReads : copy.viewPlays} width="full"
+          size={actionSize} onPress={onViewHistory} palette={actionPalette || { radius: colors.radiusSmall }} /> : null}
+        {onAddToLists ? <Button label={copy.addToLists} width="full" tone="surface"
+          size={actionSize} onPress={onAddToLists} palette={actionPalette || { radius: colors.radiusSmall }} /> : null}
       </View> : null}
     </View>
     <View style={[styles.heroBody, wide && styles.heroBodyWide]}>
       <Text role="heading" aria-level={headingLevel} style={[styles.heroTitle, { color: colors.text }]}>{person.name}</Text>
       {person.knownForDepartment || counts.length ? <View style={styles.chipRow}>
-        {person.knownForDepartment ? <Badge label={person.knownForDepartment} tone="indigo"
+        {person.knownForDepartment ? <Badge label={person.knownForDepartment} tone="indigo" size="md"
           palette={badgePalette(colors)} /> : null}
-        {counts.map((count, index) => <Badge key={`${count.label}-${index}`} label={count.label}
+        {counts.map((count, index) => <Badge key={`${count.label}-${index}`} label={count.label} size="md"
           palette={badgePalette(colors)} />)}
       </View> : null}
       {showBiography ? <View style={[styles.card, { backgroundColor: colors.surface }]}>
@@ -235,9 +250,9 @@ export function StudioHero({
       <Text role="heading" aria-level={headingLevel} style={[styles.heroTitle, { color: colors.text }]}>{studio.name}</Text>
       {counts.length ? <View style={styles.chipRow}>
         {counts.map((count, index) => index === 0
-          ? <Badge key={`${count.label}-${index}`} label={count.label} tone="indigo"
+          ? <Badge key={`${count.label}-${index}`} label={count.label} tone="indigo" size="md"
             palette={badgePalette(colors)} />
-          : <Badge key={`${count.label}-${index}`} label={count.label}
+          : <Badge key={`${count.label}-${index}`} label={count.label} size="md"
             palette={badgePalette(colors)} />)}
       </View> : null}
       {showBiography ? <View style={[styles.card, { backgroundColor: colors.surface }]}>
@@ -256,67 +271,21 @@ export function StudioHero({
   </View>;
 }
 
-export function PersonCard({ person = {}, labels, palette, onOpen, web = false }) {
-  const copy = mergeLabels(labels);
-  const colors = mergePalette(palette);
-  const name = person.name || 'Unknown Person';
-  const subtitle = person.subtitle || person.role;
-  const [hovered, setHovered] = useState(false);
-  const overlay = web ? null : { backgroundColor: 'rgba(0, 0, 0, 0.58)' };
-  const shade = web ? {
-    backgroundImage: 'linear-gradient(to bottom, transparent 0%, rgba(17, 24, 39, 0.5) 40%, rgba(17, 24, 39, 0.85) 70%, rgba(17, 24, 39, 0.98) 100%)',
-  } : null;
-  const metaVisible = !web || hovered;
-  const body = <>
-    <Artwork uri={person.imageUrl} fallback={person.imageFallback} title={name} palette={colors}>
-      {person.episodeCount ? <View style={[styles.cornerChip, { backgroundColor: colors.chipBackground }]}>
-        <Text style={[styles.cornerChipText, { color: colors.chipText }]}>
-          {person.episodeCount} {plural(person.episodeCount, 'ep', 'eps')}
-        </Text>
-      </View> : null}
-    </Artwork>
-    {shade ? <View style={[styles.cardShade, shade]} /> : null}
-    <View style={[styles.cardBody, styles.cardBodyOverlay, overlay]}>
-      <View style={styles.cardTitleRow}>
-        <Text numberOfLines={1} style={[styles.cardTitle, { color: colors.text }]}>{name}</Text>
-      </View>
-      {subtitle || person.lines?.length ? <View style={[styles.cardMetaWrap, metaVisible ? styles.cardMetaVisible : styles.cardMetaHidden]}>
-        {subtitle ? <Text numberOfLines={2} style={[styles.cardCopy, { color: colors.textMuted }]}>{subtitle}</Text> : null}
-        {person.lines?.map((line, index) => <Text key={index} numberOfLines={2}
-          style={[styles.cardCopy, { color: colors.textMuted }]}>{line}</Text>)}
-      </View> : null}
-    </View>
-  </>;
-  if (!onOpen) return <View style={[styles.cardShell, { backgroundColor: colors.surface }]}
-    onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}>{body}</View>;
-  return <Pressable accessibilityRole="link" accessibilityLabel={subtitle ? `${name}, ${subtitle}` : name}
-    onPress={() => onOpen(person)} onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
-    style={({ pressed }) => [styles.cardShell,
-      { backgroundColor: colors.surface, opacity: pressed ? 0.85 : 1 }]}>{body}</Pressable>;
+// People and credits are media cards fed through `cardModels.js`; nothing here draws a poster.
+function peoplePalette(colors) {
+  return { ...colors, card: colors.surface };
 }
 
-export function CreditCard({ entry = {}, labels, palette, onOpen }) {
+export function PersonCard({ person = {}, palette, onOpen }) {
   const colors = mergePalette(palette);
-  const roleLine = entry.role || entry.roleLine;
-  const meta = [entry.year, entry.mediaTypeLabel].filter(Boolean).join(' · ');
-  const body = <>
-    <Artwork uri={entry.imageUrl} fallback={entry.imageFallback} title={entry.title} palette={colors}>
-      {entry.watchedRuntimeLabel ? <View style={[styles.cornerChip, { backgroundColor: colors.chipBackground }]}>
-        <Text style={[styles.cornerChipText, { color: colors.chipText }]}>{entry.watchedRuntimeLabel}</Text>
-      </View> : entry.voteAverage ? <View style={[styles.cornerChip, { backgroundColor: colors.chipBackground }]}>
-        <Text style={[styles.cornerChipText, { color: colors.star }]}>★ {Number(entry.voteAverage).toFixed(1)}</Text>
-      </View> : null}
-    </Artwork>
-    <View style={[styles.cardBody, { backgroundColor: colors.surface }]}>
-      <Text numberOfLines={2} style={[styles.cardTitle, { color: entry.watched ? colors.link : colors.text }]}>{entry.title}</Text>
-      {roleLine ? <Text numberOfLines={2} style={[styles.cardCopy, { color: colors.textSecondary }]}>{roleLine}</Text> : null}
-      {meta ? <Text numberOfLines={1} style={[styles.cardMeta, { color: colors.textMuted }]}>{meta}</Text> : null}
-    </View>
-  </>;
-  if (!onOpen) return <View style={[styles.cardShell, { backgroundColor: colors.surface }]}>{body}</View>;
-  return <Pressable accessibilityRole="link" accessibilityLabel={roleLine ? `${entry.title}, ${roleLine}` : entry.title}
-    onPress={() => onOpen(entry)} style={({ pressed }) => [styles.cardShell,
-      { backgroundColor: colors.surface, opacity: pressed ? 0.85 : 1 }]}>{body}</Pressable>;
+  return <MediaCard variant="grid" model={personCardModel(person)} palette={peoplePalette(colors)} width="100%"
+    onOpen={onOpen ? () => onOpen(person) : undefined} />;
+}
+
+export function CreditCard({ entry = {}, palette, onOpen }) {
+  const colors = mergePalette(palette);
+  return <MediaCard variant="grid" model={creditCardModel(entry)} palette={peoplePalette(colors)} width="100%"
+    onOpen={onOpen ? () => onOpen(entry) : undefined} />;
 }
 
 export function MediaGallery({ items = [], labels, palette, onPlay, onOpenLightbox }) {
@@ -414,10 +383,10 @@ export function LightboxDialog({
     <View style={[styles.lightbox, { backgroundColor: 'rgba(0, 0, 0, 0.94)' }]}>
       <View style={styles.lightboxTop}>
         <Text style={[styles.lightboxCount, { color: colors.chipText }]}>{bounded + 1} / {items.length}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={copy.close} onPress={onClose}
+        <ModalCloseButton accessibilityRole="button" accessibilityLabel={copy.close} onPress={onClose}
           style={[styles.roundButton, { backgroundColor: colors.chipBackground }]}>
-          <Text style={[styles.roundGlyph, { color: colors.chipText }]}>✕</Text>
-        </Pressable>
+          <Icon spec={actionIcons.x} size={18} color={colors.chipText} />
+        </ModalCloseButton>
       </View>
       <View style={styles.lightboxBody}>
         <Image source={{ uri: isVideo ? current.posterUrl : current.url }} resizeMode="contain" style={styles.fill} />
@@ -448,88 +417,79 @@ export function MediumExtras({
   palette,
   onOpenSource,
   onOpenItem,
+  playedLabel,
+  variant = 'native',
 }) {
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
   const sections = [];
 
-  if (gameLengths) {
-    sections.push(<View key="lengths" style={styles.extraSection}>
-      <View style={styles.extraHeading}>
-        <Text role="heading" aria-level={3} style={[styles.extraTitle, { color: colors.text }]}>{copy.timeToBeat}</Text>
-        {gameLengths.sourceLabel ? <Badge label={gameLengths.sourceLabel} palette={badgePalette(colors)}
-          onPress={gameLengths.sourceUrl && onOpenSource ? () => onOpenSource(gameLengths.sourceUrl) : undefined} /> : null}
-      </View>
-      {gameLengths.available ? <View style={styles.lengthGrid}>
-        {gameLengths.cards?.map((card, index) => <View key={card.label || index}
-          style={[styles.lengthCard, { backgroundColor: colors.surface }]}>
-          <Text style={[styles.lengthGlyph, { color: colors.accent }]}>{card.glyph || '◷'}</Text>
-          <View style={styles.lengthCopy}>
-            <Text style={[styles.factLabel, { color: colors.textMuted }]}>{card.label}</Text>
-            <Text style={[styles.lengthValue, { color: colors.text }]}>{card.value}</Text>
-            {card.count !== undefined ? <Text style={[styles.cardMeta, { color: colors.textMuted }]}>
-              {card.count} {copy.submissions}
-            </Text> : null}
-          </View>
-        </View>)}
-      </View> : <View style={[styles.card, { backgroundColor: colors.surface }]}>
-        <Text style={{ color: colors.textSecondary }}>
-          {gameLengths.pending ? copy.timeToBeatPending : copy.timeToBeatEmpty}
-        </Text>
-      </View>}
-    </View>);
-  }
+  const group = (key, title, rows) => <CollectionGroup key={key} title={title} palette={colors} variant={variant}>{rows}</CollectionGroup>;
+  const note = (key, text) => <Text key={key} style={[styles.cardCopy, { color: colors.textMuted }]}>{text}</Text>;
 
-  if (youtubeWatch) {
-    sections.push(<View key="youtube" style={styles.extraSection}>
-      <Text role="heading" aria-level={3} style={[styles.extraTitle, { color: colors.text }]}>{copy.watchedOnYouTube}</Text>
-      <View style={[styles.card, { backgroundColor: colors.surface }]}>
-        <Text style={[styles.lengthValue, { color: colors.text }]}>
-          {youtubeWatch.seconds ? `~${youtubeWatch.hoursLabel}` : copy.started}
-        </Text>
-        <Text style={[styles.cardCopy, { color: colors.textMuted }]}>
-          {youtubeWatch.videos} {plural(youtubeWatch.videos, 'video', 'videos')} · {copy.youtubeEstimate}
-        </Text>
-      </View>
+  // One card for the game's time: what you played, what you watched, and how long it takes to beat.
+  if (gameLengths || youtubeWatch || playedLabel) {
+    const rows = [];
+    if (playedLabel) rows.push(<CollectionRow key="played" icon={actionIcons.play} label={copy.timePlayed} value={playedLabel} palette={colors} />);
+    if (youtubeWatch) {
+      const { pending } = youtubeWatch;
+      const watched = youtubeWatch.seconds ? youtubeWatch.hoursLabel
+        : pending ? copy.youtubeCalculating : copy.youtubeTimeUnavailable;
+      const channels = (youtubeWatch.channels || []).filter(channel => channel.seconds > 0)
+        .map(channel => {
+          const minutes = Math.floor(channel.seconds / 60);
+          const hours = Math.floor(minutes / 60);
+          const duration = minutes
+            ? `${hours ? `${hours}h ` : ''}${minutes % 60}m`
+            : `${channel.seconds}s`;
+          return { key: channel.name, label: channel.name, value: `${duration} · ${channel.percent}%` };
+        });
+      // The Collection Summary's disclosure: the total stays visible, the channel split opens inline.
+      if (channels.length) {
+        rows.push(<CollectionExpandRow key="watched" icon={actionIcons.eye} label={copy.timeWatched}
+          summary={watched} busyLabel={pending ? copy.youtubeCalculating : undefined}
+          palette={colors} items={channels} />);
+      } else if (pending) {
+        rows.push(<CollectionRow key="watched" icon={actionIcons.eye} label={copy.timeWatched} palette={colors}>
+          <View accessibilityLiveRegion="polite" accessibilityState={{ busy: true }} style={styles.watchPending}>
+            <ActivityIndicator size="small" color={colors.textMuted}
+              accessibilityLabel={youtubeWatch.seconds ? copy.youtubeCalculating : undefined} accessible={Boolean(youtubeWatch.seconds)} />
+            <Text style={[styles.watchPendingText, { color: colors.textSecondary }]}>{watched}</Text>
+          </View>
+        </CollectionRow>);
+      } else {
+        rows.push(<CollectionRow key="watched" icon={actionIcons.eye} label={copy.timeWatched} value={watched} palette={colors} />);
+      }
+    }
+    if (gameLengths?.available && gameLengths.cards?.length) {
+      const items = gameLengths.cards.map((card, index) => ({ key: card.label || index, label: card.label, value: card.value }));
+      rows.push(<CollectionExpandRow key="beat" icon={actionIcons.alarmClock} label={copy.timeToBeat}
+        summary={gameLengths.cards[0].value} items={items} palette={colors}
+        // The source (HowLongToBeat) is an i button beside the label that opens its page.
+        info={gameLengths.sourceUrl && onOpenSource ? { label: gameLengths.sourceLabel || 'Source', onPress: () => onOpenSource(gameLengths.sourceUrl) } : undefined} />);
+    } else if (gameLengths) {
+      rows.push(<CollectionRow key="beat" icon={actionIcons.alarmClock} label={copy.timeToBeat} palette={colors} multiline
+        value={gameLengths.pending ? copy.timeToBeatPending : copy.timeToBeatEmpty} />);
+    }
+    sections.push(<View key="time" style={styles.extraSection}>
+      {group('time-rows', copy.time, rows)}
+      {youtubeWatch?.seconds ? note('watch-basis', copy.youtubeWatchBasis) : null}
+      {youtubeWatch?.seconds && youtubeWatch.videosWithoutTime ? note('missing-time', copy.youtubeMissingTime) : null}
     </View>);
   }
 
   if (reading) {
-    sections.push(<View key="reading" style={styles.extraSection}>
-      <Text role="heading" aria-level={3} style={[styles.extraTitle, { color: colors.text }]}>{copy.readingActivity}</Text>
-      <View style={[styles.card, { backgroundColor: colors.surface }]}>
-        {reading.listening ? <View style={styles.readingRow}>
-          <Text style={[styles.factLabel, { color: colors.textSecondary }]}>{copy.listeningTime}</Text>
-          <Text style={[styles.lengthValue, { color: colors.text }]}>{reading.listening}</Text>
-        </View> : null}
-        {reading.topItems?.length ? <View style={styles.readingGroup}>
-          <Text style={[styles.factLabel, { color: colors.textSecondary }]}>{copy.mostRead}</Text>
-          {reading.topItems.map((item, index) => <Pressable key={item.id || index}
-            accessibilityRole={onOpenItem ? 'link' : undefined} accessibilityLabel={item.title}
-            disabled={!onOpenItem} onPress={() => onOpenItem?.(item)}
-            style={styles.readingItem}>
-            <Text style={[styles.cardMeta, { color: colors.textMuted }]}>{index + 1}</Text>
-            <View style={styles.fill}>
-              <Text numberOfLines={1} style={[styles.cardTitle, { color: colors.text }]}>{item.title}</Text>
-              <Text style={[styles.cardMeta, { color: colors.textMuted }]}>{item.units}</Text>
-            </View>
-          </Pressable>)}
-        </View> : null}
-        {reading.topAuthors?.length ? <View style={styles.readingGroup}>
-          <Text style={[styles.factLabel, { color: colors.textSecondary }]}>{copy.topAuthors}</Text>
-          {reading.topAuthors.map((author, index) => <Pressable key={author.id || index}
-            accessibilityRole={onOpenItem ? 'link' : undefined} accessibilityLabel={author.name}
-            disabled={!onOpenItem} onPress={() => onOpenItem?.(author)} style={styles.readingItem}>
-            <View style={styles.fill}>
-              <Text numberOfLines={1} style={[styles.cardTitle, { color: colors.link }]}>{author.name}</Text>
-              <Text style={[styles.cardMeta, { color: colors.textMuted }]}>{author.units}</Text>
-            </View>
-          </Pressable>)}
-        </View> : null}
-        {!reading.listening && !reading.topItems?.length && !reading.topAuthors?.length
-          ? <Text style={{ color: colors.textMuted }}>{copy.noReadingData}</Text> : null}
-      </View>
-    </View>);
+    const rows = [];
+    if (reading.listening) rows.push(<CollectionRow key="listening" icon={actionIcons.play} label={copy.listeningTime}
+      palette={colors} value={reading.listening} />);
+    (reading.topItems || []).forEach((item, index) => rows.push(<CollectionRow key={`item-${item.id || index}`}
+      icon={actionIcons.book} label={item.title} value={item.units} palette={colors}
+      onPress={onOpenItem ? () => onOpenItem(item) : undefined} chevron={!!onOpenItem} />));
+    (reading.topAuthors || []).forEach((author, index) => rows.push(<CollectionRow key={`author-${author.id || index}`}
+      icon={actionIcons.edit} label={author.name} value={author.units} palette={colors}
+      onPress={onOpenItem ? () => onOpenItem(author) : undefined} chevron={!!onOpenItem} />));
+    if (!rows.length) rows.push(<CollectionRow key="empty" icon={actionIcons.info} label={copy.noReadingData} palette={colors} />);
+    sections.push(group('reading', copy.readingActivity, rows));
   }
 
   if (!sections.length) return null;
@@ -537,39 +497,33 @@ export function MediumExtras({
 }
 
 const styles = StyleSheet.create({
+  watchPending: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  watchPendingText: { fontSize: 16 },
   hero: { gap: 20 },
   heroWide: { flexDirection: 'row', alignItems: 'flex-start' },
   heroMedia: { gap: 12, alignSelf: 'stretch' },
   heroMediaWide: { width: 250, flexShrink: 0 },
   heroBody: { gap: 12, minWidth: 0 },
   heroBodyWide: { flex: 1 },
-  heroTitle: { fontSize: 28, fontWeight: '700', lineHeight: 34 },
+  heroTitle: { fontSize: 30, fontWeight: '700', lineHeight: 36 },
   heroAction: { padding: 12, borderRadius: 10 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
   card: { padding: 14, borderRadius: 10, gap: 8 },
-  sourceCard: { padding: 12, borderRadius: 10, gap: 2 },
+  sourceCard: { padding: 12, borderRadius: 8, gap: 4 },
   biography: { fontSize: 14, lineHeight: 21 },
   inlineAction: { alignSelf: 'flex-start', paddingVertical: 2 },
   inlineActionText: { fontSize: 13, fontWeight: '600' },
   factGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   fact: { flexGrow: 1, flexBasis: 140, minWidth: 0, padding: 12, borderRadius: 10, gap: 2 },
-  factLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' },
-  factValue: { fontSize: 13, lineHeight: 18 },
+  factLabel: { fontSize: 12, lineHeight: 16, fontWeight: '600', letterSpacing: 0.3, textTransform: 'uppercase' },
+  factValue: { fontSize: 14, lineHeight: 20 },
   artwork: { width: '100%', overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
   artworkRounded: { borderRadius: 10 },
   artworkPlaceholder: { fontSize: 12, textAlign: 'center', paddingHorizontal: 12 },
-  cardShell: { borderRadius: 10, overflow: 'hidden', width: '100%', position: 'relative' },
-  cardBody: { padding: 12 },
-  cardBodyOverlay: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 10 },
-  cardShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 92, zIndex: 9 },
-  cardTitleRow: { minWidth: 0 },
   cardTitle: { fontSize: 14, fontWeight: '600', lineHeight: 20 },
   cardCopy: { fontSize: 12, lineHeight: 16 },
   cardMeta: { fontSize: 11, lineHeight: 15 },
-  cardMetaWrap: { overflow: 'hidden' },
-  cardMetaVisible: { maxHeight: 40, marginTop: 4, opacity: 1 },
-  cardMetaHidden: { maxHeight: 0, marginTop: 0, opacity: 0 },
-  cornerChip: { position: 'absolute', top: 8, right: 8, zIndex: 2, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
+cardMetaWrap: { overflow: 'hidden' },
   cornerChipText: { fontSize: 11, fontWeight: '600' },
   gallery: { gap: 10 },
   galleryPreview: { aspectRatio: 16 / 9, borderRadius: 10, overflow: 'hidden', position: 'relative' },

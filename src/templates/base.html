@@ -19,6 +19,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="mobile-web-app-title" content="Floppy">
+    <meta name="floppy-base-path" content="{% script_prefix %}">
 
     <title>
       {% block title %}
@@ -39,7 +40,9 @@
     {% djdt_enabled as djdt_is_enabled %}
     {% if djdt_is_enabled %}
       <link rel="stylesheet" href="{% static 'debug_toolbar/css/toolbar.css' %}">
-      <script type="module" src="{% static 'debug_toolbar/js/toolbar.js' %}"></script>
+      <script type="module">
+        if (document.getElementById('djDebug')) import("{% static 'debug_toolbar/js/toolbar.js' %}");
+      </script>
     {% endif %}
 
     <script defer src="{% javascript_catalog_url %}"></script>
@@ -120,6 +123,7 @@
     <script defer src="{% static 'js/libraries/marked-12.0.2.min.js' %}"></script>
     <script type="module"
             src="{% static 'ui/markdown-islands.js' %}{% get_static_file_mtime 'ui/markdown-islands.js' %}"></script>
+    <script defer src="{% static 'js/savedViews.js' %}{% get_static_file_mtime 'js/savedViews.js' %}"></script>
     <script defer src="{% static 'js/libraries/alpinejs-3.14.9.min.js' %}"></script>
     <script src="{% static 'js/libraries/lazysizes-5.3.2.min.js' %}" async></script>
     <script defer
@@ -223,10 +227,12 @@
 
         {# Sidebar #}
         {% if not public_view|default:False %}
-          <aside class="fixed top-0 left-0 z-[43] h-dvh w-64 pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] bg-[var(--color-sidebar)] transform transition-[transform,translate,visibility] duration-300 ease-in-out border-r border-[var(--color-border)] -translate-x-full lg:translate-x-0 lg:sticky flex flex-col"
-                 x-data="sidebarNavigation('{{ user.pk|escapejs }}')"
+          <aside class="fixed top-0 left-0 z-[43] max-lg:z-[10000] h-dvh w-64 pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] bg-[var(--color-sidebar)] transform transition-[transform,translate,visibility] duration-300 ease-in-out border-r border-[var(--color-border)] -translate-x-full lg:translate-x-0 lg:sticky flex flex-col"
+                 x-data="sidebarNavigation('{% url 'sidebar_pins' %}', '{{ user.pk|escapejs }}')"
+                 @sidebar-pins-changed.window="onPinnedListsChanged()"
                  :class="isMobileMenuOpen ? 'translate-x-0' : 'max-lg:invisible'"
                  >
+            {{ user.sidebar_pins|json_script:"sidebar-pins-data" }}
             {% sidebar_react media_type as sidebar %}{% if sidebar.props %}{{ sidebar.props|json_script:sidebar.id }}{% endif %}<div data-sidebar-root data-props-id="{{ sidebar.id }}">
             <div class="h-16 border-b border-[var(--color-border)] flex items-center px-6">
               <h1 class="flex items-center">
@@ -320,12 +326,6 @@
                 </div>
             </nav>
 
-            <div data-sidebar-slot="onboarding" class="contents">
-            {% if request.user.is_authenticated and request.user.onboarding_status == "in_progress" %}
-              {% include "users/components/onboarding_banner.html" %}
-            {% endif %}
-            </div>
-
             <div class="p-4 border-t border-[var(--color-border)] mt-auto">
               <div class="space-y-2">
                 <div style="min-height: 2.25rem">
@@ -370,15 +370,12 @@
                   <span>{% trans "Settings" %}</span>
                 </a>
 
-                <form method="post" action="{% url 'account_logout' %}" class="w-full">
-                  {% csrf_token %}
-                  <button type="submit"
+                <a href="{% url 'account_logout' %}"
                           class="w-full flex items-center space-x-3 px-4 py-2 rounded-md text-[var(--color-text-muted)] hover:bg-[var(--color-hover-dim)] hover:text-[var(--color-text)] transition-colors duration-200 text-sm cursor-pointer">
                     {% include "app/icons/logout.svg" with classes="w-5 h-5" %}
 
                     <span>{% trans "Logout" %}</span>
-                  </button>
-                </form>
+                </a>
               </div>
             </div>
             </div>
@@ -390,11 +387,11 @@
           {# Top bar #}
           <div class="app-topbar sticky top-0 z-50 pt-[var(--header-safe-top)] bg-[var(--color-sidebar)] border-b border-[var(--color-border)] shadow-md">
             <div class="app-topbar__inner container mx-auto max-lg:max-w-none pl-[max(1rem,var(--safe-left))] pr-[max(1rem,var(--safe-right))]">
-              {# Define search type from current media type (if it exists) or last search type #}
+              {# The type the user last picked or searched wins on every page; the page's own type is only the fallback #}
               {% if media_type == MediaTypes.SEASON.value %}
-                {% firstof MediaTypes.TV.value as search_type %}
+                {% firstof user.last_search_type MediaTypes.TV.value as search_type %}
               {% else %}
-                {% firstof media_type user.last_search_type as search_type %}
+                {% firstof user.last_search_type media_type as search_type %}
               {% endif %}
               {% shell_topbar_react as shell_topbar %}{% if shell_topbar.props %}{{ shell_topbar.props|json_script:shell_topbar.id }}{% endif %}<div data-shell-root data-props-id="{{ shell_topbar.id }}">
               <div class="flex items-center justify-between lg:justify-center gap-2 h-16 min-w-0">
@@ -450,18 +447,18 @@
 
                           </button>
                           {# Camera button (only visible for types sold with a book barcode) #}
-                          <button type="button"
-                                  x-show="['book', 'manga', 'comic', 'comicissue'].includes(selectedType.value)"
+                          {% if search_type == "all" or search_type == "book" or search_type == "manga" or search_type == "comic" or search_type == "comicissue" %}<button type="button"
+                                  x-show="['all', 'book', 'manga', 'comic', 'comicissue'].includes(selectedType.value)"
                                   @click="$refs.barcodeInput?.click()"
                                   x-bind:disabled="barcodeScanning"
                                   class="absolute right-2 top-1/2 transform -translate-y-1/2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-(--color-accent) rounded-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                   title="{% translate "Scan barcode" %}"
                                   aria-label="{% translate "Scan barcode" %}">
-                            <span x-show="barcodeScanning" class="block">
+                            <span x-show="barcodeScanning" class="hidden">
                               {% spinner 20 "muted" %}
                             </span>
                             <span x-show="!barcodeScanning" class="block">{% include "app/icons/camera.svg" with classes="w-5 h-5" %}</span>
-                          </button>
+                          </button>{% endif %}
                           {# Hidden file input for barcode scanning #}
                           <input type="file"
                                  accept="image/*"
@@ -845,12 +842,12 @@
     <script src="{% static 'js/matchFixReview.js' %}{% get_static_file_mtime 'js/matchFixReview.js' %}"></script>
     <script src="{% static 'js/bulkSelection.js' %}{% get_static_file_mtime 'js/bulkSelection.js' %}"></script>
     <script src="{% static 'js/libraryFilterState.js' %}{% get_static_file_mtime 'js/libraryFilterState.js' %}"></script>
-    <script src="{% static 'js/savedViews.js' %}{% get_static_file_mtime 'js/savedViews.js' %}"></script>
     <script src="{% static 'js/collectionCustomFields.js' %}{% get_static_file_mtime 'js/collectionCustomFields.js' %}"></script>
     {# Loaded globally so a boosted Statistics body swap cannot run Alpine before these define its controller (#1667). #}
     <script src="{% static 'js/stats-media-merge.js' %}{% get_static_file_mtime 'js/stats-media-merge.js' %}"></script>
     <script src="{% static 'js/date-range.js' %}{% get_static_file_mtime 'js/date-range.js' %}"></script>
     <script src="{% static 'js/searchShortcut.js' %}{% get_static_file_mtime 'js/searchShortcut.js' %}"></script>
+    <script src="{% static 'js/gamepadNavigation.js' %}{% get_static_file_mtime 'js/gamepadNavigation.js' %}"></script>
     <script src="{% static 'js/searchAutocomplete.js' %}{% get_static_file_mtime 'js/searchAutocomplete.js' %}"></script>
     <script src="{% static 'js/horizontal-scroll.js' %}{% get_static_file_mtime 'js/horizontal-scroll.js' %}"></script>
     <script src="{% static 'js/keepPopupsOnScreen.js' %}{% get_static_file_mtime 'js/keepPopupsOnScreen.js' %}"></script>

@@ -31,7 +31,7 @@ export const settingsNavigation = [
     id: 'providers-data',
     title: 'Providers & Data',
     items: [
-      { id: 'providers', label: 'Providers', page: 'providers', icon: 'database', availability: 'server' },
+      { id: 'providers', label: 'Providers', page: 'providers', icon: 'database' },
       { id: 'activity', label: 'Activity', page: 'providerActivity', icon: 'clock', availability: 'server' },
       { id: 'data', label: 'Data Management', page: 'settingsData', icon: 'database' },
       { id: 'access', label: 'Access & Tokens', page: 'settingsAccess', icon: 'padlock' },
@@ -135,11 +135,15 @@ export function SettingsView({
   icons = {},
   renderIcon,
   collapsible,
+  navColumnStyle, // web adapter passes sticky/scroll (#1525); native screens scroll as a whole
   children,
 }) {
   const copy = { ...settingsLabels, ...(labels || {}) };
   const { width } = useWindowDimensions();
   const narrow = width < 600;
+  // Menu (256) + gap (32) + content (320) = 608px; with the page's side padding the
+  // columns sit side by side from about 672px. Below that they wrap and stay unpinned.
+  const sideBySide = width >= 672;
   const menuCollapsible = collapsible ?? narrow;
   return <View style={styles.root}>
     <View style={styles.pageHeading}>
@@ -147,7 +151,7 @@ export function SettingsView({
       <Text style={[styles.subtitle, { color: palette.textMuted || '#a1a1aa' }]}>{copy.subtitle}</Text>
     </View>
     <View style={styles.layout}>
-      <View style={[styles.navColumn, narrow && styles.navColumnNarrow]}>
+      <View style={[styles.navColumn, narrow ? styles.navColumnNarrow : sideBySide && navColumnStyle]}>
         <SettingsNav navigation={navigation} active={active} onNavigate={onNavigate}
           permissions={permissions} availablePages={availablePages} labels={labels}
           palette={palette} icons={icons} renderIcon={renderIcon}
@@ -161,10 +165,10 @@ export function SettingsView({
 // Page-level heading and section stack. Every settings provider/auth/error page
 // composition uses this so the order and spacing do not diverge per platform.
 export function SettingsPage({ title, copy, palette = {}, children, actions, heading = true }) {
-  return <View style={styles.content}>
+  return <View style={[styles.content, palette.pageCards && { gap: palette.pageGap ?? 24 }]}>
     {heading ? <View style={styles.contentHeading}>
       <View style={styles.contentHeadingText}>
-        <Text role="heading" aria-level={2} style={[styles.pageTitle, { color: palette.text || '#fafafa' }]}>{title}</Text>
+        <Text role="heading" aria-level={2} style={[styles.pageTitle, { color: palette.text || '#fafafa' }, palette.pageCards && { fontSize: 20 }]}>{title}</Text>
         {copy ? <Text style={[styles.pageCopy, { color: palette.textMuted || '#a1a1aa' }]}>{copy}</Text> : null}
       </View>
       {actions || null}

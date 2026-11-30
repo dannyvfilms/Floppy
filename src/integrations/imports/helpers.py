@@ -16,7 +16,7 @@ from django.contrib import messages
 from django.utils import timezone
 from django_celery_beat.models import CrontabSchedule, PeriodicTask
 from requests import RequestException
-from simple_history.utils import bulk_create_with_history
+from simple_history.utils import bulk_create_with_history, bulk_update_with_history
 
 import app
 from app import providers
@@ -24,6 +24,8 @@ from app.db_retry import run_retryable_db_operation
 from app.history_cache_utils import history_deferred_item_fields
 from app.models import Episode, MediaTypes, Sources, Status
 from app.models.tv import _UNSET_END_DATE
+from app.public_errors import PublicMessageError
+from app.services import podcast_plays
 from app.services.completion import normalize_completed_entries
 from app.services.watch_state import (
     PROJECTED_MEDIA_TYPES,
@@ -34,6 +36,22 @@ from integrations import import_progress
 from integrations.models import ImportRun
 
 logger = logging.getLogger(__name__)
+
+# "Watchlist only" and "Collection only" are single-purpose modes. A source with
+# no stages of its own runs as "new" and, for the watchlist, keeps only its
+# planned entries (see ``bulk_create_media``).
+SINGLE_PURPOSE_MODES = frozenset({"watchlist", "update_collection"})
+watchlist_only = ContextVar("import_watchlist_only", default=False)
+
+
+@contextmanager
+def watchlist_only_scope(enabled):
+    """Keep only planned entries in ``bulk_create_media`` while ``enabled``."""
+    token = watchlist_only.set(enabled)
+    try:
+        yield
+    finally:
+        watchlist_only.reset(token)
 
 
 # Rows an import wrote with bulk_create, which sends no post_save signal. Set by
@@ -122,7 +140,16 @@ def publish_bulk_rows(user_id, rows):
     return True
 
 
-class MediaImportError(Exception):
+# The Trakt export stage loop always runs in full; only New vs Overwrite changes
+# behaviour. Selective modes (watchlist, update_collection) would silently
+# import everything, so they are refused (#1873).
+TRAKT_EXPORT_MODES = ("new", "overwrite")
+TRAKT_EXPORT_UNSUPPORTED_MODE_MESSAGE = (
+    "The Trakt data export import supports only the 'new' and 'overwrite' modes."
+)
+
+
+class MediaImportError(PublicMessageError):
     """Custom exception for import errors."""
 
 
@@ -872,6 +899,16 @@ def bulk_create_media(bulk_media_list, user, *, backfill_completed=True, prepare
     episode backfill failed, for callers that want to surface them.
     """
     warnings = []
+    if watchlist_only.get():
+        # Watchlist only keeps what the source plans to watch: no history rows
+        # and nothing already in progress, finished, dropped or paused.
+        for media_type, rows in list(bulk_media_list.items()):
+            bulk_media_list[media_type] = [
+                row
+                for row in rows
+                if getattr(row, "status", None) == Status.PLANNING.value
+                and media_type not in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value)
+            ]
     projected_item_ids = set()
     if not prepared:
         prepare_bulk_media(bulk_media_list, user)
@@ -982,6 +1019,8 @@ def bulk_create_media(bulk_media_list, user, *, backfill_completed=True, prepare
             )
 
         created_media = retry_on_lock(create_media)
+        if media_type == MediaTypes.PODCAST.value:
+            podcast_plays.create_plays_for_trackers(created_media)
         note_bulk_rows(created_media)
         if normalize:
             normalize_completed_entries(created_media)
@@ -1004,6 +1043,38 @@ def bulk_create_media(bulk_media_list, user, *, backfill_completed=True, prepare
     project_imported_watch_state(user, projected_item_ids)
     _warm_imported_game_artwork(bulk_media_list)
     return warnings
+
+
+def bulk_update_media(rows, model, fields, user, change_reason="Import"):
+    """Write field changes to tracked rows an importer already holds, with history.
+
+    ``rows`` are persisted instances whose ``fields`` the caller has already
+    changed. Like ``bulk_create_media`` this sends no save signal: nothing is
+    pushed back to the service, no provider is asked for a length, and the
+    import task publishes the History and Statistics days from the rows noted
+    here. Each row's ``_history_date`` sets when its history entry is dated.
+    """
+    if not rows:
+        return
+    now = timezone.now()
+    for row in rows:
+        row.updated_at = now
+    update_fields = [*dict.fromkeys([*fields, "updated_at"])]
+
+    def update():
+        return bulk_update_with_history(
+            rows,
+            model,
+            update_fields,
+            batch_size=500,
+            default_user=user,
+            default_date=now,
+            default_change_reason=change_reason,
+        )
+
+    retry_on_lock(update)
+    note_bulk_rows(rows)
+    normalize_completed_entries(rows)
 
 
 def _warm_imported_game_artwork(bulk_media_list):

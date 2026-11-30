@@ -29,6 +29,19 @@ from app.tests.card_props import card_model, card_text, render_card_template
 from users.models import DateFormatChoices, TimeFormatChoices
 
 
+class WatchedCountTests(SimpleTestCase):
+    def test_counts_only_finished_plays(self):
+        """An open check-in play and a dropped row are history, not watches."""
+        history = [
+            SimpleNamespace(status=Status.COMPLETED.value, dropped=False),
+            SimpleNamespace(status=Status.IN_PROGRESS.value, dropped=False),
+            SimpleNamespace(status=Status.DROPPED.value, dropped=True),
+        ]
+        self.assertEqual(app_tags.watched_count(history), 1)
+        self.assertEqual(app_tags.watched_count(history[1:]), 0)
+        self.assertEqual(app_tags.watched_count([]), 0)
+
+
 class FutureDateTests(SimpleTestCase):
     def test_only_known_dates_after_today_are_future(self):
         today = timezone.localdate()
@@ -2166,23 +2179,24 @@ class DetailActivitySubtitleTemplateTests(SimpleTestCase):
             },
         )
 
-    def test_duration_subtitle_stacks_when_its_box_is_narrow(self):
+    def test_duration_subtitle_uses_shared_presentation(self):
         html = self._render(
             duration_text="52h 42min watched",
             primary_text="Progress: 35/44",
             date_start=None,
             date_end=None,
         )
-        self.assertIn("@container", html)
-        self.assertIn("@max-[26rem]:flex-col", html)
+        self.assertIn("data-detail-activity-subtitle-root", html)
+        self.assertIn('data-duration="52h 42min watched"', html)
 
-    def test_bullet_is_hidden_while_stacked(self):
+    def test_dates_precede_duration_and_bullet_is_white(self):
         html = self._render(
             duration_text="1h watched",
             date_start=date(2020, 10, 10),
             date_end=date(2026, 9, 26),
         )
-        self.assertIn("text-gray-600 @max-[26rem]:hidden", html)
+        self.assertIn('style="color: white"', html)
+        self.assertIn('data-duration="1h watched"', html)
 
 
 class EntrySourceLabelTests(TestCase):
@@ -2325,9 +2339,9 @@ class MusicRelationsReactPropsTests(SimpleTestCase):
 
 
 class MusicRelationGridTemplateTests(SimpleTestCase):
-    """The relation grid keeps its server fallback and mounts shared cards."""
+    """The relation grid mounts shared cards over a poster-and-title first paint."""
 
-    def test_grid_mounts_with_server_fallback(self):
+    def test_grid_mounts_over_the_shared_shell(self):
         member = SimpleNamespace(id=7, name="Grid Member", image="")
         html = render_to_string(
             "app/components/artist_relation_grid.html",
@@ -2345,8 +2359,8 @@ class MusicRelationGridTemplateTests(SimpleTestCase):
 
         self.assertIn("data-music-relations-root", html)
         self.assertIn("Grid Member", html)
-        self.assertIn("Drums", html)
-        self.assertIn("Former", html)
+        self.assertIn("media-card-title", html)
+        self.assertIn("Drums", html)  # in the props the card reads
 
 
 class MusicAlbumsReactPropsTests(SimpleTestCase):
@@ -2404,9 +2418,9 @@ class MusicAlbumsReactPropsTests(SimpleTestCase):
 
 
 class MusicAlbumGridTemplateTests(SimpleTestCase):
-    """The discography grid keeps its server fallback and mounts shared cards."""
+    """The discography grid mounts shared cards over a poster-and-title first paint."""
 
-    def test_grid_mounts_with_server_fallback(self):
+    def test_grid_mounts_over_the_shared_shell(self):
         artist = SimpleNamespace(id=3, name="Mira Vale")
         album = SimpleNamespace(
             id=11,
@@ -2425,4 +2439,5 @@ class MusicAlbumGridTemplateTests(SimpleTestCase):
 
         self.assertIn("data-music-albums-root", html)
         self.assertIn("Grid Album", html)
-        self.assertIn('data-media-type="music"', html)
+        self.assertIn("media-card-title", html)
+        self.assertNotIn("search-result-card-square", html)

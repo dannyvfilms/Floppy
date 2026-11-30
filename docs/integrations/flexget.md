@@ -145,6 +145,14 @@ Floppy (for example a disc with its own details) is left alone, and `DELETE`
 answers `404` when only such copies exist. Add `?all=true` to remove every
 copy of the title.
 
+Anime episodes can live in the anime library or, for a show Floppy has not
+seen before, in the default library. With `?library_media_type=anime` the API
+looks in the anime library first and falls back to the default library, so a
+call finds an episode wherever it was created. Add `&strict_library=true` to
+address only the named library: the default library is never searched or
+created in, and an item that is not there answers `404` (`LIBRARY_ITEM_NOT_FOUND`
+on `PUT`) so you can track it in that library first.
+
 Limits:
 
 - Shows are collected per episode. `PUT .../media/tv/tmdb/{id}/collection/`
@@ -206,6 +214,16 @@ Skip what is already owned:
       action: reject
       remove_on_match: no
 ```
+
+### How current a smart list is
+
+A smart list's items are saved rows that Floppy keeps up to date from the
+list's rules. Every read of a smart list (`GET /api/v1/lists/{list_id}/`,
+`/items/`, `/export/`, and the public RSS and Radarr/Sonarr feeds) answers
+from those saved rows straight away and queues a background refresh, at most
+once a minute per list. A change the rows missed, or a rule that moves with
+the date such as "released in the last 30 days", shows up on the next poll a
+minute or so later. Polling more often than once a minute adds no work.
 
 The plugin's own option reference lives on the FlexGet wiki under
 `Plugins/List/floppy_list`.

@@ -1,6 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { PeopleView } from '../pages/PeopleView';
+import { ListPeople } from './ListPeople';
+import { personCardModel } from './cardModels';
+import { MediaCard } from './MediaCard.web';
+import { shelfCardWidth } from './HomeShelves';
+import { rootStyle } from './rootStyle.web';
+import { createWebRequest } from './webRequest.web';
+import { useDeferredYoutubeWatch } from './useDeferredYoutubeWatch';
+
+const request = createWebRequest();
 
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -19,7 +28,7 @@ function resolveColor(value, fallback) {
 }
 
 function readPalette() {
-  const css = getComputedStyle(document.documentElement);
+  const css = rootStyle();
   const token = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
   const color = (name, fallback) => resolveColor(token(name, fallback), fallback);
   return {
@@ -75,6 +84,14 @@ function readCollapsed(key) {
 
 function CastRail({ props, palette }) {
   const [collapsed, setCollapsed] = useState(() => readCollapsed(props.collapseKey));
+  const [width, setWidth] = useState(() => shelfCardWidth(window.innerWidth, document.body.dataset.mobileGrid));
+  useEffect(() => {
+    const update = () => setWidth(shelfCardWidth(window.innerWidth, document.body.dataset.mobileGrid));
+    window.addEventListener('resize', update);
+    const observer = new MutationObserver(update);
+    observer.observe(document.body, { attributes: true, attributeFilter: ['data-mobile-grid'] });
+    return () => { window.removeEventListener('resize', update); observer.disconnect(); };
+  }, []);
   useEffect(() => {
     if (!props.collapseKey) return;
     try {
@@ -92,7 +109,8 @@ function CastRail({ props, palette }) {
     labels={props.labels}
     palette={palette}
     web
-    castWidth={128}
+    castWidth={width}
+    renderPersonCard={person => <MediaCard variant="grid" model={personCardModel(person)} />}
     viewAll={viewAll}
     collapsible={Boolean(props.collapseKey)}
     collapsed={props.collapseKey ? collapsed : undefined}
@@ -102,6 +120,7 @@ function CastRail({ props, palette }) {
 
 function Adapter({ props }) {
   const [palette, setPalette] = useState(readPalette);
+  const youtubeWatch = useDeferredYoutubeWatch(props.youtubeWatchUrl, request);
 
   useEffect(() => {
     const update = () => setPalette(readPalette());
@@ -115,6 +134,14 @@ function Adapter({ props }) {
     };
   }, []);
 
+  if (props.kind === 'listPeople') {
+    return <ListPeople
+      people={props.people}
+      title={props.title}
+      palette={palette}
+      onOpen={person => window.location.assign(person.url)} />;
+  }
+
   if (props.kind === 'cast') {
     return <CastRail props={props} palette={palette} />;
   }
@@ -122,8 +149,10 @@ function Adapter({ props }) {
   if (props.kind === 'extras') {
     return <PeopleView
       part="extras"
+      variant="web"
       gameLengths={props.gameLengths}
-      youtubeWatch={props.youtubeWatch}
+      youtubeWatch={youtubeWatch}
+      playedLabel={props.playedLabel}
       labels={props.labels}
       palette={palette}
       onOpenSource={openExternal} />;
@@ -155,7 +184,10 @@ function Adapter({ props }) {
     canViewHistory={props.canViewHistory}
     actionPalette={personActionPalette}
     onOpenSource={openExternal}
-    onViewHistory={props.historyUrl ? () => window.location.assign(props.historyUrl) : undefined} />;
+    onViewHistory={props.historyUrl ? () => window.location.assign(props.historyUrl) : undefined}
+    onAddToLists={props.listsModal
+      ? () => window.dispatchEvent(new CustomEvent('floppy-open-modal', { detail: props.listsModal }))
+      : undefined} />;
 }
 
 export function mountPeople(host, props) {

@@ -1,17 +1,30 @@
 #!/usr/bin/env python3
 # ruff: noqa: T201
-"""Keep pull requests up to date with latest, one at a time, so auto-merge can land them.
+"""Keep approved pull requests up to date with latest so auto-merge can land them.
 
 latest requires a pull request to be up to date before it merges, and GitHub's
 merge queue is not available on a personal repository. Auto-merge alone then stalls:
 after any merge every other waiting PR is behind and nothing updates it. This script
-is the queue. Among open PRs that have auto-merge switched on (the owner's approval),
-it walks them in the order auto-merge was enabled and acts on the first one that can
-still merge:
+is the queue. It only ever does one thing to a PR: merge latest into its branch
+(GitHub's "Update branch"), which restarts that PR's own CI. GitHub's native
+auto-merge then lands whichever up-to-date PR goes green first. Nothing else is
+created, merged or pushed.
 
-- behind latest: merge latest into it (this restarts CI, and auto-merge lands it),
-- up to date and its checks are running or about to merge: it is the one in flight
-  and the others wait their turn.
+PRs with auto-merge switched on (the owner's approval) run in two lanes:
+
+- normal: up to MERGE_TRAIN_DEPTH (default 3) PRs are refreshed and tested at the
+  same time. A PR already running or green on the current latest never holds the
+  others back. Free slots go to PRs that are already green on an older latest,
+  earliest green first, then to the rest in approval order; a PR waiting longer
+  than FAIRNESS_AFTER counts as ready so it cannot starve. A previously failed PR
+  is retried once per new latest, last.
+- migration: any PR that changes src/*/migrations/ (added, deleted or renamed, or
+  a diff too large to inspect) is refreshed one at a time in approval order, as
+  before, and has to pass migration-order against the latest it merges into.
+
+When one PR merges, every other in-flight PR is behind again; the next run
+refreshes it against the new latest (the strict rule makes that retest
+mandatory, so a stale green result can never merge).
 
 "Behind" is decided by comparing the PR head with the current latest commit, not by
 GitHub's mergeStateStatus, which reads UNKNOWN while it recalculates and BLOCKED
@@ -19,9 +32,10 @@ while checks run. A PR that cannot merge as it is (conflict, failed or hung requ
 check, checks that never started, a fork branch the token may not update) is skipped
 with the reason, so it cannot hold the queue; its author has to act.
 
-The run exits 0 when a PR was updated, one is in flight, or the queue is empty. It
-exits 1 when the queue has PRs but none could advance because of a problem, so a
-stuck train shows up as a red run instead of a green one.
+The run exits 0 when a PR was updated, one is in flight, or the queue is empty.
+An unmodifiable contributor fork is an expected manual handoff, not a broken
+automation: the contributor must update it, and the warning stays visible. A
+stalled queue with merge conflicts or failed checks still exits 1.
 
 Usage: merge_train.py [--dry-run]    (needs GH_TOKEN and GH_REPO)
 """
@@ -34,7 +48,7 @@ import re
 import subprocess
 import sys
 import time
-from contextlib import suppress
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -47,9 +61,19 @@ HUNG_AFTER = timedelta(hours=2)  # a required check this old and still pending i
 # got CI (for example a change CI ignores); one green this long that GitHub still has
 # not merged is stuck on something else. Either would hold the queue forever.
 STALLED_AFTER = timedelta(minutes=30)
+FAIRNESS_AFTER = timedelta(hours=2)  # Bound bypasses of non-failing stale PRs.
 UNKNOWN_RETRIES = 3  # GitHub recalculates mergeability on request; ask again
 UNKNOWN_WAIT_SECONDS = 10
 ATTEMPT_MARKER = re.compile(r"<!-- merge-train-base:([0-9a-f]{40})(?::(refused))? -->")
+MIGRATION_PATH = re.compile(r"^src/[^/]+/migrations/")
+COMPARE_FILE_LIMIT = 300  # GitHub's compare API lists at most this many files
+DEFAULT_DEPTH = 3
+NORMAL, MIGRATION = "normal", "migration"
+UI = "ui"
+UI_INPUTS = ("frontend/", "src/static/ui/", "package.json", "package-lock.json", "scripts/build_ui.mjs", ".npmrc")
+UI_MARKER = re.compile(r"<!-- merge-train-ui:([0-9a-f]{40}):([0-9a-f]{40}):(started|failed) -->")
+UI_ATTEMPT_TIMEOUT = timedelta(minutes=30)  # a "started" refresh this old counts as failed
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 QUERY = """
 query($owner: String!, $name: String!) {
@@ -57,14 +81,19 @@ query($owner: String!, $name: String!) {
     ref(qualifiedName: "refs/heads/latest") { target { ... on Commit { oid committedDate } } }
     pullRequests(states: OPEN, baseRefName: "latest", first: 100) {
       nodes {
+        id
         number
         body
+        headRefName
+        author { login }
+        createdAt
         isDraft
         isCrossRepository
         maintainerCanModify
         mergeable
         mergeStateStatus
         headRefOid
+        comments(last: 20) { nodes { body createdAt author { login } } }
         autoMergeRequest { enabledAt }
         commits(last: 1) { nodes { commit { committedDate statusCheckRollup { contexts(first: 100) {
           nodes { ... on CheckRun { name status conclusion startedAt completedAt } }
@@ -123,6 +152,13 @@ def _attempt_marker(pr: dict) -> tuple[str, str | None] | None:
     return (match.group(1), match.group(2)) if match else None
 
 
+def _all_required_passed(pr: dict) -> bool:
+    checks = _checks(pr, REQUIRED_CHECKS)
+    return {c["name"] for c in checks} == REQUIRED_CHECKS and all(
+        c["status"] == "COMPLETED" and c["conclusion"] in PASSED for c in checks
+    )
+
+
 def _up_to_date_verdict(pr: dict, now: datetime) -> tuple[str, str]:
     """Judge a PR whose head already contains latest: in flight, or stuck."""
     checks = _checks(pr, REQUIRED_CHECKS)
@@ -133,8 +169,10 @@ def _up_to_date_verdict(pr: dict, now: datetime) -> tuple[str, str]:
                 "required checks never started on its latest commit (a change CI "
                 "ignores, such as docs only, needs a manual merge)"
             )
+        if since_commit > HUNG_AFTER:
+            return "skip", "some required checks never appeared within the CI timeout"
         return "wait", "required checks are queued or running"
-    if all(c["status"] == "COMPLETED" and c["conclusion"] in PASSED for c in checks):
+    if _all_required_passed(pr):
         finished = max(_time(c["completedAt"]) for c in checks)
         if now - finished > STALLED_AFTER:
             return "skip", (
@@ -148,7 +186,13 @@ def _up_to_date_verdict(pr: dict, now: datetime) -> tuple[str, str]:
 
 def judge(pr: dict, behind: int | None, now: datetime) -> tuple[str, str]:
     """Return (verdict, reason) for one queued PR: 'update', 'wait' or 'skip'."""
-    if pr["mergeStateStatus"] == "DIRTY" or pr["mergeable"] == "CONFLICTING":
+    conflicted = pr["mergeStateStatus"] == "DIRTY" or pr["mergeable"] == "CONFLICTING"
+    if pr.get("_ui_state") == "started" and behind != 0:
+        return "wait", "UI bundle refresh is running"
+    if conflicted and pr.get("_ui_candidate"):
+        pr["_route"] = UI
+        return "update", "merge conflict with latest; trying a UI bundle rebuild"
+    if conflicted:
         return "skip", "merge conflict with latest; its author has to resolve it"
     if any(
         c.get("name") == "migration-order" and c.get("conclusion") in FAILED
@@ -161,10 +205,12 @@ def judge(pr: dict, behind: int | None, now: datetime) -> tuple[str, str]:
     marker = _attempt_marker(pr)
     old_failure = _old_non_migration_failure(pr)
     if behind > 0 and old_failure:
-        if marker and marker[0] == latest_oid:
-            if marker[1] == "refused":
-                return "skip", "GitHub refused the branch update (HTTP 403 or equivalent); the contributor has to merge latest into the branch themselves"
-            return "wait", "branch update was attempted for this latest commit; waiting for fresh required checks"
+        # A refusal (":refused", written by older versions) means no refresh
+        # happened, so it does not use up the one retry for this base.
+        if marker and marker[0] == latest_oid and marker[1] != "refused":
+            return "skip", "branch refresh already attempted for this base; failed checks still need attention"
+        if pr.get("_ui_candidate"):
+            pr["_route"] = UI
         return "update", f"required check failed before latest advanced; refreshing {behind} commits"
     reason = _failure_reason(pr, now)
     if reason:
@@ -177,37 +223,100 @@ def judge(pr: dict, behind: int | None, now: datetime) -> tuple[str, str]:
             "may not update; the contributor has to merge latest into it or "
             "enable 'Allow edits from maintainers'"
         )
+    if pr.get("_ui_candidate"):
+        pr["_route"] = UI
+        return "update", f"{behind} commits behind latest; UI bundles need a rebuild"
     return "update", f"{behind} commits behind latest"
 
 
-def choose(
-    prs: list[dict], behind: dict[int, int | None], now: datetime
-) -> tuple[str, int | None, list[str]]:
-    """Return (action, pr number, notes): 'update', 'wait', 'stuck' or 'idle'.
+@dataclass
+class Plan:
+    """What one run should do.
 
-    'stuck' means the queue has PRs but every one was skipped. notes has one line
-    per PR looked at, saying what was decided and why.
+    ``ranked`` lists, per lane, the PRs to refresh in order; ``free`` is how many
+    of them may start now.
+    """
+
+    ranked: dict[str, list[dict]] = field(default_factory=dict)
+    free: dict[str, int] = field(default_factory=dict)
+    in_flight: int = 0
+    queued: int = 0
+    manual_only: bool = True  # every skip so far is a fork permission handoff
+    notes: list[str] = field(default_factory=list)
+
+
+def _ready_at(pr: dict, now: datetime) -> datetime | None:
+    """Return when this PR counts as ready, or None while it is not.
+
+    Ready means green on all required checks, or approved for longer than
+    FAIRNESS_AFTER (so an unproven PR cannot starve).
+    """
+    if _all_required_passed(pr):
+        return max(_time(c["completedAt"]) for c in _checks(pr, REQUIRED_CHECKS))
+    enabled = _time(pr["autoMergeRequest"]["enabledAt"])
+    if now - enabled >= FAIRNESS_AFTER:
+        return enabled
+    return None
+
+
+def _rank(pr: dict, lane: str, now: datetime) -> tuple:
+    enabled = _time(pr["autoMergeRequest"]["enabledAt"])
+    if _old_non_migration_failure(pr):
+        return (2, enabled, pr["number"])
+    if lane == MIGRATION:  # migrations keep strict approval order
+        return (0, enabled, pr["number"])
+    ready = _ready_at(pr, now)
+    return (0, ready, pr["number"]) if ready else (1, enabled, pr["number"])
+
+
+def _manual_skip(pr: dict, reason: str) -> bool:
+    """Report whether a skip is only a fork permission boundary.
+
+    That is a healthy manual handoff. Failed checks, conflicts, API errors and
+    unknown states remain actionable automation failures.
+    """
+    return pr["isCrossRepository"] and "fork branch that maintainers may not update" in reason
+
+
+def plan(
+    prs: list[dict],
+    behind: dict[int, int | None],
+    migrating: dict[int, bool],
+    now: datetime,
+    depth: int = DEFAULT_DEPTH,
+) -> Plan:
+    """Sort the approved PRs into in flight, to refresh (ranked per lane) and skipped.
+
+    A PR whose migration status is unknown goes to the migration lane: failing
+    closed only costs it parallelism.
     """
     queue = sorted(
         (p for p in prs if not p["isDraft"] and p["autoMergeRequest"]),
-        key=lambda p: p["autoMergeRequest"]["enabledAt"],
+        key=lambda p: (p["autoMergeRequest"]["enabledAt"], p["number"]),
     )
-    notes: list[str] = []
-    chosen: tuple[str, int] | None = None
+    result = Plan(queued=len(queue), manual_only=bool(queue))
+    capacity = {NORMAL: max(1, depth), MIGRATION: 1}
+    flying = {NORMAL: 0, MIGRATION: 0}
+    waiting: dict[str, list[dict]] = {NORMAL: [], MIGRATION: []}
     for pr in queue:
         number = pr["number"]
-        if chosen:
-            notes.append(f"#{number} queued behind #{chosen[1]}")
-            continue
+        lane = MIGRATION if migrating.get(number, True) else NORMAL
         verdict, reason = judge(pr, behind.get(number), now)
         if verdict == "skip":
-            notes.append(f"#{number} skipped: {reason}")
+            result.notes.append(f"#{number} skipped: {reason}")
+            if not _manual_skip(pr, reason):
+                result.manual_only = False
+        elif verdict == "wait":
+            flying[lane] += 1
+            result.notes.append(f"#{number} in flight ({lane} lane): {reason}")
         else:
-            notes.append(f"#{number} {verdict}: {reason}")
-            chosen = (verdict, number)
-    if chosen:
-        return chosen[0], chosen[1], notes
-    return ("stuck" if queue else "idle"), None, notes
+            pr["_reason"] = reason
+            waiting[lane].append(pr)
+    result.in_flight = sum(flying.values())
+    for lane in (NORMAL, MIGRATION):
+        result.ranked[lane] = sorted(waiting[lane], key=lambda p: _rank(p, lane, now))
+        result.free[lane] = max(0, capacity[lane] - flying[lane])
+    return result
 
 
 def unsettled(prs: list[dict]) -> bool:
@@ -249,37 +358,46 @@ def _fetch(owner: str, name: str) -> tuple[list[dict], str]:
     return prs, latest["oid"]
 
 
-def _record_attempt(owner: str, name: str, pr: dict, refused: bool = False) -> None:
-    body = pr.get("body") or ""
-    marker = f"<!-- merge-train-base:{pr['_latest_oid']}{':refused' if refused else ''} -->"
-    body = ATTEMPT_MARKER.sub("", body).rstrip()
-    updated = f"{body}\n\n{marker}" if body else marker
-    _gh(
-        "api", "-X", "PATCH", f"repos/{owner}/{name}/pulls/{pr['number']}",
-        "-f", f"body={updated}",
-    )
+def _touches_migrations(paths: list[str]) -> bool:
+    return any(MIGRATION_PATH.match(path) for path in paths)
 
 
-def _behind_by(owner: str, name: str, latest: str, head: str) -> int | None:
-    """Count commits on latest that the PR head lacks (None if GitHub won't say)."""
+def _compare(owner: str, name: str, latest: str, head: str) -> tuple[int | None, bool]:
+    """Return (commits on latest the head lacks, whether the PR changes migrations).
+
+    The diff is latest...head, the PR's own changes. Rename sources count as well
+    as destinations. A diff GitHub truncates is treated as changing migrations.
+    On an API error behind is None (the PR is skipped and retried next run).
+    """
     try:
-        return int(
+        data = json.loads(
             _gh(
                 "api",
                 f"repos/{owner}/{name}/compare/{latest}...{head}",
                 "--jq",
-                ".behind_by",
+                "{behind: .behind_by, files: [.files[]? | .filename, (.previous_filename // empty)],"
+                " count: (.files | length)}",
             )
         )
-    except (subprocess.CalledProcessError, ValueError):
-        return None
+        behind = int(data["behind"])
+    except (subprocess.CalledProcessError, ValueError, KeyError, TypeError):
+        return None, True
+    truncated = data.get("count", 0) >= COMPARE_FILE_LIMIT
+    return behind, truncated or _touches_migrations(data.get("files") or [])
+
+
+def _github_message(stderr: str) -> str:
+    """GitHub's own reason from gh's error output (no credentials appear there)."""
+    first = next((line for line in stderr.splitlines() if line.strip()), "")
+    return first.removeprefix("gh: ").strip()[:200]
 
 
 def _refusal(stderr: str) -> str:
     if "HTTP 403" in stderr:
         return (
-            "GitHub will not let the token update the head repository (HTTP 403); "
-            "the contributor has to merge latest into the branch themselves"
+            "GitHub will not let the token update the head repository "
+            f"(GitHub said: {_github_message(stderr)}); retrying on the next run. "
+            "If it keeps failing, the contributor has to merge latest into the branch"
         )
     if "HTTP 422" in stderr or "HTTP 409" in stderr:
         return f"merge conflict while updating; its author has to resolve it: {stderr}"
@@ -300,57 +418,216 @@ def _report(lines: list[str], problem: bool) -> None:
             handle.write("\n")
 
 
+
+
+def _touches_ui(paths: list[str]) -> bool:
+    return any(path == i or (i.endswith("/") and path.startswith(i)) for path in paths for i in UI_INPUTS)
+
+
+def _changed_files(owner: str, name: str, base: str, head: str) -> list[str] | None:
+    """Files changed from base to head (renames count both names); None if unknown.
+
+    A diff GitHub truncates is treated as touching everything, which only costs a
+    rebuild that finds nothing to do.
+    """
+    try:
+        data = json.loads(
+            _gh(
+                "api",
+                f"repos/{owner}/{name}/compare/{base}...{head}",
+                "--jq",
+                "{files: [.files[]? | .filename, (.previous_filename // empty)], count: (.files | length)}",
+            )
+        )
+    except (subprocess.CalledProcessError, ValueError, KeyError, TypeError):
+        return None
+    if data.get("count", 0) >= COMPARE_FILE_LIMIT:
+        return [UI_INPUTS[0]]
+    return data.get("files") or []
+
+
+def _ui_state(pr: dict, owner: str, now: datetime) -> str | None:
+    """Return "started" or "failed" for a refresh already tried on this head and latest.
+
+    Only the owner's own comments count, so nobody else can pause a refresh.
+    A "started" refresh that outlives UI_ATTEMPT_TIMEOUT counts as failed.
+    """
+    state = None
+    for comment in (pr.get("comments") or {}).get("nodes") or []:
+        if (comment.get("author") or {}).get("login") != owner:
+            continue
+        match = UI_MARKER.search(comment.get("body") or "")
+        if not match or (match.group(1), match.group(2)) != (pr["headRefOid"], pr["_latest_oid"]):
+            continue
+        if match.group(3) == "failed":
+            return "failed"
+        if now - _time(comment["createdAt"]) < UI_ATTEMPT_TIMEOUT:
+            state = "started"
+        else:
+            return "failed"
+    return state
+
+
+def _ui_candidate(owner: str, name: str, latest: str, pr: dict, behind: int | None) -> bool:
+    """Whether this PR should be refreshed by the UI bundle rebuild instead of the API."""
+    if (
+        pr["isDraft"]
+        or pr["isCrossRepository"]
+        or (pr.get("author") or {}).get("login") != owner
+        or pr.get("_ui_state") == "failed"
+        or not behind
+    ):
+        return False
+    own = _changed_files(owner, name, latest, pr["headRefOid"])
+    if own is None or not _touches_ui(own):
+        return False
+    if pr["mergeStateStatus"] == "DIRTY" or pr["mergeable"] == "CONFLICTING":
+        return True
+    theirs = _changed_files(owner, name, pr["headRefOid"], latest)
+    return theirs is None or _touches_ui(theirs)
+
+
+def _post_started(owner: str, name: str, pr: dict) -> str:
+    """Record that a refresh was requested; return the comment id for the publisher."""
+    body = (
+        f"<!-- merge-train-ui:{pr['headRefOid']}:{pr['_latest_oid']}:started -->\n"
+        "The merge train is rebuilding the UI bundles for this branch."
+    )
+    try:
+        return str(json.loads(_gh("api", f"repos/{owner}/{name}/issues/{pr['number']}/comments", "-f", f"body={body}"))["id"])
+    except (subprocess.CalledProcessError, ValueError, KeyError):
+        return ""
+
+
+def _write_ui_output(requests: list[dict]) -> None:
+    """Hand the refresh requests to the build and publish jobs (workflow output)."""
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with Path(path).open("a", encoding="utf-8") as handle:
+            handle.write(f"ui_refresh={json.dumps(requests, separators=(',', ':'))}\n")
+
+
+def _depth() -> int:
+    try:
+        return max(1, min(10, int(os.environ.get("MERGE_TRAIN_DEPTH") or DEFAULT_DEPTH)))
+    except ValueError:
+        return DEFAULT_DEPTH
+
+
+class UpdateError(Exception):
+    """GitHub refused a branch update in a way the owner has to look at."""
+
+
+def _update(owner: str, name: str, pr: dict) -> str | None:
+    """Merge latest into the PR branch.
+
+    Return None on success, or a skip line when GitHub refuses a contributor
+    fork (a manual handoff). Raise UpdateError for refusals that are real errors.
+    """
+    number = pr["number"]
+    try:
+        _gh(
+            "api", "-X", "PUT", f"repos/{owner}/{name}/pulls/{number}/update-branch",
+            "-f", f"expected_head_sha={pr['headRefOid']}",
+        )
+    except subprocess.CalledProcessError as error:
+        # Nothing was refreshed, so nothing is recorded: the PR is retried on
+        # the next run instead of being parked until latest moves again.
+        failure = f"#{number} skipped: {_refusal(error.stderr.strip())}"
+        if pr["isCrossRepository"] and "HTTP 403" in error.stderr:
+            return failure
+        raise UpdateError(failure) from error
+    return None
+
+
 def main(argv: list[str]) -> int:
-    """Fetch the open PRs, pick one, and update its branch unless this is a dry run."""
+    """Fetch the open PRs and refresh every one that has a free slot in its lane."""
     dry_run = "--dry-run" in argv
     owner, name = os.environ["GH_REPO"].split("/")
     prs, latest = _fetch(owner, name)
+    # Ignore CI events for unrelated or superseded PR heads.
+    ci_head = os.environ.get("CI_HEAD")
+    if ci_head and not any(
+        p["headRefOid"] == ci_head and not p["isDraft"] and p["autoMergeRequest"]
+        for p in prs
+    ):
+        _report(["CI event is not on a current approved PR head; ignored"], False)
+        return 0
     for _ in range(UNKNOWN_RETRIES):
         if not unsettled(prs):
             break
         time.sleep(UNKNOWN_WAIT_SECONDS)
         prs, latest = _fetch(owner, name)
-    behind = {
-        p["number"]: _behind_by(owner, name, latest, p["headRefOid"])
-        for p in prs
-        if not p["isDraft"] and p["autoMergeRequest"]
-    }
-    failed: list[str] = []  # PRs GitHub refused to update this run
-    while True:
-        action, number, notes = choose(prs, behind, datetime.now(UTC))
-        lines = [x for x in notes if not x.startswith(f"#{number} update:")] + failed
-        if action != "update":
-            problem = action == "stuck" or (action == "idle" and bool(failed))
-            _report(lines or ["queue empty"], problem)
-            return 1 if problem else 0
-        if dry_run:
-            _report([*lines, f"dry run: would update the branch of #{number}"], False)
-            return 0
-        pr = next(p for p in prs if p["number"] == number)
-        retrying_failed_checks = _old_non_migration_failure(pr)
-        if retrying_failed_checks:
-            try:
-                _record_attempt(owner, name, pr)
-            except subprocess.CalledProcessError as error:
-                failed.append(
-                    f"#{number} skipped: could not record the one-time update attempt: "
-                    f"{error.stderr.strip()}"
-                )
-                prs = [p for p in prs if p["number"] != number]
-                continue
-        try:
-            _gh(
-                "api", "-X", "PUT", f"repos/{owner}/{name}/pulls/{number}/update-branch"
+    behind: dict[int, int | None] = {}
+    migrating: dict[int, bool] = {}
+    for p in prs:
+        if not p["isDraft"] and p["autoMergeRequest"]:
+            behind[p["number"]], migrating[p["number"]] = _compare(
+                owner, name, latest, p["headRefOid"]
             )
-        except subprocess.CalledProcessError as error:
-            if retrying_failed_checks:
-                with suppress(subprocess.CalledProcessError):
-                    _record_attempt(owner, name, pr, refused=True)
-            failed.append(f"#{number} skipped: {_refusal(error.stderr.strip())}")
-            prs = [p for p in prs if p["number"] != number]
-            continue
-        _report([*lines, f"#{number} updated: merged latest into its branch"], False)
-        return 0
+    now = datetime.now(UTC)
+    if os.environ.get("MERGE_TRAIN_REBUILD_UI") == "true":
+        for p in prs:
+            if not p["isDraft"] and p["autoMergeRequest"]:
+                p["_ui_state"] = _ui_state(p, owner, now)
+                p["_ui_candidate"] = _ui_candidate(owner, name, latest, p, behind[p["number"]])
+    result = plan(prs, behind, migrating, now, _depth())
+    lines = list(result.notes)
+    updated = 0
+    errors = False
+    ui_requests: list[dict] = []
+    for lane in (NORMAL, MIGRATION):
+        free = result.free[lane]
+        for pr in result.ranked[lane]:
+            number = pr["number"]
+            if free == 0:
+                lines.append(f"#{number} waiting for a free {lane} slot ({pr['_reason']})")
+                continue
+            if dry_run and pr.get("_route") == UI:
+                lines.append(f"dry run: would rebuild UI bundles for #{number} ({lane} lane): {pr['_reason']}")
+                free -= 1
+                updated += 1
+                continue
+            if dry_run:
+                lines.append(f"dry run: would update #{number} ({lane} lane): {pr['_reason']}")
+                free -= 1
+                updated += 1
+                continue
+            if pr.get("_route") == UI:
+                if not SHA_RE.match(pr["headRefOid"]) or not SHA_RE.match(latest):
+                    lines.append(f"#{number} skipped: unexpected commit ids for a UI refresh")
+                    continue
+                ui_requests.append(
+                    {
+                        "number": number,
+                        "branch": pr["headRefName"],
+                        "head": pr["headRefOid"],
+                        "base": latest,
+                        "started_comment": _post_started(owner, name, pr),
+                    }
+                )
+                lines.append(f"#{number} UI bundle rebuild requested ({lane} lane): {pr['_reason']}")
+                free -= 1
+                updated += 1
+                continue
+            try:
+                refused = _update(owner, name, pr)
+            except UpdateError as error:
+                lines.append(str(error))
+                errors = True
+                continue
+            if refused:
+                lines.append(refused)
+                continue
+            lines.append(f"#{number} updated ({lane} lane): merged latest into its branch; {pr['_reason']}")
+            free -= 1
+            updated += 1
+    _write_ui_output(ui_requests)
+    advancing = bool(updated or result.in_flight)
+    stuck = bool(result.queued) and not advancing and not result.manual_only
+    problem = errors or stuck
+    _report(lines or ["queue empty"], problem)
+    return 1 if problem else 0
 
 
 if __name__ == "__main__":

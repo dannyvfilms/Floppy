@@ -101,16 +101,23 @@ class BadgeBrowserTests(SerialStaticLiveServerTestCase):
         self.assertFalse(errors, errors)
         page.close()
 
-    def test_real_podcast_genre_badge_mounts(self):
+    def test_real_podcast_genres_mount_in_sidebar_card(self):
+        from app.podcast_views import podcast_show_url
+
         user = get_user_model().objects.create_user(username="badge-proof")
         show = PodcastShow.objects.create(podcast_uuid="badge-proof", title="Badge proof", genres=["Comedy"])
         self.client.force_login(user)
         context = self.browser.new_context(viewport={"width": 390, "height": 844})
         context.add_cookies([{"name": "sessionid", "value": self.client.cookies["sessionid"].value, "url": self.live_server_url}])
         page = context.new_page()
-        page.goto(self.live_server_url + reverse("podcast_show_detail", args=[show.id]), wait_until="domcontentloaded")
-        badge = page.locator("[data-badge-root][data-react-mounted]").filter(has_text="Comedy")
-        badge.wait_for(state="attached")
-        self.assertEqual(badge.locator("> *").inner_text(), "Comedy")
-        self.assertEqual(badge.locator("> *").evaluate("e => getComputedStyle(e).height"), "24px")
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(self.live_server_url + podcast_show_url(show), wait_until="domcontentloaded")
+        # The sidebar card replaces the server's genre badges with one expandable Genre row.
+        card = page.locator('[data-detail-sidebar-card-root][data-props-id="detail-sidebar-genres-props"][data-react-mounted]')
+        card.wait_for(state="attached")
+        self.assertEqual(card.locator("[data-badge-root]").count(), 0)
+        card.get_by_label("Genre, expand").click()
+        card.get_by_text("Comedy", exact=True).wait_for()
+        self.assertFalse(errors, errors)
         context.close()

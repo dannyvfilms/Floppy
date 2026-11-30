@@ -1,6 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { build } from 'esbuild';
 import { inspectUniversal, inspectWebAdapter, isNativeAppShellPresentation, legacyStatements, validateRegistry } from './check_ui_architecture.mjs';
 
 const native = "import React from 'react'; import {View, Text} from 'react-native'; export function Card(){ return <View><Text>ok</Text></View>; }";
@@ -15,6 +17,13 @@ test('data layers may fetch but cannot render or access browser globals', () => 
   assert.deepEqual(inspectUniversal('export function load(){return fetch("/api")}', 'client.js', { logic: true, dataLayer: true }), []);
   assert.ok(inspectUniversal('export function load(){return document.body}', 'client.js', { logic: true, dataLayer: true }).length);
   assert.ok(inspectUniversal('export function load(){return <div/>}', 'client.js', { logic: true, dataLayer: true }).length);
+});
+
+test('native alpha masks stay in the reviewed native presentation adapter', () => {
+  const source = "import React from 'react'; import {View} from 'react-native'; import MaskedView from '@react-native-masked-view/masked-view'; export function A(){return <MaskedView maskElement={<View/>}><View/></MaskedView>}";
+  assert.deepEqual(inspectUniversal(source, 'art.native.jsx', { nativeAdapter: true }), []);
+  assert.match(inspectUniversal(source, 'art.jsx').join(), /unapproved import/);
+  assert.match(inspectUniversal(source.replace('@react-native-masked-view/masked-view', '@react-native-masked-view/unknown'), 'art.native.jsx', { nativeAdapter: true }).join(), /unapproved native dependency/);
 });
 
 test('rejects DOM, browser APIs, transport, CSS and web dependencies', () => {
@@ -124,11 +133,61 @@ test('a legacy re-export through a web adapter must lead to the registered compo
 
 
 test('native application shell screens are allowed outside frontend but still checked', () => {
-  assert.equal(isNativeAppShellPresentation('native-proof/app/screens/HomeScreen.jsx'), true);
-  assert.equal(isNativeAppShellPresentation('native-proof/app/components/Note.tsx'), true);
-  assert.equal(isNativeAppShellPresentation('native-proof/App.js'), false);
+  assert.equal(isNativeAppShellPresentation('expo/app/screens/HomeScreen.jsx'), true);
+  assert.equal(isNativeAppShellPresentation('expo/app/components/Note.tsx'), true);
+  assert.equal(isNativeAppShellPresentation('expo/App.js'), false);
   assert.equal(isNativeAppShellPresentation('src/HomeScreen.jsx'), false);
-  assert.deepEqual(inspectUniversal(native, 'native-proof/app/screens/HomeScreen.jsx', { nativeAdapter: true, shell: true }), []);
-  assert.deepEqual(inspectUniversal("import React from 'react'; import {Screen} from './Screen'; export default function Home(){return <Screen/>}", 'native-proof/app/screens/HomeScreen.jsx', { nativeAdapter: true, shell: true }), []);
-  assert.ok(inspectUniversal(`${native}; <div/>`, 'native-proof/app/screens/HomeScreen.jsx', { nativeAdapter: true, shell: true }).length);
+  assert.deepEqual(inspectUniversal(native, 'expo/app/screens/HomeScreen.jsx', { nativeAdapter: true, shell: true }), []);
+  assert.deepEqual(inspectUniversal("import React from 'react'; import {Screen} from './Screen'; export default function Home(){return <Screen/>}", 'expo/app/screens/HomeScreen.jsx', { nativeAdapter: true, shell: true }), []);
+  assert.ok(inspectUniversal(`${native}; <div/>`, 'expo/app/screens/HomeScreen.jsx', { nativeAdapter: true, shell: true }).length);
+});
+
+// The island dispatch already supports these roots; a missing host selector
+// leaves server fallbacks mounted forever and browser interactions time out.
+test('every island renderer branch is discoverable by the host selector', () => {
+  const source = readFileSync(new URL('../frontend/settings/index.js', import.meta.url), 'utf8');
+  const selector = source.match(/const selector = '([^']+)'/)?.[1];
+  const dispatch = source.split('const kind = host.matches(')[1]?.split('    try {')[0];
+  assert.ok(selector, 'missing browser island host selector');
+  assert.ok(dispatch, 'missing browser island renderer dispatch');
+  const roots = new Set(selector.split(',').map(item => item.trim()));
+  const dispatched = [...dispatch.matchAll(/host\.matches\('([^']+)'\)/g)]
+    .flatMap(([, selectors]) => selectors.split(',').map(item => item.trim()));
+  assert.ok(dispatched.length > 60, 'expected the full island dispatcher');
+  for (const root of dispatched) {
+    assert.ok(roots.has(root), `island renderer cannot discover ${root}`);
+  }
+});
+
+
+test('browser artwork and edition adapters resolve their shared presentation without a self-import', async () => {
+  const adapter = 'frontend/ui/ArtworkPicker.web.jsx';
+  const { metafile } = await build({
+    entryPoints: [adapter], bundle: true, write: false, metafile: true,
+    format: 'esm', jsx: 'automatic',
+    resolveExtensions: ['.web.tsx', '.web.ts', '.web.jsx', '.web.js',
+      '.tsx', '.ts', '.jsx', '.js', '.css', '.json'],
+    alias: { 'react-native': 'react-native-web' },
+    define: { 'process.env.NODE_ENV': '"production"', global: 'globalThis' },
+  });
+  assert.equal(metafile.inputs[adapter].imports.some(input => input.path === adapter), false,
+    'the browser adapter must not recursively render itself as shared presentation');
+  assert.ok(metafile.inputs['frontend/ui/ArtworkPicker.jsx'],
+    'both picker adapters must bundle the shared React Native presentation');
+});
+
+
+test('native error-report adapter resolves shared presentation without a self-import', async () => {
+  const adapter = 'frontend/errors/ErrorReportPanel.native.jsx';
+  const { metafile } = await build({
+    entryPoints: [adapter], bundle: true, write: false, metafile: true,
+    format: 'esm', jsx: 'automatic', packages: 'external',
+    resolveExtensions: ['.ios.tsx', '.ios.ts', '.ios.jsx', '.ios.js',
+      '.native.tsx', '.native.ts', '.native.jsx', '.native.js',
+      '.tsx', '.ts', '.jsx', '.js', '.json'],
+  });
+  assert.equal(metafile.inputs[adapter].imports.some(input => input.path === adapter), false,
+    'the native adapter must not recursively render itself as shared presentation');
+  assert.ok(metafile.inputs['frontend/errors/ErrorReportPanel.jsx'],
+    'the native adapter must bundle the shared traceback panel');
 });

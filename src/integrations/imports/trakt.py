@@ -10,6 +10,7 @@ import time
 from collections import OrderedDict, defaultdict
 
 import requests
+from billiard.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import DatabaseError, OperationalError, connection
@@ -48,6 +49,8 @@ HISTORY_LOG_EVERY = 1000
 METADATA_MEMO_SIZE = 8
 METADATA_MEMO_MAX_BYTES = 128 * 1024
 ITEM_MEMO_SIZE = 64
+TRAKT_STAGES = ("history", "watchlist", "ratings", "notes", "comments", "collection")
+MODE_STAGES = {"watchlist": ("watchlist",), "update_collection": ("collection",)}
 SQLITE_WRITE_ATTEMPTS = 4
 
 
@@ -458,6 +461,10 @@ class TraktMetadataResolverMixin:
     Requires the including class to maintain a ``self.warnings`` list.
     """
 
+    # Entries kept per import. File exports replay a whole library in date
+    # order, so shows and seasons interleave and a tiny memo refetches them.
+    metadata_memo_size = METADATA_MEMO_SIZE
+
     def _get_tmdb_id(self, entry_data, media_type):
         """Extract TMDB ID from entry data, falling back to a title search."""
         # A fresh source decision for each entry observes corrections made
@@ -560,6 +567,20 @@ class TraktMetadataResolverMixin:
         if not title:
             return None
 
+        # Every episode of one show repeats this search; ask TMDB once.
+        memo_key = (media_type, title, entry_data.get("year"))
+        if not hasattr(self, "_title_search_memo"):
+            self._title_search_memo = {}
+        if memo_key not in self._title_search_memo:
+            self._title_search_memo[memo_key] = self._title_search_uncached(
+                media_type,
+                title,
+                entry_data,
+            )
+        return self._title_search_memo[memo_key]
+
+    def _title_search_uncached(self, media_type, title, entry_data):
+        """Run the TMDB title search behind ``_search_tmdb_id_by_title``."""
         try:
             results = services.search(
                 media_type,
@@ -631,7 +652,7 @@ class TraktMetadataResolverMixin:
                     break
             else:
                 self._metadata_memo[key] = metadata
-                if len(self._metadata_memo) > METADATA_MEMO_SIZE:
+                if len(self._metadata_memo) > self.metadata_memo_size:
                     self._metadata_memo.popitem(last=False)
         except (TypeError, ValueError):
             pass  # Non-JSON metadata remains usable, just not memoized.
@@ -830,7 +851,11 @@ class TraktImporter(TraktMetadataResolverMixin):
         self.username = username
         self.user = user
         self.external_reference_integration = "trakt"
-        self.mode = mode
+        # Watchlist only and Collection only run a single stage; the watchlist
+        # stage then behaves like "new" so it never touches an existing entry.
+        self.full_import = mode not in MODE_STAGES
+        self.stages = MODE_STAGES.get(mode, TRAKT_STAGES)
+        self.mode = "new" if mode == "watchlist" else mode
         self.refresh_token = refresh_token
         self.redirect_uri = redirect_uri
         self.is_oauth_import = bool(refresh_token)
@@ -866,6 +891,12 @@ class TraktImporter(TraktMetadataResolverMixin):
             user,
             source=Sources.TMDB.value,
         )
+        if mode == "overwrite":
+            # Overwrite deletes a show or movie and rebuilds it from Trakt, so
+            # a stored play is about to go with its row. Skipping the Trakt
+            # entry as a duplicate would lose that play for good.
+            self.existing_episode_play_times = play_dedupe.PlayTimes()
+            self.existing_movie_play_times = play_dedupe.PlayTimes()
 
         # Track media IDs to delete in overwrite mode
         self.to_delete = defaultdict(lambda: defaultdict(set))
@@ -963,17 +994,11 @@ class TraktImporter(TraktMetadataResolverMixin):
 
             return run_import(self)
         self._validate_username()
-        self.process_dropped()
-        for name, stage in (
-            ("history", self.process_history),
-            ("watchlist", self.process_watchlist),
-            ("ratings", self.process_ratings),
-            ("notes", self.process_notes),
-            ("comments", self.process_comments),
-            ("collection", self.process_collection),
-        ):
+        if self.full_import:
+            self.process_dropped()
+        for name in self.stages:
             with _phase(name, self.username):
-                stage()
+                getattr(self, f"process_{name}")()
 
         with _phase("save media", self.username):
             helpers.cleanup_existing_media(self.to_delete, self.user)
@@ -1198,6 +1223,22 @@ class TraktImporter(TraktMetadataResolverMixin):
                     # not report a successful import with missing watches.
                     msg = "Trakt history database write failed. Retry the import after background writes finish."
                     raise MediaImportError(msg) from error
+                except SoftTimeLimitExceeded:
+                    # Rate-limited Trakt API lookups can sleep long enough to
+                    # trip the task's soft time limit. Stop here rather than
+                    # losing every entry already staged - "new" mode skips
+                    # them on re-run.
+                    logger.warning(
+                        "Trakt history import for %s hit the time limit at entry %s/%s",
+                        self.username,
+                        i,
+                        total,
+                    )
+                    self.warnings.append(
+                        "Import stopped partway through because it was taking too "
+                        "long. Run the import again to pick up the remaining entries.",
+                    )
+                    break
                 except Exception as e:
                     # A single malformed/unexpected entry should not abort the whole
                     # import; record it as a warning and continue with the rest.
@@ -1344,7 +1385,7 @@ class TraktImporter(TraktMetadataResolverMixin):
         )
 
         if not episode_exists:
-            item_identifier = f"{show['title']} S{season_number}E{episode_number}"
+            item_identifier = f"{show['title']} S{int(season_number):02d}E{int(episode_number):02d}"
             self.warnings.append(
                 f"{item_identifier}: not found in {Sources.TMDB.label} "
                 f"with ID {tmdb_id}.",
@@ -1566,6 +1607,22 @@ class TraktImporter(TraktMetadataResolverMixin):
             except MediaImportError:
                 # Fatal, importer-level problems (auth, etc.) must still abort.
                 raise
+            except SoftTimeLimitExceeded:
+                # Rate-limited Trakt API lookups can sleep long enough to
+                # trip the task's soft time limit. Stop here rather than
+                # losing every entry already staged - "new" mode skips
+                # them on re-run.
+                logger.warning(
+                    "Trakt watchlist import for %s hit the time limit at entry %s/%s",
+                    self.username,
+                    i,
+                    total,
+                )
+                self.warnings.append(
+                    "Import stopped partway through because it was taking too "
+                    "long. Run the import again to pick up the remaining entries.",
+                )
+                break
             except Exception as e:
                 msg = f"Error processing watchlist entry: {entry}"
                 raise MediaImportUnexpectedError(msg) from e
@@ -1591,6 +1648,18 @@ class TraktImporter(TraktMetadataResolverMixin):
             except MediaImportError:
                 # Fatal, importer-level problems (auth, etc.) must still abort.
                 raise
+            except SoftTimeLimitExceeded:
+                logger.warning(
+                    "Trakt ratings import for %s hit the time limit at entry %s/%s",
+                    self.username,
+                    i,
+                    total,
+                )
+                self.warnings.append(
+                    "Import stopped partway through because it was taking too "
+                    "long. Run the import again to pick up the remaining entries.",
+                )
+                break
             except Exception as e:
                 msg = f"Error processing rating entry: {entry}"
                 raise MediaImportUnexpectedError(msg) from e
@@ -1612,6 +1681,18 @@ class TraktImporter(TraktMetadataResolverMixin):
             except MediaImportError:
                 # Fatal, importer-level problems (auth, etc.) must still abort.
                 raise
+            except SoftTimeLimitExceeded:
+                logger.warning(
+                    "Trakt notes import for %s hit the time limit at entry %s/%s",
+                    self.username,
+                    i,
+                    total,
+                )
+                self.warnings.append(
+                    "Import stopped partway through because it was taking too "
+                    "long. Run the import again to pick up the remaining entries.",
+                )
+                break
             except Exception as e:
                 msg = f"Error processing note entry: {entry}"
                 raise MediaImportUnexpectedError(msg) from e
@@ -1634,6 +1715,18 @@ class TraktImporter(TraktMetadataResolverMixin):
             except MediaImportError:
                 # Fatal, importer-level problems (auth, etc.) must still abort.
                 raise
+            except SoftTimeLimitExceeded:
+                logger.warning(
+                    "Trakt comments import for %s hit the time limit at entry %s/%s",
+                    self.username,
+                    i,
+                    total,
+                )
+                self.warnings.append(
+                    "Import stopped partway through because it was taking too "
+                    "long. Run the import again to pick up the remaining entries.",
+                )
+                break
             except Exception as e:
                 msg = f"Error processing comment entry: {entry}"
                 raise MediaImportUnexpectedError(msg) from e
@@ -1653,6 +1746,18 @@ class TraktImporter(TraktMetadataResolverMixin):
             import_progress.report(i, movies_total, "Trakt: collection (movies)")
             try:
                 self._process_collected_movie(entry, trakt_collection)
+            except SoftTimeLimitExceeded:
+                logger.warning(
+                    "Trakt collection import for %s hit the time limit at movie entry %s/%s",
+                    self.username,
+                    i,
+                    movies_total,
+                )
+                self.warnings.append(
+                    "Import stopped partway through because it was taking too "
+                    "long. Run the import again to pick up the remaining entries.",
+                )
+                break
             except Exception as e:
                 logger.exception("Skipping Trakt collection movie entry")
                 title = entry.get("movie", {}).get("title", "Unknown title")
@@ -1668,6 +1773,18 @@ class TraktImporter(TraktMetadataResolverMixin):
             import_progress.report(i, shows_total, "Trakt: collection (shows)")
             try:
                 self._process_collected_show(entry, trakt_collection)
+            except SoftTimeLimitExceeded:
+                logger.warning(
+                    "Trakt collection import for %s hit the time limit at show entry %s/%s",
+                    self.username,
+                    i,
+                    shows_total,
+                )
+                self.warnings.append(
+                    "Import stopped partway through because it was taking too "
+                    "long. Run the import again to pick up the remaining entries.",
+                )
+                break
             except Exception as e:
                 logger.exception("Skipping Trakt collection show entry")
                 title = entry.get("show", {}).get("title", "Unknown title")
@@ -1765,7 +1882,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                 )
                 if not episode_exists:
                     self.warnings.append(
-                        f"{show['title']} S{season_number}E{episode_number}: not "
+                        f"{show['title']} S{int(season_number):02d}E{int(episode_number):02d}: not "
                         f"found in {Sources.TMDB.label} with ID {tmdb_id}.",
                     )
                     continue
@@ -1841,7 +1958,9 @@ class TraktImporter(TraktMetadataResolverMixin):
             return
         logger.info("Importing dropped shows for user %s", self.username)
         for section in ("progress_watched", "progress_watched_reset"):
-            endpoint = f"{self.user_base_url}/hidden/{section}"
+            # Hidden items are only exposed for the authenticated user, at
+            # /users/hidden/{section}; /users/me/hidden/{section} returns 404.
+            endpoint = f"{TRAKT_API_BASE_URL}/users/hidden/{section}"
             hidden_data = self._get_paginated_data(endpoint)
             for entry in hidden_data:
                 if entry.get("type") != "show":

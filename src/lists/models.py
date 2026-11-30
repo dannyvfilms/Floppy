@@ -329,14 +329,22 @@ class CustomList(models.Model):
         media_type,
         season_number=None,
         episode_number=None,
+        library_media_type=None,
     ):
-        """Return a list item for this custom list matched by media identifiers."""
+        """Return a list item for this custom list matched by media identifiers.
+
+        Raises ``MultipleObjectsReturned`` when the same identity is in the list
+        under several library buckets and ``library_media_type`` does not pick
+        one.
+        """
         filters = {
             "custom_list": self,
             "item__media_id": media_id,
             "item__source": source,
             "item__media_type": media_type,
         }
+        if library_media_type:
+            filters["item__library_media_type"] = library_media_type
 
         if season_number is not None:
             filters["item__season_number"] = season_number
@@ -1397,6 +1405,43 @@ class CustomListItem(models.Model):
                     )
 
         return result
+
+
+class CustomListPerson(models.Model):
+    """A cast or crew member saved on a custom list, beside its media items."""
+
+    custom_list = models.ForeignKey(
+        CustomList,
+        on_delete=models.CASCADE,
+        related_name="list_people",
+    )
+    person = models.ForeignKey(
+        "app.Person",
+        on_delete=models.CASCADE,
+        related_name="list_memberships",
+    )
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    date_added = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Meta options for the model."""
+
+        ordering = ["date_added", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["custom_list", "person"],
+                name="%(app_label)s_customlistperson_unique_person_list",
+            ),
+        ]
+
+    def __str__(self):
+        """Return the person's name."""
+        return self.person.name
 
 
 class ListRecommendation(models.Model):

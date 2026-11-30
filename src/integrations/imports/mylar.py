@@ -5,6 +5,7 @@ from collections import defaultdict
 from http import HTTPStatus
 
 import requests
+from billiard.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.utils import timezone
 
@@ -20,7 +21,7 @@ from integrations.models import MylarInstance
 from integrations.safe_fetch import SelfHostedUrlError, send_to_self_hosted
 from integrations.source_sync import (
     prune_collection_source_states,
-    upsert_collection_source_state,
+    sync_collection_source_state,
 )
 
 logger = logging.getLogger(__name__)
@@ -177,14 +178,18 @@ class MylarImporter:
                     imported_counts["skipped_missing_ids"] += 1
                     continue
                 owned_item_ids.add(item.id)
-                upsert_collection_source_state(
+                _entry, changed = sync_collection_source_state(
                     user=self.user,
                     item=item,
                     source=self.source,
                     source_instance_id=self.instance.pk,
                 )
-                imported_counts["collection"] += 1
-                imported_counts["updated"] += 1
+                # An unchanged copy is not an import (see radarr.py).
+                if changed:
+                    imported_counts["collection"] += 1
+                    imported_counts["updated"] += 1
+                else:
+                    imported_counts["unchanged"] += 1
         except MediaImportError as error:
             connection_health.record_failure(
                 self.instance,
@@ -192,6 +197,21 @@ class MylarImporter:
                 auth=isinstance(error, ConnectionAuthError),
             )
             raise
+        except SoftTimeLimitExceeded:
+            # A partial pass must not prune: owned_item_ids is incomplete, so
+            # pruning would drop copies the sync never reached. The next run
+            # finishes the list and does the prune.
+            logger.warning(
+                "%s import for %s hit the time limit; skipping prune",
+                self.label,
+                self.user.username,
+            )
+            self.warnings.append(
+                "Import stopped partway through because it was taking too "
+                "long. Run the import again to finish; no owned copies were "
+                "removed in this run.",
+            )
+            return dict(imported_counts), "\n".join(dict.fromkeys(self.warnings))
 
         # Only after every series was read: a partial run must not drop copies.
         removed = prune_collection_source_states(

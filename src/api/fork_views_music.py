@@ -8,11 +8,17 @@ from http import HTTPStatus as HTTP  # noqa: N814
 
 from django.conf import settings
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
-from app import fork_services_music, history_cache
+from app import (
+    fork_services_history,
+    fork_services_music,
+    history_cache,
+    music_artist_page,
+    music_page_repair,
+)
 from app.forms import AlbumTrackerForm, ArtistTrackerForm
 from app.models import (
     Album,
@@ -20,27 +26,58 @@ from app.models import (
     Artist,
     ArtistTracker,
     Music,
+    MusicReleasePreference,
     Status,
     Track,
 )
+from app.providers import musicbrainz
 from app.score_views import (
     _collect_music_history_day_keys_for_album_ids,
     _collect_music_history_day_keys_for_artist,
 )
 from app.services.music import (
     sync_album_metadata,
+    sync_album_release_tracks,
     sync_artist_discography,
     sync_artist_members,
 )
 from app.services.music_scrobble import dedupe_artist_albums
 from app.tasks_bulk_plays import bulk_music_plays_task
 
+from .errors import failure_response
 from .helpers import paginate_data, parse_limit_offset, try_parse_datetime_input
 from .serializers import serialize_data
+
+_OBJ_READ = extend_schema(responses={200: OpenApiTypes.OBJECT})
+_OBJ_WRITE = extend_schema(
+    request=OpenApiTypes.OBJECT,
+    responses={200: OpenApiTypes.OBJECT, 201: OpenApiTypes.OBJECT, 204: None},
+)
+_OBJ_DELETE = extend_schema(responses={204: None})
 
 logger = logging.getLogger(__name__)
 
 _TRACKER_FIELDS = ("score", "status", "start_date", "end_date", "notes")
+_MUSIC_LIBRARY_FILTER_PARAMS = [
+    OpenApiParameter("search", OpenApiTypes.STR, description="Filter tracked names."),
+    OpenApiParameter("status", OpenApiTypes.STR, many=True, description="Filter tracker status."),
+    OpenApiParameter("rating", OpenApiTypes.STR, enum=["all", "rated", "unrated"]),
+    OpenApiParameter("rating_min", OpenApiTypes.NUMBER),
+    OpenApiParameter("rating_max", OpenApiTypes.NUMBER),
+    OpenApiParameter("sort", OpenApiTypes.STR, enum=["title", "score", "date_added", "start_date", "end_date", "release_date"]),
+    OpenApiParameter("direction", OpenApiTypes.STR, enum=["asc", "desc"]),
+]
+
+
+def _merged_survivor(model, kind, object_id):
+    """Return the artist or album a merged one now lives in, or None."""
+    target_id = music_page_repair.merged_into(kind, object_id)
+    if not target_id:
+        return None
+    queryset = model.objects.all()
+    if model is Album:
+        queryset = queryset.select_related("artist")
+    return queryset.filter(id=target_id).first()
 
 
 def _serialize_tracker(tracker):
@@ -56,6 +93,42 @@ def _serialize_tracker(tracker):
         "created_at": tracker.created_at,
         "updated_at": tracker.updated_at,
     }
+
+
+def _filtered_music_trackers(request, queryset, *, title_field, release_field=None):
+    """Apply the shared library search, status, rating and sort controls."""
+    query = request.query_params.get("search", "").strip()
+    if query:
+        queryset = queryset.filter(**{f"{title_field}__icontains": query})
+    statuses = request.query_params.getlist("status")
+    if statuses and "no_status" not in statuses:
+        queryset = queryset.filter(status__in=statuses)
+    elif "no_status" in statuses and len(statuses) == 1:
+        queryset = queryset.none()
+    rating = request.query_params.get("rating")
+    if rating == "rated":
+        queryset = queryset.filter(score__isnull=False)
+    elif rating == "unrated":
+        queryset = queryset.filter(score__isnull=True)
+    minimum = request.query_params.get("rating_min")
+    maximum = request.query_params.get("rating_max")
+    if minimum:
+        queryset = queryset.filter(score__gte=minimum)
+    if maximum:
+        queryset = queryset.filter(score__lte=maximum)
+    sort_fields = {
+        "title": title_field,
+        "score": "score",
+        "date_added": "created_at",
+        "start_date": "start_date",
+        "end_date": "end_date",
+    }
+    if release_field:
+        sort_fields["release_date"] = release_field
+    sort = request.query_params.get("sort", "date_added")
+    sort_field = sort_fields.get(sort, "created_at")
+    direction = "-" if request.query_params.get("direction") == "desc" else ""
+    return queryset.order_by(f"{direction}{sort_field}", "pk")
 
 
 def _serialize_relation(relation):
@@ -106,6 +179,60 @@ def _serialize_album(album, tracker=None):
     }
 
 
+def _artist_activity(user, artist):
+    """Return the caller's plays, date range and collection counts for an artist."""
+    from app.helpers import get_artist_collection_stats
+
+    total_plays, first, last, _ = music_artist_page.artist_play_totals(user, artist)
+    stats = get_artist_collection_stats(user, artist)
+    return {
+        "total_plays": total_plays,
+        "first_listened": first,
+        "last_listened": last,
+        "collection": {
+            "albums": stats["collected_albums"],
+            "total_albums": stats["total_albums"],
+            "tracks": stats["collected_tracks"],
+            "total_tracks": stats["total_tracks"],
+        },
+    }
+
+
+def _serialize_discography_album(album):
+    """Return an artist-page album: the album payload plus the caller's plays."""
+    payload = _serialize_album(album)
+    payload["play_count"] = getattr(album, "play_count", 0) or 0
+    return payload
+
+
+def _serialize_discography_group(group):
+    """Return one release-type group: its size, the albums shown, the next page."""
+    return {
+        "label": group["label"],
+        "count": group["count"],
+        "albums": [_serialize_discography_album(album) for album in group["albums"]],
+        "next_offset": group["next_offset"],
+    }
+
+
+def _album_activity(user, album):
+    """Return the caller's plays, date range and track progress for an album."""
+    from app.music_views import _music_activity_date_range, _play_counts_by_music_id
+
+    entries = list(
+        Music.objects.filter(user=user, album=album, track__isnull=False),
+    )
+    counts = _play_counts_by_music_id(entries)
+    first, last, _ = _music_activity_date_range(entries)
+    return {
+        "play_count": sum(counts.get(entry.id, 0) for entry in entries),
+        "first_listened": first,
+        "last_listened": last,
+        "library_track_count": len(entries),
+        "total_tracks": Track.objects.filter(album=album).count(),
+    }
+
+
 def _bind_tracker_form(form_class, data, instance, id_field, id_value):
     """Bind a tracker form with partial-update semantics.
 
@@ -140,13 +267,16 @@ def _invalidate_music_score_days(user, day_keys, reason):
 class MusicArtistsView(drf_views.APIView):
     """List tracked artists or start tracking one."""
 
+    @extend_schema(parameters=_MUSIC_LIBRARY_FILTER_PARAMS)
     def get(self, request):
         """Return the caller's artist trackers."""
         limit, offset, err = parse_limit_offset(request)
         if err:
             return err
-        trackers = ArtistTracker.objects.filter(user=request.user).select_related(
-            "artist",
+        trackers = _filtered_music_trackers(
+            request,
+            ArtistTracker.objects.filter(user=request.user).select_related("artist"),
+            title_field="artist__name",
         )
         results = [_serialize_artist(tracker.artist, tracker) for tracker in trackers]
         return Response(
@@ -167,9 +297,8 @@ class MusicArtistsView(drf_views.APIView):
                     musicbrainz_id,
                 )
             except Exception as e:
-                return Response(
-                    {"detail": "Could not fetch artist.", "errors": str(e)},
-                    status=HTTP.BAD_GATEWAY,
+                return failure_response(
+                    "Could not fetch artist.", e, status=HTTP.BAD_GATEWAY
                 )
         else:
             return Response(
@@ -210,18 +339,45 @@ class MusicArtistDetailView(drf_views.APIView):
         return Artist.objects.filter(id=artist_id).first()
 
     def get(self, request, artist_id):
-        """Return the artist, tracker, and album summaries."""
-        artist = self._get_artist(artist_id)
+        """Return the artist, tracker, and album summaries.
+
+        Reads what is stored and queues the same background repair as the web
+        page; ``repair_pending`` asks the app to load again shortly.
+        """
+        artist = self._get_artist(artist_id) or _merged_survivor(
+            Artist,
+            "artist",
+            artist_id,
+        )
         if artist is None:
             return Response({"detail": "Artist not found."}, status=HTTP.NOT_FOUND)
+        repair_pending = music_page_repair.queue_artist_repair(
+            artist,
+            music_page_repair.artist_repair_reasons(artist),
+        )
         tracker = ArtistTracker.objects.filter(
             user=request.user,
             artist=artist,
         ).first()
-        return Response(
-            _serialize_artist(artist, tracker, include_albums=True),
-            status=HTTP.OK,
+        payload = _serialize_artist(artist, tracker)
+        # The same albums and groups as the web page: every release counts,
+        # each group sends its first page and pages on through .../albums/.
+        all_albums = music_artist_page.artist_albums(
+            request.user,
+            artist,
+            merge=False,
         )
+        groups = [
+            _serialize_discography_group(group)
+            for group in music_artist_page.discography_page(request.user, all_albums)
+        ]
+        payload["total_releases"] = len(all_albums)
+        payload["discography"] = groups
+        # Older apps group this flat list themselves.
+        payload["albums"] = [album for group in groups for album in group["albums"]]
+        payload.update(_artist_activity(request.user, artist))
+        payload["repair_pending"] = repair_pending
+        return Response(payload, status=HTTP.OK)
 
     def patch(self, request, artist_id):
         """Update the caller's tracker (creates one if missing)."""
@@ -275,6 +431,46 @@ class MusicArtistDetailView(drf_views.APIView):
         return Response(status=HTTP.NO_CONTENT)
 
 
+# /api/v1/music/artists/[artist_id]/albums/
+class MusicArtistAlbumsView(drf_views.APIView):
+    """One page of a discography group, as the artist page shows it."""
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "group",
+                OpenApiTypes.STR,
+                required=True,
+                description="Release-type group label from the artist's discography.",
+            ),
+            OpenApiParameter("offset", OpenApiTypes.INT),
+            OpenApiParameter("limit", OpenApiTypes.INT, description="At most 100."),
+        ],
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def get(self, request, artist_id):
+        """Return ``group``'s albums from ``offset`` (``limit`` at most 100)."""
+        artist = Artist.objects.filter(id=artist_id).first()
+        if artist is None:
+            return Response({"detail": "Artist not found."}, status=HTTP.NOT_FOUND)
+        limit, offset, err = parse_limit_offset(request)
+        if err:
+            return err
+        if "limit" not in request.GET:
+            limit = music_artist_page.ARTIST_ALBUM_PAGE_SIZE
+        limit = min(max(limit, 1), 100)
+        group = music_artist_page.discography_group_slice(
+            request.user,
+            music_artist_page.artist_albums(request.user, artist, merge=False),
+            request.GET.get("group", ""),
+            offset=offset,
+            limit=limit,
+        )
+        if group is None:
+            return Response({"detail": "Group not found."}, status=HTTP.NOT_FOUND)
+        return Response(_serialize_discography_group(group), status=HTTP.OK)
+
+
 # /api/v1/music/artists/[artist_id]/sync-discography/
 class MusicArtistSyncView(drf_views.APIView):
     """Force a discography sync for an artist (mirrors the web sync view)."""
@@ -287,9 +483,8 @@ class MusicArtistSyncView(drf_views.APIView):
         try:
             count = sync_artist_discography(artist, force=True)
         except Exception as e:
-            return Response(
-                {"detail": "Discography sync failed.", "errors": str(e)},
-                status=HTTP.BAD_GATEWAY,
+            return failure_response(
+                "Discography sync failed.", e, status=HTTP.BAD_GATEWAY
             )
         if count:
             dedupe_artist_albums(artist)
@@ -348,9 +543,8 @@ class MusicArtistMembersSyncView(drf_views.APIView):
         try:
             count = sync_artist_members(artist, force=True)
         except Exception as e:
-            return Response(
-                {"detail": "Artist member sync failed.", "errors": str(e)},
-                status=HTTP.BAD_GATEWAY,
+            return failure_response(
+                "Artist member sync failed.", e, status=HTTP.BAD_GATEWAY
             )
         return Response({"synced_members": count or 0}, status=HTTP.OK)
 
@@ -359,14 +553,17 @@ class MusicArtistMembersSyncView(drf_views.APIView):
 class MusicAlbumsView(drf_views.APIView):
     """List tracked albums or start tracking one."""
 
+    @extend_schema(parameters=_MUSIC_LIBRARY_FILTER_PARAMS)
     def get(self, request):
         """Return the caller's album trackers."""
         limit, offset, err = parse_limit_offset(request)
         if err:
             return err
-        trackers = AlbumTracker.objects.filter(user=request.user).select_related(
-            "album",
-            "album__artist",
+        trackers = _filtered_music_trackers(
+            request,
+            AlbumTracker.objects.filter(user=request.user).select_related("album", "album__artist"),
+            title_field="album__title",
+            release_field="album__release_date",
         )
         results = [_serialize_album(tracker.album, tracker) for tracker in trackers]
         return Response(
@@ -415,11 +612,13 @@ class MusicAlbumDetailView(drf_views.APIView):
 
     def get(self, request, album_id):
         """Return the album and the caller's tracker."""
-        album = self._get_album(album_id)
+        album = self._get_album(album_id) or _merged_survivor(Album, "album", album_id)
         if album is None:
             return Response({"detail": "Album not found."}, status=HTTP.NOT_FOUND)
         tracker = AlbumTracker.objects.filter(user=request.user, album=album).first()
-        return Response(_serialize_album(album, tracker), status=HTTP.OK)
+        payload = _serialize_album(album, tracker)
+        payload.update(_album_activity(request.user, album))
+        return Response(payload, status=HTTP.OK)
 
     def patch(self, request, album_id):
         """Update the caller's tracker (creates one if missing)."""
@@ -475,10 +674,25 @@ class MusicAlbumTracksView(drf_views.APIView):
     """Tracklist for an album with the caller's play state."""
 
     def get(self, request, album_id):
-        """Return catalog tracks plus the user's Music entry per track."""
-        album = Album.objects.filter(id=album_id).first()
+        """Return catalog tracks plus the user's Music entry per track.
+
+        Reads what is stored and queues the same background repair as the web
+        album page; ``pending`` asks the app to load again shortly.
+        """
+        from app.music_views import _play_counts_by_music_id
+
+        album = Album.objects.filter(id=album_id).first() or _merged_survivor(
+            Album,
+            "album",
+            album_id,
+        )
         if album is None:
             return Response({"detail": "Album not found."}, status=HTTP.NOT_FOUND)
+        pending = music_page_repair.queue_album_repair(
+            album,
+            music_page_repair.album_repair_reasons(album, request.user),
+            request.user,
+        )
 
         music_by_track = {
             music.track_id: music
@@ -488,6 +702,8 @@ class MusicAlbumTracksView(drf_views.APIView):
                 track__isnull=False,
             )
         }
+        # One grouped history query for every played track, not one each.
+        play_counts = _play_counts_by_music_id(music_by_track.values())
         results = []
         for track in Track.objects.filter(album=album):
             music = music_by_track.get(track.id)
@@ -501,13 +717,16 @@ class MusicAlbumTracksView(drf_views.APIView):
                     "musicbrainz_recording_id": track.musicbrainz_recording_id,
                     "music_id": music.id if music else None,
                     "last_played": music.end_date if music else None,
-                    "play_count": music.history.count() if music else 0,
+                    "play_count": play_counts.get(music.id, 0) if music else 0,
                     "score": str(music.score)
                     if music and music.score is not None
                     else None,
                 },
             )
-        return Response({"results": results}, status=HTTP.OK)
+        return Response(
+            {"results": results, "pending": pending and not results},
+            status=HTTP.OK,
+        )
 
 
 # /api/v1/music/albums/[album_id]/plays/
@@ -539,7 +758,7 @@ class MusicAlbumSyncView(drf_views.APIView):
         result = sync_album_metadata(album)
         if result["error"]:
             return Response(
-                {"detail": "Album metadata sync failed.", "errors": result["error"]},
+                {"detail": "Album metadata sync failed."},
                 status=HTTP.BAD_GATEWAY,
             )
         return Response(
@@ -749,3 +968,200 @@ class MusicBulkPlaysView(drf_views.APIView):
             priority=settings.CELERY_TASK_PRIORITY_INTERACTIVE,
         )
         return Response({"task_id": task.id}, status=HTTP.ACCEPTED)
+
+
+def _track_listens(music):
+    """Return a Music row's listens, newest first, in one query.
+
+    Every save of the row writes a history record; a record is a listen when
+    its end date is set and differs from the record before it (the web history
+    modal hides score and note edits the same way).
+    """
+    listens = []
+    previous_end = None
+    first = True
+    for history_id, end_date, score in music.history.order_by(
+        "history_date",
+        "history_id",
+    ).values_list("history_id", "end_date", "score"):
+        if end_date is not None and (first or end_date != previous_end):
+            listens.append(
+                {
+                    "history_id": history_id,
+                    "played_at": end_date,
+                    "score": str(score) if score is not None else None,
+                },
+            )
+        previous_end = end_date
+        first = False
+    listens.reverse()
+    return listens
+
+
+# /api/v1/music/tracks/[track_id]/
+class MusicTrackDetailView(drf_views.APIView):
+    """A catalog track with its artist and album ids and the caller's state."""
+
+    @_OBJ_READ
+    def get(self, request, track_id):
+        """Return ids, play count and the caller's score and notes."""
+        track = Track.objects.select_related("album__artist").filter(id=track_id).first()
+        if track is None:
+            return Response({"detail": "Track not found."}, status=HTTP.NOT_FOUND)
+        music = Music.objects.filter(user=request.user, track=track).first()
+        return Response(
+            {
+                "id": track.id,
+                "title": track.title,
+                "track_number": track.track_number,
+                "disc_number": track.disc_number,
+                "duration_ms": track.duration_ms,
+                "album_id": track.album_id,
+                "artist_id": track.album.artist_id if track.album else None,
+                "music_id": music.id if music else None,
+                "score": str(music.score) if music and music.score is not None else None,
+                "notes": music.notes if music else "",
+                "play_count": len(_track_listens(music)) if music else 0,
+            },
+            status=HTTP.OK,
+        )
+
+
+# /api/v1/music/tracks/[track_id]/plays/
+class MusicTrackPlaysView(drf_views.APIView):
+    """The caller's listens of one track."""
+
+    @_OBJ_READ
+    def get(self, request, track_id):
+        """Return one page of listens newest first (history_id, played_at, score)."""
+        limit, offset, err = parse_limit_offset(request)
+        if err:
+            return err
+        if not Track.objects.filter(id=track_id).exists():
+            return Response({"detail": "Track not found."}, status=HTTP.NOT_FOUND)
+        music = Music.objects.filter(user=request.user, track_id=track_id).first()
+        listens = _track_listens(music) if music else []
+        page = paginate_data(request, listens, limit, offset)
+        return Response({**page, "count": len(listens)}, status=HTTP.OK)
+
+
+# /api/v1/music/tracks/[track_id]/plays/[history_id]/
+class MusicTrackPlayDetailView(drf_views.APIView):
+    """Delete one listen of a track."""
+
+    @_OBJ_DELETE
+    def delete(self, request, track_id, history_id):
+        """Delete the history record when it belongs to the caller's track row."""
+        music = Music.objects.filter(user=request.user, track_id=track_id).first()
+        if music is None or not music.history.filter(history_id=history_id).exists():
+            return Response({"detail": "Listen not found."}, status=HTTP.NOT_FOUND)
+        try:
+            fork_services_history.delete_history_record_core(
+                request.user,
+                "music",
+                history_id,
+            )
+        except fork_services_history.HistoryRecordNotFoundError:
+            return Response({"detail": "Listen not found."}, status=HTTP.NOT_FOUND)
+        except fork_services_history.HistoryDeletionError:
+            return Response(
+                {"detail": "Could not delete the listen."},
+                status=HTTP.INTERNAL_SERVER_ERROR,
+            )
+        return Response(status=HTTP.NO_CONTENT)
+
+
+# /api/v1/music/albums/[album_id]/releases/
+class MusicAlbumReleasesView(drf_views.APIView):
+    """MusicBrainz releases of an album and the caller's chosen release."""
+
+    @_OBJ_READ
+    def get(self, request, album_id):
+        """Return the releases (optionally filtered by `q`) and the selection."""
+        album = Album.objects.filter(id=album_id).first()
+        if album is None:
+            return Response({"detail": "Album not found."}, status=HTTP.NOT_FOUND)
+        releases = []
+        if album.musicbrainz_release_group_id:
+            try:
+                releases = musicbrainz.get_release_group_releases(
+                    album.musicbrainz_release_group_id,
+                )
+            except Exception:
+                logger.warning("Failed to list releases for album %s", album.id)
+                return Response(
+                    {"detail": "Could not load releases."},
+                    status=HTTP.BAD_GATEWAY,
+                )
+        query = (request.GET.get("q") or "").strip().casefold()
+        if query:
+            releases = [
+                release
+                for release in releases
+                if query
+                in " ".join(str(value) for value in release.values()).casefold()
+            ]
+        preference = MusicReleasePreference.objects.filter(
+            user=request.user,
+            album=album,
+        ).first()
+        return Response(
+            {
+                "results": releases,
+                "selected_release_id": preference.release_id if preference else None,
+            },
+            status=HTTP.OK,
+        )
+
+    @_OBJ_WRITE
+    def post(self, request, album_id):
+        """Choose a release and refresh the tracklist from it."""
+        album = Album.objects.filter(id=album_id).first()
+        if album is None:
+            return Response({"detail": "Album not found."}, status=HTTP.NOT_FOUND)
+        release_id = str(request.data.get("release_id") or "").strip()
+        if not release_id:
+            return Response(
+                {"detail": "'release_id' is required."},
+                status=HTTP.BAD_REQUEST,
+            )
+        if not album.musicbrainz_release_group_id:
+            return Response(
+                {"detail": "This album has no MusicBrainz release group."},
+                status=HTTP.BAD_REQUEST,
+            )
+        try:
+            releases = musicbrainz.get_release_group_releases(
+                album.musicbrainz_release_group_id,
+            )
+        except Exception:
+            return Response(
+                {"detail": "Could not load releases."},
+                status=HTTP.BAD_GATEWAY,
+            )
+        if not any(release.get("release_id") == release_id for release in releases):
+            return Response(
+                {"detail": "That release is not part of this album."},
+                status=HTTP.BAD_REQUEST,
+            )
+        MusicReleasePreference.objects.update_or_create(
+            user=request.user,
+            album=album,
+            defaults={"release_id": release_id},
+        )
+        try:
+            track_count = sync_album_release_tracks(album, release_id)
+        except Exception:
+            logger.warning("Failed to sync release %s for album %s", release_id, album.id)
+            return Response(
+                {"selected_release_id": release_id, "synced": False},
+                status=HTTP.OK,
+            )
+        return Response(
+            {
+                "selected_release_id": release_id,
+                "synced": True,
+                "track_count": track_count,
+            },
+            status=HTTP.OK,
+        )

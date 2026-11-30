@@ -22,7 +22,8 @@ from integrations.models import RadarrInstance
 from integrations.safe_fetch import send_to_self_hosted
 from integrations.source_sync import (
     prune_collection_source_states,
-    upsert_collection_source_state,
+    replace_source_pages,
+    sync_collection_source_state,
 )
 
 logger = logging.getLogger(__name__)
@@ -143,6 +144,20 @@ class RadarrImporter:
             )
             raise
 
+        # Every movie Radarr manages links from its detail page, downloaded or not.
+        replace_source_pages(
+            user=self.user,
+            source="radarr",
+            source_instance_id=self.instance.pk,
+            pages={
+                (Sources.TMDB.value, MediaTypes.MOVIE.value, str(row["tmdbId"])): (
+                    f"movie/{row.get('titleSlug') or row['tmdbId']}"
+                )
+                for row in movies
+                if row.get("tmdbId")
+            },
+        )
+
         total = len(movies)
         for i, row in enumerate(movies, start=1):
             import_progress.report(i, total, "Radarr")
@@ -159,7 +174,7 @@ class RadarrImporter:
                 "quality", {}
             ).get("name") or ""
             updated_at = self._parse_source_timestamp(row)
-            upsert_collection_source_state(
+            _entry, changed = sync_collection_source_state(
                 user=self.user,
                 item=item,
                 source="radarr",
@@ -167,8 +182,13 @@ class RadarrImporter:
                 quality_label=quality_label,
                 source_updated_at=updated_at,
             )
-            imported_counts["collection"] += 1
-            imported_counts["updated"] += 1
+            # An unchanged copy is not an import: counting it would start a
+            # calendar reload and a Statistics rebuild every scheduled run.
+            if changed:
+                imported_counts["collection"] += 1
+                imported_counts["updated"] += 1
+            else:
+                imported_counts["unchanged"] += 1
 
         # The full movie list was read, so anything missing is no longer owned.
         removed = prune_collection_source_states(
@@ -250,4 +270,5 @@ class RadarrImporter:
                 )
             except ValueError:
                 continue
-        return timezone.now()
+        # None: Radarr sent no timestamp, so the stored one stays.
+        return None

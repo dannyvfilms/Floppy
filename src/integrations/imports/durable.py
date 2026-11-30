@@ -343,8 +343,11 @@ def hydrate(entries, user):
     rows = []
     for entry in entries:
         model = apps.get_model(entry.model_label)
+        # A run staged before a release added a column has no value for it; omit
+        # it so the model default (or auto_now stamp) applies instead of failing.
         fields = {field.attname: field.to_python(entry.payload["fields"][field.attname])
-                  for field in model._meta.concrete_fields}
+                  for field in model._meta.concrete_fields
+                  if field.attname in entry.payload["fields"]}
         row = model(**fields)
         for name, value in entry.payload.get("history", {}).items():
             setattr(row, name, parse_datetime(value) if name == "_history_date" and isinstance(value, str) else value)
@@ -356,6 +359,17 @@ def hydrate(entries, user):
             setattr(row, name, resolved or parent_model(item=items[parent["item_id"]], user=user))
         rows.append(row)
     return rows
+
+
+def _fingerprint_fields(row):
+    """Serialize a row for the overwrite fingerprint, minus bookkeeping stamps.
+
+    ``updated_at`` moves on list/tag/episode changes that are not edits of the
+    row, so it cannot tell whether the row itself changed since the snapshot.
+    """
+    fields = serialize(row)["fields"]
+    fields.pop("updated_at", None)
+    return fields
 
 
 def snapshot_overwrite(run, owner, scopes, user):
@@ -398,7 +412,7 @@ def snapshot_overwrite(run, owner, scopes, user):
     batch = []
     for model, rows in ordered:
         for row in rows:
-            fields = serialize(row)["fields"]
+            fields = _fingerprint_fields(row)
             batch.append(ImportOverwriteTarget(run=run, ordinal=ordinal, model_label=model._meta.label_lower,
                                                original_pk=row.pk, fingerprint=digest(fields)))
             ordinal += 1
@@ -434,7 +448,7 @@ def delete_overwrite(run, owner):
                 metrics["rows_deleted"] = len(rows)
                 fingerprints = {target.original_pk: target.fingerprint for target in targets}
                 for row in rows:
-                    fields = serialize(row)["fields"]
+                    fields = _fingerprint_fields(row)
                     if digest(fields) != fingerprints[row.pk]:
                         message = "Overwrite target changed after preparation; import stopped without deleting the changed row."
                         raise helpers.MediaImportError(message)
@@ -602,8 +616,9 @@ def run_import(importer, *, prepare_input=True):
             if not run.prepared_digest:
                 if prepare_input:
                     importer._validate_username()
-                    importer.process_dropped()
-                    for stage_name in ("history", "watchlist", "ratings", "notes", "comments", "collection"):
+                    if importer.full_import:
+                        importer.process_dropped()
+                    for stage_name in importer.stages:
                         renew(run, owner)
                         with _phase(stage_name, importer.username):
                             getattr(importer, f"process_{stage_name}")()

@@ -1,6 +1,7 @@
+import { Modal, ModalCloseButton } from '../Modal';
+import { Title } from '../Title';
 import React, { useEffect, useRef } from 'react';
 import {
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -92,8 +93,8 @@ export function Dialog({
           },
         ]}>
         <View style={styles.header}>
-          <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>{title}</Text>
-          <Pressable
+          <Title color={colors.text} style={styles.title}>{title}</Title>
+          <ModalCloseButton
             ref={closeRef}
             accessibilityRole="button"
             accessibilityLabel={closeLabel}
@@ -108,7 +109,7 @@ export function Dialog({
               focused && colors.focusStyle,
             ]}>
             <Text style={[styles.closeText, { color: colors.link || colors.text }]}>×</Text>
-          </Pressable>
+          </ModalCloseButton>
         </View>
         {children ? <ScrollView
           style={styles.bodyWrap}
@@ -136,7 +137,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  title: { flex: 1, minWidth: 0, fontSize: 18, fontWeight: '600' },
+  title: { flex: 1, minWidth: 0 },
   close: {
     alignItems: 'center',
     justifyContent: 'center',

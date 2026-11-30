@@ -11,7 +11,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from app import config
-from app.helpers import minutes_to_hhmm
+from app.helpers import minutes_to_hhmm, seconds_to_clock
 from app.models import (
     TV,
     AlbumTracker,
@@ -37,6 +37,7 @@ from app.models import (
     Status,
     Video,
 )
+from users import rating_scales
 
 CHOICE_PAIR_LENGTH = 2
 
@@ -296,11 +297,7 @@ def episode_duration_input(seconds):
     """Return a duration as the ``mm:ss`` / ``h:mm:ss`` text the form accepts."""
     if not seconds:
         return ""
-    hours, remainder = divmod(int(seconds), 3600)
-    minutes, secs = divmod(remainder, 60)
-    if hours:
-        return f"{hours}:{minutes:02d}:{secs:02d}"
-    return f"{minutes}:{secs:02d}"
+    return seconds_to_clock(seconds)
 
 
 class PodcastDurationField(forms.CharField):
@@ -458,11 +455,56 @@ class RatingScaleFormMixin:
             )
 
     def clean_score(self):
-        """Validate the score field."""
+        """Validate the score field, or derive it from the custom scale's criteria."""
         score = self.cleaned_data.get("score")
+        self._criteria_result = None
+        if self.user and self.user.custom_rating_scale_id and self.data.get(
+            "criteria_submitted",
+        ):
+            return self._clean_criteria_score(score)
         if score is None or not self.user:
             return score
         return self.user.scale_score_for_storage(score)
+
+    def _clean_criteria_score(self, typed_score):
+        """Score an entry from its criterion values; a manual score overrides it."""
+        prefix = "criterion:"
+        raw = {
+            key[len(prefix):]: value
+            for key, value in self.data.items()
+            if key.startswith(prefix)
+        }
+        manual = self.data.get("score_is_manual") in {"1", "true", "on"}
+        manual_score = self.user.scale_score_for_storage(typed_score) if manual else None
+        try:
+            score, computed, manual, cleaned = rating_scales.apply_rating(
+                self.user,
+                raw,
+                manual_score,
+            )
+        except rating_scales.RatingScaleError as error:
+            raise forms.ValidationError(error.message) from error
+        if rating_scales.keeps_plain_score(self.instance, cleaned, manual):
+            # Rated before the custom scale: keep that score unless criteria are filled in.
+            return self.user.scale_score_for_storage(typed_score)
+        self._criteria_result = {
+            "user": self.user,
+            "values": cleaned,
+            "computed": computed,
+            "manual": manual,
+        }
+        return score
+
+    def save(self, commit=True):
+        """Save, then attach the per-criterion values to the saved entry."""
+        instance = super().save(commit=False)
+        result = getattr(self, "_criteria_result", None)
+        if result is not None:
+            instance._pending_entry_rating = result
+        if commit:
+            instance.save()
+            self._save_m2m()
+        return instance
 
 
 class MediaForm(RatingScaleFormMixin, forms.ModelForm):
@@ -874,6 +916,23 @@ class EpisodeForm(RatingScaleFormMixin, forms.ModelForm):
     def clean_status(self):
         """Keep legacy episode-save clients equivalent to adding a watch."""
         return self.cleaned_data.get("status") or Status.COMPLETED.value
+
+    def clean(self):
+        """Complete an open play when the edit gives it a watch date.
+
+        The track modal edits the latest play, so marking an episode watched
+        while a paused check-in left it open resubmits its In Progress status.
+        """
+        cleaned_data = super().clean()
+        if (
+            self.instance.pk
+            and self.instance.status == Status.IN_PROGRESS.value
+            and self.instance.end_date is None
+            and cleaned_data.get("status") == Status.IN_PROGRESS.value
+            and cleaned_data.get("end_date")
+        ):
+            cleaned_data["status"] = Status.COMPLETED.value
+        return cleaned_data
 
 
 class BulkEpisodeTrackForm(forms.Form):
@@ -1383,7 +1442,7 @@ class CollectionEntryForm(forms.ModelForm):
                 attrs={"placeholder": "9.99", "step": "0.01", "min": "0"},
             ),
             "purchase_location": forms.TextInput(
-                attrs={"placeholder": "Steam, NAS, Home, Storage"},
+                attrs={"placeholder": "Amazon"},
             ),
         }
 

@@ -277,6 +277,55 @@ class ImportDataViewTests(TestCase):
             reverse("bulk_delete_by_import_source", args=["movie", "simkl"]),
         )
 
+    def test_bulk_delete_by_source_stays_on_provider_and_clears_stale_runs(self):
+        """Delete all returns to the provider Activity tab and drops the dead undo."""
+        from app.models import Game, Item, MediaTypes, Sources
+        from integrations.models import ImportRun
+
+        steam_run = ImportRun.objects.create(
+            user=self.user, source="steam", status=ImportRun.Status.COMPLETED
+        )
+        other_run = ImportRun.objects.create(
+            user=self.user, source="trakt", status=ImportRun.Status.COMPLETED
+        )
+        items = Item.objects.bulk_create(
+            Item(
+                media_id=f"steam-bulk-{index}",
+                source=Sources.IGDB.value,
+                media_type=MediaTypes.GAME.value,
+                title=f"Steam Bulk {index}",
+            )
+            for index in range(1275)
+        )
+        Game.objects.bulk_create(
+            Game(item=item, user=self.user, status=Status.COMPLETED.value, import_run=steam_run)
+            for item in items
+        )
+
+        activity = self.client.get(
+            reverse("import_data_activity") + "?source=steam", HTTP_HX_REQUEST="true"
+        )
+        provider_url = reverse("provider_detail", args=["steam"]) + "?tab=activity"
+        self.assertContains(
+            activity, f'name="next" value="{provider_url}"', status_code=286
+        )
+
+        # Statistics are marked once for the whole delete, not once per row
+        # (1,275 calls and ~12 s before the refresh was batched).
+        with (
+            patch("app.statistics_cache.invalidate_statistics_cache") as whole,
+            patch("app.statistics_cache.invalidate_statistics_days") as days,
+        ):
+            response = self.client.post(
+                reverse("bulk_delete_by_import_source", args=["game", "steam"]),
+                {"next": provider_url},
+            )
+        self.assertEqual(whole.call_count + days.call_count, 1)
+        self.assertRedirects(response, provider_url, fetch_redirect_response=False)
+        self.assertFalse(Game.objects.filter(user=self.user).exists())
+        self.assertFalse(ImportRun.objects.filter(pk=steam_run.pk).exists())
+        self.assertTrue(ImportRun.objects.filter(pk=other_run.pk).exists())
+
     def test_import_data_activity_media_summary_query_count_is_flat(self):
         """Media summary should not issue one COUNT query per import source (N+1 guard)."""
         from django.db import connection
@@ -359,6 +408,7 @@ class ImportDataViewTests(TestCase):
             "import_youtube_takeout",
             "import_wetrakr",
             "import_tvtime",
+            "import_listenbrainz",
         )
         for route in upload_routes:
             with self.subTest(route=route):
@@ -370,6 +420,9 @@ class ImportDataViewTests(TestCase):
                 start = html.index(action)
                 form_start = html.rindex("<form", 0, start)
                 form = html[form_start : html.index("</form>", start)]
+                if route == "import_youtube_takeout":
+                    self.assertIn(".tgz", form)
+                    self.assertIn(".tar.gz", form)
                 if route == "import_clz":
                     self.assertIn("One Time Import", html[:form_start])
                 else:
@@ -485,6 +538,35 @@ class ImportDataViewTests(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.plex_account.plex_username, "updated-listener")
         mock_fetch_account.assert_called_once_with(self.plex_token)
+
+    def test_plex_status_hides_unexpected_error_text(self):
+        """An unexpected Plex failure is logged; the reply is fixed text."""
+        PlexAccount.objects.create(
+            user=self.user,
+            plex_token=self.plex_token,
+            plex_username="listener",
+        )
+        error = RuntimeError(f"https://plex.example/?X-Plex-Token={self.plex_token}")
+
+        with (
+            patch("users.views.plex.fetch_account", side_effect=error),
+            self.assertLogs("users.views", level="WARNING") as status_logs,
+        ):
+            status = self.client.get(reverse("import_data_plex_status"))
+        with (
+            patch("users.views.plex.list_sections", side_effect=error),
+            self.assertLogs("users.views", level="WARNING") as section_logs,
+        ):
+            sections = self.client.get(reverse("import_data_plex_sections"))
+
+        self.assertEqual(
+            status.json(),
+            {"state": "error", "error": "Could not verify the Plex account."},
+        )
+        self.assertEqual(sections.json()["error"], "Could not refresh Plex libraries.")
+        for text in (*status_logs.output, *section_logs.output):
+            self.assertNotIn(self.plex_token, text)
+            self.assertNotIn("plex.example", text)
 
     @patch("users.views.plex.fetch_account", side_effect=PlexAuthError("bad token"))
     def test_import_data_plex_status_returns_error_state_for_invalid_token(

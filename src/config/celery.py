@@ -5,10 +5,13 @@ from celery import Celery, Task, states
 from celery.exceptions import Ignore
 from celery.signals import (
     worker_before_create_process,
+    worker_init,
     worker_process_init,
     worker_ready,
     worker_shutting_down,
 )
+
+from config.runtime_profile import current_anon_rss_bytes
 
 # Set the default Django settings module for the 'celery' program.
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
@@ -54,12 +57,43 @@ if os.environ.get("FLOPPY_PROCESS_ROLE") != "interactive":
     app.autodiscover_tasks()
 
 
+def _quiet_refused_control_messages():
+    """Log a refused pickle control message once, not as a CRITICAL traceback."""
+    import logging
+
+    from app.log_safety import RejectedControlMessageFilter
+
+    logging.getLogger("kombu.messaging").addFilter(RejectedControlMessageFilter())
+
+
 @worker_ready.connect
 def _enable_fault_log(**_kwargs):
     """Record the traceback of a fatal signal in a worker (see run_state)."""
     from config import run_state
 
     run_state.enable_fault_log()
+
+
+@worker_init.connect
+def _install_control_message_filter(**_kwargs):
+    _quiet_refused_control_messages()
+
+
+@worker_ready.connect
+def _warm_database_on_start(**_kwargs):
+    """Queue a page-cache warm now instead of waiting for the hourly schedule.
+
+    A restart is when the cache is coldest. The interactive worker skips it:
+    the task runs on the background queue and one request is enough.
+    """
+    if os.environ.get("FLOPPY_PROCESS_ROLE") == "interactive":
+        return
+    import logging
+
+    try:
+        app.send_task("Warm database page cache", ignore_result=True)
+    except Exception:  # a start must not fail because the broker is slow
+        logging.getLogger(__name__).debug("startup warm not queued", exc_info=True)
 
 
 @worker_shutting_down.connect
@@ -114,3 +148,33 @@ def _freeze_child_image(**_kwargs):
     """
     gc.collect()
     gc.freeze()
+
+
+def _child_anon_rss_kib():
+    """Return this child's anonymous resident size in KiB, as billiard expects.
+
+    billiard's own reading is ``ru_maxrss``: the child's lifetime *peak*, file
+    pages included. SQLite memory-maps the database, so one task that reads a
+    wide table pushes that peak past the ceiling for good, and the child is
+    recycled after every later task for page cache it cannot give back. A
+    non-positive return makes billiard log "unable to determine memory usage"
+    and keep the child, so an unreadable /proc falls back to billiard's figure.
+    """
+    from billiard import compat
+
+    resident = current_anon_rss_bytes()
+    if resident is None:
+        return compat.mem_rss()
+    return resident // 1024
+
+
+@worker_process_init.connect
+def _measure_child_memory_without_page_cache(**_kwargs):
+    """Make CELERY_WORKER_MAX_MEMORY_PER_CHILD compare what a recycle returns.
+
+    The pool loop looks ``mem_rss`` up in ``billiard.pool`` after each task,
+    so replacing it there, in the child, is enough.
+    """
+    import billiard.pool
+
+    billiard.pool.mem_rss = _child_anon_rss_kib

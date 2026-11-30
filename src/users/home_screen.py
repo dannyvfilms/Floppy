@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import random
 import secrets
+import time
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -21,6 +23,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext
 
+from app.artwork_sizes import card_image_url
 from app.helpers import progress_activity
 from app.library_query import FilterValues, LibraryQuery, LibraryQueryExecutor, SortSpec
 from app.library_query.adapters import (
@@ -1405,7 +1408,9 @@ def _all_media_type_selection(user, filters: dict | None) -> list[str]:
 def _serialize_settings_row(user, row: HomeScreenRow, media_type: str) -> dict:
     """Return one Home Screen settings row for the client."""
     raw_filters = {
-        key: value for key, value in (row.filters or {}).items() if key != "recent_show"
+        key: value
+        for key, value in (row.filters or {}).items()
+        if key not in {"recent_show", "hide_caught_up"}
     }
     filters = _normalized_filter_payload(raw_filters, media_type)
     if media_type == HOME_ALL_MEDIA_TYPE:
@@ -1427,6 +1432,7 @@ def _serialize_settings_row(user, row: HomeScreenRow, media_type: str) -> dict:
         "direction": row.direction,
         "filters": filters,
         "recent_show": recent_show,
+        "hide_caught_up": hides_caught_up(row),
         "title": row_title(row, user),
         "custom_title": row.title or "",
         "summary": row_summary(row, user),
@@ -1469,6 +1475,8 @@ def _row_payload_to_model(
             raise HomeScreenValidationError(msg)
         sort_choices = get_allowed_sort_choices(media_type, row_type)
     elif row_type == HomeScreenRowTypeChoices.UP_NEXT:
+        if row_payload.get("hide_caught_up") is True:
+            filters = {"hide_caught_up": True}
         sort_choices = get_allowed_sort_choices(media_type, row_type)
     elif row_type == HomeScreenRowTypeChoices.RECENTLY_UNRATED:
         sort_choices = []
@@ -1793,6 +1801,7 @@ def _music_shell_items_bulk(
                     media_id=mid,
                     source=Sources.MANUAL.value,
                     media_type=MediaTypes.MUSIC.value,
+                    library_media_type=MediaTypes.MUSIC.value,
                     title=specs_map[mid][1],
                     image=specs_map[mid][2] or settings.IMG_NONE,
                 )
@@ -1812,6 +1821,7 @@ def _music_shell_items_bulk(
                 media_id=mid,
                 source=Sources.MANUAL.value,
                 media_type=MediaTypes.MUSIC.value,
+                library_media_type=MediaTypes.MUSIC.value,
                 title=specs_map[mid][1],
                 image=specs_map[mid][2] or settings.IMG_NONE,
             )
@@ -1889,6 +1899,14 @@ def recent_show_mode(row: HomeScreenRow) -> str:
     if raw not in RECENT_SHOW_MODES:
         return RECENT_SHOW_ALBUM
     return raw
+
+
+def hides_caught_up(row: HomeScreenRow) -> bool:
+    """Return whether an Up Next row leaves out shows with nothing released to watch."""
+    return (
+        row.row_type == HomeScreenRowTypeChoices.UP_NEXT
+        and (row.filters or {}).get("hide_caught_up") is True
+    )
 
 
 def _clean_recent_show(raw) -> str:
@@ -2175,6 +2193,7 @@ def _podcast_show_shell_items_bulk(
             media_id=show.podcast_uuid,
             source=show.source,
             media_type=MediaTypes.PODCAST.value,
+            library_media_type=MediaTypes.PODCAST.value,
             title=show.title,
             image=show.image or settings.IMG_NONE,
         )
@@ -3071,12 +3090,14 @@ for _definition in (
         batch_values=_episode_feed_sort_values,
         direction_in_value=True,
         needs=_MEDIA_AND_MAX,
+        tv_facts=True,
     ),
     SortDef(
         ("home_upcoming",),
         batch_values=_upcoming_values,
         direction_in_value=True,
         needs=_MEDIA,
+        tv_facts=True,
     ),
     SortDef(
         ("home_recent",),
@@ -3084,16 +3105,19 @@ for _definition in (
         sql_order=_recent_sql_order,
         direction_in_value=True,
         needs=_MEDIA,
+        tv_facts=True,
     ),
     SortDef(
         ("home_completion",),
         batch_values=_entry_value_sort(_completion_value),
         needs=_MEDIA_AND_MAX,
+        tv_facts=True,
     ),
     SortDef(
         ("home_episodes_left",),
         batch_values=_entry_value_sort(_episodes_left_value),
         needs=_MEDIA_AND_MAX,
+        tv_facts=True,
     ),
 ):
     register_sort(_definition)
@@ -3129,7 +3153,7 @@ def _library_row_executor(user, row, normalized_filters, *, seed: int):
         seed=seed,
         mixed=mixed,
     )
-    return LibraryQueryExecutor(user, query)
+    return LibraryQueryExecutor(user, query, share_shows=True)
 
 
 def _row_items(user, row, executor, offset, limit, *, seed):
@@ -3149,29 +3173,51 @@ def _row_items(user, row, executor, offset, limit, *, seed):
         return page.items, page.total
 
     updated = int(row.updated_at.timestamp()) if row.updated_at else 0
-    order_key = f"{cache_utils.HOME_ROW_CACHE_PREFIX}_order_{user.id}_{row.id}_{updated}_{seed}"
+
+    def order_key_for(direction):
+        return (
+            f"{cache_utils.HOME_ROW_CACHE_PREFIX}_order_{user.id}_{row.id}"
+            f"_{updated}_{direction}_{seed}"
+        )
+
+    saved_direction = resolve_home_row_direction(row.sort_by, row.direction)
+    order_key = order_key_for(saved_direction)
     ranked_ids = cache.get(order_key)
     if ranked_ids is None:
-        with boundary("home_rank"):
-            ranked_ids = executor.ranked_ids()
-        ttl = (
-            cache_utils.HOME_ROW_CACHE_TTL
-            if row.sort_by == HomeSortChoices.RANDOM
-            else cache_utils.HOME_ROW_ORDER_CACHE_TTL
-        )
-        cache.set(order_key, ranked_ids, ttl)
-        cache_utils.register_home_row_cache_key(user.id, order_key)
+        if row.sort_by == HomeSortChoices.RANDOM:
+            with boundary("home_rank"):
+                ranked_ids = executor.ranked_ids()
+            cache.set(order_key, ranked_ids, cache_utils.HOME_ROW_CACHE_TTL)
+            cache_utils.register_home_row_cache_key(user.id, order_key)
+        else:
+            # One scan serves both directions, so the first flip is as fast as later ones.
+            with boundary("home_rank"):
+                by_direction = executor.ranked_ids_both_directions()
+            for saved in (DirectionChoices.ASC, DirectionChoices.DESC):
+                key = order_key_for(saved)
+                engine = home_engine_direction(row.sort_by, saved)
+                cache.set(key, by_direction[engine], cache_utils.HOME_ROW_ORDER_CACHE_TTL)
+                cache_utils.register_home_row_cache_key(user.id, key)
+            ranked_ids = by_direction[executor.direction]
     window = ranked_ids[offset : offset + limit]
     by_id = Item.objects.defer(*HOME_CARD_UNREAD_ITEM_FIELDS).in_bulk(window)
     return [by_id[item_id] for item_id in window if item_id in by_id], len(ranked_ids)
 
 
 def _row_entries(
-    user, items, *, planning_subtitle: bool = False, podcast_episodes: bool = False,
+    user,
+    items,
+    *,
+    planning_subtitle: bool = False,
+    podcast_episodes: bool = False,
+    upcoming: bool = False,
 ) -> list[HomeRowEntry]:
     """Decorate one window of a shelf as Home cards."""
     with boundary("home_cards"):
         media_lookup = _media_lookup_for_items(user, items)
+        if upcoming:
+            # Cached rankings store item IDs; the visible trackers are loaded again.
+            BasicMedia.objects._annotate_next_event(media_lookup.values())
     from app.media_list_filters import attach_card_collection_platforms
 
     attach_card_collection_platforms(user, items)
@@ -3188,6 +3234,10 @@ def _row_entries(
             subtitle = f"{show_title} • {identity}" if show_title else identity
             if not item.image or item.image == settings.IMG_NONE:
                 item.image = season.item.image or getattr(show_item, "image", "") or settings.IMG_NONE
+        elif podcast_episodes and item.media_type == MediaTypes.PODCAST.value:
+            show_image = getattr(getattr(media, "show", None), "image", "")
+            if show_image and (not item.image or item.image == settings.IMG_NONE):
+                item.image = show_image
         entries.append(HomeRowEntry(
             item=item, media=media,
             use_podcast_show=bool(getattr(media, "use_podcast_show", False)) and not podcast_episodes,
@@ -3220,7 +3270,7 @@ def _custom_list_row_executor(user, row, *, seed: int):
         sort_list_id=row.custom_list_id,
         dedupe_cross_provider=False,
     )
-    return LibraryQueryExecutor(user, query)
+    return LibraryQueryExecutor(user, query, share_shows=True)
 
 
 def _custom_list_row_window(user, row, offset, limit, *, seed):
@@ -3276,7 +3326,13 @@ def _library_row_window(user, row, offset, limit, *, seed):
     executor = _library_row_executor(user, row, normalized, seed=seed)
     items, total = _row_items(user, row, executor, offset, limit, seed=seed)
     planning = (normalized.get("status") or []) == [Status.PLANNING.value]
-    return _row_entries(user, items, planning_subtitle=planning, podcast_episodes=row.media_type == HOME_ALL_MEDIA_TYPE), total
+    return _row_entries(
+        user,
+        items,
+        planning_subtitle=planning,
+        podcast_episodes=row.media_type == HOME_ALL_MEDIA_TYPE,
+        upcoming=row.sort_by == HomeSortChoices.UPCOMING,
+    ), total
 
 
 def _recently_unrated_episode_entries(user, media_type: str) -> list[HomeRowEntry]:
@@ -3519,7 +3575,88 @@ def _build_row_section(
         if media_type in SQUARE_HOME_MEDIA_TYPES
         else "media-grid",
         "poll_for_covers": poll_for_covers,
+        "opposite_artwork": (
+            _opposite_direction_artwork(user, row, seed=seed) if batch_start == 0 else []
+        ),
     }
+
+
+OPPOSITE_ARTWORK_MEDIA_TYPES = frozenset({
+    MediaTypes.TV.value,
+    MediaTypes.MOVIE.value,
+    MediaTypes.ANIME.value,
+    MediaTypes.GAME.value,
+    MediaTypes.MANGA.value,
+    MediaTypes.BOOK.value,
+    MediaTypes.COMIC.value,
+    MediaTypes.BOARDGAME.value,
+})
+
+
+def _opposite_direction_artwork(user, row, limit: int = 8, *, seed: int = 0) -> list[str]:
+    """Return the first covers a direction flip would show, for the client to prefetch.
+
+    The first flip otherwise waits for covers it could not know about. Only
+    plain library shelves qualify; the opposite order is cheap because a
+    Python-ordered shelf caches both directions together.
+    """
+    if (
+        row.row_type != HomeScreenRowTypeChoices.LIBRARY_QUERY
+        or row.media_type not in OPPOSITE_ARTWORK_MEDIA_TYPES
+        or row.sort_by == HomeSortChoices.RANDOM
+    ):
+        return []
+    flipped = copy.copy(row)
+    current = resolve_home_row_direction(row.sort_by, row.direction)
+    flipped.direction = (
+        DirectionChoices.ASC if current == DirectionChoices.DESC else DirectionChoices.DESC
+    )
+    normalized = _normalized_filter_payload(row.filters or {}, row.media_type)
+    executor = _library_row_executor(user, flipped, normalized, seed=seed)
+    items, _total = _row_items(user, flipped, executor, 0, limit, seed=seed)
+    # The same card-size URL the card will load, so the prefetch warms that file.
+    return [
+        card_image_url(item.image)
+        for item in items
+        if item.image and item.image != settings.IMG_NONE and item.image.startswith("http")
+    ]
+
+
+_HOME_ROW_BUILD_LOCK_TTL = 30
+
+
+def cache_utils_key(user, row, items_limit: int = 14) -> str:
+    """Cache key of a row's built section (shared with tests that stage the build marker)."""
+    from app import cache_utils
+
+    return cache_utils.build_home_row_cache_key(user.id, row.id, items_limit)
+
+
+_HOME_ROW_WAIT_SECONDS = 4.0
+_HOME_ROW_WAIT_STEP = 0.05
+
+
+def _wait_for_row_in_flight(cache, cache_key):
+    """Return the row another request is building, once it lands in the cache.
+
+    A page loaded twice (two tabs, the installed app next to Safari, a retry)
+    asks for the same cold row at the same moment, and each request used to
+    build it. The first marks the row as building; later ones wait for its
+    result instead of repeating the work, and build it themselves if it does
+    not land in time, so a stalled builder never blocks a page. The marker is
+    advisory, not a lock: two requests that both see none still both build.
+    """
+    if cache.get(f"{cache_key}_building") is None:
+        return None
+    deadline = time.monotonic() + _HOME_ROW_WAIT_SECONDS
+    while time.monotonic() < deadline:
+        time.sleep(_HOME_ROW_WAIT_STEP)
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return cached
+        if cache.get(f"{cache_key}_building") is None:
+            return cache.get(cache_key)
+    return None
 
 
 def _cached_row_section(
@@ -3541,19 +3678,54 @@ def _cached_row_section(
 
     cache_key = cache_utils.build_home_row_cache_key(user.id, row.id, items_limit)
     cached = None if refresh else cache.get(cache_key)
+    if cached is None and not refresh:
+        cached = _wait_for_row_in_flight(cache, cache_key)
     if cached is None:
-        with boundary("home_row"):
-            section = _build_row_section(user, row, media_type, items_limit)
-        cache.set(
-            cache_key,
-            section if section is not None else _HOME_ROW_EMPTY_SENTINEL,
-            cache_utils.HOME_ROW_CACHE_TTL,
-        )
-        cache_utils.register_home_row_cache_key(user.id, cache_key)
+        lock_key = f"{cache_key}_building"
+        cache.set(lock_key, 1, _HOME_ROW_BUILD_LOCK_TTL)
+        try:
+            with boundary("home_row"):
+                section = _build_row_section(user, row, media_type, items_limit)
+            cache.set(
+                cache_key,
+                section if section is not None else _HOME_ROW_EMPTY_SENTINEL,
+                cache_utils.HOME_ROW_CACHE_TTL,
+            )
+            cache_utils.register_home_row_cache_key(user.id, cache_key)
+            if section is not None and section.get("poll_for_covers"):
+                from app.home_artwork import record_cover_baseline
+
+                record_cover_baseline(user)
+        finally:
+            cache.delete(lock_key)
         return section
     if cached == _HOME_ROW_EMPTY_SENTINEL:
         return None
     return cached
+
+
+def _cached_released_ids(user, query) -> list[int]:
+    """Return the Up Next membership scan, cached like a shelf's id order.
+
+    The scan hydrates the whole in-progress library in Python (about 0.2 s per
+    thousand shows), and it ran on every section build, so the 60 s section
+    expiry re-paid it even while the shelf order itself was cached. It has the
+    same media-write invalidation as that order; the shorter lifetime bounds
+    how long a newly released episode can take to appear, since air dates move
+    without any user write.
+    """
+    from django.core.cache import cache
+
+    from app import cache_utils
+
+    key = f"{cache_utils.HOME_ROW_CACHE_PREFIX}_released_{user.id}"
+    released_ids = cache.get(key)
+    if released_ids is None:
+        with boundary("home_rank"):
+            released_ids = LibraryQueryExecutor(user, query, share_shows=True).ranked_ids()
+        cache.set(key, released_ids, cache_utils.HOME_ROW_RELEASED_CACHE_TTL)
+        cache_utils.register_home_row_cache_key(user.id, key)
+    return released_ids
 
 
 def _episode_feed_row_window(user, row, offset, limit, seed):
@@ -3569,24 +3741,27 @@ def _episode_feed_row_window(user, row, offset, limit, seed):
     )
     # Keep ended shows only while they have released episodes left. Use the
     # library's progress policy, rather than calculating a second watch state.
-    released_ids = LibraryQueryExecutor(
+    released_ids = _cached_released_ids(
         user, query.with_sort(MediaSortChoices.TITLE, DirectionChoices.ASC),
-    ).ranked_ids()
-    continuing = Item.objects.annotate(
-        production_status=Lower(Replace(Trim("status"), Value("_"), Value(" "))),
-    ).exclude(production_status__in=TERMINAL_PRODUCTION_STATUSES)
+    )
+    within = Q(pk__in=released_ids)
+    # By default a caught-up show that is still airing stays, counting down to
+    # its next episode; the row's option leaves it out until one is released.
+    if not hides_caught_up(row):
+        continuing = Item.objects.annotate(
+            production_status=Lower(Replace(Trim("status"), Value("_"), Value(" "))),
+        ).exclude(production_status__in=TERMINAL_PRODUCTION_STATUSES)
+        within |= Q(pk__in=continuing.values("pk"))
     query = replace(
         query,
         filters=replace(query.filters, progress="all"),
         include_collection_only=False,
-        within=Item.objects.filter(
-            Q(pk__in=released_ids) | Q(pk__in=continuing.values("pk")),
-        ).values("pk"),
+        within=Item.objects.filter(within).values("pk"),
     )
     items, total = _row_items(
         user,
         row,
-        LibraryQueryExecutor(user, query),
+        LibraryQueryExecutor(user, query, share_shows=True),
         offset,
         limit,
         seed=seed,

@@ -23,6 +23,7 @@ IMPORTS = {
     "gpodder": ("GPodder", "podcasts"),
     "lastfm": ("Last.fm", "music"),
     "koito": ("Koito", "music"),
+    "listenbrainz": ("ListenBrainz", "music"),
     "trakt": ("Trakt", "screen"),
     "mdblist": ("MDBList", "screen"),
     "simkl": ("SIMKL", "screen anime_manga"),
@@ -65,7 +66,7 @@ TRACKING = {
 # These import actions require a user-supplied export and cannot recur.
 FILE_ONLY_IMPORTS = frozenset({
     "clz", "yamtrack_native", "hltb", "playnite", "grouvee", "imdb", "goodreads",
-    "storygraph", "youtube", "wetrakr", "tvtime",
+    "storygraph", "youtube", "wetrakr", "tvtime", "listenbrainz",
 })
 ONE_TIME_IMPORTS = FILE_ONLY_IMPORTS | {"mangabaka"}
 
@@ -141,6 +142,7 @@ IMPORT_MEDIA = {
     "gpodder": "podcast",
     "lastfm": "music",
     "koito": "music",
+    "listenbrainz": "music",
     "trakt": "movie tv",
     "mdblist": "movie tv",
     "simkl": "movie tv anime",
@@ -188,6 +190,7 @@ IMPORT_DESCRIPTIONS = {
     "gpodder": "Import podcast history from GPodder.",
     "lastfm": "Import listening history from Last.fm.",
     "koito": "Import listening history from a self-hosted Koito server.",
+    "listenbrainz": "Import listening history from a ListenBrainz export.",
     "trakt": "Import movies and TV shows from Trakt.",
     "mdblist": "Import watch history and ratings from MDBList.",
     "simkl": "Import movies, TV shows and anime from Simkl.",
@@ -254,6 +257,7 @@ CARD_DESCRIPTIONS = {
     "kitsu": "Import anime and manga lists.",
     "kodi": "Track playback from your media player.",
     "koito": "Import music listening history.",
+    "listenbrainz": "Import listening history from a file.",
     "komga": "Import your reading progress.",
     "koreader": "Import your reading progress.",
     "lastfm": "Import listens and music data.",
@@ -348,7 +352,7 @@ def catalog():
     result["jellyfin"]["import"] = True
     for slug in ("jellyfin", "emby", "kodi"):
         result[slug]["sync"] = True
-    for slug in ("mal", "tmdb", "wetrakr"):
+    for slug in ("mal", "tmdb", "wetrakr", "simkl"):
         result[slug]["sync"] = True
     # Audiobookshelf supplies metadata for imported items, rather than acting as
     # the selectable search/default provider for books or podcasts.
@@ -439,17 +443,26 @@ def provider_state(provider, user):
     enabled operations. None of these labels promises that a service is healthy.
     """
     slug = provider["slug"]
+    spec = credentials.REGISTRY.get(slug)
     credentials_available = bool(
         provider.get("credential") and credentials.is_configured(slug, user)
     )
     account = (
-        getattr(user, f"{slug}_account", None) if slug in _ACCOUNT_PROVIDERS else None
+        getattr(user, f"{slug}_account", None)
+        if slug in _ACCOUNT_PROVIDERS and slug != "jellyfin"
+        else None
     )
     servers = (
         list(getattr(user, f"{slug}_instances").all())
         if slug in _SERVER_PROVIDERS
         else []
     )
+    # Jellyfin may hold several connections (#2111). The first stands in where
+    # one account's options are summarized; push and pull options are per
+    # connection, and attention comes from any of them.
+    if slug == "jellyfin":
+        servers = list(user.jellyfin_accounts.all())
+        account = servers[0] if servers else None
     account_saved = bool(account or servers)
     attention = bool(
         getattr(account, "connection_broken", False)
@@ -475,8 +488,7 @@ def provider_state(provider, user):
         connection = "Webhook events received"
     elif account_saved:
         connection = "Account saved"
-    elif credentials_available:
-        spec = credentials.REGISTRY.get(slug)
+    elif credentials_available and not (spec and spec.bundled_only):
         sources = {credentials.source_of(slug, field.name, user) for field in spec.fields if field.required} if spec else set()
         connection = "Bundled credentials available" if sources == {credentials.SOURCE_DEFAULT} else "Credentials available"
     elif provider.get("public_access"):
@@ -509,7 +521,13 @@ def provider_state(provider, user):
             if account
             else "Needs setup"
         )
-    if slug in {"tmdb", "wetrakr"} and provider.get("sync"):
+    if slug in {"tmdb", "wetrakr", "simkl"} and provider.get("sync"):
+        sync_saved, sync_waiting = account_saved, awaiting_authorization
+        if slug == "simkl":
+            # SIMKL's import has no saved account; this is the sending login.
+            push_login = getattr(user, "simkl_account", None)
+            sync_saved = bool(push_login)
+            sync_waiting = bool(push_login and push_login.is_pending)
         bindings = user.sync_bindings.filter(
             client_kind=slug, status="active", kill_switch=False
         )
@@ -520,11 +538,14 @@ def provider_state(provider, user):
         )
         capabilities["sync"] = (
             ("Enabled" if enabled else "Not enabled")
-            if account_saved and not awaiting_authorization
+            if sync_saved and not sync_waiting
             else "Needs setup"
         )
     return {
         "credentials_available": credentials_available,
+        # An account a person links is separate from the API credentials Floppy
+        # holds. Providers with one show "linked" and credentials separately.
+        "account_linkable": slug in _ACCOUNT_PROVIDERS | _SERVER_PROVIDERS or slug == "seerr",
         "account_saved": account_saved,
         "attention": attention,
         "connection": connection,

@@ -546,6 +546,40 @@ class MediaListViewTests(TestCase):
         self.assertIn("Rick Astley · 3:33", lines)
         self.assertContains(response, 'class="media-grid media-grid-video"')
 
+    def test_video_title_filter_operators_combine_with_channel_for_bulk_selection(self):
+        """Both library transports resolve matching item IDs through the same Title filter."""
+        video_ids = {}
+        for title, channel in (
+            ("Redstone", "Builder"), ("Redstone Tools", "Builder"),
+            ("Old Redstone", "Builder"), ("Other", "Builder"), ("Redstone News", "News"),
+        ):
+            item = Item.objects.create(
+                media_id=title, source=Sources.YOUTUBE.value, media_type=MediaTypes.VIDEO.value,
+                title=title, authors=[channel],
+            )
+            Video.objects.create(item=item, user=self.user, status=Status.COMPLETED.value, channel=channel)
+            video_ids[title] = item.pk
+
+        url = reverse("medialist", args=[MediaTypes.VIDEO.value])
+        self.assertContains(self.client.get(url), '"key": "title", "label": "Title"')
+        for mode, matches in (
+            ("contains", ["Redstone", "Redstone Tools", "Old Redstone"]),
+            ("not_contains", ["Other"]),
+            ("is", ["Redstone"]),
+            ("is_not", ["Redstone Tools", "Old Redstone", "Other"]),
+            ("starts_with", ["Redstone", "Redstone Tools"]),
+            ("ends_with", ["Redstone", "Old Redstone"]),
+        ):
+            with self.subTest(mode=mode):
+                filters = {"title": "redSTONE", "title_mode": mode, "author": "builder"}
+                web = self.client.get(url, {**filters, "bulk_ids": "1"})
+                api = self.client.get("/api/v1/media/video/item-ids/", filters)
+                expected = {video_ids[title] for title in matches}
+                self.assertEqual(web.status_code, 200)
+                self.assertEqual(api.status_code, 200)
+                self.assertEqual(set(web.json()["item_ids"]), expected)
+                self.assertEqual(set(api.json()["item_ids"]), expected)
+
     def test_season_media_list_with_status_filter_does_not_500(self):
         """Season rows derive end_date from episodes, so the SQL latest-status
         subquery must not be used for them (#1222).
@@ -3587,25 +3621,33 @@ class MediaListViewTests(TestCase):
         self.assertNotIn(movie_item.id, movie_ids)
 
     def test_media_list_layout_toggle_uses_shared_filter_serializer(self):
-        """Grid/table links should reuse the shared serializer instead of manual query strings."""
+        """The settings menu island switches layout through the page's shared serializer, not a query string of its own."""
         response = self.client.get(reverse("medialist", args=[MediaTypes.MOVIE.value]))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(
-            response,
-            ":href=\"layoutHref(layout === 'grid' ? 'table' : 'grid')\"",
-        )
+        self.assertContains(response, "data-settings-menu-root")
         self.assertContains(
             response,
             "layoutHref(nextLayout) { return buildMediaListHref(this.mediaListUrl, document.getElementById('filter-form'), { layout: nextLayout }); }",
         )
-        self.assertContains(
-            response,
-            '@click="$el.href = layoutHref(layout === \'grid\' ? \'table\' : \'grid\'); open = false"',
-        )
         self.assertNotContains(
             response, "layout = layout === 'grid' ? 'table' : 'grid'"
         )
+
+    def test_filters_status_and_sort_are_the_shared_filter_bar_island(self):
+        """The three toolbar dropdowns mount the shared FilterBar, which groups the date options under Date."""
+        response = self.client.get(reverse("medialist", args=[MediaTypes.MOVIE.value]))
+
+        self.assertContains(response, "data-filter-bar-root")
+        self.assertContains(response, '"date": "Date"')
+        self.assertContains(response, '"releaseDate": "Release date"')
+        self.assertContains(response, '"addedDate": "Added date"')
+        self.assertContains(response, '"completedDate": "Completed date"')
+        self.assertContains(response, '"releaseStatus": "Release status"')
+        for key in ("year", "release"):
+            self.assertContains(response, f'"key": "{key}"')
+        for key in ("releaseDate", "dateAdded", "completedDate"):
+            self.assertContains(response, f'"key": "{key}"')
 
     def test_comic_media_list_can_switch_to_issue_subview(self):
         """Comic media list should reuse the music-style subview switch for issues."""
@@ -4599,3 +4641,18 @@ class GameGroupingViewTests(TestCase):
 
         self.assertEqual(response.context["current_group_by"], "item")
         self.assertEqual(response.context["media_groups"], [])
+
+    def test_group_drilldown_keeps_the_library_alphabet_symbol(self):
+        """The alphabet rail samples the library, including games outside a group."""
+        self._game(1, "Éclair", franchise=("10", "First"))
+        self._game(2, "Ωmega", franchise=("20", "Second"))
+
+        response = self.client.get(
+            self.url, {"group_by": "franchise", "group": "id:20"},
+        )
+
+        self.assertEqual(response.context["alphabet_other_initial"], "É")
+        self.assertEqual(
+            [entry.item.title for entry in response.context["media_list"]],
+            ["Ωmega"],
+        )
