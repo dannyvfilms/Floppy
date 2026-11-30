@@ -623,7 +623,7 @@ class ConnectionCardPageTests(TestCase):
 
         for account in (self.first, self.second):
             self.assertIn(f'id="form-jellyfin_history_{account.id}"', html)
-            self.assertIn(f'id="form-jellyfin_pull_{account.id}"', html)
+            self.assertIn(f'id="file-import-jellyfin-pr-import-{account.id}"', html)
             self.assertIn(f'id="file-import-jellyfin-pr-import-{account.id}"', html)
         self.assertEqual(html.count('name="playback_reporting_file"'), 2)
 

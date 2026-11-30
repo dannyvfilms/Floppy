@@ -105,9 +105,10 @@ def jellyfin_connection_forms(request, tab, accounts, pull_interval_minutes):
                                 "scheduled_push_enabled", "instant_push_enabled")}, submit="Save Settings")
             history.update(tab="import", title=titled(_("Jellyfin → Floppy")), intro=_pull_status(user, account))
             forms.append((f"jellyfin_history_{account.id}", history))
+            # Not drawn as its own card: it is the server source of the import
+            # card, kept here so a native client can submit it.
             pull = _form(request, f"jellyfin-pull-{account.id}", "jellyfin_pull_now", [], base, submit="Import history now")
-            pull.update(tab="import", title=titled(_("Import history now")), intro=_(
-                "No manual export needed. Floppy pulls your watch history straight from your Jellyfin server: full per-play history via the Playback Reporting plugin's API when it's reachable with an admin key, otherwise a one-event-per-item backfill of what Jellyfin currently marks as watched."))
+            pull.update(tab="source")
             forms.append((f"jellyfin_pull_{account.id}", pull))
     return forms
 
@@ -159,12 +160,6 @@ def build(request, slug, tab, context):
             {"name": "time", "type": "time", "label": _("Import Time"), "value": str(user.import_time)[:5], "required": True,
              "showWhen": {"name": "frequency", "not": "once"}},
         ], {"mode": user.import_mode}, submit="Import")
-        forms["wetrakr_import"].update(
-            title=_("Import from your account"),
-            intro=_("Bring in your plays, watchlist, ratings, notes and lists."),
-        )
-        forms["wetrakr_import"]["followPreferences"] = True
-        forms["wetrakr_import"]["blockedLabel"] = _("This import mode is not supported by this provider.")
     elif slug == "koreader":
         account = context.get("koreader_account")
         connected = bool(account and (account.is_connected() if callable(account.is_connected) else account.is_connected))

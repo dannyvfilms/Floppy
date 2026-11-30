@@ -89,24 +89,145 @@ def file_import(request, slug, preferences, context=None):
     return model
 
 
-def jellyfin_file_imports(request, accounts):
-    """One Playback Reporting TSV upload per Jellyfin connection.
+def _import_source(request, preferences, *, description, submit="Import", action="", **extra):
+    """One import control: a button (and any fields) posting the saved preferences."""
+    return {
+        "action": reverse(action) if action else "", "csrf": get_token(request), "next": request.get_full_path(),
+        "values": preferences["values"], "description": description, "submitLabel": submit,
+        "postFields": [{"name": name, "key": name} for name in ("frequency", "time", "mode")],
+        "files": [], "textFields": [], "mediaTypes": [], "autoSubmit": False, "note": "",
+        "blockedLabel": _("This import mode is not supported by this provider."),
+        **extra,
+    }
 
-    The file is read against the connection it is sent to, so each model carries
-    that connection's id as a hidden value the client posts with the file.
+
+def _sourced_import(preferences, sources, default=None):
+    """Describe a provider's ways to import as one card with a Source dropdown."""
+    return {
+        "sourcesLabel": _("Source"), "values": preferences["values"],
+        "default": default or sources[0][0],
+        "sources": [{"value": value, "label": label, "model": model} for value, label, model in sources],
+    }
+
+
+def _needs_connection(request, preferences, slug, description):
+    """Describe a source that cannot run yet: why, and a link to Connection."""
+    return _import_source(
+        request, preferences, description=description, submit=_("Open Connection"),
+        href=reverse("provider_detail", args=[slug]) + "?tab=connection",
+        native={"type": "tab", "tab": "connection"},
+    )
+
+
+def _wetrakr_sources(request, preferences, context):
+    account = getattr(request.user, "wetrakr_account", None)
+    connected = bool(account and account.is_connected)
+    if connected:
+        from_account = _import_source(
+            request, preferences, action="import_wetrakr_account",
+            description=_("Bring in your plays, watchlist, ratings, notes and lists."),
+            native={"type": "form", "key": "wetrakr_import"},
+        )
+    else:
+        from_account = _needs_connection(request, preferences, "wetrakr", _("Connect WeTrakr to import automatically."))
+    return _sourced_import(preferences, [
+        ("account", _("WeTrakr account"), from_account),
+        ("file", _("Export file"), file_import(request, "wetrakr", preferences, context)),
+    ], default="account" if connected else "file")
+
+
+def _hardcover_sources(request, preferences, context):
+    ready = bool(context.get("hardcover_personal_key"))
+    if ready:
+        from_account = _import_source(
+            request, preferences, action="hardcover_sync",
+            description=_("Pull your shelves, ratings and progress using your API key."),
+            native={"type": "form", "key": "hardcover_sync"},
+        )
+    else:
+        from_account = _needs_connection(request, preferences, "hardcover", _("Save a Hardcover API key to turn this on."))
+    return _sourced_import(preferences, [
+        ("account", _("Hardcover account"), from_account),
+        ("file", _("CSV file"), file_import(request, "hardcover", preferences, context)),
+    ], default="account" if ready else "file")
+
+
+def _trakt_sources(request, preferences, context):
+    export = _import_source(
+        request, preferences, action="import_trakt_export_file", submit=_("Select Export File"),
+        description=_("Upload the .zip from a Trakt data export to import your history, ratings, watchlist, collection and lists. Individual .json files and the older .csv export also work. Importing lists replaces any lists previously imported from Trakt."),
+        selectLabel=_("Select Export File"), fileField="trakt_export", accept=".zip,.json,.csv",
+        multiple=True, binary=True, autoSubmit=True, anyMode=True,
+        postFields=[{"name": "mode", "key": "mode"}],
+        oneTime={"label": _("One-time"), "title": _("File uploads can't be scheduled. This file imports once, now.")},
+    )
+    del export["files"]
+    if not context.get("trakt_configured"):
+        export["note"] = _("Username and account imports need TRAKT_API and TRAKT_API_SECRET to be set.")
+        return _sourced_import(preferences, [("file", _("Export file"), export)])
+    public = _import_source(
+        request, preferences, action="import_trakt_public",
+        description=_("Import a public Trakt profile."),
+        textFields=[{"name": "user", "label": _("Username"), "type": "text",
+                     "placeholder": _("Public Trakt username"), "required": True}],
+        native={"type": "username"},
+    )
+    private = _import_source(
+        request, preferences, action="trakt_oauth", submit=_("Connect with Trakt & Import"),
+        description=_("Connect with Trakt and import your private profile."),
+        note=_("Your Trakt app needs this Redirect URI: %(uri)s") % {"uri": context.get("trakt_redirect_uri", "")},
+        native={"type": "browser"},
+    )
+    return _sourced_import(preferences, [
+        ("public", _("Public profile"), public),
+        ("private", _("Private profile"), private),
+        ("file", _("Export file"), export),
+    ])
+
+
+# Providers with more than one way to import share one card and a Source dropdown.
+IMPORT_SOURCES = {
+    "wetrakr": _wetrakr_sources,
+    "hardcover": _hardcover_sources,
+    "trakt": _trakt_sources,
+}
+
+
+def jellyfin_file_imports(request, accounts, preferences):
+    """One import card per Jellyfin connection: from the server, or a TSV upload.
+
+    Both are read against the connection they are sent to, so each model carries
+    that connection's id as a hidden value the client posts back.
     """
     several = len(accounts) > 1
-    return [{
-        "id": f"jellyfin-pr-import-{account.id}",
-        "title": _("Playback Reporting TSV") + (f": {account.display_name}" if several or account.name else ""),
-        "action": reverse("jellyfin_playback_reporting_import"), "csrf": get_token(request),
-        "next": request.get_full_path(), "hidden": {"account_id": account.id}, "accountId": account.id,
-        "values": {}, "postFields": [], "textFields": [], "mediaTypes": [], "multiple": False,
-        "description": _("Or upload a Playback Reporting TSV manually. Only needed if your key can't reach the Playback Reporting API (e.g. a non-admin key) and you'd rather not use the current-watched-state backfill above."),
-        "fileField": "playback_reporting_file", "accept": ".tsv,.txt,text/tab-separated-values,text/plain",
-        "selectLabel": _("Select TSV file"), "autoSubmit": False, "submitLabel": _("Import / reimport history"),
-        "note": "", "blockedLabel": "",
-    } for account in accounts]
+    cards = []
+    for account in accounts:
+        hidden = {"account_id": account.id}
+        server = _import_source(
+            request, preferences, action="jellyfin_pull_now", submit=_("Import history now"),
+            description=_("Pull your watch history straight from your Jellyfin server."),
+            hidden=hidden, postFields=[], anyMode=True,
+            native={"type": "form", "key": f"jellyfin_pull_{account.id}"},
+        )
+        upload = {
+            "action": reverse("jellyfin_playback_reporting_import"), "csrf": get_token(request),
+            "next": request.get_full_path(), "hidden": hidden,
+            "values": {}, "postFields": [], "textFields": [], "mediaTypes": [], "multiple": False,
+            "description": _("Upload a Playback Reporting TSV if your key can't reach the plugin."),
+            "fileField": "playback_reporting_file", "accept": ".tsv,.txt,text/tab-separated-values,text/plain",
+            "selectLabel": _("Select TSV file"), "autoSubmit": False, "submitLabel": _("Import / reimport history"),
+            "note": "", "blockedLabel": "", "anyMode": True,
+        }
+        cards.append({
+            "id": f"jellyfin-pr-import-{account.id}",
+            "title": _("Import options") + (f": {account.display_name}" if several or account.name else ""),
+            "accountId": account.id,
+            **_sourced_import(preferences, [
+                ("server", _("Jellyfin server"), server),
+                ("file", _("TSV file"), upload),
+            ]),
+        })
+    return cards
 
 
 def import_preferences(request, slug, context=None):

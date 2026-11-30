@@ -396,22 +396,15 @@ def provider_detail(request, slug):
     if (tab == "connection" and slug in {"jellyfin", "seerr", "plex"}) or (tab in {"connection", "import", "tracking"} and slug == "stremio"):
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
     if slug == "wetrakr" and tab == "import":
+        # Rebuilt from this form when the native client submits the account source.
         account = getattr(request.user, "wetrakr_account", None)
         context["wetrakr_import_ready"] = bool(account and account.is_connected)
-        if not context["wetrakr_import_ready"]:
-            context["account_import_action"] = {
-                "description": _("Connect WeTrakr to import automatically."),
-                "label": _("Open Connection"),
-                "action": "",
-                "href": reverse("provider_detail", args=[slug]) + "?tab=connection",
-                "csrf": get_token(request), "next": request.get_full_path(),
-            }
     if slug in {"plex", "jellyfin", "seerr", "koreader", "hardcover", "wetrakr"}:
         context["provider_forms"] = provider_forms.build(request, slug, tab, context)
     if slug == "jellyfin" and tab in {"sync", "import"}:
         # One set of cards per connection; the web template and the native client both read these.
         accounts = list(context.get("jellyfin_accounts") or [])
-        uploads = provider_ui.jellyfin_file_imports(request, accounts) if tab == "import" else []
+        uploads = provider_ui.jellyfin_file_imports(request, accounts, provider_ui.import_preferences(request, slug, context)) if tab == "import" else []
         context["jellyfin_file_imports"] = uploads
         context["jellyfin_connection_cards"] = [{
             "id": account.id,
@@ -421,7 +414,9 @@ def provider_detail(request, slug):
         } for account in accounts]
     if tab == "import" and slug != "anilist":
         context["import_preferences"] = provider_ui.import_preferences(request, slug, context)
-        if slug in provider_ui.FILE_IMPORTS:
+        if slug in provider_ui.IMPORT_SOURCES:
+            context["file_import"] = provider_ui.IMPORT_SOURCES[slug](request, context["import_preferences"], context)
+        elif slug in provider_ui.FILE_IMPORTS:
             context["file_import"] = provider_ui.file_import(request, slug, context["import_preferences"], context)
         if slug == "clz":
             preferences = context["import_preferences"]

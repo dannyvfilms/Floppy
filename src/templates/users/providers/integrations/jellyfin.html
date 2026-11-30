@@ -222,13 +222,15 @@
     <div class="space-y-4 mb-6" x-show="activeIntegration === 'all' || activeIntegration === 'jellyfin'" x-transition.opacity.duration.150ms>
       {% for card in jellyfin_connection_cards %}
         {% for key, form in card.forms %}
+          {% if form.tab != "source" %}
           {% include "users/components/settings_form_island.html" with form_model=form form_props_id="form-"|add:key %}
+          {% endif %}
         {% endfor %}
         {% for upload in card.file_imports %}
           {% with props_id="file-import-"|add:upload.id %}
           {{ upload|json_script:props_id }}
           <div data-file-import-root data-props-id="{{ props_id }}" x-ignore hx-disable>
-            {% include "users/components/file_import_fallback.html" with file_import=upload %}
+            {% include "users/components/import_sources_fallback.html" with file_import=upload %}
           </div>
           {% endwith %}
         {% endfor %}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ProviderActivityList, ProviderImportPanel } from '../providers/ProviderImportPanel';
 import { ProviderLinkCard } from '../providers/ProviderLinkCard';
@@ -40,7 +40,7 @@ export const providerDetailCopy = {
 const FORMS_BY_TAB = {
   connection: ['koreader', 'seerr_settings'],
   tracking: ['jellyfin_events', 'plex_usernames', 'seerr_settings', 'group_scrobbled_anime'],
-  import: ['plex_mark_watched', 'hardcover_sync', 'wetrakr_import'],
+  import: ['plex_mark_watched'],
 };
 const FORM_TITLES = {
   jellyfin_events: 'Jellyfin Webhook Events',
@@ -48,8 +48,6 @@ const FORM_TITLES = {
   plex_mark_watched: 'Plex Watched Changes',
   koreader: 'KOReader',
   seerr_settings: 'Seerr Settings',
-  hardcover_sync: 'Hardcover sync',
-  wetrakr_import: 'Import from your account',
   group_scrobbled_anime: 'Media Server Scrobbles',
 };
 
@@ -125,10 +123,22 @@ function formatSize(size) {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function FileImportCard({ model, copy, onImportFile, pickFiles, onOpenUrl, onOpenActivity, palette, buttonPalette }) {
+function FileImportCard({ model, copy, preferences, onImportFile, onSaveForm, onImport, onTab, pickFiles, onOpenUrl, onOpenActivity, palette, buttonPalette }) {
   const [status, setStatus] = useState({ message: '', ok: true, busy: false, done: false });
-  async function submit({ values }) {
-    const picked = values?.[model.fileField];
+  // `source` is the chosen entry of a provider with several ways to import.
+  async function submit({ values }, source = model) {
+    if (source.native) {
+      setStatus({ message: '', ok: true, busy: true, done: false });
+      try {
+        if (source.native.type === 'form') await onSaveForm?.(source.native.key, values);
+        else await onImport?.({ username: values.user, mode: values.mode, frequency: values.frequency, time: values.time });
+        setStatus({ message: copy.importQueued, ok: true, busy: false, done: true });
+      } catch (reason) {
+        setStatus({ message: reason?.message || copy.importFailed, ok: false, busy: false, done: false });
+      }
+      return;
+    }
+    const picked = values?.[source.fileField];
     const file = Array.isArray(picked) ? picked[0] : null;
     if (!file) return;
     const size = formatSize(file.size);
@@ -137,7 +147,7 @@ function FileImportCard({ model, copy, onImportFile, pickFiles, onOpenUrl, onOpe
       await onImportFile?.({
         name: file.name, content: file.text, contentBase64: file.base64, mode: values.mode,
         // A provider that holds several connections says which one this file belongs to.
-        accountId: model.hidden?.account_id,
+        accountId: source.hidden?.account_id,
       });
       setStatus({ message: copy.importQueued, ok: true, busy: false, done: true });
     } catch (reason) {
@@ -147,7 +157,8 @@ function FileImportCard({ model, copy, onImportFile, pickFiles, onOpenUrl, onOpe
   const fail = reason => setStatus({ message: reason?.message || copy.importFailed, ok: false, busy: false, done: false });
   return <View style={styles.stack}>
     <ProviderFileImportView model={model.title ? model : { ...model, description: '' }} title={model.title || model.description}
-      pickFiles={pickFiles} onSubmit={submit}
+      preferences={preferences} pickFiles={pickFiles} onSubmit={submit}
+      onOpenHref={(url, source) => (source.native?.type === 'tab' ? onTab?.(source.native.tab) : onOpenUrl?.(url))}
       onOpenUrl={onOpenUrl} onPickError={fail} onSubmitError={fail}
       palette={{ ...palette, background: palette.surface ?? palette.background }} buttonPalette={buttonPalette} />
     {status.message ? <Text accessibilityLiveRegion="polite"
@@ -233,6 +244,9 @@ export function ProviderDetailView({
   const { page, connection, settingsModel, schedules, activity, readOnly, slug } = detail;
   const model = { ...page, tab };
   const linkable = Boolean(connection.canLink && onStartLink);
+  // The live choice from the preferences card, shared with every import control.
+  const [preferences, setPreferences] = useState(detail.importPreferences?.values);
+  useEffect(() => { setPreferences(detail.importPreferences?.values); }, [detail.importPreferences]);
 
   function selectTab(url, item) {
     const keys = Object.keys(page.urls || {});
@@ -288,25 +302,20 @@ export function ProviderDetailView({
     </View>,
     import: <View style={styles.stack}>
       {detail.importPreferences && onSavePreferences ? <ImportPreferencesCard model={importPreferencesModel(detail.importPreferences)}
-        onSave={onSavePreferences} palette={palette} buttonPalette={buttonPalette} /> : null}
-      {slug === 'wetrakr' ? <>
-        {detail.accountImportAction?.href ? <SettingsCard palette={{ ...palette, background: palette.surface ?? palette.background }}>
-          <Text style={[styles.copy, { color: palette.textMuted }]}>{detail.accountImportAction.description}</Text>
-          <View style={styles.row}>
-            <Button label={detail.accountImportAction.label} onPress={() => onTab?.('connection')} palette={buttonPalette} />
-          </View>
-        </SettingsCard> : null}
-        <FormStack tab="import" {...formProps} />
-      </> : null}
-      <ProviderImportPanel slug={slug} connection={connection} schedules={schedules} hasFileImport={Boolean(detail.fileImport)}
-        defaults={detail.importPreferences?.values} palette={palette} buttonPalette={buttonPalette}
+        onSave={values => { setPreferences(values); return onSavePreferences(values); }}
+        palette={palette} buttonPalette={buttonPalette} /> : null}
+      <ProviderImportPanel slug={slug}
+        connection={detail.fileImport?.sources ? { ...connection, canSchedule: false } : connection}
+        schedules={schedules} hasFileImport={Boolean(detail.fileImport)}
+        defaults={preferences} palette={palette} buttonPalette={buttonPalette}
         onSync={onSync} onImport={onImport} onDeleteSchedule={onDeleteSchedule} />
       {detail.fileImport ? <FileImportCard model={detail.fileImport} copy={copy} onImportFile={onImportFile}
+        preferences={preferences} onSaveForm={onSaveForm} onImport={onImport} onTab={onTab}
         pickFiles={pickFiles} onOpenUrl={onOpenUrl} onOpenActivity={onOpenActivity ? () => onOpenActivity('activity') : undefined}
         palette={palette} buttonPalette={buttonPalette} /> : null}
-      {slug === 'wetrakr' ? null : <FormStack tab="import" {...formProps} />}
+      <FormStack tab="import" {...formProps} />
       {(detail.fileImports || []).map(upload => <FileImportCard key={upload.id} model={upload} copy={copy}
-        onImportFile={onImportFile} pickFiles={pickFiles} onOpenUrl={onOpenUrl}
+        preferences={preferences} onSaveForm={onSaveForm} onImportFile={onImportFile} pickFiles={pickFiles} onOpenUrl={onOpenUrl}
         onOpenActivity={onOpenActivity ? () => onOpenActivity('activity') : undefined}
         palette={palette} buttonPalette={buttonPalette} />)}
     </View>,

@@ -6,7 +6,6 @@ import { Tooltip } from '../ui/controls/Tooltip';
 import { SelectField } from '../ui/SelectField';
 import { SettingsCard } from '../settings/SettingsCard';
 import { TextField } from '../ui/TextField';
-import { ToggleChip } from '../ui/ToggleChip';
 import { isLightTheme, toneText } from '../settings/statusTones';
 
 const defaultPalette = {
@@ -64,6 +63,7 @@ const defaultLabels = {
   retry: 'Retry',
   options: 'Import options',
   description: 'Import your library using the selected preferences.',
+  source: 'Source',
   publicLabel: 'Public',
   privateLabel: 'Private',
   username: 'Public username',
@@ -270,10 +270,11 @@ export function ImportSettings({
       palette={palette}
       buttonPalette={buttonPalette}
     /></View>
-    <View style={styles.cardColumn}><SettingsCard title={model.title || labels.options} palette={{ ...colors, background: colors.surfaceStrong }} headerAction={
-      <ToggleChip value={privateImport} onChange={next => { setPrivateImport(next); setNotice(''); setError(''); }}
-        offLabel={labels.publicLabel} onLabel={labels.privateLabel} palette={colors} />
-    }>
+    <View style={styles.cardColumn}><SettingsCard title={model.title || labels.options} palette={{ ...colors, background: colors.surfaceStrong }}>
+      <SelectField id="import-source" label={labels.source} value={privateImport ? 'private' : 'public'}
+        options={[{ value: 'public', label: labels.publicLabel }, { value: 'private', label: labels.privateLabel }]}
+        palette={colors}
+        onChange={event => { setPrivateImport(event.target.value === 'private'); setNotice(''); setError(''); }} />
       <Text style={[styles.copy, { color: colors.textSecondary }]}>{model.description || labels.description}</Text>
       {privateBlocked ? <View style={[styles.notice, { borderColor: colors.warning }]}>
         <Text style={[styles.copy, { color: colors.textSecondary }]}>{labels.privateRequires}</Text>
