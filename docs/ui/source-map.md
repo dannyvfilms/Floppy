@@ -1711,3 +1711,7 @@ Track modal follow-up (2026-11-24): Score uses the Status picker, rows follow Ex
 - 2026-11-30 native import card: with a `Source` dropdown the Expo Import tab draws the "Import options" card above the schedules (`ProviderDetailView.jsx`), matching the web. iOS: account and export-file sources checked for WeTrakr in the simulator. Android: not verified.
 
 - 2026-11-30 AniList and Jellyfin on the shared import layout (#1292): both draw `Import preferences` beside the Source card like the other providers. AniList's own `ImportSettings` composition is removed (`ImportSettings.jsx` keeps `ImportPreferencesCard`); Jellyfin's automatic-pull toggle is now the `Import Frequency` choice on a per-connection preferences card (`hideTime`, `note`, connection save in `mountImportPreferences.jsx`/`transport.web.js` and `ProviderDetailView.jsx`).
+
+ListenBrainz import: `src/users/provider_ui.py` (`FILE_IMPORTS["listenbrainz"]`) feeds the shared
+`ProviderFileImportView` on web and Expo; `src/integrations/imports/listenbrainz.py` reads the upload
+and records plays through `src/integrations/webhooks/listenbrainz.py`.

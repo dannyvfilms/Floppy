@@ -28,6 +28,7 @@ from integrations.imports import (
     kitsu,
     komga,
     koreader,
+    listenbrainz,
     mal,
     mangabaka,
     mdblist,
@@ -64,6 +65,8 @@ from integrations.tasks import _jellyfin_health
 from integrations.tasks._import_helpers import (
     GOODREADS_IMPORT_TASK_NAME,
     LEGACY_GOODREADS_IMPORT_TASK_NAMES,
+    LISTENBRAINZ_IMPORT_SOFT_TIME_LIMIT,
+    LISTENBRAINZ_IMPORT_TIME_LIMIT,
     STREMIO_IMPORT_SOFT_TIME_LIMIT,
     STREMIO_IMPORT_TIME_LIMIT,
     WETRAKR_IMPORT_SOFT_TIME_LIMIT,
@@ -627,6 +630,16 @@ def import_hardcover_account(user_id, mode="new", username=None):
 def import_youtube_takeout(file, user_id, mode):
     """Celery task for importing YouTube watch history from Google Takeout."""
     return _run_file_import(youtube_takeout.importer, file, user_id, mode)
+
+
+@shared_task(
+    name="Import from ListenBrainz",
+    soft_time_limit=LISTENBRAINZ_IMPORT_SOFT_TIME_LIMIT,
+    time_limit=LISTENBRAINZ_IMPORT_TIME_LIMIT,
+)
+def import_listenbrainz(file, user_id, mode):
+    """Celery task for importing a ListenBrainz data export."""
+    return _run_file_import(listenbrainz.importer, file, user_id, mode)
 
 
 @shared_task(name="Import from StoryGraph")

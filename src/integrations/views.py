@@ -4441,6 +4441,35 @@ def import_storygraph(request):
 
 
 @require_POST
+def import_listenbrainz(request):
+    """View for importing listening history from a ListenBrainz export."""
+    file = request.FILES.get("listenbrainz_export")
+
+    if not file:
+        messages.error(request, "A ListenBrainz export file is required.")
+        return _integration_redirect(request, connected_slug="listenbrainz")
+
+    staged_file = _stage_upload_or_message(request, file, "ListenBrainz export")
+    if staged_file is None:
+        return _integration_redirect(request, connected_slug="listenbrainz")
+
+    if _queue_staged_task_or_message(
+        request,
+        tasks.import_listenbrainz,
+        user_id=request.user.id,
+        file=staged_file,
+        mode=request.POST.get("mode", "new"),
+        staged_paths=(staged_file,),
+    ) is False:
+        return _integration_redirect(request, connected_slug="listenbrainz")
+    messages.info(
+        request,
+        "The task to import your ListenBrainz history has been queued.",
+    )
+    return _integration_redirect(request, connected_slug="listenbrainz")
+
+
+@require_POST
 def import_youtube_takeout(request):
     """View for importing YouTube watch history from a Google Takeout file."""
     file = request.FILES.get("youtube_takeout")

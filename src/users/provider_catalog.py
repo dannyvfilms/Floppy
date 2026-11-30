@@ -23,6 +23,7 @@ IMPORTS = {
     "gpodder": ("GPodder", "podcasts"),
     "lastfm": ("Last.fm", "music"),
     "koito": ("Koito", "music"),
+    "listenbrainz": ("ListenBrainz", "music"),
     "trakt": ("Trakt", "screen"),
     "mdblist": ("MDBList", "screen"),
     "simkl": ("SIMKL", "screen anime_manga"),
@@ -65,7 +66,7 @@ TRACKING = {
 # These import actions require a user-supplied export and cannot recur.
 FILE_ONLY_IMPORTS = frozenset({
     "clz", "yamtrack_native", "hltb", "playnite", "grouvee", "imdb", "goodreads",
-    "storygraph", "youtube", "tvtime",
+    "storygraph", "youtube", "tvtime", "listenbrainz",
 })
 ONE_TIME_IMPORTS = FILE_ONLY_IMPORTS | {"mangabaka"}
 
@@ -141,6 +142,7 @@ IMPORT_MEDIA = {
     "gpodder": "podcast",
     "lastfm": "music",
     "koito": "music",
+    "listenbrainz": "music",
     "trakt": "movie tv",
     "mdblist": "movie tv",
     "simkl": "movie tv anime",
@@ -188,6 +190,7 @@ IMPORT_DESCRIPTIONS = {
     "gpodder": "Import podcast history from GPodder.",
     "lastfm": "Import listening history from Last.fm.",
     "koito": "Import listening history from a self-hosted Koito server.",
+    "listenbrainz": "Import listening history from a ListenBrainz export.",
     "trakt": "Import movies and TV shows from Trakt.",
     "mdblist": "Import watch history and ratings from MDBList.",
     "simkl": "Import movies, TV shows and anime from Simkl.",
@@ -254,6 +257,7 @@ CARD_DESCRIPTIONS = {
     "kitsu": "Import anime and manga lists.",
     "kodi": "Track playback from your media player.",
     "koito": "Import music listening history.",
+    "listenbrainz": "Import listening history from a file.",
     "komga": "Import your reading progress.",
     "koreader": "Import your reading progress.",
     "lastfm": "Import listens and music data.",

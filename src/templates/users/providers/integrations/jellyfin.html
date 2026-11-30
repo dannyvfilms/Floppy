@@ -227,9 +227,18 @@
           {{ preferences|json_script:prefs_id }}
           <div data-import-preferences-root data-props-id="{{ prefs_id }}" x-ignore hx-disable>
             {% settings_card title=preferences.title tone="info" %}
-              <div class="ui-field"><label>{% translate "Import Frequency" %}</label>
-                <select disabled>{% for option in preferences.frequencyOptions %}<option{% if option.value == preferences.values.frequency %} selected{% endif %}>{{ option.label }}</option>{% endfor %}</select>
-              </div>
+              {# A working form until the shared card mounts, and if it never does. #}
+              {% if preferences.post %}
+                <form method="post" action="{{ preferences.saveUrl }}" class="space-y-3">
+                  {% csrf_token %}
+                  {% for name, value in preferences.post.hidden.items %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+                  <label class="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="{{ preferences.post.field }}"{% if preferences.values.frequency == preferences.post.onValue %} checked{% endif %}>
+                    {{ preferences.frequencyOptions.1.label }}
+                  </label>
+                  <button type="submit" class="ui-button">{% translate "Save" %}</button>
+                </form>
+              {% endif %}
               <p class="text-xs text-[var(--color-text-muted)]">{{ preferences.note|linebreaksbr }}</p>
             {% endsettings_card %}
           </div>
