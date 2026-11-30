@@ -275,6 +275,10 @@ SOURCES_CONFIG = {
         "name": "Letterboxd",
         "logo": static("img/letterboxd-logo.png"),
     },
+    "listenbrainz": {
+        "name": "ListenBrainz",
+        "logo": static("img/listenbrainz-logo.svg"),
+    },
     "storygraph": {
         "name": "StoryGraph",
         "logo": static("img/storygraph-logo.png"),
