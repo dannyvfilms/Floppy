@@ -33,6 +33,8 @@
           type="text/css"
           href="{% static 'css/main.css' %}{% get_static_file_mtime 'css/main.css' %}">
     <link rel="stylesheet" href="{% static 'ui/settings-islands.css' %}{% get_static_file_mtime 'ui/settings-islands.css' %}">
+    <link rel="stylesheet"
+          href="{% static 'css/rapid-rating.css' %}{% get_static_file_mtime 'css/rapid-rating.css' %}">
     <script type="module" src="{% static 'ui/settings-islands.js' %}{% get_static_file_mtime 'ui/settings-islands.js' %}"></script>
     {% djdt_enabled as djdt_is_enabled %}
     {% if djdt_is_enabled %}
