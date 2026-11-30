@@ -197,8 +197,9 @@ export function importSettingsModel(imports, pageLabels = {}) {
     labels: compactLabels({
       options: translated(labels, 'Import options'),
       description: translated(labels, 'Import anime and manga from your AniList profile.'),
-      publicLabel: translated(labels, 'Public'),
-      privateLabel: translated(labels, 'Private'),
+      source: translated(labels, 'Source'),
+      publicLabel: translated(labels, 'Public profile'),
+      privateLabel: translated(labels, 'Private profile'),
       username: translated(labels, 'Public username'),
       usernamePlaceholder: translated(labels, 'Public AniList username') || translated(labels, 'Public username'),
       import: translated(labels, 'Import'),

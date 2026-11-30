@@ -186,7 +186,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         self.assertEqual(self.errors, [])
 
     def test_import_settings_submit_and_private_gate_still_work(self):
-        """React preference writes and private/public toggles preserve entered state."""
+        """React preference writes and the Source dropdown preserve entered state."""
         self.open_cards()
         self.page.get_by_label("Public username", exact=True).fill("public-person")
         with self.page.expect_response(lambda response: "/settings/import/save-settings" in response.url) as result:
@@ -194,17 +194,10 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         self.assertEqual(result.value.status, 204)
         self.user.refresh_from_db()
         self.assertEqual(self.user.import_mode, "overwrite")
-        toggle = self.page.get_by_role("button", name="Public / Private", exact=True)
-        expect(toggle).to_have_text("Public")
-        expect(toggle).to_have_attribute("aria-pressed", "false")
-        toggle.click()
-        expect(toggle).to_have_text("Private")
-        expect(toggle).to_have_attribute("aria-pressed", "true")
+        expect(self.select_trigger("Source")).to_contain_text("Public profile")
+        self.choose_option("Source", "Private profile")
         expect(self.page.get_by_text("Private imports require provider credentials.")).to_be_visible()
-        toggle.focus()
-        toggle.press("Space")
-        expect(toggle).to_have_text("Public")
-        expect(toggle).to_have_attribute("aria-pressed", "false")
+        self.choose_option("Source", "Public profile")
         expect(self.page.get_by_label("Public username", exact=True)).to_have_value("public-person")
         self.assertEqual(self.errors, [])
 
@@ -584,18 +577,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         self.assertEqual(self.errors, [])
 
     def test_chip_focus_ring_is_for_keyboard_navigation_only(self):
-        """Shared toggle, dialog and link chips distinguish pointer/keyboard focus."""
-        self.open_cards()
-        toggle = self.page.get_by_role("button", name="Public / Private", exact=True)
-        toggle.click()
-        expect(toggle).to_be_focused()
-        self.assertEqual(toggle.evaluate("element => getComputedStyle(element).outlineStyle"), "none")
-        self.page.keyboard.press("Shift+Tab")
-        self.page.keyboard.press("Tab")
-        expect(toggle).to_be_focused()
-        self.assertEqual(toggle.evaluate("element => getComputedStyle(element).outlineStyle"), "solid")
-        self.page.keyboard.press("Space")
-        expect(toggle).to_have_attribute("aria-pressed", "false")
+        """Shared dialog and link chips distinguish pointer/keyboard focus."""
         self.open_cards("connection")
         badge = self.page.get_by_role("button", name="Read-only: explain instance credential access")
         badge.click()
