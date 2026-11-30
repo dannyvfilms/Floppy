@@ -265,7 +265,7 @@ def setup_guides(request, slug, context):
                     [_t("Set the webhook URL to:"), _copy("global")],
                     [_t("Paste this"), _b("JSON Payload"), _t("template into Seerr, replacing"), _code("REPLACE_WITH_SHARED_SECRET"),
                      _t("with the value your administrator configured in"), _code("SEERR_GLOBAL_WEBHOOK_SECRET"), _t(":"),
-                     _pre(SEERR_TEMPLATE.replace('"{{requestedBy_username}}"', '"{{requestedBy_username}}",\n  "secret": "REPLACE_WITH_SHARED_SECRET"'))],
+                     _pre(SEERR_TEMPLATE.replace('"{{requestedBy_username}}"', '"{{requestedBy_username}}",\n  "secret": "REPLACE_WITH_SHARED_SECRET"'))],  # pragma: allowlist secret
                 ], copy)[0])
             _primary(guides[1], "Global webhook URL", "global")
             guides[1]["collapsed"] = True

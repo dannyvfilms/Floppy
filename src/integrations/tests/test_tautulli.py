@@ -447,7 +447,7 @@ class TautulliImportTests(TautulliTestCase):
 
     def test_rejected_key_marks_the_connection_broken(self):
         account = self.make_account()
-        self.server.api_key = "rotated"
+        self.server.api_key = "rotated"  # pragma: allowlist secret
 
         with self.assertRaises(helpers.ConnectionAuthError) as caught:
             self.run_import()
@@ -506,7 +506,7 @@ class TautulliViewTests(TautulliTestCase):
     def setUp(self):
         """Sign in."""
         super().setUp()
-        self.client.login(username="viewer", password="pass12345")
+        self.client.login(username="viewer", password="pass12345")  # pragma: allowlist secret
 
     def test_connect_imports_nothing_until_a_user_is_chosen(self):
         with patch("integrations.tasks.import_tautulli.delay") as delay:
@@ -536,7 +536,7 @@ class TautulliViewTests(TautulliTestCase):
     def test_bad_key_is_not_saved(self):
         self.client.post(
             reverse("tautulli_connect"),
-            {"base_url": "http://tautulli.local:8181", "api_key": "wrong"},
+            {"base_url": "http://tautulli.local:8181", "api_key": "wrong"},  # pragma: allowlist secret
         )
 
         self.assertFalse(TautulliAccount.objects.exists())
