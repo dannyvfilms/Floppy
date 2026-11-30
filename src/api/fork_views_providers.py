@@ -351,6 +351,7 @@ FILE_IMPORT_EXTENSIONS = {
     "goodreads": (".csv",),
     "hardcover": (".csv",),
     "storygraph": (".csv",),
+    "listenbrainz": (".zip", ".jsonl", ".json"),
     "youtube-takeout": (".json", ".html", ".zip"),
     "jellyfin-playback-reporting": (".tsv", ".txt"),
 }

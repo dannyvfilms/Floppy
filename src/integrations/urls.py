@@ -149,6 +149,11 @@ urlpatterns = [
     path("import/hardcover", views.import_hardcover, name="import_hardcover"),
     path("import/storygraph", views.import_storygraph, name="import_storygraph"),
     path(
+        "import/listenbrainz",
+        views.import_listenbrainz,
+        name="import_listenbrainz",
+    ),
+    path(
         "import/youtube-takeout",
         views.import_youtube_takeout,
         name="import_youtube_takeout",

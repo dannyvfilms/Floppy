@@ -55,6 +55,9 @@ FILE_IMPORTS = {
     "tvtime": ("import_tvtime", "", "", "Import from a TV Time GDPR data export (Settings -> Export My Data). Select the shows file, the movies file, or both.",
                "Select CSV File", {"auto": False, "submit": "Import", "files": (
                    ("tvtime_shows_csv", "Shows CSV (tracking-prod-records.csv)"), ("tvtime_movies_csv", "Movies CSV (tracking-prod-records-v2.csv)"))}),
+    "listenbrainz": ("import_listenbrainz", "listenbrainz_export", ".zip,.jsonl,.json",
+                     "Import your ListenBrainz history (Settings -> Export data). Upload the .zip, or a .jsonl or .json file of listens. Plays you already have are skipped.",
+                     "Select File", {"fields": ("mode",)}),
     "storygraph": ("import_storygraph", "storygraph_csv", ".csv", "Import from StoryGraph export (Profile -> Manage Account -> Export StoryGraph Library)", "Select CSV File"),
 }
 CSV_FORMAT_DOCS = "https://github.com/dannyvfilms/Floppy/wiki/6.-Admin-and-Operations#csv-import-floppy--yamtrack-format"

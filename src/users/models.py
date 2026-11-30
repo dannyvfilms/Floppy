@@ -2135,6 +2135,7 @@ class User(AbstractUser):
                 "Import from Hardcover Account",
             ],
             "storygraph": ["Import from StoryGraph"],
+            "listenbrainz": ["Import from ListenBrainz"],
             "youtube": ["Import from YouTube Takeout"],
             "koito": ["Import from Koito History"],
         }
