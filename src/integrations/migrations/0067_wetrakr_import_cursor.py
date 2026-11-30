@@ -2,6 +2,8 @@
 
 from django.db import migrations, models
 
+from app.migration_operations import AddFieldIfNotExists
+
 
 class Migration(migrations.Migration):
     dependencies = [
@@ -9,7 +11,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AddField(
+        AddFieldIfNotExists(
             model_name="wetrakraccount",
             name="import_cursor",
             field=models.DateTimeField(blank=True, null=True),
