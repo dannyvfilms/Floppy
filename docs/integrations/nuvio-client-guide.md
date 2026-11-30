@@ -444,9 +444,13 @@ unmerged proposal ([NuvioMedia/NuvioTV#3811](https://github.com/NuvioMedia/Nuvio
 awaiting maintainer approval ([#2935](https://github.com/NuvioMedia/NuvioTV/issues/2935))
 and device testing. Nuvio Mobile has no Floppy client.
 
-The proposed NuvioTV tracker (Settings, Trackers, Floppy) is scrobble-only. The
-user enters their server address and the app token; NuvioTV checks it with
-`GET /api/v1/sync/connections/` and sends playback to `POST /api/v1/scrobble/`.
+The proposed NuvioTV tracker (Settings, Trackers, Floppy) signs in with the
+OAuth device flow (the user enters the server address, then confirms a code or
+QR on another device) and falls back to pasting an app token. It scrobbles
+playback to `POST /api/v1/scrobble/`, sends manual watched and unwatched marks
+through the same endpoint, reads saved titles for Sources, Library Source, and
+mirrors watched and resume state through the reliable-sync feeds for Sources,
+Watch Progress. It checks a connection with `GET /api/v1/sync/connections/`.
 
 NuvioTV only knows how far through a title it is, as a percentage, never in
 seconds. So every event carries `progress_percent` (0 to 100), and a stop also
@@ -461,9 +465,9 @@ wins over `progress_percent`.
 |---|---|---|
 | Playback starts | `start`, `progress_percent` | Now Playing card at that position |
 | Playback pauses at 1% or more | `pause`, `progress_percent` | Now Playing card, plus resume point stored and In Progress, never Completed |
-| Stop at 80% or more | `stop`, `progress_percent`, `completed: true` | Completed, one play, resume point stored |
-| Stop from 1% to 80% | `stop`, `progress_percent`, `completed: false` | In Progress, never Completed, resume point stored |
-| Stop under 1% | Not sent | Nothing (a skim) |
+| Stop at 90% or more | `stop`, `progress_percent`, `completed: true` | Completed, one play, resume point stored |
+| Stop from 1% to 90% | `stop`, `progress_percent`, `completed: false` | In Progress, never Completed, resume point stored |
+| Stop under 1% | `pause` | Nothing durable (a skim); the Now Playing card expires with the pause timeout |
 
 A `pause` is persisted because a player can exit while paused and never send a
 `stop`. It writes exactly what an unfinished stop writes (`completed` is forced
@@ -531,8 +535,9 @@ The read is pinned by `api.tests.test_nuvio_library_source`:
 SECRET=test-only scripts/test.sh api.tests.test_nuvio_library_source
 ```
 
-The NuvioTV side (binding a library provider so Floppy appears in the Library
-Source list) is client work and is not part of this server contract.
+The proposed NuvioTV client reads this list for Sources, Library Source. It is
+read-only: the server documents no write for saved titles, so the client does
+not offer Floppy as a place to add a title.
 
 ## Errors
 
@@ -585,7 +590,7 @@ the suite end to end.
 
 | Floppy revision | Client revision | Result | Date |
 |---|---|---|---|
-| `efbb545` | dannyvfilms/NuvioTV `13f4bb3` (unmerged fork branch, proposed upstream as NuvioTV#3811) | Scrobble only. Client code ran against a live Floppy (connection check, start, early stop, finished stop) and the JVM unit tests pass. Not `verified`: the Android build was not compiled and nothing ran on a device. | 2026-10-01 |
+| `efbb545` | dannyvfilms/NuvioTV `13f4bb3` (unmerged fork branch, proposed upstream as NuvioTV#3811) | Scrobble only at this revision; the later tracker adds sign-in, library and progress sources. Client code ran against a live Floppy (connection check, start, early stop, finished stop) and the JVM unit tests pass. Not `verified`: the Android build was not compiled and nothing ran on a device. | 2026-10-01 |
 
 ### Nuvio Mobile — https://github.com/NuvioMedia/NuvioMobile
 
