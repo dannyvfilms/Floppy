@@ -1545,3 +1545,5 @@ DropdownMenu remains shared and partial/coexisting across its existing consumers
   no component or styling changes. Connection tab: `AccountConnection.jsx` (`provider_views.ACCOUNT_CONNECTIONS`, setup text in
   `CONNECTION_HELP`). Import tab: the account import action card (`mountAccountImportAction.jsx`) and the shared read-only
   import preferences. Server fallback lists in `provider_import.html` include the new slug.
+  The Expo Import tab draws its Sync now card from `api.fork_views_providers.SYNC_NOW`, which now lists BookOrbit,
+  Komga and Kavita. Web: browser checked. iOS: simulator checked (overview, connection, import, sync). Android: not verified.
