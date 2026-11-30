@@ -5,8 +5,10 @@ video and day, keyed ``youtube:<id>:<day>``.
 
 What the history can and cannot say:
 
-* A day, not a time. A play first seen under today's heading is dated when it
-  was seen; an older day is dated noon, as the plays API does.
+* A day, not a time. What is new since the last sync was watched between then
+  and now, so those plays are placed back to back, newest first, using their
+  lengths. Without a previous sync that day, today's plays are dated when seen
+  and older days noon, as the plays API does.
 * A resume position (percent of the video), not time spent watching, and only
   the video's current one. It is applied to the newest day only, and never over
   a position a scrobbler reported.
@@ -24,7 +26,16 @@ from django.db import transaction
 from django.utils import timezone
 
 from app.helpers import has_real_image
-from app.models import Item, MediaTypes, Sources, Status, Video, VideoPlay
+from app.models import (
+    Item,
+    ItemTag,
+    MediaTypes,
+    Sources,
+    Status,
+    Tag,
+    Video,
+    VideoPlay,
+)
 from app.models.video import COMPLETED_RATIO
 from app.video_helpers import approved_thumbnail_url, set_channel_as_author
 from integrations import connection_health, import_progress, youtube_history_api
@@ -46,6 +57,8 @@ FIRST_RETRY = {
 MAX_RETRY = datetime.timedelta(hours=24)
 MAX_TITLE_LENGTH = 255
 MAX_CHANNEL_LENGTH = 255
+# Shorts are kept, and tagged so lists and filters can leave them out.
+SHORTS_TAG = "Shorts"
 
 
 def encrypt_cookies(cookies):
@@ -89,7 +102,11 @@ class YouTubeHistorySync:
         self.new_videos = 0
         self.changed_videos = set()
         self.new_plays = 0
-        self.shorts = 0
+        # Read before this run replaces it. Only the recent pages use it: older
+        # history was not necessarily watched since then.
+        self.previous_sync = account.last_sync_at
+        self.recent = True
+        self.next_end = {}
         self.unreadable = 0
 
     def run(self):
@@ -177,6 +194,7 @@ class YouTubeHistorySync:
     def _sync_backfill(self):
         """Bring in the next few pages of older history, keeping the place."""
         account = self.account
+        self.recent = False
         if not account.backfill_active or not account.backfill_cursor:
             return
         for number in range(1, BACKFILL_PAGES + 1):
@@ -204,7 +222,6 @@ class YouTubeHistorySync:
 
     def _store(self, page):
         """Write a page's videos and return the oldest day on it."""
-        self.shorts += page.shorts
         self.unreadable += page.unreadable
         dated = []
         for entry in page.entries:
@@ -280,8 +297,17 @@ class YouTubeHistorySync:
             if video is None and already_seen:
                 return None
             created_video = video is None
+            play = _play_for_day(video, video_id, day) if video else None
+            when = None
+            if play is None and not already_seen:
+                when = self._viewed_at(
+                    day,
+                    _position(entry, video.length_seconds if video else 0)
+                    or (video.length_seconds if video else 0)
+                    or entry.length_seconds,
+                )
             if created_video:
-                video = self._create_video(entry, self._viewed_at(day))
+                video = self._create_video(entry, when)
             else:
                 # Lock the video so a scrobble cannot add the same day meanwhile.
                 Video.objects.select_for_update().filter(pk=video.pk).first()
@@ -289,6 +315,8 @@ class YouTubeHistorySync:
                     fields=["progress", "status", "end_date", "length_seconds"],
                 )
             _fill_item(video.item, entry)
+            if entry.is_short and not already_seen:
+                self._tag_short(video, video_id)
 
             play = _play_for_day(video, video_id, day)
             # A day this account has already delivered, now gone, was deleted.
@@ -306,7 +334,8 @@ class YouTubeHistorySync:
 
             changed = self._fill_video(video, entry)
             if play is None:
-                when = self._viewed_at(day)
+                # Normally dated above; not if the play vanished meanwhile.
+                when = when or self._viewed_at(day, 0)
                 VideoPlay.objects.create(
                     video=video,
                     external_id=f"youtube:{video_id}:{day}",
@@ -360,7 +389,7 @@ class YouTubeHistorySync:
                 # marked finished until a position says so.
                 "status": Status.IN_PROGRESS.value,
                 "channel": entry.channel[:MAX_CHANNEL_LENGTH],
-                "watch_url": _watch_url(entry.video_id),
+                "watch_url": _watch_url(entry.video_id, short=entry.is_short),
                 "length_seconds": entry.length_seconds,
                 "entry_source": "youtube",
                 # Recency sorts read this; a backfilled watch is not recent.
@@ -376,17 +405,52 @@ class YouTubeHistorySync:
             video.channel = entry.channel[:MAX_CHANNEL_LENGTH]
             changed.add("channel")
         if not video.watch_url:
-            video.watch_url = _watch_url(entry.video_id)
+            video.watch_url = _watch_url(entry.video_id, short=entry.is_short)
             changed.add("watch_url")
         if entry.length_seconds and not video.length_seconds:
             video.length_seconds = entry.length_seconds
             changed.add("length_seconds")
         return changed
 
-    def _viewed_at(self, day):
+    def _viewed_at(self, day, seconds):
+        """Estimate when a newly seen watch ended.
+
+        @param day - The history heading it is under.
+        @param seconds - How long it likely played, to place the one before it.
+        """
+        start = timezone.make_aware(datetime.datetime.combine(day, datetime.time()))
+        end = start + datetime.timedelta(days=1, seconds=-1)
+        latest = min(end, self.observed_at)
+        previous = self.previous_sync
+        # New since the last sync: it happened between then and now. Today
+        # qualifies after any earlier sync; a past day only if that sync was
+        # during it (a watch just before midnight).
+        if (
+            self.recent
+            and previous
+            and (day == self.today or start <= previous <= end)
+        ):
+            when = max(self.next_end.get(day, latest), previous, start)
+            self.next_end[day] = when - datetime.timedelta(seconds=seconds)
+            return when
         if day == self.today:
             return self.observed_at
-        return timezone.make_aware(datetime.datetime.combine(day, datetime.time(12)))
+        return start + datetime.timedelta(hours=12)
+
+    def _tag_short(self, video, video_id):
+        """Tag a Short the first time the history delivers it.
+
+        A tag the user removed is not put back on a later rewatch.
+        """
+        if YouTubeSeenPlay.objects.filter(
+            account=self.account,
+            key__startswith=f"{video_id}:",
+        ).exists():
+            return
+        tag = Tag.objects.filter(user=self.user, name__iexact=SHORTS_TAG).first()
+        if tag is None:
+            tag = Tag.objects.create(user=self.user, name=SHORTS_TAG)
+        ItemTag.objects.get_or_create(tag=tag, item=video.item)
 
     def _forget_other_account(self):
         """Start over when the saved session now belongs to someone else."""
@@ -444,12 +508,11 @@ class YouTubeHistorySync:
             counts["updated"] = updated
         logger.info(
             "YouTube history sync for user %s: %s new videos, %s new plays, "
-            "%s updated, %s Shorts left out, %s entries unreadable, backfill=%s",
+            "%s updated, %s entries unreadable, backfill=%s",
             self.user.id,
             self.new_videos,
             self.new_plays,
             updated,
-            self.shorts,
             self.unreadable,
             self.account.backfill_active,
         )
@@ -459,7 +522,9 @@ class YouTubeHistorySync:
         return counts, warnings
 
 
-def _watch_url(video_id):
+def _watch_url(video_id, *, short=False):
+    if short:
+        return f"https://www.youtube.com/shorts/{video_id}"
     return f"https://www.youtube.com/watch?v={video_id}"
 
 

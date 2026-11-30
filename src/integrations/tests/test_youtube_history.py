@@ -19,7 +19,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django_celery_beat.models import PeriodicTask
 
-from app.models import Item, Status, Video, VideoPlay
+from app.models import Item, ItemTag, Status, Video, VideoPlay
 from integrations import tasks
 from integrations import youtube_history_api as api
 from integrations.imports import helpers, youtube_history, youtube_takeout
@@ -158,7 +158,13 @@ class ParserTests(TestCase):
         parsed = api.parse_history_page(load("page"))
         entries = {entry.video_id: entry for entry in parsed.entries}
 
-        self.assertEqual(len(entries), 4)
+        self.assertEqual(len(entries), 6)
+        short = entries["sssssssssss"]
+        self.assertEqual(
+            (short.title, short.is_short, short.length_seconds, short.day_label),
+            ("A short one", True, 0, "Today"),
+        )
+        self.assertFalse(entries[PART].is_short)
         part = entries[PART]
         self.assertEqual(
             (part.title, part.channel, part.length_seconds, part.percent_watched),
@@ -171,7 +177,6 @@ class ParserTests(TestCase):
         self.assertEqual(entries["ccccccccccc"].channel, "")
         self.assertEqual(entries["ddddddddddd"].length_seconds, 3723)
         self.assertEqual(entries["ddddddddddd"].day_label, "Mar 5, 2025")
-        self.assertEqual(parsed.shorts, 2)
         self.assertEqual(parsed.unreadable, 1)
         self.assertEqual(parsed.continuation, "token-page-2")
 
@@ -224,6 +229,34 @@ class ParserTests(TestCase):
         for bad in ("", "theme=dark", f"SAPISID={SESSION_VALUE}"):
             with self.subTest(bad=bad), self.assertRaises(helpers.MediaImportError):
                 api.parse_cookie_header(bad)
+
+    def test_copy_as_curl_is_accepted_whole(self):
+        """The whole copied command works; only the session cookies are kept."""
+        pairs = f"SAPISID={SESSION_VALUE}; LOGIN_INFO=a:b%3D; NID=dropped"
+        url = "'https://www.youtube.com/feed/history'"
+        pastes = {
+            "chrome -b": f"curl {url} \\\n  -H 'accept: */*' \\\n  -b '{pairs}' \\\n  -H 'dnt: 1'",
+            "header": f"curl {url} -H 'Cookie: {pairs}' -H 'dnt: 1'",
+            # A one-line input drops the newlines of a multi-line copy.
+            "joined": f"curl {url} \\  -b '{pairs}' \\  -H 'dnt: 1'",
+            "windows": (
+                'curl ^"https://www.youtube.com/^" ^\n  -b ^"'
+                + pairs.replace("%", "^%")
+                + '^" ^\n  -H ^"dnt: 1^"'
+            ),
+            "headers": f"accept: */*\ncookie: {pairs}\ndnt: 1",
+        }
+        for name, paste in pastes.items():
+            with self.subTest(name=name):
+                self.assertEqual(
+                    api.parse_cookie_header(paste),
+                    {"SAPISID": SESSION_VALUE, "LOGIN_INFO": "a:b%3D"},
+                )
+
+    def test_a_link_is_explained(self):
+        """An address holds no sign-in, and the message says so."""
+        with self.assertRaisesMessage(helpers.MediaImportError, "Copy as cURL"):
+            api.parse_cookie_header("https://www.youtube.com/feed/history")
 
     def test_authorization_header(self):
         """The signature matches the website's SAPISIDHASH scheme."""
@@ -659,6 +692,79 @@ class SyncTests(SyncTestCase):
             [f"{BARE}:{self.today}"],
         )
 
+    def test_shorts_are_kept_and_tagged(self):
+        """Shorts are collected, tagged for filtering, and the tag stays off."""
+        short = {
+            "shortsLockupViewModel": {
+                "onTap": {
+                    "innertubeCommand": {"reelWatchEndpoint": {"videoId": BARE}},
+                },
+                "overlayMetadata": {"primaryText": {"content": "Quick one"}},
+            },
+        }
+        self.youtube.first = page(
+            ("Today", [{"reelShelfRenderer": {"items": [short]}}, video(PART)]),
+        )
+
+        self.sync()
+
+        tags = ItemTag.objects.filter(tag__user=self.user, tag__name="Shorts")
+        self.assertEqual([row.item.media_id for row in tags], [BARE])
+        tracked = Video.objects.get(user=self.user, item__media_id=BARE)
+        self.assertEqual(tracked.watch_url, f"https://www.youtube.com/shorts/{BARE}")
+        self.assertEqual(len(self.plays(BARE)), 1)
+
+        tags.delete()
+        self.youtube.first = page(("Today", [{"reelShelfRenderer": {"items": [short]}}]))
+        self.sync()
+
+        self.assertFalse(ItemTag.objects.exists())
+
+    def test_new_watches_are_placed_since_the_last_sync(self):
+        """Back to back by length, newest first, never before the last sync."""
+        now = datetime.datetime(2026, 3, 11, 15, 0, tzinfo=datetime.UTC)
+        previous = now - datetime.timedelta(minutes=15)
+        self.account.last_sync_at = previous
+        self.account.synced_through = now.date()
+        self.account.save()
+        self.youtube.first = page(
+            (
+                "Today",
+                [
+                    video(PART, duration="5:00"),
+                    video(BARE, duration="1:00:00"),
+                    video("ddddddddddd", duration="3:00"),
+                ],
+            ),
+        )
+
+        with patch("django.utils.timezone.now", return_value=now):
+            self.sync()
+
+        self.assertEqual(self.plays()[0].end_date, now)
+        self.assertEqual(
+            self.plays(BARE)[0].end_date,
+            now - datetime.timedelta(minutes=5),
+        )
+        self.assertEqual(self.plays("ddddddddddd")[0].end_date, previous)
+
+    def test_watch_just_before_midnight_keeps_its_hour(self):
+        """A past day seen right after its last sync is not moved to noon."""
+        previous = datetime.datetime(2026, 3, 10, 23, 50, tzinfo=datetime.UTC)
+        self.account.last_sync_at = previous
+        self.account.synced_through = previous.date()
+        self.account.save()
+        self.youtube.first = page(("Yesterday", [video(PART)]))
+        now = datetime.datetime(2026, 3, 11, 0, 5, tzinfo=datetime.UTC)
+
+        with patch("django.utils.timezone.now", return_value=now):
+            self.sync()
+
+        self.assertEqual(
+            self.plays()[0].end_date,
+            datetime.datetime(2026, 3, 10, 23, 59, 59, tzinfo=datetime.UTC),
+        )
+
     def test_unreadable_dates_are_a_format_error(self):
         """Nothing is dated by guesswork."""
         self.youtube.first = page(("Heute", [video(PART)]))
@@ -709,6 +815,19 @@ class ViewTests(SyncTestCase):
         self.assertFalse(YouTubeSeenPlay.objects.exists())
         self.assertFalse(PeriodicTask.objects.exists())
         self.assertEqual(VideoPlay.objects.count(), 1)
+
+    def test_overview_does_not_call_youtube_file_only(self):
+        """Before connecting, automatic import is off, not impossible."""
+        url = reverse("provider_detail", args=["youtube"])
+        cards = self.client.get(url).context["provider_page"]["overviewCards"]
+        card = next(card for card in cards if card["key"] == "import")
+        preferences = self.client.get(url, {"tab": "import"}).context[
+            "import_preferences"
+        ]
+
+        self.assertEqual(card["badge"], "Inactive")
+        # The Takeout upload itself still runs once.
+        self.assertTrue(preferences["fixedFrequency"])
 
     def test_provider_pages_never_show_the_cookie(self):
         """Every tab renders, connected or not, without the secret."""

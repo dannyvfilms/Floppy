@@ -87,6 +87,13 @@ MONTHS = (
     "nov",
     "dec",
 )
+# The cookie inside a browser's "Copy as cURL": ``-b '...'`` or ``-H 'cookie: ...'``.
+CURL_COOKIE = re.compile(
+    r"""(?:(?:-b|--cookie)\s+\$?(['"])|(?:-H|--header)\s+\$?(['"])cookie:\s*)"""
+    r"""(?P<value>.*?)(?:\1|\2)(?=\s|\\|$)""",
+    re.IGNORECASE | re.DOTALL,
+)
+HEADER_LINE = re.compile(r"^\s*cookie:\s*(?P<value>.+)$", re.IGNORECASE | re.MULTILINE)
 DATE_LABEL = re.compile(r"^([A-Za-z]{3,9})\.? (\d{1,2})(?:, (\d{4}))?$")
 
 
@@ -107,8 +114,8 @@ class YouTubeFormatError(MediaImportError):
 
 
 SIGNED_OUT = (
-    "YouTube signed this session out. Copy a new cookie from a private window "
-    "and connect again."
+    "YouTube signed this session out. Copy a new request as cURL from a private "
+    "window and connect again."
 )
 UNREADABLE = (
     "YouTube returned a page Floppy can't read. It may have changed its history "
@@ -127,6 +134,7 @@ class HistoryEntry:
     # 0 and None mean YouTube did not say, never zero.
     length_seconds: int = 0
     percent_watched: int | None = None
+    is_short: bool = False
 
 
 @dataclass
@@ -135,29 +143,40 @@ class HistoryPage:
 
     entries: list = field(default_factory=list)
     continuation: str = ""
-    shorts: int = 0
     unreadable: int = 0
 
 
-def parse_cookie_header(raw):
-    """Return the session cookies in a pasted ``Cookie`` request header.
+def _cookie_text(text):
+    """Find the cookie in whatever was copied from the browser."""
+    if '^"' in text:  # Windows "Copy as cURL (cmd)" escapes with carets.
+        text = re.sub(r"\^(.)", r"\1", text, flags=re.DOTALL)
+    if text.lower().startswith(("http://", "https://")):
+        msg = (
+            "A link doesn't carry your sign-in. Right-click the request, choose "
+            "Copy as cURL, and paste that."
+        )
+        raise MediaImportError(msg)
+    found = CURL_COOKIE.search(text) or HEADER_LINE.search(text)
+    return found.group("value") if found else text
 
-    @param raw - Header text, with or without the leading ``Cookie:``.
-    @returns Allowlisted cookies by name.
+
+def parse_cookie_header(raw):
+    """Return the session cookies in what the user copied.
+
+    @param raw - A "Copy as cURL" command, or a ``Cookie`` header with or
+        without the leading ``Cookie:``.
+    @returns Allowlisted cookies by name; everything else is discarded.
     @raises MediaImportError when it is not a signed-in YouTube session.
     """
-    text = str(raw or "").strip()
-    if text.lower().startswith("cookie:"):
-        text = text[len("cookie:") :]
     cookies = {}
-    for part in text.split(";"):
+    for part in _cookie_text(str(raw or "").strip()).split(";"):
         name, separator, value = part.strip().partition("=")
         if separator and name in COOKIE_NAMES and value:
             cookies[name] = value
     if not is_signed_in_cookie_set(cookies):
         msg = (
-            "That isn't a signed-in YouTube cookie. Copy the whole Cookie value "
-            "from a request to www.youtube.com while signed in."
+            "No YouTube sign-in found in that. While signed in, right-click a "
+            "www.youtube.com request, choose Copy as cURL, and paste all of it."
         )
         raise MediaImportError(msg)
     return cookies
@@ -257,7 +276,7 @@ class YouTubeHistoryClient:
             if target.hostname == "consent.youtube.com":
                 msg = (
                     "YouTube is asking for cookie consent. Accept it in the "
-                    "private window, then copy the cookie again."
+                    "private window, then copy the request again."
                 )
                 raise YouTubeAuthError(msg)
             raise YouTubeFormatError(UNREADABLE)
@@ -436,6 +455,18 @@ def _from_lockup(lockup, day_label):
     )
 
 
+def _from_short(item, day_label):
+    """Read a Short, which carries only an id and a title."""
+    endpoint = _find_first(item.get("onTap"), "reelWatchEndpoint") or {}
+    overlay = item.get("overlayMetadata") or {}
+    return HistoryEntry(
+        video_id=str(item.get("videoId") or endpoint.get("videoId") or ""),
+        title=_text(item.get("headline")) or _text(overlay.get("primaryText")),
+        day_label=day_label,
+        is_short=True,
+    )
+
+
 def _read_items(node, day_label, page):
     """Collect the videos under one day heading."""
     if isinstance(node, list):
@@ -452,13 +483,8 @@ def _read_items(node, day_label, page):
             if child.get("contentType") != "LOCKUP_CONTENT_TYPE_VIDEO":
                 continue
             entry = _from_lockup(child, day_label)
-        elif name == "reelShelfRenderer":
-            items = child.get("items")
-            page.shorts += len(items) if isinstance(items, list) else 0
-            continue
-        elif name == "shortsLockupViewModel":
-            page.shorts += 1
-            continue
+        elif name in ("shortsLockupViewModel", "reelItemRenderer"):
+            entry = _from_short(child, day_label)
         else:
             _read_items(child, day_label, page)
             continue
@@ -493,7 +519,7 @@ def parse_history_page(payload):
 
     # An empty or paused history says so in a message; silence is a new layout.
     explained = _find_first(payload, "messageRenderer") is not None
-    empty = not page.entries and not page.shorts and not explained
+    empty = not page.entries and not explained
     if empty and (page.unreadable or not page.continuation):
         raise YouTubeFormatError(UNREADABLE)
     return page

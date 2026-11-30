@@ -151,10 +151,28 @@
              "reelShelfRenderer": {
               "items": [
                {
-                "shortsLockupViewModel": {}
+                "shortsLockupViewModel": {
+                 "onTap": {
+                  "innertubeCommand": {
+                   "reelWatchEndpoint": {
+                    "videoId": "sssssssssss"
+                   }
+                  }
+                 },
+                 "overlayMetadata": {
+                  "primaryText": {
+                   "content": "A short one"
+                  }
+                 }
+                }
                },
                {
-                "shortsLockupViewModel": {}
+                "reelItemRenderer": {
+                 "videoId": "ttttttttttt",
+                 "headline": {
+                  "simpleText": "An older style short"
+                 }
+                }
                }
               ]
              }

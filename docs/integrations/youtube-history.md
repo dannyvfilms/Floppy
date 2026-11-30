@@ -26,9 +26,12 @@ API](#other-ways-to-get-history-in) instead.
 
 1. Open a new private or incognito window and sign in at `https://www.youtube.com`.
 2. Open the browser's developer tools, then the Network tab, and reload.
-3. Select a request to `www.youtube.com` and copy the whole value of its
-   `Cookie` request header.
-4. In Floppy, open **Providers > YouTube > Connection**, paste it and connect.
+3. Right-click a request to `www.youtube.com` and choose **Copy > Copy as cURL**
+   (either the bash or the cmd form).
+4. In Floppy, open **Providers > YouTube > Connection**, paste all of it and
+   connect. Floppy takes the sign-in cookies out of it and discards the rest.
+   The `Cookie` header value on its own also works. A link does not: it carries
+   no sign-in.
 5. Close the private window without signing out.
 
 Closing the window matters: YouTube renews the cookies of a session that stays
@@ -38,7 +41,7 @@ sends to it, so the session survives restarts and updates.
 For a brand account or a second channel, switch to it in the private window
 before copying.
 
-**Reconnect** by repeating the steps and pasting the new value. Imported plays
+**Reconnect** by repeating the steps and pasting the new copy. Imported plays
 and the sync's place are kept. Connecting a different account starts its own
 record.
 
@@ -61,10 +64,24 @@ The channel id and view count are in the response but are not stored.
 
 ### Times
 
-A play first seen under *Today* is dated at that moment. Play times are therefore
-estimates, up to one sync interval late, and later on the first sync of a day.
-Older days are dated at noon. A Takeout import replaces an estimate with the real
-time, unless a client has also reported that play.
+The history gives a day, never a time, so play times are estimates:
+
+- What is new since the last sync was watched between then and now. Those plays
+  are placed back to back, newest first, using their lengths, and never before
+  that sync. With a 15 minute schedule this is usually within a few minutes.
+- A watch first seen just after midnight keeps a time late on the day before.
+- The first sync, a backfill and older days have no such window: today's plays
+  are dated when seen and older days at noon.
+
+A Takeout import replaces an estimate with the real time, unless a client has
+also reported that play.
+
+### Shorts
+
+Shorts are synced and given the tag **Shorts**. In the Videos library or a smart
+list, filter by that tag, or exclude it. They carry no length, channel or
+progress, so they add no watch time and show as In progress. Removing the tag
+from a Short keeps it off.
 
 ### Position is not time watched
 
@@ -104,7 +121,7 @@ The Activity tab lists every run. No browser and no new dependency is involved.
 
 ## Limits
 
-- Shorts shelves are left out (they carry no length or channel).
+- Shorts have a title only; see [Shorts](#shorts).
 - The web history does not clearly separate YouTube Music listening, so some may
   arrive as videos.
 - Nothing is recorded while YouTube's watch history is paused or deleted.
@@ -115,8 +132,9 @@ The Activity tab lists every run. No browser and no new dependency is involved.
 
 | Message | What to do |
 |---|---|
-| "That isn't a signed-in YouTube cookie" | Copy the full `Cookie` request header, not one cookie or a response header |
-| "YouTube signed this session out" | Reconnect with a new cookie from a private window |
+| "No YouTube sign-in found in that" | While signed in, use **Copy as cURL** on a `www.youtube.com` request, not one for images or video |
+| "A link doesn't carry your sign-in" | Copy the request as cURL, not its address |
+| "YouTube signed this session out" | Reconnect with a new copy from a private window |
 | "YouTube is asking for cookie consent" | Accept it in the private window, then copy again |
 | "limiting requests" or "wants a human check" | Wait; Floppy retries on its own. Do not shorten the interval |
 | "returned a page Floppy can't read" / "couldn't read the dates" | YouTube changed its page. Check for a Floppy update and open an issue. Never attach the cookie or a raw response |

@@ -611,10 +611,9 @@ def overview_cards(user, provider, overview=None):
                 latest = {"status": _status(run.status), "date": user_datetime_format(run.started_at, user)}
             if not count and provider["state"]["capabilities"].get("import") == "Scheduled import enabled":
                 count, summary = 1, _("Scheduled import enabled")
-        # YouTube is upload-only until an account is connected.
-        syncing = slug == "youtube" and getattr(user, "youtube_account", None) is not None
-        one_time = slug in ONE_TIME_IMPORTS and not syncing
-        file_only = slug in FILE_ONLY_IMPORTS and not syncing
+        # YouTube's file import runs once, but the provider itself can sync.
+        one_time = slug in ONE_TIME_IMPORTS and slug != "youtube"
+        file_only = slug in FILE_ONLY_IMPORTS and slug != "youtube"
         cards.append({"key": "import", "title": _("Automatic import"), "url": f"{base}?tab=import",
                       "tone": "info" if count and not one_time else "neutral",
                       "badge": _("File only") if file_only else _("One-time") if one_time else _("Active") if count else _("Inactive"),
