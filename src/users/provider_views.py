@@ -404,7 +404,13 @@ def provider_detail(request, slug):
     if slug == "jellyfin" and tab in {"sync", "import"}:
         # One set of cards per connection; the web template and the native client both read these.
         accounts = list(context.get("jellyfin_accounts") or [])
-        uploads = provider_ui.jellyfin_file_imports(request, accounts, provider_ui.import_preferences(request, slug, context)) if tab == "import" else []
+        uploads = []
+        if tab == "import":
+            uploads = provider_ui.jellyfin_file_imports(
+                request, accounts, provider_ui.import_preferences(request, slug, context),
+                context.get("jellyfin_pull_interval_minutes", 15),
+                {account.id: provider_forms.pull_status(request.user, account) for account in accounts},
+            )
         context["jellyfin_file_imports"] = uploads
         context["jellyfin_connection_cards"] = [{
             "id": account.id,
@@ -412,7 +418,7 @@ def provider_detail(request, slug):
                       if form.get("hidden", {}).get("account_id") == account.id],
             "file_imports": [upload for upload in uploads if upload["accountId"] == account.id],
         } for account in accounts]
-    if tab == "import" and slug != "anilist":
+    if tab == "import":
         context["import_preferences"] = provider_ui.import_preferences(request, slug, context)
         if slug in provider_ui.IMPORT_SOURCES:
             context["file_import"] = provider_ui.IMPORT_SOURCES[slug](request, context["import_preferences"], context)

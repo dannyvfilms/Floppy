@@ -248,6 +248,8 @@ function SourcedImport(props) {
   const { model, preferences, palette = {}, title, onSubmit } = props;
   const colors = { ...defaultPalette, ...palette };
   const [source, setSource] = useState(model.default);
+  // A source stays mounted once opened, so switching away keeps what was typed.
+  const [opened, setOpened] = useState(() => [model.default]);
   const active = model.sources.find(item => item.value === source) || model.sources[0];
   const id = model.id || 'import';
   const content = <View style={styles.body}>
@@ -257,13 +259,20 @@ function SourcedImport(props) {
       value={active.value}
       options={model.sources.map(({ value, label }) => ({ value, label }))}
       palette={colors}
-      onChange={event => setSource(event.target.value)} /> : null}
-    <SingleImport {...props}
-      key={active.value}
-      title={undefined}
-      preferences={preferences ?? model.values}
-      model={{ ...active.model, id: `${id}-${active.value}`, title: undefined }}
-      onSubmit={payload => onSubmit?.(payload, active.model)} />
+      onChange={event => {
+        const next = event.target.value;
+        setSource(next);
+        setOpened(list => (list.includes(next) ? list : [...list, next]));
+      }} /> : null}
+    {model.sources.filter(item => item.value === active.value || opened.includes(item.value)).map(item => <View
+      key={item.value}
+      style={item.value === active.value ? null : styles.hidden}>
+      <SingleImport {...props}
+        title={undefined}
+        preferences={preferences ?? model.values}
+        model={{ ...item.model, id: `${id}-${item.value}`, title: undefined }}
+        onSubmit={payload => onSubmit?.(payload, item.model)} />
+    </View>)}
   </View>;
   const heading = title || model.title;
   return heading
@@ -335,6 +344,7 @@ function SingleImport({
 const styles = StyleSheet.create({
   stack: { gap: 12 },
   body: { gap: 12 },
+  hidden: { display: 'none' },
   copy: { fontSize: 12, lineHeight: 17 },
   link: { textDecorationLine: 'underline' },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },

@@ -77,7 +77,7 @@ function importPreferencesModel(initial) {
   const t = text => initial.labels?.[text] ?? text;
   const options = list => list.map(option => ({ ...option, label: t(option.label) }));
   return {
-    title: t('Import preferences'),
+    title: initial.title || t('Import preferences'),
     profile: initial.profile,
     editable: initial.editable,
     fixed: initial.fixed,
@@ -87,10 +87,12 @@ function importPreferencesModel(initial) {
     statuses: initial.statuses || [],
     tags: initial.tags || [],
     tagNames: initial.tagNames || [],
-    modeOptions: options([{ value: 'history', label: 'History' }, { value: 'watchlist', label: 'Watchlist' },
+    hideTime: initial.hideTime,
+    note: initial.note,
+    modeOptions: initial.modeOptions || options([{ value: 'history', label: 'History' }, { value: 'watchlist', label: 'Watchlist' },
       { value: 'update_collection', label: 'Collection' }]),
-    overrideOptions: options([{ value: 'new', label: 'New Items Only' }, { value: 'overwrite', label: 'Overwrite Existing' }]),
-    frequencyOptions: options([{ value: 'once', label: 'One Time Import' }, { value: 'daily', label: 'Every Day' },
+    overrideOptions: initial.overrideOptions || options([{ value: 'new', label: 'New Items Only' }, { value: 'overwrite', label: 'Overwrite Existing' }]),
+    frequencyOptions: initial.frequencyOptions || options([{ value: 'once', label: 'One Time Import' }, { value: 'daily', label: 'Every Day' },
       { value: '2days', label: 'Every 2 Days' }]),
     labels: initial.labels || {},
   };
@@ -157,7 +159,7 @@ function FileImportCard({ model, copy, preferences, onImportFile, onSaveForm, on
   const fail = reason => setStatus({ message: reason?.message || copy.importFailed, ok: false, busy: false, done: false });
   return <View style={styles.stack}>
     <ProviderFileImportView model={model.title ? model : { ...model, description: '' }}
-      title={model.title || (model.sources ? copy.importOptions || 'Import options' : model.description)}
+      title={model.cardTitle || model.title || (model.sources ? copy.importOptions || 'Import options' : model.description)}
       preferences={preferences} pickFiles={pickFiles} onSubmit={submit}
       onOpenHref={(url, source) => (source.native?.type === 'tab' ? onTab?.(source.native.tab) : onOpenUrl?.(url))}
       onOpenUrl={onOpenUrl} onPickError={fail} onSubmitError={fail}
@@ -302,7 +304,7 @@ export function ProviderDetailView({
       {slug === 'stremio' ? stremioInstallContent : null}
     </View>,
     import: <View style={styles.stack}>
-      {detail.importPreferences && onSavePreferences ? <ImportPreferencesCard model={importPreferencesModel(detail.importPreferences)}
+      {detail.importPreferences && onSavePreferences && !detail.fileImports?.some(upload => upload.preferences) ? <ImportPreferencesCard model={importPreferencesModel(detail.importPreferences)}
         onSave={values => { setPreferences(values); return onSavePreferences(values); }}
         palette={palette} buttonPalette={buttonPalette} /> : null}
       {detail.fileImport?.sources ? <FileImportCard model={detail.fileImport} copy={copy} onImportFile={onImportFile}
@@ -311,7 +313,7 @@ export function ProviderDetailView({
         palette={palette} buttonPalette={buttonPalette} /> : null}
       <ProviderImportPanel slug={slug}
         connection={detail.fileImport?.sources ? { ...connection, canSchedule: false } : connection}
-        schedules={schedules} hasFileImport={Boolean(detail.fileImport)}
+        schedules={schedules} hasFileImport={Boolean(detail.fileImport || detail.fileImports?.length)}
         defaults={preferences} palette={palette} buttonPalette={buttonPalette}
         onSync={onSync} onImport={onImport} onDeleteSchedule={onDeleteSchedule} />
       {detail.fileImport && !detail.fileImport.sources ? <FileImportCard model={detail.fileImport} copy={copy} onImportFile={onImportFile}
@@ -319,10 +321,16 @@ export function ProviderDetailView({
         pickFiles={pickFiles} onOpenUrl={onOpenUrl} onOpenActivity={onOpenActivity ? () => onOpenActivity('activity') : undefined}
         palette={palette} buttonPalette={buttonPalette} /> : null}
       <FormStack tab="import" {...formProps} />
-      {(detail.fileImports || []).map(upload => <FileImportCard key={upload.id} model={upload} copy={copy}
-        preferences={preferences} onSaveForm={onSaveForm} onImportFile={onImportFile} pickFiles={pickFiles} onOpenUrl={onOpenUrl}
-        onOpenActivity={onOpenActivity ? () => onOpenActivity('activity') : undefined}
-        palette={palette} buttonPalette={buttonPalette} />)}
+      {(detail.fileImports || []).map(upload => <React.Fragment key={upload.id}>
+        {upload.preferences ? <ImportPreferencesCard model={importPreferencesModel(upload.preferences)}
+          onSave={upload.preferences.post ? values => onSaveForm?.(upload.preferences.post.formKey,
+            { [upload.preferences.post.field]: values.frequency === upload.preferences.post.onValue }) : undefined}
+          palette={palette} buttonPalette={buttonPalette} /> : null}
+        <FileImportCard model={upload} copy={copy} onTab={onTab}
+          preferences={preferences} onSaveForm={onSaveForm} onImportFile={onImportFile} pickFiles={pickFiles} onOpenUrl={onOpenUrl}
+          onOpenActivity={onOpenActivity ? () => onOpenActivity('activity') : undefined}
+          palette={palette} buttonPalette={buttonPalette} />
+      </React.Fragment>)}
     </View>,
     activity: <ProviderActivityList activity={activity} schedules={schedules} palette={palette} />,
     sync: connectionFormKeys('sync', detail.forms).length

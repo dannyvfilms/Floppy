@@ -185,15 +185,67 @@ def _trakt_sources(request, preferences, context):
     ])
 
 
+def _anilist_sources(request, preferences, context):
+    unsupported = _("This import mode is not supported by AniList.")
+    public = _import_source(
+        request, preferences, action="import_anilist_public",
+        description=_("Import anime and manga from your AniList profile."),
+        textFields=[{"name": "user", "label": _("Public username"), "type": "text",
+                     "placeholder": _("Public AniList username"), "required": True}],
+        blockedLabel=unsupported, native={"type": "username"},
+    )
+    if credentials.is_configured("anilist", request.user):
+        private = _import_source(
+            request, preferences, action="import_anilist_oauth", submit=_("Connect with AniList & Import"),
+            description=_("Connect with AniList and import your private profile."),
+            blockedLabel=unsupported, native={"type": "browser"},
+        )
+    else:
+        private = _needs_connection(request, preferences, "anilist", _("Private imports require provider credentials."))
+    return _sourced_import(preferences, [
+        ("public", _("Public profile"), public),
+        ("private", _("Private profile"), private),
+    ])
+
+
 # Providers with more than one way to import share one card and a Source dropdown.
 IMPORT_SOURCES = {
+    "anilist": _anilist_sources,
     "wetrakr": _wetrakr_sources,
     "hardcover": _hardcover_sources,
     "trakt": _trakt_sources,
 }
 
 
-def jellyfin_file_imports(request, accounts, preferences):
+def _jellyfin_preferences(request, preferences, account, title, interval, status):
+    """Describe the automatic history pull as the shared Import preferences card.
+
+    The only choice is how often; the pull always adds new history. Saving posts
+    the connection's settings, carrying its Sync toggles so they stay as they are.
+    """
+    model = {
+        "title": title, "editable": preferences["editable"] and bool(account), "csrf": preferences["csrf"],
+        "labels": preferences["labels"], "hideTime": True, "note": status,
+        "values": {"mode": "new", "frequency": "interval" if account and account.pull_history_enabled else "once"},
+        "modeOptions": [{"value": "history", "label": _("History")}],
+        "overrideOptions": [{"value": "new", "label": _("New Items Only")}],
+        "frequencyOptions": [
+            {"value": "once", "label": _("One Time Import")},
+            {"value": "interval", "label": _("Every %(minutes)s minutes") % {"minutes": interval}},
+        ],
+    }
+    if account:
+        carried = ("push_watched_enabled", "push_unwatched_enabled", "scheduled_push_enabled", "instant_push_enabled")
+        model["saveUrl"] = reverse("jellyfin_settings")
+        model["post"] = {
+            "field": "pull_history_enabled", "onValue": "interval", "formKey": f"jellyfin_history_{account.id}",
+            "hidden": {"account_id": account.id, "next": request.get_full_path(),
+                       **{name: "on" for name in carried if getattr(account, name)}},
+        }
+    return model
+
+
+def jellyfin_file_imports(request, accounts, preferences, interval=15, statuses=None):
     """One import card per Jellyfin connection: from the server, or a TSV upload.
 
     Both are read against the connection they are sent to, so each model carries
@@ -201,6 +253,13 @@ def jellyfin_file_imports(request, accounts, preferences):
     """
     several = len(accounts) > 1
     cards = []
+    if not accounts:
+        return [{
+            "id": "jellyfin-import-none", "cardTitle": _("Import options"), "accountId": None,
+            "preferences": _jellyfin_preferences(request, preferences, None, _("Import preferences"), interval, ""),
+            **_sourced_import(preferences, [("server", _("Jellyfin server"), _needs_connection(
+                request, preferences, "jellyfin", _("Connect Jellyfin to import history.")))]),
+        }]
     for account in accounts:
         hidden = {"account_id": account.id}
         server = _import_source(
@@ -218,9 +277,13 @@ def jellyfin_file_imports(request, accounts, preferences):
             "selectLabel": _("Select TSV file"), "autoSubmit": False, "submitLabel": _("Import / reimport history"),
             "note": "", "blockedLabel": "", "anyMode": True,
         }
+        name = f": {account.display_name}" if several or account.name else ""
         cards.append({
             "id": f"jellyfin-pr-import-{account.id}",
-            "title": _("Import options") + (f": {account.display_name}" if several or account.name else ""),
+            "cardTitle": _("Import options") + name,
+            "preferences": _jellyfin_preferences(
+                request, preferences, account, _("Import preferences") + name, interval,
+                (statuses or {}).get(account.id, "")),
             "accountId": account.id,
             **_sourced_import(preferences, [
                 ("server", _("Jellyfin server"), server),
@@ -731,7 +794,8 @@ def provider_page(request, provider, tab, credential_context=None):
     """Build safe browser props. Saved credential values/previews are never serialized."""
     user = request.user
     base = reverse("provider_detail", args=[provider["slug"]])
-    react_content = tab in {"overview", "metadata"} or provider["slug"] == "anilist"
+    anilist_page = provider["slug"] == "anilist" and tab != "import"
+    react_content = tab in {"overview", "metadata"} or anilist_page
     page = {
         "provider": {"label": provider["label"], "description": provider["description"],
                      "logo": SOURCES_CONFIG.get(provider.get("logo_slug") or provider["slug"], {}).get("logo"), "media": provider["media_labels"]},
@@ -741,7 +805,7 @@ def provider_page(request, provider, tab, credential_context=None):
         "urls": {key: f"{base}?tab={key}" for key in provider["tabs"]},
         "activityUrl": f"{base}?tab=activity&format=json",
         "csrf": get_token(request), "next": request.get_full_path(),
-        "labels": _labels() if provider["slug"] == "anilist" else {
+        "labels": _labels() if anilist_page else {
             "Media types": _("Media types"), "Provider sections": _("Provider sections"),
             "Continue Guided Setup": _("Continue Guided Setup"),
         },
@@ -778,14 +842,6 @@ def provider_page(request, provider, tab, credential_context=None):
         context = credential_context
         provider = context["metadata_provider"]
         page["credentials"] = provider_credentials(request, context)
-    elif tab == "import":
-        configured = credentials.is_configured("anilist", user)
-        preferences = import_preferences(request, "anilist")
-        page["labels"].update(preferences["labels"])
-        page["imports"] = {
-            **preferences, "configured": configured,
-            "publicUrl": reverse("import_anilist_public"), "privateUrl": reverse("import_anilist_oauth") if configured else "",
-        }
     return page
 
 

@@ -217,7 +217,33 @@
     </div>
 
 {% endif %}
-{% if jellyfin_connection_cards and provider_tab == 'sync' or jellyfin_connection_cards and provider_tab == 'import' %}
+{% if provider_tab == 'import' %}
+    {# The shared Import settings layout: preferences beside the Source card, one pair per connection. #}
+    <div class="ui-section-stack mb-6" x-show="activeIntegration === 'all' || activeIntegration === 'jellyfin'">
+      <h3 class="text-lg font-semibold">{% translate "Import settings" %}</h3>
+      {% for upload in jellyfin_file_imports %}
+        <div class="ui-card-grid ui-card-grid-start">
+          {% with prefs_id="import-preferences-"|add:upload.id props_id="file-import-"|add:upload.id preferences=upload.preferences %}
+          {{ preferences|json_script:prefs_id }}
+          <div data-import-preferences-root data-props-id="{{ prefs_id }}" x-ignore hx-disable>
+            {% settings_card title=preferences.title tone="info" %}
+              <div class="ui-field"><label>{% translate "Import Frequency" %}</label>
+                <select disabled>{% for option in preferences.frequencyOptions %}<option{% if option.value == preferences.values.frequency %} selected{% endif %}>{{ option.label }}</option>{% endfor %}</select>
+              </div>
+              <p class="text-xs text-[var(--color-text-muted)]">{{ preferences.note|linebreaksbr }}</p>
+            {% endsettings_card %}
+          </div>
+          {% settings_card title=upload.cardTitle %}
+            {{ upload|json_script:props_id }}
+            <div data-file-import-root data-props-id="{{ props_id }}" x-ignore hx-disable>
+              {% include "users/components/import_sources_fallback.html" with file_import=upload %}
+            </div>
+          {% endsettings_card %}
+          {% endwith %}
+        </div>
+      {% endfor %}
+    </div>
+{% elif jellyfin_connection_cards and provider_tab == 'sync' %}
     {# Per-connection sync and import cards: shared React islands over these models, plain forms as the fallback. #}
     <div class="space-y-4 mb-6" x-show="activeIntegration === 'all' || activeIntegration === 'jellyfin'" x-transition.opacity.duration.150ms>
       {% for card in jellyfin_connection_cards %}
@@ -225,14 +251,6 @@
           {% if form.tab != "source" %}
           {% include "users/components/settings_form_island.html" with form_model=form form_props_id="form-"|add:key %}
           {% endif %}
-        {% endfor %}
-        {% for upload in card.file_imports %}
-          {% with props_id="file-import-"|add:upload.id %}
-          {{ upload|json_script:props_id }}
-          <div data-file-import-root data-props-id="{{ props_id }}" x-ignore hx-disable>
-            {% include "users/components/import_sources_fallback.html" with file_import=upload %}
-          </div>
-          {% endwith %}
         {% endfor %}
       {% endfor %}
     </div>

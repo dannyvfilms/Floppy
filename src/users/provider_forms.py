@@ -34,7 +34,7 @@ def _connection_status(user, account):
     return "\n".join(lines)
 
 
-def _pull_status(user, account):
+def pull_status(user, account):
     """Describe the history pull's mode, last run and last error for one connection."""
     from users.templatetags.user_tags import user_datetime_format
 
@@ -103,7 +103,8 @@ def jellyfin_connection_forms(request, tab, accounts, pull_interval_minutes):
                  "value": account.pull_history_enabled},
             ], {**base, **carry("push_watched_enabled", "push_unwatched_enabled",
                                 "scheduled_push_enabled", "instant_push_enabled")}, submit="Save Settings")
-            history.update(tab="import", title=titled(_("Jellyfin → Floppy")), intro=_pull_status(user, account))
+            # Drawn as the Import preferences card; kept here so a native client can save it.
+            history.update(tab="source", title=titled(_("Jellyfin → Floppy")), intro=pull_status(user, account))
             forms.append((f"jellyfin_history_{account.id}", history))
             # Not drawn as its own card: it is the server source of the import
             # card, kept here so a native client can submit it.

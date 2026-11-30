@@ -88,10 +88,14 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
             route.continue_()
 
     def open_cards(self, tab="import"):
-        """Wait for the single owner of the entire AniList provider region."""
+        """Wait for AniList's islands.
+
+        The import tab is composed like every provider's (header, preferences and
+        Source card); the other tabs have one owner for the whole region.
+        """
         response = self.page.goto(f"{self.live_server_url}/settings/providers/anilist?tab={tab}")
         try:
-            expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(1)
+            expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(4 if tab == "import" else 1)
         except AssertionError as error:
             error.add_note(
                 f"HTTP status: {response.status if response else None}; URL: {self.page.url}; "
@@ -599,7 +603,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         self.open_cards()
         for _ in range(12):
             self.page.evaluate("""() => {
-              const host = document.querySelector('[data-provider-root]');
+              const host = document.querySelector('[data-file-import-root]');
               const original = host.querySelector('input[aria-label="Public username"]');
               htmx.trigger(host, 'htmx:load', {elt: host});
               if (host.querySelector('input[aria-label="Public username"]') !== original) throw Error('Duplicate load replaced the form');
@@ -609,12 +613,12 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
               host.replaceWith(copy);
               htmx.trigger(copy, 'htmx:load', {elt: copy});
             }""")
-            expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(1)
+            expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(4)
         self.page.get_by_label("Public username", exact=True).fill("retained-on-back")
         self.page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))")
-        expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(1)
+        expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(4)
         self.page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))")
-        expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(1)
+        expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(4)
         expect(self.page.get_by_label("Public username", exact=True)).to_have_value("retained-on-back")
         # Dispatch the navigation without returning an HTMX promise to
         # Playwright: a body replacement can detach its fulfillment handler.
@@ -635,7 +639,8 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
                     self.page.set_viewport_size({"width": width, "height": 1000})
                     for tab in ("overview", "connection", "import", "activity"):
                         self.open_cards(tab)
-                        expect(self.page.locator('[data-provider-root] [data-testid="settings-card"]')).to_have_count(3 if tab == "overview" else 2)
+                        scope = ".provider-page" if tab == "import" else "[data-provider-root]"
+                        expect(self.page.locator(f'{scope} [data-testid="settings-card"]')).to_have_count(3 if tab == "overview" else 2)
                         self.assertFalse(self.page.evaluate("document.documentElement.scrollWidth > innerWidth + 1"))
         self.assertEqual(self.errors, [])
 
@@ -657,7 +662,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         # An HTMX body replacement can orphan the thenable returned by ajax.
         # Fire the request without awaiting a promise tied to the detached DOM.
         self.page.evaluate("() => { void htmx.ajax('GET', '/settings/providers/anilist?tab=import', {target:'body', swap:'innerHTML'}); }")
-        expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(1)
+        expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(4)
         self.assertEqual(self.errors, [])
 
     def test_runtime_cost_layout_shift_and_cleanup_memory(self):
@@ -670,7 +675,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
             }
           }).observe({type: 'layout-shift', buffered: true});
           new MutationObserver(() => {
-            if (document.querySelectorAll('[data-react-mounted=true]:not([data-shell-root]):not([data-global-search-root]):not([data-sidebar-root]):not([data-modal-host-root]):not([data-bulk-actions-root]):not([data-settings-view-root])').length === 1) {
+            if (document.querySelectorAll('[data-react-mounted=true]:not([data-shell-root]):not([data-global-search-root]):not([data-sidebar-root]):not([data-modal-host-root]):not([data-bulk-actions-root]):not([data-settings-view-root])').length === 4) {
               cardProof.mountedAt ||= performance.now();
             }
           }).observe(document, {subtree:true, attributes:true, attributeFilter:['data-react-mounted']});
@@ -691,7 +696,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
               window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:false}));
               window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:false}));
             }""")
-            expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(1)
+            expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(4)
         session.send("HeapProfiler.collectGarbage")
         metrics["heapGrowthBytes"] = session.send("Runtime.getHeapUsage")["usedSize"] - before
         self.__class__.proof_metrics = metrics
