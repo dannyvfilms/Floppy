@@ -326,6 +326,7 @@ def _get_import_data_user(user):
             "pocketcasts_account",
             "lastfm_account",
             "koito_account",
+            "tautulli_account",
             "mal_account",
         )
         .prefetch_related(
@@ -2320,6 +2321,7 @@ def integrations_context(
         "plex_share_recipients": plex_share_recipients,
         "plex_connected": bool(plex_account and plex_account.plex_token),
         "jellyfin_accounts": jellyfin_accounts,
+        "tautulli_account": getattr(user, "tautulli_account", None),
         "jellyfin_any_connected": any(row.is_connected for row in jellyfin_accounts),
         "jellyfin_playback_reporting_import": jellyfin_playback_reporting_import,
         "jellyfin_pull_interval_minutes": tasks.JELLYFIN_PULL_INTERVAL_MINUTES,
@@ -2458,6 +2460,8 @@ def import_data_context(request):
     # Get MyAnimeList sync account
     mal_account = getattr(user, "mal_account", None)
 
+    tautulli_account = getattr(user, "tautulli_account", None)
+
     # Get Koito account
     koito_account = getattr(user, "koito_account", None)
     koito_history_status_label = "Not started"
@@ -2563,6 +2567,7 @@ def import_data_context(request):
         "mal_account": mal_account,
         "mal_sync_configured": mal_sync.is_sync_configured(user),
         "koito_account": koito_account,
+        "tautulli_account": tautulli_account,
         "radarr_instances": radarr_instances,
         "sonarr_instances": sonarr_instances,
         "mylar_instances": mylar_instances,

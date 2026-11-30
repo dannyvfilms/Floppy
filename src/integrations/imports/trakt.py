@@ -865,6 +865,9 @@ class TraktImporter(TraktMetadataResolverMixin):
         user_identifier = "me" if self.is_oauth_import else username
         self.user_base_url = f"{TRAKT_API_BASE_URL}/users/{user_identifier}"
         self.warnings = []
+        # Set when entries were left behind for a reason a later run could fix,
+        # so an incremental source knows not to move past them.
+        self.incomplete = False
 
         # One anime router for the whole run. Rows are buffered and flushed at
         # the end, so a database lookup alone cannot see a home opened earlier
@@ -1237,6 +1240,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                         i,
                         total,
                     )
+                    self.incomplete = True
                     self.warnings.append(
                         "Import stopped partway through because it was taking too "
                         "long. Run the import again to pick up the remaining entries.",
@@ -1248,6 +1252,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                     logger.exception("Skipping Trakt history entry")
                     source_data = entry.get("show") or entry.get("movie") or {}
                     title = source_data.get("title", "Unknown title")
+                    self.incomplete = True
                     self.warnings.append(
                         f"{title}: skipped a watch entry due to an unexpected error ({e}).",
                     )
@@ -1621,6 +1626,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                     i,
                     total,
                 )
+                self.incomplete = True
                 self.warnings.append(
                     "Import stopped partway through because it was taking too "
                     "long. Run the import again to pick up the remaining entries.",
@@ -1658,6 +1664,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                     i,
                     total,
                 )
+                self.incomplete = True
                 self.warnings.append(
                     "Import stopped partway through because it was taking too "
                     "long. Run the import again to pick up the remaining entries.",
@@ -1691,6 +1698,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                     i,
                     total,
                 )
+                self.incomplete = True
                 self.warnings.append(
                     "Import stopped partway through because it was taking too "
                     "long. Run the import again to pick up the remaining entries.",
@@ -1725,6 +1733,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                     i,
                     total,
                 )
+                self.incomplete = True
                 self.warnings.append(
                     "Import stopped partway through because it was taking too "
                     "long. Run the import again to pick up the remaining entries.",
@@ -1756,6 +1765,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                     i,
                     movies_total,
                 )
+                self.incomplete = True
                 self.warnings.append(
                     "Import stopped partway through because it was taking too "
                     "long. Run the import again to pick up the remaining entries.",
@@ -1783,6 +1793,7 @@ class TraktImporter(TraktMetadataResolverMixin):
                     i,
                     shows_total,
                 )
+                self.incomplete = True
                 self.warnings.append(
                     "Import stopped partway through because it was taking too "
                     "long. Run the import again to pick up the remaining entries.",

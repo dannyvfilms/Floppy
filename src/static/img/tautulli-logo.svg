@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Tautulli">
+  <rect width="64" height="64" rx="12" fill="#d99a24"/>
+  <path d="M14 46h6V32h-6zm10 0h6V18h-6zm10 0h6V26h-6zm10 0h6V22h-6z" fill="#fff"/>
+</svg>

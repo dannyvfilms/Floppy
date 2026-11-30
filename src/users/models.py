@@ -2080,6 +2080,11 @@ class User(AbstractUser):
                 "Import Trakt collection CSV",
             ],
             "simkl": ["Import from SIMKL"],
+            "wetrakr": [
+                "Import from WeTrakr",
+                "Import from WeTrakr (Recurring)",
+                "Import WeTrakr data export",
+            ],
             "myanimelist": ["Import from MyAnimeList"],
             "anilist": ["Import from AniList"],
             "kitsu": ["Import from Kitsu"],
@@ -2139,8 +2144,10 @@ class User(AbstractUser):
                 "Import from Hardcover Account",
             ],
             "storygraph": ["Import from StoryGraph"],
+            "listenbrainz": ["Import from ListenBrainz"],
             "youtube": ["Import from YouTube Takeout"],
             "koito": ["Import from Koito History"],
+            "tautulli": ["Import from Tautulli", "Import from Tautulli (Recurring)"],
         }
         schedule_task_names = {
             **result_task_names,
@@ -2156,10 +2163,12 @@ class User(AbstractUser):
             "pocketcasts": ["Import from Pocket Casts (Recurring)"],
             "gpodder": ["Import from GPodder (Recurring)"],
             "xbox": ["Import from Xbox (Recurring)"],
+            "wetrakr": ["Import from WeTrakr (Recurring)"],
             "psn": ["Import from PSN (Recurring)"],
             "stremio": ["Import from Stremio (Recurring)"],
             "lastfm": ["Poll Last.fm for all users"],
             "koito": ["Poll Koito for user"],
+            "tautulli": ["Import from Tautulli (Recurring)"],
         }
 
         if sources is not None:

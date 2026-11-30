@@ -58,6 +58,8 @@ export function detailFromPayload(payload, serverUrl = '') {
     // One upload per saved connection, for providers that hold several.
     fileImports: array(data.fileImports),
     forms: data.forms && typeof data.forms === 'object' ? data.forms : {},
+    // "Connect first" or "Sync now" for an import that uses a saved account.
+    accountImportAction: data.accountImportAction || null,
     canImport: Boolean(connection.canSchedule),
   };
 }

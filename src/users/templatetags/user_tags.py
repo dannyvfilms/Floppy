@@ -247,6 +247,10 @@ SOURCES_CONFIG = {
         "name": "Last.fm",
         "logo": static("img/lastfm-logo.png"),
     },
+    "tautulli": {
+        "name": "Tautulli",
+        "logo": static("img/tautulli-logo.svg"),
+    },
     "koito": {
         "name": "Koito",
         "logo": static("img/koito-logo.svg"),
@@ -274,6 +278,10 @@ SOURCES_CONFIG = {
     "letterboxd": {
         "name": "Letterboxd",
         "logo": static("img/letterboxd-logo.png"),
+    },
+    "listenbrainz": {
+        "name": "ListenBrainz",
+        "logo": static("img/listenbrainz-logo.svg"),
     },
     "storygraph": {
         "name": "StoryGraph",
