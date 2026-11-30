@@ -114,10 +114,44 @@ def jellyfin_connection_forms(request, tab, accounts, pull_interval_minutes):
     return forms
 
 
+def tautulli_forms(request, tab, account):
+    """Build the user picker, import actions and webhook reset for Tautulli."""
+    if account is None:
+        return {}
+    forms = {}
+    if tab == "connection":
+        options = [{"value": row["id"], "label": row["name"]} for row in account.users]
+        if not account.tautulli_user_id:
+            options.insert(0, {"value": "", "label": _("Choose a user")})
+        picker = _form(request, "tautulli-user", "tautulli_user", [{
+            "name": "tautulli_user_id", "type": "select", "label": _("User"), "required": True,
+            "value": account.tautulli_user_id, "options": options,
+        }], submit="Save")
+        # ``tab`` tells the native client where to draw each form.
+        picker.update(
+            tab="connection",
+            title=_("Your Tautulli user"),
+            intro=_("Server: %(name)s. Nothing is imported until you choose.") % {"name": account.server_name or account.base_url},
+        )
+        forms["tautulli_user"] = picker
+    elif tab == "import" and account.tautulli_user_id:
+        # No ``tab``: the Source card submits these, so they are not drawn alone.
+        forms["tautulli_sync"] = _form(request, "tautulli-sync", "import_tautulli", [], submit="Sync now")
+        forms["tautulli_full"] = _form(request, "tautulli-full", "import_tautulli", [], {"full": "on"}, submit="Import all history")
+    elif tab == "tracking":
+        reset = _form(request, "tautulli-webhook-reset", "tautulli_webhook_reset", [], submit="New webhook URL")
+        # No ``tab``: the webhook guide draws this as one of its actions.
+        reset.update(title=_("Replace the webhook URL"))
+        forms["tautulli_webhook_reset"] = reset
+    return forms
+
+
 def build(request, slug, tab, context):
     """Return {form key: model} for the integration forms a provider tab shows."""
     user = request.user
     forms = {}
+    if slug == "tautulli":
+        forms.update(tautulli_forms(request, tab, context.get("tautulli_account")))
     if slug == "jellyfin":
         forms.update(jellyfin_connection_forms(
             request, tab, context.get("jellyfin_accounts") or [], context.get("jellyfin_pull_interval_minutes", 15)))

@@ -2143,6 +2143,7 @@ class User(AbstractUser):
             "listenbrainz": ["Import from ListenBrainz"],
             "youtube": ["Import from YouTube Takeout"],
             "koito": ["Import from Koito History"],
+            "tautulli": ["Import from Tautulli", "Import from Tautulli (Recurring)"],
         }
         schedule_task_names = {
             **result_task_names,
@@ -2163,6 +2164,7 @@ class User(AbstractUser):
             "stremio": ["Import from Stremio (Recurring)"],
             "lastfm": ["Poll Last.fm for all users"],
             "koito": ["Poll Koito for user"],
+            "tautulli": ["Import from Tautulli (Recurring)"],
         }
 
         if sources is not None:

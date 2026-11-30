@@ -253,7 +253,7 @@ class ProviderDetailView(drf_views.APIView):
         # Webhook and addon URLs disclose permanent account/install credentials.
         # Keep ordinary provider configuration available without those guides.
         guides_session_required = bool(copy_values) and slug in {
-            "plex", "jellyfin", "emby", "kodi", "seerr", "stremio",
+            "plex", "jellyfin", "emby", "kodi", "seerr", "stremio", "tautulli",
         } and not isinstance(request.successful_authenticator, SessionAuthentication)
         payload = {
             "slug": slug,
