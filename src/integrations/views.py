@@ -3185,6 +3185,7 @@ def import_koreader(request):
     return redirect("import_data")
 
 
+WETRAKR_RECURRING_TASK_NAME = "Import from WeTrakr (Recurring)"
 XBOX_RECURRING_TASK_NAME = "Import from Xbox (Recurring)"
 PSN_RECURRING_TASK_NAME = "Import from PSN (Recurring)"
 CONSOLE_RECURRING_FREQUENCIES = {"daily": "*", "2days": "*/2"}
@@ -3353,6 +3354,23 @@ def _start_console_import(request, source, task, recurring_task_name):
         frequency,
         import_time,
     )
+
+
+@require_POST
+def import_wetrakr_account(request):
+    """Import from the connected WeTrakr account now, or on a schedule."""
+    account = getattr(request.user, "wetrakr_account", None)
+    if account is None or not account.is_connected:
+        messages.error(request, "Connect WeTrakr before importing.")
+        return _integration_redirect(request)
+
+    _start_console_import(
+        request,
+        "WeTrakr",
+        tasks.import_wetrakr,
+        WETRAKR_RECURRING_TASK_NAME,
+    )
+    return _integration_redirect(request, connected_slug="wetrakr")
 
 
 @require_POST
