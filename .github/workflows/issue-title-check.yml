@@ -1,91 +1,84 @@
-name: Issue title quality gate
+name: Issue intake quality
 
 on:
   issues:
     types: [opened, edited]
 
 permissions:
+  contents: read
   issues: write
 
+concurrency:
+  group: issue-intake-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
 jobs:
-  check-title:
+  check-issue:
     runs-on: ubuntu-latest
     steps:
-      - name: Check issue title
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Check title and build identity
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
-            const issue = context.payload.issue;
-            const title = issue.title.trim();
-            const labels = issue.labels.map(l => l.name);
-            const LABEL = "needs-title-fix";
-
-            // Strip known prefixes before evaluating
-            const normalized = title
-              .replace(/^\[(bug|feature request|enhancement|question)\]\s*/i, "")
-              .trim();
-
-            const words = normalized.split(/\s+/).filter(Boolean);
-
-            const BLACKLIST = /^(bug|bugs?|broken|error|issue|issues|problem|help|not working|crash|fix|request|feature)$/i;
-
-            const tooShort =
-              normalized.length < 10 ||
-              words.length < 3 ||
-              BLACKLIST.test(normalized);
-
-            if (!tooShort) {
-              // Title is fine — remove the label if it was previously flagged
-              if (labels.includes(LABEL)) {
-                await github.rest.issues.removeLabel({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  issue_number: issue.number,
-                  name: LABEL,
-                });
+            const { needsTitleFix, needsVersionFix } = require("./.github/scripts/issue-quality.cjs");
+            const { owner, repo } = context.repo;
+            const target = { owner, repo, issue_number: context.payload.issue.number };
+            // Read the current issue, not a potentially stale event snapshot.
+            const { data: issue } = await github.rest.issues.get(target);
+            if (issue.state !== "open") return;
+            const labels = new Set(issue.labels.map(l => l.name));
+            const action = context.payload.action;
+            const changes = context.payload.changes || {};
+            const titleLabel = "needs-title-fix";
+            const versionLabel = "needs-version-info";
+            const titleNeeded = Boolean(needsTitleFix(issue.title) && (action === "opened" || changes.title || labels.has(titleLabel)));
+            const versionNeeded = needsVersionFix(issue, action, changes.body?.from);
+            const checks = [
+              { name: titleLabel, needed: titleNeeded, description: "Issue title is missing or a placeholder" },
+              { name: versionLabel, needed: versionNeeded, description: "Bug report needs a Floppy version or commit" },
+            ];
+            for (const check of checks) {
+              if (check.needed && !labels.has(check.name)) {
+                try {
+                  await github.rest.issues.getLabel({ owner, repo, name: check.name });
+                } catch (error) {
+                  if (error.status !== 404) throw error;
+                  try {
+                    await github.rest.issues.createLabel({ owner, repo, name: check.name, color: "fbca04", description: check.description });
+                  } catch (createError) {
+                    if (createError.status !== 422) throw createError;
+                    await github.rest.issues.getLabel({ owner, repo, name: check.name });
+                  }
+                }
+                await github.rest.issues.addLabels({ ...target, labels: [check.name] });
+              } else if (!check.needed && labels.has(check.name)) {
+                try {
+                  await github.rest.issues.removeLabel({ ...target, name: check.name });
+                } catch (error) {
+                  if (error.status !== 404) throw error;
+                }
               }
-              return;
             }
-
-            // Already commented? Don't spam — check existing comments
-            const comments = await github.rest.issues.listComments({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: issue.number,
-            });
-            const alreadyCommented = comments.data.some(
-              c => c.user.login === "github-actions[bot]" &&
-                   c.body.includes("needs-title-fix")
-            );
-
-            if (!alreadyCommented) {
-              const body = [
-                "Thanks for filing this! Before it can be triaged, the title needs to describe the actual problem.",
-                "",
-                "**Please edit the title** to be specific. Examples:",
-                "",
-                "- `[BUG] Metadata refresh fails silently for TVDB episodes`",
-                "- `[BUG] Watchlist import skips TMDB shows added before 2024`",
-                "- `[Feature Request] Add Storygraph import for reading history`",
-                "",
-                "Titles like `bug`, `missing watchlist`, or `metadata refresh bug` are too vague to scan or prioritize later.",
-                "",
-                "<!-- needs-title-fix -->",
-              ].join("\n");
-
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: issue.number,
-                body,
-              });
+            // One bot notice for both checks; update it only when needed.
+            const comments = await github.paginate(github.rest.issues.listComments, { ...target, per_page: 100 });
+            const notices = comments.filter(c => c.user?.login === "github-actions[bot]" &&
+              /<!-- (?:issue-intake-quality|needs-title-fix) -->/.test(c.body || ""));
+            const lines = ["Thanks for reporting this! Could you update the issue with the following information?", ""];
+            if (titleNeeded) lines.push("- A title that identifies the problem or requested feature. Short titles are fine.");
+            if (versionNeeded) lines.push("- Please add your installed Floppy version or commit from Settings > About (both if available). If Floppy will not start, use the read-only command in the [bug report form](https://github.com/dannyvfilms/Floppy/issues/new?template=bug_report.yml). A moving tag such as latest or release does not identify the build.");
+            if (titleNeeded || versionNeeded) {
+              const body = [...lines, "", "<!-- issue-intake-quality -->"].join("\n");
+              if (!notices.length) {
+                await github.rest.issues.createComment({ ...target, body });
+              } else if (notices[0].body !== body) {
+                await github.rest.issues.updateComment({ owner, repo, comment_id: notices[0].id, body });
+              }
             }
-
-            if (!labels.includes(LABEL)) {
-              await github.rest.issues.addLabels({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: issue.number,
-                labels: [LABEL],
-              });
+            const obsolete = titleNeeded || versionNeeded ? notices.slice(1) : notices;
+            for (const notice of obsolete) {
+              await github.rest.issues.deleteComment({ owner, repo, comment_id: notice.id });
             }
