@@ -96,6 +96,7 @@ ACCOUNT_IMPORTS = frozenset(
         "mal",
         "xbox",
         "psn",
+        "youtube",
     }
 )
 TAB_ORDER = (
@@ -219,7 +220,7 @@ IMPORT_DESCRIPTIONS = {
     "goodreads": "Import a backup from Goodreads.",
     "hardcover": "Import an export from Hardcover.",
     "storygraph": "Import an export from StoryGraph.",
-    "youtube": "Import watch history from Google Takeout.",
+    "youtube": "Sync your watch history, or import it from Google Takeout.",
     "kavita": "Sync book, comic and manga reading progress from Kavita.",
     "komga": "Sync book and comic reading progress from Komga.",
 }
@@ -238,7 +239,7 @@ DESCRIPTIONS = {
     "musicbrainz": "Primary artist, album and track metadata for music.",
     "openlibrary": "Book search, editions and cover metadata.",
     "mangaupdates": "Manga catalog metadata from MangaUpdates.",
-    "youtube": "Video metadata and watch-history file imports.",
+    "youtube": "Video metadata, watch history sync and Takeout imports.",
 }
 
 # Short, action-oriented summaries for the provider directory cards.
@@ -302,7 +303,7 @@ CARD_DESCRIPTIONS = {
     "wetrakr": "Import and sync your activity.",
     "xbox": "Import your games and played hours.",
     "yamtrack_native": "Import a library from CSV.",
-    "youtube": "Find videos and import history.",
+    "youtube": "Sync and import watch history.",
 }
 
 
@@ -414,6 +415,7 @@ def activity_sources(slug):
         "mal": {"myanimelist", "mal"},
         "jellyfin": {"jellyfin", "jellyfin_playback_reporting"},
         "yamtrack_native": {"yamtrack", "yamtrack_native"},
+        "youtube": {"youtube", "youtube_history", "youtube_takeout"},
     }.get(slug, {slug})
 
 
@@ -440,6 +442,7 @@ _ACCOUNT_PROVIDERS = frozenset(
         "psn",
         "tmdb",
         "wetrakr",
+        "youtube",
     }
 )
 _SERVER_PROVIDERS = frozenset({"radarr", "sonarr", "mylar", "kapowarr"})

@@ -182,8 +182,10 @@ def _move_children(row, twin) -> None:
                     play.end_date = max(play.end_date, child.end_date)
                     play.from_takeout |= child.from_takeout
                     play.from_progress_report |= child.from_progress_report
+                    play.from_history_sync |= child.from_history_sync
                     play.save(update_fields=[
                         "progress", "end_date", "from_takeout", "from_progress_report",
+                        "from_history_sync",
                     ])
                 child.delete()
 

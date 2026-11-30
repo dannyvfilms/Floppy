@@ -239,7 +239,7 @@
       <div data-import-preferences-root data-props-id="import-preferences-props">
     {% endif %}
     {# Import settings #}
-    {% if provider_tab == 'import' and import_slug in 'radarr,sonarr,mylar,kapowarr,stremio,audiobookshelf,kavita,komga,storyteller,pocketcasts,gpodder,lastfm,koito,psn,tautulli' %}
+    {% if provider_tab == 'import' and import_slug in 'radarr,sonarr,mylar,kapowarr,stremio,audiobookshelf,kavita,komga,storyteller,pocketcasts,gpodder,lastfm,koito,psn,tautulli' or provider_tab == 'import' and import_slug == 'youtube' and youtube_account %}
     {% translate "Import preferences" as preferences_title %}
     {% translate "Read only" as access_label %}
     {% settings_card title=preferences_title tone="warning" badge=access_label %}
@@ -249,7 +249,7 @@
         {% elif import_slug == 'komga' %}{% if komga_account %}{% blocktranslate with minutes=komga_account.sync_interval_minutes %}Every {{ minutes }} minutes{% endblocktranslate %}{% else %}{% translate "Choose when connecting" %}{% endif %}
         {% elif import_slug == 'audiobookshelf' %}{% blocktranslate with minutes=audiobookshelf_poll_interval %}Every {{ minutes }} minutes{% endblocktranslate %}
         {% elif import_slug == 'lastfm' %}{% blocktranslate with minutes=lastfm_poll_interval %}Every {{ minutes }} minutes{% endblocktranslate %}
-        {% elif import_slug == 'koito' %}{% translate "Every 15 minutes" %}
+        {% elif import_slug == 'koito' or import_slug == 'youtube' %}{% translate "Every 15 minutes" %}
         {% elif import_slug == 'tautulli' %}{% translate "Every hour" %}
         {% elif import_slug == 'psn' %}{% translate "Every 3 hours" %}
         {% else %}{% translate "Every 2 hours" %}{% endif %}</option></select></div>
@@ -3460,10 +3460,7 @@
             </button>
 {% endif %}
 {% if provider_tab == 'import' and file_import %}
-      {{ file_import|json_script:"file-import-props" }}
-      <div data-file-import-root data-props-id="file-import-props" x-ignore hx-disable>
-        {% include "users/components/file_import_fallback.html" %}
-      </div>
+      {% include "users/components/import_sources_island.html" %}
 {% else %}
         <div class="{% if provider_tab != 'import' %}bg-[var(--color-surface-strong)] p-4 rounded-lg{% endif %}">
           <div class="flex items-center mb-3">{% if provider_tab != 'import' %}{% source_display "youtube" %}{% endif %}{% include "users/components/import_upload_badge.html" %}</div>

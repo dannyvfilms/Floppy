@@ -1723,3 +1723,7 @@ Web: browser checked. iOS and Android: not verified.
 Its Import tab is `provider_ui._tautulli_sources` on the shared Source card. Guide actions are server
 forms kept beside the island (`frontend/providers/mountSetupGuide.jsx`); Expo posts the form named by
 the action key (`ProviderDetailView.jsx`).
+
+YouTube history sync (issue #1553, 2026-11-30): `src/users/provider_forms.youtube_forms`,
+`provider_ui._youtube_sources` and `provider_views.ACCOUNT_CONNECTIONS["youtube"]` feed the shared
+settings components on web and Expo; `src/integrations/youtube_views.py` handles the posts.

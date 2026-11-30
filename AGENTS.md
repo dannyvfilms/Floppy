@@ -475,6 +475,7 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - `docs/integrations/tautulli.md`: importing a Plex user's play history from Tautulli, what counts as a play, how it avoids duplicates, and the webhook.
 - `docs/integrations/wetrakr.md`: sending plays, statuses and ratings out to WeTrakr — what is verified, what is only transcribed from its docs, and how to check it against a real account.
 - `docs/integrations/simkl.md`: sending plays out to SIMKL, and which pieces are shared with WeTrakr so the next destination is a description plus an adapter.
+- `docs/integrations/youtube-history.md`: the YouTube watch history sync, its unofficial source and cookie handling, what the history can and cannot say, and the duplicate rules.
 - `docs/integrations/recommendations-api.md`: the recommendations endpoint for media-server plugins, with `api.tests.test_fork_discover.RecommendationsTests` as its runnable half.
 
 
