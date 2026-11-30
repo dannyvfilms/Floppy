@@ -173,3 +173,22 @@ class MixedShelfRankingTests(TestCase):
 
         self.assertEqual(fast, slow)
         self.assertEqual(len(fast), 4)
+
+    def test_type_without_an_sql_value_stays_on_the_python_ranking(self):
+        """A show beside an episode, sorted by progress, ranks without error."""
+        from app.library_query.executor import LibraryQueryExecutor
+        from app.library_query.spec import LibraryQuery, SortSpec
+
+        user = get_user_model().objects.create_user(username="untyped")
+        query = LibraryQuery(
+            media_types=(MediaTypes.TV.value, MediaTypes.EPISODE.value),
+            sort=SortSpec(key="progress", direction="desc"),
+        )
+
+        executor_under_test = LibraryQueryExecutor(user, query)
+
+        self.assertNotIn(
+            MediaTypes.EPISODE.value,
+            executor_under_test._sql_values_by_type(),
+        )
+        self.assertEqual(executor_under_test.ranked_ids(), [])

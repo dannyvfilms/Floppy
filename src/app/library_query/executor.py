@@ -632,7 +632,9 @@ class LibraryQueryExecutor:
             ):
                 continue
             expression = self.sort.sql(ctx, self.query.sort.seed)
-            if expression is not None:
+            # An untyped NULL says the type has no value to give (episode
+            # progress); the annotation cannot type it, so Python ranks it.
+            if expression is not None and expression != Value(None):
                 values[ctx.media_type] = expression
         return values
 
