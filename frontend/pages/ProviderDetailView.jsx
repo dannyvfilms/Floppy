@@ -156,7 +156,8 @@ function FileImportCard({ model, copy, preferences, onImportFile, onSaveForm, on
   }
   const fail = reason => setStatus({ message: reason?.message || copy.importFailed, ok: false, busy: false, done: false });
   return <View style={styles.stack}>
-    <ProviderFileImportView model={model.title ? model : { ...model, description: '' }} title={model.title || model.description}
+    <ProviderFileImportView model={model.title ? model : { ...model, description: '' }}
+      title={model.title || (model.sources ? copy.importOptions || 'Import options' : model.description)}
       preferences={preferences} pickFiles={pickFiles} onSubmit={submit}
       onOpenHref={(url, source) => (source.native?.type === 'tab' ? onTab?.(source.native.tab) : onOpenUrl?.(url))}
       onOpenUrl={onOpenUrl} onPickError={fail} onSubmitError={fail}
@@ -304,12 +305,16 @@ export function ProviderDetailView({
       {detail.importPreferences && onSavePreferences ? <ImportPreferencesCard model={importPreferencesModel(detail.importPreferences)}
         onSave={values => { setPreferences(values); return onSavePreferences(values); }}
         palette={palette} buttonPalette={buttonPalette} /> : null}
+      {detail.fileImport?.sources ? <FileImportCard model={detail.fileImport} copy={copy} onImportFile={onImportFile}
+        preferences={preferences} onSaveForm={onSaveForm} onImport={onImport} onTab={onTab}
+        pickFiles={pickFiles} onOpenUrl={onOpenUrl} onOpenActivity={onOpenActivity ? () => onOpenActivity('activity') : undefined}
+        palette={palette} buttonPalette={buttonPalette} /> : null}
       <ProviderImportPanel slug={slug}
         connection={detail.fileImport?.sources ? { ...connection, canSchedule: false } : connection}
         schedules={schedules} hasFileImport={Boolean(detail.fileImport)}
         defaults={preferences} palette={palette} buttonPalette={buttonPalette}
         onSync={onSync} onImport={onImport} onDeleteSchedule={onDeleteSchedule} />
-      {detail.fileImport ? <FileImportCard model={detail.fileImport} copy={copy} onImportFile={onImportFile}
+      {detail.fileImport && !detail.fileImport.sources ? <FileImportCard model={detail.fileImport} copy={copy} onImportFile={onImportFile}
         preferences={preferences} onSaveForm={onSaveForm} onImport={onImport} onTab={onTab}
         pickFiles={pickFiles} onOpenUrl={onOpenUrl} onOpenActivity={onOpenActivity ? () => onOpenActivity('activity') : undefined}
         palette={palette} buttonPalette={buttonPalette} /> : null}
