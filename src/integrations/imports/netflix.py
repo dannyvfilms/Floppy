@@ -1022,6 +1022,10 @@ class NetflixImporter(NetflixResolver):
                      season_number, episode_number):
         """Park one unresolved row; get_or_create keeps re-imports quiet."""
         self.pending_count += 1
+        query = _split_title(title)[0]
+        reason, candidates = self._park_details(title, query, media_type,
+                                                season_number, episode_number,
+                                                watched_at)
         NetflixPendingRow.objects.get_or_create(
             user=self.user,
             title=title,
@@ -1032,8 +1036,42 @@ class NetflixImporter(NetflixResolver):
                 "season_number": season_number,
                 "episode_number": episode_number,
                 "import_run_id": self.import_run_id,
+                "series_key": query[:300],
+                "reason": reason,
+                "candidates": candidates,
             },
         )
+
+    def _park_details(self, title, query, media_type, season_number,
+                      episode_number, watched_at):
+        """Say why a row was parked and which works the search offered.
+
+        The review page groups and explains rows with this.  The search is the
+        one matching already ran, so it is normally served from the memo.
+        """
+        results = self._search_results(query, media_type)
+        candidates = [
+            {
+                "id": _result_id_str(result),
+                "title": next(_result_title_values(result), ""),
+                "year": result.get("year"),
+                "mediaType": media_type,
+            }
+            for result in results[:SEARCH_RESULT_LIMIT]
+            if _result_id_str(result)
+        ]
+        if watched_at is None:
+            return NetflixPendingRow.Reason.DATE, candidates
+        matches = title_matches(results, query)
+        if not matches:
+            return NetflixPendingRow.Reason.NO_MATCH, candidates
+        if len(matches) > 1:
+            return NetflixPendingRow.Reason.AMBIGUOUS, candidates
+        if media_type == MediaTypes.TV.value:
+            if episode_number is None and not _episode_title(title, query):
+                return NetflixPendingRow.Reason.NO_EPISODE, candidates
+            return NetflixPendingRow.Reason.EPISODE_NOT_FOUND, candidates
+        return NetflixPendingRow.Reason.UNKNOWN, candidates
 
 
 def importer(file, user, mode):

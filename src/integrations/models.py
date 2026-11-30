@@ -1763,6 +1763,16 @@ class NetflixPendingRow(models.Model):
         RESOLVED = "resolved", "Resolved"
         DISMISSED = "dismissed", "Dismissed"
 
+    class Reason(models.TextChoices):
+        """Why the importer could not record a row on its own."""
+
+        DATE = "date", "Unreadable date"
+        NO_MATCH = "no_match", "No matching title"
+        AMBIGUOUS = "ambiguous", "Several titles match"
+        NO_EPISODE = "no_episode", "No episode in the title"
+        EPISODE_NOT_FOUND = "episode_not_found", "Episode not found"
+        UNKNOWN = "unknown", "Not matched"
+
     class MediaType(models.TextChoices):
         """The media type the row was guessed as."""
 
@@ -1799,6 +1809,14 @@ class NetflixPendingRow(models.Model):
         related_name="+",
         help_text="The import run that parked this row, if any.",
     )
+    series_key = models.CharField(max_length=300, blank=True, default="")
+    reason = models.CharField(
+        max_length=24,
+        choices=Reason,
+        blank=True,
+        default="",
+    )
+    candidates = models.JSONField(blank=True, default=list)
     created_at = models.DateTimeField(auto_now_add=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
 

@@ -48,6 +48,7 @@ from integrations import (
     gpodder_api,
     koito_api,
     lastfm_api,
+    netflix_triage,
     pending_auth,
     pocketcasts_api,
     psn_api,
@@ -1940,18 +1941,6 @@ def netflix_pending_resolve(request, row_id):
         user=request.user,
         status=NetflixPendingRow.Status.PENDING.value,
     )
-    if row.watched_at is None:
-        messages.error(
-            request,
-            "This row has no readable date, so it can't be recorded.",
-        )
-        return _netflix_review_return(request)
-    watched_at = datetime(
-        row.watched_at.year,
-        row.watched_at.month,
-        row.watched_at.day,
-        tzinfo=timezone.get_current_timezone(),
-    )
     media_type = request.POST.get("media_type") or row.media_type
     if media_type not in (MediaTypes.MOVIE.value, MediaTypes.TV.value):
         media_type = row.media_type
@@ -1972,29 +1961,76 @@ def netflix_pending_resolve(request, row_id):
             else:
                 episode_number = value or None
 
-    # Plays recorded here belong to the import that parked the row, so an
-    # undo of that run removes them too.
-    resolver = NetflixResolver(request.user, import_run_id=row.import_run_id)
-    item, error = resolver.record_play(
-        row.title,
-        watched_at,
-        media_type,
-        tmdb_id,
-        season_number=season_number,
-        episode_number=episode_number,
+    item, error = netflix_triage.record_row(
+        row, tmdb_id, media_type, season_number, episode_number,
     )
     if error:
         messages.error(request, error)
         return _netflix_review_return(request)
-    row.status = NetflixPendingRow.Status.RESOLVED.value
-    row.media_type = media_type
-    row.season_number = season_number
-    row.episode_number = episode_number
-    row.resolved_item = item
-    row.resolved_at = timezone.now()
-    row.save()
     messages.success(request, f"{item.title} recorded.")
     return _netflix_review_return(request)
+
+
+def _netflix_json_body(request):
+    try:
+        body = json.loads(request.body or b"{}")
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+@require_GET
+def netflix_triage_groups(request):
+    """Return the parked-row groups, or one group's rows with ``?group=``."""
+    group_id = request.GET.get("group")
+    if group_id:
+        found = netflix_triage.find_group(request.user, group_id)
+        if found is None:
+            return JsonResponse({"group": None, "rows": []})
+        summary, rows = found
+        return JsonResponse(
+            {
+                "group": summary,
+                "rows": [netflix_triage.row_payload(row) for row in rows],
+            },
+        )
+    return JsonResponse(
+        netflix_triage.overview(request.user),
+    )
+
+
+@require_POST
+def netflix_triage_preview(request):
+    """Say how many of a group's rows one show would match, and where."""
+    body = _netflix_json_body(request)
+    result = netflix_triage.preview_group(request.user, body)
+    if result is None:
+        return JsonResponse({"error": "Unknown group or show."}, status=400)
+    return JsonResponse(result)
+
+
+@require_POST
+def netflix_triage_apply(request):
+    """Record a slice of reviewed rows."""
+    items = _netflix_json_body(request).get("items")
+    return JsonResponse(
+        netflix_triage.apply_items(
+            request.user, items if isinstance(items, list) else [],
+        ),
+    )
+
+
+@require_POST
+def netflix_triage_dismiss(request):
+    """Dismiss several rows at once."""
+    row_ids = _netflix_json_body(request).get("row_ids")
+    return JsonResponse(
+        {
+            "dismissed": netflix_triage.dismiss(
+                request.user, row_ids if isinstance(row_ids, list) else [],
+            ),
+        },
+    )
 
 
 @require_POST
