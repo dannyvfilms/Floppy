@@ -1,7 +1,9 @@
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from app.models import TV, Episode, Item, MediaTypes, Movie, Season, Sources, Status
@@ -12,7 +14,17 @@ from integrations.jellyfin_sync import (
     JellyfinPushSyncService,
     format_jellyfin_push_message,
 )
-from integrations.models import JellyfinAccount
+from integrations.models import (
+    CAPABILITY_WATCHED_PUSH_PLAYED,
+    JellyfinAccount,
+    OutboundDeliveryStatus,
+    OutboundStateDelivery,
+    SyncClientKind,
+    SyncDirection,
+)
+from integrations.state.identity import activate_binding, get_or_create_binding
+from integrations.state.outbound import run_delivery
+from integrations.webhooks.jellyfin import JellyfinWebhookProcessor
 
 
 def _jellyfin_movie(item_id, tmdb_id, *, played=False):
@@ -84,6 +96,184 @@ class JellyfinPushSyncServiceTests(TestCase):
             item=self.item,
             status=Status.COMPLETED.value,
         )
+
+    def _enable_manual_unplay(self):
+        self.user.anime_enabled = False
+        self.user.jellyfin_mark_unplayed_enabled = True
+        self.user.save(
+            update_fields=["anime_enabled", "jellyfin_mark_unplayed_enabled"]
+        )
+
+    def _manual_unplay(self, remote, *, received_at=None):
+        processor = JellyfinWebhookProcessor()
+        if received_at is not None:
+            processor._event_ts = received_at.timestamp()
+        processor.process_payload(
+            {
+                "Event": "UserDataSaved",
+                "SaveReason": "TogglePlayed",
+                "ServerId": self.account.server_id,
+                "Item": remote,
+            },
+            self.user,
+        )
+
+    @patch("integrations.state.adapters.jellyfin.JellyfinClient.mark_played")
+    def test_manual_unplay_supersedes_queued_played_delivery(self, mock_mark_played):
+        self._enable_manual_unplay()
+        binding, _ = get_or_create_binding(
+            self.user,
+            SyncClientKind.JELLYFIN.value,
+            instance_key=self.account.server_id,
+            profile_key=self.account.jellyfin_user_id,
+        )
+        activate_binding(
+            binding,
+            capabilities=[CAPABILITY_WATCHED_PUSH_PLAYED],
+            directions=[SyncDirection.OUTBOUND.value],
+        )
+        self.movie.end_date = timezone.now() - timedelta(days=2)
+        self.movie.save(update_fields=["end_date"])
+        Movie.objects.create(
+            user=self.user,
+            item=self.item,
+            status=Status.COMPLETED.value,
+            end_date=timezone.now() - timedelta(days=1),
+        )
+        delivery = OutboundStateDelivery.objects.get(
+            binding=binding,
+            item=self.item,
+            status=OutboundDeliveryStatus.PENDING.value,
+        )
+        self._manual_unplay(_jellyfin_movie("jf-1", "603"))
+
+        run_delivery(delivery.pk)
+
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.status, OutboundDeliveryStatus.SUPERSEDED.value)
+        mock_mark_played.assert_not_called()
+
+    @patch("integrations.jellyfin_sync.JellyfinClient.mark_played")
+    @patch("integrations.jellyfin_sync.JellyfinClient.iter_library_items")
+    def test_manual_unplay_preserves_imported_history_without_echo(
+        self,
+        mock_items,
+        mock_mark_played,
+    ):
+        self._enable_manual_unplay()
+        self.account.server_id = "server-1"
+        self.account.save(update_fields=["server_id"])
+        other_account = JellyfinAccount.objects.create(
+            user=self.user,
+            base_url="https://other.jellyfin.local",
+            api_key=self.account.api_key,
+            jellyfin_user_id="other-profile",
+        )
+        latest = timezone.now() - timedelta(days=1)
+        earlier = latest - timedelta(days=1)
+        self.movie.start_date = earlier
+        self.movie.end_date = earlier
+        self.movie.save(update_fields=["start_date", "end_date"])
+        latest_movie = Movie.objects.create(
+            user=self.user,
+            item=self.item,
+            status=Status.COMPLETED.value,
+            start_date=latest,
+            end_date=latest,
+        )
+        remote = _jellyfin_movie("jf-1", "603")
+        received_at = timezone.now()
+        self._manual_unplay(remote, received_at=received_at)
+        self._manual_unplay(remote, received_at=received_at)
+
+        self.assertEqual(
+            list(
+                Movie.objects.filter(user=self.user, item=self.item)
+                .order_by("end_date")
+                .values_list("start_date", "end_date", "status")
+            ),
+            [
+                (earlier, earlier, Status.COMPLETED.value),
+                (latest, latest, Status.COMPLETED.value),
+            ],
+        )
+        self.client.force_login(self.user)
+        history = self.client.get(reverse("api_history"), {"media_type": "movie"})
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual(
+            [
+                entry["instance_id"]
+                for day in history.json()["results"]
+                for entry in day["entries"]
+            ],
+            [latest_movie.pk, self.movie.pk],
+        )
+
+        page = self.client.get(
+            reverse("history"),
+            {
+                "media_type": "movie",
+                "media_id": self.item.media_id,
+                "source": self.item.source,
+            },
+        )
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(
+            [
+                entry["instance_id"]
+                for day in page.context["history_days"]
+                for entry in day["entries"]
+            ],
+            [latest_movie.pk, self.movie.pk],
+        )
+
+        mock_items.return_value = iter([remote])
+        JellyfinPushSyncService(self.user, self.account).sync()
+        mock_mark_played.assert_not_called()
+
+        other_remote = _jellyfin_movie("jf-2", "603")
+        mock_items.return_value = iter([other_remote])
+        JellyfinPushSyncService(self.user, other_account).sync()
+        mock_mark_played.assert_called_once_with("jf-2")
+        mock_mark_played.reset_mock()
+
+        Movie.objects.create(
+            user=self.user,
+            item=self.item,
+            status=Status.COMPLETED.value,
+            end_date=timezone.now(),
+        )
+        self._manual_unplay(remote, received_at=received_at)
+        mock_items.return_value = iter([remote])
+        JellyfinPushSyncService(self.user, self.account).sync()
+        mock_mark_played.assert_called_once_with("jf-1")
+
+    @patch("app.providers.tmdb.movie", return_value={"title": "The Matrix", "image": ""})
+    def test_manual_play_clears_unplayed_mark_without_duplicating_plays(self, _metadata):
+        self._enable_manual_unplay()
+        self.user.jellyfin_mark_played_enabled = True
+        self.user.save(update_fields=["jellyfin_mark_played_enabled"])
+        latest = timezone.now() - timedelta(days=1)
+        earlier = latest - timedelta(days=1)
+        self.movie.watch(earlier)
+        self.movie.watch(latest)
+
+        self._manual_unplay(_jellyfin_movie("jf-1", "603"))
+        self.assertTrue(self.account.current_movie_unplayed_marks().exists())
+        JellyfinWebhookProcessor().process_payload(
+            {
+                "Event": "MarkPlayed",
+                "Item": _jellyfin_movie("jf-1", "603", played=True),
+            },
+            self.user,
+        )
+
+        self.assertFalse(self.account.movie_unplayed_marks.exists())
+        self.assertEqual(
+            list(self.movie.plays.order_by("end_date").values_list("end_date", flat=True)),
+            [earlier, latest],
+        )
+        self.assertEqual(Movie.objects.filter(user=self.user, item=self.item).count(), 1)
 
     @patch("integrations.jellyfin_sync.JellyfinClient.mark_played")
     @patch("integrations.jellyfin_sync.JellyfinClient.iter_library_items")

@@ -27,6 +27,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 | Game artwork | `src/app/game_artwork/` | `docs/architecture/game-artwork.md` |
 | Imports, scheduled syncs and webhooks | `src/integrations/imports/`, `src/integrations/tasks/`, `src/integrations/webhooks/` | `docs/architecture/webhook-write-rules.md`, `docs/architecture/webhook-delivery.md`, `docs/architecture/connection-health.md` |
 | View caches | `src/app/cache_utils.py` | `docs/architecture/view-caches.md` |
+| Jellyfin watched-state push | `src/integrations/jellyfin_sync.py`, `src/integrations/state/adapters/jellyfin.py` | `docs/architecture/watched-state-sync.md` |
 | Background tasks | `src/app/tasks.py`, `src/app/tasks_*.py`, `src/integrations/tasks/`, `src/lists/tasks.py`, `src/events/tasks.py`; queues in `src/config/celery.py` and `src/config/settings.py` | `AGENTS.md` (queue rule under Local Commands) |
 | Calendar and release events | `src/events/` | `docs/architecture/calendar-reload.md` |
 | Lists and smart lists | `src/lists/` (`src/lists/smart_rules.py` for rules, `src/lists/views_*.py` by subject) | `docs/architecture/library-query.md` |

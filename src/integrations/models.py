@@ -1247,6 +1247,38 @@ class JellyfinAccount(models.Model):
         """Return True when the account appears connected."""
         return bool(self.base_url and self.api_key) and not self.connection_broken
 
+    def current_movie_unplayed_marks(self):
+        """Return manual marks whose local watched state has not moved."""
+        return self.movie_unplayed_marks.filter(
+            local_state_at=models.F("watch_state__updated_at"),
+        )
+
+
+class JellyfinMovieUnplayedMark(models.Model):
+    """One profile's explicit unplayed choice for the current local state."""
+
+    account = models.ForeignKey(
+        JellyfinAccount,
+        on_delete=models.CASCADE,
+        related_name="movie_unplayed_marks",
+    )
+    watch_state = models.ForeignKey("app.WatchState", on_delete=models.CASCADE)
+    local_state_at = models.DateTimeField()
+
+    class Meta:
+        """Keep one mark per local title and Jellyfin connection."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account", "watch_state"],
+                name="unique_jellyfin_movie_unplayed_mark",
+            ),
+        ]
+
+    def __str__(self):
+        """Identify this mark without loading the related records."""
+        return f"JellyfinMovieUnplayedMark({self.account_id}, {self.watch_state_id})"
+
 
 class CollectionSourceState(models.Model):
     """Track source-specific collection metadata freshness for each user+item."""
