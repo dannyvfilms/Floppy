@@ -211,12 +211,35 @@ def _anilist_sources(request, preferences, context):
     ])
 
 
+def _tautulli_sources(request, preferences, context):
+    account = context.get("tautulli_account")
+    if not (account and account.tautulli_user_id):
+        waiting = _needs_connection(request, preferences, "tautulli", _("Connect Tautulli and choose your user to import."))
+        return _sourced_import(preferences, [("new", _("New history"), waiting)])
+
+    def source(description, submit, form_key, **extra):
+        return _import_source(
+            request, preferences, action="import_tautulli", description=description, submit=submit,
+            postFields=[], anyMode=True, native={"type": "form", "key": form_key}, **extra,
+        )
+
+    return _sourced_import(preferences, [
+        ("new", _("New history"), source(
+            _("Bring in what %(user)s has watched since the last sync.") % {"user": account.tautulli_username},
+            _("Sync now"), "tautulli_sync")),
+        ("all", _("All history"), source(
+            _("Read every session again. Nothing is duplicated, and plays you deleted stay deleted."),
+            _("Import all history"), "tautulli_full", hidden={"full": "on"})),
+    ])
+
+
 # Providers with more than one way to import share one card and a Source dropdown.
 IMPORT_SOURCES = {
     "anilist": _anilist_sources,
     "wetrakr": _wetrakr_sources,
     "hardcover": _hardcover_sources,
     "trakt": _trakt_sources,
+    "tautulli": _tautulli_sources,
 }
 
 
@@ -300,7 +323,7 @@ def import_preferences(request, slug, context=None):
     """Shared import controls and saved preferences, with no provider secrets."""
     context = context or {}
     fixed = {"radarr", "sonarr", "mylar", "kapowarr", "stremio", "audiobookshelf", "kavita", "komga",
-             "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn"}
+             "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn", "tautulli"}
     fixed_values = None
     if slug in fixed:
         if slug in {"kavita", "komga"}:
@@ -310,6 +333,8 @@ def import_preferences(request, slug, context=None):
             frequency = _("Every %(minutes)s minutes") % {"minutes": context.get(f"{slug}_poll_interval", 15)}
         elif slug == "koito":
             frequency = _("Every 15 minutes")
+        elif slug == "tautulli":
+            frequency = _("Every hour")
         elif slug == "psn":
             frequency = _("Every 3 hours")
         else:
@@ -322,6 +347,12 @@ def import_preferences(request, slug, context=None):
             _("This integration manages its own schedule and import behavior.")
         )
         fixed_values = {"mode": mode, "frequency": frequency, "explanation": explanation}
+        if slug == "tautulli":
+            account = context.get("tautulli_account")
+            if account and account.last_sync_at:
+                fixed_values["status"] = _("Last sync: %(when)s") % {"when": user_datetime_format(account.last_sync_at, request.user)}
+            if account and account.last_error_message:
+                fixed_values["status"] = _("Error: %(message)s") % {"message": account.last_error_message}
     user = request.user
     labels = {text: _(text) for text in (
         "Import preferences", "Editable", "Read-only", "Import Mode", "History", "Watchlist", "Collection",

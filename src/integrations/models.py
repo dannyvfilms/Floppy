@@ -2935,3 +2935,91 @@ class KodiAccount(models.Model):
     def is_connected(self):
         """Return whether the connection is usable."""
         return bool(self.base_url and not self.connection_broken)
+
+
+class TautulliAccount(models.Model):
+    """Store one user's Tautulli server and which Plex user on it they are."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="tautulli_account",
+    )
+    base_url = models.URLField(max_length=500, help_text="Tautulli server URL")
+    api_key = models.TextField(help_text="Encrypted Tautulli API key")
+    server_id = models.CharField(
+        max_length=255,
+        help_text="Plex server identity Tautulli reports (pms_identifier)",
+    )
+    server_name = models.CharField(max_length=255, blank=True, default="")
+    version = models.CharField(max_length=50, blank=True, default="")
+    users = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Plex users Tautulli knows, as [{id, name}], for the picker",
+    )
+    # Blank until the user picks; nothing is imported before that.
+    tautulli_user_id = models.CharField(max_length=64, blank=True, default="")
+    tautulli_username = models.CharField(max_length=255, blank=True, default="")
+    # Authenticates the webhook only: not the API key, not the account token.
+    webhook_token = models.CharField(max_length=64, unique=True)
+    webhook_received_at = models.DateTimeField(null=True, blank=True)
+    connection_broken = models.BooleanField(default=False)
+    last_error_message = models.TextField(blank=True, default="")
+    last_sync_at = models.DateTimeField(null=True, blank=True)
+    history_synced_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Start of the last complete sync; empty means import everything",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "Tautulli account"
+        verbose_name_plural = "Tautulli accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"TautulliAccount({self.user.username}, {self.base_url})"
+
+    @property
+    def is_connected(self):
+        """Return True when the account appears connected."""
+        return bool(self.base_url and self.api_key) and not self.connection_broken
+
+
+class TautulliImportedPlay(models.Model):
+    """Remember a Tautulli session that has been handled.
+
+    Outlives the play itself, so a play the user deletes is not re-imported.
+    Disconnecting removes these.
+    """
+
+    account = models.ForeignKey(
+        TautulliAccount,
+        on_delete=models.CASCADE,
+        related_name="imported_plays",
+    )
+    key = models.CharField(
+        max_length=255,
+        help_text="'<plex server>:<reference_id>:<rating_key>'",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Model options."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account", "key"],
+                name="integrations_tautulliimportedplay_unique_account_key",
+            ),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"TautulliImportedPlay({self.account_id}, {self.key})"
+

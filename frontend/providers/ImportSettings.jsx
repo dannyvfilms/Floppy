@@ -155,11 +155,12 @@ export function ImportPreferencesCard({
   return <SettingsCard title={model.title || labels.preferences} badge={badge}
     palette={statusPalette(cards, tone)}>
     {fixed ? <View style={styles.fields}>
-      <View><Text style={[styles.caption, { color: colors.textMuted }]}>{labels.mode}</Text>
-        <Text style={[styles.value, { color: colors.text }]}>{fixed.mode}</Text></View>
-      <View><Text style={[styles.caption, { color: colors.textMuted }]}>{labels.frequency}</Text>
-        <Text style={[styles.value, { color: colors.text }]}>{fixed.frequency}</Text></View>
+      <Select id="import-mode" label={labels.mode} value="fixed" options={[{ value: 'fixed', label: fixed.mode }]}
+        disabled colors={colors} onChange={() => {}} />
+      <Select id="import-frequency" label={labels.frequency} value="fixed" options={[{ value: 'fixed', label: fixed.frequency }]}
+        disabled colors={colors} onChange={() => {}} />
       <Text style={[styles.copy, { color: colors.textMuted }]}>{fixed.explanation}</Text>
+      {fixed.status ? <Text style={[styles.copy, { color: colors.textMuted }]}>{fixed.status}</Text> : null}
     </View> : <View style={styles.fields}>
       {clz ? <GuidedSelect id="import-mode" label={labels.mode} helpLabel={labels.modeTitle} helpText={labels.clzModeHelp}
         value="collection_wishlist" options={[{ value: 'collection_wishlist', label: labels.collectionWishlist }]}
@@ -212,6 +213,5 @@ const styles = StyleSheet.create({
   fields: { gap: 12 },
   helpHeading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   caption: { fontSize: 12 },
-  value: { fontSize: 14 },
   copy: { fontSize: 12, lineHeight: 17 },
 });
