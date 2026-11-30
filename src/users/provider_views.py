@@ -170,6 +170,8 @@ SYNC_INTERVALS = (("5", "5 minutes"), ("15", "15 minutes"), ("30", "30 minutes")
 ACCOUNT_CONNECTIONS = {
     "pocketcasts": ("Connect Pocket Casts", (("email", "Email", "email", "Your Pocket Casts email", True),
                                               ("password", "Password", "password", "Your Pocket Casts password", True))),
+    "tautulli": ("Connect Tautulli", (("base_url", "Tautulli URL", "url", "http://tautulli:8181", True),
+                                      ("api_key", "API Key", "password", "Tautulli API key", True))),
     "koito": ("Connect Koito", (("base_url", "Koito Server URL", "url", "https://koito.example.com", True),
                                 ("api_key", "API Key", "password", "Koito API key", True))),
     "lastfm": ("Connect Last.fm", (("lastfm_username", "Last.fm Username", "text", "Your Last.fm username", True),)),
@@ -306,6 +308,13 @@ def provider_detail(request, slug):
             connect_url=reverse(f"{slug}_connect"), disconnect_url=reverse(f"{slug}_disconnect"),
         )
         context["account_connection"]["submitLabel"] = _(button)
+        if slug == "tautulli":
+            context["account_connection"]["messages"] = {
+                "disconnected": _("Use the address Floppy can reach, and the API key from Tautulli under Settings > Web Interface."),
+                "connected": _("Choose your user below. Only that user's history is imported."),
+                "attention": _("Tautulli rejected the API key. Enter the current one."),
+            }
+            context["account_connection"]["followUp"] = None
     if tab == "connection" and slug == "plex":
         account = context.get("plex_account")
         connected = bool(account and account.plex_token)
@@ -393,13 +402,13 @@ def provider_detail(request, slug):
         context["account_connection"]["submitLabel"] = _("Connect GPodder")
     if tab in {"connection", "tracking"} and slug in {"emby", "kodi", "navidrome", "nuvio"}:
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
-    if (tab == "connection" and slug in {"jellyfin", "seerr", "plex"}) or (tab in {"connection", "import", "tracking"} and slug == "stremio"):
+    if (tab == "tracking" and slug == "tautulli") or (tab == "connection" and slug in {"jellyfin", "seerr", "plex"}) or (tab in {"connection", "import", "tracking"} and slug == "stremio"):
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
     if slug == "wetrakr" and tab == "import":
         # Rebuilt from this form when the native client submits the account source.
         account = getattr(request.user, "wetrakr_account", None)
         context["wetrakr_import_ready"] = bool(account and account.is_connected)
-    if slug in {"plex", "jellyfin", "seerr", "koreader", "hardcover", "wetrakr"}:
+    if slug in {"plex", "jellyfin", "seerr", "koreader", "hardcover", "wetrakr", "tautulli"}:
         context["provider_forms"] = provider_forms.build(request, slug, tab, context)
     if slug == "jellyfin" and tab in {"sync", "import"}:
         # One set of cards per connection; the web template and the native client both read these.

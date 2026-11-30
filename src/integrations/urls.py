@@ -1,6 +1,12 @@
 from django.urls import path, re_path
 
-from integrations import simkl_views, tmdb_views, views, wetrakr_views
+from integrations import (
+    simkl_views,
+    tautulli_views,
+    tmdb_views,
+    views,
+    wetrakr_views,
+)
 
 urlpatterns = [
     path("tmdb/connect", tmdb_views.tmdb_connect, name="tmdb_connect"),
@@ -374,6 +380,24 @@ urlpatterns = [
         "import/yamtrack/template",
         views.import_template_csv,
         name="import_template_csv",
+    ),
+    path("tautulli/connect", tautulli_views.tautulli_connect, name="tautulli_connect"),
+    path(
+        "tautulli/disconnect",
+        tautulli_views.tautulli_disconnect,
+        name="tautulli_disconnect",
+    ),
+    path("tautulli/user", tautulli_views.tautulli_user, name="tautulli_user"),
+    path(
+        "tautulli/webhook-reset",
+        tautulli_views.tautulli_webhook_reset,
+        name="tautulli_webhook_reset",
+    ),
+    path("import/tautulli", tautulli_views.import_tautulli, name="import_tautulli"),
+    path(
+        "webhook/tautulli/<str:token>",
+        tautulli_views.tautulli_webhook,
+        name="tautulli_webhook",
     ),
     path(
         "webhook/jellyfin/<str:token>",
