@@ -7,7 +7,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("app", "0234_videoplay_sources"),
+        ("app", "0193_add_gcd_source"),
         ("integrations", "0068_tautulli_account"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
