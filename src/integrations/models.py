@@ -437,7 +437,7 @@ class AudiobookshelfAccount(models.Model):
 
 
 class ReadingServerAccount(models.Model):
-    """Connection settings and sync state shared by Komga and Kavita."""
+    """Connection settings and sync state shared by the self-hosted readers."""
 
     SYNC_INTERVAL_CHOICES = (5, 15, 30, 60)
 
@@ -519,6 +519,63 @@ class KomgaBookLink(models.Model):
     def __str__(self):
         """Readable representation."""
         return f"KomgaBookLink({self.user.username}, {self.komga_book_id})"
+
+
+class BookOrbitAccount(ReadingServerAccount):
+    """Store BookOrbit connection settings and sync state for a user."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="bookorbit_account",
+    )
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "BookOrbit account"
+        verbose_name_plural = "BookOrbit accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"BookOrbitAccount({self.user.username})"
+
+
+class BookOrbitBookLink(models.Model):
+    """Remember a BookOrbit book's Floppy item and what was last imported."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="bookorbit_book_links",
+    )
+    bookorbit_book_id = models.CharField(
+        max_length=255,
+        help_text="Server URL and the book's id on that server",
+    )
+    item = models.ForeignKey(
+        "app.Item",
+        on_delete=models.CASCADE,
+        related_name="bookorbit_book_links",
+    )
+    remote_state = models.TextField(blank=True, default="")
+    linked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "BookOrbit book link"
+        verbose_name_plural = "BookOrbit book links"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "bookorbit_book_id"],
+                name="integrations_bookorbitbooklink_unique_user_book",
+            ),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"BookOrbitBookLink({self.user.username}, {self.bookorbit_book_id})"
 
 
 class KavitaAccount(ReadingServerAccount):

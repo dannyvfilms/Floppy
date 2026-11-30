@@ -1723,3 +1723,6 @@ Web: browser checked. iOS and Android: not verified.
 Its Import tab is `provider_ui._tautulli_sources` on the shared Source card. Guide actions are server
 forms kept beside the island (`frontend/providers/mountSetupGuide.jsx`); Expo posts the form named by
 the action key (`ProviderDetailView.jsx`).
+
+BookOrbit: `src/users/provider_views.py` (`ACCOUNT_CONNECTIONS`, `CONNECTION_HELP`, account import action) feeds the shared
+connection and import cards; `src/integrations/imports/bookorbit.py` runs the read-only sync.

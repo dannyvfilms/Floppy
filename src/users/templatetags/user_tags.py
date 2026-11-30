@@ -223,6 +223,10 @@ SOURCES_CONFIG = {
         "name": "Kavita",
         "logo": static("img/kavita-logo.svg"),
     },
+    "bookorbit": {
+        "name": "BookOrbit",
+        "logo": static("img/bookorbit-logo.svg"),
+    },
     "komga": {
         "name": "Komga",
         "logo": static("img/komga-logo.svg"),
