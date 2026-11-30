@@ -243,7 +243,8 @@
     {% translate "Import preferences" as preferences_title %}
     {% translate "Read only" as access_label %}
     {% settings_card title=preferences_title tone="warning" badge=access_label %}
-      <div><h3 class="text-sm text-[var(--color-text-muted)]">{% translate "Import frequency" %}</h3><p>
+      <div class="ui-field"><label>{% translate "Import mode" %}</label><select disabled><option>{% if import_slug == 'kavita' or import_slug == 'komga' or import_slug == 'audiobookshelf' %}{% translate "Sync reading progress" %}{% elif import_slug == 'radarr' or import_slug == 'sonarr' or import_slug == 'mylar' or import_slug == 'kapowarr' %}{% translate "Sync owned collection" %}{% else %}{% translate "Only sync new items" %}{% endif %}</option></select></div>
+      <div class="ui-field"><label>{% translate "Import frequency" %}</label><select disabled><option>
         {% if import_slug == 'kavita' %}{% if kavita_account %}{% blocktranslate with minutes=kavita_account.sync_interval_minutes %}Every {{ minutes }} minutes{% endblocktranslate %}{% else %}{% translate "Choose when connecting" %}{% endif %}
         {% elif import_slug == 'komga' %}{% if komga_account %}{% blocktranslate with minutes=komga_account.sync_interval_minutes %}Every {{ minutes }} minutes{% endblocktranslate %}{% else %}{% translate "Choose when connecting" %}{% endif %}
         {% elif import_slug == 'audiobookshelf' %}{% blocktranslate with minutes=audiobookshelf_poll_interval %}Every {{ minutes }} minutes{% endblocktranslate %}
@@ -251,8 +252,7 @@
         {% elif import_slug == 'koito' %}{% translate "Every 15 minutes" %}
         {% elif import_slug == 'tautulli' %}{% translate "Every hour" %}
         {% elif import_slug == 'psn' %}{% translate "Every 3 hours" %}
-        {% else %}{% translate "Every 2 hours" %}{% endif %}</p></div>
-      <div><h3 class="text-sm text-[var(--color-text-muted)]">{% translate "Import mode" %}</h3><p>{% if import_slug == 'kavita' or import_slug == 'komga' or import_slug == 'audiobookshelf' %}{% translate "Sync reading progress" %}{% elif import_slug == 'radarr' or import_slug == 'sonarr' or import_slug == 'mylar' or import_slug == 'kapowarr' %}{% translate "Sync owned collection" %}{% else %}{% translate "Only sync new items" %}{% endif %}</p></div>
+        {% else %}{% translate "Every 2 hours" %}{% endif %}</option></select></div>
       <p class="text-sm text-[var(--color-text-muted)]">{% if import_slug == 'pocketcasts' %}{% translate "Pocket Casts uses a fixed schedule to estimate podcast completion time and imports new items automatically." %}{% elif import_slug == 'kavita' or import_slug == 'komga' %}{% translate "The interval is chosen in Connection. This integration manages its own reading progress sync." %}{% else %}{% translate "This integration manages its own schedule and import behavior." %}{% endif %}</p>
     {% endsettings_card %}
     {% else %}
@@ -1850,17 +1850,8 @@
 {% if provider_tab != 'import' %}</div></div>{% endif %}
 
     {% endif %}
-    {% if import_slug == 'tautulli' %}
-        {# Tautulli: the connection and user choice live on the Connection tab. #}
-        <div class="ui-section-stack">
-          {% if tautulli_account.tautulli_user_id %}
-            {% include "users/components/settings_form_island.html" with form_model=provider_forms.tautulli_sync form_props_id="form-tautulli_sync" %}
-            {% include "users/components/settings_form_island.html" with form_model=provider_forms.tautulli_full form_props_id="form-tautulli_full" %}
-          {% else %}
-            <p class="text-sm text-[var(--color-text-muted)]">{% translate "Choose your Tautulli user before importing." %}
-              <a href="{% url 'provider_detail' 'tautulli' %}?tab=connection" class="text-[var(--color-link)] hover:underline">{% translate "Open Connection" %}</a></p>
-          {% endif %}
-        </div>
+    {% if import_slug == 'tautulli' and file_import %}
+      {% include "users/components/import_sources_island.html" %}
     {% endif %}
     {% if import_slug == 'koito' %}
         {# Koito #}

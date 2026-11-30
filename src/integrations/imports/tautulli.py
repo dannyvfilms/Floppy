@@ -1,6 +1,8 @@
 """Import one Plex user's play history from a connected Tautulli server.
 
-Each finished Tautulli session becomes one Floppy play. Resumed sessions share
+Each finished Tautulli session becomes one Floppy play. An unfinished one marks
+a title Floppy does not track yet In Progress, with its resume position, under
+the same minimum as a media-server stop. Resumed sessions share
 a ``reference_id``, so they count once; a rewatch gets a new one. Handled
 sessions are remembered in ``TautulliImportedPlay``, so a rerun adds nothing
 and never brings back a play the user has since deleted. Existing plays are
@@ -16,10 +18,14 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 import app.models
+from api.fork_views_playback import (
+    complete_playback_progress,
+    upsert_playback_progress,
+)
 from app import fork_services_episode, fork_services_movie
 from app import fork_services_play_dedupe as play_dedupe
 from app.log_safety import exception_summary
-from app.models import MediaTypes, Sources
+from app.models import MediaTypes, Sources, Status
 from app.providers import services, tmdb
 from integrations import connection_health, episode_orders, import_progress
 from integrations.imports import helpers
@@ -32,6 +38,7 @@ from integrations.tautulli_api import (
 )
 from integrations.webhooks.base import _is_transient_provider_error
 from integrations.webhooks.plex import PlexWebhookProcessor
+from integrations.webhooks.write_policy import minimum_stop_position_seconds
 
 logger = logging.getLogger(__name__)
 
@@ -121,6 +128,8 @@ class TautulliImporter:
         self._movies = {}
         self._seasons = {}
         self._claimed = set()
+        # Films already counted when they showed up unfinished in this run.
+        self._started = set()
         self._deleted = helpers.get_deleted_media(user)
         self._tracked = PlexWebhookProcessor()
         self._tracked.SOURCE_LABEL = ENTRY_SOURCE
@@ -164,8 +173,7 @@ class TautulliImporter:
         media_type = row.get("media_type")
         if media_type not in {"movie", "episode"} or _int(row.get("live")):
             return
-        if not is_watched(row):
-            return
+        finished = is_watched(row)
         key = self._key(row)
         watched = finished_at(row)
         if key is None or watched is None:
@@ -173,10 +181,20 @@ class TautulliImporter:
             return
         if key in handled:
             return
+        if not finished:
+            # Its own mark: the resumed session that finishes it shares ``key``.
+            session = f"{key}:{row.get('row_id') or row.get('id')}:unfinished"
+            if session in handled or not _int(row.get("percent_complete")):
+                return
 
         title = row.get("full_title") or row.get("title") or "Unknown title"
         try:
-            if media_type == "movie":
+            if not finished:
+                key = session
+                created = self._unfinished(row, media_type, watched)
+                if created is None:
+                    return
+            elif media_type == "movie":
                 created = self._movie(row, key, watched)
             else:
                 created = self._episode(row, key, watched)
@@ -200,6 +218,14 @@ class TautulliImporter:
             self.skipped["could not be saved"] += 1
             return
 
+        if finished and created:
+            self._close_resume_point(row, media_type, watched)
+            # A film counted when it appeared unfinished is not counted again.
+            counted = media_type == "movie" and row.get("rating_key") in self._started
+            self._started.discard(row.get("rating_key"))
+            created = not counted
+        elif created and media_type == "movie":
+            self._started.add(row.get("rating_key"))
         handled.add(key)
         TautulliImportedPlay.objects.get_or_create(account=self.account, key=key)
         if created:
@@ -461,6 +487,149 @@ class TautulliImporter:
                 entry_source=ENTRY_SOURCE,
             )
         return result.created
+
+    def _close_resume_point(self, row, media_type, watched):
+        """Date the title's resume point as finished, if it has one."""
+        if media_type == "movie":
+            media_id, _duration = self._movie_id(row)
+            filters = {"item__media_id": media_id}
+        else:
+            show_id, season_number, episode_number, _ids = self._episode_coordinates(
+                row,
+            )
+            filters = {
+                "item__media_id": show_id,
+                "item__season_number": season_number,
+                "item__episode_number": episode_number,
+            }
+        open_points = app.models.PlaybackProgress.objects.filter(
+            user=self.user,
+            completed=False,
+            item__media_type=media_type,
+            **filters,
+        ).values_list("item_id", flat=True)
+        for item_id in list(open_points):
+            complete_playback_progress(self.user.id, item_id, event_at=watched.timestamp())
+
+    # --- unfinished sessions ----------------------------------------------------
+
+    def _resume_point(self, row, duration_ms):
+        """Return ``(position, duration)`` in seconds, or None for a brief skim."""
+        percent = min(_int(row.get("percent_complete")) or 0, 100)
+        duration = duration_ms // 1000 if duration_ms else None
+        if duration is None:
+            # No runtime to place it in; only the time actually played is known.
+            played = _int(row.get("play_duration", row.get("duration"))) or 0
+            if played < minimum_stop_position_seconds():
+                return None
+            return played, None
+        position = duration * percent // 100
+        if position < minimum_stop_position_seconds(duration):
+            return None
+        return position, duration
+
+    def _save_position(self, item, point, stopped):
+        upsert_playback_progress(
+            self.user,
+            item,
+            point[0],
+            point[1],
+            event_at=stopped.timestamp(),
+        )
+
+    def _unfinished(self, row, media_type, stopped):
+        """Mark a part-watched title In Progress.
+
+        Returns True when it newly appears in the library, False when only a
+        resume position moved, and None when nothing was written. A title with
+        any other status, or already watched, is left alone.
+        """
+        started = _moment(row.get("started")) or stopped
+        if media_type == "movie":
+            return self._unfinished_movie(row, started, stopped)
+        return self._unfinished_episode(row, started, stopped)
+
+    def _unfinished_movie(self, row, started, stopped):
+        media_id, duration = self._movie_id(row)
+        point = self._resume_point(row, duration)
+        if point is None:
+            return None
+        if media_id in self._deleted[MediaTypes.MOVIE.value][Sources.TMDB.value]:
+            reason = "deleted in Floppy"
+            raise _UnmatchedError(reason)
+        movies = app.models.Movie.objects.filter(
+            user=self.user,
+            item__media_id=media_id,
+            item__source=Sources.TMDB.value,
+        )
+        if movies.exclude(status=Status.IN_PROGRESS.value).exists() or (
+            app.models.MoviePlay.objects.filter(movie__in=movies).exists()
+        ):
+            return None
+        with transaction.atomic():
+            created = not movies.exists()
+            movie = fork_services_movie.resolve_or_create_movie(
+                self.user,
+                media_id,
+                Sources.TMDB.value,
+            )
+            if created:
+                movie.start_date = started
+                movie.entry_source = ENTRY_SOURCE
+                movie.save(update_fields=["start_date", "entry_source"])
+                self._stamp_run(movie)
+            self._save_position(movie.item, point, stopped)
+        return created
+
+    def _unfinished_episode(self, row, started, stopped):
+        show_id, season_number, episode_number, ids = self._episode_coordinates(row)
+        metadata = self._season(show_id, season_number).get(episode_number) or {}
+        runtime = _int(metadata.get("runtime"))
+        duration = _int(self._item_metadata(row.get("rating_key")).get("duration"))
+        point = self._resume_point(
+            row,
+            duration or (runtime * 60000 if runtime else None),
+        )
+        if point is None:
+            return None
+        if show_id in self._deleted[MediaTypes.TV.value][Sources.TMDB.value]:
+            reason = "deleted in Floppy"
+            raise _UnmatchedError(reason)
+        tracked = self._tracked._find_existing_tracked_tv_item(self.user, ids, show_id)
+        media_id, source = (
+            (tracked.media_id, tracked.source)
+            if tracked
+            else (show_id, Sources.TMDB.value)
+        )
+        shows = app.models.TV.objects.filter(
+            user=self.user,
+            item__media_id=media_id,
+            item__source=source,
+        )
+        if shows.exclude(status=Status.IN_PROGRESS.value).exists():
+            return None
+        if app.models.Episode.objects.filter(
+            related_season__user=self.user,
+            item__media_id=media_id,
+            item__source=source,
+            item__season_number=season_number,
+            item__episode_number=episode_number,
+        ).exists():
+            return None
+        with transaction.atomic():
+            created = not shows.exists()
+            season = fork_services_episode.resolve_or_create_season(
+                self.user,
+                media_id,
+                source,
+                season_number,
+            )
+            self._save_position(
+                season.get_episode_item(episode_number),
+                point,
+                stopped,
+            )
+        return created
 
     def _stamp_run(self, movie):
         import_run_id = import_progress.get_current_import_run_id()

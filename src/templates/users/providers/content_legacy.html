@@ -14,7 +14,6 @@
       {% if provider.integration %}{% include "users/providers/integration_content.html" %}{% endif %}
     {% elif provider_tab == 'tracking' %}
       {% include "users/providers/integration_content.html" %}
-      {% if provider_slug == 'tautulli' %}{% include "users/components/settings_form_island.html" with form_model=provider_forms.tautulli_webhook_reset form_props_id="form-tautulli_webhook_reset" %}{% endif %}
       {% if provider_slug == 'plex' or provider_slug == 'jellyfin' or provider_slug == 'emby' or provider_slug == 'kodi' or provider_slug == 'stremio' %}{% include "users/components/media_server_scrobbles.html" %}{% endif %}
     {% elif provider_tab == 'sync' %}
       {% if provider_slug == 'mal' %}{% include "users/providers/mal_sync.html" %}{% elif provider_slug == 'jellyfin' or provider_slug == 'emby' or provider_slug == 'kodi' %}{% include "users/providers/integration_content.html" %}{% else %}{% include "users/providers/outbound_sync.html" %}{% endif %}

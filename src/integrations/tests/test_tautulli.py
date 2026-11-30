@@ -22,6 +22,7 @@ from app.models import (
     MediaTypes,
     Movie,
     MoviePlay,
+    PlaybackProgress,
     Season,
     Sources,
     Status,
@@ -333,11 +334,12 @@ class TautulliImportTests(TautulliTestCase):
         self.assertEqual(counts["movie"], 2)
         self.assertEqual(MoviePlay.objects.count(), 2)
 
-    def test_unfinished_live_music_and_other_users_are_left_out(self):
+    def test_skims_live_music_and_other_users_are_left_out(self):
         self.make_account()
         self.server.history = [
-            row(1, watched_status=0.75, percent_complete=70),
-            row(2, watched_status=0),
+            # One percent of a film is under the media-server stop minimum.
+            row(1, watched_status=0, percent_complete=1),
+            row(2, watched_status=0, percent_complete=0),
             row(3, live=1),
             row(4, media_type="track"),
             row(5, user_id=999),
@@ -348,6 +350,70 @@ class TautulliImportTests(TautulliTestCase):
         self.assertEqual(counts, {"movie": 0, "episode": 0})
         self.assertFalse(Movie.objects.exists())
         self.assertFalse(TautulliImportedPlay.objects.exists())
+
+    def test_unfinished_sessions_are_in_progress_with_a_resume_point(self):
+        self.make_account()
+        self.server.history = [
+            row(1, watched_status=0.25, percent_complete=25),
+            episode_row(2, 1, watched_status=0.5, percent_complete=50),
+        ]
+
+        counts, _warnings = self.run_import()
+
+        self.assertEqual(counts, {"movie": 1, "episode": 1})
+        movie = Movie.objects.get()
+        self.assertEqual(movie.status, Status.IN_PROGRESS.value)
+        self.assertIsNone(movie.end_date)
+        self.assertFalse(MoviePlay.objects.exists())
+        self.assertFalse(Episode.objects.exists())
+        self.assertEqual(Season.objects.get().status, Status.IN_PROGRESS.value)
+        self.assertEqual(
+            sorted(
+                PlaybackProgress.objects.values_list("position_seconds", "completed"),
+            ),
+            [(1410, False), (2085, False)],
+        )
+        self.assertEqual(self.run_import("full")[0], {"movie": 0, "episode": 0})
+
+    def test_finishing_later_completes_the_in_progress_title(self):
+        self.make_account()
+        self.server.history = [row(1, watched_status=0.25, percent_complete=25)]
+        self.run_import()
+        self.server.history.append(row(2, reference_id=1, stopped=stamp(days=1)))
+
+        counts, _warnings = self.run_import("full")
+
+        self.assertEqual(counts["movie"], 1)
+        movie = Movie.objects.get()
+        self.assertEqual(movie.status, Status.COMPLETED.value)
+        self.assertEqual(movie.plays.count(), 1)
+        self.assertTrue(PlaybackProgress.objects.get().completed)
+
+    def test_a_film_abandoned_then_watched_is_counted_once(self):
+        self.make_account()
+        self.server.history = [
+            row(1, stopped=stamp(), watched_status=0.25, percent_complete=25),
+            row(2, stopped=stamp(days=200)),
+        ]
+
+        self.assertEqual(self.run_import()[0]["movie"], 1)
+
+    def test_unfinished_session_leaves_a_chosen_status_alone(self):
+        self.make_account()
+        item = Item.objects.create(
+            media_id=MOVIE_ID,
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Fight Club",
+            image="",
+        )
+        Movie.objects.create(item=item, user=self.user, status=Status.DROPPED.value)
+        self.server.history = [row(1, watched_status=0.5, percent_complete=50)]
+
+        self.run_import()
+
+        self.assertEqual(Movie.objects.get().status, Status.DROPPED.value)
+        self.assertFalse(PlaybackProgress.objects.exists())
 
     def test_ignores_rows_of_another_user_even_if_the_server_returns_them(self):
         account = self.make_account()

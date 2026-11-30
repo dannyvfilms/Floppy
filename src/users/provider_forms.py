@@ -115,9 +115,7 @@ def jellyfin_connection_forms(request, tab, accounts, pull_interval_minutes):
 
 
 def tautulli_forms(request, tab, account):
-    """Build the user picker, import buttons and webhook reset for Tautulli."""
-    from users.templatetags.user_tags import user_datetime_format
-
+    """Build the user picker, import actions and webhook reset for Tautulli."""
     if account is None:
         return {}
     forms = {}
@@ -137,23 +135,13 @@ def tautulli_forms(request, tab, account):
         )
         forms["tautulli_user"] = picker
     elif tab == "import" and account.tautulli_user_id:
-        lines = [_("Importing %(user)s. New history is picked up every hour.") % {"user": account.tautulli_username}]
-        if account.last_sync_at:
-            lines.append(_("Last sync: %(when)s") % {"when": user_datetime_format(account.last_sync_at, request.user)})
-        if account.last_error_message:
-            lines.append(_("Error: %(message)s") % {"message": account.last_error_message})
-        sync = _form(request, "tautulli-sync", "import_tautulli", [], submit="Sync now")
-        sync.update(tab="import", title=_("New history"), intro="\n".join(lines))
-        full = _form(request, "tautulli-full", "import_tautulli", [], {"full": "on"}, submit="Import all history")
-        full.update(
-            tab="import",
-            title=_("All history"),
-            intro=_("Reads every session again. Nothing is duplicated, and plays you deleted stay deleted."),
-        )
-        forms.update(tautulli_sync=sync, tautulli_full=full)
+        # No ``tab``: the Source card submits these, so they are not drawn alone.
+        forms["tautulli_sync"] = _form(request, "tautulli-sync", "import_tautulli", [], submit="Sync now")
+        forms["tautulli_full"] = _form(request, "tautulli-full", "import_tautulli", [], {"full": "on"}, submit="Import all history")
     elif tab == "tracking":
         reset = _form(request, "tautulli-webhook-reset", "tautulli_webhook_reset", [], submit="New webhook URL")
-        reset.update(tab="tracking", title=_("Replace the webhook URL"), intro=_("The current URL stops working."))
+        # No ``tab``: the webhook guide draws this as one of its actions.
+        reset.update(title=_("Replace the webhook URL"))
         forms["tautulli_webhook_reset"] = reset
     return forms
 

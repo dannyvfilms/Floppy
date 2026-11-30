@@ -259,6 +259,7 @@ export function ProviderDetailView({
 
   const guideList = (settingsModel.setupGuides || []).map((guide, index) => <SetupGuide key={`guide-${index}`}
     {...setupGuideProps(guide, settingsModel.guideCopy, page.labels)} onCopy={onCopy} onOpenLink={onOpenUrl}
+    onAction={onSaveForm ? key => onSaveForm(key, {}) : undefined}
     palette={palette} buttonPalette={buttonPalette} />);
 
   const formProps = { forms: detail.forms, copy, onSaveForm, preferences: detail.importPreferences?.values, palette, buttonPalette };

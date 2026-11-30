@@ -1720,3 +1720,6 @@ Tautulli (issue #1449, 2026-11-30): `src/users/provider_forms.tautulli_forms`, `
 and `provider_views.ACCOUNT_CONNECTIONS["tautulli"]` feed the shared settings components on web and Expo;
 `src/integrations/tautulli_views.py` handles the posts and `src/static/img/tautulli-logo.svg` is its icon.
 Web: browser checked. iOS and Android: not verified.
+Its Import tab is `provider_ui._tautulli_sources` on the shared Source card. Guide actions are server
+forms kept beside the island (`frontend/providers/mountSetupGuide.jsx`); Expo posts the form named by
+the action key (`ProviderDetailView.jsx`).

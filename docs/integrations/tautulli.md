@@ -27,11 +27,20 @@ Tautulli does not need to be public.
 ## What becomes a play
 
 - Movies and episodes whose `watched_status` is 1, that is, past Tautulli's own
-  "watched" percentage. Unfinished sessions, live TV and music are left out.
+  "watched" percentage. Live TV and music are left out.
 - A resumed session shares a `reference_id` and counts once. A rewatch gets a new
   one and counts again.
 - The play is dated when the session stopped (`stopped`). Tautulli records no
   separate "became watched" time.
+
+## Unfinished sessions
+
+A session that stopped part-way marks the title In Progress and stores the resume
+position, using the same minimum as a media-server stop
+(`write_policy.minimum_stop_position_seconds`). Shorter skims are ignored. Only
+titles that are untracked or already In Progress are touched; a finished,
+planned, paused or dropped title is left alone. A later finished session
+completes it. A first import can therefore add old half-watched titles.
 
 ## Matching
 

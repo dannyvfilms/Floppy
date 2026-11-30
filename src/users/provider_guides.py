@@ -100,6 +100,13 @@ def _tautulli_guide(request, account):
         ],
     )
     _primary(guide, "Webhook URL")
+    guide["collapsed"] = bool(account.webhook_received_at)
+    # ``key`` names a form in provider_forms (the native client posts it);
+    # ``url`` is where the web fallback posts.
+    guide["actions"] = [{
+        "key": "tautulli_webhook_reset", "label": _("New webhook URL"),
+        "hint": _("The current URL stops working."), "url": reverse("tautulli_webhook_reset"),
+    }]
     received = account.webhook_received_at
     if received:
         text = _("Last webhook received %(when)s.") % {"when": user_datetime_format(received, request.user)}
@@ -235,7 +242,7 @@ def setup_guides(request, slug, context):
         if warning:
             official["badge"] = {"label": _("Needs update"), "tone": "warning", "summary": _("Webhook template needs updating."),
                                  "tooltip": warning["text"]}
-        merged = {**official, "title": _("Jellyfin webhook"), "steps": [],
+        merged = {**official, "title": _("Jellyfin webhook"), "steps": [], "methodLabel": _("Plugin repository"),
                   "description": _("Jellyfin sends what you watch to this URL. Choose the setup that matches your plugin repository."),
                   "methods": [{"title": _("Official plugin repository"), "description": official["description"], "steps": official["steps"]},
                               {"title": _("Unofficial plugin repository"), "description": unofficial["description"], "steps": unofficial["steps"]}]}
