@@ -268,6 +268,14 @@ class ParserTests(TestCase):
             api.authorization_header({"SAPISID": "abc"}, "user", 1000).endswith("_u"),
         )
 
+    def test_only_youtube_cookies_are_kept(self):
+        """A lookalike domain's cookie is never saved."""
+        client = api.YouTubeHistoryClient({"SID": "real"}, session=RealSession())
+        client.session.cookies.set("HSID", "other", domain=".notyoutube.com")
+        client.session.cookies.set("SSID", "sub", domain="www.youtube.com")
+
+        self.assertEqual(client.cookies(), {"SID": "real", "SSID": "sub"})
+
     def test_failures_are_told_apart(self):
         """Sign-out, limits, outages and surprises each get their own error."""
         cases = [

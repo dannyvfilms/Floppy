@@ -236,7 +236,8 @@ class YouTubeHistoryClient:
             for cookie in self.session.cookies
             if cookie.name in COOKIE_NAMES
             and cookie.value
-            and cookie.domain.lstrip(".").endswith("youtube.com")
+            # The dot keeps a lookalike such as notyoutube.com out.
+            and f".{cookie.domain.lstrip('.')}".endswith(".youtube.com")
         }
 
     def _send(self, method, url, **kwargs):
