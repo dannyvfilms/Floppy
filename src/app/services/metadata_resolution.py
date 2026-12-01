@@ -169,7 +169,11 @@ def metadata_default_source(user, media_type: str) -> str:
     if provider_is_enabled(provider, user):
         return provider
 
-    available = available_metadata_sources(media_type, user)
+    available = [
+        source
+        for source in available_metadata_sources(media_type, user)
+        if source.value not in config.NEVER_STAND_IN_SOURCES
+    ]
 
     if media_type == MediaTypes.ANIME.value and provider in GROUPED_ANIME_PROVIDERS:
         # For anime the provider decides the library's storage shape, not just
