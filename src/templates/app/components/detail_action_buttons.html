@@ -148,7 +148,7 @@
                         hx-get="{% url 'plex_watchlist' media_type media.media_id %}?source={{ media.source|urlencode }}"
                         hx-target="#{% component_id 'plex-watchlist' media %}"
                         hx-trigger="click"
-                        @click="plexWatchlistOpen = true"><img src="{% static "img/plex-logo.svg" %}" alt="" aria-hidden="true" class="h-4 w-4 object-contain"></button>
+                        @click="plexWatchlistOpen = true">{% include "app/icons/plex.svg" with classes="w-4 h-4" %}</button>
 
                 <template x-teleport="body">
                 <div x-show="plexWatchlistOpen"
@@ -261,7 +261,7 @@
                         {% include "app/icons/download.svg" with classes="w-4 h-4 shrink-0" %}
                         {% translate "Request in Seerr" %}
                       {% elif key == "plex_watchlist" %}
-                        <img src="{% static "img/plex-logo.svg" %}" alt="" aria-hidden="true" class="h-4 w-4 shrink-0 object-contain">
+                        {% include "app/icons/plex.svg" with classes="w-4 h-4 shrink-0" %}
                         {% translate "Plex Watchlist" %}
                       {% elif key == "sync" %}
                         {% include "app/icons/circle-spinning-clockwise.svg" with classes="w-4 h-4 shrink-0" %}
