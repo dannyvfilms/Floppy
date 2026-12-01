@@ -13,6 +13,7 @@ import logging
 import re
 from dataclasses import replace
 
+from django.contrib.auth.decorators import login_not_required
 from django.http import Http404
 from django.shortcuts import render
 from django.views.decorators.http import require_GET, require_http_methods
@@ -304,6 +305,7 @@ def plex_watchlist(request, media_type: str, media_id: int):
     )
 
 
+@login_not_required
 @require_GET
 def plex_extras(request, media_type: str, media_id: int):
     """HTMX fragment: the deferred Plex link for the detail links popup.
@@ -314,19 +316,23 @@ def plex_extras(request, media_type: str, media_id: int):
     and swapped into the "External links" section, the same pattern as the
     Rotten Tomatoes extras. An unresolved or unsupported title leaves the slot
     empty without failing the page.
+
+    The chip is a public catalog link: it renders for logged-out visitors too.
+    A connected account still wins because the cheapest-first lookup reuses
+    cached identity (item key, watchlist ledger, server copy) before the
+    catalog search, and the search itself needs no account.
     """
-    user = request.user
+    user = request.user if request.user.is_authenticated else None
     plex_account = getattr(user, "plex_account", None)
     source = request.GET.get("source") or Sources.TMDB.value
+    token = plex_account.plex_token if plex_account and plex_account.plex_token else ""
     plex_link = None
-    if plex_account and plex_account.plex_token and _supports_plex(source, media_type):
+    if _supports_plex(source, media_type):
         try:
             rating_key = cached_cloud_key(source, media_type, media_id)
             if rating_key is None:
                 target = _resolve_target(media_type, media_id, user, source)
-                rating_key = cloud_rating_key(
-                    target, plex_account.plex_token, user=user
-                )
+                rating_key = cloud_rating_key(target, token, user=user)
                 # A MAL anime route resolves through TMDB, so its key would
                 # otherwise only be cached under the TMDB identity. Remember
                 # the route too, so the anime page can render the chip inline.

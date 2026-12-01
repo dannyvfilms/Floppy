@@ -1189,7 +1189,8 @@ def build_detail_link_sections(
     # the item (persistent) or in the route cache written by the deferred
     # plex_extras fragment. Cache reads only: no request on the render path.
     # This is the catalog page, distinct from the server copy under "Players".
-    if viewer is not None and _plex_route_supported(identity_provider, media_type):
+    # A public link like Rotten Tomatoes, so it renders for logged-out views too.
+    if _plex_route_supported(identity_provider, media_type):
         from integrations.plex_watchlist_push import (
             cached_cloud_key,
             item_page_url,
@@ -1291,7 +1292,6 @@ def build_plex_extras_url(
     media_type,
     media_id,
     *,
-    public_view=False,
     secondary=False,
 ):
     """Return the deferred Plex-link fragment URL for a detail page, or None.
@@ -1299,13 +1299,16 @@ def build_plex_extras_url(
     The Plex cloud rating key is not part of TMDB metadata, so the link needs a
     catalog search. Rendering it inline would add that request to every detail
     page; the fragment resolves it after paint, the same way the Rotten
-    Tomatoes extras warm their match cache.
+    Tomatoes extras warm their match cache. A public catalog link, so it builds
+    for logged-out views too.
     """
-    if public_view or secondary:
+    if secondary:
         return None
     if not _plex_route_supported(source, media_type):
         return None
-    if getattr(user, "plex_account", None) is None:
+    # The fragment route takes an integer media_id; shared-runtime rows and
+    # other non-integer ids render the chip inline from the route cache only.
+    if not str(media_id).isdigit():
         return None
     url = reverse(
         "plex_extras",

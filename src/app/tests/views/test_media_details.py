@@ -2492,6 +2492,43 @@ class MediaDetailsViewTests(TestCase):
         )
 
     @patch("app.providers.services.get_media_metadata")
+    def test_public_page_renders_the_links_menu(self, mock_get_metadata):
+        """Logged-out pages render the External links menu; the chip lives there."""
+        mock_get_metadata.return_value = {
+            "media_id": "238",
+            "title": "Test Movie",
+            "media_type": MediaTypes.MOVIE.value,
+            "source": Sources.TMDB.value,
+            "image": "http://example.com/image.jpg",
+            "source_url": "https://www.themoviedb.org/movie/238",
+            "external_links": {},
+            "synopsis": "Test overview",
+            "details": {},
+            "related": {},
+        }
+
+        self.client.logout()
+        response = self.client.get(
+            reverse(
+                "media_details",
+                kwargs={
+                    "source": Sources.TMDB.value,
+                    "media_type": MediaTypes.MOVIE.value,
+                    "media_id": "238",
+                    "title": "test-movie",
+                },
+            ),
+            {"public_view": "1"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertIn('title="View source and external links"', content)
+        self.assertIn("External links", content)
+        # The Plex chip is resolved lazily by the fragment; the span fires it.
+        self.assertIn("detail-link-plex", content)
+
+    @patch("app.providers.services.get_media_metadata")
     def test_media_details_uses_tvdb_and_wikidata_logos_in_link_sections(
         self,
         mock_get_metadata,

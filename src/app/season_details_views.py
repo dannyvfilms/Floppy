@@ -1066,7 +1066,6 @@ def season_details(
         source,
         MediaTypes.SEASON.value,
         media_id,
-        public_view=public_view,
         secondary=render_secondary_only,
     )
     context = {

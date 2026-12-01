@@ -2240,7 +2240,7 @@ class DetailActionRowTests(SimpleTestCase):
             seerr_url="https://seerr.test" if seerr else "",
             seerr_api_key="key" if seerr else "",
             seerr_user_id=1 if seerr else None,
-            **({"plex_account": object()} if plex else {}),
+            **({"plex_account": SimpleNamespace(plex_token="token")} if plex else {}),
         )
         context = {
             "request": SimpleNamespace(user=user),
@@ -2280,6 +2280,23 @@ class DetailActionRowTests(SimpleTestCase):
         self.assertFalse(
             self.row(
                 plex=True, source=Sources.MAL.value, media_type="movie"
+            )["plex_watchlist"]
+        )
+
+    def test_plex_watchlist_needs_a_token_not_just_an_account(self):
+        user = SimpleNamespace(
+            seerr_url="",
+            seerr_api_key="",
+            seerr_user_id=None,
+            plex_account=SimpleNamespace(plex_token=""),
+        )
+        context = {
+            "request": SimpleNamespace(user=user),
+            "detail_link_sections": [],
+        }
+        self.assertFalse(
+            app_tags.detail_action_row(
+                context, {"source": Sources.TMDB.value}, "movie"
             )["plex_watchlist"]
         )
 

@@ -2154,7 +2154,6 @@ def media_details(
         source,
         media_type,
         media_id,
-        public_view=public_view,
         secondary=render_secondary_only,
     )
     context = {

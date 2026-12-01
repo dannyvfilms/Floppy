@@ -2972,6 +2972,7 @@ def detail_action_row(context, media, media_type):
     """
     request = context.get("request")
     user = getattr(request, "user", None)
+    plex_account = getattr(user, "plex_account", None) if user else None
     source = (
         media.get("source")
         if isinstance(media, dict)
@@ -2983,7 +2984,8 @@ def detail_action_row(context, media, media_type):
         "notes": not context.get("podcast_show"),
         "plex_watchlist": bool(
             user
-            and getattr(user, "plex_account", None) is not None
+            and plex_account is not None
+            and plex_account.plex_token
             and (
                 (
                     source == Sources.TMDB.value
@@ -3006,9 +3008,9 @@ def detail_action_row(context, media, media_type):
         "lists": True,
         "seerr": bool(
             user
-            and user.seerr_url
-            and user.seerr_api_key
-            and user.seerr_user_id
+            and getattr(user, "seerr_url", None)
+            and getattr(user, "seerr_api_key", None)
+            and getattr(user, "seerr_user_id", None)
             and source == Sources.TMDB.value
             and media_type in (MediaTypes.MOVIE.value, MediaTypes.TV.value),
         ),

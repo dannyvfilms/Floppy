@@ -697,6 +697,25 @@ class DetailLinkSectionsPlexDiscoverTests(TestCase):
     def test_no_discover_link_without_a_cached_key(self):
         self.assertNotIn("Plex Discover", self._labels())
 
+    def test_discover_link_renders_for_a_logged_out_view(self):
+        """The catalog chip is a public link, like the Rotten Tomatoes chip."""
+        remember_cached_cloud_key(
+            Sources.TMDB.value, MediaTypes.MOVIE.value, "603", "cloud123"
+        )
+        sections = build_detail_link_sections(
+            {"media_id": "603"},
+            MediaTypes.MOVIE.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+            viewer=None,
+        )
+        labels = {
+            entry["label"]
+            for section in sections
+            for entry in section["entries"]
+        }
+        self.assertIn("Plex Discover", labels)
+
     def test_a_remembered_miss_renders_nothing(self):
         remember_cloud_key_miss(Sources.TMDB.value, MediaTypes.MOVIE.value, "603")
         self.assertNotIn("Plex Discover", self._labels())
@@ -768,21 +787,36 @@ class PlexExtrasUrlTests(TestCase):
             + "?source=mal",
         )
 
-    def test_skips_without_a_plex_account(self):
-        self.assertIsNone(
+    def test_builds_without_a_plex_account(self):
+        """The chip is a public link, so it builds for account-less visitors."""
+        self.assertEqual(
             build_plex_extras_url(
                 self.user, Sources.TMDB.value, MediaTypes.MOVIE.value, 603
-            )
+            ),
+            reverse("plex_extras", kwargs={"media_type": "movie", "media_id": 603})
+            + "?source=tmdb",
         )
 
-    def test_skips_public_views_and_secondary_fragments(self):
-        PlexAccount.objects.create(user=self.user, plex_token="token")
-        for kwargs in ({"public_view": True}, {"secondary": True}):
-            self.assertIsNone(
-                build_plex_extras_url(
-                    self.user, Sources.TMDB.value, MediaTypes.MOVIE.value, 603, **kwargs
-                )
+    def test_builds_for_anonymous_and_public_views(self):
+        """Anonymous views render the chip inline like any other page."""
+        self.assertEqual(
+            build_plex_extras_url(
+                None, Sources.TMDB.value, MediaTypes.MOVIE.value, 603
+            ),
+            reverse("plex_extras", kwargs={"media_type": "movie", "media_id": 603})
+            + "?source=tmdb",
+        )
+
+    def test_skips_secondary_fragments(self):
+        self.assertIsNone(
+            build_plex_extras_url(
+                self.user,
+                Sources.TMDB.value,
+                MediaTypes.MOVIE.value,
+                603,
+                secondary=True,
             )
+        )
 
     def test_skips_unsupported_sources_and_media_types(self):
         PlexAccount.objects.create(user=self.user, plex_token="token")

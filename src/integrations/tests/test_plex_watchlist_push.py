@@ -15,6 +15,7 @@ from integrations import plex_watchlist_push_views
 from integrations.models import PlexAccount, PlexWatchlistSyncItem
 from integrations.plex_watchlist_push import (
     PUSH_MEDIA_TYPES,
+    PlexTarget,
     PlexWatchlistPushError,
     candidate_guids,
     cloud_rating_key,
@@ -539,7 +540,8 @@ class PlexWatchlistPanelViewTests(TestCase):
 
     def test_definitive_resolution_failure_shows_its_own_reason(self):
         """A no-match (e.g. an anime with no TMDB identity) must not be masked
-        behind a generic metadata-load message."""
+        behind a generic metadata-load message.
+        """
         PlexAccount.objects.create(user=self.user, plex_token="token")
         self.client.force_login(self.user)
         with patch(
@@ -796,9 +798,43 @@ class PlexExtrasViewTests(TestCase):
         )
         mock_get.assert_not_called()
 
-    def test_anonymous_request_is_redirected_to_login(self):
+    def test_anonymous_renders_the_chip_from_a_stored_key(self):
         self.client.logout()
-        self.assertEqual(self.client.get(self.url).status_code, 302)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Plex Discover")
+
+    def test_anonymous_searches_the_catalog_without_a_token(self):
+        self.client.logout()
+        target = PlexTarget(
+            media_id="1595124",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Inception",
+            external_ids={"imdb_id": "tt1375666"},
+        )
+
+        def fake_get(url, *args, **kwargs):
+            if "/library/search" in str(url):
+                return _response(
+                    200, _search_response([_search_row("Inception", 2010)])
+                )
+            return _response(200, _metadata_response(["imdb://tt1375666"]))
+
+        with (
+            patch(
+                "integrations.plex_watchlist_push_views._resolve_target",
+                return_value=target,
+            ),
+            patch("integrations.plex.requests.get", side_effect=fake_get) as mock_get,
+        ):
+            first = self.client.get(reverse("plex_extras", args=["movie", 1595124]))
+            second = self.client.get(reverse("plex_extras", args=["movie", 1595124]))
+        self.assertEqual(first.status_code, 200)
+        self.assertContains(first, "Plex Discover")
+        self.assertContains(second, "Plex Discover")
+        # The second load reuses the shared route cache, so no re-search.
+        self.assertEqual(mock_get.call_count, 2)
 
     def test_no_match_is_remembered_and_not_retried(self):
         with (
