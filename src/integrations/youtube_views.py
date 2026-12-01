@@ -19,7 +19,6 @@ from integrations.view_helpers import (
     _run_with_lock_retry,
 )
 
-
 logger = logging.getLogger(__name__)
 
 
