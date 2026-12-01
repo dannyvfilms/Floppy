@@ -662,6 +662,7 @@ Status: `Partial / coexisting`
 - `frontend/ui/mountDetailTrackSplit.jsx` and `frontend/ui/DetailTrackSplit.jsx`:
   PWA mounts the shared split button over its server fallback;
   Expo consumes the same button through `DetailActionBar` in `DetailFeatures`.
+  `primary.busy` shows the pending check-in state on both.
   Partial/coexisting; retire the web fallback after its modal and HTMX lifecycle
   migrate. Browser: Chromium compared desktop and phone fallback and shared menus
   and exercised edit/save. iOS and Android: Expo Go simulator/emulator component previews
