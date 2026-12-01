@@ -17,10 +17,156 @@ def _form(request, form_id, action, fields, hidden=None, submit="Save Changes"):
     }
 
 
+def _connection_status(user, account):
+    """One status line per fact worth showing about a saved Jellyfin connection."""
+    from users.templatetags.user_tags import user_datetime_format
+
+    parts = [account.base_url]
+    if account.jellyfin_username:
+        parts.append(account.jellyfin_username)
+    if account.last_sync_at:
+        parts.append(_("Last sync: %(when)s") % {"when": user_datetime_format(account.last_sync_at, user)})
+    lines = [" • ".join(parts)]
+    if account.connection_broken:
+        lines.append(_("Jellyfin rejected the API key. Floppy re-checks it on every scheduled run; reconnect if the key was changed or revoked."))
+    if account.last_error_message:
+        lines.append(_("Error: %(message)s") % {"message": account.last_error_message})
+    return "\n".join(lines)
+
+
+def pull_status(user, account):
+    """Describe the history pull's mode, last run and last error for one connection."""
+    from users.templatetags.user_tags import user_datetime_format
+
+    if account.playback_reporting_available:
+        line = _("Using Playback Reporting's API (full per-play history).")
+    elif account.playback_reporting_available is False:
+        line = _("Playback Reporting's API isn't reachable with this key, so Floppy is using the current-watched-state backfill instead (one event per item).")
+    else:
+        line = _("Not yet run.")
+    if account.last_pull_at:
+        line += " " + _("Last run: %(when)s.") % {"when": user_datetime_format(account.last_pull_at, user)}
+    if account.last_pull_error_message:
+        line += "\n" + _("Error: %(message)s") % {"message": account.last_pull_error_message}
+    return line
+
+
+def jellyfin_connection_forms(request, tab, accounts, pull_interval_minutes):
+    """Ordered ``[(key, form)]`` for each Jellyfin connection's Sync or Import tab.
+
+    One form set per connection, every action addressed by ``account_id``, so the
+    web islands and the native client render the same cards. Each model carries its
+    ``tab`` so a client shows only the forms that belong to the tab it is on. A
+    toggle left off is simply not posted, which the views read as off.
+    """
+    user = request.user
+    several = len(accounts) > 1
+    forms = []
+    for account in accounts:
+        name = account.display_name if several or account.name else ""
+
+        def titled(heading, name=name):
+            return f"{heading}: {name}" if name else heading
+
+        base = {"account_id": account.id}
+        toggles = {
+            "pull_history_enabled": account.pull_history_enabled,
+            "push_watched_enabled": account.push_watched_enabled,
+            "push_unwatched_enabled": account.push_unwatched_enabled,
+            "scheduled_push_enabled": account.scheduled_push_enabled,
+            "instant_push_enabled": account.instant_push_enabled,
+        }
+
+        def carry(*names, toggles=toggles):
+            return {name: "on" for name in names if toggles[name]}
+
+        if tab == "sync":
+            sync = _form(request, f"jellyfin-sync-{account.id}", "jellyfin_settings", [
+                {"name": "push_watched_enabled", "type": "toggle", "onValue": "on",
+                 "label": _("Push watched status to Jellyfin"), "value": account.push_watched_enabled},
+                {"name": "push_unwatched_enabled", "type": "toggle", "onValue": "on",
+                 "label": _("Push unwatched status to Jellyfin"), "value": account.push_unwatched_enabled},
+                {"name": "scheduled_push_enabled", "type": "toggle", "onValue": "on",
+                 "label": _("Sync on a schedule (hourly)"), "value": account.scheduled_push_enabled},
+                {"name": "instant_push_enabled", "type": "toggle", "onValue": "on",
+                 "label": _("Instant push after playback events"), "value": account.instant_push_enabled},
+            ], {**base, **carry("pull_history_enabled")}, submit="Save Settings")
+            sync.update(tab="sync", title=titled(_("Floppy → Jellyfin")), intro=_connection_status(user, account))
+            forms.append((f"jellyfin_sync_{account.id}", sync))
+            push = _form(request, f"jellyfin-push-{account.id}", "jellyfin_push_now", [], base, submit="Sync Now")
+            push.update(tab="sync", title=titled(_("Push watched status now")), intro=_("Push your Floppy watched status onto this Jellyfin server now, e.g. after re-adding media or setting up a fresh Jellyfin instance."))
+            forms.append((f"jellyfin_push_{account.id}", push))
+        elif tab == "import":
+            history = _form(request, f"jellyfin-history-{account.id}", "jellyfin_settings", [
+                {"name": "pull_history_enabled", "type": "toggle", "onValue": "on",
+                 "label": _("Automatically import new Jellyfin history (every %(minutes)s minutes)") % {"minutes": pull_interval_minutes},
+                 "value": account.pull_history_enabled},
+            ], {**base, **carry("push_watched_enabled", "push_unwatched_enabled",
+                                "scheduled_push_enabled", "instant_push_enabled")}, submit="Save Settings")
+            # Drawn as the Import preferences card; kept here so a native client can save it.
+            history.update(tab="source", title=titled(_("Jellyfin → Floppy")), intro=pull_status(user, account))
+            forms.append((f"jellyfin_history_{account.id}", history))
+            # Not drawn as its own card: it is the server source of the import
+            # card, kept here so a native client can submit it.
+            pull = _form(request, f"jellyfin-pull-{account.id}", "jellyfin_pull_now", [], base, submit="Import history now")
+            pull.update(tab="source")
+            forms.append((f"jellyfin_pull_{account.id}", pull))
+    return forms
+
+
+def tautulli_forms(request, tab, account):
+    """Build the user picker, import actions and webhook reset for Tautulli."""
+    if account is None:
+        return {}
+    forms = {}
+    if tab == "connection":
+        options = [{"value": row["id"], "label": row["name"]} for row in account.users]
+        if not account.tautulli_user_id:
+            options.insert(0, {"value": "", "label": _("Choose a user")})
+        picker = _form(request, "tautulli-user", "tautulli_user", [{
+            "name": "tautulli_user_id", "type": "select", "label": _("User"), "required": True,
+            "value": account.tautulli_user_id, "options": options,
+        }], submit="Save")
+        # ``tab`` tells the native client where to draw each form.
+        picker.update(
+            tab="connection",
+            title=_("Your Tautulli user"),
+            intro=_("Server: %(name)s. Nothing is imported until you choose.") % {"name": account.server_name or account.base_url},
+        )
+        forms["tautulli_user"] = picker
+    elif tab == "import" and account.tautulli_user_id:
+        # No ``tab``: the Source card submits these, so they are not drawn alone.
+        forms["tautulli_sync"] = _form(request, "tautulli-sync", "import_tautulli", [], submit="Sync now")
+        forms["tautulli_full"] = _form(request, "tautulli-full", "import_tautulli", [], {"full": "on"}, submit="Import all history")
+    elif tab == "tracking":
+        reset = _form(request, "tautulli-webhook-reset", "tautulli_webhook_reset", [], submit="New webhook URL")
+        # No ``tab``: the webhook guide draws this as one of its actions.
+        reset.update(title=_("Replace the webhook URL"))
+        forms["tautulli_webhook_reset"] = reset
+    return forms
+
+
+def youtube_forms(request, tab, account):
+    """Build the YouTube sync actions the Source card submits."""
+    if account is None or tab != "import":
+        return {}
+    return {
+        "youtube_sync": _form(request, "youtube-sync", "import_youtube_history", [], submit="Sync now"),
+        "youtube_full": _form(request, "youtube-full", "import_youtube_history", [], {"full": "on"}, submit="Import all history"),
+    }
+
+
 def build(request, slug, tab, context):
     """Return {form key: model} for the integration forms a provider tab shows."""
     user = request.user
     forms = {}
+    if slug == "tautulli":
+        forms.update(tautulli_forms(request, tab, context.get("tautulli_account")))
+    if slug == "youtube":
+        forms.update(youtube_forms(request, tab, context.get("youtube_account")))
+    if slug == "jellyfin":
+        forms.update(jellyfin_connection_forms(
+            request, tab, context.get("jellyfin_accounts") or [], context.get("jellyfin_pull_interval_minutes", 15)))
     if slug in {"plex", "jellyfin", "emby", "kodi", "stremio"}:
         # The web shows this as a standalone card on the tracking tab; it is
         # an option form for clients that render forms from data.
@@ -53,6 +199,14 @@ def build(request, slug, tab, context):
         ], {"mode": user.import_mode}, submit="Sync now")
         forms["hardcover_sync"]["followPreferences"] = True
         forms["hardcover_sync"]["blockedLabel"] = _("This import mode is not supported by this provider.")
+    elif slug == "wetrakr" and tab == "import" and context.get("wetrakr_import_ready"):
+        forms["wetrakr_import"] = _form(request, "wetrakr-import", "import_wetrakr_account", [
+            {"name": "frequency", "type": "select", "label": _("Import Frequency"), "value": "once",
+             "options": [{"value": "once", "label": _("One Time Import")}, {"value": "daily", "label": _("Every Day")},
+                         {"value": "2days", "label": _("Every 2 Days")}]},
+            {"name": "time", "type": "time", "label": _("Import Time"), "value": str(user.import_time)[:5], "required": True,
+             "showWhen": {"name": "frequency", "not": "once"}},
+        ], {"mode": user.import_mode}, submit="Import")
     elif slug == "koreader":
         account = context.get("koreader_account")
         connected = bool(account and (account.is_connected() if callable(account.is_connected) else account.is_connected))

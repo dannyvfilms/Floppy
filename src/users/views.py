@@ -67,6 +67,7 @@ from app.models import (
     Tag,
 )
 from app.providers import credentials, tmdb
+from app.signals import bulk_media_delete
 from app.templatetags import app_tags
 from config import run_state
 from integrations import (
@@ -95,7 +96,7 @@ from integrations.models import (
 )
 from integrations.plex_watchlist import WATCHLIST_TASK_NAME
 from users import appearance as appearance_config
-from users import cache_management, helpers, release_notes
+from users import cache_management, helpers, rating_scales, release_notes
 from users.advanced_props import about_props as build_about_props
 from users.advanced_props import advanced_props as build_advanced_props
 from users.advanced_props import server_port_props as build_server_port_props
@@ -325,6 +326,8 @@ def _get_import_data_user(user):
             "pocketcasts_account",
             "lastfm_account",
             "koito_account",
+            "tautulli_account",
+            "youtube_account",
             "mal_account",
         )
         .prefetch_related(
@@ -1944,13 +1947,27 @@ def preferences(request):
             fields_to_update.append("top_talent_sort_by")
             top_talent_sort_changed = True
 
-        if (
+        if rating_scale and rating_scale.startswith("custom:"):
+            # A user-created scale: "custom:<id>" keeps the built-in value untouched.
+            custom = rating_scales.user_scales_by_id(
+                request.user,
+                rating_scale.removeprefix("custom:"),
+            )
+            if custom is not None and request.user.custom_rating_scale_id != custom.id:
+                request.user.custom_rating_scale = custom
+                fields_to_update.append("custom_rating_scale")
+                rating_scale_changed = True
+        elif (
             rating_scale
             and rating_scale in [choice[0] for choice in RatingScaleChoices.choices]
-            and request.user.rating_scale != rating_scale
+            and (
+                request.user.rating_scale != rating_scale
+                or request.user.custom_rating_scale_id
+            )
         ):
             request.user.rating_scale = rating_scale
-            fields_to_update.append("rating_scale")
+            request.user.custom_rating_scale = None
+            fields_to_update.extend(["rating_scale", "custom_rating_scale"])
             rating_scale_changed = True
 
         if hide_completed_recommendations_raw is not None:
@@ -2087,6 +2104,40 @@ def preferences(request):
         "session_duration_choices": SessionDurationChoices.choices,
         "week_start_day_choices": WeekStartDayChoices.choices,
         "currency_choices": User._meta.get_field("currency").choices,
+        "rating_scales": [
+            rating_scales.scale_payload(scale)
+            for scale in rating_scales.user_scales(request.user)
+        ],
+        "rating_scale_editor_props": {
+            "labels": {
+                "newTitle": gettext("Create Rating Scale"),
+                "editTitle": gettext("Edit Rating Scale"),
+                "subtitle": gettext(
+                    "Each criterion has its own range. Higher weights count more.",
+                ),
+                "name": gettext("Name"),
+                "namePlaceholder": gettext("Anime, Movies, Games"),
+                "criterionName": gettext("Criterion name"),
+                "range": gettext("Range"),
+                "to": gettext("to"),
+                "weight": gettext("Weight"),
+                "addCriterion": gettext("Add Criterion"),
+                "addTier": gettext("Add Weight Tier"),
+                "save": gettext("Save"),
+                "saving": gettext("Saving"),
+                "cancel": gettext("Cancel"),
+                "close": gettext("Close"),
+                "delete": gettext("Delete Rating Scale"),
+                "deleteHint": gettext(
+                    "Ratings already saved with this scale keep their scores.",
+                ),
+            },
+        },
+        "rating_scale_selected": (
+            f"custom:{request.user.custom_rating_scale_id}"
+            if request.user.custom_rating_scale_id
+            else request.user.rating_scale
+        ),
     }
 
     return render(request, "users/preferences.html", context)
@@ -2200,7 +2251,7 @@ def integrations_context(
             option["value"] for option in plex_library_options
         ]
 
-    jellyfin_account = getattr(user, "jellyfin_account", None)
+    jellyfin_accounts = list(user.jellyfin_accounts.order_by("id"))
     jellyfin_playback_reporting_import = (
         ImportRun.objects.filter(
             user=user,
@@ -2270,7 +2321,10 @@ def integrations_context(
         "match_saved_references": match_saved_references,
         "plex_share_recipients": plex_share_recipients,
         "plex_connected": bool(plex_account and plex_account.plex_token),
-        "jellyfin_account": jellyfin_account,
+        "jellyfin_accounts": jellyfin_accounts,
+        "tautulli_account": getattr(user, "tautulli_account", None),
+        "youtube_account": getattr(user, "youtube_account", None),
+        "jellyfin_any_connected": any(row.is_connected for row in jellyfin_accounts),
         "jellyfin_playback_reporting_import": jellyfin_playback_reporting_import,
         "jellyfin_pull_interval_minutes": tasks.JELLYFIN_PULL_INTERVAL_MINUTES,
         "seerr_global_webhook_enabled": bool(settings.SEERR_GLOBAL_WEBHOOK_SECRET),
@@ -2385,6 +2439,7 @@ def import_data_context(request):
     # Get Audiobookshelf account
     audiobookshelf_account = getattr(user, "audiobookshelf_account", None)
 
+    bookorbit_account = getattr(user, "bookorbit_account", None)
     komga_account = getattr(user, "komga_account", None)
     kavita_account = getattr(user, "kavita_account", None)
 
@@ -2407,6 +2462,8 @@ def import_data_context(request):
 
     # Get MyAnimeList sync account
     mal_account = getattr(user, "mal_account", None)
+
+    tautulli_account = getattr(user, "tautulli_account", None)
 
     # Get Koito account
     koito_account = getattr(user, "koito_account", None)
@@ -2500,6 +2557,7 @@ def import_data_context(request):
             ),
         },
         "audiobookshelf_account": audiobookshelf_account,
+        "bookorbit_account": bookorbit_account,
         "komga_account": komga_account,
         "kavita_account": kavita_account,
         "audiobookshelf_poll_interval": audiobookshelf_poll_interval,
@@ -2513,6 +2571,8 @@ def import_data_context(request):
         "mal_account": mal_account,
         "mal_sync_configured": mal_sync.is_sync_configured(user),
         "koito_account": koito_account,
+        "tautulli_account": tautulli_account,
+        "youtube_account": getattr(request.user, "youtube_account", None),
         "radarr_instances": radarr_instances,
         "sonarr_instances": sonarr_instances,
         "mylar_instances": mylar_instances,
@@ -2629,7 +2689,9 @@ def import_data_activity(request):
     runs = ImportRun.objects.filter(user=user)
     if sources:
         import_tasks = {
-            key: [entry for entry in entries if entry["source"] in sources]
+            key: entries
+            if key == "schedule_frequencies"
+            else [entry for entry in entries if entry["source"] in sources]
             for key, entries in import_tasks.items()
         }
         runs = runs.filter(source__in=sources)
@@ -2653,6 +2715,12 @@ def import_data_activity(request):
         "import_runs": import_runs,
         "import_source_media": source_media,
         "provider_navigation": bool(sources),
+        # Delete all / Undo return here, not to the all-providers page.
+        "return_url": (
+            reverse("provider_detail", args=[source]) + "?tab=activity"
+            if sources
+            else ""
+        ),
     }
     response = render(request, "users/components/import_activity.html", context)
     if not is_active:
@@ -2925,6 +2993,7 @@ def _outbound_state(account):
 
 def mal_export_context(request, slug=None):
     """Return existing outbound settings, scoped to a provider when requested."""
+    from integrations.simkl_views import simkl_status
     from integrations.tmdb_views import rating_sync_status
     from integrations.wetrakr_views import wetrakr_status
 
@@ -2989,12 +3058,23 @@ def mal_export_context(request, slug=None):
                 "body": "users/components/wetrakr_sync.html",
             }
         )
+    if slug in (None, "simkl"):
+        simkl_sync = simkl_status(user)
+        context["simkl_sync"] = simkl_sync
+        context["outbound_services"].append(
+            {
+                "slug": "simkl",
+                "description": gettext("Plays"),
+                "state": _outbound_state(simkl_sync["account"]),
+                "body": "users/components/simkl_sync.html",
+            }
+        )
     return context
 
 
 @require_GET
 def mal_export(request):
-    """Render the Sync to Trackers page: MyAnimeList, TMDb and WeTrakr."""
+    """Render the Sync to Trackers page: MyAnimeList, TMDb, WeTrakr and SIMKL."""
     return render(request, "users/mal_export.html", mal_export_context(request))
 
 
@@ -3591,13 +3671,22 @@ def bulk_delete_by_import_source(request, media_type, source):
         else None
     )
 
-    deleted_count, _ = doomed.delete()
+    item_ids = list(doomed.values_list("item_id", flat=True))
+    with bulk_media_delete(request.user, media_type, item_ids):
+        deleted_count, _ = doomed.delete()
 
     if music_catalog_ids is not None:
         deleted_count += _sweep_untracked_music_containers(
             request.user,
             *music_catalog_ids,
         )
+
+    # A finished run with no rows left has nothing to undo; do not offer it.
+    if not _import_source_media_summary(request.user, sources={source}):
+        ImportRun.objects.filter(user=request.user, source=source).exclude(
+            status=ImportRun.Status.RUNNING,
+        ).delete()
+    cache.delete(f"import_source_media:{request.user.pk}")
 
     if deleted_count:
         messages.success(request, f"Permanently deleted {deleted_count} item(s).")
@@ -4098,6 +4187,22 @@ def _task_belongs_to_user(task, user):
     return helpers.task_kwargs_belong_to_user(task.kwargs, user.pk)
 
 
+def _schedule_form_redirect(request):
+    """Return to the page that hosted the schedule form.
+
+    The activity cards render inside an htmx fragment, so the posted ``next``
+    or request path can point at the fragment itself. The Referer holds the
+    containing page; fall back to ``next`` and then the import settings page.
+    """
+    return redirect(
+        app_helpers.safe_return_url(
+            request,
+            request.headers.get("referer") or request.POST.get("next"),
+            reverse("import_data"),
+        )
+    )
+
+
 @require_POST
 def delete_import_schedule(request):
     """Delete an import schedule."""
@@ -4106,11 +4211,7 @@ def delete_import_schedule(request):
         task = PeriodicTask.objects.get(name=task_name)
     except PeriodicTask.DoesNotExist:
         messages.error(request, "Import schedule not found.")
-        return redirect(
-            app_helpers.safe_return_url(
-                request, request.POST.get("next"), reverse("import_data")
-            )
-        )
+        return _schedule_form_redirect(request)
 
     # Last.fm polling is a single shared task covering every connected
     # user (it has no per-user kwargs), so it can never match the
@@ -4119,19 +4220,11 @@ def delete_import_schedule(request):
     if task.task == "Poll Last.fm for all users":
         LastFMAccount.objects.filter(user=request.user).delete()
         messages.info(request, "Disconnected Last.fm.")
-        return redirect(
-            app_helpers.safe_return_url(
-                request, request.POST.get("next"), reverse("import_data")
-            )
-        )
+        return _schedule_form_redirect(request)
 
     if not _task_belongs_to_user(task, request.user):
         messages.error(request, "Import schedule not found.")
-        return redirect(
-            app_helpers.safe_return_url(
-                request, request.POST.get("next"), reverse("import_data")
-            )
-        )
+        return _schedule_form_redirect(request)
 
     if task.task == WATCHLIST_TASK_NAME:
         PlexAccount.objects.filter(user=request.user).update(
@@ -4143,11 +4236,71 @@ def delete_import_schedule(request):
         )
     task.delete()
     messages.success(request, "Import schedule deleted.")
-    return redirect(
-        app_helpers.safe_return_url(
-            request, request.POST.get("next"), reverse("import_data")
+    return _schedule_form_redirect(request)
+
+
+@require_POST
+def edit_import_schedule(request):
+    """Change the cadence of an existing periodic import schedule."""
+    import datetime as dt
+
+    from django_celery_beat.models import CrontabSchedule, IntervalSchedule
+
+    task_name = request.POST.get("task_name")
+    try:
+        task = PeriodicTask.objects.select_related("crontab", "interval").get(
+            name=task_name
         )
-    )
+    except PeriodicTask.DoesNotExist:
+        messages.error(request, "Import schedule not found.")
+        return _schedule_form_redirect(request)
+
+    # The shared Last.fm poll covers every connected user; one user cannot
+    # retime it for everyone else.
+    if task.task == "Poll Last.fm for all users" or not _task_belongs_to_user(
+        task, request.user
+    ):
+        messages.error(request, "Import schedule not found.")
+        return _schedule_form_redirect(request)
+
+    frequency = request.POST.get("frequency", "")
+    minutes = helpers.schedule_frequency_minutes(frequency)
+    if minutes is None and frequency not in helpers.SCHEDULE_DAY_OF_WEEK:
+        messages.error(request, "Invalid import frequency.")
+        return _schedule_form_redirect(request)
+
+    task.interval = None
+    task.crontab = None
+    task.clocked = None
+    task.solar = None
+    task.one_off = False
+    if minutes is not None:
+        task.interval, _ = IntervalSchedule.objects.get_or_create(
+            every=minutes,
+            period=IntervalSchedule.MINUTES,
+        )
+        # Reseed the interval anchor so the new cadence starts cleanly.
+        task.last_run_at = None
+        task.start_time = timezone.now()
+    else:
+        try:
+            parsed_time = dt.datetime.strptime(  # noqa: DTZ007  # date-only value; no timezone applies
+                request.POST.get("time") or "00:00", "%H:%M"
+            ).time()
+        except ValueError:
+            messages.error(request, "Invalid import time.")
+            return _schedule_form_redirect(request)
+        task.crontab, _ = CrontabSchedule.objects.get_or_create(
+            hour=parsed_time.hour,
+            minute=parsed_time.minute,
+            day_of_week=helpers.SCHEDULE_DAY_OF_WEEK[frequency],
+            timezone=timezone.get_default_timezone(),
+        )
+    # The task name keeps its original cadence text; identity lookups and the
+    # displayed schedule read the task/schedule objects, not the name.
+    task.save()
+    messages.success(request, "Import schedule updated.")
+    return _schedule_form_redirect(request)
 
 
 @require_POST
@@ -4999,6 +5152,7 @@ _HISTORY_VIEW_PARAMS = (
     "history_mode",
     "genre",
     "implied_genre",
+    "genre_any",
 )
 
 

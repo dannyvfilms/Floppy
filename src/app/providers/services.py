@@ -46,6 +46,7 @@ from app.providers import (
     podcastindex,
     tmdb,
     tvdb,
+    vndb,
 )
 
 logger = logging.getLogger(__name__)
@@ -462,6 +463,11 @@ session.mount(
     _build_host_limiter_adapter(per_second=3),
 )
 session.mount(
+    "https://api.vndb.org/kana",
+    # VNDB allows 200 requests per five minutes.
+    _build_host_limiter_adapter(per_minute=40),
+)
+session.mount(
     "https://api4.thetvdb.com",
     _build_host_limiter_adapter(per_second=2),
 )
@@ -493,6 +499,10 @@ session.mount(
 session.mount(
     "https://api.tvmaze.com",
     _build_host_limiter_adapter(per_second=2),
+)
+session.mount(
+    "https://www.rottentomatoes.com",
+    _build_host_limiter_adapter(per_second=1),
 )
 
 
@@ -794,10 +804,11 @@ def api_request(
         params: Query params for GET, JSON body for POST
         data: Raw data for POST/PUT/PATCH (e.g. form-encoded body)
         headers: Request headers
-        response_format: "json" (default) or "xml" for XML parsing
+        response_format: "json" (default), "xml" for XML parsing or "text" for
+            raw HTML
 
     Returns:
-        Parsed JSON dict or ElementTree for XML
+        Parsed JSON dict, ElementTree for XML or str for text
     """
     if cache.get(_rate_limit_cooldown_key(provider, headers)):
         logger.warning("%s request skipped: provider is in rate-limit cooldown", provider)
@@ -848,6 +859,8 @@ def api_request(
 
         if response_format == "xml":
             return ElementTree.fromstring(response.text)
+        if response_format == "text":
+            return response.text
         return response.json()
 
     except requests.exceptions.HTTPError as error:
@@ -1345,7 +1358,11 @@ def get_media_metadata(
             )
         ),
         MediaTypes.MOVIE.value: lambda: tmdb.movie(media_id, language),
-        MediaTypes.GAME.value: lambda: igdb.game(media_id),
+        MediaTypes.GAME.value: lambda: (
+            vndb.game(media_id)
+            if source == Sources.VNDB.value
+            else igdb.game(media_id)
+        ),
         MediaTypes.BOOK.value: lambda: (
             hardcover.book(media_id, edition_id=edition_id, user=user)
             if source == Sources.HARDCOVER.value
@@ -1435,7 +1452,11 @@ def _resolve_search_source(media_type, source=None, user=None):
 
     for candidate in config.get_sources(media_type) or []:
         candidate_value = _normalize_source_value(candidate)
-        if candidate_value and _source_can_search(candidate_value, user):
+        if (
+            candidate_value
+            and candidate_value not in config.NEVER_STAND_IN_SOURCES
+            and _source_can_search(candidate_value, user)
+        ):
             return candidate_value
 
     return default_value
@@ -1695,7 +1716,7 @@ def _lookup_by_numeric_id(media_type, query, source, user=None):
             return metadata if mangabaka.is_searchable(metadata) else None
         return mal.manga(n)
     if media_type == MediaTypes.GAME.value:
-        return igdb.game(n)
+        return None if source == Sources.VNDB.value else igdb.game(n)
     if media_type == MediaTypes.BOOK.value and source == Sources.HARDCOVER.value:
         return hardcover.book(n, user=user)
     if media_type == MediaTypes.COMIC.value:
@@ -1732,6 +1753,8 @@ def search_by_id(media_type, query, source=None, user=None):
             ):
                 return None
             metadata = _lookup_by_numeric_id(media_type, query, source, user=user)
+        elif source == Sources.VNDB.value and vndb.ID_RE.match(query):
+            metadata = vndb.game(query)
         elif _OL_ID_RE.match(query) and media_type == MediaTypes.BOOK.value:
             metadata = openlibrary.book(query)
         elif _UUID_RE.match(query) and media_type == MediaTypes.MUSIC.value:
@@ -1869,7 +1892,11 @@ def search(
             if source == Sources.TMDB.value
             else tvdb.search(MediaTypes.TV.value, query, page, language)
         ),
-        MediaTypes.GAME.value: lambda: igdb.search(query, page, user=user),
+        MediaTypes.GAME.value: lambda: (
+            vndb.search(query, page)
+            if source == Sources.VNDB.value
+            else igdb.search(query, page, user=user)
+        ),
         MediaTypes.BOOK.value: lambda: (
             openlibrary.search(query, page)
             if source == Sources.OPENLIBRARY.value

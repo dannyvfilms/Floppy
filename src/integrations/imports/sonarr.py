@@ -5,6 +5,7 @@ from collections import defaultdict
 from functools import partial
 
 import requests
+from billiard.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.utils import timezone
 
@@ -12,17 +13,24 @@ from app.models import Item, MediaTypes, Sources
 from app.providers import services
 from integrations import connection_health, import_progress
 from integrations.imports.helpers import (
+    SELF_HOSTED_CHECK_TIMEOUT,
+    SELF_HOSTED_SYNC_TIMEOUT,
     ConnectionAuthError,
+    ConnectionUnreachableError,
     MediaImportError,
+    UnreachableLimit,
     decrypt_or_raise,
     find_item_across_buckets,
+    request_failure_class,
     retry_on_lock,
+    status_failure_class,
 )
 from integrations.models import CollectionSourceState, SonarrInstance
 from integrations.safe_fetch import send_to_self_hosted
 from integrations.source_sync import (
     prune_collection_source_states,
     remove_collection_source_state,
+    replace_source_pages,
     sync_collection_source_state,
 )
 
@@ -39,7 +47,15 @@ class SonarrClient:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
 
-    def _request(self, path: str, params=None, *, method="GET", json=None, timeout=20):
+    def _request(
+        self,
+        path: str,
+        params=None,
+        *,
+        method="GET",
+        json=None,
+        timeout=SELF_HOSTED_SYNC_TIMEOUT,
+    ):
         try:
             response = send_to_self_hosted(
                 partial(requests.request, method) if method != "GET" else requests.get,
@@ -51,13 +67,13 @@ class SonarrClient:
             )
         except requests.RequestException as error:
             msg = f"Could not reach Sonarr: {error}"
-            raise MediaImportError(msg) from error
+            raise request_failure_class(error)(msg) from error
         if response.status_code in (401, 403):
             msg = "Sonarr API key is invalid or unauthorized"
             raise ConnectionAuthError(msg)
         if response.status_code >= HTTP_STATUS_BAD_REQUEST:
             msg = f"Sonarr request failed ({response.status_code}) for {path}"
-            raise MediaImportError(msg)
+            raise status_failure_class(response.status_code)(msg)
         try:
             return response.json()
         except ValueError as error:
@@ -66,13 +82,15 @@ class SonarrClient:
 
     def healthcheck(self):
         """Verify connection."""
-        return self._request("/api/v3/system/status")
+        return self._request(
+            "/api/v3/system/status", timeout=SELF_HOSTED_CHECK_TIMEOUT
+        )
 
-    def series(self):
+    def series(self, timeout=SELF_HOSTED_SYNC_TIMEOUT):
         """Fetch tracked series rows."""
-        return self._request("/api/v3/series")
+        return self._request("/api/v3/series", timeout=timeout)
 
-    def episodes(self, series_id, timeout=20):
+    def episodes(self, series_id, timeout=SELF_HOSTED_SYNC_TIMEOUT):
         """Fetch all episodes for a Sonarr series, with their file details."""
         # Sonarr only embeds `episodeFile` (quality, path, size) on request.
         return self._request(
@@ -149,38 +167,75 @@ class SonarrImporter:
             )
             raise
 
+        # Every series Sonarr manages links from its detail page, by TMDB and
+        # TVDB id, downloaded or not.
+        pages = {}
+        for row in series_rows:
+            if not row.get("titleSlug"):
+                continue
+            for provider, field in (
+                (Sources.TMDB.value, "tmdbId"),
+                (Sources.TVDB.value, "tvdbId"),
+            ):
+                if row.get(field):
+                    key = (provider, MediaTypes.TV.value, str(row[field]))
+                    pages[key] = f"series/{row['titleSlug']}"
+        replace_source_pages(
+            user=self.user,
+            source="sonarr",
+            source_instance_id=self.instance.pk,
+            pages=pages,
+        )
+
+        self._unreachable = UnreachableLimit()
         total = len(series_rows)
         for i, row in enumerate(series_rows, start=1):
             import_progress.report(i, total, "Sonarr")
-            stats = row.get("statistics") or {}
-            episode_file_count = int(stats.get("episodeFileCount") or 0)
-            if episode_file_count <= 0:
-                item = self._find_series_item(row)
-                if item:
-                    self._prune_series_collection_state(item)
-                continue
+            try:
+                stats = row.get("statistics") or {}
+                episode_file_count = int(stats.get("episodeFileCount") or 0)
+                if episode_file_count <= 0:
+                    item = self._find_series_item(row)
+                    if item:
+                        self._prune_series_collection_state(item)
+                    continue
 
-            item = self._resolve_series_item(row)
-            if not item:
-                imported_counts["skipped_missing_ids"] += 1
-                continue
+                item = self._resolve_series_item(row)
+                if not item:
+                    imported_counts["skipped_missing_ids"] += 1
+                    continue
 
-            self._series_changed = False
-            synced_item_ids = self._sync_series_episode_collection(item, row)
-            if synced_item_ids is None:
-                # A failed episode fetch must not make the whole series look
-                # deleted, so skip the reconciliation for this run.
-                complete = False
-                continue
-            owned_item_ids.update(synced_item_ids)
-            # A series Sonarr reports exactly as before is not an import:
-            # counting it would start a calendar reload and a Statistics
-            # rebuild every scheduled run.
-            if self._series_changed:
-                imported_counts["collection"] += 1
-                imported_counts["updated"] += 1
-            else:
-                imported_counts["unchanged"] += 1
+                self._series_changed = False
+                synced_item_ids = self._sync_series_episode_collection(item, row)
+                if synced_item_ids is None:
+                    # A failed episode fetch must not make the whole series look
+                    # deleted, so skip the reconciliation for this run.
+                    complete = False
+                    continue
+                owned_item_ids.update(synced_item_ids)
+                # A series Sonarr reports exactly as before is not an import:
+                # counting it would start a calendar reload and a Statistics
+                # rebuild every scheduled run.
+                if self._series_changed:
+                    imported_counts["collection"] += 1
+                    imported_counts["updated"] += 1
+                else:
+                    imported_counts["unchanged"] += 1
+            except ConnectionUnreachableError as error:
+                connection_health.record_failure(self.instance, error, auth=False)
+                raise
+            except SoftTimeLimitExceeded:
+                logger.warning(
+                    "Sonarr import for %s hit the time limit at entry %s/%s",
+                    self.user.username,
+                    i,
+                    total,
+                )
+                self.warnings.append(
+                    "Import stopped partway through because it was taking too "
+                    "long. Run the import again to pick up the remaining series.",
+                )
+                break
 
         if complete:
             removed = prune_collection_source_states(
@@ -287,7 +342,10 @@ class SonarrImporter:
 
         try:
             episode_rows = self.client.episodes(series_id)
+            self._unreachable.succeeded()
         except MediaImportError as error:
+            if isinstance(error, ConnectionUnreachableError):
+                self._unreachable.failed(error)
             title = row.get("title") or row.get("sortTitle") or show_item.title
             self.warnings.append(f"{title}: failed to fetch Sonarr episodes ({error}).")
             return None

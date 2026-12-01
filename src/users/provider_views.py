@@ -170,6 +170,9 @@ SYNC_INTERVALS = (("5", "5 minutes"), ("15", "15 minutes"), ("30", "30 minutes")
 ACCOUNT_CONNECTIONS = {
     "pocketcasts": ("Connect Pocket Casts", (("email", "Email", "email", "Your Pocket Casts email", True),
                                               ("password", "Password", "password", "Your Pocket Casts password", True))),
+    "tautulli": ("Connect Tautulli", (("base_url", "Tautulli URL", "url", "http://tautulli:8181", True),
+                                      ("api_key", "API Key", "password", "Tautulli API key", True))),
+    "youtube": ("Connect YouTube", (("cookie", "cURL", "password", "curl 'https://www.youtube.com/feed/history' ...", True),)),
     "koito": ("Connect Koito", (("base_url", "Koito Server URL", "url", "https://koito.example.com", True),
                                 ("api_key", "API Key", "password", "Koito API key", True))),
     "lastfm": ("Connect Last.fm", (("lastfm_username", "Last.fm Username", "text", "Your Last.fm username", True),)),
@@ -178,6 +181,9 @@ ACCOUNT_CONNECTIONS = {
     "kavita": ("Connect Kavita", (("base_url", "Server URL", "url", "https://kavita.example.com", True),
                                   ("api_key", "API Key", "password", "Kavita API key", True),
                                   ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
+    "bookorbit": ("Connect BookOrbit", (("base_url", "Server URL", "url", "https://bookorbit.example.com", True),
+                                        ("api_key", "API Key", "password", "bok_...", True),
+                                        ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
     "komga": ("Connect Komga", (("base_url", "Server URL", "url", "https://komga.example.com", True),
                                 ("api_key", "API Key", "password", "Komga API key", True),
                                 ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
@@ -185,6 +191,15 @@ ACCOUNT_CONNECTIONS = {
     "stremio": ("Connect Stremio", (("email", "Email", "email", "Stremio email", False),
                                     ("password", "Password", "password", "Stremio password", False),
                                     ("auth_key", "Auth key (optional)", "password", "Stremio auth key", False))),
+}
+
+
+# Setup steps that replace the generic connection card text.
+CONNECTION_HELP = {
+    "bookorbit": {
+        "disconnected": "In BookOrbit 3.8 or newer, open Settings, You, API keys. Create a Read key and set Expires to Never.",
+        "attention": "BookOrbit rejected the key. It may have expired. Enter a new key to reconnect.",
+    },
 }
 
 
@@ -300,12 +315,32 @@ def provider_detail(request, slug):
                      "error": redact_secrets(getattr(account, "last_error_message", "") or "")} if account else None,
             messages={"disconnected": _("Connect your account to enable imports."),
                       "connected": _("Your account is connected and imports run automatically."),
-                      "attention": _("Reconnect to restore automatic imports.")},
+                      "attention": _("Reconnect to restore automatic imports."),
+                      **({key: _(text) for key, text in CONNECTION_HELP[slug].items()} if slug in CONNECTION_HELP else {})},
             follow_up={"title": _("Automatic import"), "description": _("Connecting starts an initial import and recurring sync."),
                        "label": _("View activity"), "url": reverse("provider_detail", args=[slug]) + "?tab=activity"},
             connect_url=reverse(f"{slug}_connect"), disconnect_url=reverse(f"{slug}_disconnect"),
         )
         context["account_connection"]["submitLabel"] = _(button)
+        if slug == "youtube":
+            context["account_connection"]["messages"] = {
+                "disconnected": _(
+                    "Paste the copied request here. Unofficial, at your own risk. Treat it like a password."),
+                "connected": _("Your history syncs every 15 minutes. Paste a new cURL to replace the sign-in."),
+                "attention": _("YouTube signed this session out. Paste a new cURL."),
+            }
+            context["account_connection"]["followUp"] = {
+                "title": _("Older history"),
+                "description": _("Import the rest from the Import tab."),
+                "label": _("Open Import"), "url": reverse("provider_detail", args=["youtube"]) + "?tab=import",
+            } if account else None
+        if slug == "tautulli":
+            context["account_connection"]["messages"] = {
+                "disconnected": _("Use the address Floppy can reach, and the API key from Tautulli under Settings > Web Interface."),
+                "connected": _("Choose your user below. Only that user's history is imported."),
+                "attention": _("Tautulli rejected the API key. Enter the current one."),
+            }
+            context["account_connection"]["followUp"] = None
     if tab == "connection" and slug == "plex":
         account = context.get("plex_account")
         connected = bool(account and account.plex_token)
@@ -334,28 +369,31 @@ def provider_detail(request, slug):
         context["account_connection"]["title"] = _("Plex account")
         context["account_connection"]["submitLabel"] = _("Reconnect Plex") if account else _("Connect Plex")
     if tab == "connection" and slug == "jellyfin":
-        account = context.get("jellyfin_account")
-        connected = bool(account and _flag(account.is_connected))
+        accounts = context.get("jellyfin_accounts", [])
         context["account_connection"] = provider_ui.account_connection(
-            request, connected=connected, saved=bool(account), attention=bool(account and account.connection_broken),
-            fields=[{"name": "base_url", "label": _("Server URL"), "type": "url", "placeholder": "https://jellyfin.local:8096",
-                     "value": account.base_url if account else ""},
+            request, connected=any(_flag(row.is_connected) for row in accounts), saved=bool(accounts),
+            attention=any(row.connection_broken for row in accounts),
+            fields=[{"name": "name", "label": _("Label (optional)"), "type": "text", "placeholder": _("Label (optional)"), "required": False},
+                    {"name": "base_url", "label": _("Server URL"), "type": "url", "placeholder": "https://jellyfin.local:8096"},
                     {"name": "api_key", "label": _("API key"), "type": "password", "placeholder": _("API key")},
                     {"name": "username", "label": _("Username"), "type": "text", "required": False,
-                     "placeholder": _("Only needed for server-admin keys"), "value": account.jellyfin_username if account else ""}],
+                     "placeholder": _("Only needed for server-admin keys")}],
             messages={"disconnected": _("Connect Jellyfin using your server URL and API key. If the key doesn't resolve a user automatically, also provide the exact Jellyfin username."),
-                      "connected": _("Your Jellyfin server is connected."),
+                      "connected": _("Add another Jellyfin server, or edit a saved one."),
                       "attention": _("Jellyfin rejected the API key. Floppy re-checks it on every scheduled run; reconnect if the key was changed or revoked.")},
             follow_up=None, connect_url=reverse("jellyfin_connect"), disconnect_url=reverse("jellyfin_disconnect"),
-            summary={"url": " • ".join(filter(None, [account.base_url, account.jellyfin_username])),
-                     "lastSync": _("Last sync: %(when)s") % {"when": user_datetime_format(account.last_sync_at, request.user)} if account.last_sync_at else "",
-                     "error": redact_secrets(account.last_error_message or "")} if account else None,
+            instances=[{"id": row.pk, "name": row.display_name, "connected": bool(_flag(row.is_connected)),
+                        "url": " • ".join(filter(None, [row.base_url, row.jellyfin_username])),
+                        "label": row.name, "baseUrl": row.base_url, "username": row.jellyfin_username,
+                        "editable": True,
+                        "error": redact_secrets(row.last_error_message or "")} for row in accounts],
         )
-        context["account_connection"]["title"] = _("Jellyfin account")
-        context["account_connection"]["editable"] = connected
-        context["account_connection"]["submitLabel"] = _("Update connection") if account else _("Connect Jellyfin")
+        context["account_connection"]["title"] = _("Jellyfin connections") if len(accounts) > 1 else _("Jellyfin account")
+        context["account_connection"]["editable"] = bool(accounts)
+        context["account_connection"]["submitLabel"] = _("Add connection") if accounts else _("Connect Jellyfin")
         context["account_connection"]["labels"]["Edit connection"] = _("Edit connection")
         context["account_connection"]["labels"]["Cancel"] = _("Cancel")
+        context["account_connection"]["labels"]["Save connection"] = _("Save connection")
     if tab == "connection" and slug == "mdblist":
         context["file_import"] = provider_ui.file_import(request, slug, provider_ui.import_preferences(request, slug, context), context)
     if tab == "connection" and slug == "koreader":
@@ -390,13 +428,36 @@ def provider_detail(request, slug):
         context["account_connection"]["submitLabel"] = _("Connect GPodder")
     if tab in {"connection", "tracking"} and slug in {"emby", "kodi", "navidrome", "nuvio"}:
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
-    if (tab == "connection" and slug in {"jellyfin", "seerr", "plex"}) or (tab in {"connection", "import", "tracking"} and slug == "stremio"):
+    if (tab == "tracking" and slug == "tautulli") or (tab == "connection" and slug in {"jellyfin", "seerr", "plex", "youtube"}) or (tab in {"connection", "import", "tracking"} and slug == "stremio"):
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
-    if slug in {"plex", "jellyfin", "seerr", "koreader", "hardcover"}:
+    if slug == "wetrakr" and tab == "import":
+        # Rebuilt from this form when the native client submits the account source.
+        account = getattr(request.user, "wetrakr_account", None)
+        context["wetrakr_import_ready"] = bool(account and account.is_connected)
+    if slug in {"plex", "jellyfin", "seerr", "koreader", "hardcover", "wetrakr", "tautulli", "youtube"}:
         context["provider_forms"] = provider_forms.build(request, slug, tab, context)
-    if tab == "import" and slug != "anilist":
+    if slug == "jellyfin" and tab in {"sync", "import"}:
+        # One set of cards per connection; the web template and the native client both read these.
+        accounts = list(context.get("jellyfin_accounts") or [])
+        uploads = []
+        if tab == "import":
+            uploads = provider_ui.jellyfin_file_imports(
+                request, accounts, provider_ui.import_preferences(request, slug, context),
+                context.get("jellyfin_pull_interval_minutes", 15),
+                {account.id: provider_forms.pull_status(request.user, account) for account in accounts},
+            )
+        context["jellyfin_file_imports"] = uploads
+        context["jellyfin_connection_cards"] = [{
+            "id": account.id,
+            "forms": [(key, form) for key, form in context["provider_forms"].items()
+                      if form.get("hidden", {}).get("account_id") == account.id],
+            "file_imports": [upload for upload in uploads if upload["accountId"] == account.id],
+        } for account in accounts]
+    if tab == "import":
         context["import_preferences"] = provider_ui.import_preferences(request, slug, context)
-        if slug in provider_ui.FILE_IMPORTS:
+        if slug in provider_ui.IMPORT_SOURCES:
+            context["file_import"] = provider_ui.IMPORT_SOURCES[slug](request, context["import_preferences"], context)
+        elif slug in provider_ui.FILE_IMPORTS:
             context["file_import"] = provider_ui.file_import(request, slug, context["import_preferences"], context)
         if slug == "clz":
             preferences = context["import_preferences"]
@@ -420,6 +481,17 @@ def provider_detail(request, slug):
                     "Columns Floppy has no built-in home for become custom collection fields.",
                 )},
             }
+        if slug == "bookorbit":
+            account = context.get("bookorbit_account")
+            connected = bool(account and account.is_connected)
+            context["account_import_action"] = {
+                "description": _("Import the latest reading data from your connected account.") if connected else
+                    _("Connect this provider before starting an import."),
+                "label": _("Sync now") if connected else _("Open Connection"),
+                "action": reverse("import_bookorbit") if connected else "",
+                "href": "" if connected else reverse("provider_detail", args=[slug]) + "?tab=connection",
+                "csrf": get_token(request), "next": request.get_full_path(),
+            }
         if slug == "audiobookshelf":
             account = context.get("audiobookshelf_account")
             connected = bool(account and account.is_connected)
@@ -431,7 +503,7 @@ def provider_detail(request, slug):
                 "href": "" if connected else reverse("provider_detail", args=[slug]) + "?tab=connection",
                 "csrf": get_token(request), "next": request.get_full_path(),
             }
-    if slug in {"mal", "tmdb", "wetrakr"} and tab in {"connection", "sync", "activity"}:
+    if slug in {"mal", "tmdb", "wetrakr", "simkl"} and tab in {"connection", "sync", "activity"}:
         context.update(views.mal_export_context(request, slug))
     if slug == "mal" and tab == "connection":
         account = context.get("mal_account")
@@ -450,25 +522,32 @@ def provider_detail(request, slug):
         )
         context["account_connection"]["title"] = _("MyAnimeList account")
         context["account_connection"]["submitLabel"] = _("Authorize and enable MyAnimeList sync")
-    if slug == "wetrakr" and tab == "connection":
-        account = (context.get("wetrakr_sync") or {}).get("account")
+    if slug in {"wetrakr", "simkl"} and tab == "connection":
+        label = {"wetrakr": "WeTrakr", "simkl": "SIMKL"}[slug]
+        account = (context.get(f"{slug}_sync") or {}).get("account")
         pending = bool(account and account.is_pending)
         connected = bool(account and account.is_connected)
         attention = bool(account and account.connection_broken and not pending)
+        offers = {
+            "wetrakr": _("Link your WeTrakr account to import from it and send to it."),
+            "simkl": _("Link your SIMKL account to send your plays."),
+        }[slug]
         context["account_connection"] = provider_ui.account_connection(
             request, connected=connected, saved=bool(account) and not pending, attention=attention,
-            fields=[], follow_up=None, connect_url=reverse("wetrakr_connect"), disconnect_url=reverse("wetrakr_disconnect"),
-            link_slug="wetrakr", link_label=provider["label"],
+            fields=[], follow_up=None, connect_url=reverse(f"{slug}_connect"), disconnect_url=reverse(f"{slug}_disconnect"),
+            link_slug="simkl-send" if slug == "simkl" else slug, link_label=provider["label"],
             messages={
-                "connected": _("Your WeTrakr account is linked. Choose what Floppy sends on the Sync tab."),
-                "attention": _("WeTrakr rejected your login. Reconnect to continue."),
-                "disconnected": _("Link your WeTrakr account to send your plays, statuses and ratings."),
+                "connected": _("Your WeTrakr account is linked. Use the Import and Sync tabs.")
+                if slug == "wetrakr"
+                else _("Your %(label)s account is linked. Choose what Floppy sends on the Sync tab.") % {"label": label},
+                "attention": _("%(label)s rejected your login. Reconnect to continue.") % {"label": label},
+                "disconnected": offers,
             },
             summary={"url": "", "lastSync": "", "error": redact_secrets(account.last_error_message or "")} if attention and account.last_error_message else None,
             device=provider_ui.device_login(account.user_code, account.verification_url, account.device_interval, account.device_expires_at) if pending else None,
         )
-        context["account_connection"]["title"] = _("WeTrakr account")
-        context["account_connection"]["submitLabel"] = _("Connect WeTrakr")
+        context["account_connection"]["title"] = _("%(label)s account") % {"label": label}
+        context["account_connection"]["submitLabel"] = _("Connect %(label)s") % {"label": label}
     context["provider_page"] = provider_ui.provider_page(request, provider, tab, credential_context=context)
     if getattr(request, "provider_context_only", False):
         # The native JSON API reuses this view model instead of rebuilding it.

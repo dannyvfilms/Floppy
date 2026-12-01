@@ -298,14 +298,25 @@ POST /api/v1/scrobble/
 
 | Situation | Result |
 |---|---|
-| Title has a watch | The recorded watch is retracted and its resume point is cleared |
+| Title has exactly one watch | That watch is retracted and its resume point is cleared |
+| Movie has several watches and the request carries `played_at` | Only the watch finished at that time (within one second) is retracted |
+| Movie has several watches and no `played_at` | Nothing is retracted: Floppy cannot tell which viewing you mean, so every viewing, date, note and score is kept |
+| `played_at` matches no watch, or the watch holds several plays | Nothing is retracted |
 | Title is already unwatched | Accepted; nothing changes |
 | Same `client_event_id` again | The first result, no second mutation |
 
-This is a retraction, not a history wipe. Floppy removes the watch the client
-recorded and leaves plays it cannot attribute to the request alone, so a
-second viewing recorded elsewhere is not lost. An episode is addressed with
-`season_number` and `episode_number` like a stop.
+The response is `{"detail": "accepted", "retracted": true|false}`. `retracted`
+is `false` when nothing was changed, including the ambiguous cases above; the
+request is still accepted so a retry never fails. A client that marked a movie
+watched should send the same `played_at` on its `unwatch` as on the `stop`
+that recorded it, so the unmark is exact even after a rewatch. The saved
+resume point is cleared only when no watched viewing remains, so unmarking one
+viewing never wipes a rewatch in progress.
+
+This is a retraction, not a history wipe. Floppy never matches a viewing by
+title and never reverts one it cannot attribute, so a second viewing recorded
+elsewhere is not lost. An episode is addressed with `season_number` and
+`episode_number` like a stop; with no attribution it drops only the latest play.
 
 **Do not use `PUT .../watched-state/` for this.** It records the watched
 state in Floppy's sync ledger only. It adds no library entry, does not turn
@@ -433,9 +444,13 @@ unmerged proposal ([NuvioMedia/NuvioTV#3811](https://github.com/NuvioMedia/Nuvio
 awaiting maintainer approval ([#2935](https://github.com/NuvioMedia/NuvioTV/issues/2935))
 and device testing. Nuvio Mobile has no Floppy client.
 
-The proposed NuvioTV tracker (Settings, Trackers, Floppy) is scrobble-only. The
-user enters their server address and the app token; NuvioTV checks it with
-`GET /api/v1/sync/connections/` and sends playback to `POST /api/v1/scrobble/`.
+The proposed NuvioTV tracker (Settings, Trackers, Floppy) signs in with the
+OAuth device flow (the user enters the server address, then confirms a code or
+QR on another device) and falls back to pasting an app token. It scrobbles
+playback to `POST /api/v1/scrobble/`, sends manual watched and unwatched marks
+through the same endpoint, reads saved titles for Sources, Library Source, and
+mirrors watched and resume state through the reliable-sync feeds for Sources,
+Watch Progress. It checks a connection with `GET /api/v1/sync/connections/`.
 
 NuvioTV only knows how far through a title it is, as a percentage, never in
 seconds. So every event carries `progress_percent` (0 to 100), and a stop also
@@ -448,10 +463,20 @@ wins over `progress_percent`.
 
 | NuvioTV event | Sent to Floppy | Result in Floppy |
 |---|---|---|
-| Playback starts or pauses | `start` / `pause`, `progress_percent` | Now Playing card at that position |
-| Stop at 80% or more | `stop`, `progress_percent`, `completed: true` | Completed, one play, resume point stored |
-| Stop from 1% to 80% | `stop`, `progress_percent`, `completed: false` | In Progress, never Completed, resume point stored |
-| Stop under 1% | Not sent | Nothing (a skim) |
+| Playback starts | `start`, `progress_percent` | Now Playing card at that position |
+| Playback pauses at 1% or more | `pause`, `progress_percent` | Now Playing card, plus resume point stored and In Progress, never Completed |
+| Stop at 90% or more | `stop`, `progress_percent`, `completed: true` | Completed, one play, resume point stored |
+| Stop from 1% to 90% | `stop`, `progress_percent`, `completed: false` | In Progress, never Completed, resume point stored |
+| Stop under 1% | `pause` | Nothing durable (a skim); the Now Playing card expires with the pause timeout |
+
+A `pause` is persisted because a player can exit while paused and never send a
+`stop`. It writes exactly what an unfinished stop writes (`completed` is forced
+to false, so a pause at 95% is still In Progress), and only when it carries a
+position: `progress_percent` of at least 1, or `position_seconds` past the same
+skim floor a stop uses. A missing, zero or skim-length offset stays live-card
+only. Repeated pauses update one resume point and add no history. A pause never
+overwrites the progress of a title whose last stop completed it. A later `stop`
+still completes the title as before.
 
 It identifies a title by `imdb`, `tmdb` or `tvdb` as strings, plus `anidb` for
 anime. An event with none of them, an episode with no season and episode number,
@@ -510,8 +535,9 @@ The read is pinned by `api.tests.test_nuvio_library_source`:
 SECRET=test-only scripts/test.sh api.tests.test_nuvio_library_source
 ```
 
-The NuvioTV side (binding a library provider so Floppy appears in the Library
-Source list) is client work and is not part of this server contract.
+The proposed NuvioTV client reads this list for Sources, Library Source. It is
+read-only: the server documents no write for saved titles, so the client does
+not offer Floppy as a place to add a title.
 
 ## Errors
 
@@ -564,7 +590,7 @@ the suite end to end.
 
 | Floppy revision | Client revision | Result | Date |
 |---|---|---|---|
-| `efbb545` | dannyvfilms/NuvioTV `13f4bb3` (unmerged fork branch, proposed upstream as NuvioTV#3811) | Scrobble only. Client code ran against a live Floppy (connection check, start, early stop, finished stop) and the JVM unit tests pass. Not `verified`: the Android build was not compiled and nothing ran on a device. | 2026-10-01 |
+| `efbb545` | dannyvfilms/NuvioTV `13f4bb3` (unmerged fork branch, proposed upstream as NuvioTV#3811) | Scrobble only at this revision; the later tracker adds sign-in, library and progress sources. Client code ran against a live Floppy (connection check, start, early stop, finished stop) and the JVM unit tests pass. Not `verified`: the Android build was not compiled and nothing ran on a device. | 2026-10-01 |
 
 ### Nuvio Mobile — https://github.com/NuvioMedia/NuvioMobile
 

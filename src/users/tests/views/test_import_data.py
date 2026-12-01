@@ -277,6 +277,55 @@ class ImportDataViewTests(TestCase):
             reverse("bulk_delete_by_import_source", args=["movie", "simkl"]),
         )
 
+    def test_bulk_delete_by_source_stays_on_provider_and_clears_stale_runs(self):
+        """Delete all returns to the provider Activity tab and drops the dead undo."""
+        from app.models import Game, Item, MediaTypes, Sources
+        from integrations.models import ImportRun
+
+        steam_run = ImportRun.objects.create(
+            user=self.user, source="steam", status=ImportRun.Status.COMPLETED
+        )
+        other_run = ImportRun.objects.create(
+            user=self.user, source="trakt", status=ImportRun.Status.COMPLETED
+        )
+        items = Item.objects.bulk_create(
+            Item(
+                media_id=f"steam-bulk-{index}",
+                source=Sources.IGDB.value,
+                media_type=MediaTypes.GAME.value,
+                title=f"Steam Bulk {index}",
+            )
+            for index in range(1275)
+        )
+        Game.objects.bulk_create(
+            Game(item=item, user=self.user, status=Status.COMPLETED.value, import_run=steam_run)
+            for item in items
+        )
+
+        activity = self.client.get(
+            reverse("import_data_activity") + "?source=steam", HTTP_HX_REQUEST="true"
+        )
+        provider_url = reverse("provider_detail", args=["steam"]) + "?tab=activity"
+        self.assertContains(
+            activity, f'name="next" value="{provider_url}"', status_code=286
+        )
+
+        # Statistics are marked once for the whole delete, not once per row
+        # (1,275 calls and ~12 s before the refresh was batched).
+        with (
+            patch("app.statistics_cache.invalidate_statistics_cache") as whole,
+            patch("app.statistics_cache.invalidate_statistics_days") as days,
+        ):
+            response = self.client.post(
+                reverse("bulk_delete_by_import_source", args=["game", "steam"]),
+                {"next": provider_url},
+            )
+        self.assertEqual(whole.call_count + days.call_count, 1)
+        self.assertRedirects(response, provider_url, fetch_redirect_response=False)
+        self.assertFalse(Game.objects.filter(user=self.user).exists())
+        self.assertFalse(ImportRun.objects.filter(pk=steam_run.pk).exists())
+        self.assertTrue(ImportRun.objects.filter(pk=other_run.pk).exists())
+
     def test_import_data_activity_media_summary_query_count_is_flat(self):
         """Media summary should not issue one COUNT query per import source (N+1 guard)."""
         from django.db import connection
@@ -359,6 +408,7 @@ class ImportDataViewTests(TestCase):
             "import_youtube_takeout",
             "import_wetrakr",
             "import_tvtime",
+            "import_listenbrainz",
         )
         for route in upload_routes:
             with self.subTest(route=route):
@@ -370,6 +420,9 @@ class ImportDataViewTests(TestCase):
                 start = html.index(action)
                 form_start = html.rindex("<form", 0, start)
                 form = html[form_start : html.index("</form>", start)]
+                if route == "import_youtube_takeout":
+                    self.assertIn(".tgz", form)
+                    self.assertIn(".tar.gz", form)
                 if route == "import_clz":
                     self.assertIn("One Time Import", html[:form_start])
                 else:
@@ -380,43 +433,24 @@ class ImportDataViewTests(TestCase):
         TRAKT_API="test-client-id", TRAKT_API_SECRET="test-client-secret"
     )
     def test_import_data_renders_trakt_profile_dropdown_when_configured(self):
-        """With TRAKT_API/SECRET set, the Trakt card offers the public/private dropdown."""
+        """With TRAKT_API/SECRET set, the Trakt card offers all three sources."""
         response = self.client.get(reverse("provider_detail", args=["trakt"]) + "?tab=import")
 
-        self.assertContains(
-            response, "x-data=\"{ traktProfileType: 'public' }\"", html=False
+        card = response.context["file_import"]
+        self.assertEqual(
+            [source["value"] for source in card["sources"]],
+            ["public", "private", "file"],
         )
-        self.assertContains(
-            response,
-            '<label class="block text-sm text-[var(--color-text-secondary)] mb-2">Profile</label>',
-            html=False,
-        )
-        self.assertContains(
-            response, '<option value="public">Public profile</option>', html=False
-        )
-        self.assertContains(
-            response,
-            '<option value="private">Private profile (OAuth)</option>',
-            html=False,
-        )
+        self.assertContains(response, "<option selected>Public profile</option>", html=False)
 
     @override_settings(TRAKT_API="", TRAKT_API_SECRET="")
     def test_import_data_hides_trakt_public_private_when_unconfigured(self):
-        """Without TRAKT_API/SECRET, only the data-export fallback should render."""
+        """Without TRAKT_API/SECRET, only the data export is offered."""
         response = self.client.get(reverse("provider_detail", args=["trakt"]) + "?tab=import")
 
-        self.assertContains(
-            response, "x-data=\"{ traktProfileType: 'csv' }\"", html=False
-        )
-        self.assertNotContains(
-            response, '<option value="public">Public profile</option>', html=False
-        )
-        self.assertNotContains(
-            response,
-            '<option value="private">Private profile (OAuth)</option>',
-            html=False,
-        )
-        self.assertContains(response, "Select Export File", html=False)
+        card = response.context["file_import"]
+        self.assertEqual([source["value"] for source in card["sources"]], ["file"])
+        self.assertNotContains(response, "Public profile")
 
     def test_import_data_renders_playnite_upload(self):
         """The import page should expose Playnite's library CSV upload."""

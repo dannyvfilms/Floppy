@@ -1,8 +1,6 @@
 """Structured, permission-aware detail data for non-browser clients."""
 
 import logging
-from datetime import date, datetime
-from decimal import Decimal
 from http import HTTPStatus as HTTP  # noqa: N814
 
 from django.apps import apps
@@ -11,7 +9,6 @@ from django.db.models.functions import Coalesce, Greatest
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.translation import gettext, ngettext
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
@@ -37,23 +34,26 @@ from app.detail_builders import (
     build_detail_link_sections,
 )
 from app.detail_related import enrich_detail_related_cards, enrich_detail_seasons
+from app.detail_secondary_props import (
+    genre_library_counts,
+    nonempty_list,
+    platform_collection_counts,
+    primitive,
+    project_details,
+    sidebar_labels,
+)
 from app.models import CollectionEntry, Episode, Item, MediaTypes
 from app.providers import manual, services, tmdb
 from app.services import metadata_resolution, youtube_game_watch
 from app.services.metadata_fallback import stored_metadata_fallback
 from app.tag_views import build_detail_tag_sections
 from app.templatetags.app_tags import (
-    country_code,
-    detail_promoted_facts,
-    iso_date_format,
     media_url,
-    safe_count,
     slug,
-    translate_detail_value,
-    translate_language_code,
 )
 from integrations import seerr_api
 from integrations.imports import helpers as import_helpers
+from users import rating_scales
 from users.appearance import resolved_detail_layouts
 from users.templatetags.ui_tags import _people_cast_props
 from users.templatetags.user_tags import detail_layout_family, user_date_format
@@ -99,10 +99,7 @@ def _owned_media(user, item):
     return queryset.filter(user=user).first()
 
 
-def _nonempty_list(value):
-    if isinstance(value, (tuple, list)):
-        return [entry for entry in value if entry not in (None, "", [], {})]
-    return [value] if value not in (None, "", [], {}) else []
+_nonempty_list = nonempty_list
 
 
 def _tracking_entries(viewer, item, *, public_view, can_write, media_type, tracked=None):
@@ -155,6 +152,7 @@ def _tracking_entries(viewer, item, *, public_view, can_write, media_type, track
         "media_type": item.media_type,
         "status": entry.status,
         "score": _primitive(entry.score),
+        "criteria": rating_scales.api_criteria(entry) if viewer.custom_rating_scale_id else None,
         "display_score": _primitive(viewer.scale_score_for_display(entry.score)) if viewer.ratings_enabled else None,
         "scale_max": viewer.rating_scale_max,
         "progress": entry.progress,
@@ -170,19 +168,7 @@ def _tracking_entries(viewer, item, *, public_view, can_write, media_type, track
     } for entry in entries], count
 
 
-def _primitive(value):
-    """Convert builder output to JSON-safe values without leaking model objects."""
-    if value is None or isinstance(value, (str, int, float, bool)):
-        return value
-    if isinstance(value, (date, datetime)):
-        return value.isoformat()
-    if isinstance(value, Decimal):
-        return float(value)
-    if isinstance(value, dict):
-        return {str(key): _primitive(entry) for key, entry in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_primitive(entry) for entry in value]
-    return str(value)
+_primitive = primitive
 
 
 def _secondary_detail(metadata, item, source, media_type, route_media_type, viewer, book_formats):
@@ -270,69 +256,11 @@ def _secondary_detail(metadata, item, source, media_type, route_media_type, view
                 merged.setdefault(provider["provider_id"], provider)
             watch_providers = sorted(merged.values(), key=lambda provider: provider.get("display_priority", 999))
 
-    details = metadata.get("details") or {}
-    if not isinstance(details, dict):
-        details = {}
-    display_details = {}
-    for key, value in details.items():
-        if key in {"first_air_date", "last_air_date"}:
-            display = user_date_format(value, viewer) if viewer else value
-            if key == "first_air_date" and details.get("last_air_date"):
-                end = details["last_air_date"]
-                display = f"{display} \u2013 {user_date_format(end, viewer) if viewer else end}"
-        elif key in {"total_runtime", "runtime"} and details.get("episodes"):
-            count = details["episodes"]
-            display = str(value if value is not None else gettext("Unknown")) + " · " + ngettext("%(count)s episode", "%(count)s episodes", safe_count(count)) % {"count": count}
-        elif key in {"start_date", "end_date", "publish_date", "release_date", "last_updated"}:
-            display = iso_date_format(value, viewer)
-        elif key == "language":
-            display = translate_language_code(value)
-        elif key in {"season", "broadcast", "source", "players"}:
-            display = translate_detail_value(value)
-        elif key == "format" and media_type == "anime":
-            display = gettext("Anime")
-        elif key in {"format", "status", "country", "countries", "production_countries", "origin_country", "languages"}:
-            display = [gettext(str(entry)) if entry else gettext("Unknown") for entry in value] if isinstance(value, list) else gettext(str(value)) if value else gettext("Unknown")
-        else:
-            display = value
-        display_details[key] = _primitive(display)
-    promotion = detail_promoted_facts(media_type, details)
-    for field in promotion["fields"]:
-        key, value = field["key"], field["value"]
-        if key == "locale":
-            languages = ", ".join(translate_detail_value(entry) for entry in _nonempty_list(value.get("languages")))
-            countries = ", ".join(translate_detail_value(country_code(entry)) for entry in _nonempty_list(value.get("country")))
-            display = f"{languages} ({countries})" if languages and countries else languages or countries
-        elif key == "air_dates":
-            display = " \u2013 ".join(str(user_date_format(entry, viewer) if viewer else entry) for entry in value if entry)
-        elif key == "release_date":
-            display = iso_date_format(value, viewer)
-        elif key == "episodes":
-            display = ngettext("%(count)s episode", "%(count)s episodes", safe_count(value)) % {"count": value}
-        elif key == "total_runtime" and media_type == "tv" and details.get("episodes"):
-            count = details["episodes"]
-            display = str(value) + " · " + ngettext("%(count)s episode", "%(count)s episodes", safe_count(count)) % {"count": count}
-        elif isinstance(value, list):
-            display = ", ".join(str(entry) for entry in value)
-        else:
-            display = display_details.get(key, value)
-        field["display_value"] = _primitive(display)
+    details, display_details, promotion = project_details(metadata.get("details"), media_type, viewer)
     return {
         "details": _primitive(details),
         "display_details": display_details,
-        "labels": {
-            "unknown": gettext("Unknown"),
-            "airDates": gettext("AIR DATES"),
-            "runtime": gettext("RUNTIME"),
-            "anime": gettext("Anime"),
-            "format": gettext("Format"),
-            "author": gettext("AUTHOR"),
-            "authors": gettext("AUTHORs"),
-            "details": gettext("Details"),
-            "noDetails": gettext("No details available"),
-            "streaming": gettext("STREAMING"),
-            "noWatchProviders": gettext("No watch providers"),
-        },
+        "labels": sidebar_labels(),
         "authors_linked": authors,
         "studios_linked": studios,
         "author_detail_keys": ["author", "authors", "people"],
@@ -344,6 +272,8 @@ def _secondary_detail(metadata, item, source, media_type, route_media_type, view
         },
         "watch_providers": _primitive(watch_providers),
         "watch_provider_region": region,
+        "platform_counts": platform_collection_counts(viewer, item, details),
+        "genre_counts": genre_library_counts(viewer, item, media_type, metadata.get("genres")),
     }
 
 
@@ -487,6 +417,11 @@ def _child_row(raw, *, media_type, parent_media_type, source, media_id, public_v
     }
 
 
+def _gallery_slide(gallery, name):
+    """One slide of a detail carousel, or an empty dict when it has none."""
+    return (gallery or {}).get(name) or {}
+
+
 class DetailPageView(drf_views.APIView):
     """Project provider detail metadata and the caller's own tracking state."""
 
@@ -495,6 +430,10 @@ class DetailPageView(drf_views.APIView):
     @extend_schema(
         parameters=[
             OpenApiParameter("public_view", bool, required=False),
+            OpenApiParameter(
+                "youtube_watch", str, enum=["deferred", "only"], required=False,
+                description="Defer game watch time or return just the viewer's watch summary.",
+            ),
             OpenApiParameter("detail_type", str, required=False),
             OpenApiParameter("season_number", int, required=False),
             OpenApiParameter("episode_number", int, required=False),
@@ -566,6 +505,21 @@ class DetailPageView(drf_views.APIView):
         item = item_query.first()
         viewer = request.user if getattr(request.user, "is_authenticated", False) else None
         public_view = request.query_params.get("public_view") == "1" or viewer is None
+        watch_mode = request.query_params.get("youtube_watch")
+        can_show_youtube_watch = (
+            detail_type == app_models.MediaTypes.GAME.value and item is not None and not public_view
+        )
+        if watch_mode == "only":
+            youtube_watch_pending = (
+                can_show_youtube_watch and youtube_game_watch.request_game_backfill(viewer, item)
+            )
+            response = Response({
+                "youtube_watch": youtube_game_watch.cached_watched_for_game(viewer, item)
+                if can_show_youtube_watch else None,
+                "youtube_watch_pending": youtube_watch_pending,
+            })
+            response["Cache-Control"] = "private, no-store"
+            return response
         tracked = None if public_view else _owned_media(viewer, item)
 
         try:
@@ -796,11 +750,12 @@ class DetailPageView(drf_views.APIView):
             source,
             metadata.get("display_provider") or source,
             item=item,
+            viewer=None if public_view else viewer,
         )
         _apply_cached_hltb_link(metadata, item)
         game_lengths = _build_game_lengths_context(item) if media_type == app_models.MediaTypes.GAME.value else None
         youtube_watch = None
-        if media_type == app_models.MediaTypes.GAME.value and tracked is not None and not public_view:
+        if can_show_youtube_watch and watch_mode != "deferred":
             try:
                 youtube_watch = youtube_game_watch.watched_for_game(viewer, item)
             except Exception:
@@ -908,8 +863,11 @@ class DetailPageView(drf_views.APIView):
             "artwork": {
                 "src": metadata.get("image") or "",
                 "aspect": "poster",
-                "backdrop": (gallery or {}).get("hero", {}).get("url") or (gallery or {}).get("overview", {}).get("url") or "",
-                "logo": (gallery or {}).get("overview", {}).get("logo_url") or (gallery or {}).get("hero", {}).get("logo_url") or "",
+                # A gallery with no artwork stores None for these slides.
+                "backdrop": _gallery_slide(gallery, "hero").get("url")
+                or _gallery_slide(gallery, "overview").get("url") or "",
+                "logo": _gallery_slide(gallery, "overview").get("logo_url")
+                or _gallery_slide(gallery, "hero").get("logo_url") or "",
                 "gallery": _primitive(gallery or {"photos": [], "video": None}),
                 "gallery_supported": carousel.carousel_supported(media_type, source),
             },
@@ -933,6 +891,7 @@ class DetailPageView(drf_views.APIView):
             "link_sections": _primitive(links),
             "game_lengths": _primitive(game_lengths),
             "youtube_watch": _primitive(youtube_watch),
+            "youtube_watch_pending": can_show_youtube_watch and watch_mode == "deferred",
             "book_formats": _primitive(book_formats),
             "detail_links": _primitive(person_rows),
             "media_details": _primitive(details),
@@ -943,6 +902,11 @@ class DetailPageView(drf_views.APIView):
                 "scale_max": viewer.rating_scale_max if viewer and not public_view else 10,
                 "value": _primitive(viewer.scale_score_for_display(tracked.score))
                 if tracked is not None and viewer and not public_view else None,
+                # Custom rating scale: its criteria with this entry's values.
+                "criteria": (
+                    rating_scales.entry_payload(viewer, tracked)
+                    if tracked is not None and viewer and not public_view else None
+                ),
             },
             "tracking": tracking,
             "tracking_entries": tracking_entries,
@@ -1547,14 +1511,14 @@ class MediaCheckInView(drf_views.APIView):
         name = request.data.get("action")
         if checkin_session.supports(media_type):
             action = SESSION_ACTIONS.get(name)
-            arguments = (request.user, source, media_type, media_id)
+            arguments, kwargs = (request.user, source, media_type, media_id), {}
         else:
             action = ACTIONS.get(name) if checkin.supports(media_type, source) else None
-            arguments = (request.user, media_type, media_id)
+            arguments, kwargs = (request.user, media_type, media_id), {"source": source}
         if action is None:
             return Response({"detail": "Unsupported check-in."}, status=HTTP.BAD_REQUEST)
         try:
-            action(*arguments)
+            action(*arguments, **kwargs)
         except checkin.CheckInError as error:
             return Response({"detail": error.message}, status=HTTP.BAD_REQUEST)
         return self.get(request, media_type, source, media_id)
@@ -1893,7 +1857,7 @@ class MediaActivityTimelineView(drf_views.APIView):
 
         from app import history_processor
         from app.models import BasicMedia
-        from users.templatetags.user_tags import user_date_format, user_datetime_format
+        from users.templatetags.user_tags import user_datetime_format
 
         lookup_type = media_type
         if season_number is not None:

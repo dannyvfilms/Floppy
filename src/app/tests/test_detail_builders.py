@@ -1,6 +1,8 @@
+from django.core.cache import cache
 from django.test import TestCase
 
 from app.detail_builders import (
+    _build_detail_link_entry,
     _build_imdb_rating_context,
     _build_mal_rating_context,
     _build_series_graph_data,
@@ -253,6 +255,272 @@ class DetailLinkSectionsMalTests(TestCase):
 
         self.assertEqual(len(sections), 1)
         self.assertEqual(sections[0]["title"], "Source")
+
+
+class DetailLinkSectionsRottenTomatoesTests(TestCase):
+    """The Rotten Tomatoes chip rides the lazily-warmed match cache only."""
+
+    def setUp(self):
+        cache.clear()
+
+    def test_adds_rt_link_from_cached_match(self):
+        cache.set(
+            "rt_match_movie_dune_2021",
+            {"title": "Dune", "url": "https://www.rottentomatoes.com/m/dune_2021", "exact": True},
+        )
+
+        sections = build_detail_link_sections(
+            {
+                "media_type": MediaTypes.MOVIE.value,
+                "title": "Dune",
+                "details": {"release_date": "2021-10-22"},
+            },
+            MediaTypes.MOVIE.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+        )
+
+        external_entries = sections[-1]["entries"]
+        self.assertIn(
+            ("Rotten Tomatoes", "https://www.rottentomatoes.com/m/dune_2021"),
+            [(entry["label"], entry["url"]) for entry in external_entries],
+        )
+        self.assertEqual(
+            sections[-1]["entries"][-1]["fallback_text"],
+            "RT",
+        )
+
+    def test_no_rt_link_without_cached_match(self):
+        sections = build_detail_link_sections(
+            {
+                "media_type": MediaTypes.MOVIE.value,
+                "title": "Dune",
+                "details": {"release_date": "2021-10-22"},
+            },
+            MediaTypes.MOVIE.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+        )
+
+        labels = [
+            entry["label"] for section in sections for entry in section["entries"]
+        ]
+        self.assertNotIn("Rotten Tomatoes", labels)
+
+    def test_season_rt_link_appends_season_to_show_url(self):
+        cache.set(
+            "rt_match_tvSeries_dune prophecy_2024",
+            {"title": "Dune: Prophecy", "url": "https://www.rottentomatoes.com/tv/dune_prophecy", "exact": True},
+        )
+
+        sections = build_detail_link_sections(
+            {
+                "media_type": MediaTypes.SEASON.value,
+                "title": "Dune: Prophecy",
+                "season_number": 2,
+                "details": {"first_air_date": "2024-11-17"},
+            },
+            MediaTypes.SEASON.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+        )
+
+        external_entries = sections[-1]["entries"]
+        self.assertIn(
+            ("Rotten Tomatoes", "https://www.rottentomatoes.com/tv/dune_prophecy/s02"),
+            [(entry["label"], entry["url"]) for entry in external_entries],
+        )
+
+
+class DetailExternalLinkBrandTests(TestCase):
+    def test_imdb_parent_guide_reuses_imdb_logo(self):
+        imdb = _build_detail_link_entry(
+            "IMDb",
+            "https://www.imdb.com/title/tt0137523/",
+            "IMDb",
+        )
+        guide = _build_detail_link_entry(
+            "IMDb Parent's Guide",
+            "https://www.imdb.com/title/tt0137523/parentalguide/",
+            "IMDb Parent's Guide",
+        )
+
+        self.assertEqual(guide["logo_src"], imdb["logo_src"])
+        self.assertEqual(guide["logo_src"], "/static/img/imdb-logo.png")
+
+    def test_game_with_stored_imdb_id_gets_parent_guide_link(self):
+        item = Item.objects.create(
+            media_id="igdb-parent-guide",
+            source=Sources.IGDB.value,
+            media_type=MediaTypes.GAME.value,
+            title="A Game with an IMDb ID",
+            provider_external_ids={"imdb_id": "tt0137523"},
+        )
+
+        sections = build_detail_link_sections(
+            {},
+            MediaTypes.GAME.value,
+            Sources.IGDB.value,
+            Sources.IGDB.value,
+            item=item,
+        )
+        self.assertEqual(sections[-1]["title"], "Guides")
+        entries = sections[-1]["entries"]
+        guide = next(entry for entry in entries if entry["label"] == "IMDb Parent's Guide")
+
+        self.assertEqual(
+            guide["url"],
+            "https://www.imdb.com/title/tt0137523/parentalguide/",
+        )
+        self.assertEqual(guide["logo_src"], "/static/img/imdb-logo.png")
+
+    def test_cached_steam_app_id_rebuilds_game_links_with_identifiable_badges(self):
+        sections = build_detail_link_sections(
+            {
+                "external_ids": {"steam_app_id": "1116480"},
+                "external_links": {"HowLongToBeat": "https://howlongtobeat.com/"},
+            },
+            MediaTypes.GAME.value,
+            Sources.IGDB.value,
+            Sources.IGDB.value,
+        )
+        self.assertEqual(
+            [s["title"] for s in sections], ["External links", "PC gaming"]
+        )
+        entries = sections[-1]["entries"]
+        by_label = {entry["label"]: entry for entry in entries}
+
+        self.assertEqual(
+            {
+                name: by_label[name]["url"]
+                for name in ("Steam", "SteamDB", "ProtonDB", "PCGamingWiki")
+            },
+            {
+                "Steam": "https://store.steampowered.com/app/1116480/",
+                "SteamDB": "https://steamdb.info/app/1116480/",
+                "ProtonDB": "https://www.protondb.com/app/1116480",
+                "PCGamingWiki": (
+                    "https://www.pcgamingwiki.com/api/appid.php?appid=1116480"
+                ),
+            },
+        )
+        self.assertEqual(by_label["Steam"]["logo_src"], "/static/img/steam-logo.ico")
+        self.assertEqual(by_label["SteamDB"]["logo_src"], "/static/img/steamdb-logo.svg")
+        self.assertEqual(by_label["ProtonDB"]["logo_src"], "/static/img/protondb-logo.png")
+        self.assertEqual(
+            by_label["PCGamingWiki"]["logo_src"],
+            "/static/img/pcgamingwiki-logo.svg",
+        )
+
+    def test_item_steam_app_id_backfills_links_without_replacing_existing_ones(self):
+        item = Item.objects.create(
+            media_id="igdb-stored-steam-id",
+            source=Sources.IGDB.value,
+            media_type=MediaTypes.GAME.value,
+            title="A Game with a stored Steam ID",
+            provider_external_ids={"steam_app_id": "1116480"},
+        )
+
+        sections = build_detail_link_sections(
+            {
+                "external_links": {
+                    "Steam": "https://store.steampowered.com/app/620/",
+                },
+            },
+            MediaTypes.GAME.value,
+            Sources.IGDB.value,
+            Sources.IGDB.value,
+            item=item,
+        )
+        entries = sections[-1]["entries"]
+        by_label = {entry["label"]: entry for entry in entries}
+
+        self.assertEqual(
+            [entry["label"] for entry in entries].count("Steam"),
+            1,
+        )
+        self.assertEqual(
+            by_label["Steam"]["url"],
+            "https://store.steampowered.com/app/620/",
+        )
+        self.assertEqual(
+            by_label["SteamDB"]["url"],
+            "https://steamdb.info/app/1116480/",
+        )
+
+class DetailLinkSectionsTraktTests(TestCase):
+    def test_adds_trakt_link_from_stored_ids(self):
+        item = Item.objects.create(
+            media_id="52991",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Frieren",
+            provider_external_ids={
+                "trakt_slug": "frieren-beyond-journey-s-end",
+                "trakt_id": "210970",
+            },
+        )
+
+        sections = build_detail_link_sections(
+            {},
+            MediaTypes.TV.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+            item=item,
+        )
+
+        external_entries = sections[-1]["entries"]
+        self.assertIn(
+            ("Trakt", "https://trakt.tv/shows/frieren-beyond-journey-s-end"),
+            [(entry["label"], entry["url"]) for entry in external_entries],
+        )
+
+    def test_adds_season_trakt_link_through_show_slug(self):
+        item = Item.objects.create(
+            media_id="81723",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            title="The Gilded Age Season 1",
+            season_number=1,
+            provider_external_ids={"trakt_slug": "the-gilded-age"},
+        )
+
+        sections = build_detail_link_sections(
+            {},
+            MediaTypes.SEASON.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+            item=item,
+        )
+
+        external_entries = sections[-1]["entries"]
+        self.assertIn(
+            ("Trakt", "https://trakt.tv/shows/the-gilded-age/seasons/1"),
+            [(entry["label"], entry["url"]) for entry in external_entries],
+        )
+
+    def test_no_trakt_link_without_stored_ids(self):
+        item = Item.objects.create(
+            media_id="238",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="The Godfather",
+        )
+
+        sections = build_detail_link_sections(
+            {},
+            MediaTypes.MOVIE.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+            item=item,
+        )
+
+        labels = [
+            entry["label"]
+            for section in sections
+            for entry in section["entries"]
+        ]
+        self.assertNotIn("Trakt", labels)
 
 
 class OtherBookFormatsTests(TestCase):

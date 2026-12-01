@@ -61,12 +61,47 @@ from app.models import (
     Sources,
     Status,
     Video,
+    VideoGameLink,
+    VideoGameTag,
     VideoPlay,
 )
-from app.services import podcast_plays
+from app.services import podcast_plays, youtube_game_watch
 from lists.models import CustomList, CustomListItem
 
 logger = logging.getLogger(__name__)
+
+_VIDEO_WATCH_SUMMARY_FIELDS = {"progress", "status", "length_seconds", "channel", "item_id"}
+_VIDEO_TAG_SUMMARY_FIELDS = {"status", "game_title", "release_year", "game_id", "runtime_seconds"}
+
+
+@receiver([post_save, post_delete], sender=Video)
+def invalidate_video_watch_summary(sender, instance, signal, using, **kwargs):
+    """Invalidate the viewer's Time Watched result when its inputs change."""
+    if kwargs.get("raw"):
+        return
+    if signal is post_delete or kwargs.get("created") or _VIDEO_WATCH_SUMMARY_FIELDS.intersection(instance.tracker.changed()):
+        youtube_game_watch.invalidate_watch_summaries(instance.user_id, using=using)
+
+
+@receiver([post_save, post_delete], sender=VideoGameLink)
+def invalidate_linked_watch_summary(sender, instance, using, **kwargs):
+    """Invalidate cached totals when a manual link moves a video's watch time."""
+    if kwargs.get("raw"):
+        return
+    try:
+        user_id = instance.video.user_id
+    except Video.DoesNotExist:
+        return  # The video's deletion invalidates that viewer.
+    youtube_game_watch.invalidate_watch_summaries(user_id, using=using)
+
+
+@receiver([post_save, post_delete], sender=VideoGameTag)
+def invalidate_tagged_watch_summaries(sender, instance, using, **kwargs):
+    """Tags and runtimes are shared across every viewer."""
+    fields = kwargs.get("update_fields")
+    if not kwargs.get("raw") and (fields is None or _VIDEO_TAG_SUMMARY_FIELDS.intersection(fields)):
+        youtube_game_watch.invalidate_watch_summaries(using=using)
+
 
 RUNTIME_UNKNOWN_FAILED = 999999  # runtime completely unknown / failed lookup
 
@@ -122,6 +157,10 @@ _SUPPRESS_MEDIA_CHANGE_SIDE_EFFECTS: ContextVar[bool] = ContextVar(
 )
 _IMPORTER_REPLACING_ROWS: ContextVar[bool] = ContextVar(
     "importer_replacing_rows",
+    default=False,
+)
+_BULK_MEDIA_DELETE: ContextVar[bool] = ContextVar(
+    "bulk_media_delete",
     default=False,
 )
 _MERGING_ITEMS: ContextVar[bool] = ContextVar(
@@ -333,6 +372,30 @@ def update_task_result_on_failure(
         logger.warning("Unexpected error updating task result: %s", e)
 
 
+@contextmanager
+def bulk_media_delete(user, media_type, item_ids):
+    """Delete many of one user's tracked rows, refreshing derived state once.
+
+    Per-row signals would mark statistics, clear caches and queue a smart-list
+    task for every row (about 10 ms each). Tombstones and history rows still
+    write per row; the rest is done once on exit, for `item_ids` captured
+    before the delete.
+    """
+    token = _BULK_MEDIA_DELETE.set(True)
+    try:
+        with suppress_media_cache_change_signals():
+            yield
+    finally:
+        _BULK_MEDIA_DELETE.reset(token)
+    from app.cache_utils import clear_library_view_caches
+
+    clear_library_view_caches(user.id, media_types=(media_type,))
+    discover_tab_cache.invalidate_for_media_change(user.id, media_type)
+    history_cache.invalidate_history_cache(user.id, reason="bulk_media_delete")
+    statistics_cache.invalidate_statistics_cache(user.id)
+    _sync_owner_smart_lists_for_items(user, [Item(id=pk) for pk in item_ids])
+
+
 def _sync_owner_smart_lists_for_items(owner, items):
     """Sync smart-list membership for a deduped set of owner items.
 
@@ -373,7 +436,7 @@ def sync_smart_lists_on_media_change(sender, instance, **kwargs):
     """Incrementally update smart-list memberships when owner media rows change."""
     if kwargs.get("raw"):
         return
-    if media_change_side_effects_suppressed():
+    if media_change_side_effects_suppressed() or _BULK_MEDIA_DELETE.get():
         return
     _sync_owner_smart_lists_for_items(
         getattr(instance, "user", None),
@@ -1450,9 +1513,11 @@ def refresh_history_cache_on_video_play_change(sender, instance, **kwargs):
     """Schedule history cache refresh when a video play is saved or removed."""
     if kwargs.get("raw"):
         return
+    user_id = instance.video.user_id
+    youtube_game_watch.invalidate_watch_summaries(user_id, using=kwargs.get("using"))
     day_key = history_cache.history_day_key(instance.end_date)
     _handle_media_cache_change(
-        instance.video.user_id,
+        user_id,
         MediaTypes.VIDEO.value,
         reason="video_play_change",
         history_specs=_history_specs([day_key] if day_key else []),

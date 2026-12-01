@@ -1,7 +1,9 @@
 import { Modal } from './Modal';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
+import { TextField } from './TextField';
+import { Title } from './Title';
 
 const FALLBACK_PALETTE = {
   background: '#18181b',
@@ -32,6 +34,7 @@ const defaultLabels = {
   addToCollection: 'Add to Collection',
   applyTag: 'Apply Tag',
   addPlays: 'Add Plays to History',
+  assignGame: 'Assign game',
   working: 'Working…',
   close: 'Close',
   cancelAction: 'Cancel',
@@ -101,6 +104,7 @@ export function BulkToolbar({
   onAddToCollection,
   onApplyTag,
   onAddPlays,
+  onAssignGame,
 }) {
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
@@ -110,6 +114,7 @@ export function BulkToolbar({
     { key: 'list', label: copy.addToList, onPress: onAddToList },
     { key: 'collection', label: copy.addToCollection, onPress: onAddToCollection },
     { key: 'tag', label: copy.applyTag, onPress: onApplyTag },
+    { key: 'game', label: copy.assignGame, onPress: onAssignGame },
     { key: 'plays', label: copy.addPlays, onPress: onAddPlays },
   ].filter(action => typeof action.onPress === 'function');
   return <View style={[styles.toolbar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -187,14 +192,14 @@ export function BulkActionDialog({
         borderRadius: colors.radius,
       }]}>
         <View style={styles.dialogHead}>
-          <Text role="heading" style={[styles.dialogTitle, { color: colors.text }]}>{title}</Text>
+          <Title color={colors.text} style={styles.dialogTitle}>{title}</Title>
           <Button label={copy.close} tone="surface" disabled={busy}
             onPress={onClose} palette={buttonPalette(colors)} />
         </View>
         {description ? <Text style={[styles.dialogText, { color: colors.textSecondary }]}>
           {description}
         </Text> : null}
-        {children ? <ScrollView style={styles.options} contentContainerStyle={styles.optionsContent}>
+        {children ? <ScrollView style={styles.options} contentContainerStyle={styles.optionsContent} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView> : null}
         <View style={styles.dialogActions}>
@@ -206,6 +211,65 @@ export function BulkActionDialog({
       </View>
     </View>
   </Modal>;
+}
+
+export function BulkGameDialog({ count, palette, onSearch, onAssign, onClose }) {
+  const [query, setQuery] = useState('');
+  const [matches, setMatches] = useState(null);
+  const [choice, setChoice] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const term = query.trim();
+  useEffect(() => {
+    if (term.length < 2) return undefined;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const results = await onSearch(term);
+        if (active) setMatches(results);
+      } catch (cause) {
+        if (active) setError(cause?.message || 'Could not search for games.');
+      }
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [term, onSearch]);
+
+  async function assign() {
+    if (!count || !choice || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await onAssign(choice.id);
+    } catch (cause) {
+      setError(cause?.message || 'Could not assign the game.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const colors = mergePalette(palette);
+  return <BulkActionDialog open title="Assign game" confirmLabel="Assign game"
+    description={`Choose the game that should receive watch time from ${pluralize(count, 'selected video')}.`}
+    confirmDisabled={!count || !choice} busy={busy} palette={palette}
+    onConfirm={assign} onClose={busy ? undefined : onClose}>
+    <TextField label="Search for a game" placeholder="Search known games" value={query} maxLength={120}
+      disabled={busy} palette={palette} onChangeText={value => {
+        if (value.trim() !== term) {
+          setMatches(null);
+          setChoice(null);
+          setError('');
+        }
+        setQuery(value);
+      }} />
+    {error ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{error}</Text> : null}
+    {term.length >= 2 && !error && !matches ? <Text accessibilityLiveRegion="polite"
+      style={{ color: colors.textMuted }}>Searching…</Text> : null}
+    {matches?.length === 0 ? <Text accessibilityLiveRegion="polite"
+      style={{ color: colors.textMuted }}>No known games match.</Text> : null}
+    {matches?.map(game => <BulkOptionRow key={game.id} label={game.title}
+      detail={[game.year, game.watch_time_label && `${game.watch_time_label} watched`].filter(Boolean).join(' · ')}
+      selected={choice?.id === game.id} disabled={busy} palette={palette} onPress={() => setChoice(game)} />)}
+  </BulkActionDialog>;
 }
 
 export function BulkJobProgress({ label, done, total = 0, palette, labels }) {
@@ -319,7 +383,7 @@ const styles = StyleSheet.create({
   modalRoot: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
   dialog: { width: '100%', maxWidth: 520, maxHeight: '85%', borderWidth: 1, padding: 16, gap: 12 },
   dialogHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  dialogTitle: { fontSize: 18, fontWeight: '700', flex: 1 },
+  dialogTitle: { flex: 1 },
   dialogText: { fontSize: 13, lineHeight: 19 },
   options: { maxHeight: 320 },
   optionsContent: { gap: 8 },

@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import secrets
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -8,7 +9,7 @@ from celery import states
 from celery.result import AsyncResult
 from django.contrib.auth.models import AbstractUser
 from django.contrib.auth.models import UserManager as DjangoUserManager
-from django.db import models
+from django.db import OperationalError, models
 from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
@@ -16,9 +17,12 @@ from django.utils.translation import gettext_lazy as _
 from django_celery_beat.models import PeriodicTask
 from django_celery_results.models import TaskResult
 
+from app import db_retry
 from app.models import Item, MediaTypes, Sources, Status
 from integrations import import_progress
 from users import currency, helpers
+
+logger = logging.getLogger(__name__)
 
 # Longest playback webhook secret accepted on input. The column itself is
 # unbounded because it holds ciphertext, so the cap has to be enforced where
@@ -858,6 +862,14 @@ class User(AbstractUser):
         default=RatingScaleChoices.TEN,
         choices=RatingScaleChoices.choices,
         help_text="Preferred rating scale for user scores",
+    )
+    custom_rating_scale = models.ForeignKey(
+        "users.RatingScale",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        help_text="User-defined rating scale; overrides rating_scale when set",
     )
 
     # Progress visibility preferences
@@ -1756,6 +1768,31 @@ class User(AbstractUser):
             ),
         ]
 
+    def _save_preference(self, field_name):
+        """Save one preference; on a page load, after the response is sent.
+
+        The page already renders from the in-memory value, so nobody waits for
+        SQLite's writer. If the writer is still busy afterwards the choice is
+        not remembered and a warning is logged.
+        """
+        if not db_retry.in_read_request():
+            self.save(update_fields=[field_name])
+            return
+        value = getattr(self, field_name)
+
+        def save_later():
+            try:
+                setattr(self, field_name, value)
+                self.save(update_fields=[field_name])
+            except OperationalError as error:
+                if not db_retry.is_lock_error(error):
+                    raise
+                logger.warning(
+                    "preference_save_dropped field=%s error=%s", field_name, error
+                )
+
+        db_retry.after_response(save_later)
+
     def update_preference(self, field_name, new_value):
         """
         Update user preference if the new value is valid and different from current.
@@ -1785,7 +1822,7 @@ class User(AbstractUser):
             current_value = getattr(self, field_name)
             if new_value != current_value:
                 setattr(self, field_name, new_value)
-                self.save(update_fields=[field_name])
+                self._save_preference(field_name)
             return new_value
 
         field = self._meta.get_field(field_name)
@@ -1804,7 +1841,7 @@ class User(AbstractUser):
         # Update if different
         if new_value != current_value:
             setattr(self, field_name, new_value)
-            self.save(update_fields=[field_name])
+            self._save_preference(field_name)
 
         return new_value
 
@@ -1882,6 +1919,9 @@ class User(AbstractUser):
 
         Disabled ratings keep the 10-point maths so stored scores still convert.
         """
+        if self.custom_rating_scale_id:
+            # Custom scales derive the internal 0-10 score themselves.
+            return 10
         try:
             return int(self.rating_scale) or 10
         except (TypeError, ValueError):
@@ -1890,7 +1930,10 @@ class User(AbstractUser):
     @property
     def ratings_enabled(self):
         """Return whether the user's own rating controls should be shown."""
-        return self.rating_scale != RatingScaleChoices.DISABLED
+        return (
+            bool(self.custom_rating_scale_id)
+            or self.rating_scale != RatingScaleChoices.DISABLED
+        )
 
     def _coerce_score_decimal(self, score):
         """Coerce a score into a Decimal, returning None on failure."""
@@ -2037,6 +2080,11 @@ class User(AbstractUser):
                 "Import Trakt collection CSV",
             ],
             "simkl": ["Import from SIMKL"],
+            "wetrakr": [
+                "Import from WeTrakr",
+                "Import from WeTrakr (Recurring)",
+                "Import WeTrakr data export",
+            ],
             "myanimelist": ["Import from MyAnimeList"],
             "anilist": ["Import from AniList"],
             "kitsu": ["Import from Kitsu"],
@@ -2072,6 +2120,10 @@ class User(AbstractUser):
             ],
             "kavita": ["Import from Kavita", "Import from Kavita (Recurring)"],
             "komga": ["Import from Komga", "Import from Komga (Recurring)"],
+            "bookorbit": [
+                "Import from BookOrbit",
+                "Import from BookOrbit (Recurring)",
+            ],
             "storyteller": [
                 "Import from Storyteller",
                 "Import from Storyteller (Recurring)",
@@ -2092,8 +2144,14 @@ class User(AbstractUser):
                 "Import from Hardcover Account",
             ],
             "storygraph": ["Import from StoryGraph"],
-            "youtube": ["Import from YouTube Takeout"],
+            "listenbrainz": ["Import from ListenBrainz"],
+            "youtube": [
+                "Import from YouTube Takeout",
+                "Import from YouTube History",
+                "Import from YouTube History (Recurring)",
+            ],
             "koito": ["Import from Koito History"],
+            "tautulli": ["Import from Tautulli", "Import from Tautulli (Recurring)"],
         }
         schedule_task_names = {
             **result_task_names,
@@ -2104,15 +2162,19 @@ class User(AbstractUser):
             "audiobookshelf": ["Import from Audiobookshelf (Recurring)"],
             "kavita": ["Import from Kavita (Recurring)"],
             "komga": ["Import from Komga (Recurring)"],
+            "bookorbit": ["Import from BookOrbit (Recurring)"],
             "hardcover": ["Import from Hardcover Account"],
             "storyteller": ["Import from Storyteller (Recurring)"],
             "pocketcasts": ["Import from Pocket Casts (Recurring)"],
             "gpodder": ["Import from GPodder (Recurring)"],
             "xbox": ["Import from Xbox (Recurring)"],
+            "wetrakr": ["Import from WeTrakr (Recurring)"],
             "psn": ["Import from PSN (Recurring)"],
             "stremio": ["Import from Stremio (Recurring)"],
             "lastfm": ["Poll Last.fm for all users"],
             "koito": ["Poll Koito for user"],
+            "tautulli": ["Import from Tautulli (Recurring)"],
+            "youtube": ["Import from YouTube History (Recurring)"],
         }
 
         if sources is not None:
@@ -2281,6 +2343,7 @@ class User(AbstractUser):
 
             schedule_info = helpers.get_next_run_info(periodic_task)
             if schedule_info:
+                edit_frequency, edit_time = helpers.schedule_edit_state(periodic_task)
                 schedules.append(
                     {
                         "task": periodic_task,
@@ -2290,6 +2353,9 @@ class User(AbstractUser):
                         "next_run": schedule_info["next_run"],
                         "schedule": schedule_info["frequency"],
                         "mode": schedule_info["mode"],
+                        "editable": True,
+                        "edit_frequency": edit_frequency,
+                        "edit_time": edit_time,
                     },
                 )
 
@@ -2333,12 +2399,21 @@ class User(AbstractUser):
                         "next_run": next_run,
                         "schedule": f"Every {interval_minutes} minutes",
                         "mode": "Only New Items",
+                        # The poll task is shared by every connected user, so
+                        # per-user cadence edits are not allowed.
+                        "editable": False,
+                        "edit_frequency": "",
+                        "edit_time": "",
                     },
                 )
 
         return {
             "results": results,
             "schedules": schedules,
+            "schedule_frequencies": [
+                {"value": value, "label": label}
+                for value, label, _minutes in helpers.SCHEDULE_FREQUENCY_OPTIONS
+            ],
         }
 
     def get_export_tasks(self):
@@ -2658,3 +2733,10 @@ class SavedView(models.Model):
         else:
             base = reverse("medialist", args=[self.media_type])
         return f"{base}?{self.query}" if self.query else base
+
+
+from users.rating_scale_models import (  # noqa: E402, F401
+    EntryRating,
+    RatingCriterion,
+    RatingScale,
+)

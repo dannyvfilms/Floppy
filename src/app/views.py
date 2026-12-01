@@ -274,6 +274,7 @@ from app.music_views import (
     album_detail,
     artist_delete,
     artist_detail,
+    artist_discography_more,
     artist_save,
     artist_track_modal,
     create_album_from_search,
@@ -310,6 +311,7 @@ from app.providers import (
     mangaupdates,
     manual,
     openlibrary,
+    rottentomatoes,
     services,
     tmdb,
 )
@@ -790,6 +792,63 @@ def trakt_series_graph_fragment(request, source, media_id):
     )
 
 
+@login_not_required
+@require_GET
+def rt_extras(
+    request,
+    source,
+    media_type,
+    media_id,
+    season_number=None,
+):
+    """HTMX fragment: the deferred Rotten Tomatoes extras for a detail page.
+
+    Loaded after the page renders because a cold match searches and scrapes
+    rottentomatoes.com; results cache for a week. Returns out-of-band
+    Tomatometer/Popcornmeter score cards plus an external-links chip for
+    movie/TV/anime/season pages (which warms the match cache
+    `build_detail_link_sections` reads on later renders).
+    """
+    rt_link = None
+    rt_scores = None
+
+    try:
+        if media_type == MediaTypes.SEASON.value:
+            tv_metadata = services.get_media_metadata(
+                "tv_with_seasons",
+                media_id,
+                source,
+                [season_number],
+            )
+            rt_scores = rottentomatoes.season_scores(tv_metadata, season_number)
+            rt_link = (rt_scores or {}).get("url")
+        elif media_type in rottentomatoes.LINKED_MEDIA_TYPES:
+            media_metadata = services.get_media_metadata(
+                media_type, media_id, source
+            )
+            rt_scores = rottentomatoes.media_scores(media_metadata)
+            rt_link = (rt_scores or {}).get("url")
+    except services.ProviderAPIError:
+        # the page already showed any provider error; just leave the extras out
+        logger.warning(
+            "Rotten Tomatoes extras unavailable for %s %s", media_type, media_id
+        )
+
+    rt_link_entry = (
+        _build_detail_link_entry("Rotten Tomatoes", rt_link, "rottentomatoes")
+        if rt_link
+        else None
+    )
+    return render(
+        request,
+        "app/components/rt_extras.html",
+        {
+            "rt_link": rt_link_entry,
+            "rt_scores": rt_scores,
+        },
+    )
+
+
 def active_playback_fragment(request):
     """HTMX fragment: return the active playback cards or empty response."""
     cards = live_playback.build_home_playback_cards(request.user)
@@ -837,6 +896,14 @@ def progress_edit(request, media_type, instance_id):
             media_type,
             instance_id,
         )
+
+    if media_type == MediaTypes.GAME.value:
+        # Keep showing total playtime across sessions, as Home first rendered it.
+        entries = list(
+            Game.objects.filter(user=request.user, item_id=media.item_id),
+        )
+        if len(entries) > 1:
+            BasicMedia.objects._aggregate_item_data(media, entries)
 
     context = {
         "media": media,
@@ -998,6 +1065,22 @@ def episode_details(
         episode_data["item"] = episode_item
 
     imdb_score = _build_imdb_rating_context(episode_item, MediaTypes.EPISODE.value)
+    # Score-chip source links. The TMDB episode URL is derivable from the route;
+    # the IMDb tconst is stored by imdb_ratings.sync_episode_ratings.
+    tmdb_episode_url = (
+        f"https://www.themoviedb.org/tv/{media_id}/season/{season_number}"
+        f"/episode/{episode_number}"
+        if source == Sources.TMDB.value
+        else ""
+    )
+    imdb_episode_id = (
+        (episode_item.provider_external_ids or {}).get("imdb_id")
+        if episode_item is not None
+        else None
+    )
+    imdb_episode_url = (
+        f"https://www.imdb.com/title/{imdb_episode_id}/" if imdb_episode_id else ""
+    )
 
     season_url = reverse(
         "anime_season_details"
@@ -1063,6 +1146,8 @@ def episode_details(
         "next_episode_number": next_episode_number,
         "episode_metadata": episode_metadata,
         "imdb_score": imdb_score,
+        "tmdb_episode_url": tmdb_episode_url,
+        "imdb_episode_url": imdb_episode_url,
         "season_metadata": season_metadata,
         "current_instance": current_season_instance,
         "public_view": public_view,
@@ -1970,6 +2055,7 @@ __all__ = [
     "app_tags",
     "artist_delete",
     "artist_detail",
+    "artist_discography_more",
     "artist_save",
     "artist_track_modal",
     "bulk_collection_quick_add",

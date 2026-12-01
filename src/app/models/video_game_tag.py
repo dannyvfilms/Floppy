@@ -28,8 +28,20 @@ class VideoGameTag(models.Model):
     # YouTube's own game id (a channel-style `UC...` browse id), stable across videos.
     game_id = models.CharField(max_length=64, blank=True, default="", db_index=True)
     release_year = models.CharField(max_length=8, blank=True, default="")
+    # Null predates runtime collection. Zero means YouTube supplied no runtime.
+    runtime_seconds = models.PositiveIntegerField(null=True, blank=True)
     checked_at = models.DateTimeField()
     failures = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        """Covering index so listing the found tags reads ~1k entries, not the table."""
+
+        indexes = [
+            models.Index(
+                fields=["status", "item", "game_title", "release_year"],
+                name="vgtag_status_cover_idx",
+            ),
+        ]
 
     def __str__(self):
         """Return the lookup outcome."""

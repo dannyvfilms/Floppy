@@ -11,6 +11,7 @@ export const ScrollView = host('div');
 export const Image = Object.assign(host('img'), { prefetch: () => Promise.resolve() });
 export const ActivityIndicator = host('div');
 export const Modal = host('div');
+export const Switch = host('input');
 // Text fields expose their latest handlers so a test can type into them.
 export const TextInput = React.forwardRef(function TextInput({ onChangeText, onKeyPress, onSubmitEditing, testID, accessibilityLabel }, ref) {
   globalThis.__textInputs = globalThis.__textInputs || {};
@@ -19,6 +20,7 @@ export const TextInput = React.forwardRef(function TextInput({ onChangeText, onK
 });
 export const StyleSheet = { create: s => s, flatten: s => (Array.isArray(s) ? Object.assign({}, ...s.flat().filter(Boolean)) : s || {}), absoluteFill: {}, hairlineWidth: 1 };
 export const Platform = { OS: 'ios', select: o => o.ios ?? o.native ?? o.default };
+export const PlatformColor = (...names) => names[0];
 export const PanResponder = { create: () => ({ panHandlers: {} }) };
 export const AccessibilityInfo = { announceForAccessibility() {}, isReduceMotionEnabled: () => Promise.resolve(false), addEventListener: () => ({ remove() {} }) };
 export const Animated = { View: host('div'), Value: class { constructor(v) { this.v = v; } setValue() {} }, timing: () => ({ start() {} }) };

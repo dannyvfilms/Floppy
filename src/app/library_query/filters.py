@@ -40,7 +40,11 @@ from app.library_query.spec import STATUS_MATCH_ANY, STATUS_MATCH_LATEST, Filter
 from app.models.choices import MediaTypes, Status
 from app.models.discovery import CollectionEntry, ItemTag
 from app.models.item import Item
-from app.models.manager import item_ids_with_json_array_value_ci
+from app.models.manager import (
+    item_ids_with_json_array_value_ci,
+    release_year_q,
+    title_filter_q,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -473,9 +477,9 @@ def _json_array_q(field_name: str, value: str) -> Q:
 def _year_sql(values: FilterValues, ctx: TypeContext):
     year = _norm(values.year)
     if year == "unknown":
-        return Q(release_datetime__isnull=True)
+        return release_year_q("unknown")
     with contextlib.suppress(TypeError, ValueError):
-        return Q(release_datetime__year=int(year))
+        return release_year_q(int(year))
     return None
 
 
@@ -650,6 +654,7 @@ FILTERS: tuple[FilterDef, ...] = (
         | Q(localized_title__icontains=v.search.strip())
         | Q(media_id__icontains=v.search.strip()),
     ),
+    FilterDef("title", _text("title"), sql=lambda v, ctx: title_filter_q(v.title, v.title_mode)),
     FilterDef(
         "initial",
         lambda v: bool(normalize_initial(v.initial)),

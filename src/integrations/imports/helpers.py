@@ -15,8 +15,9 @@ from django.conf import settings
 from django.contrib import messages
 from django.utils import timezone
 from django_celery_beat.models import CrontabSchedule, PeriodicTask
-from requests import RequestException
-from simple_history.utils import bulk_create_with_history
+from requests import ConnectionError as RequestsConnectionError
+from requests import RequestException, Timeout
+from simple_history.utils import bulk_create_with_history, bulk_update_with_history
 
 import app
 from app import providers
@@ -159,6 +160,57 @@ class ConnectionAuthError(MediaImportError):
     The one import failure that marks an account ``connection_broken``; see
     ``integrations.connection_health``.
     """
+
+
+# Library syncs of a server the user runs: (connect, read) seconds. A busy or
+# still-starting server can take a minute to answer a large library (#1592).
+SELF_HOSTED_SYNC_TIMEOUT = (10, 60)
+# Connect forms and page panels, where a person is waiting for the answer.
+SELF_HOSTED_CHECK_TIMEOUT = 20
+# What a proxy or a server that is still starting answers with.
+UNREACHABLE_STATUS_CODES = frozenset({502, 503, 504})
+
+
+class ConnectionUnreachableError(MediaImportError):
+    """The server did not answer; the same request may work later."""
+
+
+def request_failure_class(error):
+    """Return the import error class for a failed ``requests`` call."""
+    if isinstance(error, (Timeout, RequestsConnectionError)):
+        return ConnectionUnreachableError
+    return MediaImportError
+
+
+def status_failure_class(status_code):
+    """Return the import error class for an HTTP error status."""
+    if status_code in UNREACHABLE_STATUS_CODES:
+        return ConnectionUnreachableError
+    return MediaImportError
+
+
+class UnreachableLimit:
+    """Stop a per-title loop once the server has stopped answering.
+
+    Without this, a hung server costs one full timeout for every title in the
+    library (#1592). Only failures in a row count.
+    """
+
+    LIMIT = 3
+
+    def __init__(self):
+        """Start with no failures."""
+        self.failures = 0
+
+    def succeeded(self):
+        """Forget earlier failures."""
+        self.failures = 0
+
+    def failed(self, error):
+        """Raise once ``LIMIT`` requests in a row went unanswered."""
+        self.failures += 1
+        if self.failures >= self.LIMIT:
+            raise error
 
 
 class MediaImportUnexpectedError(Exception):
@@ -1043,6 +1095,38 @@ def bulk_create_media(bulk_media_list, user, *, backfill_completed=True, prepare
     project_imported_watch_state(user, projected_item_ids)
     _warm_imported_game_artwork(bulk_media_list)
     return warnings
+
+
+def bulk_update_media(rows, model, fields, user, change_reason="Import"):
+    """Write field changes to tracked rows an importer already holds, with history.
+
+    ``rows`` are persisted instances whose ``fields`` the caller has already
+    changed. Like ``bulk_create_media`` this sends no save signal: nothing is
+    pushed back to the service, no provider is asked for a length, and the
+    import task publishes the History and Statistics days from the rows noted
+    here. Each row's ``_history_date`` sets when its history entry is dated.
+    """
+    if not rows:
+        return
+    now = timezone.now()
+    for row in rows:
+        row.updated_at = now
+    update_fields = [*dict.fromkeys([*fields, "updated_at"])]
+
+    def update():
+        return bulk_update_with_history(
+            rows,
+            model,
+            update_fields,
+            batch_size=500,
+            default_user=user,
+            default_date=now,
+            default_change_reason=change_reason,
+        )
+
+    retry_on_lock(update)
+    note_bulk_rows(rows)
+    normalize_completed_entries(rows)
 
 
 def _warm_imported_game_artwork(bulk_media_list):

@@ -8,6 +8,10 @@ from django.utils import timezone
 import app
 from app.models import MediaTypes
 from integrations import import_progress
+from integrations.imports.helpers import (
+    SELF_HOSTED_CHECK_TIMEOUT,
+    SELF_HOSTED_SYNC_TIMEOUT,
+)
 from integrations.imports.mylar import comic_issue_item
 from integrations.imports.reading_server import (
     ReadingServerImporter,
@@ -35,18 +39,19 @@ class KomgaClient:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
 
-    def _get(self, path: str, **params):
+    def _get(self, path: str, *, timeout=SELF_HOSTED_SYNC_TIMEOUT, **params):
         return request_json(
             "Komga",
             "get",
             f"{self.base_url}{path}",
             headers={"X-API-Key": self.api_key},
             params=params,
+            timeout=timeout,
         )
 
     def healthcheck(self):
         """Verify the server is reachable and the key is accepted."""
-        return self._get("/api/v2/users/me")
+        return self._get("/api/v2/users/me", timeout=SELF_HOSTED_CHECK_TIMEOUT)
 
     def recently_read_books(self):
         """Yield books with reading progress, most recently read first."""

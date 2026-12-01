@@ -35,12 +35,13 @@ TESTABLE = frozenset({"jellyfin", "radarr", "sonarr", "mylar", "kapowarr"})
 # Providers whose "Sync now" posts only saved-account parameters on the web.
 SYNC_NOW = frozenset({
     "audiobookshelf", "radarr", "sonarr", "mylar", "kapowarr", "stremio", "storyteller", "koreader",
-    "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito",
+    "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito", "kavita", "komga", "bookorbit",
 })
 # Providers whose web "Sync now" posts to a route not named ``import_<slug>``.
 SYNC_ROUTES = {"lastfm": "poll_lastfm_manual", "koito": "poll_koito_manual"}
 # Username-driven imports and schedules: provider slug -> web import route.
 IMPORT_ROUTES = {
+    "trakt": "import_trakt_public",
     "mal": "import_mal",
     "kitsu": "import_kitsu",
     "steam": "import_steam",
@@ -218,29 +219,18 @@ def _connection_block(slug, context, item, request):
     }
 
 
-def _trakt_file_import(slug, page, context):
-    """Trakt's export upload lives in the web import modal; describe it like the other file imports."""
-    if slug != "trakt" or page.get("tab") != "import":
-        return None
-    from django.utils.translation import gettext as _
-
-    preferences = context.get("import_preferences") or {}
-    return {
-        "values": preferences.get("values") or {},
-        "description": _("Upload the .zip from a Trakt data export to import your history, ratings, watchlist, collection and lists. Individual .json files and the older .csv export also work. Importing lists replaces any lists previously imported from Trakt."),
-        "selectLabel": _("Select Export File"),
-        "fileField": "trakt_export",
-        "accept": ".zip,.json,.csv",
-        "binary": True,
-        "mediaTypes": [],
-        "postFields": [{"name": "mode", "key": "mode"}],
-        "multiple": False,
-        "autoSubmit": True,
-        "submitLabel": _("Import"),
-        "textFields": [],
-        "note": "",
-        "blockedLabel": _("This import mode is not supported by this provider."),
-    }
+def _import_card(request, context):
+    """Return the Import card, giving browser-only sources the web page to open."""
+    card = context.get("file_import")
+    if not card or "sources" not in card:
+        return card
+    web_url = app_helpers.build_absolute_app_url(
+        request, reverse("provider_detail", args=[context["provider"]["slug"]]) + "?tab=import",
+    )
+    for source in card["sources"]:
+        if source["model"].get("native", {}).get("type") == "browser":
+            source["model"]["href"] = web_url
+    return card
 
 
 # /api/v1/providers/<slug>/
@@ -263,7 +253,7 @@ class ProviderDetailView(drf_views.APIView):
         # Webhook and addon URLs disclose permanent account/install credentials.
         # Keep ordinary provider configuration available without those guides.
         guides_session_required = bool(copy_values) and slug in {
-            "plex", "jellyfin", "emby", "kodi", "seerr", "stremio",
+            "plex", "jellyfin", "emby", "kodi", "seerr", "stremio", "tautulli",
         } and not isinstance(request.successful_authenticator, SessionAuthentication)
         payload = {
             "slug": slug,
@@ -278,7 +268,8 @@ class ProviderDetailView(drf_views.APIView):
             "guidesSessionRequired": guides_session_required,
             "forms": _clean(context.get("provider_forms") or {}),
             "importPreferences": _clean(context.get("import_preferences")),
-            "fileImport": _clean(context.get("file_import") or _trakt_file_import(slug, page, context)),
+            "fileImport": _clean(_import_card(request._request, context)),
+            "fileImports": _clean(context.get("jellyfin_file_imports") or []),
             "accountImportAction": _clean(context.get("account_import_action")),
             "schedules": _schedule_rows(request.user, slug),
             "activity": _clean(_activity_rows(request.user, slug)),
@@ -350,7 +341,9 @@ FILE_IMPORT_EXTENSIONS = {
     "goodreads": (".csv",),
     "hardcover": (".csv",),
     "storygraph": (".csv",),
+    "listenbrainz": (".zip", ".jsonl", ".json"),
     "youtube-takeout": (".json", ".html", ".zip"),
+    "jellyfin-playback-reporting": (".tsv", ".txt"),
 }
 
 
@@ -392,6 +385,52 @@ def _upload_error(name, data, service, label):
     return None
 
 
+def _jellyfin_playback_reporting_upload(request):
+    """Queue a Playback Reporting TSV against one Jellyfin connection (``accountId``)."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from api.fork_views_integrations import _queue_failure_response
+    from integrations import tasks
+    from integrations.upload_staging import (
+        enqueue_staged_task,
+        stage_uploaded_file,
+        staging_failure_message,
+    )
+    from integrations.views import JELLYFIN_PLAYBACK_REPORTING_MAX_UPLOAD_BYTES
+
+    if request.user.is_demo:
+        return Response({"detail": "This section is view-only for demo accounts."}, status=HTTP.FORBIDDEN)
+    body = _json_body(request)
+    accounts = request.user.jellyfin_accounts
+    try:
+        account = accounts.get(pk=int(body.get("accountId")))
+    except (TypeError, ValueError, accounts.model.DoesNotExist):
+        return Response({"detail": "Choose which Jellyfin connection to import into."}, status=HTTP.BAD_REQUEST)
+    name = str(body.get("name") or "playback_reporting.tsv")
+    data, failure = _upload_bytes(body)
+    if failure is not None:
+        return failure
+    if len(data) > JELLYFIN_PLAYBACK_REPORTING_MAX_UPLOAD_BYTES:
+        return Response({"detail": "The Playback Reporting export is larger than 50 MB."}, status=HTTP.REQUEST_ENTITY_TOO_LARGE)
+    failure = _upload_error(name, data, "jellyfin-playback-reporting", "Playback Reporting export")
+    if failure is not None:
+        return failure
+    try:
+        staged = str(stage_uploaded_file(SimpleUploadedFile(name, data)))
+    except OSError as error:
+        logger.exception("Could not stage Jellyfin Playback Reporting upload")
+        return Response({"detail": staging_failure_message(error)}, status=HTTP.INSUFFICIENT_STORAGE)
+    try:
+        task = enqueue_staged_task(
+            tasks.import_jellyfin_playback_reporting, user_id=request.user.id, file=staged,
+            mode="new", account_id=account.id, staged_paths=(staged,),
+        )
+    except Exception as error:
+        logger.exception("Could not queue Jellyfin Playback Reporting upload")
+        return _queue_failure_response(error)
+    return Response({"task_id": task.id, "bytes": len(data)}, status=HTTP.ACCEPTED)
+
+
 # /api/v1/providers/<slug>/file-import/
 class ProviderFileImportView(drf_views.APIView):
     """Queue a file import (CSV, JSON or zip) sent as JSON, for clients without multipart."""
@@ -422,6 +461,8 @@ class ProviderFileImportView(drf_views.APIView):
         )
         if too_large is not None:
             return too_large
+        if slug == "jellyfin":
+            return _jellyfin_playback_reporting_upload(request)
         service = FILE_IMPORT_SERVICES.get(slug, slug)
         if service not in _FILE_IMPORTS:
             return Response({"detail": "This provider has no file import."}, status=HTTP.NOT_FOUND)
@@ -598,7 +639,11 @@ class ProviderTestView(drf_views.APIView):
         if slug not in TESTABLE:
             return Response({"detail": "This provider cannot be tested here."}, status=HTTP.BAD_REQUEST)
         if slug == "jellyfin":
-            targets = [(getattr(request.user, "jellyfin_account", None), JellyfinClient, (JellyfinAuthError,))]
+            rows = request.user.jellyfin_accounts.all()
+            instance_id = _json_body(request).get("instance_id")
+            if instance_id:
+                rows = rows.filter(pk=instance_id)
+            targets = [(row, JellyfinClient, (JellyfinAuthError,)) for row in rows]
             errors = (JellyfinAuthError, JellyfinClientError)
         else:
             from integrations.imports.kapowarr import KapowarrClient

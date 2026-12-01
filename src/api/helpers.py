@@ -33,6 +33,7 @@ from app.services.episode_coordinates import (
     resolve_episode_coordinate,
 )
 from app.services.episode_scores import rate_episode
+from app.title_sort import title_sort_key
 from lists.models import CustomListItem
 from users.models import MediaStatusChoices
 
@@ -229,7 +230,7 @@ VALID_SOURCES = {
     MediaTypes.MOVIE.value: ["tmdb", "manual"],
     MediaTypes.ANIME.value: ["mal", "manual"],
     MediaTypes.MANGA.value: ["mal", "mangaupdates", "mangabaka", "manual"],
-    MediaTypes.GAME.value: ["igdb", "manual"],
+    MediaTypes.GAME.value: ["igdb", "vndb", "manual"],
     MediaTypes.BOOK.value: ["openlibrary", "hardcover", "googlebooks", "manual"],
     MediaTypes.COMIC.value: ["comicvine", "gcd", "manual"],
     MediaTypes.BOARDGAME.value: ["bgg", "manual"],
@@ -989,7 +990,7 @@ def _sort_title(media):
     """Return lowercased title key from both media and item objects."""
     item = _item_from_result(media)
     title = getattr(item, "title", "")
-    return title.lower() if isinstance(title, str) else ""
+    return title_sort_key(title) if isinstance(title, str) else ""
 
 
 def _sort_type(media):

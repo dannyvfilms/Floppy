@@ -10,6 +10,7 @@ from django.core.cache import cache
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext
 from django.views.decorators.clickjacking import xframe_options_sameorigin
@@ -73,8 +74,8 @@ from app.models import (
     Sources,
 )
 from app.models.episode_runtimes import build_season_runtime_index
-from app.providers import services, tmdb
-from app.services import metadata_resolution, opencritic_scores, youtube_game_watch
+from app.providers import rottentomatoes, services, tmdb
+from app.services import metadata_resolution, opencritic_scores
 from app.services.metadata_fallback import stored_metadata_fallback
 from app.tag_views import (
     _detail_request_url,
@@ -2165,14 +2166,17 @@ def media_details(
         "mal_score": mal_score,
         "opencritic_score": opencritic_score,
         "game_lengths": game_lengths,
-        "youtube_watch": (
-            youtube_game_watch.watched_for_game(request.user, detail_item)
+        "youtube_watch_url": (
+            reverse(
+                "api_media_detail_page",
+                kwargs={"media_type": media_type, "source": detail_item.source, "media_id": detail_item.media_id},
+            )
             if render_secondary_only
             and media_type == MediaTypes.GAME.value
             and detail_item
             and request.user.is_authenticated
             and not public_view
-            else None
+            else ""
         ),
         "game_lengths_pending": game_lengths_refresh_pending
         and not (game_lengths and game_lengths.get("available")),
@@ -2196,6 +2200,20 @@ def media_details(
             identity_provider,
             display_provider,
             item=detail_item,
+            # The secondary fragment has no links menu, so it skips the lookups.
+            viewer=None if public_view or render_secondary_only else request.user,
+        ),
+        "rt_extras_url": (
+            reverse(
+                "rt_extras",
+                kwargs={
+                    "source": source,
+                    "media_type": media_type,
+                    "media_id": media_id,
+                },
+            )
+            if media_type in rottentomatoes.LINKED_MEDIA_TYPES
+            else None
         ),
         "detail_tag_sections": build_detail_tag_sections(
             media_metadata,

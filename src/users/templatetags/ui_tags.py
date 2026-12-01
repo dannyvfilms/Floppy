@@ -138,6 +138,23 @@ def rating_stars(context, post_url):
     })
 
 
+def _custom_chip_scale(user, instance):
+    """Return the custom scale payload for a media row's chip, or None."""
+    from app.models import PodcastShowTracker
+    from users import rating_scales
+
+    if isinstance(instance, PodcastShowTracker):
+        # The show-rating writer takes one flat score; criteria for podcasts are deferred.
+        return None
+    if (
+        instance is None
+        or getattr(instance, "pk", None) is None
+        or not getattr(user, "custom_rating_scale_id", None)
+    ):
+        return None
+    return rating_scales.entry_payload(user, instance)
+
+
 def _number_or_value(value):
     """Render integral display scores without a trailing `.0`."""
     try:
@@ -252,6 +269,10 @@ def rating_chip(
     }
     if layout:
         props["layout"] = layout
+    custom = None if compact else _custom_chip_scale(user, instance)
+    if custom is not None:
+        props["ratingScale"] = custom
+        props["scaleMax"] = 10
     return render_to_string("app/components/rating_chip.html", {
         "props": props,
         "props_id": f"rating-chip-{uuid4().hex}",
@@ -790,6 +811,7 @@ def _people_labels():
         "showLess": str(_("Show less")),
         "viewReads": str(_("View Reads in History")),
         "viewPlays": str(_("View Plays in History")),
+        "addToLists": str(_("Add to lists")),
         "visitWebsite": str(_("Visit Website")),
         "source": str(_("Source")),
         "born": str(_("Born")),
@@ -807,15 +829,17 @@ def _people_labels():
         "previous": str(_("Previous")),
         "next": str(_("Next")),
         "close": str(_("Close")),
+        "time": str(_("Time")),
+        "timePlayed": str(_("Time Played")),
+        "timeWatched": str(_("Time Watched")),
         "timeToBeat": str(_("Time to Beat")),
         "submissions": str(_("submissions")),
-        "timeToBeatPending": str(_("Fetching cached time-to-beat data in the background.")),
-        "timeToBeatEmpty": str(_("Time-to-beat data is not available yet.")),
-        "watchedOnYouTube": str(_("Watched on YouTube")),
-        "started": str(_("Started")),
-        "youtubeEstimate": str(
-            _("Estimated from how far you got in each video. Your playtime is not affected."),
-        ),
+        "timeToBeatPending": str(_("Fetching")),
+        "timeToBeatEmpty": str(_("Not available")),
+        "youtubeTimeUnavailable": str(_("Unavailable")),
+        "youtubeCalculating": str(_("Calculating")),
+        "youtubeMissingTime": str(_("Watch time is unavailable for some videos.")),
+        "youtubeWatchBasis": str(_("Uses playback progress or the full runtime of completed videos.")),
         "readingActivity": str(_("Reading Activity")),
         "listeningTime": str(_("Listening Time")),
         "mostRead": str(_("Most Read")),
@@ -942,17 +966,6 @@ def _people_game_lengths_props(game_lengths, pending):
     }
 
 
-def _people_youtube_props(youtube_watch):
-    """Shape the YouTube watch summary for the shared medium extras view."""
-    if not youtube_watch:
-        return None
-    return {
-        "seconds": youtube_watch.get("seconds"),
-        "hoursLabel": youtube_watch.get("hours_label") or "",
-        "videos": youtube_watch.get("videos") or 0,
-    }
-
-
 def _people_section_visible(context, family, zone, section):
     """Match the server's section visibility so the shared hero keeps user layout choices."""
     from users.appearance import resolved_detail_layouts
@@ -1035,7 +1048,37 @@ def _person_hero_props(context):
         "canViewHistory": True,
         "showBiography": _people_section_visible(context, "person", "hero", "biography"),
         "labels": _people_labels(),
+        "listsModal": person_lists_modal_spec(context),
     }
+
+
+def person_lists_modal_spec(context):
+    """Return the Add-to-lists popup spec for a saved person, else None."""
+    from django.urls import reverse
+    from django.utils.translation import gettext as _
+
+    from app.media_card_model import lists_modal_spec
+
+    user = context.get("user")
+    person = context.get("person") or {}
+    if (
+        not getattr(user, "is_authenticated", False)
+        or not context.get("person_saved")
+        or not person.get("source")
+    ):
+        return None
+    return lists_modal_spec(
+        None,
+        "#person-hero",
+        url=reverse(
+            "person_lists_modal",
+            args=[person["source"], str(person["person_id"])],
+        ),
+        label_overrides={
+            "addTo": _("Add person to %s"),
+            "removeFrom": _("Remove person from %s"),
+        },
+    )
 
 
 def _studio_hero_props(context):
@@ -1200,8 +1243,8 @@ def people_extras(parser, token):
     """Wrap one medium-extras section in the shared extras mount."""
     bits = token.split_contents()
     part = bits[1].strip("\"'") if len(bits) > 1 else ""
-    if part not in {"game_lengths", "youtube"}:
-        message = 'people_extras requires "game_lengths" or "youtube"'
+    if part not in {"game_lengths", "time"}:
+        message = 'people_extras requires "game_lengths" or "time"'
         raise template.TemplateSyntaxError(message)
     body = parser.parse(("endpeople_extras",))
     parser.delete_first_token()
@@ -1218,30 +1261,38 @@ class PeopleExtrasNode(template.Node):
 
     def render(self, context):
         """Render the shared extras view when this section has data."""
-        if self.part == "game_lengths":
+        if self.part == "time":
+            # One Time card: played, watched on YouTube and time to beat.
             if not _people_section_visible(context, "game", "content", "game_lengths"):
                 return self.body.render(context)
             game_lengths = context.get("game_lengths")
+            youtube_watch_url = context.get("youtube_watch_url")
+            played = (context.get("activity_subtitle") or {}).get("duration_text") or ""
             props = {
                 "kind": "extras",
                 "gameLengths": _people_game_lengths_props(
-                    game_lengths,
-                    context.get("game_lengths_pending"),
-                ),
+                    game_lengths, context.get("game_lengths_pending"),
+                ) if game_lengths else None,
+                "youtubeWatchUrl": youtube_watch_url,
+                "playedLabel": played.removesuffix(" played"),
                 "labels": _people_labels(),
             }
-            if not game_lengths:
+            if not (game_lengths or youtube_watch_url or played):
                 return self.body.render(context)
             return _people_island(context, "extras", props, self.body.render(context))
-        youtube_watch = _people_youtube_props(context.get("youtube_watch"))
-        if not youtube_watch:
+        if not _people_section_visible(context, "game", "content", "game_lengths"):
+            return self.body.render(context)
+        game_lengths = context.get("game_lengths")
+        if not game_lengths:
             return self.body.render(context)
         return _people_island(
             context,
             "extras",
             {
                 "kind": "extras",
-                "youtubeWatch": youtube_watch,
+                "gameLengths": _people_game_lengths_props(
+                    game_lengths, context.get("game_lengths_pending"),
+                ),
                 "labels": _people_labels(),
             },
             self.body.render(context),

@@ -62,10 +62,12 @@ test('streaming preserves unavailable, unset and configured empty states', () =>
 test('game and YouTube data retain the existing shared MediumExtras contract', () => {
   const model = detailSecondaryModel({ game_lengths: { available: true, source_label: 'How Long to Beat',
     source_url: 'https://howlongtobeat.com/game/1', cards: [{ label: 'Main Story', value: '12h', count: 6 }] },
-  youtube_watch: { seconds: 3600, hours_label: '1h', videos: 2 } });
+  youtube_watch: { seconds: 3600, hours_label: '1h', videos: 2, videos_without_time: 1,
+    channels: [{ name: 'Archive', seconds: 0, percent: 0 }] } });
   assert.deepEqual(model.gameLengths, { available: true, pending: false, sourceLabel: 'How Long to Beat',
     sourceUrl: 'https://howlongtobeat.com/game/1', cards: [{ label: 'Main Story', value: '12h', count: 6, glyph: '◷' }] });
-  assert.deepEqual(model.youtubeWatch, { seconds: 3600, hoursLabel: '1h', videos: 2 });
+  assert.deepEqual(model.youtubeWatch, { seconds: 3600, hoursLabel: '1h', videos: 2, videosWithoutTime: 1,
+    channels: [{ name: 'Archive', seconds: 0, percent: 0 }] });
   assert.deepEqual(detailSecondaryModel({ identity: { media_type: 'game' } }).gameLengths,
     { available: false, pending: false, sourceLabel: '', sourceUrl: '', cards: [] });
   assert.equal(detailSecondaryModel({ identity: { media_type: 'movie' } }).gameLengths, null);
@@ -92,4 +94,9 @@ test('server-formatted detail values are not formatted a second time', () => {
     display_details: { release_date: 'Jan 01, 2020', languages: 'English', first_air_date: 'Jan 01, 2020 – Ongoing' },
   } }, { formatDate: () => { throw new Error('already formatted'); } });
   assert.deepEqual(model.facts.map(fact => fact.values[0].text), ['Jan 01, 2020', 'English', 'Jan 01, 2020 – Ongoing']);
+});
+
+test('a VNDB game has no Time to Beat row; its one estimate is a Details fact', () => {
+  assert.equal(detailSecondaryModel({ identity: { media_type: 'game', source: 'vndb' } }).gameLengths, null);
+  assert.ok(detailSecondaryModel({ identity: { media_type: 'game', source: 'igdb' } }).gameLengths);
 });

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from django.test import SimpleTestCase
 from django.urls import reverse
+from django.utils import translation
 
 from users.settings_nav import settings_view_model
 
@@ -18,6 +19,13 @@ def settings_request(url_name, superuser=False):
 
 class SettingsViewModelTests(SimpleTestCase):
     """Navigation order, URLs, permissions and page mapping."""
+
+    def test_navigation_follows_each_request_language(self):
+        """One process serves every language, in any order."""
+        for language, general in (("ru", "Общие"), ("en", "General"), ("de", "Allgemein")):
+            with self.subTest(language=language), translation.override(language):
+                model = settings_view_model(settings_request("about"))
+                self.assertEqual(model["navigation"][0]["title"], general)
 
     def test_preferences_page_and_navigation_order(self):
         model = settings_view_model(settings_request("preferences"))

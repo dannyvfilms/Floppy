@@ -59,6 +59,8 @@ const defaultLabels = {
   libraryRow: 'Library Row',
   lastWatched: 'Last Watched',
   upNext: 'Up Next',
+  hideCaughtUp: 'Hide caught-up shows',
+  hideCaughtUpHelp: 'Leave out shows you have watched up to the latest episode until the next one airs.',
   recentlyPlayed: 'Recently Played Row',
   addList: 'Add List',
   deleteRow: 'Delete row',
@@ -140,6 +142,16 @@ function rowFilterPills(section, row) {
     const mediaField = fieldDefinition('media_types');
     if (!selected.length) pills.push({ key: 'media_types', label: mediaField?.label || 'Media types', value: 'No media' });
     else if (selected.length !== (mediaField?.options?.length || 0)) addPill('media_types', selected);
+    // Same summary the web row shows: each chosen family with its display level.
+    (mediaField?.options || []).forEach(option => {
+      if (!selected.includes(option.value) || !(option.subviews || []).length) return;
+      const level = row.filters?.media_subviews?.[option.value] || option.default_subview;
+      pills.push({
+        key: `media_subview:${option.value}`,
+        label: option.label,
+        value: option.subviews.find(choice => choice.value === level)?.label || level,
+      });
+    });
   }
   addPill('status', rowStatusValues(row));
   if (section.media_type === 'music') addPill('subview', [row.filters?.subview || 'tracks']);
@@ -378,6 +390,7 @@ export function HomeScreenEditor({
       sort_by: rowType === 'recently_unrated' ? 'recent' : defaultSort,
       direction: rowType === 'recently_unrated' ? 'desc' : defaultSortDirection(defaultSort),
       recent_show: 'album',
+      hide_caught_up: false,
       filters: defaultFilters(section, rowType),
       editorOpen: rowType === 'custom_list',
     };
@@ -386,6 +399,8 @@ export function HomeScreenEditor({
       newRow.filters.media_types = (section.available_media_types || []).filter(type => ['movie', 'tv'].includes(type));
       newRow.filters.status = ['In progress', 'Completed', 'Paused', 'Dropped'];
       newRow.filters.progress = 'all';
+      // Each watched episode is its own card; a show-level row would collapse a binge into one.
+      if (newRow.filters.media_types.includes('tv')) newRow.filters.media_subviews = { tv: 'episodes' };
     }
     section.rows = [...(section.rows || []), newRow];
     setNextRowId(current => current + 1);
@@ -454,6 +469,7 @@ export function HomeScreenEditor({
         sort_by: row.sort_by,
         direction: row.direction,
         recent_show: row.recent_show || 'album',
+        hide_caught_up: row.row_type === 'up_next' && row.hide_caught_up === true,
         filters: row.filters || {},
       })),
     }));
@@ -745,6 +761,17 @@ export function HomeScreenEditor({
                   />
                   <Text style={[styles.help, { color: colors.textMuted }]}>{copy.selected} {row.custom_list_name || copy.noList}</Text>
                 </View> : null}
+
+                {row.row_type === 'up_next' ? <ToggleChip
+                  value={row.hide_caught_up === true}
+                  label={copy.hideCaughtUp}
+                  help={copy.hideCaughtUpHelp}
+                  offLabel="Off"
+                  onLabel="On"
+                  disabled={disabled}
+                  palette={colors}
+                  onChange={() => updateRow(sectionIndex, rowIndex, entry => { entry.hide_caught_up = entry.hide_caught_up !== true; })}
+                /> : null}
 
                 {row.row_type === 'recently_unrated' && section.media_type === 'music' ? <SelectField iconChevron={Boolean(colors.pageCards)}
                   id={`home-${row.client_id}-recent`}
