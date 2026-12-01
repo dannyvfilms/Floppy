@@ -93,6 +93,10 @@ CURL_COOKIE = re.compile(
     r"""(?P<value>.*?)(?:\1|\2)(?=\s|\\|$)""",
     re.IGNORECASE | re.DOTALL,
 )
+PICK_REQUEST = (
+    "Open youtube.com/feed/history signed in, reload with the Network tab open, "
+    "right-click the request named history and choose Copy as cURL."
+)
 HEADER_LINE = re.compile(r"^\s*cookie:\s*(?P<value>.+)$", re.IGNORECASE | re.MULTILINE)
 DATE_LABEL = re.compile(r"^([A-Za-z]{3,9})\.? (\d{1,2})(?:, (\d{4}))?$")
 
@@ -151,13 +155,15 @@ def _cookie_text(text):
     if '^"' in text:  # Windows "Copy as cURL (cmd)" escapes with carets.
         text = re.sub(r"\^(.)", r"\1", text, flags=re.DOTALL)
     if text.lower().startswith(("http://", "https://")):
-        msg = (
-            "A link doesn't carry your sign-in. Right-click the request, choose "
-            "Copy as cURL, and paste that."
-        )
+        msg = f"A link doesn't carry your sign-in. {PICK_REQUEST}"
         raise MediaImportError(msg)
     found = CURL_COOKIE.search(text) or HEADER_LINE.search(text)
-    return found.group("value") if found else text
+    if found:
+        return found.group("value")
+    if text.lower().startswith("curl"):
+        msg = f"That request carried no cookies. {PICK_REQUEST}"
+        raise MediaImportError(msg)
+    return text
 
 
 def parse_cookie_header(raw):
@@ -174,10 +180,7 @@ def parse_cookie_header(raw):
         if separator and name in COOKIE_NAMES and value:
             cookies[name] = value
     if not is_signed_in_cookie_set(cookies):
-        msg = (
-            "No YouTube sign-in found in that. While signed in, right-click a "
-            "www.youtube.com request, choose Copy as cURL, and paste all of it."
-        )
+        msg = f"No YouTube sign-in found in that. {PICK_REQUEST}"
         raise MediaImportError(msg)
     return cookies
 

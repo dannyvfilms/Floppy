@@ -24,10 +24,15 @@ API](#other-ways-to-get-history-in) instead.
 
 ## Connect
 
-1. Open a new private or incognito window and sign in at `https://www.youtube.com`.
-2. Open the browser's developer tools, then the Network tab, and reload.
-3. Right-click a request to `www.youtube.com` and choose **Copy > Copy as cURL**
-   (either the bash or the cmd form).
+1. Open a new private or incognito window, sign in, and go to
+   `https://www.youtube.com/feed/history`.
+2. Open the developer tools and their Network tab, then reload the page. In
+   Safari, first turn on **Settings > Advanced > Show features for web
+   developers**; the tools are then under **Develop > Show Web Inspector**.
+3. Right-click the request named **history** (the page itself, usually first in
+   the list) and choose **Copy as cURL**. The copy must contain a `Cookie` line
+   (or `-b`). Other requests, such as ones to `youtube.com` without `www`, carry
+   no sign-in. If Safari's copy has no cookie line, use Chrome or Firefox.
 4. In Floppy, open **Providers > YouTube > Connection**, paste all of it and
    connect. Floppy takes the sign-in cookies out of it and discards the rest.
    The `Cookie` header value on its own also works. A link does not: it carries
@@ -132,7 +137,8 @@ The Activity tab lists every run. No browser and no new dependency is involved.
 
 | Message | What to do |
 |---|---|
-| "No YouTube sign-in found in that" | While signed in, use **Copy as cURL** on a `www.youtube.com` request, not one for images or video |
+| "That request carried no cookies" | Copy the request named **history** on `youtube.com/feed/history`, not another one |
+| "No YouTube sign-in found in that" | The cookies are there but you are signed out in that window. Sign in, reload and copy again |
 | "A link doesn't carry your sign-in" | Copy the request as cURL, not its address |
 | "YouTube signed this session out" | Reconnect with a new copy from a private window |
 | "YouTube is asking for cookie consent" | Accept it in the private window, then copy again |

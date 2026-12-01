@@ -253,6 +253,16 @@ class ParserTests(TestCase):
                     {"SAPISID": SESSION_VALUE, "LOGIN_INFO": "a:b%3D"},
                 )
 
+    def test_a_request_without_cookies_names_the_one_to_copy(self):
+        """A cross-origin request carries no sign-in, and the message says so."""
+        paste = (
+            "curl 'https://youtube.com/' \\\n-X 'GET' \\\n"
+            "-H 'Origin: https://www.youtube.com' \\\n-H 'Accept: */*'"
+        )
+
+        with self.assertRaisesMessage(helpers.MediaImportError, "named history"):
+            api.parse_cookie_header(paste)
+
     def test_a_link_is_explained(self):
         """An address holds no sign-in, and the message says so."""
         with self.assertRaisesMessage(helpers.MediaImportError, "Copy as cURL"):

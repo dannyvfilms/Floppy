@@ -172,7 +172,7 @@ ACCOUNT_CONNECTIONS = {
                                               ("password", "Password", "password", "Your Pocket Casts password", True))),
     "tautulli": ("Connect Tautulli", (("base_url", "Tautulli URL", "url", "http://tautulli:8181", True),
                                       ("api_key", "API Key", "password", "Tautulli API key", True))),
-    "youtube": ("Connect YouTube", (("cookie", "cURL", "password", "curl 'https://www.youtube.com/...", True),)),
+    "youtube": ("Connect YouTube", (("cookie", "cURL", "password", "curl 'https://www.youtube.com/feed/history' ...", True),)),
     "koito": ("Connect Koito", (("base_url", "Koito Server URL", "url", "https://koito.example.com", True),
                                 ("api_key", "API Key", "password", "Koito API key", True))),
     "lastfm": ("Connect Last.fm", (("lastfm_username", "Last.fm Username", "text", "Your Last.fm username", True),)),
@@ -325,9 +325,10 @@ def provider_detail(request, slug):
         if slug == "youtube":
             context["account_connection"]["messages"] = {
                 "disconnected": _(
-                    "In a private window, sign in to youtube.com. In developer tools, open Network, "
-                    "right-click a www.youtube.com request and choose Copy as cURL. Paste all of it here, "
-                    "then close the window. Unofficial, at your own risk. Treat it like a password."),
+                    "In a private window, sign in and open youtube.com/feed/history. In developer tools, "
+                    "open Network, reload, right-click the request named history and choose Copy as cURL. "
+                    "Paste it all here, then close the window. Unofficial, at your own risk. Treat it like "
+                    "a password."),
                 "connected": _("Your history syncs every 15 minutes. Paste a new cURL to replace the sign-in."),
                 "attention": _("YouTube signed this session out. Paste a new cURL."),
             }
