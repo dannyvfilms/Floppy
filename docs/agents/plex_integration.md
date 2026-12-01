@@ -172,6 +172,17 @@ direction of `PlexAccount`; the inbound mirror stays in
     External links section even when they have no chips yet, so the slots
     render (a MAL anime page with no external-link chips is the case that
     needed this).
+-   **The Discover chip is public.** The chip is a catalog link, not an
+    account action: `plex_extras` is not login-gated, so a logged-out view
+    gets 200 and the chip (the fragment resolves with no token — the catalog
+    search does not need one — and reuses cached identity when a session has
+    it). When the cloud key is already cached, the chip renders inline with no
+    viewer and no fragment; the deferred fragment only runs for uncached
+    titles. Public pages (`?public_view=1` or logged out) render the External
+    links menu with the Plex Discover chip and nothing else — the track button
+    and the account-only icons stay hidden. The watchlist button itself is
+    account-only: it needs a connected Plex account with a token, and the
+    panel route 302s a logged-out visitor to login.
 -   **404 on userState is a normal answer** meaning "not watchlisted"; the
     panel renders state from the account on every open and re-reads it after
     a toggle so Plex, not the click, decides what the button says next.
