@@ -1,5 +1,7 @@
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase
+from django.urls import reverse
 
 from app.detail_builders import (
     _build_detail_link_entry,
@@ -7,8 +9,14 @@ from app.detail_builders import (
     _build_mal_rating_context,
     _build_series_graph_data,
     build_detail_link_sections,
+    build_plex_extras_url,
 )
 from app.models import Item, ItemProviderLink, MediaTypes, Sources
+from integrations.models import PlexAccount
+from integrations.plex_watchlist_push import (
+    remember_cached_cloud_key,
+    remember_cloud_key_miss,
+)
 
 
 class SeriesGraphBuilderTests(TestCase):
@@ -630,3 +638,101 @@ class OtherBookFormatsTests(TestCase):
 
         self.assertEqual(build_book_formats(self.user, ebook), [])
         self.assertEqual(Item.objects.filter(title="Dune").count(), 2)
+
+
+class DetailLinkSectionsPlexDiscoverTests(TestCase):
+    """The catalog chip, distinct from the server copy under Players."""
+
+    def setUp(self):
+        cache.clear()
+        self.viewer = get_user_model().objects.create_user(
+            username="plex-viewer", password="pw"
+        )
+
+    def _labels(self, media_id="603", media_type=MediaTypes.MOVIE.value):
+        sections = build_detail_link_sections(
+            {"media_id": media_id},
+            media_type,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+            viewer=self.viewer,
+        )
+        return {
+            entry["label"]: entry["url"]
+            for section in sections
+            for entry in section["entries"]
+        }
+
+    def test_adds_discover_link_from_the_route_cache(self):
+        remember_cached_cloud_key(
+            Sources.TMDB.value, MediaTypes.MOVIE.value, "603", "cloud123"
+        )
+        self.assertEqual(
+            self._labels()["Plex Discover"],
+            "https://app.plex.tv/desktop/#!/provider/tv.plex.provider.discover"
+            "/details?key=%2Flibrary%2Fmetadata%2Fcloud123",
+        )
+
+    def test_no_discover_link_without_a_cached_key(self):
+        self.assertNotIn("Plex Discover", self._labels())
+
+    def test_a_remembered_miss_renders_nothing(self):
+        remember_cloud_key_miss(Sources.TMDB.value, MediaTypes.MOVIE.value, "603")
+        self.assertNotIn("Plex Discover", self._labels())
+
+    def test_discover_brand_is_distinct_from_the_server_copy(self):
+        """The catalog chip must not be hidden by the Players -> Plex link."""
+        discover = _build_detail_link_entry(
+            "Plex Discover", "https://app.plex.tv/x", "plexdiscover"
+        )
+        server = _build_detail_link_entry("Plex", "https://app.plex.tv/y", "plex")
+        self.assertEqual(discover["brand"], "plexdiscover")
+        self.assertEqual(server["brand"], "plex")
+        self.assertEqual(discover["chip_classes"], server["chip_classes"])
+        self.assertEqual(discover["logo_src"], server["logo_src"])
+
+
+class PlexExtrasUrlTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = get_user_model().objects.create_user(
+            username="plex-url-user", password="pw"
+        )
+
+    def test_builds_for_a_tmdb_title_with_a_connected_account(self):
+        PlexAccount.objects.create(user=self.user, plex_token="token")
+        self.assertEqual(
+            build_plex_extras_url(
+                self.user, Sources.TMDB.value, MediaTypes.MOVIE.value, 603
+            ),
+            reverse("plex_extras", kwargs={"media_type": "movie", "media_id": 603}),
+        )
+
+    def test_skips_without_a_plex_account(self):
+        self.assertIsNone(
+            build_plex_extras_url(
+                self.user, Sources.TMDB.value, MediaTypes.MOVIE.value, 603
+            )
+        )
+
+    def test_skips_public_views_and_secondary_fragments(self):
+        PlexAccount.objects.create(user=self.user, plex_token="token")
+        for kwargs in ({"public_view": True}, {"secondary": True}):
+            self.assertIsNone(
+                build_plex_extras_url(
+                    self.user, Sources.TMDB.value, MediaTypes.MOVIE.value, 603, **kwargs
+                )
+            )
+
+    def test_skips_unsupported_sources_and_media_types(self):
+        PlexAccount.objects.create(user=self.user, plex_token="token")
+        self.assertIsNone(
+            build_plex_extras_url(
+                self.user, Sources.MAL.value, MediaTypes.ANIME.value, 52991
+            )
+        )
+        self.assertIsNone(
+            build_plex_extras_url(
+                self.user, Sources.TMDB.value, MediaTypes.GAME.value, 603
+            )
+        )

@@ -4,12 +4,13 @@ from datetime import UTC, datetime, timezone
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 
-from app.models import Item, MediaTypes, Sources
+from app.models import CollectionEntry, Item, MediaTypes, Sources
 from integrations import plex as plex_api
-from integrations.models import PlexAccount
+from integrations.models import PlexAccount, PlexWatchlistSyncItem
 from integrations.plex_watchlist_push import (
     PUSH_MEDIA_TYPES,
     PlexWatchlistPushError,
@@ -143,6 +144,9 @@ class PlexWatchlistPushApiTests(TestCase):
 
 class PlexWatchlistPushServiceTests(TestCase):
     def setUp(self):
+        # The route-level cloud-key cache outlives a test case; start each one
+        # with no remembered key so resolution is exercised, not skipped.
+        cache.clear()
         self.user = User.objects.create_user(username="john", password="pw")
         PlexAccount.objects.create(user=self.user, plex_token="token")
         self.movie = Item.objects.create(
@@ -407,9 +411,59 @@ class PlexWatchlistPushServiceTests(TestCase):
         self.movie.refresh_from_db()
         self.assertNotIn("plex_cloud_key", self.movie.provider_external_ids)
 
+    @patch("integrations.plex.requests.get")
+    def test_watchlist_ledger_guid_skips_the_catalog(self, mock_get):
+        """An imported watchlist row already holds Plex's own cloud GUID."""
+        PlexWatchlistSyncItem.objects.create(
+            user=self.user, item=self.movie, plex_guid="movie/ledgerkey"
+        )
+        key = cloud_rating_key(self.movie, "token", user=self.user)
+        self.assertEqual(key, "ledgerkey")
+        mock_get.assert_not_called()
+        self.movie.refresh_from_db()
+        self.assertEqual(
+            self.movie.provider_external_ids["plex_cloud_key"], "ledgerkey"
+        )
+
+    @patch("integrations.plex.requests.get")
+    def test_server_copy_guid_skips_the_catalog(self, mock_get):
+        """A library copy's server metadata carries its cloud GUID."""
+        CollectionEntry.objects.create(
+            user=self.user,
+            item=self.movie,
+            plex_rating_key="123",
+            plex_uri="http://plex.local:32400",
+        )
+        mock_get.return_value = _response(
+            200, _metadata_response(["plex://movie/serverkey", "imdb://tt1375666"])
+        )
+        key = cloud_rating_key(self.movie, "token", user=self.user)
+        self.assertEqual(key, "serverkey")
+        urls = [call.args[0] for call in mock_get.call_args_list]
+        self.assertTrue(urls)
+        self.assertTrue(all("plex.local" in url for url in urls))
+
+    @patch("integrations.plex.requests.get")
+    def test_route_cache_skips_a_repeat_lookup(self, mock_get):
+        """An untracked title has no row, so the route cache holds its key."""
+        mock_get.return_value = _response(
+            200,
+            _search_response([_cloud_entry(extra_guids=[{"id": "imdb://tt1375666"}])]),
+        )
+        target = target_from_metadata(
+            MediaTypes.MOVIE.value,
+            "603",
+            {"title": "Inception", "provider_external_ids": {"imdb_id": "tt1375666"}},
+        )
+        self.assertEqual(cloud_rating_key(target, "token"), CLOUD_KEY)
+        mock_get.reset_mock()
+        self.assertEqual(cloud_rating_key(target, "token"), CLOUD_KEY)
+        mock_get.assert_not_called()
+
 
 class PlexWatchlistPanelViewTests(TestCase):
     def setUp(self):
+        cache.clear()
         self.user = User.objects.create_user(username="john", password="pw")
         self.movie = Item.objects.create(
             source=Sources.TMDB.value,
@@ -529,3 +583,74 @@ class PlexWatchlistPanelViewTests(TestCase):
         self.client.force_login(self.user)
         response = self.client.get(self.url)
         self.assertContains(response, "Could not reach Plex.")
+
+
+class PlexExtrasViewTests(TestCase):
+    """The deferred Plex Discover chip in the detail links popup."""
+
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user(username="john", password="pw")
+        PlexAccount.objects.create(user=self.user, plex_token="token")
+        self.client.force_login(self.user)
+        self.movie = Item.objects.create(
+            source=Sources.TMDB.value,
+            media_id="603",
+            media_type=MediaTypes.MOVIE.value,
+            title="Inception",
+            provider_external_ids={"plex_cloud_key": CLOUD_KEY},
+        )
+        self.url = reverse("plex_extras", args=["movie", 603])
+
+    def test_renders_the_discover_chip_from_a_cached_key(self):
+        with patch("integrations.plex.requests.get") as mock_get:
+            response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Plex Discover")
+        self.assertContains(
+            response,
+            "tv.plex.provider.discover/details?key=%2Flibrary%2Fmetadata%2F"
+            + CLOUD_KEY,
+        )
+        mock_get.assert_not_called()
+
+    def test_anonymous_request_is_redirected_to_login(self):
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+
+    def test_no_match_is_remembered_and_not_retried(self):
+        with (
+            patch(
+                "integrations.plex_watchlist_push_views._resolve_target",
+                side_effect=PlexWatchlistPushError("Plex could not match"),
+            ),
+            patch("integrations.plex.requests.get") as mock_get,
+        ):
+            first = self.client.get(reverse("plex_extras", args=["movie", 1595124]))
+            mock_get.assert_not_called()
+            second = self.client.get(reverse("plex_extras", args=["movie", 1595124]))
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertNotContains(second, "Plex Discover")
+
+    @patch("integrations.plex.requests.get")
+    def test_transient_failure_is_not_cached(self, mock_get):
+        other = Item.objects.create(
+            source=Sources.TMDB.value,
+            media_id="27205",
+            media_type=MediaTypes.MOVIE.value,
+            title="Inception",
+            provider_external_ids={"imdb_id": "tt1375666"},
+        )
+        url = reverse("plex_extras", args=["movie", other.media_id])
+        mock_get.side_effect = plex_api.PlexClientError("Could not reach Plex.")
+        first = self.client.get(url)
+        self.assertNotContains(first, "Plex Discover")
+
+        mock_get.side_effect = None
+        mock_get.return_value = _response(
+            200,
+            _search_response([_cloud_entry(extra_guids=[{"id": "imdb://tt1375666"}])]),
+        )
+        second = self.client.get(url)
+        self.assertContains(second, "Plex Discover")

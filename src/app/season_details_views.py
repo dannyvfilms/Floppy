@@ -26,6 +26,7 @@ from app.detail_builders import (
     _build_series_graph_from_raw,
     _build_trakt_popularity_context,
     build_detail_link_sections,
+    build_plex_extras_url,
 )
 from app.detail_related import drop_recommendations_if_hidden
 from app.log_safety import exception_summary
@@ -1101,6 +1102,14 @@ def season_details(
                 "media_id": media_id,
                 "season_number": season_number,
             },
+        ),
+        "plex_extras_url": build_plex_extras_url(
+            request.user,
+            source,
+            MediaTypes.SEASON.value,
+            media_id,
+            public_view=public_view,
+            secondary=render_secondary_only,
         ),
         "detail_tag_sections": build_detail_tag_sections(
             season_metadata,

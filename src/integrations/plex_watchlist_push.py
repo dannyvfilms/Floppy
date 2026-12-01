@@ -18,10 +18,172 @@ with (#2171).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from urllib.parse import quote
+
+from django.core.cache import cache
 
 from app import helpers
 from app.models import Item, MediaTypes, Sources
 from integrations import plex as plex_api
+
+# Plex Web's Discover page deep link: the cloud rating key is the last segment
+# of the item's plex:// GUID, not a server library key.
+PLEX_ITEM_PAGE_URL = (
+    "https://app.plex.tv/desktop/#!/provider/tv.plex.provider.discover/details"
+    "?key=%2Flibrary%2Fmetadata%2F{rating_key}"
+)
+
+# A resolved cloud key is title identity, not account state, so it can be
+# shared across users. Tracked items persist it on the row; untracked Discover
+# titles have nowhere to store it, so a route-level cache keeps repeat page
+# loads from re-searching Plex.
+CLOUD_KEY_CACHE_TTL = 60 * 60 * 24 * 7
+# A miss expires sooner: Plex fixes catalog metadata over time, and a title
+# should be able to gain its link without waiting a week.
+CLOUD_KEY_MISS_TTL = 60 * 60 * 6
+
+
+def item_page_url(rating_key: str) -> str:
+    """Return the Plex Web Discover page for a cloud rating key."""
+    return PLEX_ITEM_PAGE_URL.format(rating_key=quote(str(rating_key), safe=""))
+
+
+def _cache_media_type(media_type: str) -> str:
+    """Collapse routes that resolve to the same Plex show into one cache slot."""
+    if media_type in (MediaTypes.SEASON.value, MediaTypes.ANIME.value):
+        return MediaTypes.TV.value
+    return media_type
+
+
+def cloud_key_cache_key(source: str, media_type: str, media_id: object) -> str:
+    """Return the cache key for a route's resolved Plex cloud rating key."""
+    return f"plex_cloud_key:{source}:{_cache_media_type(media_type)}:{media_id}"
+
+
+def cached_cloud_key(source: str, media_type: str, media_id: object) -> str | None:
+    """Return a previously resolved cloud key for this route, if any.
+
+    ``None`` means nothing is known yet; an empty string means a lookup was
+    attempted and Plex could not identify the title, so callers should not
+    retry on every page load.
+    """
+    value = cache.get(cloud_key_cache_key(source, media_type, media_id))
+    return None if value is None else str(value)
+
+
+def remember_cached_cloud_key(
+    source: str, media_type: str, media_id: object, rating_key: str
+) -> None:
+    """Cache a route's resolved cloud key, or "" for a known miss."""
+    cache.set(
+        cloud_key_cache_key(source, media_type, media_id),
+        str(rating_key),
+        CLOUD_KEY_CACHE_TTL,
+    )
+
+
+def remember_cloud_key_miss(source: str, media_type: str, media_id: object) -> None:
+    """Remember that Plex could not identify a route, so it is not retried."""
+    cache.set(
+        cloud_key_cache_key(source, media_type, media_id),
+        "",
+        CLOUD_KEY_MISS_TTL,
+    )
+
+
+_PLEX_GUID_PREFIXES = ("movie/", "show/", "episode/", "season/", "collection/")
+
+
+def cloud_key_from_guid(value: object) -> str:
+    """Return the cloud rating key from a Plex GUID or its bare suffix.
+
+    Accepts ``plex://movie/<key>`` and the ``movie/<key>`` form Floppy stores
+    after stripping the scheme. A non-Plex GUID (``imdb://...``) yields an
+    empty string so it can never be mistaken for a cloud key.
+    """
+    text = str(value or "").strip()
+    if text.startswith("plex://"):
+        text = text[len("plex://") :]
+    elif not text.startswith(_PLEX_GUID_PREFIXES):
+        return ""
+    text = text.split("?", 1)[0].rstrip("/")
+    return text.rsplit("/", 1)[-1] if "/" in text else ""
+
+
+def cloud_key_from_metadata(metadata: dict | None) -> str:
+    """Return the cloud rating key from a Plex metadata payload, if present."""
+    if not isinstance(metadata, dict):
+        return ""
+    for guid in metadata.get("Guid") or []:
+        value = guid.get("id") if isinstance(guid, dict) else guid
+        key = cloud_key_from_guid(value)
+        if key:
+            return key
+    return cloud_key_from_guid(metadata.get("guid"))
+
+
+def _synced_cloud_key(target: PlexTarget) -> str:
+    """Return a cloud key Floppy already cached for this title.
+
+    Two existing caches carry Plex's own identity, so neither needs a search:
+    a ``plex_guid`` stored on the item, and the inbound watchlist ledger's
+    ``plex_guid``. Both are cloud GUIDs, not server library keys.
+    """
+    external_ids = target.external_ids or {}
+    for name in (CLOUD_KEY_FIELD, "plex_guid"):
+        key = cloud_key_from_guid(external_ids.get(name))
+        if key:
+            return key
+
+    item = target.cache_item
+    if item is None or item.pk is None:
+        return ""
+    from integrations.models import PlexWatchlistSyncItem
+
+    guid = (
+        PlexWatchlistSyncItem.objects.filter(item=item)
+        .exclude(plex_guid="")
+        .values_list("plex_guid", flat=True)
+        .first()
+    )
+    return cloud_key_from_guid(guid)
+
+
+def _server_cloud_key(user, target: PlexTarget, plex_token: str) -> str:
+    """Return the cloud key from the copy's Plex server metadata, if known.
+
+    The Players link already caches the server rating key and URI. Plex's
+    server metadata for that copy carries its ``plex://`` GUID, so one local
+    request proves identity without a cloud search. A missing server copy, an
+    unreachable server, or a legacy agent GUID all fall through to the search.
+    """
+    item = target.cache_item
+    if user is None or item is None or item.pk is None:
+        return ""
+    from app.models import CollectionEntry
+
+    entry = (
+        CollectionEntry.objects.filter(
+            user=user,
+            item=item,
+            plex_rating_key__isnull=False,
+        )
+        .exclude(plex_rating_key="")
+        .values("plex_rating_key", "plex_uri")
+        .first()
+    )
+    if not entry or not entry["plex_uri"]:
+        return ""
+    try:
+        # Opportunistic: a slow or offline server must not stall the chip, so
+        # time out quickly and fall through to the catalog search.
+        metadata = plex_api.fetch_metadata(
+            plex_token, entry["plex_uri"], entry["plex_rating_key"], timeout=5
+        )
+    except plex_api.PlexClientError:
+        return ""
+    return cloud_key_from_metadata(metadata)
+
 
 PUSH_MEDIA_TYPES = {
     MediaTypes.MOVIE.value: "movie",
@@ -387,16 +549,30 @@ def remember_cloud_key(item_or_target: Item | PlexTarget, rating_key: str) -> No
 
 
 def cloud_rating_key(
-    item_or_target: Item | PlexTarget, plex_token: str, *, refresh: bool = False
+    item_or_target: Item | PlexTarget,
+    plex_token: str,
+    *,
+    user=None,
+    refresh: bool = False,
 ) -> str:
     """Resolve (and cache) the Plex cloud rating key for an item.
 
-    The lookup order is deliberately deterministic: a stored key needs no
-    request; otherwise search the catalog (with a year hint) and match a
-    candidate strictly on our external ids. Search rows rarely carry those
-    ids themselves, so plausible candidates are hydrated one at a time and
-    compared on the authoritative GUID list. Only when Plex reports no
-    external ids at all does a unique title-and-year agreement count.
+    The lookup order is deliberately deterministic and cheapest-first:
+
+    1. a key stored on the item (no request at all);
+    2. a ``plex://`` GUID Floppy already recorded for the title, from the
+       watchlist sync ledger (DB only);
+    3. the GUID on the copy's Plex server metadata, when the title is on the
+       user's server and the Players link already cached its rating key (one
+       local request);
+    4. the catalog search, matching a candidate strictly on our external ids.
+       Search rows rarely carry those ids themselves, so plausible candidates
+       are hydrated one at a time and compared on the authoritative GUID list.
+       Only when Plex reports no external ids at all does a unique
+       title-and-year agreement count.
+
+    Steps 2 and 3 reuse identity Plex already gave Floppy, so a title on the
+    server or in the watchlist never pays for a catalog search.
     """
     target = _as_target(item_or_target)
     kind = PUSH_MEDIA_TYPES.get(target.media_type)
@@ -404,9 +580,25 @@ def cloud_rating_key(
         msg = f"Plex watchlist does not support {target.media_type} items"
         raise PlexWatchlistPushError(msg)
 
-    stored = (target.external_ids or {}).get(CLOUD_KEY_FIELD)
-    if stored and not refresh:
-        return str(stored)
+    if not refresh:
+        stored = (target.external_ids or {}).get(CLOUD_KEY_FIELD)
+        if stored:
+            return str(stored)
+
+        for lookup in (
+            lambda: _synced_cloud_key(target),
+            lambda: _server_cloud_key(user, target, plex_token),
+        ):
+            cached = lookup()
+            if cached:
+                remember_cloud_key(target, cached)
+                return cached
+
+        # Untracked Discover titles have no row to hold the key, so the route
+        # cache keeps repeat page loads and panel opens from re-searching.
+        route_key = cached_cloud_key(target.source, target.media_type, target.media_id)
+        if route_key:
+            return route_key
 
     if not target.title:
         msg = "Plex cannot match this title without a name."
@@ -426,6 +618,9 @@ def cloud_rating_key(
         raise PlexWatchlistPushError(msg)
 
     remember_cloud_key(target, rating_key)
+    remember_cached_cloud_key(
+        target.source, target.media_type, target.media_id, rating_key
+    )
     return rating_key
 
 
@@ -437,7 +632,7 @@ def watchlist_state(user, item_or_target: Item | PlexTarget) -> PlexWatchlistSta
         msg = "Connect Plex before changing the watchlist."
         raise PlexWatchlistPushError(msg)
     token = plex_account.plex_token
-    rating_key = cloud_rating_key(target, token)
+    rating_key = cloud_rating_key(target, token, user=user)
     on_watchlist = bool(plex_api.watchlisted_at(token, rating_key))
     return PlexWatchlistState(
         title=target.title, rating_key=rating_key, on_watchlist=on_watchlist

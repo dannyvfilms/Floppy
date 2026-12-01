@@ -2,6 +2,7 @@ import contextlib
 from decimal import ROUND_DOWN, Decimal, InvalidOperation
 
 from django.templatetags.static import static
+from django.urls import reverse
 from django.utils.text import slugify
 
 from app import helpers
@@ -1014,11 +1015,13 @@ def _build_detail_link_entry(label, url, brand_key):
         return None
 
     normalized_brand_key = _normalize_detail_link_brand_key(brand_key)
-    brand_lookup_key = (
-        "imdb"
-        if normalized_brand_key == "imdbparentsguide"
-        else normalized_brand_key
-    )
+    # Aliases that share a provider's branding but must stay distinguishable in
+    # the link sections: Plex's catalog page and the server copy both use the
+    # Plex logo, yet they are different destinations.
+    brand_lookup_key = {
+        "imdbparentsguide": "imdb",
+        "plexdiscover": "plex",
+    }.get(normalized_brand_key, normalized_brand_key)
     brand = _DETAIL_LINK_BRANDS.get(
         brand_lookup_key,
         _DEFAULT_DETAIL_LINK_BRAND,
@@ -1176,6 +1179,35 @@ def build_detail_link_sections(
         if trakt_url:
             append_entry(external_entries, "Trakt", trakt_url, "trakt")
 
+    # Plex Discover page: identity comes from the cached cloud key, either on
+    # the item (persistent) or in the route cache written by the deferred
+    # plex_extras fragment. Cache reads only: no request on the render path.
+    # This is the catalog page, distinct from the server copy under "Players".
+    if viewer is not None and identity_provider == Sources.TMDB.value:
+        from integrations.plex_watchlist_push import (
+            cached_cloud_key,
+            item_page_url,
+        )
+
+        plex_cloud_key = (
+            (item.provider_external_ids or {}).get("plex_cloud_key")
+            if item is not None
+            else None
+        )
+        if not plex_cloud_key:
+            plex_cloud_key = cached_cloud_key(
+                identity_provider,
+                media_type,
+                media_metadata.get("media_id"),
+            )
+        if plex_cloud_key:
+            append_entry(
+                external_entries,
+                "Plex Discover",
+                item_page_url(str(plex_cloud_key)),
+                "plexdiscover",
+            )
+
     # Rotten Tomatoes has no id in provider metadata: the page URL comes from a
     # lazily-resolved site search (see the rt_extras fragment), so the chip
     # appears only once the match is already cached. Cache reads only, never a
@@ -1235,6 +1267,36 @@ def build_detail_link_sections(
             if entries:
                 sections.append({"title": title, "entries": entries})
     return sections
+
+
+def build_plex_extras_url(
+    user,
+    source,
+    media_type,
+    media_id,
+    *,
+    public_view=False,
+    secondary=False,
+):
+    """Return the deferred Plex-link fragment URL for a detail page, or None.
+
+    The Plex cloud rating key is not part of TMDB metadata, so the link needs a
+    catalog search. Rendering it inline would add that request to every detail
+    page; the fragment resolves it after paint, the same way the Rotten
+    Tomatoes extras warm their match cache.
+    """
+    from integrations.plex_watchlist_push import PUSH_MEDIA_TYPES
+
+    if public_view or secondary:
+        return None
+    if source != Sources.TMDB.value or media_type not in PUSH_MEDIA_TYPES:
+        return None
+    if getattr(user, "plex_account", None) is None:
+        return None
+    return reverse(
+        "plex_extras",
+        kwargs={"media_type": media_type, "media_id": media_id},
+    )
 
 
 def _build_static_row(
@@ -1446,4 +1508,3 @@ def build_book_formats(user, item):
             },
         )
     return formats
-

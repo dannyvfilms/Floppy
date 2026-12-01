@@ -115,17 +115,25 @@ direction of `PlexAccount`; the inbound mirror stays in
     `plex://` GUID — never a server library rating key. A title the user's
     servers do not own can still be watchlisted, which is what tools like
     watchlistarr downstream into Sonarr/Radarr rely on.
--   **Resolution order is deterministic:** a `plex_cloud_key` cached in
-    `Item.provider_external_ids` → a Discover title search (plus a
-    `"<title> <year>"` variant, because a common title can push the right row
-    past the first page) → per-candidate metadata
-    (`/library/metadata/<ratingKey>`), accepted only when the candidate carries
-    one of the same external ids (`imdb://`, `tmdb://`, `tvdb://`). Search rows
-    themselves usually carry only a `plex://` guid, which is why identity is
-    confirmed against the detail payload before any write. No name-only
-    guessing: a wrong match writes to the user's real Plex account. The one
-    exception is a catalog that returns no external ids at all, where a single
-    exact title-and-year row is accepted.
+-   **Resolution order is deterministic and cheapest-first:** a
+    `plex_cloud_key` cached in `Item.provider_external_ids` → the `plex_guid`
+    Floppy already recorded (on the item, or in the inbound watchlist ledger
+    `PlexWatchlistSyncItem`) → the copy's Plex server metadata, using the
+    `CollectionEntry.plex_rating_key`/`plex_uri` the Players link already
+    cached (one local request, no catalog search) → a route-level cache →
+    a Discover title search (plus a `"<title> <year>"` variant, because a
+    common title can push the right row past the first page) → per-candidate
+    metadata (`/library/metadata/<ratingKey>`), accepted only when the
+    candidate carries one of the same external ids (`imdb://`, `tmdb://`,
+    `tvdb://`). Search rows themselves usually carry only a `plex://` guid,
+    which is why identity is confirmed against the detail payload before any
+    write. No name-only guessing: a wrong match writes to the user's real Plex
+    account. The one exception is a catalog that returns no external ids at
+    all, where a single exact title-and-year row is accepted.
+-   **Titles on the server and titles already synced skip the catalog.** A
+    library copy's server metadata carries the same `plex://` GUID, so a title
+    Floppy already knows about never pays for a search; the watchlist ledger
+    does the same for imported watchlist titles.
 -   **A year disagreement alone does not disqualify a title.** Plex and TMDB
     often date a show by different episodes (e.g. a 2017 pilot vs a 2019
     series premiere); if the external ids agree, the title is the same title.
@@ -133,8 +141,11 @@ direction of `PlexAccount`; the inbound mirror stays in
     may have no `Item` row at all. The panel then builds the same identity from
     cached TMDB metadata (title, release year, `provider_external_ids`) instead
     of creating a half-populated row; strict external-id matching is identical
-    for tracked and untracked titles, and the resolved cloud key is only cached
-    when a row exists to hold it.
+    for tracked and untracked titles. With no row to hold the key, the resolved
+    cloud key goes into a route cache keyed by source/type/id (shared across
+    users, since it is title identity), so repeat page loads and panel opens do
+    not re-search. A definitive no-match is cached for 6 hours; transient Plex
+    errors are not cached, so one outage cannot hide the link for everyone.
 -   **The cached key is self-healing.** Provider syncs may rewrite
     `provider_external_ids` wholesale; a missing key simply re-resolves, so
     the cache is an optimization, not a source of truth.
@@ -145,6 +156,14 @@ direction of `PlexAccount`; the inbound mirror stays in
     Plex Web's Discover deep link
     (`#!/provider/tv.plex.provider.discover/details?key=%2Flibrary%2Fmetadata%2F<ratingKey>`),
     built from the same cloud key the toggle uses.
+-   **The detail links popup carries a "Plex Discover" chip.** It points at the
+    catalog page and is distinct from the "Players → Plex" server link: the
+    latter only exists for a copy on the user's server, the former for any
+    title Plex can identify. Because the cloud key is not in TMDB metadata, the
+    chip is resolved after paint by the `plex_extras` fragment (the same
+    pattern as the Rotten Tomatoes extras) and swapped out of band; the
+    fragment is skipped once the key is cached, and the page render itself
+    only reads caches.
 -   **404 on userState is a normal answer** meaning "not watchlisted"; the
     panel renders state from the account on every open and re-reads it after
     a toggle so Plex, not the click, decides what the button says next.

@@ -10,12 +10,12 @@ Seerr request modal contains its own errors (#2087 pattern).
 from __future__ import annotations
 
 import logging
-from urllib.parse import quote
 
 from django.http import Http404
 from django.shortcuts import render
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods
 
+from app.detail_builders import _build_detail_link_entry
 from app.log_safety import exception_summary
 from app.models import MediaTypes, Sources
 from app.providers import services
@@ -25,6 +25,10 @@ from integrations.plex_watchlist_push import (
     PUSH_MEDIA_TYPES,
     PlexTarget,
     PlexWatchlistPushError,
+    cached_cloud_key,
+    cloud_rating_key,
+    item_page_url,
+    remember_cloud_key_miss,
     resolve_target_item,
     target_from_item,
     target_from_metadata,
@@ -33,13 +37,6 @@ from integrations.plex_watchlist_push import (
 )
 
 logger = logging.getLogger(__name__)
-
-# Plex Web's Discover page deep link: the cloud rating key is the last segment
-# of the item's plex:// GUID, not a server library key.
-PLEX_ITEM_PAGE_URL = (
-    "https://app.plex.tv/desktop/#!/provider/tv.plex.provider.discover/details"
-    "?key=%2Flibrary%2Fmetadata%2F{rating_key}"
-)
 
 
 def _metadata_media_type(media_type: str) -> str:
@@ -84,9 +81,7 @@ def _panel_context(media_type: str, media_id: int, state, error: str) -> dict:
     # The panel re-posts to the same route, like the Seerr panel does.
     plex_item_url = ""
     if state is not None and state.rating_key:
-        plex_item_url = PLEX_ITEM_PAGE_URL.format(
-            rating_key=quote(str(state.rating_key), safe="")
-        )
+        plex_item_url = item_page_url(state.rating_key)
     return {
         "media_type": media_type,
         "media_id": media_id,
@@ -154,4 +149,58 @@ def plex_watchlist(request, media_type: str, media_id: int):
         request,
         "integrations/plex_watchlist_panel.html",
         _panel_context(media_type, media_id, state, error),
+    )
+
+
+@require_GET
+def plex_extras(request, media_type: str, media_id: int):
+    """HTMX fragment: the deferred Plex link for the detail links popup.
+
+    Plex's cloud rating key is not part of TMDB metadata, so resolving it means
+    a catalog search. Doing that on the render path would put a Plex request in
+    front of every detail page, so the chip is resolved after the page renders
+    and swapped into the "External links" section, the same pattern as the
+    Rotten Tomatoes extras. An unresolved or unsupported title leaves the slot
+    empty without failing the page.
+    """
+    user = request.user
+    plex_account = getattr(user, "plex_account", None)
+    plex_link = None
+    if plex_account and plex_account.plex_token and media_type in PUSH_MEDIA_TYPES:
+        try:
+            rating_key = cached_cloud_key(Sources.TMDB.value, media_type, media_id)
+            if rating_key is None:
+                target = _resolve_target(media_type, media_id, user)
+                rating_key = cloud_rating_key(
+                    target, plex_account.plex_token, user=user
+                )
+            if rating_key:
+                plex_link = _build_detail_link_entry(
+                    "Plex Discover", item_page_url(rating_key), "plexdiscover"
+                )
+        except PlexWatchlistPushError as exc:
+            # A definitive no-match is worth remembering so the title does not
+            # re-search the catalog on every page load. Transient Plex errors
+            # are not cached: one outage must not hide the link for everyone.
+            remember_cloud_key_miss(Sources.TMDB.value, media_type, media_id)
+            logger.warning(
+                "Plex link unavailable for media_type=%s media_id=%s: %s",
+                media_type,
+                media_id,
+                exception_summary(exc),
+            )
+        except plex_api.PlexClientError as exc:
+            logger.warning(
+                "Plex link lookup failed for media_type=%s media_id=%s: %s",
+                media_type,
+                media_id,
+                exception_summary(exc),
+            )
+        except Exception:  # pragma: no cover - never break the links popup
+            logger.exception("Unexpected Plex link error")
+
+    return render(
+        request,
+        "integrations/plex_extras.html",
+        {"plex_link": plex_link},
     )

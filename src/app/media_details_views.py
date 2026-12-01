@@ -53,6 +53,7 @@ from app.detail_builders import (
     _build_trakt_popularity_context,
     build_book_formats,
     build_detail_link_sections,
+    build_plex_extras_url,
 )
 from app.detail_related import (
     drop_recommendations_if_hidden,
@@ -2214,6 +2215,14 @@ def media_details(
             )
             if media_type in rottentomatoes.LINKED_MEDIA_TYPES
             else None
+        ),
+        "plex_extras_url": build_plex_extras_url(
+            request.user,
+            source,
+            media_type,
+            media_id,
+            public_view=public_view,
+            secondary=render_secondary_only,
         ),
         "detail_tag_sections": build_detail_tag_sections(
             media_metadata,

@@ -437,6 +437,11 @@ urlpatterns = [
         name="plex_watchlist",
     ),
     path(
+        "plex/extras/<str:media_type>/<int:media_id>/",
+        plex_watchlist_push_views.plex_extras,
+        name="plex_extras",
+    ),
+    path(
         "webhook/seerr/global/",
         views.seerr_global_webhook,
         name="seerr_global_webhook",
