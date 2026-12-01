@@ -325,10 +325,7 @@ def provider_detail(request, slug):
         if slug == "youtube":
             context["account_connection"]["messages"] = {
                 "disconnected": _(
-                    "In a private window, sign in to youtube.com/feed/history. Open developer tools > Network "
-                    "and reload. Right-click the Document request named history (or an XHR/Fetch request "
-                    "containing youtubei), Copy as cURL, paste it here and close the window. Unofficial, at "
-                    "your own risk. Treat it like a password."),
+                    "Follow the steps below, then paste here. Unofficial, at your own risk. Treat it like a password."),
                 "connected": _("Your history syncs every 15 minutes. Paste a new cURL to replace the sign-in."),
                 "attention": _("YouTube signed this session out. Paste a new cURL."),
             }
@@ -431,7 +428,7 @@ def provider_detail(request, slug):
         context["account_connection"]["submitLabel"] = _("Connect GPodder")
     if tab in {"connection", "tracking"} and slug in {"emby", "kodi", "navidrome", "nuvio"}:
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
-    if (tab == "tracking" and slug == "tautulli") or (tab == "connection" and slug in {"jellyfin", "seerr", "plex"}) or (tab in {"connection", "import", "tracking"} and slug == "stremio"):
+    if (tab == "tracking" and slug == "tautulli") or (tab == "connection" and slug in {"jellyfin", "seerr", "plex", "youtube"}) or (tab in {"connection", "import", "tracking"} and slug == "stremio"):
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
     if slug == "wetrakr" and tab == "import":
         # Rebuilt from this form when the native client submits the account source.

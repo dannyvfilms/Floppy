@@ -859,6 +859,17 @@ class ViewTests(SyncTestCase):
         # The Takeout upload itself still runs once.
         self.assertTrue(preferences["fixedFrequency"])
 
+    def test_connection_tab_lists_the_steps_in_order(self):
+        """The steps follow what a person does in the browser."""
+        url = reverse("provider_detail", args=["youtube"]) + "?tab=connection"
+
+        response = self.client.get(url)
+
+        guide = response.context["setup_guides"][0]
+        self.assertEqual(len(guide["steps"]), 6)
+        self.assertFalse(guide["collapsed"])
+        self.assertContains(response, "Copy as cURL")
+
     def test_provider_pages_never_show_the_cookie(self):
         """Every tab renders, connected or not, without the secret."""
         for connected in (False, True):

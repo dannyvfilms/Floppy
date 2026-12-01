@@ -24,27 +24,19 @@ API](#other-ways-to-get-history-in) instead.
 
 ## Connect
 
-1. Open a new private or incognito window, sign in, and go to
-   `https://www.youtube.com/feed/history`.
-2. Open the developer tools and their Network tab, then reload the page. In
-   Safari, first turn on **Settings > Advanced > Show features for web
-   developers**; the tools are then under **Develop > Show Web Inspector**.
-3. Right-click one of these and choose **Copy as cURL**:
+1. In a private window, sign in to `https://www.youtube.com`.
+2. Right-click the page, choose **Inspect** and open **Network**. In Safari,
+   first turn on **Settings > Advanced > Show features for web developers**.
+3. With it open, type `youtube.com/feed/history` in the address bar. Clicking to
+   History inside YouTube does not make the request you need.
+4. Find the **Document** request called **history**.
+5. Right-click it, choose **Copy as cURL**, and paste it into
+   **Providers > YouTube > Connection**.
+6. Close the private window without signing out.
 
-   | Type filter | Name | Address |
-   |---|---|---|
-   | Document | `history` | `https://www.youtube.com/feed/history` |
-   | XHR/Fetch (if the first is missing) | `browse`, or any other | contains `www.youtube.com/youtubei/` |
-
-   The Document request only appears when the page is reloaded with the Network
-   tab already open. The copy must contain a `Cookie` line (or `-b`). Other
-   requests, such as ones to `youtube.com` without `www`, carry no sign-in. If
-   Safari's copy has no cookie line, use Chrome or Firefox.
-4. In Floppy, open **Providers > YouTube > Connection**, paste all of it and
-   connect. Floppy takes the sign-in cookies out of it and discards the rest.
-   The `Cookie` header value on its own also works. A link does not: it carries
-   no sign-in.
-5. Close the private window without signing out.
+No history request? Under **XHR/Fetch**, search `youtubei` and copy any request.
+The copy must contain a `Cookie` line (or `-b`); the `Cookie` value on its own
+also works. A link does not: it carries no sign-in.
 
 Closing the window matters: YouTube renews the cookies of a session that stays
 open in a browser, which signs the copy out. Floppy saves the renewals YouTube
