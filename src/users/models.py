@@ -2120,6 +2120,10 @@ class User(AbstractUser):
             ],
             "kavita": ["Import from Kavita", "Import from Kavita (Recurring)"],
             "komga": ["Import from Komga", "Import from Komga (Recurring)"],
+            "bookorbit": [
+                "Import from BookOrbit",
+                "Import from BookOrbit (Recurring)",
+            ],
             "storyteller": [
                 "Import from Storyteller",
                 "Import from Storyteller (Recurring)",
@@ -2154,6 +2158,7 @@ class User(AbstractUser):
             "audiobookshelf": ["Import from Audiobookshelf (Recurring)"],
             "kavita": ["Import from Kavita (Recurring)"],
             "komga": ["Import from Komga (Recurring)"],
+            "bookorbit": ["Import from BookOrbit (Recurring)"],
             "hardcover": ["Import from Hardcover Account"],
             "storyteller": ["Import from Storyteller (Recurring)"],
             "pocketcasts": ["Import from Pocket Casts (Recurring)"],

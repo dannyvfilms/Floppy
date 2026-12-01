@@ -80,6 +80,14 @@ class StatisticsComparisonTests(FloppyApiTestCase):
         self.assertEqual(last_30["range"]["range_name"], "Last 30 Days")
         self.assertEqual(this_month["range"]["range_name"], "This Month")
 
+    def test_saved_default_keeps_its_name_on_a_colliding_day(self):
+        """With nothing sent, the saved range is named as saved."""
+        self.user1.statistics_default_range = "Last 30 Days"
+        self.user1.save(update_fields=["statistics_default_range"])
+        with self._fixed_today():
+            payload = self._overview(start_date="", end_date="").json()
+        self.assertEqual(payload["range"]["range_name"], "Last 30 Days")
+
     def test_explicit_dates_still_get_an_identified_name(self):
         """Dates without range_name keep the server-side identification."""
         with self._fixed_today():
