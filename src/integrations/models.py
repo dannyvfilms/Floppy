@@ -3080,3 +3080,92 @@ class TautulliImportedPlay(models.Model):
         """Readable representation."""
         return f"TautulliImportedPlay({self.account_id}, {self.key})"
 
+
+class YouTubeAccount(models.Model):
+    """Store one user's signed-in YouTube session for history sync."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="youtube_account",
+    )
+    cookies = models.TextField(help_text="Encrypted YouTube session cookies")
+    account_key = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        help_text="Digest of the YouTube account, to notice a different one",
+    )
+    connection_broken = models.BooleanField(default=False)
+    last_error_message = models.TextField(blank=True, default="")
+    failure_count = models.PositiveIntegerField(default=0)
+    last_failed_at = models.DateTimeField(null=True, blank=True)
+    retry_after = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Scheduled syncs wait until then after a failure",
+    )
+    last_sync_at = models.DateTimeField(null=True, blank=True)
+    synced_through = models.DateField(
+        null=True,
+        blank=True,
+        help_text="Day of the last complete sync of the recent history",
+    )
+    backfill_active = models.BooleanField(default=False)
+    backfill_until = models.DateField(
+        null=True,
+        blank=True,
+        help_text="Stop the backfill here; empty means all of the history",
+    )
+    backfill_cursor = models.TextField(
+        blank=True,
+        default="",
+        help_text="YouTube's token for the next older page",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "YouTube account"
+        verbose_name_plural = "YouTube accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"YouTubeAccount({self.user.username})"
+
+    @property
+    def is_connected(self):
+        """Return True when the saved session is believed to work."""
+        return bool(self.cookies) and not self.connection_broken
+
+
+class YouTubeSeenPlay(models.Model):
+    """Remember a video day the history sync has delivered.
+
+    Outlives the play, so a play the user deletes is not brought back.
+    Disconnecting removes these.
+    """
+
+    account = models.ForeignKey(
+        YouTubeAccount,
+        on_delete=models.CASCADE,
+        related_name="seen_plays",
+    )
+    key = models.CharField(max_length=64, help_text="'<video id>:<day>'")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Model options."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account", "key"],
+                name="integrations_youtubeseenplay_unique_account_key",
+            ),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"YouTubeSeenPlay({self.account_id}, {self.key})"

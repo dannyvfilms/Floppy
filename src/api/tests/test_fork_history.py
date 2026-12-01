@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from django.utils import timezone
 
-from app.models import Movie, Status
+from app.models import Item, Movie, Status
 from users.models import SavedView
 
 from .base import FloppyApiTestCase
@@ -26,6 +26,45 @@ class HistoryGenresTests(FloppyApiTestCase):
         """Anonymous callers are rejected."""
         response = self.call_api("get", "api_history_genres", headers=self.invalid_auth_headers)
         self.assertEqual(response.status_code, HTTP.FORBIDDEN)
+
+    def test_groups_combined_genres_by_media_type(self):
+        Item.objects.filter(pk=self.movie_medias[0].item_id).update(
+            genres=["Action"], implied_genres=["action", "Adventure"],
+        )
+        Item.objects.filter(pk=self.game_medias[0].item_id).update(genres=["Puzzle"])
+        response = self.call_api("get", "api_history_genres", headers=self.auth_headers)
+        self.assertEqual(response.status_code, HTTP.OK)
+        groups = response.json()["genre_groups"]
+        self.assertEqual(groups["movie"], ["Action", "Adventure"])
+        self.assertEqual(groups["game"], ["Puzzle"])
+
+    def test_any_genre_matches_either_field_in_history_and_releases(self):
+        now = timezone.now()
+        first, second, third = self.movie_medias[:3]
+        for movie, explicit, implied in (
+            (first, ["Action"], []),
+            (second, [], ["Adventure"]),
+            (third, ["Comedy"], []),
+        ):
+            Item.objects.filter(pk=movie.item_id).update(
+                genres=explicit, implied_genres=implied, release_datetime=now,
+            )
+            movie.status = Status.COMPLETED.value
+            movie.end_date = now
+            movie.save()
+
+        for route in ("api_history", "api_history_release"):
+            with self.subTest(route=route):
+                response = self.call_api(
+                    "get", route, params={"media_type": "movie", "genre_any": "action,Adventure"},
+                    headers=self.auth_headers,
+                )
+                self.assertEqual(response.status_code, HTTP.OK)
+                media_ids = {
+                    entry["item"]["media_id"]
+                    for day in response.json()["results"] for entry in day["entries"]
+                }
+                self.assertEqual(media_ids, {first.item.media_id, second.item.media_id})
 
 
 class HistoryEntryTests(FloppyApiTestCase):
@@ -224,13 +263,13 @@ class HistoryFeedExtrasTests(FloppyApiTestCase):
         response = self.call_api(
             "post",
             "api_history_saved_views",
-            payload={"name": "Movies", "query": "media_type=movie&bogus=1"},
+            payload={"name": "Movies", "query": "media_type=movie&genre_any=Action%2CAdventure&bogus=1"},
             headers=self.auth_headers,
         )
         self.assertEqual(response.status_code, HTTP.CREATED, response.content)
         saved = SavedView.objects.get(user=self.user1, name="Movies")
         self.assertEqual(saved.media_type, "history")
-        self.assertEqual(saved.query, "media_type=movie")
+        self.assertEqual(saved.query, "media_type=movie&genre_any=Action%2CAdventure")
 
     def test_saved_view_needs_a_name(self):
         """An empty name returns 400."""
@@ -241,3 +280,31 @@ class HistoryFeedExtrasTests(FloppyApiTestCase):
             headers=self.auth_headers,
         )
         self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
+
+
+class HistoryListArtworkTests(FloppyApiTestCase):
+    """GET /history/?artwork=list."""
+
+    def setUp(self):
+        """Give the first movie a dated play."""
+        super().setUp()
+        movie = self.movie_medias[0]
+        movie.status = Status.COMPLETED.value
+        movie.end_date = timezone.now() - timedelta(days=2)
+        movie.save()
+
+    def _entries(self, **query):
+        response = self.call_api(
+            "get", "api_history", params=query, headers=self.auth_headers
+        )
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        return [entry for day in response.json()["results"] for entry in day["entries"]]
+
+    def test_list_artwork_is_opt_in(self):
+        """Only a client that asks gets the extra fields."""
+        plain = self._entries()
+        self.assertTrue(plain)
+        self.assertNotIn("landscape", plain[0])
+        listed = self._entries(artwork="list")
+        self.assertIn("landscape", listed[0])
+        self.assertIn("release_year", listed[0])
