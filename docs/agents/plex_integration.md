@@ -151,19 +151,27 @@ direction of `PlexAccount`; the inbound mirror stays in
     the cache is an optimization, not a source of truth.
 -   **Season and anime routes resolve to the show row** (Plex watchlists
     shows as a whole); only TMDB-sourced movies, shows and anime offer the
-    chip, matching the Seerr chip's ground rule.
--   **The panel links to the title, not the watchlist.** "Open on Plex" uses
-    Plex Web's Discover deep link
+    chip, matching the Seerr chip's ground rule. A MAL-sourced anime route
+    resolves through Floppy's MAL->TMDB anime identity (the same mapping the
+    metadata overlay uses), with a strict, unique-exact TMDB title match as
+    the fallback when the pinned mapping has no entry; ambiguity refuses
+    rather than guesses. The MAL row keeps the resolved cloud key, so the
+    chip renders inline from then on.
+-   **The panel links to the title, not the watchlist.** "Open in Plex Discover"
+    uses Plex Web's Discover deep link
     (`#!/provider/tv.plex.provider.discover/details?key=%2Flibrary%2Fmetadata%2F<ratingKey>`),
     built from the same cloud key the toggle uses.
 -   **The detail links popup carries a "Plex Discover" chip.** It points at the
     catalog page and is distinct from the "Players → Plex" server link: the
     latter only exists for a copy on the user's server, the former for any
-    title Plex can identify. Because the cloud key is not in TMDB metadata, the
-    chip is resolved after paint by the `plex_extras` fragment (the same
+    title Plex can identify. Because the cloud key is not in provider metadata,
+    the chip is resolved after paint by the `plex_extras` fragment (the same
     pattern as the Rotten Tomatoes extras) and swapped out of band; the
     fragment is skipped once the key is cached, and the page render itself
-    only reads caches.
+    only reads caches. Pages whose deferred slots are still pending carry the
+    External links section even when they have no chips yet, so the slots
+    render (a MAL anime page with no external-link chips is the case that
+    needed this).
 -   **404 on userState is a normal answer** meaning "not watchlisted"; the
     panel renders state from the account on every open and re-reads it after
     a toggle so Plex, not the click, decides what the button says next.
