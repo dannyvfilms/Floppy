@@ -2561,7 +2561,7 @@ def audiobookshelf_connect(request):
 
     try:
         client = AudiobookshelfClient(base_url, api_token)
-        client.get_me()
+        client.get_me(timeout=helpers.SELF_HOSTED_CHECK_TIMEOUT)
     except AudiobookshelfAuthError as exc:
         messages.error(request, str(exc))
         return _integration_redirect(request)

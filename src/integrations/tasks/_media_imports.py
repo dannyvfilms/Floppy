@@ -318,11 +318,43 @@ def import_media(
     return format_import_message(imported_counts, warnings)
 
 
-def _run_arr_import(service_name, importer_func, user_id, mode, instance_id=None):
+# Seconds before each further try at a server that did not answer. Queued with a
+# countdown, so no worker waits; after the last one the next scheduled sync runs.
+ARR_RETRY_DELAYS = (2 * 60, 10 * 60)
+
+
+def _run_arr_import(
+    service_name,
+    importer_func,
+    user_id,
+    mode,
+    instance_id=None,
+    *,
+    retry_task,
+    attempt=0,
+):
     """Run ARR imports without surfacing expected connection failures as task tracebacks."""
     try:
         return import_media(
             importer_func, None, user_id, mode, instance_id=instance_id
+        )
+    except helpers.ConnectionUnreachableError as exc:
+        logger.warning("%s import failed for user %s: %s", service_name, user_id, exc)
+        if attempt >= len(ARR_RETRY_DELAYS):
+            return f"{service_name} import failed: {exc}"
+        delay = ARR_RETRY_DELAYS[attempt]
+        retry_task.apply_async(
+            kwargs={
+                "user_id": user_id,
+                "mode": mode,
+                "instance_id": instance_id,
+                "attempt": attempt + 1,
+            },
+            countdown=delay,
+        )
+        return (
+            f"{service_name} import failed: {exc}. "
+            f"Trying again in {delay // 60} minutes."
         )
     except helpers.MediaImportError as exc:
         logger.warning("%s import failed for user %s: %s", service_name, user_id, exc)
@@ -901,10 +933,16 @@ def import_jellyfin_playback_reporting(file, user_id, mode="new", account_id=Non
 
 
 @shared_task(name="Import from Radarr")
-def import_radarr(user_id, mode="new", username=None, instance_id=None):
+def import_radarr(user_id, mode="new", username=None, instance_id=None, attempt=0):
     """Celery task for importing movie collection data from Radarr."""
     return _run_arr_import(
-        "Radarr", radarr.importer, user_id, mode, instance_id=instance_id
+        "Radarr",
+        radarr.importer,
+        user_id,
+        mode,
+        instance_id=instance_id,
+        retry_task=import_radarr,
+        attempt=attempt,
     )
 
 
@@ -917,15 +955,26 @@ def import_radarr_recurring(instance_id):
         pk=instance_id
     )
     return _run_arr_import(
-        "Radarr", radarr.importer, user_id, "new", instance_id=instance_id
+        "Radarr",
+        radarr.importer,
+        user_id,
+        "new",
+        instance_id=instance_id,
+        retry_task=import_radarr,
     )
 
 
 @shared_task(name="Import from Mylar3")
-def import_mylar(user_id, mode="new", username=None, instance_id=None):
+def import_mylar(user_id, mode="new", username=None, instance_id=None, attempt=0):
     """Celery task for importing comic collection data from Mylar3."""
     return _run_arr_import(
-        "Mylar3", mylar.importer, user_id, mode, instance_id=instance_id
+        "Mylar3",
+        mylar.importer,
+        user_id,
+        mode,
+        instance_id=instance_id,
+        retry_task=import_mylar,
+        attempt=attempt,
     )
 
 
@@ -938,15 +987,26 @@ def import_mylar_recurring(instance_id):
         pk=instance_id
     )
     return _run_arr_import(
-        "Mylar3", mylar.importer, user_id, "new", instance_id=instance_id
+        "Mylar3",
+        mylar.importer,
+        user_id,
+        "new",
+        instance_id=instance_id,
+        retry_task=import_mylar,
     )
 
 
 @shared_task(name="Import from Kapowarr")
-def import_kapowarr(user_id, mode="new", username=None, instance_id=None):
+def import_kapowarr(user_id, mode="new", username=None, instance_id=None, attempt=0):
     """Celery task for importing comic collection data from Kapowarr."""
     return _run_arr_import(
-        "Kapowarr", kapowarr.importer, user_id, mode, instance_id=instance_id
+        "Kapowarr",
+        kapowarr.importer,
+        user_id,
+        mode,
+        instance_id=instance_id,
+        retry_task=import_kapowarr,
+        attempt=attempt,
     )
 
 
@@ -959,7 +1019,12 @@ def import_kapowarr_recurring(instance_id):
         pk=instance_id
     )
     return _run_arr_import(
-        "Kapowarr", kapowarr.importer, user_id, "new", instance_id=instance_id
+        "Kapowarr",
+        kapowarr.importer,
+        user_id,
+        "new",
+        instance_id=instance_id,
+        retry_task=import_kapowarr,
     )
 
 
@@ -986,10 +1051,16 @@ def remove_collection_source_states(user_id, source, instance_id):
 
 
 @shared_task(name="Import from Sonarr")
-def import_sonarr(user_id, mode="new", username=None, instance_id=None):
+def import_sonarr(user_id, mode="new", username=None, instance_id=None, attempt=0):
     """Celery task for importing TV collection data from Sonarr."""
     return _run_arr_import(
-        "Sonarr", sonarr.importer, user_id, mode, instance_id=instance_id
+        "Sonarr",
+        sonarr.importer,
+        user_id,
+        mode,
+        instance_id=instance_id,
+        retry_task=import_sonarr,
+        attempt=attempt,
     )
 
 
@@ -1002,7 +1073,12 @@ def import_sonarr_recurring(instance_id):
         pk=instance_id
     )
     return _run_arr_import(
-        "Sonarr", sonarr.importer, user_id, "new", instance_id=instance_id
+        "Sonarr",
+        sonarr.importer,
+        user_id,
+        "new",
+        instance_id=instance_id,
+        retry_task=import_sonarr,
     )
 
 
