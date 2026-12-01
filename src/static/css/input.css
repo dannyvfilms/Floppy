@@ -4484,6 +4484,15 @@ html.light .theme-toggle-icon-moon {
   }
 }
 
+/* Ordinary phones (up to 480px, e.g. 440px iPhone Pro Max) fill the row with the preferred
+   column count instead of capping cards and leaving blank space on the right. The cap only
+   applies from 481px, the unfolded Duo and tablets, where extra width should add cards. */
+@media (max-width: 480px) {
+  body[data-mobile-grid] {
+    --card-cap: 100vw;
+  }
+}
+
 @media (min-width: 769px) {
   .stat-scroll-safe {
     max-width: none;

@@ -416,9 +416,6 @@
   .bottom-1 {
     bottom: calc(var(--spacing) * 1);
   }
-  .bottom-2 {
-    bottom: calc(var(--spacing) * 2);
-  }
   .bottom-6 {
     bottom: calc(var(--spacing) * 6);
   }
@@ -616,6 +613,9 @@
   }
   .mt-8 {
     margin-top: calc(var(--spacing) * 8);
+  }
+  .mt-10 {
+    margin-top: calc(var(--spacing) * 10);
   }
   .mt-12 {
     margin-top: calc(var(--spacing) * 12);
@@ -2133,9 +2133,6 @@
       border-color: color-mix(in oklab, var(--color-white) 30%, transparent);
     }
   }
-  .bg-\[\#2a2f35\] {
-    background-color: #2a2f35;
-  }
   .bg-\[color-mix\(in_srgb\,var\(--color-surface\)_90\%\,black\)\] {
     background-color: var(--color-surface);
     @supports (color: color-mix(in lab, red, red)) {
@@ -2448,12 +2445,6 @@
       background-color: color-mix(in oklab, var(--color-gray-600) 20%, transparent);
     }
   }
-  .bg-gray-600\/90 {
-    background-color: color-mix(in srgb, oklch(44.6% 0.03 256.802) 90%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-gray-600) 90%, transparent);
-    }
-  }
   .bg-gray-700 {
     background-color: var(--color-gray-700);
   }
@@ -2461,12 +2452,6 @@
     background-color: color-mix(in srgb, oklch(37.3% 0.034 259.733) 60%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-gray-700) 60%, transparent);
-    }
-  }
-  .bg-gray-700\/80 {
-    background-color: color-mix(in srgb, oklch(37.3% 0.034 259.733) 80%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-gray-700) 80%, transparent);
     }
   }
   .bg-gray-900\/90 {
@@ -3677,10 +3662,6 @@
     --tw-duration: 500ms;
     transition-duration: 500ms;
   }
-  .duration-1000 {
-    --tw-duration: 1000ms;
-    transition-duration: 1000ms;
-  }
   .ease-in {
     --tw-ease: var(--ease-in);
     transition-timing-function: var(--ease-in);
@@ -3688,10 +3669,6 @@
   .ease-in-out {
     --tw-ease: var(--ease-in-out);
     transition-timing-function: var(--ease-in-out);
-  }
-  .ease-linear {
-    --tw-ease: linear;
-    transition-timing-function: linear;
   }
   .ease-out {
     --tw-ease: var(--ease-out);
@@ -4097,16 +4074,6 @@
       }
     }
   }
-  .hover\:bg-black\/75 {
-    &:hover {
-      @media (hover: hover) {
-        background-color: color-mix(in srgb, #000 75%, transparent);
-        @supports (color: color-mix(in lab, red, red)) {
-          background-color: color-mix(in oklab, var(--color-black) 75%, transparent);
-        }
-      }
-    }
-  }
   .hover\:bg-black\/80 {
     &:hover {
       @media (hover: hover) {
@@ -4380,13 +4347,6 @@
     &:hover {
       @media (hover: hover) {
         color: var(--color-text);
-      }
-    }
-  }
-  .hover\:text-\[var\(--color-text-primary\)\] {
-    &:hover {
-      @media (hover: hover) {
-        color: var(--color-text-primary);
       }
     }
   }
@@ -5522,6 +5482,11 @@
       height: 100%;
     }
   }
+  .md\:max-h-\[calc\(100vh-7rem\)\] {
+    @media (width >= 48rem) {
+      max-height: calc(100vh - 7rem);
+    }
+  }
   .md\:min-h-36 {
     @media (width >= 48rem) {
       min-height: calc(var(--spacing) * 36);
@@ -5602,11 +5567,6 @@
       width: 100%;
     }
   }
-  .md\:max-h-\[calc\(100vh-7rem\)\] {
-    @media (width >= 48rem) {
-      max-height: calc(100vh - 7rem);
-    }
-  }
   .md\:max-w-\[250px\] {
     @media (width >= 48rem) {
       max-width: 250px;
@@ -5656,6 +5616,11 @@
   .md\:grid-cols-4 {
     @media (width >= 48rem) {
       grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  .md\:grid-cols-5 {
+    @media (width >= 48rem) {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
     }
   }
   .md\:grid-cols-\[250px_1fr\] {
@@ -9652,6 +9617,11 @@ html.light .theme-toggle-icon-moon {
   }
   [data-mobile-grid] .home-row-card {
     width: min(calc((100% - (var(--card-cols) - 1) * 1rem) / var(--card-cols)), var(--card-cap)) !important;
+  }
+}
+@media (max-width: 480px) {
+  body[data-mobile-grid] {
+    --card-cap: 100vw;
   }
 }
 @media (min-width: 769px) {
