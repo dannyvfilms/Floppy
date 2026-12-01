@@ -11,6 +11,8 @@ from django.utils.translation import gettext_lazy as _
 from app.icon_specs import file_icon
 
 # (group id, group title, [(item id, label, page id, icon file, url name)])
+# Built once per process, so the labels must stay lazy: gettext here would keep
+# the first visitor's language for everyone.
 SETTINGS_NAVIGATION = [
     (
         "general",

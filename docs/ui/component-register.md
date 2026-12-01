@@ -659,6 +659,10 @@ Expo's shared `DetailEpisodeHeader` receives the viewer's count of completed wat
 `DetailTrackSplit` shares the tracking button between the PWA and Expo's
 `DetailActionBar`. The web adapter bridges actions to the server-rendered fallback
 and its modal/HTMX behavior; Expo supplies actions and its native menu sheet.
+While a check-in is saving, the primary button shows a spinner in place of its
+icon and is disabled (`primary.busy`), on both platforms: the web adapter reads
+HTMX's request events from the fallback button, and Expo sets it around its
+check-in call.
 Status: partial/coexisting, Primitives. The fallback retires when web owns the
 tracking dialogs and server response lifecycle. The web menu is anchored while
 native uses its existing adaptive sheet. iOS and Android: Expo Go simulator and
@@ -1582,3 +1586,26 @@ DropdownMenu remains shared and partial/coexisting across its existing consumers
 - Tracking date row (`TrackDateRow`): an open date or time panel has a Clear button that empties the date, restoring the old picker's ability to remove a recorded date.
 
 - Person lists (`PersonHero` in `frontend/ui/People.jsx`, mounted by `mountPeople.jsx`, `PeopleView` and Expo `PeopleScreen`; `ListPeople` in `frontend/ui/ListPeople.jsx`, new, universal react-native, mounted by Expo `ListDetailScreen` and the web people island; `person_hero.html` fallback; People fallback in `lists/components/list_people.html`): the person hero takes an optional `onAddToLists` and shows an "Add to lists" button. On web it opens the shared lists popup (`ListsForm`) pointed at `person_lists_modal`; in Expo it opens the same `ListsForm` in an `AdaptivePresentationSheet`, loading and saving through `/api/v1/people/{source}/{id}/lists/` (scope `lists:read`/`lists:write`). People are saved on existing custom lists (`CustomListPerson`) and list detail returns them as `people`. Status: `PersonHero` is React-owned on web and native (server fallback kept on web); `ListPeople` is React-owned on web (mounted by `mountPeople.jsx` as kind `listPeople`, server People markup kept as the fallback in `lists/components/list_people.html`) and in Expo. Consumers: web person pages and list pages, Expo person page and list detail. Carve-out: the lists sheet is the Expo sheet, not the web popup, as for media. Verification: Browser: see the review artifact. iOS: Expo Go on an iPhone 16 simulator loaded the app and bundled the new screens, but the feature screens were not reached (signed out), so structural only. Android: Not verified.
+
+- 2026-11-29 WeTrakr account import (#1292): on the Import tab `frontend/pages/ProviderDetailView.jsx` shows the WeTrakr account form (provider form `wetrakr_import`) and, when not connected, a "Connect first" card from `accountImportAction` (`expo/app/data/providersTransportCore.js`), both above the file upload. Web keeps the server template (`provider_import.html`) with the settings-form island. Browser: checked. iOS: checked in the simulator (Expo Go). Android: not verified.
+
+- 2026-11-29 provider import sources (#1292): a provider with more than one way to import (WeTrakr, Hardcover, Trakt, Jellyfin) shows one card with a `Source` dropdown (`frontend/providers/ProviderFileImportView.jsx`, model built by `users.provider_ui`); AniList (`ImportSettings.jsx`) uses the same dropdown instead of its toggle. Frequency, time and mode come only from the import preferences card, including `ProviderImportPanel.jsx`. Server fallback: `import_sources_fallback.html`. This replaces the earlier WeTrakr-only layout. Browser: default state seen for WeTrakr only; switching sources and iOS not yet checked. Android: not verified.
+
+- 2026-11-30 AniList source labels (`ImportSettings.jsx`, `ProviderSettingsView.jsx`): the Source options read "Public profile" and "Private profile", as on Trakt. Browser: settings-card tests pass. iOS and Android: not verified.
+
+- 2026-11-30 native import card: with a `Source` dropdown the Expo Import tab draws the "Import options" card above the schedules (`ProviderDetailView.jsx`), matching the web. iOS: account and export-file sources checked for WeTrakr in the simulator. Android: not verified.
+
+- 2026-11-30 AniList and Jellyfin on the shared import layout (#1292): both draw `Import preferences` beside the Source card like the other providers. AniList's own `ImportSettings` composition is removed (`ImportSettings.jsx` keeps `ImportPreferencesCard`); Jellyfin's automatic-pull toggle is now the `Import Frequency` choice on a per-connection preferences card (`hideTime`, `note`, connection save in `mountImportPreferences.jsx`/`transport.web.js` and `ProviderDetailView.jsx`).
+
+- Setup guide redesign (issue #1449 review, 2026-11-30): `frontend/ui/SetupGuide.jsx` is one card for every provider (Tautulli, Plex, Jellyfin, Emby, Kodi, Seerr, Stremio, Navidrome, Nuvio, onboarding): value to copy, `actions`, numbered steps, `notes` (previously not drawn), and a `SelectField` for `methods`. Server fallback `setup_guide.html`. `ImportPreferencesCard` draws fixed schedules as locked dropdowns for every fixed-schedule provider. Web: Chromium, desktop and 390px (Tautulli, Jellyfin, Koito). iOS and Android: not verified.
+
+- Tautulli provider (issue #1449, 2026-11-30): no new component. A `tautulli` entry in the provider catalog feeds the shared `ProviderPageView`, `CatalogCard`, `AccountConnection`, `SettingsForm` (user choice, sync, full import, new webhook URL; each model carries `tab` so Expo draws it) and `SetupGuide`, with the existing server templates as fallbacks (`provider_import.html`, `content_legacy.html`). Web: Chromium against a local server and a fake Tautulli, desktop and 390px. iOS and Android: see the source map entry.
+
+- ListenBrainz file import (issue #1442, 2026-11-29): a new `listenbrainz` entry in `provider_ui.FILE_IMPORTS`, rendered by the existing shared `ProviderPageView`, `CatalogCard` and `ProviderFileImportView` on web and Expo, with `file_import_fallback.html` and the `provider_import.html` modal as server fallbacks. No component code changed. Web: Chromium against a local server (directory, Import, Activity, phone width). iOS: Expo Go on an iPhone 16 Pro simulator (directory search, Overview, Import, picking a zip and queuing it). Android: not run.
+
+- BookOrbit provider (issue #1516, 2026-11-30): a new account provider rendered entirely by existing shared components, with
+  no component or styling changes. Connection tab: `AccountConnection.jsx` (`provider_views.ACCOUNT_CONNECTIONS`, setup text in
+  `CONNECTION_HELP`). Import tab: the account import action card (`mountAccountImportAction.jsx`) and the shared read-only
+  import preferences. Server fallback lists in `provider_import.html` include the new slug.
+  The Expo Import tab draws its Sync now card from `api.fork_views_providers.SYNC_NOW`, which now lists BookOrbit,
+  Komga and Kavita. Web: browser checked. iOS: simulator checked (overview, connection, import, sync). Android: not verified.

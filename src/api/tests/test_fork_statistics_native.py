@@ -1,6 +1,10 @@
 # FORK: statistics comparison, preferences, talent and featured-person
 # endpoints the native Statistics screen uses.
+from datetime import date
 from http import HTTPStatus as HTTP  # noqa: N814
+from unittest.mock import patch
+
+from django.utils import timezone
 
 from .base import FloppyApiTestCase
 
@@ -51,6 +55,46 @@ class StatisticsComparisonTests(FloppyApiTestCase):
         all_time = self._overview(range_name="All Time", start_date="", end_date="").json()
         self.assertEqual(all_time["range"]["range_name"], "All Time")
         self.assertIsNone(all_time["range"]["start_date"])
+
+    def _fixed_today(self):
+        """Pin the server's "today" to the 30th, where two ranges collide."""
+        real_localdate = timezone.localdate
+
+        def fake_localdate(value=None):
+            return date(2024, 12, 30) if value is None else real_localdate(value)
+
+        return patch(
+            "api.fork_views_statistics.timezone.localdate",
+            side_effect=fake_localdate,
+        )
+
+    def test_named_range_keeps_its_name_on_a_colliding_day(self):
+        """On the 30th Last 30 Days and This Month share dates; the request wins."""
+        with self._fixed_today():
+            last_30 = self._overview(
+                range_name="Last 30 Days", start_date="", end_date=""
+            ).json()
+            this_month = self._overview(
+                range_name="This Month", start_date="", end_date=""
+            ).json()
+        self.assertEqual(last_30["range"]["range_name"], "Last 30 Days")
+        self.assertEqual(this_month["range"]["range_name"], "This Month")
+
+    def test_saved_default_keeps_its_name_on_a_colliding_day(self):
+        """With nothing sent, the saved range is named as saved."""
+        self.user1.statistics_default_range = "Last 30 Days"
+        self.user1.save(update_fields=["statistics_default_range"])
+        with self._fixed_today():
+            payload = self._overview(start_date="", end_date="").json()
+        self.assertEqual(payload["range"]["range_name"], "Last 30 Days")
+
+    def test_explicit_dates_still_get_an_identified_name(self):
+        """Dates without range_name keep the server-side identification."""
+        with self._fixed_today():
+            payload = self._overview(
+                start_date="2024-12-01", end_date="2024-12-30"
+            ).json()
+        self.assertEqual(payload["range"]["range_name"], "This Month")
 
     def test_total_activity_comparison_names_the_period(self):
         """The summary card's delta carries a period label."""

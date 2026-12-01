@@ -6,7 +6,6 @@ import { Tooltip } from '../ui/controls/Tooltip';
 import { SelectField } from '../ui/SelectField';
 import { SettingsCard } from '../settings/SettingsCard';
 import { TextField } from '../ui/TextField';
-import { ToggleChip } from '../ui/ToggleChip';
 import { isLightTheme, toneText } from '../settings/statusTones';
 
 const defaultPalette = {
@@ -62,19 +61,6 @@ const defaultLabels = {
   saved: 'Preferences saved',
   saveError: 'Could not save preferences. Try again.',
   retry: 'Retry',
-  options: 'Import options',
-  description: 'Import your library using the selected preferences.',
-  publicLabel: 'Public',
-  privateLabel: 'Private',
-  username: 'Public username',
-  usernamePlaceholder: 'Public username',
-  import: 'Import',
-  importing: 'Importing…',
-  imported: 'Import started',
-  importError: 'Could not start the import. Try again.',
-  privateRequires: 'Private imports require provider credentials.',
-  configure: 'Configure Connection',
-  modeUnsupported: 'This import mode is not supported by this provider.',
   oneTime: 'One Time Import',
 };
 
@@ -169,11 +155,12 @@ export function ImportPreferencesCard({
   return <SettingsCard title={model.title || labels.preferences} badge={badge}
     palette={statusPalette(cards, tone)}>
     {fixed ? <View style={styles.fields}>
-      <View><Text style={[styles.caption, { color: colors.textMuted }]}>{labels.mode}</Text>
-        <Text style={[styles.value, { color: colors.text }]}>{fixed.mode}</Text></View>
-      <View><Text style={[styles.caption, { color: colors.textMuted }]}>{labels.frequency}</Text>
-        <Text style={[styles.value, { color: colors.text }]}>{fixed.frequency}</Text></View>
+      <Select id="import-mode" label={labels.mode} value="fixed" options={[{ value: 'fixed', label: fixed.mode }]}
+        disabled colors={colors} onChange={() => {}} />
+      <Select id="import-frequency" label={labels.frequency} value="fixed" options={[{ value: 'fixed', label: fixed.frequency }]}
+        disabled colors={colors} onChange={() => {}} />
       <Text style={[styles.copy, { color: colors.textMuted }]}>{fixed.explanation}</Text>
+      {fixed.status ? <Text style={[styles.copy, { color: colors.textMuted }]}>{fixed.status}</Text> : null}
     </View> : <View style={styles.fields}>
       {clz ? <GuidedSelect id="import-mode" label={labels.mode} helpLabel={labels.modeTitle} helpText={labels.clzModeHelp}
         value="collection_wishlist" options={[{ value: 'collection_wishlist', label: labels.collectionWishlist }]}
@@ -209,11 +196,12 @@ export function ImportPreferencesCard({
         <Select id="import-frequency" label={labels.frequency} value={values.frequency}
           options={model.frequencyOptions || frequencyOptions} disabled={!editable} colors={colors}
           onChange={frequency => save({ ...values, frequency })} />
-        {values.frequency !== 'once' ? <TextField id="import-time" name="import-time" type="time"
+        {values.frequency !== 'once' && !model.hideTime ? <TextField id="import-time" name="import-time" type="time"
           label={labels.time} value={values.time} disabled={!editable} required palette={colors}
           onChangeText={time => save({ ...values, time })} /> : null}
       </>}
     </View>}
+    {model.note ? <Text style={[styles.copy, { color: colors.textMuted }]}>{model.note}</Text> : null}
     <Text accessibilityLiveRegion="polite" style={[styles.copy, { color: saveState === 'error' ? colors.danger : colors.textMuted }]}>
       {saveState === 'saving' ? labels.saving : saveState === 'saved' ? labels.saved : saveState === 'error' ? labels.saveError : ''}
     </Text>
@@ -221,88 +209,9 @@ export function ImportPreferencesCard({
   </SettingsCard>;
 }
 
-/**
- * Shared provider Import tab: preferences plus the public/private provider form.
- * The adapter supplies authentication rules and the action; credentials are never
- * props here.
- */
-export function ImportSettings({
-  model,
-  onImport,
-  onSavePreferences,
-  onConfigure,
-  palette = {},
-  buttonPalette = {},
-}) {
-  const light = isLightTheme(palette, useColorScheme());
-  const colors = { ...defaultPalette, ...palette, isLight: light };
-  const buttons = { ...defaultButtonPalette, ...buttonPalette };
-  const labels = { ...defaultLabels, ...(model.labels || {}) };
-  const [preferences, setPreferences] = useState(() => ({ ...(model.preferences?.values || {}) }));
-  const [privateImport, setPrivateImport] = useState(Boolean(model.privateImport));
-  const [username, setUsername] = useState(model.username || '');
-  const [pending, setPending] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
-  const blocked = !['new', 'overwrite'].includes(preferences.mode);
-  const privateBlocked = privateImport && !model.configured;
-
-  async function submit() {
-    if (pending || blocked || privateBlocked) return;
-    setPending(true);
-    setError('');
-    setNotice('');
-    try {
-      await onImport?.({ private: privateImport, username, preferences });
-      setNotice(labels.imported);
-    } catch (reason) {
-      setError(reason?.message || labels.importError);
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return <View style={styles.cardGrid}>
-    <View style={styles.cardColumn}><ImportPreferencesCard
-      model={{ ...model.preferences, values: preferences }}
-      onValuesChange={next => setPreferences(next)}
-      onSave={onSavePreferences}
-      palette={palette}
-      buttonPalette={buttonPalette}
-    /></View>
-    <View style={styles.cardColumn}><SettingsCard title={model.title || labels.options} palette={{ ...colors, background: colors.surfaceStrong }} headerAction={
-      <ToggleChip value={privateImport} onChange={next => { setPrivateImport(next); setNotice(''); setError(''); }}
-        offLabel={labels.publicLabel} onLabel={labels.privateLabel} palette={colors} />
-    }>
-      <Text style={[styles.copy, { color: colors.textSecondary }]}>{model.description || labels.description}</Text>
-      {privateBlocked ? <View style={[styles.notice, { borderColor: colors.warning }]}>
-        <Text style={[styles.copy, { color: colors.textSecondary }]}>{labels.privateRequires}</Text>
-        <Button label={labels.configure} tone="surface" onPress={onConfigure} palette={buttons} />
-      </View> : <>
-        {!privateImport ? <TextField id="import-username" name="user" label={labels.username}
-          value={username} required placeholder={labels.usernamePlaceholder} palette={colors}
-          onChangeText={next => { setUsername(next); setNotice(''); setError(''); }} /> : null}
-        <View style={styles.actions}>
-          <Button label={pending ? labels.importing : labels.import} busy={pending} width="full"
-            disabled={pending || blocked} onPress={submit} palette={buttons} />
-        </View>
-      </>}
-      {blocked ? <Text style={[styles.copy, { color: colors.textMuted }]}>{model.modeUnsupported || labels.modeUnsupported}</Text> : null}
-      {notice ? <Text accessibilityLiveRegion="polite" style={[styles.copy, { color: colors.success }]}>{notice}</Text> : null}
-      {error ? <Text accessibilityRole="alert" style={[styles.copy, { color: colors.danger }]}>{error}</Text> : null}
-    </SettingsCard></View>
-  </View>;
-}
-
 const styles = StyleSheet.create({
-  stack: { gap: 12 },
-  cardGrid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 },
-  cardColumn: { flexGrow: 1, flexBasis: 260, minWidth: 0 },
   fields: { gap: 12 },
   helpHeading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   caption: { fontSize: 12 },
-  value: { fontSize: 14 },
   copy: { fontSize: 12, lineHeight: 17 },
-  notice: { gap: 8, borderWidth: 1, borderRadius: 8, padding: 10 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

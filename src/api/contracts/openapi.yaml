@@ -5541,8 +5541,9 @@ paths:
       description: Record a playback start/pause/stop event from a third-party client,
         or retract a watch. Movies are identified by tmdb/imdb id; episodes additionally
         require season_number/episode_number. Anime clients may add an anidb id to
-        pin the exact MyAnimeList cour. 'start'/'pause' only update the live Now Playing
-        card; 'stop' persists a durable watch/progress update; 'unwatch' retracts
+        pin the exact MyAnimeList cour. 'start' only updates the live Now Playing
+        card; 'pause' also stores a resume point when it carries a position past the
+        skim floor; 'stop' persists a durable watch/progress update; 'unwatch' retracts
         the recorded watch and clears the saved resume position.
       tags:
       - api
@@ -5646,7 +5647,9 @@ paths:
                   type: string
                   format: date-time
                   nullable: true
-                  description: Only used by 'stop'. Defaults to now.
+                  description: 'Used by ''stop'' (defaults to now) and by movie ''unwatch'',
+                    where it names which viewing to retract: the one finished at this
+                    time.'
                 score:
                   type: number
                   nullable: true

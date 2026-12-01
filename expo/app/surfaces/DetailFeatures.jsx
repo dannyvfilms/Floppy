@@ -396,6 +396,8 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   const [progress, setProgress] = useState({ data: null, open: false });
   const [scores, setScores] = useState({ chips: [], graphs: {}, gameLengths: null });
   const [checkin, setCheckin] = useState([]);
+  const [checkinBusy, setCheckinBusy] = useState(false);
+  const checkinRunning = useRef(false);
   const [headerReadyKey, setHeaderReadyKey] = useState(null);
   const [seerr, setSeerr] = useState({ available: false, state: null });
   const [loadedEpisodes, setEpisodes] = useState(EMPTY_EPISODES);
@@ -894,6 +896,10 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     ADD_ENTRY_ALWAYS.has(identity.mediaType)
     || (ADD_ENTRY_WHEN_COMPLETED.has(identity.mediaType) && status === 'Completed'));
   const runCheckinAction = async action => {
+    // A second tap while the first is still saving must not send another.
+    if (checkinRunning.current) return;
+    checkinRunning.current = true;
+    setCheckinBusy(true);
     try {
       const next = await runCheckIn(identity, action.key);
       setCheckin(next?.actions || []);
@@ -901,6 +907,9 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       else reload();
     } catch (cause) {
       setNotice(cause?.message || 'The check-in could not be updated.');
+    } finally {
+      checkinRunning.current = false;
+      setCheckinBusy(false);
     }
   };
   const trackActions = checkin.map(action => ({
@@ -973,6 +982,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       label: trackActions[0].label,
       icon: trackActions[0].icon,
       onPress: trackActions[0].onPress,
+      busy: checkinBusy,
     } : {
       label: tracking.unavailable ? 'Tracking unavailable' : !tracking.tracked ? 'Add to tracker' : (offersNewEntry ? 'Add new entry' : (statusText || 'Edit')),
       disabled: Boolean(tracking.unavailable),

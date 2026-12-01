@@ -12,7 +12,7 @@ from app.migration_operations import (
 class Migration(migrations.Migration):
     dependencies = [
         ("app", "0235_provider_independent_identity_schema"),
-        ("integrations", "0066_jellyfin_multiple_connections"),
+        ("integrations", "0069_bookorbit"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

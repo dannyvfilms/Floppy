@@ -7,6 +7,7 @@ from functools import partial
 from http import HTTPStatus as HTTP  # noqa: N814
 
 from django.db import transaction
+from django.db.models import Q
 from drf_spectacular.utils import extend_schema
 from rest_framework import views as drf_views
 from rest_framework.response import Response
@@ -16,7 +17,14 @@ import app.providers.tvdb
 from app import live_playback
 from app.fork_services_episode import resolve_or_create_season
 from app.metadata_utils import read_only_provider_counts
-from app.models import MediaTypes, PlaybackProgress, Sources
+from app.models import (
+    MediaTypes,
+    Movie,
+    MoviePlay,
+    PlaybackProgress,
+    Sources,
+    Status,
+)
 from app.providers import services
 from app.providers.services import ProviderAPIError
 from app.services.episode_scores import rate_episode
@@ -24,6 +32,7 @@ from app.services.sync_lock import state_transaction
 from app.services.unwatch import retract_watch
 from app.stats_utils import parse_runtime_to_minutes
 from integrations.webhooks.generic_scrobble import GenericScrobbleProcessor, is_played
+from integrations.webhooks.write_policy import minimum_stop_position_seconds
 
 from . import fork_views_playback
 from .helpers import (
@@ -43,6 +52,7 @@ _EVENT_TYPE_MAP = {
     "pause": "media.pause",
     "stop": "media.stop",
 }
+_UNSET = object()
 
 
 def _scrobble_request_error(data):
@@ -244,12 +254,31 @@ def _runtime_seconds(item):
     return usable * 60 if usable else 0
 
 
+def _has_remaining_viewing(user, item):
+    """Whether a finished viewing of a movie is still recorded after unwatch.
+
+    The saved resume point is only cleared once none is left, so unmarking one
+    viewing never wipes the position of another one in progress (#2210).
+    """
+    if item.media_type != MediaTypes.MOVIE.value:
+        return False
+    movies = Movie.objects.filter(user=user, item=item)
+    return (
+        movies.filter(
+            Q(status=Status.COMPLETED.value) | Q(end_date__isnull=False)
+        ).exists()
+        or MoviePlay.objects.filter(movie__in=movies).exists()
+    )
+
+
 # /api/v1/scrobble/
 class ScrobbleView(drf_views.APIView):
     """Generic start/pause/stop/unwatch events for third-party clients.
 
     Authenticated the same way as the rest of the API (Bearer/API-Key
-    token). "start"/"pause" only update the home page's Now Playing card;
+    token). "start" only updates the home page's Now Playing card; "pause" does
+    too, and also stores a resume point when it carries a position (a player
+    can exit while paused without ever sending "stop");
     "stop" additionally persists a durable progress/status update via the
     same shared logic the Plex/Jellyfin/Emby webhooks use internally.
     "unwatch" retracts a watch and clears its resume point, so a client that
@@ -263,8 +292,9 @@ class ScrobbleView(drf_views.APIView):
             "client, or retract a watch. Movies are identified by tmdb/imdb "
             "id; episodes additionally require season_number/episode_number. "
             "Anime clients may add an anidb id to pin the exact MyAnimeList "
-            "cour. 'start'/'pause' only update the live Now Playing card; "
-            "'stop' persists a durable watch/progress update; 'unwatch' "
+            "cour. 'start' only updates the live Now Playing card; 'pause' "
+            "also stores a resume point when it carries a position past the "
+            "skim floor; 'stop' persists a durable watch/progress update; 'unwatch' "
             "retracts the recorded watch and clears the saved resume position."
         ),
         request={
@@ -352,7 +382,9 @@ class ScrobbleView(drf_views.APIView):
                         "type": "string",
                         "format": "date-time",
                         "nullable": True,
-                        "description": "Only used by 'stop'. Defaults to now.",
+                        "description": "Used by 'stop' (defaults to now) and "
+                        "by movie 'unwatch', where it names which viewing to "
+                        "retract: the one finished at this time.",
                     },
                     "score": {
                         "type": "number",
@@ -443,7 +475,7 @@ class ScrobbleView(drf_views.APIView):
                     }
                     if ids.get("anidb"):
                         normalized["ids"]["anidb"] = ids["anidb"]
-                    if action in ("start", "pause"):
+                    if action == "start":
                         self._update_live_playback(
                             request.user,
                             action,
@@ -455,31 +487,58 @@ class ScrobbleView(drf_views.APIView):
                         return Response({"detail": "accepted"}, status=HTTP.OK)
                     if local.native_id:
                         return self._apply_verified_episode(request, normalized, local)
-                    return self._apply_scrobble(request, normalized)
+                    return self._apply_scrobble(request, normalized, address=local)
             return self._apply_scrobble(request, data)
 
         return execute_with_receipt(request, _execute)
 
     def _apply_verified_episode(self, request, data, address):
         user = request.user
-        unwatch = data["action"] == "unwatch"
-        item = address.item(user, create=not unwatch)
+        action = data["action"]
+        unwatch = action == "unwatch"
         if unwatch:
+            item = address.item(user, create=False)
+            retracted = False
             if item:
-                retract_watch(user, item)
-                with state_transaction(user.pk):
-                    PlaybackProgress.objects.filter(user=user, item=item).delete()
-            return Response({"detail": "accepted"}, status=HTTP.OK)
+                raw_played_at = data.get("played_at")
+                result = retract_watch(
+                    user,
+                    item,
+                    played_at=try_parse_datetime_input(raw_played_at)
+                    if raw_played_at
+                    else None,
+                )
+                retracted = bool(result.deleted_plays or result.rows_reverted)
+                if not _has_remaining_viewing(user, item):
+                    with state_transaction(user.pk):
+                        PlaybackProgress.objects.filter(user=user, item=item).delete()
+            return Response(
+                {"detail": "accepted", "retracted": retracted},
+                status=HTTP.OK,
+            )
+        is_pause = action == "pause"
+        if is_pause:
+            existing = address.item(user, create=False)
+            if not self._pause_is_resumable(
+                user, "episode", data["ids"], data, item=existing
+            ):
+                self._update_live_playback(
+                    user, "pause", "episode", data["ids"], data, address=address
+                )
+                return Response({"detail": "accepted"}, status=HTTP.OK)
+        item = address.item(user, create=True)
         if item is None:
             raise fork_views_playback.AmbiguousEpisode
         parsed = {
             **data,
+            "completed": False if is_pause else data.get("completed"),
+            "manual": None if is_pause else data.get("manual"),
             "played_at": try_parse_datetime_input(data["played_at"])
-            if data.get("played_at")
+            if data.get("played_at") and action == "stop"
             else None,
         }
-        completed = is_played(parsed)
-        if completed or "score" in data:
+        completed = False if is_pause else is_played(parsed)
+        if completed or (action == "stop" and "score" in data):
             season = resolve_or_create_season(
                 user,
                 item.media_id,
@@ -491,7 +550,7 @@ class ScrobbleView(drf_views.APIView):
                 GenericScrobbleProcessor().record_episode_play(
                     user, item, season, season.related_tv, parsed
                 )
-            if "score" in data:
+            if action == "stop" and "score" in data:
                 score, _ = validate_episode_score(data["score"])
                 rate_episode(season, item.episode_number, score, item=item)
         self._store_playback_progress(user, parsed, completed=completed, item=item)
@@ -499,7 +558,7 @@ class ScrobbleView(drf_views.APIView):
             partial(
                 self._update_live_playback,
                 user,
-                "stop",
+                action,
                 "episode",
                 parsed["ids"],
                 parsed,
@@ -508,7 +567,7 @@ class ScrobbleView(drf_views.APIView):
         )
         return Response({"detail": "accepted"}, status=HTTP.OK)
 
-    def _apply_scrobble(self, request, data):
+    def _apply_scrobble(self, request, data, *, address=None):
         action = data["action"]
         media_type = data["media_type"]
         ids = data["ids"]
@@ -516,9 +575,15 @@ class ScrobbleView(drf_views.APIView):
         if action == "unwatch":
             return self._unwatch(request, data)
 
-        self._update_live_playback(request.user, action, media_type, ids, data)
+        self._update_live_playback(
+            request.user, action, media_type, ids, data, address=address
+        )
 
-        if action != "stop":
+        if action == "pause" and not self._pause_is_resumable(
+            request.user, media_type, ids, data
+        ):
+            return Response({"detail": "accepted"}, status=HTTP.OK)
+        if action not in ("stop", "pause"):
             return Response({"detail": "accepted"}, status=HTTP.OK)
 
         raw_played_at = data.get("played_at")
@@ -532,10 +597,11 @@ class ScrobbleView(drf_views.APIView):
             "position_seconds": data.get("position_seconds"),
             "duration_seconds": data.get("duration_seconds"),
             "progress_percent": data.get("progress_percent"),
-            "completed": data.get("completed"),
-            "manual": data.get("manual"),
+            # A pause is never a finished play, whatever the position.
+            "completed": False if action == "pause" else data.get("completed"),
+            "manual": None if action == "pause" else data.get("manual"),
             "played_at": try_parse_datetime_input(raw_played_at)
-            if raw_played_at
+            if raw_played_at and action == "stop"
             else None,
         }
         try:
@@ -576,7 +642,11 @@ class ScrobbleView(drf_views.APIView):
             completed=is_played(payload),
         )
 
-        if "score" in request.data and media_type == MediaTypes.EPISODE.value:
+        if (
+            action == "stop"
+            and "score" in request.data
+            and media_type == MediaTypes.EPISODE.value
+        ):
             self._apply_episode_score(request.user, payload, request.data["score"])
 
         return Response({"detail": "accepted"}, status=HTTP.OK)
@@ -626,15 +696,58 @@ class ScrobbleView(drf_views.APIView):
                 status=HTTP.NOT_FOUND,
             )
 
+        retracted = False
         if item is not None:
-            retract_watch(request.user, item)
-            with state_transaction(request.user.pk):
-                PlaybackProgress.objects.filter(
-                    user=request.user,
-                    item=item,
-                ).delete()
+            raw_played_at = data.get("played_at")
+            result = retract_watch(
+                request.user,
+                item,
+                played_at=try_parse_datetime_input(raw_played_at)
+                if raw_played_at
+                else None,
+            )
+            retracted = bool(result.deleted_plays or result.rows_reverted)
+            if not _has_remaining_viewing(request.user, item):
+                with state_transaction(request.user.pk):
+                    PlaybackProgress.objects.filter(
+                        user=request.user,
+                        item=item,
+                    ).delete()
 
-        return Response({"detail": "accepted"}, status=HTTP.OK)
+        return Response({"detail": "accepted", "retracted": retracted}, status=HTTP.OK)
+
+    def _pause_is_resumable(self, user, media_type, ids, data, *, item=_UNSET):
+        """Whether a pause is a real resume point worth persisting.
+
+        A client that exits while paused never sends a stop, so a pause is the
+        last durable signal. It must carry a position (or percentage), clear
+        the same skim floor a stop does, and never overwrite a finished play's
+        stored progress.
+        """
+        position = data.get("position_seconds")
+        percent = data.get("progress_percent")
+        if position is not None:
+            floor = minimum_stop_position_seconds(data.get("duration_seconds"))
+            if position < floor:
+                return False
+        elif percent is None or percent < 1:
+            return False
+        try:
+            if item is _UNSET:
+                item = fork_views_playback.resolve_video_item(
+                    user,
+                    media_type,
+                    ids,
+                    data.get("season_number"),
+                    data.get("episode_number"),
+                    create=False,
+                )
+            return item is None or not PlaybackProgress.objects.filter(
+                user=user, item=item, completed=True
+            ).exists()
+        except Exception:
+            logger.warning("Scrobble pause pre-check failed", exc_info=True)
+            return True
 
     def _apply_episode_score(self, user, payload, raw_score):
         """Set the episode's rating; failures are logged, never raised.

@@ -847,7 +847,6 @@
     },
     "frontend/providers/ImportSettings.jsx": {
       "components": [
-        "ImportSettings",
         "ImportPreferencesCard"
       ],
       "register": "SET-PROVIDERS",

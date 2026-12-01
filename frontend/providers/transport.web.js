@@ -95,6 +95,17 @@ export async function savePreferenceValues({ url, csrf, values }) {
   if (response.status !== 204 && !response.ok) throw new Error('Could not save preferences. Try again.');
 }
 
+// A connection's on/off schedule: the field is posted only when it is on.
+export async function saveConnectionChoice({ url, csrf, post, values }) {
+  if (!url) throw new Error('This action is not configured.');
+  const body = new URLSearchParams({ ...post.hidden, csrfmiddlewaretoken: csrf || '' });
+  if (values.frequency === post.onValue) body.set(post.field, 'on');
+  const response = await fetch(url, {
+    method: 'POST', credentials: 'same-origin', headers: { 'X-CSRFToken': csrf || '' }, body,
+  });
+  if (!response.ok) throw new Error('Could not save preferences. Try again.');
+}
+
 export async function copyText(text) {
   if (!text) return;
   if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
