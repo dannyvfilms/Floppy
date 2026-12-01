@@ -28,10 +28,11 @@
     <form hx-post="{% url 'plex_watchlist' media_type media_id %}"
           hx-target="#plex-watchlist-panel"
           hx-swap="outerHTML"
+          hx-disabled-elt="find button[type='submit']"
           class="space-y-2">
       {% csrf_token %}
       <button type="submit"
-              class="mt-2 w-full rounded-md bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700 cursor-pointer">
+              class="mt-2 w-full rounded-md bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700 cursor-pointer disabled:cursor-not-allowed disabled:opacity-75">
         {% if watchlist_state.on_watchlist %}
           {% translate "Remove from Plex watchlist" %}
         {% else %}
