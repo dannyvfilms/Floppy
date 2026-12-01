@@ -623,6 +623,10 @@ HomeView forwards optional card/progress renderers and row-title callbacks; the 
 `DetailTrackSplit` shares the tracking button between the PWA and Expo's
 `DetailActionBar`. The web adapter bridges actions to the server-rendered fallback
 and its modal/HTMX behavior; Expo supplies actions and its native menu sheet.
+While a check-in is saving, the primary button shows a spinner in place of its
+icon and is disabled (`primary.busy`), on both platforms: the web adapter reads
+HTMX's request events from the fallback button, and Expo sets it around its
+check-in call.
 Status: partial/coexisting, Primitives. The fallback retires when web owns the
 tracking dialogs and server response lifecycle. The web menu is anchored while
 native uses its existing adaptive sheet. iOS and Android: Expo Go simulator and
