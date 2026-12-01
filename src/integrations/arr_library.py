@@ -18,6 +18,7 @@ from django.utils.dateparse import parse_datetime
 
 from app.models import MediaTypes, Sources
 from integrations.imports.helpers import (
+    SELF_HOSTED_CHECK_TIMEOUT,
     ConnectionAuthError,
     MediaImportError,
     decrypt_or_raise,
@@ -181,7 +182,7 @@ def _series_row(client, instance, source, media_id):
     key = f"arr-series:{instance.pk}"
     rows = cache.get(key)
     if rows is None:
-        rows = client.series()
+        rows = client.series(timeout=SELF_HOSTED_CHECK_TIMEOUT)
         cache.set(key, rows, SERIES_CACHE_SECONDS)
     field = "tvdbId" if source == Sources.TVDB.value else "tmdbId"
     for row in rows:
@@ -220,7 +221,9 @@ def _sonarr_panel(instance, source, media_id, media_type, season, episode_number
         has_file = total > 0 and have >= total
     else:
         episodes = [
-            e for e in client.episodes(series_id) if e.get("seasonNumber") == season
+            e
+            for e in client.episodes(series_id, timeout=SELF_HOSTED_CHECK_TIMEOUT)
+            if e.get("seasonNumber") == season
         ]
         now = timezone.now()
         if media_type == MediaTypes.EPISODE.value:

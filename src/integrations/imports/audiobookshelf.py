@@ -33,14 +33,20 @@ from app.providers import services
 from app.services.synced_status import keep_held_status
 from integrations import audiobookshelf_cover, connection_health, import_progress
 from integrations.imports.helpers import (
+    SELF_HOSTED_SYNC_TIMEOUT,
+    ConnectionUnreachableError,
     MediaImportError,
+    UnreachableLimit,
     decrypt_or_raise,
+    request_failure_class,
     stamp_entry_source,
 )
 from integrations.models import AudiobookshelfAccount
 from integrations.safe_fetch import send_to_self_hosted
 
 logger = logging.getLogger(__name__)
+
+READ_TIMEOUT_ATTEMPTS = 2
 
 ENTRY_SOURCE = "audiobookshelf"
 HTTP_BAD_REQUEST = 400
@@ -86,12 +92,20 @@ class AudiobookshelfClient:
         self.base_url = base_url.rstrip("/")
         self.token = token
 
-    def _request(self, path: str, max_retries: int = 3, base_delay: float = 0.5):
+    def _request(
+        self,
+        path: str,
+        max_retries: int = 3,
+        base_delay: float = 0.5,
+        timeout=SELF_HOSTED_SYNC_TIMEOUT,
+    ):
         """GET a path, retrying transient network failures.
 
         A single dropped connection (TLS handshake timeout, reset, etc.) is
         common on self-hosted setups and shouldn't be treated the same as a
         real API error - retry it a few times before giving up (see #1047).
+        A read timeout has already waited the full timeout on a server that has
+        the request, so it gets one more try rather than two (#1592).
         """
         url = f"{self.base_url}{path}"
         attempt = 0
@@ -101,11 +115,14 @@ class AudiobookshelfClient:
                     requests.get,
                     url,
                     headers={"Authorization": f"Bearer {self.token}"},
-                    timeout=20,
+                    timeout=timeout,
                 )
-            except requests.exceptions.RequestException:
+            except requests.exceptions.RequestException as error:
                 attempt += 1
-                if attempt >= max_retries:
+                limit = max_retries
+                if isinstance(error, requests.exceptions.ReadTimeout):
+                    limit = min(limit, READ_TIMEOUT_ATTEMPTS)
+                if attempt >= limit:
                     raise
                 time.sleep(base_delay * attempt)
                 continue
@@ -118,9 +135,9 @@ class AudiobookshelfClient:
             raise AudiobookshelfClientError(msg)
         return response.json()
 
-    def get_me(self):
+    def get_me(self, timeout=SELF_HOSTED_SYNC_TIMEOUT):
         """Return authenticated user payload."""
-        return self._request("/api/me")
+        return self._request("/api/me", timeout=timeout)
 
     def get_listening_sessions(self, page: int, items_per_page: int):
         """Return one page (0-indexed, newest first) of the user's sessions."""
@@ -165,6 +182,7 @@ class AudiobookshelfImporter:
 
         self.client = AudiobookshelfClient(self.account.base_url, token)
         self.warnings = []
+        self._unreachable = UnreachableLimit()
         self.enable_provider_enrichment = not settings.TESTING
 
     def import_data(self):
@@ -689,10 +707,26 @@ class AudiobookshelfImporter:
     def _fetch_library_item(self, library_item_id: str, *, expanded: bool = False):
         kwargs = {"expanded": True} if expanded else {}
         try:
-            return self.client.get_library_item(library_item_id, **kwargs)
-        except (AudiobookshelfClientError, requests.exceptions.RequestException):
+            item = self.client.get_library_item(library_item_id, **kwargs)
+        except requests.exceptions.RequestException as error:
+            if request_failure_class(error) is ConnectionUnreachableError:
+                try:
+                    self._unreachable.failed(error)
+                except requests.exceptions.RequestException:
+                    msg = (
+                        "Audiobookshelf server stopped responding "
+                        f"({exception_summary(error)})"
+                    )
+                    connection_health.record_failure(self.account, msg, auth=False)
+                    raise ConnectionUnreachableError(msg) from error
             self.warnings.append(f"{library_item_id}: failed to fetch metadata")
             return None
+        except AudiobookshelfClientError:
+            self.warnings.append(f"{library_item_id}: failed to fetch metadata")
+            return None
+        else:
+            self._unreachable.succeeded()
+            return item
 
     def _import_changed_podcast_episodes(
         self,
