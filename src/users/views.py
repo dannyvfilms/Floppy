@@ -5154,6 +5154,7 @@ _HISTORY_VIEW_PARAMS = (
     "history_mode",
     "genre",
     "implied_genre",
+    "genre_any",
 )
 
 

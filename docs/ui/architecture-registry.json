@@ -88,15 +88,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Mounted by frontend/ui/mountHistoryFeed.jsx with chrome=false over the server history fallback. Chromium on macOS loaded /history at 1440x900 and 390x844 with CLS 0.00, no horizontal overflow and no console errors; section order and spacing matched the release baseline."
+          "evidence": "Mounted by frontend/ui/mountHistoryFeed.jsx over the server fallback. Chromium verified Grid and List month alignment, grouped multi-select filters, aligned closed Genres values, a solid sticky search bar while scrolling, and in-place refresh on the Django History route."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "expo/app/screens/HistoryScreen.jsx renders this view. No iOS simulator pass was run; the Expo export is a compile check only."
+          "status": "verified",
+          "evidence": "Expo Go on iPhone Duo 27.1 with a local Floppy account: Grid and List share the compact month position; the grouped filter sheet and native media-type menu were inspected."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "expo/app/screens/HistoryScreen.jsx renders this view. No Android emulator pass was run; the Expo export is a compile check only."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 emulator with History fixture entries: compared before and after Grid and filter sheet, applied List, and opened the inline date picker and cleared filters."
         }
       }
     },
@@ -150,15 +150,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Not mounted by the web bundle; the server-rendered allauth entrance templates remain the browser implementation and fallback. Browser runtime regression was not exercised in this change."
+          "evidence": "Django sign-in remains server-rendered. Chromium verified that the same-origin login has username and password fields and no server-address step."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "The two-step server/credentials flow compiled in the iOS Expo export, but Device Hub continued showing the previous one-page bundle after reload and the Expo server reports networking disabled. Two-step runtime verification is pending. Earlier Expo Go checks covered the single address action, clear behavior, brief discovery notice, Local/Remote suggestions, and compact Remote info control. Native DNS-SD browsing is not verified."
+          "evidence": "Expo Go on iPhone Duo verified Remote address entry with the help expanded: the full address form and logo center above the software keyboard and return to their original position on dismissal. The credentials and discovery flows are outside this runtime check."
         },
         "android": {
           "status": "unverified",
-          "evidence": "The shared sign-in includes Local/Remote mode, advertised server selection and manual entry. The one-action address/error layout and DNS-SD browsing have not been exercised on Android."
+          "evidence": "Expo Go on the Android emulator verified entering a sample Remote address with the card above the keyboard and the layout returning to center after Back dismisses the keyboard. Native DNS-SD browsing is outside this check."
         }
       }
     },
@@ -1066,18 +1066,19 @@
         "HistoryDeleteDialog"
       ],
       "register": "HISTORY",
+      "purpose": "Expo History layouts share the compact month-bar position and keep extra space above Grid day headings. The props-driven HistoryFilterPanel uses Collection grouped rows, Tracking date rows and multi-select genres grouped by media type. Expo supplies Liquid Glass menus on iOS and uses the shared checked rows on Android and web. Django and Expo web use the shared Filter, month navigation and list rows. Django keeps its responsive grid in a browser presentation adapter and its HTML fallback.",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "The adapter and feed compiled in npm run build:ui; node checks cover the bounded model and transport. The prior Chromium pass covered only the day rows. Month navigation, filters, cache banner, lazy days, load-more, pagination and the shared activity dialog were not exercised in a browser. Compared with the web page in a browser at 375px through the Expo web build's native-variant preview."
+          "status": "verified",
+          "evidence": "Chromium on macOS inspected the Django grid and signed-in Expo web Grid and List, selected two grouped genres, and retained existing rows during a held filter response."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "Expo Go on iPhone Duo 27.1 with a local Floppy account: Grid and List share the compact month position; Liquid Glass labels held position through empty, one and two selections. With a delayed fixture, the sheet dismissed before History replaced the visible rows."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 emulator with History fixture entries: compared Grid and Filter, applied List, selected multiple media types and video-game genres, and held the old rows onscreen until the filter result arrived."
         }
       }
     },
@@ -1981,7 +1982,8 @@
         "CollectionEpisodeToggle",
         "CollectionShowMore",
         "CollectionSectionHeading",
-        "CollectionExpandRow"
+        "CollectionExpandRow",
+        "CollectionRow"
       ],
       "register": "OWNERSHIP",
       "verification": {
@@ -4099,6 +4101,66 @@
           "evidence": "Compiled by the Expo export; no runtime pass."
         }
       }
+    },
+    "frontend/ui/HistoryRow.jsx": {
+      "components": [
+        "HistoryRow"
+      ],
+      "register": "HISTORY",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No Android runtime pass."
+        }
+      }
+    },
+    "frontend/ui/ScrollEdgeBlur.jsx": {
+      "components": [
+        "ScrollEdgeBlur"
+      ],
+      "register": "SHELL",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No Android runtime pass."
+        }
+      }
+    },
+    "frontend/ui/FrostedSurface.jsx": {
+      "components": [
+        "FrostedSurface"
+      ],
+      "register": "SHELL",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        }
+      }
     }
   },
   "legacy": {},
@@ -4338,7 +4400,7 @@
         },
         "ios": {
           "status": "verified",
-          "evidence": "Device Hub iPhone Duo (iOS 27.2) hot-reloaded the shared 110 pt Home shelf and compact Now Playing sizing; both right edges align at 110 pt \u00d7 3 plus the Home rail's 16 pt \u00d7 2 gaps. Comfortable and desktop variants were not exercised on iOS."
+          "evidence": "Device Hub iPhone Duo (iOS 27.2) hot-reloaded the shared 110 pt Home shelf and compact Now Playing sizing; both right edges align at 110 pt × 3 plus the Home rail's 16 pt × 2 gaps. Comfortable and desktop variants were not exercised on iOS."
         },
         "android": {
           "status": "unverified",
@@ -5741,11 +5803,11 @@
       "components": [
         "HistoryFeed"
       ],
-      "purpose": "Browser/native history feed placement over the shared day and card model.",
+      "purpose": "Responsive Django grid and mouse/keyboard list actions. It delegates History chrome and row presentation to the shared feed and HistoryRow.",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "No browser interaction pass."
+          "status": "verified",
+          "evidence": "Chromium exercised shared controls, in-place Grid/List and filter changes, and checked selection state on the Django History route."
         },
         "ios": {
           "status": "unverified",
@@ -5770,12 +5832,12 @@
           "evidence": "Not applicable to this native implementation. Compared with the web page in a browser at 375px through the Expo web build's native-variant preview."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "Expo Go on iPhone Duo 27.1 with a local Floppy account: Grid and List share the compact month position; the grouped filter sheet and native media-type menu were inspected."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 emulator with History fixture entries: compared before and after Grid and filter sheet, applied List, and opened the inline date picker and cleared filters."
         }
       }
     },
@@ -6138,6 +6200,94 @@
         "android": {
           "status": "unverified",
           "evidence": "Not run."
+        }
+      }
+    },
+    "frontend/ui/ScrollEdgeBlur.native.jsx": {
+      "kind": "presentation",
+      "register": "SHELL",
+      "components": [
+        "ScrollEdgeBlur"
+      ],
+      "purpose": "Native gradient tint under the floating search bar, with stepped blur layers on iOS.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No Android runtime pass."
+        }
+      }
+    },
+    "frontend/ui/ScrollEdgeBlur.web.jsx": {
+      "kind": "presentation",
+      "register": "SHELL",
+      "components": [
+        "ScrollEdgeBlur"
+      ],
+      "purpose": "Masked backdrop-filter blur and tint under the floating search bar in Expo web.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No Android runtime pass."
+        }
+      }
+    },
+    "frontend/ui/FrostedSurface.native.jsx": {
+      "kind": "presentation",
+      "register": "SHELL",
+      "components": [
+        "FrostedSurface"
+      ],
+      "purpose": "Native frosted layer behind the floating search bar (iOS blur).",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        }
+      }
+    },
+    "frontend/ui/FrostedSurface.web.jsx": {
+      "kind": "presentation",
+      "register": "SHELL",
+      "components": [
+        "FrostedSurface"
+      ],
+      "purpose": "Browser frosted layer behind the floating search bar.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
         }
       }
     }
