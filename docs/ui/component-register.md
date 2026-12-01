@@ -678,6 +678,14 @@ The PWA mobile backdrop mounts shared `DetailBackdrop` via `mountDetailBackdrop`
 the server image remains its loading and no-JavaScript fallback. The surrounding
 PWA hero and desktop carousel remain server-owned, so ownership is partial.
 `detailSecondaryModel` and `detailSecondaryOrder` project ordered sections.
+The Companies and Tags facts in `DetailMetadata` fold into a list with
+`CollectionExpandRow`, like Platform, for every provider that sends them (PWA,
+Expo Web, iOS and Android). Verified in desktop Chromium and the iOS Simulator;
+Android not verified. The server fallback still lists them open, as it does Platform.
+A VNDB game (#1572) gets no Time to Beat row on any surface: Expo and Expo Web
+drop it in `detailSecondaryModel`, and the PWA page omits the section in
+`detail_secondary_content.html`. Verified in desktop Chromium and the iOS
+Simulator; Android not verified.
 `DetailBackdrop` and its layout logic anchor sharp
 artwork and clearlogos to the inner content strip. Intentional native carve-out:
 artwork extends underneath the search bar and into the side rail; the PWA keeps
