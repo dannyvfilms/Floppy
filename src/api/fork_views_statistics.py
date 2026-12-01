@@ -117,6 +117,7 @@ def _resolve_range(request):
         preferred_range = getattr(request.user, "statistics_default_range", None)
         if preferred_range not in statistics_cache.PREDEFINED_RANGES:
             preferred_range = "Last 12 Months"
+        named_range = preferred_range
         preferred_start, preferred_end = _get_predefined_range_date_strings(
             preferred_range,
             today,
@@ -154,7 +155,7 @@ def _resolve_range(request):
             tz,
         )
 
-    # An explicitly requested range keeps its name: on the 30th of a month
+    # A requested or saved range keeps its name: on the 30th of a month
     # "Last 30 Days" and "This Month" cover the same dates, and re-labelling
     # them would name the other one.
     range_name = named_range or _identify_predefined_range(start_date, end_date)
