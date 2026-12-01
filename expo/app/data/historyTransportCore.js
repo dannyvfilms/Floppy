@@ -1,3 +1,5 @@
+import { buildSessionQuery } from './detailTransportCore.js';
+
 const HISTORY_PATH = '/api/v1/history/';
 const GENRE_OPTIONS_PATH = '/api/v1/history/genres/';
 const SESSIONS_PATH = '/api/v1/history/sessions/';
@@ -159,7 +161,9 @@ function mapEntries(day, dayIndex) {
     const date = played.date || dayDate.date;
     const time = played.time;
     const mediaType = entry.media_type || entry.item?.media_type || 'movie';
-    const editFields = EDITABLE_FIELDS[mediaType] || null;
+    const unlinked = Boolean(entry.tracking_item && !entry.item);
+    const editFields = entry.record_type === 'anime_movie_play'
+      ? ['date', 'score'] : EDITABLE_FIELDS[mediaType] || null;
     const title = entry.display_title
       || entry.title
       || entry.item?.title
@@ -181,6 +185,7 @@ function mapEntries(day, dayIndex) {
       key: entry.entry_key || `${day.date || dayIndex}-${entryIndex}`,
       historyId: entry.history_id ?? entry.instance_id ?? null,
       instanceId: entry.instance_id ?? null,
+      recordType: entry.record_type,
       date,
       time,
       when: session.when,
@@ -204,10 +209,11 @@ function mapEntries(day, dayIndex) {
       },
       album: entry.album || null,
       show: entry.show || null,
-      canViewActivity: true,
+      canViewActivity: !unlinked,
+      unlinked,
       editFields,
       canEdit: Boolean(editFields) && entry.instance_id != null,
-      canDelete: DELETABLE_TYPES.has(mediaType) && entry.instance_id != null,
+      canDelete: (DELETABLE_TYPES.has(mediaType) || entry.record_type === 'anime_movie_play') && entry.instance_id != null,
       sessions: [session],
     };
   });
@@ -241,33 +247,24 @@ export function historyDaysFromPayload(payload) {
   });
 }
 
-function entryPath(mediaType, instanceId) {
-  return `/api/v1/history/entries/${encodeURIComponent(mediaType)}/${encodeURIComponent(instanceId)}/`;
+function entryPath(mediaType, instanceId, recordType) {
+  return `/api/v1/history/entries/${encodeURIComponent(mediaType)}/${encodeURIComponent(instanceId)}/${recordType ? `?record_type=${encodeURIComponent(recordType)}` : ''}`;
 }
 
 // The same filters the web page builds for an item's activity dialog.
 export function sessionQuery(entry) {
   const item = entry.item || {};
-  const query = {};
-  if (entry.mediaType === 'music' && entry.album?.id) {
-    query.album = entry.album.id;
-  } else if (entry.mediaType === 'podcast' && entry.show?.id) {
-    query.media_type = 'podcast';
-    query.podcast_show = entry.show.id;
-  } else if (entry.mediaType === 'episode') {
-    query.media_type = 'tv';
-    query.media_id = item.media_id;
-    query.source = item.source;
-    if (item.season_number) query.season_number = item.season_number;
-  } else {
-    query.media_type = entry.mediaType;
-    query.media_id = item.media_id;
-    query.source = item.source;
-  }
-  if (entry.mediaType === 'game' || entry.mediaType === 'boardgame') {
-    query.logging_style = 'sessions';
-  }
-  return Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined && value !== null && value !== ''));
+  return buildSessionQuery({
+    mediaType: entry.mediaType,
+    mediaId: item.media_id,
+    source: item.source,
+    seasonNumber: entry.mediaType === 'episode' && item.season_number ? item.season_number : undefined,
+    albumId: entry.mediaType === 'music' ? entry.album?.id : undefined,
+    podcastShowId: entry.mediaType === 'podcast' ? entry.show?.id : undefined,
+    floppyKind: item.floppy_kind,
+    floppyId: item.floppy_id,
+    preferFloppyOnly: true,
+  }) || {};
 }
 
 export function historySavedViewQuery(filters = {}) {
@@ -321,15 +318,15 @@ export function createRemoteHistoryActions(request) {
     loadSessions(entry) {
       return request(SESSIONS_PATH, { query: sessionQuery(entry) });
     },
-    updateEntry({ mediaType, instanceId, date, score, status }) {
+    updateEntry({ mediaType, instanceId, recordType, date, score, status }) {
       const body = {};
       if (date) body.date = date;
       if (score !== undefined) body.score = score;
       if (status) body.status = status;
-      return request(entryPath(mediaType, instanceId), { method: 'PATCH', body });
+      return request(entryPath(mediaType, instanceId, recordType), { method: 'PATCH', body });
     },
-    deleteEntry({ mediaType, instanceId }) {
-      return request(entryPath(mediaType, instanceId), { method: 'DELETE' });
+    deleteEntry({ mediaType, instanceId, recordType }) {
+      return request(entryPath(mediaType, instanceId, recordType), { method: 'DELETE' });
     },
     saveView({ name, query }) {
       return request(SAVED_VIEWS_PATH, { method: 'POST', body: { name, query } });

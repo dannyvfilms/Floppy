@@ -1,6 +1,7 @@
 import datetime
 import os
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import tag
 from django.utils import timezone
@@ -28,8 +29,8 @@ class StatisticsMediaTypeSelectionTests(SerialStaticLiveServerTestCase):
         super().tearDownClass()
 
     def setUp(self):
-        self.credentials = {"username": "stats-types", "password": "12345"}
-        user = get_user_model().objects.create_user(**self.credentials)
+        user = get_user_model().objects.create_user(username="stats-types")
+        self.client.force_login(user)
         now = timezone.now()
         for index in range(2):
             item = Item.objects.create(
@@ -64,15 +65,11 @@ class StatisticsMediaTypeSelectionTests(SerialStaticLiveServerTestCase):
     def open_statistics(self, query=""):
         context = self.browser.new_context()
         self.addCleanup(context.close)
+        cookie = self.client.cookies[settings.SESSION_COOKIE_NAME]
+        context.add_cookies(
+            [{"name": cookie.key, "value": cookie.value, "url": self.live_server_url}]
+        )
         page = context.new_page()
-        page.goto(f"{self.live_server_url}/")
-        page.get_by_placeholder("Enter your username").fill(
-            self.credentials["username"],
-        )
-        page.get_by_placeholder("Enter your password").fill(
-            self.credentials["password"],
-        )
-        page.get_by_role("button", name="Sign in").click()
         page.goto(f"{self.live_server_url}/statistics{query}")
         return page
 

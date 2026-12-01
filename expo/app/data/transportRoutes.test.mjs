@@ -163,6 +163,35 @@ test('an untracked comic issue submits its required zero progress and date field
   } finally { resetMediaCardTransport(); }
 });
 
+test('new completed entries keep the canonical address and require a selected edition', async () => {
+  const { session, calls } = authFixture();
+  configureMediaCardTransport({ auth: session });
+  const address = '3d8474d2-aab6-46d8-9585-938fd4e12acd';
+  const edition = 'ee98f553-a679-42b0-a450-ea704a74e36c';
+  const watch = `/api/v1/floppy/movie/${address}/watch/`;
+  const floppy = { floppy_kind: 'movie', floppy_id: address, editions: [{}, {}],
+    identity_actions: { watch }, watch_operation_id: '36d4d813-a6fb-4c5b-b16d-4d309f6beb48' };
+  const model = { floppy, fields: [{ name: 'status' }, { name: 'end_date', type: 'date' },
+    { name: 'score', type: 'number' }, { name: 'floppy_edition' }] };
+  const item = { mediaType: 'movie', mediaId: '31911', source: 'tmdb' };
+  const values = { status: 'Completed', end_date: '2026-11-10', score: '8', notes: 'Screening' };
+  try {
+    await assert.rejects(saveTrack(item, model, values, false), /Choose an edition/);
+    assert.equal(calls.length, 0);
+    await saveTrack(item, model, { ...values, floppy_edition: edition }, false);
+    assert.deepEqual(calls[0].options.body, { played_at: '2026-11-10', edition,
+      operation_id: floppy.watch_operation_id, entry: { score: 8, notes: 'Screening' } });
+    assert.equal(calls[0].path, watch);
+    await saveTrack(item, model, values, true);
+    assert.equal(calls[1].options.method, 'PATCH');
+    assert.equal(calls[1].path, '/api/v1/media/movie/tmdb/31911/');
+    await saveTrack(item, model, { ...values, end_date: '' }, false);
+    assert.equal(calls[2].options.method, 'POST');
+    assert.equal(calls[2].path, '/api/v1/media/movie/');
+    assert.equal(calls[2].options.body.end_date, null);
+  } finally { resetMediaCardTransport(); }
+});
+
 test('track datetime-local values round trip in the viewer timezone without shifting date-only values', async () => {
   const originalTimezone = process.env.TZ;
   const identity = { mediaType: 'episode', source: 'tmdb', mediaId: '31911', seasonNumber: 1, episodeNumber: 1 };

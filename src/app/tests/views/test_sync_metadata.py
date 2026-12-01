@@ -801,6 +801,7 @@ class SyncMetadataViewTests(TestCase):
                     "title": "the-matrix",
                 },
             ),
+            follow=True,
         )
 
         self.assertEqual(detail_response.status_code, 200)
@@ -877,6 +878,7 @@ class SyncMetadataViewTests(TestCase):
                     "title": "the-matrix",
                 },
             ),
+            follow=True,
         )
 
         self.assertEqual(detail_response.status_code, 200)

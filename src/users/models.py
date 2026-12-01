@@ -905,6 +905,7 @@ class User(AbstractUser):
             "Falls back to the server default when unset."
         ),
     )
+    metadata_field_preferences = models.JSONField(default=dict, blank=True)
     tv_metadata_source_default = models.CharField(
         max_length=20,
         default=MetadataSourceDefaultChoices.TMDB,

@@ -28,7 +28,11 @@ from app.history_cache_utils import (
     _typed_history_index_registry_key,
     expand_history_media_types,
 )
-from app.history_entry_builders import flat_anime_episode_watches
+from app.history_entry_builders import (
+    flat_anime_episode_watches,
+    history_anime_rows,
+    history_movie_rows,
+)
 from app.models import (
     Anime,
     BoardGame,
@@ -38,7 +42,6 @@ from app.models import (
     Episode,
     Game,
     Manga,
-    Movie,
     PodcastPlay,
     VideoPlay,
 )
@@ -131,35 +134,16 @@ def _build_shared_history_days(user, requested_media_types, bounds=None):
     episode_count = _add_days(days, episode_days)
     episode_count += _add_days(days, episode_start_days)
 
-    movie_qs = Movie.objects.none()
+    movie_count = 0
     if include_movie:
-        movie_qs = Movie.objects.filter(user=user).filter(
-            models.Q(end_date__isnull=False) | models.Q(start_date__isnull=False),
-        )
-    movie_end_days = (
-        _within(movie_qs.filter(end_date__isnull=False), "end_date", bounds)
-        .annotate(
-            day=TruncDate("end_date"),
-        )
-        .order_by()
-        .values_list("day", flat=True)
-        .distinct()
-    )
-    movie_start_days = (
-        _within(
-            movie_qs.filter(end_date__isnull=True, start_date__isnull=False),
-            "start_date",
-            bounds,
-        )
-        .annotate(
-            day=TruncDate("start_date"),
-        )
-        .order_by()
-        .values_list("day", flat=True)
-        .distinct()
-    )
-    movie_count = _add_days(days, movie_end_days)
-    movie_count += _add_days(days, movie_start_days)
+        movies = history_movie_rows(user)
+        for field in ("history_end", "history_start"):
+            dated = movies.filter(**{f"{field}__isnull": False})
+            if field == "history_start":
+                dated = dated.filter(history_end__isnull=True)
+            movie_count += _add_days(days, _within(dated, field, bounds).annotate(
+                day=TruncDate(field)
+            ).order_by().values_list("day",flat=True).distinct())
 
     # Reading (books, comics, manga) and flat anime. These are rendered by
     # build_history_day() in exactly this shape, so they have to be indexed
@@ -180,7 +164,7 @@ def _build_shared_history_days(user, requested_media_types, bounds=None):
             # Flat anime episodes are dated by the entry's change log, so the
             # days come from the same expansion the day builder renders.
             anime_records = list(
-                Anime.objects.filter(user=user).only(
+                history_anime_rows(Anime.objects.filter(user=user), details=False).only(
                     "id",
                     "progress",
                     "start_date",

@@ -43,10 +43,16 @@ from app.models.discovery import (
     ItemTag,
     Tag,
 )
+from app.models.episode_evidence import EpisodeEvidence, EpisodeEvidenceManifest
 from app.models.episode_order import EpisodeOrder, EpisodeOrderChange
 from app.models.episode_runtimes import (
     build_episode_runtime_index,
     prefill_episode_runtime_index,
+)
+from app.models.floppy_identity import (
+    FloppyIdentity,
+    FloppyIdentityDecision,
+    FloppyIdentityMembership,
 )
 from app.models.game_artwork import GameArtwork
 from app.models.item import Item
@@ -67,6 +73,7 @@ from app.models.media import (
     Movie,
     MoviePlay,
 )
+from app.models.metadata_observation import MetadataFieldOverride, MetadataObservation
 from app.models.music import (
     Album,
     AlbumArtist,
@@ -158,8 +165,13 @@ __all__ = [
     "DiscoverRowCache",
     "DiscoverTasteProfile",
     "Episode",
+    "EpisodeEvidence",
+    "EpisodeEvidenceManifest",
     "EpisodeOrder",
     "EpisodeOrderChange",
+    "FloppyIdentity",
+    "FloppyIdentityDecision",
+    "FloppyIdentityMembership",
     "Game",
     "GameArtwork",
     "HardcoverEditionPreference",
@@ -175,6 +187,8 @@ __all__ = [
     "MediaTypes",
     "MetadataBackfillField",
     "MetadataBackfillState",
+    "MetadataFieldOverride",
+    "MetadataObservation",
     "MetadataProviderPreference",
     "Movie",
     "MoviePlay",

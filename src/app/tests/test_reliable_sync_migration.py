@@ -17,12 +17,9 @@ class ReliableSyncMigrationTests(TransactionTestCase):
         """An active provider survives upgrade; earlier gaps cannot appear complete."""
         executor = MigrationExecutor(connection)
         after = executor.loader.graph.leaf_nodes()
-        before = [node for node in after if node[0] != "app"] + [
-            ("app", "0215_video_game_tag")
-        ]
-        executor.migrate(before)
         try:
-            apps = executor.loader.project_state(before).apps
+            state = executor.migrate([("app", "0215_video_game_tag")])
+            apps = state.apps
             user = apps.get_model("users", "User").objects.create(
                 username="upgrade-sync", token="upgrade-test-token"
             )
@@ -59,7 +56,6 @@ class ReliableSyncMigrationTests(TransactionTestCase):
             )
             executor = MigrationExecutor(connection)
             if drift:
-                state = executor.loader.project_state(before)
                 migration = executor.loader.get_migration("app", "0216_reliable_sync_contract")
                 for operation in migration.operations:
                     if isinstance(operation, migrations.AddField):

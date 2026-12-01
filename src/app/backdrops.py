@@ -86,9 +86,9 @@ def get_tmdb_backdrop(media_type, media_id):
     if cached_backdrop is not None:
         return cached_backdrop
 
-    try:
-        from app.providers import services, tmdb
+    from app.providers import services, tmdb
 
+    try:
         if media_type == MediaTypes.MOVIE.value:
             url = f"{tmdb.base_url}/movie/{media_id}"
         else:
@@ -108,6 +108,8 @@ def get_tmdb_backdrop(media_type, media_id):
             # Cache for 7 days (same as TMDB metadata cache)
             cache.set(cache_key, backdrop_url, TMDB_BACKDROP_TTL)
             return backdrop_url
+    except services.ProviderCacheMissError:
+        return settings.IMG_NONE
     except Exception:  # noqa: S110  # deliberate best-effort; failure is non-fatal here
         pass
 

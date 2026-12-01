@@ -53,6 +53,7 @@ from app.models import (
     MetadataBackfillField,
     MetadataBackfillState,
     Movie,
+    MoviePlay,
     Music,
     Podcast,
     PodcastPlay,
@@ -1444,14 +1445,48 @@ def keep_podcast_plays_in_step(sender, instance, created, **kwargs):
     podcast_plays.apply_tracker_edit(instance, previous_end_date)
 
 
+@receiver(pre_save, sender=MoviePlay)
 @receiver(pre_save, sender=PodcastPlay)
-def remember_podcast_play_end_date(sender, instance, **kwargs):
+def remember_play_end_date(sender, instance, **kwargs):
     """Keep the persisted end date so a moved play also refreshes its old day."""
     if kwargs.get("raw") or not instance.pk:
         return
     instance._previous_end_date = (
         sender.objects.filter(pk=instance.pk).values_list("end_date", flat=True).first()
     )
+
+
+@receiver([post_save, post_delete], sender=MoviePlay)
+def refresh_movie_play_history(sender, instance, **kwargs):
+    """Invalidate the changed play's real days, even when the tracker date did not move."""
+    if (
+        kwargs.get("raw")
+        or media_cache_change_signals_suppressed()
+        or media_change_side_effects_suppressed()
+    ):
+        return
+    keys = sorted(
+        {
+            key
+            for when in (
+                instance.end_date,
+                getattr(instance, "_previous_end_date", None),
+            )
+            if when and (key := history_cache.history_day_key(when))
+        }
+    )
+    if keys:
+        owner = instance.movie.user_id
+        transaction.on_commit(
+            lambda: _handle_media_cache_change(
+                owner,
+                MediaTypes.MOVIE.value,
+                reason="movie_play_change",
+                history_specs=_history_specs(keys),
+                statistics_day_values=keys,
+                force_history_days=True,
+            )
+        )
 
 
 @receiver([post_save, post_delete], sender=PodcastPlay)

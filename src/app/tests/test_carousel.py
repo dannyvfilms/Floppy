@@ -687,7 +687,7 @@ class SeasonCarouselLogoLinkTests(TestCase):
 
     def test_anime_library_season_logo_links_to_the_anime_page(self, resolve):
         resolve.return_value = self.carousel
-        Item.objects.create(
+        show = Item.objects.create(
             media_id="125988",
             source=Sources.TMDB.value,
             media_type=MediaTypes.TV.value,
@@ -695,4 +695,11 @@ class SeasonCarouselLogoLinkTests(TestCase):
             title="Silo",
         )
 
-        self.assertIn('<a href="/details/tmdb/anime/125988/silo"', self.fragment())
+        url = reverse("floppy_identity_detail", args=("show", show.floppy_identity.pk))
+        self.assertIn(f'<a href="{url}"', self.fragment())
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.wsgi_request.floppy_controls["model"]["floppy_id"],
+            str(show.floppy_identity.pk),
+        )

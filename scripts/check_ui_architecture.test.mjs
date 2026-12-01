@@ -13,6 +13,15 @@ test('accepts native primitives, component state and comments mentioning web con
   assert.deepEqual(inspectUniversal("import React, {useState} from 'react'; import {Text} from 'react-native'; export function A(){const [n,setN]=useState(0);return <Text onPress={()=>setN(n+1)}>{n}</Text>}"), []);
 });
 
+test('provider feature rows and setup steps use Android-compatible list roles', () => {
+  for (const component of ['controls/FeatureList', 'SetupGuide']) {
+    const source = readFileSync(new URL(`../frontend/ui/${component}.jsx`, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /\baccessibilityRole=["']listitem["']/, component);
+    assert.match(source, /\brole=["']list["']/, component);
+    assert.match(source, /\brole=["']listitem["']/, component);
+  }
+});
+
 test('data layers may fetch but cannot render or access browser globals', () => {
   assert.deepEqual(inspectUniversal('export function load(){return fetch("/api")}', 'client.js', { logic: true, dataLayer: true }), []);
   assert.ok(inspectUniversal('export function load(){return document.body}', 'client.js', { logic: true, dataLayer: true }).length);

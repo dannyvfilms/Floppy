@@ -372,6 +372,22 @@ class ShowFixtureMixin(ReaderRefreshMixin):
         return tv, season, watch
 
 
+class DeferredEpisodeRefreshTests(ShowFixtureMixin, TestCase):
+    def test_projection_refreshes_views_warmed_after_the_play(self):
+        tv, season, watch = self.make_show()
+        Season.objects.filter(pk=season.pk).update(status=Status.PLANNING.value)
+        TV.objects.filter(pk=tv.pk).update(status=Status.PLANNING.value)
+        warmed = self.warm_readers()
+
+        Episode._project_committed_watch(watch.pk, self.user.pk)
+
+        season.refresh_from_db()
+        tv.refresh_from_db()
+        self.assertEqual(season.status, Status.IN_PROGRESS.value)
+        self.assertEqual(tv.status, Status.IN_PROGRESS.value)
+        self.assert_readers_refreshed(warmed, "deferred episode status update", history=False)
+
+
 class StopRewatchRefreshTests(ShowFixtureMixin, TestCase):
     """Ending a season's rewatch (also the progress panel's Cancel)."""
 

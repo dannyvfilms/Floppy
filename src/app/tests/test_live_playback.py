@@ -850,6 +850,31 @@ class UnknownRuntimeCardTests(TestCase):
         cache.clear()
         super().tearDown()
 
+    def test_mapped_item_supplies_the_card_and_api_without_a_provider_id(self):
+        from api.fork_views_playback import build_now_playing_payload
+
+        item = Item.objects.create(
+            media_id="5",
+            source="tmdb",
+            media_type="movie",
+            title="Mapped film",
+            image="https://example.com/cover.jpg",
+            runtime_minutes=45,
+        )
+        live_playback.set_user_playback_state(self.user.pk, {
+            "mapped_item_id": item.pk,
+            "media_type": "movie",
+            "image": item.image,
+        })
+
+        card = live_playback.build_home_playback_card(self.user)
+        payload = build_now_playing_payload(self.user)
+
+        self.assertEqual(card["details_url"], f"/floppy/movie/{item.floppy_identity.pk}/")
+        self.assertEqual(card["duration_seconds"], 2700)
+        self.assertEqual(payload["floppy_id"], str(item.floppy_identity.pk))
+        self.assertEqual(payload["url"], card["details_url"])
+
     def _play(self, *, runtime_minutes, duration_seconds=None, offset=479):
         Item.objects.create(
             media_id="5",

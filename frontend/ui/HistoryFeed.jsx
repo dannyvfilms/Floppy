@@ -323,7 +323,7 @@ export function HistoryEntryCard({
     labels={copy}
     palette={colors.mediaCard}
     width={width}
-    onOpen={onOpen ? () => onOpen(entry) : undefined}
+    onOpen={onOpen && !entry.unlinked ? () => onOpen(entry) : undefined}
     onAction={act}
     renderActionIcon={action => (action.icon
       ? <Icon spec={action.icon} color={colors.accentContrast} size={16} /> : null)} />;

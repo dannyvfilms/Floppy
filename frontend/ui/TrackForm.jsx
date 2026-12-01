@@ -24,6 +24,7 @@ import { formatTrackDuration, parseTrackDurationMinutes } from './trackDuration'
 import { valueFromDate } from './dateTime';
 import { RatingCriteriaSheet, RatingScaleButton } from './RatingCriteriaSheet';
 import { overallSummary } from './ratingScaleModel';
+import { EDITION_REQUIRED_MESSAGE } from './floppyIdentity';
 
 const MOBILE_WEB_MAX_WIDTH = 1024;
 
@@ -329,19 +330,24 @@ export function TrackForm({
     onChange?.(name, value);
   }
 
-  function validate() {
+  function validate(addingWatch = false) {
     const next = validateTrackValues(model, values, labels);
+    if (addingWatch && !values.floppy_edition && model?.fields?.some(field => field.name === 'floppy_edition')) {
+      next.floppy_edition = EDITION_REQUIRED_MESSAGE;
+    }
     setLocalErrors(next);
     return Object.keys(next).length === 0;
   }
 
+  const completed = values.status === 'Completed' || (model?.mediaType === 'episode' && !values.status);
+
   function submit() {
-    if (!validate()) return;
+    if (!validate(model?.variant === 'episode' || (model?.isNew && completed))) return;
     onSubmit?.(values);
   }
 
   function runSecondary(action) {
-    if (!validate()) return;
+    if (!validate(action.key === 'save-as-new' && completed)) return;
     action.onPress?.(action.needsSince ? { ...values, rewatch_started_at: since } : values);
   }
 

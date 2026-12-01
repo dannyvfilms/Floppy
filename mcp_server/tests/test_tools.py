@@ -1,5 +1,6 @@
 """Verify each MCP tool issues the correct HTTP request against the API."""
 import json
+from uuid import uuid4
 
 import httpx
 import respx
@@ -673,6 +674,9 @@ async def test_every_public_tool_is_registered_on_the_dispatcher():
         "search_media",
         "resolve_game",
         "get_media_state",
+        "get_floppy_identity",
+        "record_floppy_watch",
+        "set_floppy_relationship",
         "search_tracked_media",
         "get_discover",
         "get_home",
@@ -882,3 +886,30 @@ async def test_track_media_omits_idempotency_header_by_default(api_base_url):
         )
         await server.track_media("game", "igdb", "7")
     assert "Idempotency-Key" not in post.calls.last.request.headers
+
+async def test_permanent_watch_and_relationship_routes(api_base_url):
+    a, b, op = uuid4(), uuid4(), uuid4()
+    resource = f"{api_base_url}/floppy/movie/{a}/"
+    with respx.mock:
+        detail = respx.get(resource).mock(return_value=ok({"floppy_id": str(a)}))
+        watch = respx.post(resource + "watch/").mock(
+            return_value=ok({"play_type": "movieplay"}),
+        )
+        link = respx.post(resource + "link/").mock(return_value=ok())
+        assert await server.get_floppy_identity("movie", a) == {"floppy_id": str(a)}
+        assert await server.record_floppy_watch("movie", a, op, edition=b) == {
+            "play_type": "movieplay",
+        }
+        await server.set_floppy_relationship(
+            "movie", a, b, "link", "edition", "personal",
+        )
+        assert json.loads(watch.calls.last.request.content) == {
+            "operation_id": str(op),
+            "edition": str(b),
+        }
+        assert json.loads(link.calls.last.request.content) == {
+            "scope": "personal",
+            "relationship": "edition",
+            "target": str(b),
+        }
+        assert detail.call_count == 1

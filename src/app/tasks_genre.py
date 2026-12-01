@@ -15,6 +15,7 @@ from app.interactive_requests import interactive_request_active
 from app.log_safety import exception_summary
 from app.models import Item, MediaTypes, MetadataBackfillField, Sources
 from app.providers import services
+from app.services.metadata_observations import capture_provider_observations
 from app.task_cooperation import CooperativeRun
 from app.tasks_backfill_state import (
     GENRE_BACKFILL_VERSION,
@@ -229,11 +230,12 @@ def _populate_genres_for_items(items, delay_seconds):
     run = CooperativeRun("genre_backfill")
     for item in run.iter(items):
         try:
-            metadata = services.get_media_metadata(
-                item.media_type.lower(),
-                item.media_id,
-                item.source,
-            )
+            with capture_provider_observations():
+                metadata = services.get_media_metadata(
+                    item.media_type.lower(),
+                    item.media_id,
+                    item.source,
+                )
 
             if not isinstance(metadata, dict):
                 logger.warning(
