@@ -228,6 +228,13 @@ reads and a Home shelf must show the same order, and the list, the API and
 a row. A surface that differs on purpose goes in its `EXEMPT` table with the
 reason.
 
+A ranking scan leaves behind `watch_providers` and every `Item` column stored
+after it (`_UNRANKED_ITEM_COLUMNS` in `executor.py`): SQLite walks that large
+value to reach them. A sort or filter that reads one of those columns must take
+it out of the list, or the scan reloads it row by row. Queries that narrow a
+list of item ids by type or source use `app/query_hints.py`, so the ids drive
+the query instead of the type index.
+
 ## Semantics that surfaces choose
 
 | Option | Meaning | Used by |

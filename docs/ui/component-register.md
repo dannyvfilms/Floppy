@@ -623,6 +623,10 @@ HomeView forwards optional card/progress renderers and row-title callbacks; the 
 `DetailTrackSplit` shares the tracking button between the PWA and Expo's
 `DetailActionBar`. The web adapter bridges actions to the server-rendered fallback
 and its modal/HTMX behavior; Expo supplies actions and its native menu sheet.
+While a check-in is saving, the primary button shows a spinner in place of its
+icon and is disabled (`primary.busy`), on both platforms: the web adapter reads
+HTMX's request events from the fallback button, and Expo sets it around its
+check-in call.
 Status: partial/coexisting, Primitives. The fallback retires when web owns the
 tracking dialogs and server response lifecycle. The web menu is anchored while
 native uses its existing adaptive sheet. iOS and Android: Expo Go simulator and
@@ -1540,4 +1544,11 @@ DropdownMenu remains shared and partial/coexisting across its existing consumers
 - Tautulli provider (issue #1449, 2026-11-30): no new component. A `tautulli` entry in the provider catalog feeds the shared `ProviderPageView`, `CatalogCard`, `AccountConnection`, `SettingsForm` (user choice, sync, full import, new webhook URL; each model carries `tab` so Expo draws it) and `SetupGuide`, with the existing server templates as fallbacks (`provider_import.html`, `content_legacy.html`). Web: Chromium against a local server and a fake Tautulli, desktop and 390px. iOS and Android: see the source map entry.
 
 - ListenBrainz file import (issue #1442, 2026-11-29): a new `listenbrainz` entry in `provider_ui.FILE_IMPORTS`, rendered by the existing shared `ProviderPageView`, `CatalogCard` and `ProviderFileImportView` on web and Expo, with `file_import_fallback.html` and the `provider_import.html` modal as server fallbacks. No component code changed. Web: Chromium against a local server (directory, Import, Activity, phone width). iOS: Expo Go on an iPhone 16 Pro simulator (directory search, Overview, Import, picking a zip and queuing it). Android: not run.
+
+- BookOrbit provider (issue #1516, 2026-11-30): a new account provider rendered entirely by existing shared components, with
+  no component or styling changes. Connection tab: `AccountConnection.jsx` (`provider_views.ACCOUNT_CONNECTIONS`, setup text in
+  `CONNECTION_HELP`). Import tab: the account import action card (`mountAccountImportAction.jsx`) and the shared read-only
+  import preferences. Server fallback lists in `provider_import.html` include the new slug.
+  The Expo Import tab draws its Sync now card from `api.fork_views_providers.SYNC_NOW`, which now lists BookOrbit,
+  Komga and Kavita. Web: browser checked. iOS: simulator checked (overview, connection, import, sync). Android: not verified.
 - YouTube history sync (issue #1553, 2026-11-30): no new component. YouTube's Connection tab uses the shared `AccountConnection` card with one secret field, and its Import tab moves from the single upload card to the shared Source card (account new, account all, Takeout file); both come from the provider view models, so web and Expo read the same data. The server fallback in `users/components/provider_import.html` uses `import_sources_island.html`. No platform carve-out. Web verification and native verification are recorded in the pull request.

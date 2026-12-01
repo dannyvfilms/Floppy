@@ -213,6 +213,21 @@ urlpatterns = [
         name="refresh_kavita",
     ),
     path(
+        "import/bookorbit/connect",
+        views.bookorbit_connect,
+        name="bookorbit_connect",
+    ),
+    path(
+        "import/bookorbit/disconnect",
+        views.bookorbit_disconnect,
+        name="bookorbit_disconnect",
+    ),
+    path(
+        "import/bookorbit",
+        views.import_bookorbit,
+        name="import_bookorbit",
+    ),
+    path(
         "import/komga/connect",
         views.komga_connect,
         name="komga_connect",

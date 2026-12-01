@@ -7,7 +7,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("integrations", "0068_tautulli_account"),
+        ("integrations", "0069_bookorbit"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

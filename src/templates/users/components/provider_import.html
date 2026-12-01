@@ -239,21 +239,22 @@
       <div data-import-preferences-root data-props-id="import-preferences-props">
     {% endif %}
     {# Import settings #}
-    {% if provider_tab == 'import' and import_slug in 'radarr,sonarr,mylar,kapowarr,stremio,audiobookshelf,kavita,komga,storyteller,pocketcasts,gpodder,lastfm,koito,psn,tautulli' or provider_tab == 'import' and import_slug == 'youtube' and youtube_account %}
+    {% if provider_tab == 'import' and import_slug in 'radarr,sonarr,mylar,kapowarr,stremio,audiobookshelf,kavita,komga,bookorbit,storyteller,pocketcasts,gpodder,lastfm,koito,psn,tautulli' or provider_tab == 'import' and import_slug == 'youtube' and youtube_account %}
     {% translate "Import preferences" as preferences_title %}
     {% translate "Read only" as access_label %}
     {% settings_card title=preferences_title tone="warning" badge=access_label %}
-      <div class="ui-field"><label>{% translate "Import mode" %}</label><select disabled><option>{% if import_slug == 'kavita' or import_slug == 'komga' or import_slug == 'audiobookshelf' %}{% translate "Sync reading progress" %}{% elif import_slug == 'radarr' or import_slug == 'sonarr' or import_slug == 'mylar' or import_slug == 'kapowarr' %}{% translate "Sync owned collection" %}{% else %}{% translate "Only sync new items" %}{% endif %}</option></select></div>
+      <div class="ui-field"><label>{% translate "Import mode" %}</label><select disabled><option>{% if import_slug == 'kavita' or import_slug == 'komga' or import_slug == 'bookorbit' or import_slug == 'audiobookshelf' %}{% translate "Sync reading progress" %}{% elif import_slug == 'radarr' or import_slug == 'sonarr' or import_slug == 'mylar' or import_slug == 'kapowarr' %}{% translate "Sync owned collection" %}{% else %}{% translate "Only sync new items" %}{% endif %}</option></select></div>
       <div class="ui-field"><label>{% translate "Import frequency" %}</label><select disabled><option>
         {% if import_slug == 'kavita' %}{% if kavita_account %}{% blocktranslate with minutes=kavita_account.sync_interval_minutes %}Every {{ minutes }} minutes{% endblocktranslate %}{% else %}{% translate "Choose when connecting" %}{% endif %}
         {% elif import_slug == 'komga' %}{% if komga_account %}{% blocktranslate with minutes=komga_account.sync_interval_minutes %}Every {{ minutes }} minutes{% endblocktranslate %}{% else %}{% translate "Choose when connecting" %}{% endif %}
+        {% elif import_slug == 'bookorbit' %}{% if bookorbit_account %}{% blocktranslate with minutes=bookorbit_account.sync_interval_minutes %}Every {{ minutes }} minutes{% endblocktranslate %}{% else %}{% translate "Choose when connecting" %}{% endif %}
         {% elif import_slug == 'audiobookshelf' %}{% blocktranslate with minutes=audiobookshelf_poll_interval %}Every {{ minutes }} minutes{% endblocktranslate %}
         {% elif import_slug == 'lastfm' %}{% blocktranslate with minutes=lastfm_poll_interval %}Every {{ minutes }} minutes{% endblocktranslate %}
         {% elif import_slug == 'koito' or import_slug == 'youtube' %}{% translate "Every 15 minutes" %}
         {% elif import_slug == 'tautulli' %}{% translate "Every hour" %}
         {% elif import_slug == 'psn' %}{% translate "Every 3 hours" %}
         {% else %}{% translate "Every 2 hours" %}{% endif %}</option></select></div>
-      <p class="text-sm text-[var(--color-text-muted)]">{% if import_slug == 'pocketcasts' %}{% translate "Pocket Casts uses a fixed schedule to estimate podcast completion time and imports new items automatically." %}{% elif import_slug == 'kavita' or import_slug == 'komga' %}{% translate "The interval is chosen in Connection. This integration manages its own reading progress sync." %}{% else %}{% translate "This integration manages its own schedule and import behavior." %}{% endif %}</p>
+      <p class="text-sm text-[var(--color-text-muted)]">{% if import_slug == 'pocketcasts' %}{% translate "Pocket Casts uses a fixed schedule to estimate podcast completion time and imports new items automatically." %}{% elif import_slug == 'kavita' or import_slug == 'komga' or import_slug == 'bookorbit' %}{% translate "The interval is chosen in Connection. This integration manages its own reading progress sync." %}{% else %}{% translate "This integration manages its own schedule and import behavior." %}{% endif %}</p>
     {% endsettings_card %}
     {% else %}
     <form hx-post="{% url 'save_import_settings' %}"
@@ -355,7 +356,7 @@
       <p x-cloak x-show="standardImportsDisabled()" class="text-sm text-[var(--color-text-muted)]">{% translate "This import mode is not supported by this provider." %}</p>
     {% endif %}
     {% if provider_tab != 'import' and not provider_slug %}<button type="button" @click="openModal('{{ import_slug }}')" class="px-4 py-2 rounded-md bg-indigo-600 text-white cursor-pointer">{% if provider_tab == 'connection' %}{% translate "Open connection setup" %}{% else %}{% translate "Open import options" %}{% endif %}</button>{% endif %}
-    {% if provider_tab == 'import' and not provider.state.account_saved and import_slug in 'radarr,sonarr,mylar,kapowarr,stremio,kavita,komga,storyteller,pocketcasts,gpodder,lastfm,koito,psn,tautulli' %}
+    {% if provider_tab == 'import' and not provider.state.account_saved and import_slug in 'radarr,sonarr,mylar,kapowarr,stremio,kavita,komga,bookorbit,storyteller,pocketcasts,gpodder,lastfm,koito,psn,tautulli' %}
       <div class="rounded-lg border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] p-4 text-sm text-[var(--color-text-muted)]">
         {% translate "Connect this provider before starting an import." %}
         <a href="{% url 'provider_detail' provider_slug %}?tab=connection" class="text-[var(--color-link)] hover:underline">{% translate "Open Connection" %}</a>
@@ -1161,6 +1162,9 @@
         {% translate "Kavita API key" as kavita_placeholder %}
         {% include "users/_reading_server_modal.html" with slug="kavita" name="Kavita" account=kavita_account blurb=kavita_blurb help=kavita_help placeholder=kavita_placeholder %}
 
+    {% endif %}
+    {% if import_slug == 'bookorbit' and account_import_action %}
+      {% include "users/components/account_import_action.html" %}
     {% endif %}
     {% if import_slug == 'komga' %}
         {# Komga #}

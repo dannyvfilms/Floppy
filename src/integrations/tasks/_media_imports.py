@@ -17,6 +17,7 @@ from integrations import connection_health, import_progress
 from integrations.imports import (
     anilist,
     audiobookshelf,
+    bookorbit,
     clz,
     goodreads,
     gpodder,
@@ -107,6 +108,7 @@ DAY_SCOPED_IMPORTERS = (
     kitsu.importer,
     mangabaka.importer,
     komga.importer,
+    bookorbit.importer,
     kavita.importer,
     storyteller.importer,
     koreader.importer,
@@ -1112,6 +1114,18 @@ def import_kavita(user_id, mode="new"):
 def import_kavita_recurring(user_id):
     """Recurring import task for Kavita."""
     return import_media(kavita.importer, None, user_id, "new")
+
+
+@shared_task(name="Import from BookOrbit")
+def import_bookorbit(user_id, mode="new"):
+    """Celery task for importing reading data from BookOrbit."""
+    return import_media(bookorbit.importer, None, user_id, mode)
+
+
+@shared_task(name="Import from BookOrbit (Recurring)")
+def import_bookorbit_recurring(user_id):
+    """Recurring import task for BookOrbit."""
+    return import_media(bookorbit.importer, None, user_id, "new")
 
 
 @shared_task(name="Import from Komga")

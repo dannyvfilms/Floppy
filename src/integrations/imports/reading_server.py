@@ -1,6 +1,6 @@
-"""Shared pieces for the self-hosted reading servers (Komga, Kavita).
+"""Shared pieces for the self-hosted reading servers (Komga, Kavita, BookOrbit).
 
-Both servers sync reading progress the same way: poll with a stored key, match
+The servers sync reading progress the same way: poll with a stored key, match
 each book or series to an item, write progress without overriding a status the
 user chose, and record health on the account. Each server keeps only its own
 client, matching rules and link table.

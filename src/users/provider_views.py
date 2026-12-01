@@ -181,6 +181,9 @@ ACCOUNT_CONNECTIONS = {
     "kavita": ("Connect Kavita", (("base_url", "Server URL", "url", "https://kavita.example.com", True),
                                   ("api_key", "API Key", "password", "Kavita API key", True),
                                   ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
+    "bookorbit": ("Connect BookOrbit", (("base_url", "Server URL", "url", "https://bookorbit.example.com", True),
+                                        ("api_key", "API Key", "password", "bok_...", True),
+                                        ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
     "komga": ("Connect Komga", (("base_url", "Server URL", "url", "https://komga.example.com", True),
                                 ("api_key", "API Key", "password", "Komga API key", True),
                                 ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
@@ -188,6 +191,15 @@ ACCOUNT_CONNECTIONS = {
     "stremio": ("Connect Stremio", (("email", "Email", "email", "Stremio email", False),
                                     ("password", "Password", "password", "Stremio password", False),
                                     ("auth_key", "Auth key (optional)", "password", "Stremio auth key", False))),
+}
+
+
+# Setup steps that replace the generic connection card text.
+CONNECTION_HELP = {
+    "bookorbit": {
+        "disconnected": "In BookOrbit 3.8 or newer, open Settings, You, API keys. Create a Read key and set Expires to Never.",
+        "attention": "BookOrbit rejected the key. It may have expired. Enter a new key to reconnect.",
+    },
 }
 
 
@@ -303,7 +315,8 @@ def provider_detail(request, slug):
                      "error": redact_secrets(getattr(account, "last_error_message", "") or "")} if account else None,
             messages={"disconnected": _("Connect your account to enable imports."),
                       "connected": _("Your account is connected and imports run automatically."),
-                      "attention": _("Reconnect to restore automatic imports.")},
+                      "attention": _("Reconnect to restore automatic imports."),
+                      **({key: _(text) for key, text in CONNECTION_HELP[slug].items()} if slug in CONNECTION_HELP else {})},
             follow_up={"title": _("Automatic import"), "description": _("Connecting starts an initial import and recurring sync."),
                        "label": _("View activity"), "url": reverse("provider_detail", args=[slug]) + "?tab=activity"},
             connect_url=reverse(f"{slug}_connect"), disconnect_url=reverse(f"{slug}_disconnect"),
@@ -469,6 +482,17 @@ def provider_detail(request, slug):
                     "Import as", "Select CLZ Export", "Import a CSV or XML export from", "CLZ (formerly Collectorz.com)",
                     "Columns Floppy has no built-in home for become custom collection fields.",
                 )},
+            }
+        if slug == "bookorbit":
+            account = context.get("bookorbit_account")
+            connected = bool(account and account.is_connected)
+            context["account_import_action"] = {
+                "description": _("Import the latest reading data from your connected account.") if connected else
+                    _("Connect this provider before starting an import."),
+                "label": _("Sync now") if connected else _("Open Connection"),
+                "action": reverse("import_bookorbit") if connected else "",
+                "href": "" if connected else reverse("provider_detail", args=[slug]) + "?tab=connection",
+                "csrf": get_token(request), "next": request.get_full_path(),
             }
         if slug == "audiobookshelf":
             account = context.get("audiobookshelf_account")
