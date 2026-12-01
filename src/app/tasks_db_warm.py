@@ -4,7 +4,8 @@ A cold library load reads b-tree pages in key order, which on a slow or
 cache-starved disk is thousands of random reads. One sequential pass over the
 file costs a fraction of that and leaves the pages in the OS cache for every
 web worker. The pass is bounded (byte budget, no more than a fraction of the
-memory currently available) and paced, so foreground requests keep their I/O.
+memory currently available), paced, and paused while requests are running, so
+foreground requests keep their I/O.
 It also logs the throughput it measured: a ``slow_disk`` line is the clear
 signal that cold queries are waiting on storage rather than on Floppy.
 """
@@ -17,6 +18,7 @@ from pathlib import Path
 from celery import shared_task
 from django.conf import settings
 
+from app import request_lanes
 from config.runtime_profile import detect_available_memory_bytes
 
 logger = logging.getLogger(__name__)
@@ -52,9 +54,12 @@ def warm_database_page_cache():
     started = time.perf_counter()
     done = 0
     slowest_ms = 0.0
+    yielded = 0.0
+    max_yield = float(settings.DB_WARM_MAX_YIELD_SECONDS)
     fd = os.open(path, os.O_RDONLY)
     try:
         while done < budget:
+            yielded += request_lanes.wait_for_quiet(max_yield - yielded)
             chunk_started = time.perf_counter()
             data = os.pread(fd, min(CHUNK_BYTES, budget - done), done)
             if not data:
@@ -66,7 +71,7 @@ def warm_database_page_cache():
     finally:
         os.close(fd)
 
-    elapsed = max(time.perf_counter() - started - pause * (done / CHUNK_BYTES), 1e-6)
+    elapsed = max(time.perf_counter() - started - yielded - pause * (done / CHUNK_BYTES), 1e-6)
     mib_s = done / 1048576 / elapsed
     slow = mib_s < settings.DB_SLOW_DISK_MIB_PER_SECOND
     (logger.warning if slow else logger.info)(
