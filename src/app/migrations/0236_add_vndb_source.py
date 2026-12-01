@@ -2,6 +2,8 @@
 
 from django.db import migrations, models
 
+from app.migration_operations import AddConstraintIfNotExists, RemoveConstraintIfExists
+
 
 class Migration(migrations.Migration):
     dependencies = [
@@ -9,7 +11,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RemoveConstraint(
+        RemoveConstraintIfExists(
             model_name="item",
             name="app_item_source_valid",
         ),
@@ -275,7 +277,7 @@ class Migration(migrations.Migration):
                 max_length=20,
             ),
         ),
-        migrations.AddConstraint(
+        AddConstraintIfNotExists(
             model_name="item",
             constraint=models.CheckConstraint(
                 condition=models.Q(

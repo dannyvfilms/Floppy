@@ -71,6 +71,9 @@ class VNDBProviderTests(TestCase):
             [row["media_id"] for row in data["related"]["related_games"]], ["v18"],
         )
 
+    def test_related_titles_ask_for_their_ids(self):
+        self.assertIn("relations.id", vndb.DETAIL_FIELDS.split(","))
+
     @patch("app.providers.services.api_request")
     def test_explicit_and_unrated_art_needs_the_flag(self, api_request):
         explicit = {**SAFE, "sexual": 1.8}

@@ -44,6 +44,7 @@ DETAIL_FIELDS = ",".join(
         "tags.category",
         "extlinks.name",
         "extlinks.url",
+        "relations.id",
         "relations.relation_official",
         "relations.title",
         "relations.released",
