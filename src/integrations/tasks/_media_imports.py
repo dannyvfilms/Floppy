@@ -459,13 +459,31 @@ def import_kitsu(username, user_id, mode):
 
 
 @shared_task(name="Import from MangaBaka")
-def import_mangabaka(token, user_id, mode):
-    """Celery task for importing a MangaBaka library from an API token."""
-    return import_media(mangabaka.importer, token, user_id, mode)
+def import_mangabaka(user_id, mode, token=None):
+    """Celery task for importing a MangaBaka library.
+
+    The saved account's token is read at run time, so a schedule never stores
+    it. ``token`` is the encrypted one-off token the JSON import API passes.
+    """
+    if token:
+        return import_media(mangabaka.importer, token, user_id, mode)
+    user = get_user_model().objects.get(id=user_id)
+    account = getattr(user, "mangabaka_account", None)
+    if account is None:
+        msg = "Connect your MangaBaka account before importing."
+        raise helpers.MediaImportError(msg)
+    try:
+        result = import_media(mangabaka.importer, account.api_token, user_id, mode)
+    except helpers.MediaImportError as error:
+        connection_health.record_failure(
+            account, error, auth=isinstance(error, helpers.ConnectionAuthError),
+        )
+        raise
+    account.last_sync_at = timezone.now()
+    connection_health.record_success(account, extra_fields=["last_sync_at"])
+    return result
 
 
-# Task name stays "Import from Yamtrack": it is persisted in celery result
-# and beat rows, and matched by name in users.models.
 @shared_task(name="Import from Yamtrack")
 def import_yamtrack(file, user_id, mode):
     """Celery task for importing a Floppy backup or Yamtrack CSV."""
