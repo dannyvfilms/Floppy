@@ -101,6 +101,37 @@ A Plex webhook owner can share the existing tokenized webhook endpoint with othe
 
 The webhook URL and Plex token remain owned by the sharing user. Incoming events are matched to enabled shares when the Plex username matches any configured username, then processed into the recipient's history and playback state. Plex API lookups and collection metadata use the owner's Plex account, so recipients do not need to connect Plex separately. Share IDs, rather than Plex tokens, are passed to Celery; the worker reloads the share and rechecks that it is still enabled before processing.
 
+## Watchlist push (detail page)
+
+Floppy can put a catalog title onto the connected Plex account's watchlist
+(`integrations/plex_watchlist_push.py` + the `plex_watchlist` panel route,
+opened from the Plex chip in the detail action row). This is the write
+direction of `PlexAccount`; the inbound mirror stays in
+`integrations/plex_watchlist.py`.
+
+-   **The watchlist is keyed by cloud identity.** Plex's watchlist actions
+    (`PUT https://discover.provider.plex.tv/actions/addToWatchlist|removeFromWatchlist`)
+    take the Discover rating key, which is the last segment of the item's
+    `plex://` GUID — never a server library rating key. A title the user's
+    servers do not own can still be watchlisted, which is what tools like
+    watchlistarr downstream into Sonarr/Radarr rely on.
+-   **Resolution order is deterministic:** a `plex_cloud_key` cached in
+    `Item.provider_external_ids` → a catalog composite lookup
+    (`metadata.provider.plex.tv/library/sections/all/composite?guids=`)
+    against the item's `imdb://`, `tmdb://` and `tvdb://` GUIDs → a Discover
+    title search whose candidates are accepted only when they carry one of
+    the same external ids. No name-only guessing: a wrong match writes to
+    the user's real Plex account.
+-   **The cached key is self-healing.** Provider syncs may rewrite
+    `provider_external_ids` wholesale; a missing key simply re-resolves, so
+    the cache is an optimization, not a source of truth.
+-   **Season and anime routes resolve to the show row** (Plex watchlists
+    shows as a whole); only TMDB-sourced movies, shows and anime offer the
+    chip, matching the Seerr chip's ground rule.
+-   **404 on userState is a normal answer** meaning "not watchlisted"; the
+    panel renders state from the account on every open and re-reads it after
+    a toggle so Plex, not the click, decides what the button says next.
+
 ## Troubleshooting & logging
 
 ### Common Log Messages

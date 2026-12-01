@@ -2967,7 +2967,8 @@ def detail_action_row(context, media, media_type):
 
     Icons that cannot do anything for the item are left out: manual items have no
     provider to sync with, Seerr needs a configured server and a TMDB movie or
-    show, and podcast shows keep their notes in their own tracker form.
+    show, the Plex watchlist chip needs a connected Plex account and a TMDB
+    title, and podcast shows keep their notes in their own tracker form.
     """
     request = context.get("request")
     user = getattr(request, "user", None)
@@ -2980,6 +2981,18 @@ def detail_action_row(context, media, media_type):
         "link": bool(context.get("detail_link_sections")),
         "tags": True,
         "notes": not context.get("podcast_show"),
+        "plex_watchlist": bool(
+            user
+            and source == Sources.TMDB.value
+            and media_type
+            in (
+                MediaTypes.MOVIE.value,
+                MediaTypes.TV.value,
+                MediaTypes.ANIME.value,
+                MediaTypes.SEASON.value,
+            )
+            and getattr(user, "plex_account", None) is not None,
+        ),
         "lists": True,
         "seerr": bool(
             user

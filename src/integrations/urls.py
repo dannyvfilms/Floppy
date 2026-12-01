@@ -1,6 +1,7 @@
 from django.urls import path, re_path
 
 from integrations import (
+    plex_watchlist_push_views,
     simkl_views,
     tautulli_views,
     tmdb_views,
@@ -429,6 +430,11 @@ urlpatterns = [
         "seerr/<str:media_type>/<int:media_id>/",
         views.seerr_request,
         name="seerr_request",
+    ),
+    path(
+        "plex/watchlist/<str:media_type>/<int:media_id>/",
+        plex_watchlist_push_views.plex_watchlist,
+        name="plex_watchlist",
     ),
     path(
         "webhook/seerr/global/",

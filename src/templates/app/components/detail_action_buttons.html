@@ -199,6 +199,30 @@
               </div>
             {% endif %}
 
+            {% if row.plex_watchlist %}
+              <div x-data="{ plexWatchlistOpen: false }" class="flex-1 md:flex-none{% if "plex_watchlist" in row.overflow %} max-[400px]:hidden{% endif %}">
+                <button id="detail-action-plex_watchlist" class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
+                        title="{% translate "Add to your Plex watchlist" %}"
+                        aria-label="{% translate "Add to your Plex watchlist" %}"
+                        hx-get="{% url 'plex_watchlist' media_type media.media_id %}"
+                        hx-target="#{% component_id 'plex-watchlist' media %}"
+                        hx-trigger="click"
+                        @click="plexWatchlistOpen = true"><img src="{% static "img/plex-logo.svg" %}" alt="" aria-hidden="true" class="h-5 w-5 object-contain"></button>
+
+                <template x-teleport="body">
+                <div x-show="plexWatchlistOpen"
+                @mousedown.self="plexWatchlistOpen = false"
+                     x-cloak
+                     @keydown.escape.window="plexWatchlistOpen = false"
+                     class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+                  <div class="w-96 max-h-[90dvh] px-4 md:px-0 relative z-60">
+                    <div id="{% component_id 'plex-watchlist' media %}"></div>
+                  </div>
+                </div>
+                </template>
+              </div>
+            {% endif %}
+
             <div class="flex-1 md:flex-none">
               <button class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
                       title="{% translate "Add to custom lists" %}"
@@ -295,6 +319,9 @@
                       {% elif key == "seerr" %}
                         {% include "app/icons/download.svg" with classes="w-4 h-4 shrink-0" %}
                         {% translate "Request in Seerr" %}
+                      {% elif key == "plex_watchlist" %}
+                        <img src="{% static "img/plex-logo.svg" %}" alt="" aria-hidden="true" class="h-4 w-4 shrink-0 object-contain">
+                        {% translate "Plex Watchlist" %}
                       {% elif key == "sync" %}
                         {% include "app/icons/circle-spinning-clockwise.svg" with classes="w-4 h-4 shrink-0" %}
                         {% translate "Sync metadata" %}

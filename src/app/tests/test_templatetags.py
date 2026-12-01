@@ -2232,6 +2232,7 @@ class DetailActionRowTests(SimpleTestCase):
         source=Sources.TMDB.value,
         media_type="movie",
         seerr=False,
+        plex=False,
         links=False,
         podcast_show=None,
     ):
@@ -2239,6 +2240,7 @@ class DetailActionRowTests(SimpleTestCase):
             seerr_url="https://seerr.test" if seerr else "",
             seerr_api_key="key" if seerr else "",
             seerr_user_id=1 if seerr else None,
+            **({"plex_account": object()} if plex else {}),
         )
         context = {
             "request": SimpleNamespace(user=user),
@@ -2263,6 +2265,13 @@ class DetailActionRowTests(SimpleTestCase):
         self.assertFalse(self.row(seerr=False)["seerr"])
         self.assertFalse(self.row(seerr=True, media_type="season")["seerr"])
         self.assertFalse(self.row(seerr=True, source=Sources.MAL.value)["seerr"])
+
+    def test_plex_watchlist_needs_a_connected_account_and_tmdb(self):
+        self.assertTrue(self.row(plex=True)["plex_watchlist"])
+        for media_type in ("tv", "anime", "season"):
+            self.assertTrue(self.row(plex=True, media_type=media_type)["plex_watchlist"])
+        self.assertFalse(self.row()["plex_watchlist"])
+        self.assertFalse(self.row(plex=True, source=Sources.MAL.value)["plex_watchlist"])
 
     def test_podcast_shows_have_no_notes_icon(self):
         self.assertFalse(self.row(podcast_show=object())["notes"])

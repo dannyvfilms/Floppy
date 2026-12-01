@@ -1,0 +1,318 @@
+"""Tests for the Plex watchlist push: API calls, resolution, and the panel."""
+
+from datetime import UTC, datetime, timezone
+from unittest.mock import MagicMock, patch
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+
+from app.models import Item, MediaTypes, Sources
+from integrations import plex as plex_api
+from integrations.models import PlexAccount
+from integrations.plex_watchlist_push import (
+    PlexWatchlistPushError,
+    candidate_guids,
+    cloud_rating_key,
+    resolve_target_item,
+    toggle_watchlist,
+)
+
+User = get_user_model()
+
+CLOUD_KEY = "5d776884e7e43f001e052d7c"
+
+
+def _response(status=200, payload=None):
+    response = MagicMock()
+    response.status_code = status
+    response.headers = {"Content-Type": "application/json"}
+    response.json.return_value = payload if payload is not None else {}
+    return response
+
+
+def _cloud_entry(kind="movie", rating_key=CLOUD_KEY, extra_guids=()):
+    return {
+        "ratingKey": rating_key,
+        "type": kind,
+        "guid": f"plex://{kind}/{rating_key}",
+        "Guid": [{"id": f"plex://{kind}/{rating_key}"}, *extra_guids],
+    }
+
+
+def _search_response(entries):
+    """Wrap rows in the Discover v2 search envelope the API really returns."""
+    return {
+        "MediaContainer": {
+            "SearchResults": [
+                {"SearchResult": [{"Metadata": entry} for entry in entries]}
+            ]
+        }
+    }
+
+
+class PlexWatchlistPushApiTests(TestCase):
+    """The Plex endpoints the feature relies on, mocked at the socket."""
+
+    @patch("integrations.plex.requests.put")
+    def test_add_to_watchlist_puts_rating_key_to_discover(self, mock_put):
+        mock_put.return_value = _response(200)
+        plex_api.add_to_watchlist("token", CLOUD_KEY)
+        args, kwargs = mock_put.call_args
+        self.assertEqual(args[0], f"{plex_api.WATCHLIST_ACTIONS_URL}/addToWatchlist")
+        self.assertEqual(kwargs["params"], {"ratingKey": CLOUD_KEY})
+
+    @patch("integrations.plex.requests.put")
+    def test_auth_failure_is_reported_as_expired(self, mock_put):
+        mock_put.return_value = _response(401)
+        with self.assertRaises(plex_api.PlexAuthError):
+            plex_api.remove_from_watchlist("token", CLOUD_KEY)
+
+    @patch("integrations.plex.requests.put")
+    def test_server_error_raises_client_error(self, mock_put):
+        mock_put.return_value = _response(502)
+        with self.assertRaises(plex_api.PlexClientError):
+            plex_api.add_to_watchlist("token", CLOUD_KEY)
+
+    @patch("integrations.plex.requests.get")
+    def test_watchlisted_at_reads_membership_from_watchlist_section(self, mock_get):
+        mock_get.return_value = _response(
+            200,
+            {
+                "MediaContainer": {
+                    "Metadata": [{"ratingKey": CLOUD_KEY, "watchlistedAt": 1751000000}],
+                    "totalSize": 1,
+                }
+            },
+        )
+        self.assertEqual(plex_api.watchlisted_at("token", CLOUD_KEY), "1751000000")
+
+    @patch("integrations.plex.requests.get")
+    def test_watchlisted_at_absent_when_section_lacks_key(self, mock_get):
+        mock_get.return_value = _response(
+            200, {"MediaContainer": {"Metadata": [{"ratingKey": "other"}], "totalSize": 1}}
+        )
+        self.assertIsNone(plex_api.watchlisted_at("token", CLOUD_KEY))
+
+    @patch("integrations.plex.requests.get")
+    def test_search_cloud_items_flattens_nested_results(self, mock_get):
+        mock_get.return_value = _response(
+            200,
+            _search_response([_cloud_entry()]),
+        )
+        entries = plex_api.search_cloud_items("token", "Inception", kind="movie")
+        args, kwargs = mock_get.call_args
+        self.assertEqual(args[0], plex_api.CLOUD_SEARCH_URL)
+        self.assertEqual(kwargs["params"]["searchTypes"], "movies")
+        self.assertEqual(kwargs["params"]["searchProviders"], "discover")
+        self.assertEqual(entries[0]["ratingKey"], CLOUD_KEY)
+
+
+class PlexWatchlistPushServiceTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="john", password="pw")
+        PlexAccount.objects.create(user=self.user, plex_token="token")
+        self.movie = Item.objects.create(
+            source=Sources.TMDB.value,
+            media_id="603",
+            media_type=MediaTypes.MOVIE.value,
+            title="Inception",
+            provider_external_ids={"imdb_id": "tt1375666"},
+            release_datetime=datetime(2010, 7, 16, tzinfo=UTC),
+        )
+        self.show = Item.objects.create(
+            source=Sources.TMDB.value,
+            media_id="1399",
+            media_type=MediaTypes.TV.value,
+            title="Game of Thrones",
+            provider_external_ids={},
+        )
+
+    def test_resolve_target_item_maps_season_to_show_row(self):
+        found = resolve_target_item(Sources.TMDB.value, MediaTypes.SEASON.value, "1399")
+        self.assertEqual(found, self.show)
+
+    def test_resolve_target_item_refuses_other_sources(self):
+        self.assertIsNone(resolve_target_item("igdb", MediaTypes.MOVIE.value, "603"))
+
+    def test_candidate_guids_include_tmdb_and_imdb(self):
+        self.assertEqual(
+            candidate_guids(self.movie), ["imdb://tt1375666", "tmdb://603"]
+        )
+
+    def test_stored_cloud_key_avoids_the_network(self):
+        self.movie.provider_external_ids = {"plex_cloud_key": "stored-key"}
+        self.movie.save()
+        self.movie.refresh_from_db()
+        with patch("integrations.plex.requests.get") as mock_get:
+            key = cloud_rating_key(self.movie, "token")
+        self.assertEqual(key, "stored-key")
+        mock_get.assert_not_called()
+
+    @patch("integrations.plex.requests.get")
+    def test_lookup_by_external_ids_caches_cloud_key(self, mock_get):
+        mock_get.return_value = _response(
+            200,
+            _search_response([_cloud_entry(extra_guids=[{"id": "imdb://tt1375666"}])]),
+        )
+        key = cloud_rating_key(self.movie, "token")
+        self.assertEqual(key, CLOUD_KEY)
+        self.movie.refresh_from_db()
+        self.assertEqual(self.movie.provider_external_ids["plex_cloud_key"], CLOUD_KEY)
+
+    @patch("integrations.plex.requests.get")
+    def test_strict_match_needs_an_external_id_agreement(self, mock_get):
+        same_name = _cloud_entry(extra_guids=[{"id": "imdb://tt0000000"}])
+        same_name["title"] = "Inception"
+        mock_get.return_value = _response(200, _search_response([same_name]))
+        with self.assertRaisesMessage(PlexWatchlistPushError, "could not match"):
+            cloud_rating_key(self.movie, "token")
+
+    @patch("integrations.plex.requests.get")
+    def test_id_less_row_matches_only_on_title_and_year(self, mock_get):
+        matching = _cloud_entry()
+        matching["title"] = "Inception"
+        matching["year"] = 2010
+        mock_get.return_value = _response(200, _search_response([matching]))
+        self.assertEqual(cloud_rating_key(self.movie, "token"), CLOUD_KEY)
+
+    @patch("integrations.plex.requests.get")
+    def test_id_less_row_with_wrong_year_is_refused(self, mock_get):
+        lookalike = _cloud_entry()
+        lookalike["title"] = "Inception"
+        lookalike["year"] = 1946
+        mock_get.return_value = _response(200, _search_response([lookalike]))
+        with self.assertRaisesMessage(PlexWatchlistPushError, "could not match"):
+            cloud_rating_key(self.movie, "token")
+        self.movie.refresh_from_db()
+        self.assertNotIn("plex_cloud_key", self.movie.provider_external_ids)
+
+    @patch("integrations.plex.requests.get")
+    def test_ambiguous_id_less_rows_are_refused(self, mock_get):
+        twins = []
+        for key in ("k1", "k2"):
+            twin = _cloud_entry(rating_key=key)
+            twin["title"] = "Inception"
+            twin["year"] = 2010
+            twins.append(twin)
+        mock_get.return_value = _response(200, _search_response(twins))
+        with self.assertRaisesMessage(PlexWatchlistPushError, "could not match"):
+            cloud_rating_key(self.movie, "token")
+
+    @patch("integrations.plex.requests.get")
+    def test_unmatched_title_raises_without_side_effects(self, mock_get):
+        def side_effect(url, **kwargs):
+            return _response(200, _search_response([_cloud_entry(rating_key="zz")]))
+
+        mock_get.side_effect = side_effect
+        with self.assertRaisesMessage(PlexWatchlistPushError, "could not match"):
+            cloud_rating_key(self.movie, "token")
+        self.movie.refresh_from_db()
+        self.assertNotIn("plex_cloud_key", self.movie.provider_external_ids)
+
+    @patch("integrations.plex.requests.put")
+    @patch("integrations.plex.requests.get")
+    def test_toggle_adds_when_absent_and_removes_when_present(self, mock_get, mock_put):
+        def state_get(url, **kwargs):
+            if "watchlist/all" in url:
+                entries = (
+                    [{"ratingKey": CLOUD_KEY}] if state_get.on_watchlist else []
+                )
+                return _response(
+                    200,
+                    {"MediaContainer": {"Metadata": entries, "totalSize": len(entries)}},
+                )
+            return _response(
+                200,
+                _search_response(
+                    [_cloud_entry(extra_guids=[{"id": "imdb://tt1375666"}])]
+                ),
+            )
+
+        state_get.on_watchlist = False
+        mock_get.side_effect = state_get
+        mock_put.return_value = _response(200)
+
+        self.assertTrue(toggle_watchlist(self.user, self.movie))
+        self.assertIn("addToWatchlist", mock_put.call_args.args[0])
+
+        state_get.on_watchlist = True
+        self.assertFalse(toggle_watchlist(self.user, self.movie))
+        self.assertIn("removeFromWatchlist", mock_put.call_args.args[0])
+
+    def test_toggle_without_account_raises(self):
+        PlexAccount.objects.filter(user=self.user).delete()
+        self.user.refresh_from_db()
+        with self.assertRaisesMessage(PlexWatchlistPushError, "Connect Plex"):
+            toggle_watchlist(self.user, self.movie)
+
+
+class PlexWatchlistPanelViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="john", password="pw")
+        self.movie = Item.objects.create(
+            source=Sources.TMDB.value,
+            media_id="603",
+            media_type=MediaTypes.MOVIE.value,
+            title="Inception",
+            provider_external_ids={"plex_cloud_key": CLOUD_KEY},
+        )
+        self.url = reverse("plex_watchlist", args=["movie", 603])
+
+    def test_anonymous_is_redirected_to_login(self):
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+
+    def test_without_plex_account_is_404(self):
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    def test_unknown_media_is_404(self):
+        PlexAccount.objects.create(user=self.user, plex_token="token")
+        self.client.force_login(self.user)
+        self.assertEqual(
+            self.client.get(reverse("plex_watchlist", args=["movie", 999])).status_code,
+            404,
+        )
+
+    @patch("integrations.plex.requests.get")
+    def test_get_offers_add_when_absent(self, mock_get):
+        mock_get.return_value = _response(
+            200, {"MediaContainer": {"Metadata": [], "totalSize": 0}}
+        )  # empty watchlist -> not watchlisted
+        PlexAccount.objects.create(user=self.user, plex_token="token")
+        self.client.force_login(self.user)
+        response = self.client.get(self.url)
+        self.assertContains(response, "Add to Plex watchlist")
+
+    @patch("integrations.plex.requests.put")
+    @patch("integrations.plex.requests.get")
+    def test_post_toggles_and_reports_resulting_state(self, mock_get, mock_put):
+        states = iter(
+            [
+                _response(200, {"MediaContainer": {"Metadata": [], "totalSize": 0}}),
+                _response(
+                    200,
+                    {
+                        "MediaContainer": {
+                            "Metadata": [{"ratingKey": CLOUD_KEY}],
+                            "totalSize": 1,
+                        }
+                    },
+                ),
+            ]
+        )
+        mock_get.side_effect = lambda *args, **kwargs: next(states)
+        mock_put.return_value = _response(200)
+        PlexAccount.objects.create(user=self.user, plex_token="token")
+        self.client.force_login(self.user)
+        response = self.client.post(self.url)
+        self.assertContains(response, "On watchlist")
+        self.assertIn("addToWatchlist", mock_put.call_args.args[0])
+
+    @patch("integrations.plex.requests.get")
+    def test_plex_failure_shows_a_short_error_keeps_panel(self, mock_get):
+        mock_get.side_effect = plex_api.PlexClientError("Could not reach Plex.")
+        PlexAccount.objects.create(user=self.user, plex_token="token")
+        self.client.force_login(self.user)
+        response = self.client.get(self.url)
+        self.assertContains(response, "Could not reach Plex.")
