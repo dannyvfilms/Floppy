@@ -237,6 +237,27 @@ class DetailLinkSectionsMalTests(TestCase):
             [("MyAnimeList", "https://myanimelist.net/anime/52991")],
         )
 
+    def test_mal_anime_renders_discover_chip_from_the_route_cache(self):
+        remember_cached_cloud_key(
+            Sources.MAL.value, MediaTypes.ANIME.value, "52991", "cloudmal"
+        )
+        sections = build_detail_link_sections(
+            {"media_id": "52991"},
+            MediaTypes.ANIME.value,
+            Sources.MAL.value,
+            Sources.MAL.value,
+            viewer=get_user_model().objects.create_user(
+                username="mal-viewer", password="pw"
+            ),
+        )
+        external = [
+            entry for section in sections for entry in section["entries"]
+        ]
+        self.assertEqual(
+            [entry["label"] for entry in external], ["Plex Discover"]
+        )
+        self.assertIn("cloudmal", external[0]["url"])
+
     def test_does_not_add_mal_link_for_ambiguous_grouped_anime(self):
         item = Item.objects.create(
             media_id="tv-1",
@@ -680,6 +701,32 @@ class DetailLinkSectionsPlexDiscoverTests(TestCase):
         remember_cloud_key_miss(Sources.TMDB.value, MediaTypes.MOVIE.value, "603")
         self.assertNotIn("Plex Discover", self._labels())
 
+    def test_deferred_links_create_an_empty_external_links_section(self):
+        """A pending slot needs the section even with no chips yet."""
+        sections = build_detail_link_sections(
+            {"media_id": "603"},
+            MediaTypes.TV.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+            viewer=self.viewer,
+            deferred_links=True,
+        )
+        external = [s for s in sections if s["title"] == "External links"]
+        self.assertEqual(len(external), 1)
+        self.assertEqual(external[0]["entries"], [])
+
+    def test_no_external_links_section_without_deferred_links(self):
+        sections = build_detail_link_sections(
+            {"media_id": "603"},
+            MediaTypes.TV.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+            viewer=self.viewer,
+        )
+        self.assertEqual(
+            [s for s in sections if s["title"] == "External links"], []
+        )
+
     def test_discover_brand_is_distinct_from_the_server_copy(self):
         """The catalog chip must not be hidden by the Players -> Plex link."""
         discover = _build_detail_link_entry(
@@ -705,7 +752,20 @@ class PlexExtrasUrlTests(TestCase):
             build_plex_extras_url(
                 self.user, Sources.TMDB.value, MediaTypes.MOVIE.value, 603
             ),
-            reverse("plex_extras", kwargs={"media_type": "movie", "media_id": 603}),
+            reverse("plex_extras", kwargs={"media_type": "movie", "media_id": 603})
+            + "?source=tmdb",
+        )
+
+    def test_builds_for_mal_anime_with_a_connected_account(self):
+        PlexAccount.objects.create(user=self.user, plex_token="token")
+        self.assertEqual(
+            build_plex_extras_url(
+                self.user, Sources.MAL.value, MediaTypes.ANIME.value, 52991
+            ),
+            reverse(
+                "plex_extras", kwargs={"media_type": "anime", "media_id": 52991}
+            )
+            + "?source=mal",
         )
 
     def test_skips_without_a_plex_account(self):
@@ -728,7 +788,12 @@ class PlexExtrasUrlTests(TestCase):
         PlexAccount.objects.create(user=self.user, plex_token="token")
         self.assertIsNone(
             build_plex_extras_url(
-                self.user, Sources.MAL.value, MediaTypes.ANIME.value, 52991
+                self.user, Sources.MAL.value, MediaTypes.MOVIE.value, 52991
+            )
+        )
+        self.assertIsNone(
+            build_plex_extras_url(
+                self.user, Sources.TVDB.value, MediaTypes.ANIME.value, 52991
             )
         )
         self.assertIsNone(

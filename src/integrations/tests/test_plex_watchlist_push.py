@@ -9,7 +9,9 @@ from django.test import TestCase
 from django.urls import reverse
 
 from app.models import CollectionEntry, Item, MediaTypes, Sources
+from app.services.metadata_resolution import AnimeTMDBIdentity
 from integrations import plex as plex_api
+from integrations import plex_watchlist_push_views
 from integrations.models import PlexAccount, PlexWatchlistSyncItem
 from integrations.plex_watchlist_push import (
     PUSH_MEDIA_TYPES,
@@ -583,6 +585,168 @@ class PlexWatchlistPanelViewTests(TestCase):
         self.client.force_login(self.user)
         response = self.client.get(self.url)
         self.assertContains(response, "Could not reach Plex.")
+
+
+class PlexAnimeRouteTests(TestCase):
+    """MAL anime routes resolve to Plex through their TMDB identity."""
+
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user(username="john", password="pw")
+        PlexAccount.objects.create(user=self.user, plex_token="token")
+        self.client.force_login(self.user)
+        self.anime = Item.objects.create(
+            source=Sources.MAL.value,
+            media_id="63367",
+            media_type=MediaTypes.ANIME.value,
+            title="Dragon Ball Super: Beerus",
+        )
+        self.url = reverse("plex_watchlist", args=["anime", 63367]) + "?source=mal"
+
+    def test_mapping_identity_builds_a_tmdb_target(self):
+        identity = AnimeTMDBIdentity(media_id="312359", media_type="tv")
+        metadata = {
+            "title": "Dragon Ball Super: Beerus",
+            "provider_external_ids": {"tmdb_id": "312359"},
+        }
+        with (
+            patch(
+                "integrations.plex_watchlist_push_views.metadata_resolution"
+                ".resolve_mal_tmdb_identity",
+                return_value=identity,
+            ),
+            patch(
+                "integrations.plex_watchlist_push_views.services.get_media_metadata",
+                return_value=metadata,
+            ),
+        ):
+            target = plex_watchlist_push_views._resolve_target(
+                "anime", 63367, self.user, Sources.MAL.value
+            )
+        self.assertEqual(target.media_id, "312359")
+        self.assertEqual(target.media_type, MediaTypes.TV.value)
+        self.assertEqual(target.source, Sources.TMDB.value)
+        self.assertEqual(target.external_ids["tmdb_id"], "312359")
+        self.assertEqual(target.cache_item, self.anime)
+
+    @patch("integrations.plex.requests.get")
+    def test_panel_renders_for_a_mapped_anime(self, mock_get):
+        identity = AnimeTMDBIdentity(media_id="312359", media_type="tv")
+        metadata = {
+            "title": "Dragon Ball Super: Beerus",
+            "provider_external_ids": {"tmdb_id": "312359"},
+        }
+
+        def plex_get(url, **kwargs):
+            if "watchlist/all" in url:
+                return _response(
+                    200, {"MediaContainer": {"Metadata": [], "totalSize": 0}}
+                )
+            if "/library/metadata/" in url:
+                return _response(200, _metadata_response(["tmdb://312359"]))
+            return _response(
+                200,
+                _search_response(
+                    [_search_row("Dragon Ball Super: Beerus", 2026, "show", "rkanime")]
+                ),
+            )
+
+        mock_get.side_effect = plex_get
+        with (
+            patch(
+                "integrations.plex_watchlist_push_views.metadata_resolution"
+                ".resolve_mal_tmdb_identity",
+                return_value=identity,
+            ),
+            patch(
+                "integrations.plex_watchlist_push_views.services.get_media_metadata",
+                return_value=metadata,
+            ),
+        ):
+            response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Dragon Ball Super: Beerus")
+        self.assertContains(response, "Add to Plex watchlist")
+
+    def test_unmapped_anime_uses_a_unique_exact_tmdb_match(self):
+        mal_metadata = {
+            "title": "Dragon Ball Super: Beerus",
+            "release_date": "2026-10-20",
+        }
+        tmdb_metadata = {
+            "title": "Dragon Ball Super: Beerus",
+            "provider_external_ids": {"tmdb_id": "312359"},
+        }
+
+        def get_metadata(media_type, media_id, source, **kwargs):
+            if source == Sources.MAL.value:
+                return mal_metadata
+            return tmdb_metadata
+
+        results = {
+            "results": [
+                {
+                    "media_id": 312359,
+                    "title": "Dragon Ball Super: Beerus",
+                    "original_title": "Dragon Ball Super: Beerus",
+                    "localized_title": "Dragon Ball Super: Beerus",
+                    "year": None,
+                }
+            ]
+        }
+        with (
+            patch(
+                "integrations.plex_watchlist_push_views.metadata_resolution"
+                ".resolve_mal_tmdb_identity",
+                return_value=None,
+            ),
+            patch(
+                "integrations.plex_watchlist_push_views.services.get_media_metadata",
+                side_effect=get_metadata,
+            ),
+            patch(
+                "integrations.plex_watchlist_push_views.tmdb.search",
+                side_effect=lambda media_type, query, page: (
+                    results if media_type == MediaTypes.TV.value else {"results": []}
+                ),
+            ) as mock_search,
+        ):
+            target = plex_watchlist_push_views._resolve_target(
+                "anime", 63367, self.user, Sources.MAL.value
+            )
+        self.assertEqual(target.media_id, "312359")
+        self.assertEqual(mock_search.call_count, 2)  # tv then movie
+
+    def test_ambiguous_exact_matches_are_refused(self):
+        mal_metadata = {"title": "Same Name", "release_date": "2020-01-01"}
+        rows = {
+            "results": [
+                {
+                    "media_id": 10,
+                    "title": "Same Name",
+                    "year": 2020,
+                }
+            ]
+        }
+        with (
+            patch(
+                "integrations.plex_watchlist_push_views.metadata_resolution"
+                ".resolve_mal_tmdb_identity",
+                return_value=None,
+            ),
+            patch(
+                "integrations.plex_watchlist_push_views.services.get_media_metadata",
+                return_value=mal_metadata,
+            ),
+            patch(
+                "integrations.plex_watchlist_push_views.tmdb.search",
+                return_value=rows,
+            ),
+        ):
+            with self.assertRaisesMessage(PlexWatchlistPushError, "identify"):
+                plex_watchlist_push_views._resolve_target(
+                    "anime", 63367, self.user, Sources.MAL.value
+                )
 
 
 class PlexExtrasViewTests(TestCase):

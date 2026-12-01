@@ -1,5 +1,6 @@
 import contextlib
 from decimal import ROUND_DOWN, Decimal, InvalidOperation
+from urllib.parse import quote
 
 from django.templatetags.static import static
 from django.urls import reverse
@@ -1059,10 +1060,15 @@ def build_detail_link_sections(
     display_provider,
     item=None,
     viewer=None,
+    deferred_links=False,
 ):
     """Return grouped source and external link chips for the media detail action row.
 
     Shared by the media, season and music detail pages and the detail API.
+
+    ``deferred_links`` marks pages whose deferred fragment slots (Rotten
+    Tomatoes, Plex Discover) still need to resolve, so the External links
+    section exists even when it has no chips yet; the slot renders inside it.
     """
     if not isinstance(media_metadata, dict):
         return []
@@ -1183,7 +1189,7 @@ def build_detail_link_sections(
     # the item (persistent) or in the route cache written by the deferred
     # plex_extras fragment. Cache reads only: no request on the render path.
     # This is the catalog page, distinct from the server copy under "Players".
-    if viewer is not None and identity_provider == Sources.TMDB.value:
+    if viewer is not None and _plex_route_supported(identity_provider, media_type):
         from integrations.plex_watchlist_push import (
             cached_cloud_key,
             item_page_url,
@@ -1248,7 +1254,7 @@ def build_detail_link_sections(
     for entry in external_entries:
         title = _DETAIL_LINK_GROUP_LABELS.get(entry["label"])
         (grouped[title] if title else other_entries).append(entry)
-    if other_entries:
+    if other_entries or deferred_links:
         sections.append({"title": "External links", "entries": other_entries})
     sections.extend(
         {"title": title, "entries": entries}
@@ -1269,6 +1275,16 @@ def build_detail_link_sections(
     return sections
 
 
+def _plex_route_supported(source, media_type):
+    """Return whether a detail route can resolve to a Plex catalog title."""
+    from integrations.plex_watchlist_push import PUSH_MEDIA_TYPES
+
+    if source == Sources.TMDB.value:
+        return media_type in PUSH_MEDIA_TYPES
+    # MAL anime rows resolve through Floppy's MAL->TMDB anime mapping.
+    return source == Sources.MAL.value and media_type == MediaTypes.ANIME.value
+
+
 def build_plex_extras_url(
     user,
     source,
@@ -1285,18 +1301,17 @@ def build_plex_extras_url(
     page; the fragment resolves it after paint, the same way the Rotten
     Tomatoes extras warm their match cache.
     """
-    from integrations.plex_watchlist_push import PUSH_MEDIA_TYPES
-
     if public_view or secondary:
         return None
-    if source != Sources.TMDB.value or media_type not in PUSH_MEDIA_TYPES:
+    if not _plex_route_supported(source, media_type):
         return None
     if getattr(user, "plex_account", None) is None:
         return None
-    return reverse(
+    url = reverse(
         "plex_extras",
         kwargs={"media_type": media_type, "media_id": media_id},
     )
+    return f"{url}?source={quote(str(source), safe='')}"
 
 
 def _build_static_row(

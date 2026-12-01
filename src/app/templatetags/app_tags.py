@@ -2983,15 +2983,25 @@ def detail_action_row(context, media, media_type):
         "notes": not context.get("podcast_show"),
         "plex_watchlist": bool(
             user
-            and source == Sources.TMDB.value
-            and media_type
-            in (
-                MediaTypes.MOVIE.value,
-                MediaTypes.TV.value,
-                MediaTypes.ANIME.value,
-                MediaTypes.SEASON.value,
+            and getattr(user, "plex_account", None) is not None
+            and (
+                (
+                    source == Sources.TMDB.value
+                    and media_type
+                    in (
+                        MediaTypes.MOVIE.value,
+                        MediaTypes.TV.value,
+                        MediaTypes.ANIME.value,
+                        MediaTypes.SEASON.value,
+                    )
+                )
+                # A MAL anime row resolves through Floppy's MAL->TMDB mapping;
+                # without an entry the panel says so instead of guessing.
+                or (
+                    source == Sources.MAL.value
+                    and media_type == MediaTypes.ANIME.value
+                )
             )
-            and getattr(user, "plex_account", None) is not None,
         ),
         "lists": True,
         "seerr": bool(

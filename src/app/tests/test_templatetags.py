@@ -2266,12 +2266,22 @@ class DetailActionRowTests(SimpleTestCase):
         self.assertFalse(self.row(seerr=True, media_type="season")["seerr"])
         self.assertFalse(self.row(seerr=True, source=Sources.MAL.value)["seerr"])
 
-    def test_plex_watchlist_needs_a_connected_account_and_tmdb(self):
+    def test_plex_watchlist_needs_a_connected_account_and_a_plex_route(self):
         self.assertTrue(self.row(plex=True)["plex_watchlist"])
         for media_type in ("tv", "anime", "season"):
             self.assertTrue(self.row(plex=True, media_type=media_type)["plex_watchlist"])
         self.assertFalse(self.row()["plex_watchlist"])
-        self.assertFalse(self.row(plex=True, source=Sources.MAL.value)["plex_watchlist"])
+        # MAL anime resolves through the MAL->TMDB mapping; other MAL routes do not.
+        self.assertTrue(
+            self.row(
+                plex=True, source=Sources.MAL.value, media_type="anime"
+            )["plex_watchlist"]
+        )
+        self.assertFalse(
+            self.row(
+                plex=True, source=Sources.MAL.value, media_type="movie"
+            )["plex_watchlist"]
+        )
 
     def test_podcast_shows_have_no_notes_icon(self):
         self.assertFalse(self.row(podcast_show=object())["notes"])

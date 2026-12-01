@@ -212,7 +212,7 @@
                 <button id="detail-action-plex_watchlist" class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
                         title="{% translate "Add to your Plex watchlist" %}"
                         aria-label="{% translate "Add to your Plex watchlist" %}"
-                        hx-get="{% url 'plex_watchlist' media_type media.media_id %}"
+                        hx-get="{% url 'plex_watchlist' media_type media.media_id %}?source={{ media.source|urlencode }}"
                         hx-target="#{% component_id 'plex-watchlist' media %}"
                         hx-trigger="click"
                         @click="plexWatchlistOpen = true"><img src="{% static "img/plex-logo.svg" %}" alt="" aria-hidden="true" class="h-4 w-4 object-contain"></button>

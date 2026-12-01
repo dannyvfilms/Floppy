@@ -48,16 +48,21 @@ def item_page_url(rating_key: str) -> str:
     return PLEX_ITEM_PAGE_URL.format(rating_key=quote(str(rating_key), safe=""))
 
 
-def _cache_media_type(media_type: str) -> str:
+def _cache_media_type(source: str, media_type: str) -> str:
     """Collapse routes that resolve to the same Plex show into one cache slot."""
-    if media_type in (MediaTypes.SEASON.value, MediaTypes.ANIME.value):
+    if source == Sources.TMDB.value and media_type in (
+        MediaTypes.SEASON.value,
+        MediaTypes.ANIME.value,
+    ):
         return MediaTypes.TV.value
     return media_type
 
 
 def cloud_key_cache_key(source: str, media_type: str, media_id: object) -> str:
     """Return the cache key for a route's resolved Plex cloud rating key."""
-    return f"plex_cloud_key:{source}:{_cache_media_type(media_type)}:{media_id}"
+    return (
+        f"plex_cloud_key:{source}:{_cache_media_type(source, media_type)}:{media_id}"
+    )
 
 
 def cached_cloud_key(source: str, media_type: str, media_id: object) -> str | None:

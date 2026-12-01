@@ -25,7 +25,7 @@
       {% endif %}
     </div>
 
-    <form hx-post="{% url 'plex_watchlist' media_type media_id %}"
+    <form hx-post="{% url 'plex_watchlist' media_type media_id %}?source={{ source|urlencode }}"
           hx-target="#plex-watchlist-panel"
           hx-swap="outerHTML"
           hx-disabled-elt="find button[type='submit']"
@@ -48,7 +48,7 @@
        rel="noreferrer"
        class="mt-4 inline-flex items-center gap-2 text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text)]">
       {% include "app/icons/external-link.svg" with classes="w-4 h-4" %}
-      {% translate "Open on Plex" %}
+      {% translate "Open in Plex Discover" %}
     </a>
   {% endif %}
 </div>
