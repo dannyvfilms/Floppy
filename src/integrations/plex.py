@@ -319,6 +319,17 @@ def fetch_watchlist_metadata(token: str, rating_key: str) -> dict[str, Any]:
     return metadata[0]
 
 
+def fetch_cloud_metadata(token: str, rating_key: str) -> dict[str, Any]:
+    """Fetch a catalog title's full metadata, including its external GUIDs.
+
+    Catalog *search* results carry only a ``plex://`` guid, so the external
+    ids needed to identify a title without guessing live here. This is the
+    same endpoint the watchlist importer already uses, under a name that does
+    not imply the item is watchlisted.
+    """
+    return fetch_watchlist_metadata(token, rating_key)
+
+
 WATCHLIST_ACTIONS_URL = "https://discover.provider.plex.tv/actions"
 METADATA_PROVIDER_URL = "https://metadata.provider.plex.tv"
 

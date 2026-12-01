@@ -32,6 +32,15 @@ PUSH_MEDIA_TYPES = {
 
 CLOUD_KEY_FIELD = "plex_cloud_key"
 
+# Plex's catalog search carries no external ids in its rows, so a popular title
+# can bury the exact match. A wide limit plus a year-hinted second query keeps
+# obscure releases (a 2027 film sharing a name with a 1981 one) in reach.
+CLOUD_SEARCH_LIMIT = 30
+# Cap per-candidate metadata requests: each one proves identity, but a title
+# with many same-name releases should not turn one panel open into 30 calls.
+MAX_METADATA_LOOKUPS = 20
+MAX_YEAR_HINTED_ALIASES = 5
+
 
 class PlexWatchlistPushError(Exception):
     """Raised when a title cannot be pushed to the Plex watchlist."""
@@ -236,6 +245,128 @@ def _title_year_match(
     return matches[0] if len(matches) == 1 else None
 
 
+def _external_guids(entry: dict) -> set[str]:
+    """Return the non-Plex GUIDs an entry carries (the identity-bearing ones)."""
+    return {guid for guid in _entry_guids(entry) if not guid.startswith("plex://")}
+
+
+def _year_gap(entry: dict, year: int | None) -> int:
+    """Distance from the wanted year, so the likeliest candidate is tried first."""
+    if not year:
+        return 0
+    try:
+        entry_year = int(str(entry.get("year") or "")[:4])
+    except ValueError:
+        return 9999
+    return abs(entry_year - year)
+
+
+def _search_candidates(plex_token: str, target: PlexTarget, kind: str) -> list[dict]:
+    """Search the catalog for the title, adding a year-hinted query when known.
+
+    Plex's search endpoint returns no external ids, so a title with many
+    same-name releases can put the right row past the first page. Appending
+    the year (for example ``Possession 2027``) floats it to the top; results
+    from both queries are merged and deduplicated by rating key.
+    """
+    queries = [target.title]
+    if target.year:
+        queries.append(f"{target.title} {target.year}")
+    entries: list[dict] = []
+    seen: set[str] = set()
+    for query in queries:
+        for entry in plex_api.search_cloud_items(
+            plex_token, query, kind=kind, limit=CLOUD_SEARCH_LIMIT
+        ):
+            key = str(entry.get("ratingKey") or entry.get("guid") or "")
+            if not key:
+                key = f"{entry.get('title')}|{entry.get('year')}|{entry.get('type')}"
+            if key in seen:
+                continue
+            seen.add(key)
+            entries.append(entry)
+    return entries
+
+
+def _hydrate_entry(plex_token: str, entry: dict) -> dict | None:
+    """Fetch an entry's full metadata so its external GUIDs can be checked."""
+    rating_key = _entry_rating_key(entry)
+    if not rating_key:
+        return None
+    try:
+        return plex_api.fetch_cloud_metadata(plex_token, rating_key)
+    except plex_api.PlexClientError:
+        return None
+
+
+def _resolve_cloud_entry(
+    plex_token: str,
+    target: PlexTarget,
+    kind: str,
+    candidates: list[dict],
+    guids: list[str],
+) -> dict | None:
+    """Return the catalog entry that provably is this title, or None.
+
+    Search rows only carry ``plex://`` guids, so matching usually means
+    fetching each plausible candidate's metadata and comparing its external
+    ids. Candidates whose title and year agree are tried first; a title that
+    disagrees on year is still accepted when its GUIDs agree (Plex and TMDB
+    often date a show by different episodes). Rows with external ids that do
+    not intersect ours are a different title and are never guessed.
+    """
+    entry = _matching_entry(candidates, kind, guids)
+    if entry is not None:
+        return entry
+
+    wanted = set(guids)
+    if not wanted:
+        return _title_year_match(candidates, kind, target.title, target.year)
+
+    wanted_title = _normalise_title(target.title)
+    same_kind = [
+        candidate
+        for candidate in candidates
+        if candidate.get("type") == kind and _entry_rating_key(candidate)
+    ]
+    exact = [
+        candidate
+        for candidate in same_kind
+        if _normalise_title(candidate.get("title")) == wanted_title
+    ]
+    aliases = [
+        candidate
+        for candidate in same_kind
+        if candidate not in exact
+        and target.year
+        and _year_gap(candidate, target.year) <= 1
+    ]
+    exact.sort(key=lambda candidate: _year_gap(candidate, target.year))
+    aliases.sort(key=lambda candidate: _year_gap(candidate, target.year))
+    ordered = (exact + aliases[:MAX_YEAR_HINTED_ALIASES])[:MAX_METADATA_LOOKUPS]
+
+    saw_external_ids = False
+    for candidate in ordered:
+        detail = _hydrate_entry(plex_token, candidate)
+        if detail is None:
+            continue
+        external = _external_guids(detail)
+        if external:
+            saw_external_ids = True
+        if wanted.intersection(external):
+            resolved = dict(candidate)
+            if detail.get("Guid"):
+                resolved["Guid"] = detail["Guid"]
+            resolved["ratingKey"] = _entry_rating_key(detail) or _entry_rating_key(
+                candidate
+            )
+            return resolved
+
+    if saw_external_ids:
+        return None
+    return _title_year_match(candidates, kind, target.title, target.year)
+
+
 def remember_cloud_key(item_or_target: Item | PlexTarget, rating_key: str) -> None:
     """Cache the resolved cloud key on the item without clobbering other ids.
 
@@ -261,9 +392,11 @@ def cloud_rating_key(
     """Resolve (and cache) the Plex cloud rating key for an item.
 
     The lookup order is deliberately deterministic: a stored key needs no
-    request; otherwise a catalog search by title is matched strictly on our
-    external ids, and only when Plex's own rows carry no ids at all does a
-    unique title-and-year agreement count.
+    request; otherwise search the catalog (with a year hint) and match a
+    candidate strictly on our external ids. Search rows rarely carry those
+    ids themselves, so plausible candidates are hydrated one at a time and
+    compared on the authoritative GUID list. Only when Plex reports no
+    external ids at all does a unique title-and-year agreement count.
     """
     target = _as_target(item_or_target)
     kind = PUSH_MEDIA_TYPES.get(target.media_type)
@@ -280,10 +413,8 @@ def cloud_rating_key(
         raise PlexWatchlistPushError(msg)
 
     guids = candidate_guids(target)
-    candidates = plex_api.search_cloud_items(plex_token, target.title, kind=kind)
-    entry = _matching_entry(candidates, kind, guids)
-    if entry is None:
-        entry = _title_year_match(candidates, kind, target.title, target.year)
+    candidates = _search_candidates(plex_token, target, kind)
+    entry = _resolve_cloud_entry(plex_token, target, kind, candidates, guids)
 
     if entry is None:
         msg = f"Plex could not match {target.title} in its catalog."

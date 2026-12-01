@@ -116,10 +116,19 @@ direction of `PlexAccount`; the inbound mirror stays in
     servers do not own can still be watchlisted, which is what tools like
     watchlistarr downstream into Sonarr/Radarr rely on.
 -   **Resolution order is deterministic:** a `plex_cloud_key` cached in
-    `Item.provider_external_ids` → a Discover title search whose candidates are
-    accepted only when they carry one of the same external ids (`imdb://`,
-    `tmdb://`, `tvdb://`). No name-only guessing: a wrong match writes to the
-    user's real Plex account.
+    `Item.provider_external_ids` → a Discover title search (plus a
+    `"<title> <year>"` variant, because a common title can push the right row
+    past the first page) → per-candidate metadata
+    (`/library/metadata/<ratingKey>`), accepted only when the candidate carries
+    one of the same external ids (`imdb://`, `tmdb://`, `tvdb://`). Search rows
+    themselves usually carry only a `plex://` guid, which is why identity is
+    confirmed against the detail payload before any write. No name-only
+    guessing: a wrong match writes to the user's real Plex account. The one
+    exception is a catalog that returns no external ids at all, where a single
+    exact title-and-year row is accepted.
+-   **A year disagreement alone does not disqualify a title.** Plex and TMDB
+    often date a show by different episodes (e.g. a 2017 pilot vs a 2019
+    series premiere); if the external ids agree, the title is the same title.
 -   **Untracked Discover titles work too.** A detail page opened from Discover
     may have no `Item` row at all. The panel then builds the same identity from
     cached TMDB metadata (title, release year, `provider_external_ids`) instead

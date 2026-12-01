@@ -53,6 +53,26 @@ def _search_response(entries):
     }
 
 
+def _metadata_response(guids):
+    """Wrap a metadata detail payload the way the API returns it."""
+    return {
+        "MediaContainer": {
+            "Metadata": [{"Guid": [{"id": guid} for guid in guids]}],
+        }
+    }
+
+
+def _search_row(title, year, kind="movie", rating_key=CLOUD_KEY):
+    """A search row as Plex really sends it: only a plex:// guid, no Guid[]."""
+    return {
+        "ratingKey": rating_key,
+        "type": kind,
+        "guid": f"plex://{kind}/{rating_key}",
+        "title": title,
+        "year": year,
+    }
+
+
 class PlexWatchlistPushApiTests(TestCase):
     """The Plex endpoints the feature relies on, mocked at the socket."""
 
@@ -109,6 +129,16 @@ class PlexWatchlistPushApiTests(TestCase):
         self.assertEqual(kwargs["params"]["searchTypes"], "movies")
         self.assertEqual(kwargs["params"]["searchProviders"], "discover")
         self.assertEqual(entries[0]["ratingKey"], CLOUD_KEY)
+
+    @patch("integrations.plex.requests.get")
+    def test_fetch_cloud_metadata_exposes_external_guids(self, mock_get):
+        mock_get.return_value = _response(
+            200, _metadata_response(["imdb://tt5622316", "tmdb://85077"])
+        )
+        metadata = plex_api.fetch_cloud_metadata("token", CLOUD_KEY)
+        args, _ = mock_get.call_args
+        self.assertIn(f"/library/metadata/{CLOUD_KEY}", args[0])
+        self.assertEqual(metadata["Guid"][1]["id"], "tmdb://85077")
 
 
 class PlexWatchlistPushServiceTests(TestCase):
@@ -286,6 +316,96 @@ class PlexWatchlistPushServiceTests(TestCase):
         self.user.refresh_from_db()
         with self.assertRaisesMessage(PlexWatchlistPushError, "Connect Plex"):
             toggle_watchlist(self.user, self.movie)
+
+    @patch("integrations.plex.requests.get")
+    def test_search_rows_without_guids_are_proven_by_metadata(self, mock_get):
+        """Plex search rows only carry plex:// guids; identity comes from detail."""
+        rows = [
+            _search_row("Possession", 1981, rating_key="rk1981"),
+            _search_row("Possession", 2027, rating_key="rk2027"),
+        ]
+
+        def plex_get(url, **kwargs):
+            if "/library/metadata/" in url:
+                rating_key = url.rsplit("/", 1)[-1]
+                guids = ["tmdb://1303855"] if rating_key == "rk2027" else ["tmdb://999"]
+                return _response(200, _metadata_response(guids))
+            return _response(200, _search_response(rows))
+
+        mock_get.side_effect = plex_get
+        target = target_from_metadata(
+            MediaTypes.MOVIE.value,
+            "1303855",
+            {"title": "Possession", "release_date": "2027-01-15"},
+        )
+        self.assertEqual(cloud_rating_key(target, "token"), "rk2027")
+
+    @patch("integrations.plex.requests.get")
+    def test_year_hint_finds_a_row_the_plain_search_misses(self, mock_get):
+        def plex_get(url, **kwargs):
+            if "/library/metadata/" in url:
+                return _response(200, _metadata_response(["tmdb://1303855"]))
+            if kwargs["params"]["query"].endswith("2027"):
+                return _response(
+                    200,
+                    _search_response(
+                        [_search_row("Possession", 2027, "movie", "rk2027")]
+                    ),
+                )
+            return _response(
+                200,
+                _search_response(
+                    [
+                        _search_row("Possession", 1981, "movie", "rk1981"),
+                        _search_row("The Possession", 2012, "movie", "rk2012"),
+                    ]
+                ),
+            )
+
+        mock_get.side_effect = plex_get
+        target = target_from_metadata(
+            MediaTypes.MOVIE.value,
+            "1303855",
+            {"title": "Possession", "release_date": "2027-01-15"},
+        )
+        self.assertEqual(cloud_rating_key(target, "token"), "rk2027")
+
+    @patch("integrations.plex.requests.get")
+    def test_external_ids_override_a_year_disagreement(self, mock_get):
+        """Plex and TMDB date shows differently; a GUID match still decides."""
+        rows = [_search_row("The Chosen", 2017, "show", "rkchosen")]
+
+        def plex_get(url, **kwargs):
+            if "/library/metadata/" in url:
+                return _response(
+                    200, _metadata_response(["imdb://tt5622316", "tmdb://85077"])
+                )
+            return _response(200, _search_response(rows))
+
+        mock_get.side_effect = plex_get
+        target = target_from_metadata(
+            MediaTypes.TV.value,
+            "85077",
+            {"title": "The Chosen", "first_air_date": "2019-04-21"},
+        )
+        self.assertEqual(cloud_rating_key(target, "token"), "rkchosen")
+
+    @patch("integrations.plex.requests.get")
+    def test_metadata_ids_that_do_not_agree_are_refused(self, mock_get):
+        rows = [_search_row("Inception", 2010, "movie", "rk2010")]
+
+        def plex_get(url, **kwargs):
+            if "/library/metadata/" in url:
+                return _response(
+                    200, _metadata_response(["imdb://tt0000000", "tmdb://999"])
+                )
+            return _response(200, _search_response(rows))
+
+        mock_get.side_effect = plex_get
+        with self.assertRaisesMessage(PlexWatchlistPushError, "could not match"):
+            cloud_rating_key(self.movie, "token")
+        self.movie.refresh_from_db()
+        self.assertNotIn("plex_cloud_key", self.movie.provider_external_ids)
 
 
 class PlexWatchlistPanelViewTests(TestCase):
