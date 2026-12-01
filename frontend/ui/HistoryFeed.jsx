@@ -1,17 +1,22 @@
 import { Modal, ModalCloseButton } from './Modal';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { Badge } from './Badge';
 import { Button } from './Button';
+import { Button as FilterButton } from './Button.jsx';
+import { CollectionGroup, CollectionRow, CollectionSelectRow, CollectionTextRow } from './CollectionCopies';
 import { DateTimePicker } from './DateTimePicker';
+import { DropdownItem, DropdownSeparator } from './DropdownMenu';
+import { toggleDropdownSelection } from './dropdownMetrics';
 import { Title } from './Title';
 import { Icon } from './Icon';
-import { MediaCard } from './MediaCard';
+import { MediaCard } from './MediaCard.jsx';
+import { HistoryRow } from './HistoryRow';
 import { libraryGridLayout } from './mediaCardSizing';
 import { RatingStars } from './RatingStars';
 import { RefreshNotice } from './RefreshNotice';
-import { SelectField } from './SelectField';
+import { TrackDateRow } from './TrackDateRow';
 
 const DEFAULT_PALETTE = {
   background: '#18181b',
@@ -54,8 +59,8 @@ const DEFAULT_LABELS = {
   previousMonth: 'Go to previous month',
   nextMonth: 'Go to next month',
   currentMonth: 'Go to current month',
-  filters: 'Filter history',
-  filterTitle: 'Filter History',
+  filters: 'Filter',
+  filterTitle: 'Filter',
   hideFilters: 'Hide filters',
   clearFilters: 'Clear filters',
   saveView: 'Save view',
@@ -67,13 +72,18 @@ const DEFAULT_LABELS = {
   viewYourActivity: 'View your activity history',
   mediaType: 'Media type',
   viewMode: 'View mode',
-  activity: 'Activity (watched)',
-  release: 'Release dates',
+  layout: 'Layout',
+  layoutGrid: 'Grid',
+  layoutList: 'List',
+  activity: 'History',
+  release: 'Releases',
   releaseOne: 'release',
-  genre: 'Genre',
+  genre: 'Genres',
   allGenres: 'All genres',
-  impliedGenre: 'Implied genre',
-  allImpliedGenres: 'All implied genres',
+  noGenresSelected: 'No genres selected',
+  allMedia: 'All media',
+  videoGames: 'Video games',
+  back: 'Back',
   from: 'From',
   to: 'To',
   dateRange: 'Date range',
@@ -313,10 +323,7 @@ export function HistoryEntryCard({
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
   function act(action) {
-    if (action.key === 'lists') onAddToList?.(entry);
-    else if (action.key === 'activity') onOpenActivity?.(entry);
-    else if (action.key === 'edit') onEdit?.(entry);
-    else if (action.key === 'delete') onDelete?.(entry);
+    runEntryAction(action, entry, { onOpenActivity, onEdit, onDelete, onAddToList });
   }
   return <MediaCard
     model={cardModel(entry, copy, webActions)}
@@ -327,6 +334,32 @@ export function HistoryEntryCard({
     onAction={act}
     renderActionIcon={action => (action.icon
       ? <Icon spec={action.icon} color={colors.accentContrast} size={16} /> : null)} />;
+}
+
+// The list layout: one row per entry, each carrying its own date.
+// The last measured list width: later lists start at the right size.
+let knownListWidth = 0;
+
+function DayList({ entries, labels, palette, onOpen, onOpenActivity, onEdit, onDelete, onAddToList, webActions }) {
+  // The press-and-hold menu sizes its child to the content, so each row is told the list's width.
+  const [width, setWidth] = useState(knownListWidth);
+  return <View onLayout={event => {
+    knownListWidth = event.nativeEvent.layout.width;
+    setWidth(knownListWidth);
+  }}>
+    {/* No rows before the width is known, so none draws once and then reflows. */}
+    {width ? entries.map(entry => <HistoryRow key={entry.key} entry={entry} dateLabel={entry.dateLine} width={width}
+      palette={palette}
+      actions={cardModel(entry, labels, webActions).actions} onOpen={onOpen}
+      onAction={action => runEntryAction(action, entry, { onOpenActivity, onEdit, onDelete, onAddToList })} />) : null}
+  </View>;
+}
+
+function runEntryAction(action, entry, { onOpenActivity, onEdit, onDelete, onAddToList }) {
+  if (action.key === 'lists') onAddToList?.(entry);
+  else if (action.key === 'activity') onOpenActivity?.(entry);
+  else if (action.key === 'edit') onEdit?.(entry);
+  else if (action.key === 'delete') onDelete?.(entry);
 }
 
 function DayGrid({ entries, layout, ...cardProps }) {
@@ -371,6 +404,40 @@ function useWaitingDayRef(day, watchDay, onLoadDay) {
   return ref;
 }
 
+// The rest of a day past the per-page cap. Where the platform can report what is
+// near the screen it loads itself, like a waiting day, and the button appears
+// only if that load brought nothing. Without a watcher the button is the way.
+function MoreOfDay({ day, copy, colors, watchDay, onLoadMore }) {
+  const count = day.entries?.length ?? 0;
+  const latest = useRef({ day, onLoadMore });
+  latest.current = { day, onLoadMore };
+  const stop = useRef(null);
+  const [askedAt, setAskedAt] = useState(-1);
+  const asked = useRef(-1);
+  const auto = typeof watchDay === 'function';
+  const failed = askedAt === count && !day.loadingMore;
+  // `count` is a dependency so the next page watches afresh once this one lands.
+  const ref = useCallback(node => {
+    stop.current?.();
+    stop.current = null;
+    if (!node || !auto) return;
+    stop.current = watchDay(`${latest.current.day.key}:more`, node, level => {
+      if (level === 'far' || asked.current === count || latest.current.day.loadingMore) return;
+      asked.current = count;
+      setAskedAt(count);
+      latest.current.onLoadMore?.(latest.current.day);
+    }) || null;
+  }, [watchDay, auto, count]);
+  useEffect(() => () => stop.current?.(), []);
+  return <View ref={ref} collapsable={false} style={styles.loadMore}>
+    {auto && !failed
+      ? <ActivityIndicator size="small" color={colors.textMuted} accessibilityLabel={copy.loadingDay} />
+      : <Button label={day.remaining ? `${copy.loadMore} (${day.remaining})` : copy.loadMore}
+        size="sm" tone="surface" palette={buttonPalette(colors)} disabled={day.loadingMore}
+        busy={day.loadingMore} onPress={() => onLoadMore?.(day)} />}
+  </View>;
+}
+
 export function HistoryDayGroup({
   day,
   mode = 'activity',
@@ -386,10 +453,12 @@ export function HistoryDayGroup({
   onLoadDay,
   onRetryDay,
   watchDay,
+  display = 'grid',
 }) {
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
   const entries = day.entries || [];
+  const asList = display === 'list';
   const waitingRef = useWaitingDayRef(day, watchDay, onLoadDay);
   const { width: viewportWidth } = useWindowDimensions();
   const layout = libraryGridLayout(viewportWidth);
@@ -397,14 +466,15 @@ export function HistoryDayGroup({
     labels: copy, palette: colors, layout, onOpen: onOpenEntry, onOpenActivity,
     onEdit: onEditEntry, onDelete: onDeleteEntry, onAddToList, webActions,
   };
-  return <View style={styles.dayGroup}>
-    <View style={[styles.dayHeader, { borderBottomColor: colors.border }]}>
+  // The list reads as one run of rows, so it has no day headings.
+  return <View style={asList ? styles.listDay : styles.dayGroup}>
+    {asList ? null : <View style={[styles.dayHeader, { borderBottomColor: colors.border }]}>
       <View style={styles.dayDate}>
         {day.weekday ? <Text style={[styles.weekday, { color: colors.text }]}>{day.weekday}</Text> : null}
         <Text style={[styles.dateLabel, { color: colors.text }, !day.weekday && styles.dateLabelOnly]}>{day.dateLabel}</Text>
       </View>
       <HistoryDaySummary day={day} mode={mode} labels={copy} palette={colors} />
-    </View>
+    </View>}
     {day.lazy ? <View ref={waitingRef} style={[styles.lazyDay, { borderColor: colors.border }]}>
       {day.error ? <>
         <Text style={[styles.lazyText, { color: colors.danger }]}>{copy.loadDayError}</Text>
@@ -418,15 +488,14 @@ export function HistoryDayGroup({
           disabled={day.loading} busy={day.loading} onPress={() => onLoadDay?.(day)} />
       </>}
     </View> : <>
-      <DayGrid entries={entries.filter(entry => !SQUARE_TYPES.has(entry.mediaType) && entry.mediaType !== 'video')}
-        {...gridProps} />
-      <DayGrid entries={entries.filter(entry => SQUARE_TYPES.has(entry.mediaType))} {...gridProps} />
-      <DayGrid entries={entries.filter(entry => entry.mediaType === 'video')} {...gridProps} />
-      {day.hasMore ? <View style={styles.loadMore}>
-        <Button label={day.remaining ? `${copy.loadMore} (${day.remaining})` : copy.loadMore}
-          size="sm" tone="surface" palette={buttonPalette(colors)} disabled={day.loadingMore}
-          busy={day.loadingMore} onPress={() => onLoadMore?.(day)} />
-      </View> : null}
+      {asList ? <DayList entries={entries} {...gridProps} /> : <>
+        <DayGrid entries={entries.filter(entry => !SQUARE_TYPES.has(entry.mediaType) && entry.mediaType !== 'video')}
+          {...gridProps} />
+        <DayGrid entries={entries.filter(entry => SQUARE_TYPES.has(entry.mediaType))} {...gridProps} />
+        <DayGrid entries={entries.filter(entry => entry.mediaType === 'video')} {...gridProps} />
+      </>}
+      {day.hasMore ? <MoreOfDay day={day} copy={copy} colors={colors} watchDay={watchDay}
+        onLoadMore={onLoadMore} /> : null}
     </>}
   </View>;
 }
@@ -450,12 +519,6 @@ function filterList(filters, key, legacyKey) {
   return legacy ? [legacy] : [];
 }
 
-function toggleValue(values, value) {
-  return values.includes(value)
-    ? values.filter(item => item !== value)
-    : [...values, value];
-}
-
 export function HistoryFilterPanel({
   filters = {},
   options = {},
@@ -463,131 +526,178 @@ export function HistoryFilterPanel({
   palette,
   onApply,
   onClear,
+  onCancel,
   onSaveView,
-  variant = 'chips',
+  layout,
+  renderSelectPicker,
+  renderMultiSelectPicker,
+  renderMonthYear,
 }) {
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
-  const initial = () => ({
+  const [state, setState] = useState(() => ({
     from: filters.from || '',
     to: filters.to || '',
     mediaTypes: [...(filters.mediaTypes || [])],
     genres: filterList(filters, 'genres', 'genre'),
     impliedGenres: filterList(filters, 'impliedGenres', 'impliedGenre'),
+    genreAny: [...(filters.genreAny || [])],
     mode: filters.mode || 'activity',
-  });
-  const [state, setState] = useState(initial);
+    ...(layout ? { layout } : {}),
+  }));
+  const [openDate, setOpenDate] = useState(null);
+  const [genreMenu, setGenreMenu] = useState(null);
   const [naming, setNaming] = useState(false);
   const [viewName, setViewName] = useState('');
   const mediaTypes = options.mediaTypes?.length ? options.mediaTypes : DEFAULT_MEDIA_TYPES;
+  const actions = buttonPalette(colors);
 
-  useEffect(() => {
-    setState(initial());
-  }, [filters.from, filters.to, filters.mode, filters.genre, filters.genres, filters.impliedGenre, filters.impliedGenres, JSON.stringify(filters.mediaTypes || [])]);
+  function change(name, value) {
+    setState(current => ({ ...current, [name]: value }));
+  }
 
-  function toggleMediaType(value) {
+  function selectRow({ name, label, icon, choices, multiple = false }) {
+    const value = state[name];
+    const summary = multiple && value.length > 1 ? `${value.length} selected` : undefined;
+    const pickerOptions = multiple ? [{ value: '', label: copy.allTypes }, ...choices] : choices;
+    const pickerValue = multiple && !value.length ? [''] : value;
+    const renderPicker = !multiple ? renderSelectPicker : renderMultiSelectPicker && (props =>
+      renderMultiSelectPicker({ ...props, summary: summary || choices.find(option => option.value === value[0])?.label || copy.allTypes,
+        selected: new Set(pickerValue),
+        onToggle: choice => setState(current => ({
+          ...current, [name]: choice ? toggleDropdownSelection(current[name], choice) : [],
+        })),
+      }));
+    return <CollectionSelectRow label={label} icon={icon} name={name} palette={colors}
+      value={pickerValue} options={pickerOptions} multiple={multiple} displayValue={summary} iconChevron
+      renderPicker={renderPicker}
+      onChange={({ target }) => change(name, multiple
+        ? (value.length && target.value.includes('') ? [] : target.value.filter(Boolean))
+        : target.value)} />;
+  }
+
+  const legacyGenres = options.genres || [];
+  const legacyImplied = options.impliedGenres || [];
+  const groups = options.genreGroups
+    ? mediaTypes.filter(type => options.genreGroups[type.value]?.length).map(type => ({
+      key: type.value, label: type.value === 'game' ? copy.videoGames : type.label,
+      names: options.genreGroups[type.value],
+    }))
+    : [{ key: 'all', label: copy.allMedia, names: [...new Set([...legacyGenres, ...legacyImplied])] }].filter(group => group.names.length);
+  const selectedGenres = new Set([...state.genreAny, ...state.genres, ...state.impliedGenres].map(name => name.toLowerCase()));
+  const currentGroup = groups.find(group => group.key === genreMenu);
+  const genreSummary = selectedGenres.size ? `${selectedGenres.size} selected` : copy.allGenres;
+  const hasNativeGenreMenu = Boolean(renderMultiSelectPicker && groups.length);
+
+  function clearGenreGroup(group) {
+    const names = new Set(group.names.map(name => name.toLowerCase()));
+    const remaining = values => values.filter(name => !names.has(name.toLowerCase()));
     setState(current => ({
       ...current,
-      mediaTypes: toggleValue(current.mediaTypes, value),
+      genreAny: remaining(current.genreAny),
+      genres: remaining(current.genres),
+      impliedGenres: remaining(current.impliedGenres),
     }));
   }
 
-  function toggleGenre(value) {
-    setState(current => ({ ...current, genres: toggleValue(current.genres, value) }));
+  function toggleGenre(name) {
+    const key = name.toLowerCase();
+    if (options.genreGroups) {
+      setState(current => {
+        const selected = new Map([...current.genres, ...current.impliedGenres, ...current.genreAny]
+          .map(value => [value.toLowerCase(), value]));
+        if (selected.has(key)) selected.delete(key);
+        else selected.set(key, name);
+        return { ...current, genreAny: [...selected.values()], genres: [], impliedGenres: [] };
+      });
+      return;
+    }
+    if (selectedGenres.has(key)) {
+      setState(current => ({
+        ...current,
+        genreAny: current.genreAny.filter(value => value.toLowerCase() !== key),
+        genres: current.genres.filter(value => value.toLowerCase() !== key),
+        impliedGenres: current.impliedGenres.filter(value => value.toLowerCase() !== key),
+      }));
+      return;
+    }
+    // Older servers expose flat lists and only recognize the individual filter keys.
+    const field = legacyGenres.includes(name) ? 'genres' : 'impliedGenres';
+    setState(current => ({ ...current, [field]: toggleDropdownSelection(current[field], name) }));
   }
-
-  function toggleImpliedGenre(value) {
-    setState(current => ({
-      ...current,
-      impliedGenres: toggleValue(current.impliedGenres, value),
-    }));
-  }
-
-  const chip = (label, selected, onPress, key) => <Badge key={key} label={label} size="sm"
-    tone={selected ? 'indigo' : 'outline'} palette={chipPalette(colors)} onPress={onPress}
-    accessibilityLabel={label} />;
 
   return <View style={styles.filterPanel}>
-    <Text style={[styles.filterHeading, { color: colors.text }]}>{copy.dateRange}</Text>
-    <View style={styles.rangeRow}>
-      <View style={styles.rangeField}>
-        <Text style={[styles.filterLabel, { color: colors.textMuted }]}>{copy.from}</Text>
-        <DateTimePicker value={state.from} trackTime={false} labels={{ field: copy.from }}
-          palette={dateTimePalette(colors)}
-          onChange={next => setState(current => ({ ...current, from: next }))} />
-      </View>
-      <View style={styles.rangeField}>
-        <Text style={[styles.filterLabel, { color: colors.textMuted }]}>{copy.to}</Text>
-        <DateTimePicker value={state.to} trackTime={false} labels={{ field: copy.to }}
-          palette={dateTimePalette(colors)}
-          onChange={next => setState(current => ({ ...current, to: next }))} />
-      </View>
-    </View>
-    {variant === 'select' ? <>
-      {/* The web's dropdowns: one choice each, "All" clears it. */}
-      <SelectField label={copy.mediaType} name="mediaType" palette={colors}
-        options={[{ value: '', label: copy.allTypes }, ...mediaTypes.map(item => ({ value: item.value, label: item.label }))]}
-        value={state.mediaTypes[0] || ''}
-        onChange={event => setState(current => ({ ...current, mediaTypes: event.target.value ? [event.target.value] : [] }))} />
-      <SelectField label={copy.viewMode} name="mode" palette={colors}
-        options={[{ value: 'activity', label: copy.activity }, { value: 'release', label: copy.release }]}
-        value={state.mode}
-        onChange={event => setState(current => ({ ...current, mode: event.target.value }))} />
-      <SelectField label={copy.genre} name="genre" palette={colors}
-        options={[{ value: '', label: copy.allGenres }, ...(options.genres || []).map(genre => ({ value: genre, label: genre }))]}
-        value={state.genres[0] || ''}
-        onChange={event => setState(current => ({ ...current, genres: event.target.value ? [event.target.value] : [] }))} />
-      <SelectField label={copy.impliedGenre} name="impliedGenre" palette={colors}
-        options={[{ value: '', label: copy.allImpliedGenres }, ...(options.impliedGenres || []).map(genre => ({ value: genre, label: genre }))]}
-        value={state.impliedGenres[0] || ''}
-        onChange={event => setState(current => ({ ...current, impliedGenres: event.target.value ? [event.target.value] : [] }))} />
-    </> : <>
-    <Text style={[styles.filterHeading, { color: colors.text }]}>{copy.mediaType}</Text>
-    <View style={styles.chipRow}>
-      {mediaTypes.map(item => chip(item.label, state.mediaTypes.includes(item.value),
-        () => toggleMediaType(item.value), item.value))}
-    </View>
-    <Text style={[styles.filterHeading, { color: colors.text }]}>{copy.viewMode}</Text>
-    <View style={styles.chipRow}>
-      {chip(copy.activity, state.mode === 'activity', () => setState(current => ({ ...current, mode: 'activity' })), 'activity')}
-      {chip(copy.release, state.mode === 'release', () => setState(current => ({ ...current, mode: 'release' })), 'release')}
-    </View>
-    {options.genres?.length ? <>
-      <Text style={[styles.filterHeading, { color: colors.text }]}>{copy.genre}</Text>
-      <View style={styles.chipRow}>
-        {options.genres.map(genre => chip(genre, state.genres.includes(genre),
-          () => toggleGenre(genre), `genre-${genre}`))}
-      </View>
-    </> : null}
-    {options.impliedGenres?.length ? <>
-      <Text style={[styles.filterHeading, { color: colors.text }]}>{copy.impliedGenre}</Text>
-      <View style={styles.chipRow}>
-        {options.impliedGenres.map(genre => chip(genre, state.impliedGenres.includes(genre),
-          () => toggleImpliedGenre(genre), `implied-${genre}`))}
-      </View>
-    </> : null}
-    </>}
-    <View style={styles.filterActions}>
-      <Button label={copy.clearFilters} size="sm" tone="surface" palette={buttonPalette(colors)}
-        onPress={() => { onClear?.(); }} />
-      {onSaveView ? <Button label={copy.saveView} size="sm" tone="surface" palette={buttonPalette(colors)}
+    <CollectionGroup palette={colors}>
+      {layout ? selectRow({ name: 'layout', label: copy.layout, icon: actionIcons.grid,
+        choices: [{ value: 'grid', label: copy.layoutGrid }, { value: 'list', label: copy.layoutList }] }) : null}
+      {selectRow({ name: 'mediaTypes', label: copy.mediaType, icon: actionIcons.funnel,
+        choices: mediaTypes, multiple: true })}
+      {selectRow({ name: 'mode', label: copy.viewMode, icon: actionIcons.list,
+        choices: [{ value: 'activity', label: copy.activity }, { value: 'release', label: copy.release }] })}
+      <CollectionRow label={copy.genre} icon={actionIcons.tag} palette={colors}
+        value={hasNativeGenreMenu ? undefined : genreSummary} chevron={!hasNativeGenreMenu && Boolean(groups.length)}
+        accessibilityLabel={`${copy.genre}: ${genreSummary}`}
+        onPress={!hasNativeGenreMenu && groups.length ? () => setGenreMenu(groups.length === 1 ? groups[0].key : 'groups') : undefined}>
+        {hasNativeGenreMenu ? renderMultiSelectPicker({
+          summary: genreSummary, selected: selectedGenres, palette: colors,
+          groups: groups.map(group => ({ ...group,
+            options: group.names.map(name => ({ value: name.toLowerCase(), label: name })),
+            reset: { label: copy.noGenresSelected, onPress: () => clearGenreGroup(group) },
+          })),
+          onToggle: (_, name) => toggleGenre(name),
+        }) : null}
+      </CollectionRow>
+    </CollectionGroup>
+    {genreMenu ? <DialogShell title={currentGroup?.label || copy.genre} colors={colors}
+      closeLabel={copy.close} onClose={() => setGenreMenu(null)}>
+      {currentGroup && groups.length > 1 ? <>
+        <DropdownItem label={copy.back} icon={<Icon spec={actionIcons.chevronLeft} color={colors.textMuted} size={16} />}
+          detail={currentGroup.label} palette={colors} onPress={() => setGenreMenu('groups')} />
+        <DropdownSeparator palette={colors} />
+      </> : null}
+      <ScrollView style={[styles.dialogScroll, styles.genreMenu]} keyboardShouldPersistTaps="handled">
+        {currentGroup ? <>
+          <DropdownItem label={copy.noGenresSelected} accessibilityRole="checkbox" palette={colors}
+            checked={!currentGroup.names.some(name => selectedGenres.has(name.toLowerCase()))}
+            onPress={() => clearGenreGroup(currentGroup)} />
+          {currentGroup.names.map(name => <DropdownItem key={name} label={name} accessibilityRole="checkbox"
+            checked={selectedGenres.has(name.toLowerCase())} palette={colors} onPress={() => toggleGenre(name)} />)}
+        </>
+          : groups.map(group => <DropdownItem key={group.key} label={group.label} chevron palette={colors}
+            onPress={() => setGenreMenu(group.key)} />)}
+      </ScrollView>
+      <DropdownSeparator palette={colors} />
+      <DropdownItem label={copy.close} palette={colors} onPress={() => setGenreMenu(null)} />
+    </DialogShell> : null}
+    <CollectionGroup title={copy.dateRange} palette={colors}>
+      {['from', 'to'].map(name => <TrackDateRow key={name} label={copy[name]} icon={actionIcons.calendar}
+        value={state[name]} palette={colors} mode={openDate === name ? 'date' : null}
+        onModeChange={mode => setOpenDate(mode ? name : null)} onChange={value => change(name, value)}
+        renderMonthYear={renderMonthYear} />)}
+    </CollectionGroup>
+    <CollectionGroup palette={colors}>
+      {onSaveView ? <CollectionRow label={copy.saveView} icon={actionIcons.bookmarkPlus} tone="accent" palette={colors}
         onPress={() => setNaming(current => !current)} /> : null}
-      <Button label={copy.apply} size="sm" palette={buttonPalette(colors)}
-        onPress={() => { onApply?.(state); }} />
+      {naming && onSaveView ? <CollectionTextRow label={copy.saveViewName} value={viewName}
+        onChangeText={value => setViewName(value.slice(0, 100))} palette={colors} /> : null}
+      <CollectionRow label={copy.clearFilters} icon={actionIcons.x} palette={colors} onPress={onClear} />
+    </CollectionGroup>
+    {naming && onSaveView ? <FilterButton label={copy.save} width="full" palette={actions}
+      disabled={!viewName.trim()}
+      onPress={() => {
+        onSaveView(state, viewName.trim());
+        setNaming(false);
+        setViewName('');
+      }} /> : null}
+    <View style={styles.filterActions}>
+      <View style={styles.filterAction}><FilterButton label={copy.cancel} tone="ghost" size="lg" width="full"
+        palette={{ ...actions, ghost: {
+          background: 'transparent', pressed: colors.surfaceStrong, hovered: colors.surfaceStrong,
+          text: colors.textSecondary, border: colors.border,
+        } }} onPress={onCancel} /></View>
+      <View style={styles.filterAction}><FilterButton label={copy.apply} size="lg" width="full"
+        palette={actions} onPress={() => onApply?.(state)} /></View>
     </View>
-    {naming && onSaveView ? <View style={styles.saveViewRow}>
-      <TextInput value={viewName} onChangeText={setViewName} placeholder={copy.saveViewName}
-        accessibilityLabel={copy.saveViewName} placeholderTextColor={colors.textMuted}
-        maxLength={100}
-        style={[styles.saveViewInput, { color: colors.text, borderColor: colors.border }]} />
-      <Button label={copy.save} size="sm" palette={buttonPalette(colors)}
-        disabled={!viewName.trim()}
-        onPress={() => {
-          onSaveView(state, viewName.trim());
-          setNaming(false);
-          setViewName('');
-        }} />
-    </View> : null}
   </View>;
 }
 
@@ -613,8 +723,9 @@ export function HistoryState({ kind = 'empty', labels, palette, onRetry, onPress
   </View>;
 }
 
-function DialogShell({ title, closeLabel, onClose, colors, sheet = false, children }) {
-  return <Modal visible transparent animationType={sheet ? 'slide' : 'fade'} onRequestClose={onClose}>
+function DialogShell({ title, closeLabel, onClose, colors, sheet = false, visible = true, onDismiss, children }) {
+  return <Modal visible={visible} transparent animationType={sheet ? 'slide' : 'fade'}
+    onRequestClose={onClose} onDismiss={onDismiss}>
     <View style={[styles.dialogBackdrop, sheet && styles.sheetBackdrop]}>
       <View accessibilityViewIsModal role="dialog" accessibilityLabel={title}
         style={[styles.dialog, { backgroundColor: colors.surface, borderColor: colors.border }, sheet && styles.sheet]}>
@@ -829,11 +940,11 @@ function MonthButton({ label, icon, trailing = false, disabled, colors, onPress,
 }
 
 // The round filter button the web pins to the bottom right of History.
-export function HistoryFilterFab({ count = 0, label, onPress, palette }) {
+export function HistoryFilterFab({ count = 0, label, onPress, palette, style }) {
   const copy = mergeLabels({ filters: label });
   const colors = mergePalette(palette);
   return <Pressable accessibilityRole="button" accessibilityLabel={copy.filters} onPress={onPress}
-    style={[styles.fab, { backgroundColor: colors.accentStrong }]}>
+    style={[styles.fab, { backgroundColor: colors.accentStrong }, style]}>
     <Icon spec={actionIcons.funnel} color={colors.accentContrast} size={20} />
     {count > 0 ? <View style={[styles.fabBadge, { backgroundColor: colors.danger }]}>
       <Text style={[styles.fabBadgeText, { color: colors.accentContrast }]}>{String(count)}</Text>
@@ -862,10 +973,14 @@ export function HistoryFeed({
   onRefresh,
   filtersOpen: controlledOpen,
   onFiltersOpenChange,
-  filterVariant = 'chips',
   webActions = false,
   onAddToList,
   watchDay,
+  display = 'grid',
+  layoutChoice = false,
+  // The platform draws the filters itself (a presentation sheet), so the feed does not.
+  externalFilters = false,
+  renderDays,
 }) {
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
@@ -873,6 +988,7 @@ export function HistoryFeed({
   const [ownOpen, setOwnOpen] = useState(false);
   const filtersOpen = controlledOpen ?? ownOpen;
   const setFiltersOpen = onFiltersOpenChange || setOwnOpen;
+  const pendingFilterAction = useRef(null);
   // The web template hides the year jumps below 24rem.
   const showYears = viewportWidth >= 384;
   const mode = model.mode || 'activity';
@@ -901,7 +1017,8 @@ export function HistoryFeed({
       </View>
       <View style={styles.monthTitle}>
         <Text accessibilityRole="header" numberOfLines={1} style={[styles.monthLabel, { color: colors.text }]}>{nav.monthLabel}</Text>
-        {showRefresh ? <ActivityIndicator size="small" color={colors.textMuted} accessibilityLabel={copy.refreshing} /> : null}
+        {showRefresh ? <ActivityIndicator size="small" color={colors.textMuted} accessibilityLabel={copy.refreshing}
+          style={styles.monthSpinner} /> : null}
       </View>
       <View style={styles.monthNavSide}>
         {nav.nextMonth ? <MonthButton label={nav.nextMonth.label || copy.nextMonth} trailing
@@ -914,13 +1031,19 @@ export function HistoryFeed({
       </View>
     </View> : null}
 
-    {chrome && filtersOpen ? <DialogShell title={copy.filterTitle} closeLabel={copy.close} sheet
-      onClose={() => setFiltersOpen(false)} colors={colors}>
+    {chrome && !externalFilters ? <DialogShell title={copy.filterTitle} closeLabel={copy.close} sheet={viewportWidth < 768}
+      visible={filtersOpen} onClose={() => setFiltersOpen(false)} colors={colors}
+      onDismiss={() => {
+        const action = pendingFilterAction.current;
+        pendingFilterAction.current = null;
+        action?.();
+      }}>
       <ScrollView style={styles.dialogScroll} contentContainerStyle={styles.dialogBody}>
         <HistoryFilterPanel filters={filters} options={options} labels={copy}
-          palette={colors} variant={filterVariant}
-          onApply={state => { setFiltersOpen(false); onApplyFilters?.(state); }}
-          onClear={() => { setFiltersOpen(false); onClearFilters?.(); }} onSaveView={onSaveView} />
+          palette={colors} layout={layoutChoice ? display : undefined}
+          onCancel={() => setFiltersOpen(false)}
+          onApply={state => { pendingFilterAction.current = () => onApplyFilters?.(state); setFiltersOpen(false); }}
+          onClear={() => { pendingFilterAction.current = onClearFilters; setFiltersOpen(false); }} onSaveView={onSaveView} />
       </ScrollView>
     </DialogShell> : null}
 
@@ -934,11 +1057,11 @@ export function HistoryFeed({
       ? <HistoryState kind="empty" labels={copy} palette={colors} onPress={onRetry} />
       : null}
 
-    {days.map(day => <HistoryDayGroup key={day.key} day={day} mode={mode} labels={copy}
-      palette={colors} onOpenEntry={onOpenEntry} onOpenActivity={onOpenActivity}
+    {days.length ? (renderDays ? renderDays({ days, mode, display, palette: colors }) : <View style={[chrome && nav.monthLabel && display === 'list' && styles.listDaysBelowMonth, display === 'grid' && styles.days]}>{days.map(day => <HistoryDayGroup key={day.key} day={day} mode={mode} labels={copy}
+      display={display} palette={colors} onOpenEntry={onOpenEntry} onOpenActivity={onOpenActivity}
       webActions={webActions} onAddToList={onAddToList}
       onEditEntry={onEditEntry} onDeleteEntry={onDeleteEntry} onLoadMore={onLoadMore}
-      onLoadDay={onLoadDay} onRetryDay={onRetryDay} watchDay={watchDay} />)}
+      onLoadDay={onLoadDay} onRetryDay={onRetryDay} watchDay={watchDay} />)}</View>) : null}
 
     {chrome && model.pagination && model.pagination.pageCount > 1 ? <View style={styles.pagination}>
       <Button label={copy.previousPage} size="sm" tone="surface" palette={buttonPalette(colors)}
@@ -964,27 +1087,29 @@ export function HistoryFeed({
 
 const styles = StyleSheet.create({
   feed: { gap: 16 },
-  monthNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 },
+  monthNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   monthNavSide: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   monthButton: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 6, borderRadius: 6 },
   monthButtonText: { fontSize: 14 },
   monthTitle: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  monthSpinner: { position: 'absolute', right: -6, transform: [{ scale: 0.65 }] },
   monthLabel: { flexShrink: 1, textAlign: 'center', fontSize: 16, fontWeight: '600' },
   fab: { position: 'absolute', right: 24, bottom: 24, width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', elevation: 6, shadowColor: 'black', shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
   fabBadge: { position: 'absolute', top: -4, right: -4, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   fabBadgeText: { fontSize: 12, fontWeight: '700' },
   filterPanel: { gap: 12 },
-  filterHeading: { fontSize: 14, fontWeight: '500' },
-  filterLabel: { fontSize: 11, marginBottom: 2 },
-  rangeRow: { flexDirection: 'row', gap: 12 },
-  rangeField: { flex: 1, minWidth: 0 },
+  genreMenu: { maxHeight: 360 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  filterActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  filterActions: { flexDirection: 'row', gap: 8, paddingTop: 12, paddingBottom: 8 },
+  filterAction: { flex: 1 },
   summary: { flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1, borderRadius: 8, padding: 12, gap: 12 },
   summaryItem: { minWidth: 96, flexGrow: 1 },
   summaryValue: { fontSize: 16, fontWeight: '600' },
   summaryLabel: { fontSize: 11, marginTop: 2 },
+  days: { gap: 16 },
+  listDaysBelowMonth: { marginTop: -16 },
   dayGroup: { gap: 16 },
+  listDay: {},
   dayHeader: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, borderBottomWidth: 1, paddingBottom: 12 },
   dayDate: { flexDirection: 'row', alignItems: 'baseline', gap: 6, flexWrap: 'wrap', flex: 1 },
   weekday: { fontSize: 20, fontWeight: '600' },
@@ -992,8 +1117,6 @@ const styles = StyleSheet.create({
   dateLabelOnly: { fontWeight: '600' },
   daySummary: { fontSize: 14 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  saveViewRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  saveViewInput: { flex: 1, minWidth: 140, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, fontSize: 13 },
   lazyDay: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 8, alignItems: 'center', gap: 8, paddingVertical: 20 },
   lazyText: { fontSize: 12 },
   loadMore: { alignItems: 'center', paddingTop: 4 },

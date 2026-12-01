@@ -166,11 +166,14 @@ class ProvidersTests(FloppyApiTestCase):
         imports = detail("import")
         self.assertIn(f"jellyfin_history_{first.id}", imports["forms"])
         self.assertEqual(
-            [upload["hidden"]["account_id"] for upload in imports["fileImports"]],
+            [card["accountId"] for card in imports["fileImports"]],
             [first.id, second.id],
         )
-        self.assertEqual(imports["fileImports"][0]["fileField"], "playback_reporting_file")
-        self.assertFalse(imports["fileImports"][0]["autoSubmit"])
+        server, upload = imports["fileImports"][0]["sources"]
+        self.assertEqual(server["model"]["native"], {"type": "form", "key": f"jellyfin_pull_{first.id}"})
+        self.assertEqual(upload["model"]["fileField"], "playback_reporting_file")
+        self.assertEqual(upload["model"]["hidden"]["account_id"], first.id)
+        self.assertFalse(upload["model"]["autoSubmit"])
         self.assertEqual(detail("connection")["fileImports"], [])
 
     def test_jellyfin_connection_form_saves_only_that_connection(self):
@@ -215,8 +218,9 @@ class ProvidersTests(FloppyApiTestCase):
         data = self.call_api(
             "get", "api_provider_detail", headers=self.auth_headers, args=("trakt",), params={"tab": "import"},
         ).json()
-        self.assertEqual(data["fileImport"]["accept"], ".zip,.json,.csv")
-        self.assertTrue(data["fileImport"]["binary"])
+        export = data["fileImport"]["sources"][-1]["model"]
+        self.assertEqual(export["accept"], ".zip,.json,.csv")
+        self.assertTrue(export["binary"])
 
     def test_playnite_upload_queues_the_existing_importer(self):
         with patch("integrations.upload_staging.enqueue_staged_task") as queued:
@@ -341,7 +345,8 @@ class ProvidersTests(FloppyApiTestCase):
 
     def test_sync_now_reaches_each_web_sync_route_without_an_account(self):
         """Every sync-now provider resolves its web view; with no account it says so (400), never 500/404."""
-        for slug in ("stremio", "storyteller", "koreader", "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito"):
+        for slug in ("stremio", "storyteller", "koreader", "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito",
+                     "kavita", "komga", "bookorbit"):
             with self.subTest(slug=slug):
                 response = self.call_api(
                     "post", "api_provider_sync", headers=self.auth_headers, args=(slug,), payload={},

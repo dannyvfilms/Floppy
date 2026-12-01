@@ -1,0 +1,11 @@
+{# Server render of the Source card before its island mounts: the default source only. #}
+<div class="ui-account-action">
+  {% if file_import.title %}<h4>{{ file_import.title }}</h4>{% endif %}
+  {% if file_import.sources|length > 1 %}<div class="ui-field"><label>{{ file_import.sourcesLabel }}</label>
+    <select disabled>{% for source in file_import.sources %}<option{% if source.value == file_import.default %} selected{% endif %}>{{ source.label }}</option>{% endfor %}</select>
+  </div>{% endif %}
+  {% for source in file_import.sources %}<div data-import-source="{{ source.value }}"{% if source.value != file_import.default %} hidden{% endif %}>
+    {% if source.model.href %}<p>{{ source.model.description }}</p><a class="ui-button" href="{{ source.model.href }}">{{ source.model.submitLabel }}</a>
+    {% else %}{% include "users/components/file_import_fallback.html" with file_import=source.model %}{% endif %}
+  </div>{% endfor %}
+</div>

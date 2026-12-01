@@ -11,6 +11,7 @@ class Sources(models.TextChoices):
     MANGAUPDATES = "mangaupdates", "MangaUpdates"
     MANGABAKA = "mangabaka", "MangaBaka"
     IGDB = "igdb", "Internet Game Database"
+    VNDB = "vndb", "Visual Novel Database"
     IMDB = "imdb", "IMDb"
     OPENLIBRARY = "openlibrary", "Open Library"
     HARDCOVER = "hardcover", "Hardcover"
