@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, LayoutAnimation, PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Stack } from 'expo-router';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
@@ -12,15 +12,24 @@ import { RailModalHost, RailModalProvider, useRailModal } from '../../../fronten
 import { menuGeometry } from './menuGeometry.mjs';
 import { useDevicePose } from '../data/useDevicePose';
 import { horizontalContentPadding } from '../safeAreaSpacing.mjs';
-import { ShellLayoutContext } from './shellContext';
+import { FloatingSearchContext, ShellLayoutContext } from './shellContext';
+import { ScrollEdgeBlur } from '../../../frontend/ui/ScrollEdgeBlur';
+import { useEdgeColor } from '../data/useEdgeColor';
 
-function MenuLayout({ open, sidebar, search, children, palette, division, reduceMotion, overlaySearch, inlineMenu, onToggle, labels }) {
+function MenuLayout({ open, sidebar, search, children, palette, division, reduceMotion, inlineMenu, onToggle, labels }) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [contentWidth, setContentWidth] = useState(0);
   const [arrangement, setArrangement] = useState(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [searchHeight, setSearchHeight] = useState(96);
+  // A rail device's search floats: pages scroll underneath it, through the soft scroll edge. A phone's
+  // search sits in the top bar, which is not floating.
+  const floating = !inlineMenu;
+  const edgeColor = useEdgeColor();
+  // The soft edge appears only once the page has moved, so nothing is blurred at rest.
+  const [scrolled, setScrolled] = useState(false);
+  const onScrollOffset = useCallback(offset => setScrolled(offset > 2), []);
   const pose = useDevicePose();
   const measuredDivision = division?.frame || (arrangement?.containerWidth === contentWidth ? arrangement : null);
   const target = menuGeometry(contentWidth || width, pose, measuredDivision);
@@ -60,14 +69,21 @@ function MenuLayout({ open, sidebar, search, children, palette, division, reduce
       </View>
     </View>
     <View onLayout={event => setViewport(event.nativeEvent.layout)}
-      style={[styles.content, { marginLeft: open && !geometry.full ? geometry.menuWidth + geometry.gap : 0 }]} accessibilityElementsHidden={open && geometry.full}
+      style={[styles.content, { marginLeft: open && !geometry.full ? geometry.menuWidth + geometry.gap : 0 },
+        floating && { marginTop: -insets.top }]} accessibilityElementsHidden={open && geometry.full}
       importantForAccessibility={open && geometry.full ? 'no-hide-descendants' : 'auto'}>
-      {inlineMenu ? null : <View onLayout={event => setSearchHeight(event.nativeEvent.layout.height)}
-        style={[styles.search, horizontalContentPadding(insets, 22), overlaySearch && styles.searchOverlay]}>{search}</View>}
-      <ShellLayoutContext.Provider value={{ ...viewport, insets,
-        headerHeight: overlaySearch && !inlineMenu ? searchHeight : 0 }}>
+      <ShellLayoutContext.Provider value={{ ...viewport, insets: floating ? { ...insets, top: 0 } : insets,
+        headerHeight: floating ? searchHeight : 0, onScrollOffset: floating ? onScrollOffset : undefined }}>
         {children}
       </ShellLayoutContext.Provider>
+      {floating ? <>
+        {scrolled ? <ScrollEdgeBlur color={edgeColor} style={[styles.scrollEdge, { height: searchHeight + 14, left: -insets.left, right: -insets.right }]} /> : null}
+        <View pointerEvents="box-none" onLayout={event => setSearchHeight(event.nativeEvent.layout.height)}
+          style={[styles.search, horizontalContentPadding(insets, 22), styles.searchOverlay,
+            { paddingTop: 25 + insets.top }]}>
+          <FloatingSearchContext.Provider value>{search}</FloatingSearchContext.Provider>
+        </View>
+      </> : null}
     </View>
   </View>;
   // A phone (no rail) gets the PWA's full top bar, menu button then search, above the menu and the page.
@@ -123,7 +139,7 @@ function EdgeSwipeBack({ onBack }) {
   return <View {...responder.panHandlers} style={styles.edgeSwipe} />;
 }
 
-function ShellWithRail({ open, onToggle, sidebar, search, children, palette, hasRail, canGoBack, onBack, division, overlaySearch, labels }) {
+function ShellWithRail({ open, onToggle, sidebar, search, children, palette, hasRail, canGoBack, onBack, division, labels }) {
   const modal = useRailModal()?.active;
   const insets = useSafeAreaInsets();
   const [reduceMotion, setReduceMotion] = useState(false);
@@ -138,7 +154,7 @@ function ShellWithRail({ open, onToggle, sidebar, search, children, palette, has
       update: { type: LayoutAnimation.Types.easeOut } });
     onToggle();
   };
-  const menu = { open, sidebar, search, palette, children, reduceMotion, overlaySearch,
+  const menu = { open, sidebar, search, palette, children, reduceMotion,
     inlineMenu: !hasRail, onToggle: toggle, labels };
   return <>
     {/* A phone has no toolbar buttons now, so no native header to swallow touches over the top bar. */}
@@ -170,11 +186,11 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   search: { zIndex: 2, width: '100%', minHeight: 44,
     justifyContent: 'center', paddingTop: 25, paddingBottom: 27 },
-  // Only Media Details paints beneath search; the reviewed Home/search shell stays in flow.
   edgeSwipe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 20, zIndex: 50 },
   column: { flex: 1, minHeight: 0 },
   topBar: { zIndex: 5 },
   searchOverlay: { position: 'absolute', top: 0, left: 0, right: 0 },
+  scrollEdge: { position: 'absolute', top: 0, zIndex: 1 },
   // Not clipped: the menu panel extends through the safe-area insets.
   row: { flex: 1, flexDirection: 'row', minHeight: 0 },
   sidebar: { position: 'absolute', left: 0, top: 0, bottom: 0, zIndex: 3, overflow: 'hidden' },

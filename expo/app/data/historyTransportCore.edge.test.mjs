@@ -148,6 +148,20 @@ test('genreOptionsFromPayload trims, drops blanks and rejects non-arrays', () =>
   );
 });
 
+test('combined genre groups and selections work with the History query contract', () => {
+  assert.deepEqual(genreOptionsFromPayload({
+    genres: ['Puzzle'], implied_genres: ['Jazz'],
+    genre_groups: { game: [' Puzzle '], music: ['Jazz', ''] },
+  }), {
+    genres: ['Puzzle'], impliedGenres: ['Jazz'],
+    genreGroups: { game: ['Puzzle'], music: ['Jazz'] },
+  });
+  assert.deepEqual(historyQuery({ mediaTypes: ['game', 'music'], genreAny: 'Puzzle,Jazz' }), {
+    media_type: 'game,music', genre_any: 'Puzzle,Jazz',
+  });
+  assert.equal(historySavedViewQuery({ genreAny: ['Puzzle', 'Jazz'] }), 'genre_any=Puzzle%2CJazz');
+});
+
 test('month helpers cross year boundaries and bound leap Februaries', () => {
   assert.deepEqual(monthKey(new Date(2026, 2, 5)), { year: 2026, month: 3 });
   assert.equal(monthPrefix({ year: 2026, month: 3 }), '2026-03');
