@@ -35,7 +35,10 @@ class DatabaseFeatures(SQLiteDatabaseFeatures):
         return True
 
 
-_NAME = r'[`"\[]?(\w+)[`"\]]?'
+# One whole, unqualified identifier. A schema-qualified (``main.t``) or quoted
+# name with punctuation does not match, so the statement is unclassified and
+# gets the full scan instead of being scoped to a fragment of the name.
+_NAME = r'(?:"(\w+)"|`(\w+)`|\[(\w+)\]|(\w+))(?=[\s(,;]|$)'
 # Statements that read, control transactions or only add or drop an index
 # change no row and no foreign key.
 _NO_EFFECT = re.compile(
@@ -103,6 +106,12 @@ class DatabaseSchemaEditor(SQLiteDatabaseSchemaEditor):
                 return
         self._unscoped = True
 
+    def _has_triggers(self):
+        """Report whether any trigger exists, since its writes are not traced."""
+        with self.connection.cursor() as cursor:
+            cursor.execute("SELECT 1 FROM sqlite_master WHERE type = 'trigger' LIMIT 1")
+            return cursor.fetchone() is not None
+
     def _tables_to_check(self):
         """Return the existing touched tables plus those referencing them."""
         with self.connection.cursor() as cursor:
@@ -119,6 +128,10 @@ class DatabaseSchemaEditor(SQLiteDatabaseSchemaEditor):
         self.connection.connection.set_trace_callback(None)
         own_check = "check_constraints" in self.connection.__dict__
         if own_check or (exc_type is None and self._unscoped):
+            super().__exit__(exc_type, exc_value, traceback)
+            return
+        if exc_type is None and self._touched and self._has_triggers():
+            # A trigger's own writes are not in the statement trace.
             super().__exit__(exc_type, exc_value, traceback)
             return
         if exc_type is None and self._touched:

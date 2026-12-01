@@ -156,3 +156,31 @@ class ScopedSchemaEditorTests(SimpleTestCase):
                     editor.execute("CREATE TABLE fresh (id integer PRIMARY KEY)")
                     raise RuntimeError
         check.assert_not_called()
+
+    def test_existing_trigger_falls_back_to_full_scan(self):
+        # A trigger's writes never reach the statement trace.
+        with self.db.cursor() as cursor:
+            cursor.execute("CREATE TABLE child (id integer PRIMARY KEY, t_id integer)")
+            cursor.execute(
+                "CREATE TRIGGER trg AFTER INSERT ON t "
+                "BEGIN INSERT INTO child (t_id) VALUES (999); END"
+            )
+
+        def work(editor):
+            with self.db.cursor() as cursor:
+                cursor.execute("INSERT INTO t (v) VALUES (2)")
+
+        self.assertEqual(self._checks(work), [None])
+
+    def test_schema_qualified_name_falls_back_to_full_scan(self):
+        def work(editor):
+            with self.db.cursor() as cursor:
+                cursor.execute("INSERT INTO main.t (v) VALUES (2)")
+
+        self.assertEqual(self._checks(work), [None])
+
+    def test_quoted_name_with_punctuation_falls_back_to_full_scan(self):
+        def work(editor):
+            editor.execute('CREATE TABLE "a b" (id integer PRIMARY KEY)')
+
+        self.assertEqual(self._checks(work), [None])
