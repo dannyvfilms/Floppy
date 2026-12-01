@@ -3,6 +3,8 @@
 See docs/integrations/youtube-history.md.
 """
 
+import logging
+
 from django.contrib import messages
 from django.urls import reverse
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
@@ -16,6 +18,9 @@ from integrations.view_helpers import (
     _queue_task_or_message,
     _run_with_lock_retry,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 def _redirect(request, tab="connection", **kwargs):
@@ -37,6 +42,12 @@ def youtube_connect(request):
         client = youtube_history.client_for(cookies)
         client.history_page()
     except helpers.MediaImportError as error:
+        # The messages are fixed text; none carries what was pasted.
+        logger.warning(
+            "YouTube connect refused for user %s: %s",
+            request.user.pk,
+            error,
+        )
         messages.error(request, str(error))
         return _redirect(request)
     renewed = client.cookies()

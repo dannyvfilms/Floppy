@@ -12,6 +12,7 @@ See docs/integrations/youtube-history.md.
 import datetime
 import hashlib
 import json
+import logging
 import re
 import time
 from dataclasses import dataclass, field
@@ -22,6 +23,8 @@ from zoneinfo import ZoneInfo
 import requests
 
 from integrations.imports.helpers import ConnectionAuthError, MediaImportError
+
+logger = logging.getLogger(__name__)
 
 ORIGIN = "https://www.youtube.com"
 HISTORY_PAGE_URL = f"{ORIGIN}/feed/history?hl=en&gl=US"
@@ -260,8 +263,23 @@ class YouTubeHistoryClient:
                 **kwargs,
             )
         except requests.RequestException as error:
+            logger.warning(
+                "YouTube %s %s failed: %s",
+                method,
+                urlsplit(url).path,
+                type(error).__name__,
+            )
             msg = "Couldn't reach YouTube. Floppy will try again."
             raise YouTubeNetworkError(msg) from error
+        if response.status_code != HTTPStatus.OK:
+            # Path, status and redirect host only: nothing from the account.
+            logger.warning(
+                "YouTube %s %s answered %s %s",
+                method,
+                urlsplit(url).path,
+                response.status_code,
+                urlsplit(response.headers.get("Location", "")).hostname or "",
+            )
         self._check(response)
         return response
 
@@ -301,11 +319,13 @@ class YouTubeHistoryClient:
             return self._config
         html = self._send("GET", HISTORY_PAGE_URL).text
         if _config_value(html, "LOGGED_IN") is False:
+            logger.warning("YouTube history page says this session is signed out")
             raise YouTubeAuthError(SIGNED_OUT)
         version = _config_value(html, "INNERTUBE_CONTEXT_CLIENT_VERSION") or (
             _config_value(html, "INNERTUBE_CLIENT_VERSION")
         )
         if not version:
+            logger.warning("YouTube history page had no client version")
             raise YouTubeFormatError(UNREADABLE)
         datasync = str(_config_value(html, "DATASYNC_ID") or "")
         first, _separator, second = datasync.partition("||")
@@ -422,6 +442,20 @@ def _percent(value):
     return int(value) if 0 <= value <= 100 else None  # noqa: PLR2004
 
 
+def _layout_names(node, found=None):
+    """Collect the renderer and view model names used in a response."""
+    found = set() if found is None else found
+    if isinstance(node, dict):
+        for name, child in node.items():
+            if name.endswith(("Renderer", "ViewModel")):
+                found.add(name)
+            _layout_names(child, found)
+    elif isinstance(node, list):
+        for child in node:
+            _layout_names(child, found)
+    return found
+
+
 def _from_video_renderer(renderer, day_label):
     overlay = _find_first(renderer, "thumbnailOverlayResumePlaybackRenderer") or {}
     return HistoryEntry(
@@ -510,6 +544,7 @@ def parse_history_page(payload):
         raise YouTubeFormatError(UNREADABLE)
     context = payload.get("responseContext") or {}
     if (context.get("mainAppWebResponseContext") or {}).get("loggedOut"):
+        logger.warning("YouTube history response says this session is signed out")
         raise YouTubeAuthError(SIGNED_OUT)
     page = HistoryPage()
     sections = list(_find_all(payload, "itemSectionRenderer"))
@@ -525,6 +560,14 @@ def parse_history_page(payload):
     explained = _find_first(payload, "messageRenderer") is not None
     empty = not page.entries and not explained
     if empty and (page.unreadable or not page.continuation):
+        # Layout names only, never their contents, to see what changed.
+        logger.warning(
+            "YouTube history layout not understood: sections=%s unreadable=%s "
+            "layout=%s",
+            len(sections),
+            page.unreadable,
+            ",".join(sorted(_layout_names(payload)))[:1500],
+        )
         raise YouTubeFormatError(UNREADABLE)
     return page
 

@@ -814,6 +814,18 @@ class ViewTests(SyncTestCase):
         self.assertEqual(schedule.interval.every, 15)
         self.assertEqual(VideoPlay.objects.count(), 1)
 
+    def test_refusal_is_logged_without_the_paste(self):
+        """The reason reaches the log; the cookie does not."""
+        self.youtube.failure = FakeResponse(401)
+
+        with self.assertLogs("integrations", level="WARNING") as logs:
+            self.client.post(reverse("youtube_connect"), {"cookie": COOKIE})
+
+        text = "\n".join(logs.output)
+        self.assertIn("answered 401", text)
+        self.assertIn("connect refused", text)
+        self.assertNotIn(SESSION_VALUE, text)
+
     def test_rejected_cookie_saves_nothing(self):
         """A dead session is refused up front."""
         self.youtube.failure = FakeResponse(401)
