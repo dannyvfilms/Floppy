@@ -1551,3 +1551,4 @@ DropdownMenu remains shared and partial/coexisting across its existing consumers
   import preferences. Server fallback lists in `provider_import.html` include the new slug.
   The Expo Import tab draws its Sync now card from `api.fork_views_providers.SYNC_NOW`, which now lists BookOrbit,
   Komga and Kavita. Web: browser checked. iOS: simulator checked (overview, connection, import, sync). Android: not verified.
+- YouTube history sync (issue #1553, 2026-11-30): no new component. YouTube's Connection tab uses the shared `AccountConnection` card with one secret field, and its Import tab moves from the single upload card to the shared Source card (account new, account all, Takeout file); both come from the provider view models, so web and Expo read the same data. The server fallback in `users/components/provider_import.html` uses `import_sources_island.html`. No platform carve-out. Web verification and native verification are recorded in the pull request.

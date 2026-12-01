@@ -87,6 +87,9 @@ WETRAKR_IMPORT_TIME_LIMIT = 120 * 60
 # A run that is cut off resumes: handled sessions are skipped on the next one.
 TAUTULLI_IMPORT_SOFT_TIME_LIMIT = 90 * 60
 TAUTULLI_IMPORT_TIME_LIMIT = 120 * 60
+# At most 15 history pages a run, each with a 20 second timeout.
+YOUTUBE_HISTORY_SOFT_TIME_LIMIT = 10 * 60
+YOUTUBE_HISTORY_TIME_LIMIT = 12 * 60
 
 # YouTube Takeout can contain a large history that takes hours to parse and
 # write. Keep this exception task-specific so other imports retain the global

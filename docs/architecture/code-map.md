@@ -72,6 +72,11 @@ Django apps live under `src/`. Paths below are repository-relative.
   `collection_helpers.py` (collection metadata), `cache_utils.py` (view-cache
   keys and clearing). `src/app/helpers.py` takes small value and request
   helpers with no narrower subject. Do not add a new `utils` module.
+- **YouTube history sync.** `src/integrations/youtube_history_api.py` (session
+  cookie client and page parser), `src/integrations/imports/youtube_history.py`
+  (plays, backfill and back-off) and `src/integrations/youtube_views.py`
+  (connect). It writes the same `VideoPlay` rows as the plays API and Takeout,
+  flagged `from_history_sync`. See `docs/integrations/youtube-history.md`.
 - **YouTube game watch time.** `src/app/services/youtube_game.py` reads and
   backfills the tag and published runtime from the watch page.
   `src/app/services/youtube_game_watch.py` matches that tag to a game and
@@ -83,7 +88,8 @@ Django apps live under `src/`. Paths below are repository-relative.
   so a rate limit does not mark the individual video unavailable.
   `src/app/models/video.py` records progress-report evidence and the Takeout
   importer records export evidence on the same video-day. A play can have both
-  sources. The private play API returns both flags, with both false for older
+  sources, or a third when the history sync saw it. The private play API
+  returns the flags, all false for older
   plays whose sources have yet to be established.
   The private game summary returns `reported_position_seconds` and
   `runtime_estimate_seconds` alongside their combined `seconds`. A reported
