@@ -181,6 +181,25 @@ class ParserTests(TestCase):
         self.assertEqual(parsed.unreadable, 1)
         self.assertEqual(parsed.continuation, "token-page-2")
 
+    def test_a_short_listed_as_a_video_row_is_still_a_short(self):
+        """Its link to the Shorts player is what tells it apart."""
+        listed = video(PART)
+        listed["videoRenderer"]["navigationEndpoint"] = {
+            "reelWatchEndpoint": {"videoId": PART},
+        }
+        by_url = video(BARE)
+        by_url["videoRenderer"]["navigationEndpoint"] = {
+            "commandMetadata": {"webCommandMetadata": {"url": f"/shorts/{BARE}"}},
+        }
+        parsed = api.parse_history_page(
+            page(("Today", [listed, by_url, video("ddddddddddd")])),
+        )
+
+        self.assertEqual(
+            [entry.is_short for entry in parsed.entries],
+            [True, True, False],
+        )
+
     def test_continuation_page(self):
         """A continuation answers with appended sections and no further token."""
         parsed = api.parse_history_page(load("continuation"))

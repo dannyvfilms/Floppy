@@ -476,6 +476,13 @@ def _layout_names(node, found=None):
     return found
 
 
+def _opens_as_short(endpoint):
+    """Whether a row links to the Shorts player rather than the watch page."""
+    if _find_first(endpoint, "reelWatchEndpoint") is not None:
+        return True
+    return any(str(url).startswith("/shorts/") for url in _find_all(endpoint, "url"))
+
+
 def _from_video_renderer(renderer, day_label):
     overlay = _find_first(renderer, "thumbnailOverlayResumePlaybackRenderer") or {}
     return HistoryEntry(
@@ -486,6 +493,7 @@ def _from_video_renderer(renderer, day_label):
         length_seconds=clock_seconds(_text(renderer.get("lengthText"))),
         percent_watched=_percent(overlay.get("percentDurationWatched")),
         day_label=day_label,
+        is_short=_opens_as_short(renderer.get("navigationEndpoint")),
     )
 
 
@@ -510,6 +518,7 @@ def _from_lockup(lockup, day_label):
         length_seconds=length,
         percent_watched=_percent(bar.get("startPercent")),
         day_label=day_label,
+        is_short=_opens_as_short(lockup.get("rendererContext")),
     )
 
 
