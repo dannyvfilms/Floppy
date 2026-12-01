@@ -175,11 +175,16 @@ function RowLabel({ icon, image, label, palette, tone, after }) {
 // button, and chevron marks a row that opens something. `multiline` lets long values wrap.
 export function CollectionRow({ icon, image, tone, after, label, value, onPress, chevron = false, multiline = false, palette: suppliedPalette, children, accessibilityLabel }) {
   const palette = mergePalette(suppliedPalette);
+  const valueText = value !== undefined
+    ? <Text style={[styles.rowValue, { color: palette.textSecondary }]}>{value}</Text>
+    : null;
   const content = <>
     <RowLabel icon={icon} image={image} tone={tone} after={after} label={label} palette={palette} />
-    {value !== undefined ? <Text style={[styles.rowValue, { color: palette.textSecondary }]}>{value}</Text> : null}
-    {children}
-    {chevron ? <Icon spec={actionIcons.chevronRight} color={palette.textMuted} size={16} /> : null}
+    {chevron ? <View style={styles.expandEnd}>
+      {valueText}
+      {children}
+      <Icon spec={actionIcons.chevronRight} color={palette.textMuted} size={16} />
+    </View> : <>{valueText}{children}</>}
   </>;
   const rowStyle = [styles.groupRow, multiline && styles.groupRowMultiline];
   if (!onPress) return <View style={rowStyle}>{content}</View>;

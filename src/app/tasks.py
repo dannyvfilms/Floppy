@@ -342,6 +342,7 @@ RELEASE_BACKFILL_SOURCES = (
     Sources.MANGAUPDATES.value,
     Sources.MANGABAKA.value,
     Sources.IGDB.value,
+    Sources.VNDB.value,
     Sources.OPENLIBRARY.value,
     Sources.HARDCOVER.value,
     Sources.COMICVINE.value,

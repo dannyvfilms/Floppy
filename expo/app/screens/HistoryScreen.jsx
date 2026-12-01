@@ -1,11 +1,13 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useWindowDimensions } from 'react-native';
+import { Platform, ScrollView, useWindowDimensions } from 'react-native';
+import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
 import {
   HistoryActivityDialog,
   HistoryDeleteDialog,
   HistoryEditDialog,
   HistoryFeed,
   HistoryFilterFab,
+  HistoryFilterPanel,
 } from '../../../frontend/ui/HistoryFeed.native.jsx';
 import { HistoryView } from '../../../frontend/pages/HistoryView';
 import { Screen } from '../components/Screen';
@@ -19,6 +21,11 @@ import {
   parseHistoryFilterUrl,
   shiftMonth,
 } from '../data/historyTransport';
+import { readLocalSetting, writeLocalSetting } from '../data/localSettings';
+import LibrarySettings from '../surfaces/LibrarySettings';
+import { renderMultiSelectRowPicker, renderSelectRowPicker } from '../surfaces/SelectRowPicker';
+import { renderMonthYearWheels } from '../surfaces/TrackDatePanels';
+import { useCalendarRail } from '../surfaces/CalendarRailControls';
 import { firstViewDayCount } from '../../../frontend/ui/historyFirstView';
 import { createMeasuredRowWatcher, measureInWindow } from '../data/homeRowWatcherCore';
 import { useAccountDisplay } from '../data/accountDisplay';
@@ -34,16 +41,19 @@ export const surface = {
   status: 'in_progress',
   title: 'History feed and activity',
   where: 'History screen and per-item activity, edit and delete dialogs',
-  note: 'The shared HistoryView owns the heading, notice order and feed; the native feed renders the same compact day groups and three-column card grid as the web page, with Activity, Edit and Delete as the card actions. Everything goes through /api/v1: the month window and filters load /api/v1/history/, release-date mode loads paged days from /api/v1/history/release/, days over the per-day cap load more from /api/v1/history/days/<day>/, the activity dialog loads every session from /api/v1/history/sessions/, genre options come from /api/v1/history/genres/, edit and delete use /api/v1/history/entries/<type>/<instance_id>/ and Save view posts to /api/v1/history/saved-views/. Signed-out shows a sign-in prompt. Browser, iOS and Android runtime interaction remain unverified, so the surface stays in progress.',
+  note: 'HistoryView owns the heading and notices. Expo renders Grid or List with one month bar and a grouped filter sheet. The side rail owns the layout menu where present. The History API supplies activity, releases, day pages, filters, saved views and entry actions. Django web renders its grid using a separate adapter.',
 };
 
 const SERVER_PAGE_DAYS = 31;
 const SERVER_DAY_ENTRIES = 30;
+// Grid or list, kept on this device.
+const LAYOUT_SETTING = 'historyLayout';
+// The layout last read or chosen, so a later visit draws it from the first frame.
+let knownLayout = null;
 
 const labels = {
   mediaType: 'Media type',
-  filters: 'Filter history',
-  impliedGenre: 'Implied Genre',
+  filters: 'Filter',
   edit: 'Edit',
   delete: 'Delete',
 };
@@ -59,7 +69,8 @@ function decorate(days, mode, captions) {
   return days.map(day => ({
     ...day,
     dateLabel: formatUserDate(day.date) || day.dateLabel,
-    entries: day.entries.map(entry => {
+    entries: day.entries.map(item => {
+      const entry = { ...item, dateLine: formatUserDate(item.date) };
       const base = mode === 'release'
         ? { ...entry, verb: 'Released', when: formatUserDate(entry.date), canViewActivity: false, canEdit: false, canDelete: false }
         : { ...entry, when: formatUserDate(entry.whenValue || entry.date) };
@@ -69,18 +80,22 @@ function decorate(days, mode, captions) {
 }
 
 function filterParams(filters, queryFrom, queryTo, scope) {
-  const params = {};
+  // `artwork` brings the wide thumbnails the list layout shows, so switching layouts needs no reload.
+  const params = { artwork: 'list' };
   if (scope && Object.keys(scope).length) params.scope = scope;
   if (queryFrom) params.from = queryFrom;
   if (queryTo) params.to = queryTo;
   if (filters.mediaTypes?.length) params.mediaTypes = filters.mediaTypes;
   if (filters.genres?.length) params.genre = filters.genres.join(',');
   if (filters.impliedGenres?.length) params.impliedGenre = filters.impliedGenres.join(',');
+  if (filters.genreAny?.length) params.genreAny = filters.genreAny.join(',');
   return params;
 }
 
-// The web page body starts 24px below the header.
-const pageTop = { paddingTop: 24 };
+const pageTop = { paddingTop: 12 };
+// The floating search bar on the iOS side rail already provides extra space.
+const railPageTop = { paddingTop: -12 };
+const filterSheet = { scroll: { flex: 1 }, body: { paddingHorizontal: 16, paddingBottom: 48 } };
 
 // The last History pages loaded for the signed-in session. Coming back to History shows
 // them at once while the fresh copy loads, instead of an empty screen each visit.
@@ -92,6 +107,27 @@ function sessionCache() {
   return historyCaches.get(key);
 }
 
+function filtersFromSavedQuery(query) {
+  const params = new URLSearchParams(query || '');
+  const values = key => (params.get(key) || '').split(',').map(value => value.trim()).filter(Boolean);
+  const filters = {
+    from: params.get('start-date') || '',
+    to: params.get('end-date') || '',
+    mediaTypes: values('media_type'),
+    genres: values('genre'),
+    impliedGenres: values('implied_genre'),
+    genreAny: values('genre_any'),
+    mode: params.get('history_mode') === 'release' ? 'release' : 'activity',
+  };
+  return { ...filters, activeCount: countFilters(filters) };
+}
+
+function countFilters(filters) {
+  return Number(Boolean(filters.from)) + Number(Boolean(filters.to)) + Number(Boolean(filters.mediaTypes?.length))
+    + Number(Boolean(filters.genres?.length || filters.impliedGenres?.length || filters.genreAny?.length))
+    + Number(filters.mode !== 'activity');
+}
+
 export default function HistoryScreen({ navigate, onBack, params, transport: injectedTransport }) {
   const [transport] = useState(() => injectedTransport || createHistoryTransport());
   // A link into History (a person's plays, an album) scopes the whole feed.
@@ -101,7 +137,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
   const [loadError, setLoadError] = useState('');
   const [rawDays, setRawDays] = useState([]);
   const [monthCursor, setMonthCursor] = useState(() => monthKey());
-  const [filters, setFilters] = useState({ mode: 'activity', mediaTypes: [], genres: [], impliedGenres: [], activeCount: 0 });
+  const [filters, setFilters] = useState(() => filtersFromSavedQuery(params?.savedQuery));
   const [genreOptions, setGenreOptions] = useState({ genres: [], impliedGenres: [] });
   const [genreOptionsLoaded, setGenreOptionsLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(server);
@@ -115,7 +151,9 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
   const [deletingEntry, setDeletingEntry] = useState(null);
   const [loadingDays, setLoadingDays] = useState({});
   const [listPicker, setListPicker] = useState(null);
+  const [visibleQuery, setVisibleQuery] = useState(null);
   const daysRef = useRef([]);
+  const pendingFilterAction = useRef(null);
   const [cache] = useState(sessionCache);
 
   useEffect(() => { daysRef.current = rawDays; }, [rawDays]);
@@ -129,6 +167,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
   const mediaTypeKey = (filters.mediaTypes || []).join(',');
   const genreKey = (filters.genres || []).join(',');
   const impliedGenreKey = (filters.impliedGenres || []).join(',');
+  const genreAnyKey = (filters.genreAny || []).join(',');
   const { width, height } = useWindowDimensions();
   const display = useAccountDisplay();
   // The month arrives whole, but only about two screens of cards mount at
@@ -140,8 +179,37 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
   // The server-side card hides the caption line on a compact phone grid.
   const captions = !(width <= 768 && display.compact);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // null until the saved choice is read; the feed waits for it rather than draw the
+  // grid and then rearrange into the list.
+  const [layout, setLayout] = useState(knownLayout);
+  // On a side rail the filter button becomes the rail's settings menu, which also chooses the layout.
+  const rail = useCalendarRail();
+  // The Expo browser sheet overlays portaled pickers. Use the shared dialog host on web.
+  const nativeFilterSheet = Platform.OS !== 'web';
+  // Android's half-height Compose sheet clips inline overlays.
+  const hostFilterOverlays = Platform.OS === 'ios';
+  useEffect(() => {
+    let active = true;
+    Promise.resolve(readLocalSetting(LAYOUT_SETTING)).catch(() => null).then(saved => {
+      knownLayout = saved === 'list' ? 'list' : 'grid';
+      if (active) setLayout(knownLayout);
+    });
+    return () => { active = false; };
+  }, []);
 
-  const queryKey = JSON.stringify([mode, mediaTypeKey, genreKey, impliedGenreKey, queryFrom, queryTo, scope, serverOffset]);
+  function chooseLayout(next) {
+    knownLayout = next;
+    setLayout(next);
+    writeLocalSetting(LAYOUT_SETTING, next);
+  }
+
+  const queryKey = JSON.stringify([mode, mediaTypeKey, genreKey, impliedGenreKey, genreAnyKey, queryFrom, queryTo, scope, serverOffset]);
+  const requestedQuery = useMemo(() => ({
+    key: queryKey, mode, from, to, monthCursor, offset: serverOffset,
+  }), [queryKey, mode, from, to, monthCursor, serverOffset]);
+  const shownQuery = visibleQuery || requestedQuery;
+  const visibleQueryKey = useRef(shownQuery.key);
+  visibleQueryKey.current = shownQuery.key;
 
   // Before paint, show the saved copy of this query if there is one; the fetch below refreshes it.
   useLayoutEffect(() => {
@@ -149,9 +217,10 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
     if (!saved) return;
     setRawDays(saved.days);
     setServerTotal(saved.total);
+    setVisibleQuery(requestedQuery);
     setLoading(false);
     setRefreshing(true);
-  }, [server, cache, queryKey]);
+  }, [server, cache, queryKey, requestedQuery]);
 
   useEffect(() => {
     if (!server) return undefined;
@@ -160,9 +229,13 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
     setLoadError('');
     setRefreshError(false);
     setTransportError('');
-    setServerTotal(null);
     const params = filterParams(
-      { mediaTypes: mediaTypeKey ? mediaTypeKey.split(',') : [], genres: genreKey ? genreKey.split(',') : [], impliedGenres: impliedGenreKey ? impliedGenreKey.split(',') : [] },
+      {
+        mediaTypes: mediaTypeKey ? mediaTypeKey.split(',') : [],
+        genres: genreKey ? genreKey.split(',') : [],
+        impliedGenres: impliedGenreKey ? impliedGenreKey.split(',') : [],
+        genreAny: genreAnyKey ? genreAnyKey.split(',') : [],
+      },
       queryFrom,
       queryTo,
       scope,
@@ -179,6 +252,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
         cache.set(queryKey, { days: loadedDays, total: loadedTotal });
         setRawDays(loadedDays);
         setServerTotal(loadedTotal);
+        setVisibleQuery(requestedQuery);
         setLoading(false);
         setRefreshing(false);
       })
@@ -193,7 +267,20 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
         setRefreshing(false);
       });
     return () => { active = false; };
-  }, [transport, cache, queryKey, reloadToken, serverOffset, queryFrom, queryTo, mode, mediaTypeKey, genreKey, impliedGenreKey]);
+  }, [transport, cache, queryKey, requestedQuery, reloadToken, serverOffset, queryFrom, queryTo, mode, mediaTypeKey, genreKey, impliedGenreKey, genreAnyKey]);
+
+  // The server fetches missing backdrops in the background. While the list layout is
+  // waiting on some, read the page once more so they appear without leaving it.
+  const artRetried = useRef(new Set());
+  useEffect(() => {
+    if (!server || layout !== 'list' || loading || refreshing || artRetried.current.has(queryKey)) return undefined;
+    if (!rawDays.some(day => day.entries.some(entry => entry.landscapePending))) return undefined;
+    const timer = setTimeout(() => {
+      artRetried.current.add(queryKey);
+      setReloadToken(current => current + 1);
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [server, layout, loading, refreshing, queryKey, rawDays]);
 
   function beginRefresh() {
     if (!server) return;
@@ -215,8 +302,8 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
       });
   }
 
-  // A new query starts from the first view again.
-  useEffect(() => { setShownDays(new Set()); }, [queryKey]);
+  // Keep visible days mounted while a new query loads.
+  useEffect(() => { setShownDays(new Set()); setLoadingDays({}); }, [shownQuery.key]);
 
   const days = useMemo(() => {
     const eager = firstViewDayCount(rawDays.map(day => day.entries.length));
@@ -226,10 +313,10 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
         lazy: index >= eager && !shownDays.has(day.key),
         loadingMore: Boolean(loadingDays[day.key]),
       })),
-      mode,
+      shownQuery.mode,
       captions,
     );
-  }, [rawDays, loadingDays, shownDays, mode, captions, display.loaded]);
+  }, [rawDays, loadingDays, shownDays, shownQuery.mode, captions, display.loaded]);
 
   // A waiting day already has its entries; showing it is all "load" means here.
   function showDay(day) {
@@ -239,14 +326,15 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
   const pagination = useMemo(() => {
     if (!server || !serverTotal || serverTotal <= SERVER_PAGE_DAYS) return null;
     const pageCount = Math.ceil(serverTotal / SERVER_PAGE_DAYS);
-    const page = Math.floor(serverOffset / SERVER_PAGE_DAYS) + 1;
+    const offset = shownQuery.offset;
+    const page = Math.floor(offset / SERVER_PAGE_DAYS) + 1;
     return {
       page,
       pageCount,
-      previousUrl: page > 1 ? `?offset=${Math.max(0, serverOffset - SERVER_PAGE_DAYS)}` : null,
-      nextUrl: page < pageCount ? `?offset=${serverOffset + SERVER_PAGE_DAYS}` : null,
+      previousUrl: page > 1 ? `?offset=${Math.max(0, offset - SERVER_PAGE_DAYS)}` : null,
+      nextUrl: page < pageCount ? `?offset=${offset + SERVER_PAGE_DAYS}` : null,
     };
-  }, [server, serverTotal, serverOffset]);
+  }, [server, serverTotal, shownQuery.offset]);
 
   const model = useMemo(() => {
     if (!server) {
@@ -264,9 +352,9 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
         nav: {},
       };
     }
-    const hasRange = Boolean(from || to);
+    const hasRange = Boolean(shownQuery.from || shownQuery.to);
     return {
-      mode,
+      mode: shownQuery.mode,
       loading,
       error: Boolean(loadError),
       refreshing,
@@ -276,16 +364,13 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
       days,
       filters: {
         ...filters,
-        rangeLabel: hasRange ? `${from || 'earliest'} to ${to || 'today'}` : null,
+        rangeLabel: hasRange ? `${shownQuery.from || 'earliest'} to ${shownQuery.to || 'today'}` : null,
       },
-      options: {
-        genres: genreOptions.genres,
-        impliedGenres: genreOptions.impliedGenres,
-      },
-      nav: hasRange ? {} : historyMonthNav(monthCursor),
+      options: genreOptions,
+      nav: hasRange ? {} : historyMonthNav(shownQuery.monthCursor),
       pagination,
     };
-  }, [server, days, filters, genreOptions, loadError, loading, monthCursor, mode, pagination, refreshing, refreshError, from, to]);
+  }, [server, days, filters, genreOptions, loadError, loading, shownQuery, pagination, refreshing, refreshError]);
 
   function handleNavigate(intent) {
     if (intent?.kind === 'page') {
@@ -305,19 +390,16 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
     beginRefresh();
   }
 
-  function applyFilters(state) {
-    const activeCount = (state.from ? 1 : 0) + (state.to ? 1 : 0)
-      + (state.mediaTypes?.length ? 1 : 0) + (state.genres?.length ? 1 : 0)
-      + (state.impliedGenres?.length ? 1 : 0) + (state.mode !== 'activity' ? 1 : 0);
-    setFilters({ ...state, activeCount });
+  function applyFilters({ layout: chosenLayout, ...state }) {
+    if (chosenLayout && chosenLayout !== layout) chooseLayout(chosenLayout);
+    if (serverOffset === 0 && historySavedViewQuery(state) === historySavedViewQuery(filters)) return;
+    setFilters({ ...state, activeCount: countFilters(state) });
     setServerOffset(0);
     beginRefresh();
   }
 
   function clearFilters() {
-    setFilters({ mode: 'activity', mediaTypes: [], genres: [], impliedGenres: [], activeCount: 0 });
-    setServerOffset(0);
-    beginRefresh();
+    applyFilters(filtersFromSavedQuery());
   }
 
   // Show the tapped entry at once, then replace its one-row session list with
@@ -390,6 +472,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
   // A day past the per-day cap keeps its loaded entries and appends the next
   // page from the day route.
   async function loadMore(day) {
+    if (shownQuery.key !== queryKey) return;
     setLoadingDays(current => ({ ...current, [day.key]: true }));
     try {
       const payload = await transport.loadDay({
@@ -398,7 +481,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
         ...filterParams(filters, '', '', scope),
       });
       const [next] = payload?.day ? historyDaysFromPayload({ results: [payload.day] }) : [];
-      if (next) {
+      if (next && visibleQueryKey.current === queryKey) {
         setRawDays(current => current.map(existing => {
           if (existing.key !== day.key) return existing;
           const known = new Set(existing.entries.map(entry => entry.key));
@@ -408,9 +491,9 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
         }));
       }
     } catch (error) {
-      setTransportError(error?.message || 'This day could not be loaded.');
+      if (visibleQueryKey.current === queryKey) setTransportError(error?.message || 'This day could not be loaded.');
     } finally {
-      setLoadingDays(current => ({ ...current, [day.key]: false }));
+      if (visibleQueryKey.current === queryKey) setLoadingDays(current => ({ ...current, [day.key]: false }));
     }
   }
 
@@ -471,16 +554,41 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
     setFiltersOpen(open);
   }
 
-  return <Screen chrome={false} contentStyle={pageTop}
+  function dismissFilters(action) {
+    pendingFilterAction.current = action;
+    setFiltersOpen(false);
+  }
+
+  function onFilterSheetDismissed() {
+    const action = pendingFilterAction.current;
+    pendingFilterAction.current = null;
+    action?.();
+  }
+
+  return <Screen chrome={false} contentStyle={rail ? railPageTop : pageTop}
     onScroll={dayWatcher.check} onContentSizeChange={dayWatcher.check}
-    floating={server ? <HistoryFilterFab count={filters.activeCount} label={labels.filters}
-      palette={historyPalette} onPress={() => toggleFilters(true)} /> : null}>
-    <HistoryView
+    floating={!server ? null : rail ? <LibrarySettings palette={historyPalette} items={[
+      { heading: 'Layout' },
+      { label: 'Grid', symbol: 'square.grid.3x3', selected: layout === 'grid', onSelect: () => chooseLayout('grid') },
+      { label: 'List', symbol: 'list.bullet', selected: layout === 'list', onSelect: () => chooseLayout('list') },
+      { separator: true },
+      {
+        key: 'filters',
+        label: filters.activeCount ? `${labels.filters} (${filters.activeCount})` : labels.filters,
+        symbol: 'line.3.horizontal.decrease',
+        onSelect: () => toggleFilters(true),
+      },
+    ]} /> : <HistoryFilterFab count={filters.activeCount} label={labels.filters}
+      palette={historyPalette} onPress={() => toggleFilters(true)} />}>
+    {layout ? <HistoryView
       title={null}
       subtitle={null}
       filtersOpen={filtersOpen}
       onFiltersOpenChange={toggleFilters}
       Feed={HistoryFeed}
+      display={layout}
+      layoutChoice={!rail}
+      externalFilters={nativeFilterSheet}
       model={model}
       labels={server ? labels : { ...labels, ...signedOutLabels }}
       palette={historyPalette}
@@ -501,6 +609,22 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
       onSaveView={server ? saveView : undefined}
       onRetry={server ? beginRefresh : undefined}
       onRefresh={beginRefresh}>
+      {nativeFilterSheet ? <AdaptivePresentationSheet isPresented={filtersOpen} title={labels.filters}
+        hostNestedOverlays={hostFilterOverlays}
+        onDismiss={() => toggleFilters(false)} onClose={() => toggleFilters(false)} onDismissed={onFilterSheetDismissed}
+        titleColor={historyPalette.text} containerColor={historyPalette.background}>
+        <ScrollView style={filterSheet.scroll} contentContainerStyle={filterSheet.body}
+          keyboardShouldPersistTaps="handled">
+          <HistoryFilterPanel filters={filters} options={genreOptions} labels={labels}
+            palette={historyPalette} layout={rail ? undefined : layout}
+            renderSelectPicker={renderSelectRowPicker} renderMultiSelectPicker={renderMultiSelectRowPicker}
+            renderMonthYear={renderMonthYearWheels}
+            onCancel={() => toggleFilters(false)}
+            onApply={state => dismissFilters(() => applyFilters(state))}
+            onClear={() => dismissFilters(clearFilters)}
+            onSaveView={server ? saveView : undefined} />
+        </ScrollView>
+      </AdaptivePresentationSheet> : null}
       <DiscoverListPicker picker={listPicker} onChoose={chooseList} onClose={() => setListPicker(null)} />
       <HistoryActivityDialog
         entry={activityEntry}
@@ -522,6 +646,6 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
         palette={historyPalette}
         onClose={() => setDeletingEntry(null)}
         onConfirm={deleteEntry} />
-    </HistoryView>
+    </HistoryView> : null}
   </Screen>;
 }

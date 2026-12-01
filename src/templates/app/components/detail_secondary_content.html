@@ -565,7 +565,8 @@
           </section>
         {% endif %}
 
-        {% if media_type == MediaTypes.GAME.value %}
+        {# VNDB gives one estimate, shown as Length in Details; nothing fills this section for it. #}
+        {% if media_type == MediaTypes.GAME.value and media.source != "vndb" %}
           <div {% detail_section_attrs user detail_family "content" "game_lengths" %}>
             {% people_extras "time" %}
               {% include "app/components/game_lengths_section.html" %}
