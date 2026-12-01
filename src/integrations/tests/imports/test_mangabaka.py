@@ -1,12 +1,16 @@
 """Tests for the MangaBaka library importer."""
 
+import json
 from unittest.mock import patch
 
 import requests
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.urls import reverse
+from django_celery_beat.models import PeriodicTask
 
 from app.models import Item, Manga, MediaTypes, Sources, Status
+from integrations import tasks
 from integrations.imports import helpers, mangabaka
 
 RAW_TOKEN = "mb-test-token"
@@ -255,3 +259,49 @@ class ImportMangaBaka(TestCase):
 
         self.assertEqual(counts.get("manga", 0), 0)
         self.assertIn("no series id", warnings)
+
+
+class MangaBakaScheduleViewTests(TestCase):
+    """The import form runs once or creates a recurring sync."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="reader", password="pw")
+        self.client.force_login(self.user)
+
+    def _post(self, **overrides):
+        data = {"token": RAW_TOKEN, "mode": "new", "frequency": "daily", "time": "04:30"}
+        data.update(overrides)
+        return self.client.post(reverse("import_mangabaka"), data)
+
+    def test_one_time_import_schedules_nothing(self):
+        with patch.object(tasks.import_mangabaka, "delay") as delay:
+            self._post(frequency="once")
+        delay.assert_called_once()
+        self.assertFalse(PeriodicTask.objects.filter(task="Import from MangaBaka").exists())
+
+    def test_recurring_import_stores_an_encrypted_token_and_is_listed(self):
+        with patch.object(tasks.import_mangabaka, "delay") as delay:
+            self._post()
+        delay.assert_not_called()
+        task = PeriodicTask.objects.get(task="Import from MangaBaka")
+        kwargs = json.loads(task.kwargs)
+        self.assertNotEqual(kwargs["token"], RAW_TOKEN)
+        self.assertEqual(helpers.decrypt(kwargs["token"]), RAW_TOKEN)
+        schedules = self.user.get_import_tasks(sources={"mangabaka"})["schedules"]
+        self.assertEqual([row["source"] for row in schedules], ["mangabaka"])
+
+    def test_resubmitting_replaces_the_token_and_mode(self):
+        self._post()
+        self._post(token="mb-new-token", mode="overwrite")
+        task = PeriodicTask.objects.get(task="Import from MangaBaka")
+        kwargs = json.loads(task.kwargs)
+        self.assertEqual(helpers.decrypt(kwargs["token"]), "mb-new-token")
+        self.assertEqual(kwargs["mode"], "overwrite")
+
+    def test_scheduled_task_runs_with_its_stored_arguments(self):
+        self._post()
+        kwargs = json.loads(PeriodicTask.objects.get(task="Import from MangaBaka").kwargs)
+        payload = page_payload([entry_payload(7)])
+        with patch("app.providers.services.api_request", return_value=payload):
+            tasks.import_mangabaka.apply(kwargs=kwargs, throw=True)
+        self.assertEqual(Manga.objects.filter(user=self.user).count(), 1)

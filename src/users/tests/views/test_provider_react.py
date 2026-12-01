@@ -238,14 +238,18 @@ class SharedProviderPageTests(TestCase):
         preferences = self.client.get(url, {"tab": "import"}).context["import_preferences"]
         self.assertFalse(preferences["fixedFrequency"])
 
-    def test_one_time_token_import_is_not_described_as_file_upload(self):
+    def test_token_import_can_be_scheduled_from_the_shared_card(self):
         url = reverse("provider_detail", args=["mangabaka"])
         card = next(card for card in self.client.get(url).context["provider_page"]["overviewCards"] if card["key"] == "import")
-        self.assertEqual(card["badge"], "One-time")
-        preferences = self.client.get(url, {"tab": "import"}).context["import_preferences"]
-        self.assertTrue(preferences["fixedFrequency"])
-        self.assertIn("personal token", preferences["fixedFrequencyHelp"])
-        self.assertNotIn("uploaded", preferences["fixedFrequencyHelp"])
+        self.assertEqual(card["badge"], "Inactive")
+        context = self.client.get(url, {"tab": "import"}).context
+        self.assertFalse(context["import_preferences"]["fixedFrequency"])
+        source = context["file_import"]["sources"][0]["model"]
+        self.assertEqual(source["action"], reverse("import_mangabaka"))
+        self.assertEqual([row["name"] for row in source["postFields"]], ["frequency", "time", "mode"])
+        self.assertEqual(source["textFields"][0]["type"], "password")
+        self.assertEqual(source["native"], {"type": "form", "key": "mangabaka_import"})
+        self.assertIn("mangabaka_import", context["provider_forms"])
 
     def test_retained_tab_has_shared_react_header_and_separate_server_body(self):
         response = self.client.get(reverse("provider_detail", args=["hardcover"]), {"tab": "connection"})

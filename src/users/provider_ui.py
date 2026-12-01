@@ -257,11 +257,24 @@ def _youtube_sources(request, preferences, context):
     ], default="new")
 
 
-# Providers with more than one way to import share one card and a Source dropdown.
+def _mangabaka_sources(request, preferences, context):
+    token = _import_source(
+        request, preferences, action="import_mangabaka",
+        description=_("MangaBaka has no public profile API, so a personal access token is required. Create one under Settings \u2192 API and apps on MangaBaka, then paste it below."),
+        textFields=[{"name": "token", "label": _("MangaBaka API Token"), "type": "password",
+                     "placeholder": "mb-...", "required": True}],
+        blockedLabel=_("This import mode is not supported by this provider."),
+        native={"type": "form", "key": "mangabaka_import"},
+    )
+    return _sourced_import(preferences, [("token", _("API token"), token)])
+
+
+# Providers share this card; those with more than one way to import get a Source dropdown.
 IMPORT_SOURCES = {
     "anilist": _anilist_sources,
     "wetrakr": _wetrakr_sources,
     "hardcover": _hardcover_sources,
+    "mangabaka": _mangabaka_sources,
     "trakt": _trakt_sources,
     "tautulli": _tautulli_sources,
     "youtube": _youtube_sources,
@@ -408,8 +421,7 @@ def import_preferences(request, slug, context=None):
         "tagNames": [tag["name"] for tag in tags],
         "tags": [{"value": "", "label": _("No tag")}] + [{"value": str(tag["id"]), "label": tag["name"]} for tag in tags],
         "fixed": fixed_values, "profile": "clz" if slug == "clz" else "", "fixedFrequency": slug in ONE_TIME_IMPORTS,
-        "fixedFrequencyHelp": _("Files are imported once when uploaded; automatic imports are unavailable.") if slug in FILE_ONLY_IMPORTS else
-            _("MangaBaka imports require a personal token and cannot run automatically.") if slug == "mangabaka" else "",
+        "fixedFrequencyHelp": _("Files are imported once when uploaded; automatic imports are unavailable.") if slug in FILE_ONLY_IMPORTS else "",
         "editable": not user.is_demo, "saveUrl": reverse("save_import_settings"), "csrf": get_token(request), "labels": labels,
     }
 

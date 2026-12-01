@@ -434,7 +434,7 @@ def provider_detail(request, slug):
         # Rebuilt from this form when the native client submits the account source.
         account = getattr(request.user, "wetrakr_account", None)
         context["wetrakr_import_ready"] = bool(account and account.is_connected)
-    if slug in {"plex", "jellyfin", "seerr", "koreader", "hardcover", "wetrakr", "tautulli", "youtube"}:
+    if slug in {"plex", "jellyfin", "seerr", "koreader", "hardcover", "wetrakr", "tautulli", "youtube", "mangabaka"}:
         context["provider_forms"] = provider_forms.build(request, slug, tab, context)
     if slug == "jellyfin" and tab in {"sync", "import"}:
         # One set of cards per connection; the web template and the native client both read these.

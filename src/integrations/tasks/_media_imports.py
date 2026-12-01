@@ -427,8 +427,11 @@ def import_kitsu(username, user_id, mode):
 
 
 @shared_task(name="Import from MangaBaka")
-def import_mangabaka(token, user_id, mode):
-    """Celery task for importing a MangaBaka library from an API token."""
+def import_mangabaka(token, user_id, mode, username=None):
+    """Celery task for importing a MangaBaka library from an API token.
+
+    ``username`` is only the label a recurring schedule carries.
+    """
     return import_media(mangabaka.importer, token, user_id, mode)
 
 

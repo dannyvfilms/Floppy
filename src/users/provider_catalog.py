@@ -71,7 +71,7 @@ FILE_ONLY_IMPORTS = frozenset({
     "clz", "yamtrack_native", "hltb", "playnite", "grouvee", "imdb", "goodreads",
     "storygraph", "youtube", "tvtime", "listenbrainz",
 })
-ONE_TIME_IMPORTS = FILE_ONLY_IMPORTS | {"mangabaka"}
+ONE_TIME_IMPORTS = FILE_ONLY_IMPORTS
 
 
 # Persisted setup is distinct from file input and from an enabled operation.

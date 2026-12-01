@@ -1330,27 +1330,39 @@ def import_mangabaka(request):
     """View for importing a manga library from MangaBaka.
 
     MangaBaka exposes no public per-user API, so the Personal Access Token is
-    the only credential. That also means there is no username to key a
-    recurring schedule on, which is why this import runs once.
+    the only credential. A recurring schedule keeps it encrypted in the task
+    and is named after the Floppy user, as there is no MangaBaka username.
     """
     token = (request.POST.get("token") or "").strip()
     if not token:
         messages.error(request, "MangaBaka API token is required.")
         return _integration_redirect(request, connected_slug="mangabaka")
 
-    if request.POST.get("frequency", "once") != "once":
-        messages.error(request, "MangaBaka imports run once only.")
-        return _integration_redirect(request, connected_slug="mangabaka")
-
-    tasks.import_mangabaka.delay(
-        token=helpers.encrypt(token),
-        user_id=request.user.id,
-        mode=request.POST["mode"],
-    )
-    messages.info(
-        request,
-        "The task to import media from MangaBaka has been queued.",
-    )
+    mode = request.POST["mode"]
+    frequency = request.POST.get("frequency", "once")
+    if frequency == "once":
+        tasks.import_mangabaka.delay(
+            token=helpers.encrypt(token),
+            user_id=request.user.id,
+            mode=mode,
+        )
+        messages.info(
+            request,
+            "The task to import media from MangaBaka has been queued.",
+        )
+    else:
+        helpers.create_import_schedule(
+            request.user.username,
+            request,
+            mode,
+            frequency,
+            request.POST.get("time") or str(request.user.import_time)[:5],
+            "MangaBaka",
+            token=helpers.encrypt(token),
+            # Submitting again for the same time replaces the token and mode.
+            extra_kwargs={"mode": mode},
+            replace_existing=True,
+        )
     return _integration_redirect(request, connected_slug="mangabaka")
 
 
