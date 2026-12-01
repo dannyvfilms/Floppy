@@ -395,6 +395,12 @@ MEDIA_LIST_ROOT_PARAMS = [
 
 HISTORY_LIST_PARAMS = [
     OpenApiParameter(
+        name="artwork",
+        type=str,
+        location=OpenApiParameter.QUERY,
+        description="`list` adds `landscape`, `landscape_pending` and `release_year` to every grouped entry.",
+    ),
+    OpenApiParameter(
         name="limit",
         type=int,
         location=OpenApiParameter.QUERY,
@@ -469,6 +475,12 @@ HISTORY_LIST_PARAMS = [
         type=str,
         location=OpenApiParameter.QUERY,
         description="Filter music entries by an implied (derived) genre name.",
+    ),
+    OpenApiParameter(
+        name="genre_any",
+        type=str,
+        location=OpenApiParameter.QUERY,
+        description="Match any comma-separated name across genres and implied genres.",
     ),
     OpenApiParameter(
         name="media_id",
