@@ -2972,38 +2972,35 @@ def detail_action_row(context, media, media_type):
     """
     request = context.get("request")
     user = getattr(request, "user", None)
-    plex_account = getattr(user, "plex_account", None) if user else None
     source = (
         media.get("source")
         if isinstance(media, dict)
         else getattr(media, "source", None)
     )
+    # Only touch the (reverse OneToOne) Plex account on routes that can use it,
+    # so pages with no Plex chip pay no extra query (query-budget safe).
+    plex_supported = (
+        source == Sources.TMDB.value
+        and media_type
+        in (
+            MediaTypes.MOVIE.value,
+            MediaTypes.TV.value,
+            MediaTypes.ANIME.value,
+            MediaTypes.SEASON.value,
+        )
+    ) or (
+        # A MAL anime row resolves through Floppy's MAL->TMDB mapping;
+        # without an entry the panel says so instead of guessing.
+        source == Sources.MAL.value
+        and media_type == MediaTypes.ANIME.value
+    )
+    plex_account = getattr(user, "plex_account", None) if (user and plex_supported) else None
     show = {
         "link": bool(context.get("detail_link_sections")),
         "tags": True,
         "notes": not context.get("podcast_show"),
         "plex_watchlist": bool(
-            user
-            and plex_account is not None
-            and plex_account.plex_token
-            and (
-                (
-                    source == Sources.TMDB.value
-                    and media_type
-                    in (
-                        MediaTypes.MOVIE.value,
-                        MediaTypes.TV.value,
-                        MediaTypes.ANIME.value,
-                        MediaTypes.SEASON.value,
-                    )
-                )
-                # A MAL anime row resolves through Floppy's MAL->TMDB mapping;
-                # without an entry the panel says so instead of guessing.
-                or (
-                    source == Sources.MAL.value
-                    and media_type == MediaTypes.ANIME.value
-                )
-            )
+            user and plex_account is not None and plex_account.plex_token
         ),
         "lists": True,
         "seerr": bool(
