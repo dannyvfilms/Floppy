@@ -537,6 +537,24 @@ class PlexWatchlistPanelViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Could not load this title")
 
+    def test_definitive_resolution_failure_shows_its_own_reason(self):
+        """A no-match (e.g. an anime with no TMDB identity) must not be masked
+        behind a generic metadata-load message."""
+        PlexAccount.objects.create(user=self.user, plex_token="token")
+        self.client.force_login(self.user)
+        with patch(
+            "integrations.plex_watchlist_push_views._resolve_target",
+            side_effect=PlexWatchlistPushError(
+                "Plex could not identify this anime: no exact TMDB match."
+            ),
+        ):
+            response = self.client.get(reverse("plex_watchlist", args=["anime", 61990]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response, "Plex could not identify this anime: no exact TMDB match."
+        )
+        self.assertNotContains(response, "Could not load this title")
+
     @patch("integrations.plex.requests.get")
     def test_get_offers_add_when_absent(self, mock_get):
         mock_get.return_value = _response(

@@ -252,9 +252,22 @@ def plex_watchlist(request, media_type: str, media_id: int):
     target = None
     try:
         target = _resolve_target(media_type, media_id, user, source)
-    except Exception as exc:
+    except PlexWatchlistPushError as exc:
+        # A definitive resolution failure (e.g. an anime with no TMDB identity)
+        # carries its own reason; show it instead of a generic metadata error.
         # HTMX does not swap 4xx/5xx responses, so a failure here would look
         # like a click that only dims the page. Always answer with a panel.
+        logger.warning(
+            "Plex watchlist could not resolve media_type=%s media_id=%s source=%s: %s",
+            media_type,
+            media_id,
+            source,
+            exception_summary(exc),
+        )
+        error = str(exc) or "Could not load this title's metadata. Try again shortly."
+    except Exception as exc:
+        # A transient failure (metadata provider unreachable) gets the generic
+        # message, the same as any other render failure.
         logger.warning(
             "Plex watchlist could not resolve media_type=%s media_id=%s source=%s: %s",
             media_type,
