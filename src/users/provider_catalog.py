@@ -14,6 +14,7 @@ IMPORTS = {
     "stremio": ("Stremio", "screen"),
     "audiobookshelf": ("Audiobookshelf", "books podcasts"),
     "kavita": ("Kavita", "reading"),
+    "bookorbit": ("BookOrbit", "reading"),
     "komga": ("Komga", "reading"),
     "storyteller": ("Storyteller", "reading"),
     "koreader": ("KOReader", "reading"),
@@ -83,6 +84,7 @@ ACCOUNT_IMPORTS = frozenset(
         "audiobookshelf",
         "kavita",
         "komga",
+        "bookorbit",
         "storyteller",
         "koreader",
         "mylar",
@@ -137,6 +139,7 @@ IMPORT_MEDIA = {
     "audiobookshelf": "book podcast",
     "kavita": "book comic manga",
     "komga": "book comic",
+    "bookorbit": "book comic",
     "storyteller": "book",
     "koreader": "book",
     "mylar": "comic",
@@ -222,6 +225,7 @@ IMPORT_DESCRIPTIONS = {
     "youtube": "Import watch history from Google Takeout.",
     "kavita": "Sync book, comic and manga reading progress from Kavita.",
     "komga": "Sync book and comic reading progress from Komga.",
+    "bookorbit": "Sync reading status, progress and ratings from BookOrbit.",
 }
 
 DESCRIPTIONS = {
@@ -266,6 +270,7 @@ CARD_DESCRIPTIONS = {
     "koito": "Import music listening history.",
     "listenbrainz": "Import listening history from a file.",
     "komga": "Import your reading progress.",
+    "bookorbit": "Import your reading progress.",
     "koreader": "Import your reading progress.",
     "lastfm": "Import listens and music data.",
     "libretro": "Find artwork for retro games.",
@@ -427,6 +432,7 @@ _ACCOUNT_PROVIDERS = frozenset(
         "audiobookshelf",
         "kavita",
         "komga",
+        "bookorbit",
         "storyteller",
         "koreader",
         "pocketcasts",
