@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock, patch
 
 import requests
+from billiard.exceptions import SoftTimeLimitExceeded
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
 
@@ -157,6 +158,22 @@ class SonarrStoppedAnsweringTests(TestCase):
         self.instance.refresh_from_db()
         self.assertEqual(self.instance.last_error_message, "slow")
         self.assertFalse(self.instance.connection_broken)
+
+    @patch("integrations.imports.sonarr.prune_collection_source_states")
+    @patch.object(SonarrImporter, "_resolve_series_item")
+    @patch.object(SonarrClient, "episodes")
+    @patch.object(SonarrClient, "series")
+    def test_time_limit_does_not_prune_unreached_series(
+        self, mock_series, mock_episodes, mock_resolve, mock_prune
+    ):
+        """A slow run cut off by the task time limit removes nothing."""
+        mock_series.return_value = self._series(5)
+        mock_resolve.return_value = MagicMock(title="Show", id=1)
+        mock_episodes.side_effect = SoftTimeLimitExceeded()
+
+        SonarrImporter(self.user, instance=self.instance).import_data()
+
+        mock_prune.assert_not_called()
 
 
 class StoppedAnsweringTests(TestCase):

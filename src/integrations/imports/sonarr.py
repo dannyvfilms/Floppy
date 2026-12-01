@@ -235,6 +235,9 @@ class SonarrImporter:
                     "Import stopped partway through because it was taking too "
                     "long. Run the import again to pick up the remaining series.",
                 )
+                # Series not reached are not in owned_item_ids, so pruning now
+                # would drop their copies. The next run finishes and prunes.
+                complete = False
                 break
 
         if complete:
