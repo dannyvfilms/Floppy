@@ -66,7 +66,7 @@ Status: `Partial / coexisting`
 
 - `expo/app/components/NativeStatusBar.jsx`, `expo/app/themeColor.js`, `expo/app/theme.js`, `expo/app/systemColor.ios.js`, `expo/app/systemColor.js` (iOS system semantic colors; other hosts retain the existing proof palette)
 - `expo/app/components/Screen.jsx`, `expo/app/components/Screen.ios.jsx` (shared screen presentation; iOS applies the remaining 22-point page margin after the shell's safe-area inset on each side)
-- `frontend/ui/ScrollEdgeBlur.jsx` (plain tinted fallback), `frontend/ui/ScrollEdgeBlur.native.jsx` (gradient; stepped blur layers on iOS), `frontend/ui/ScrollEdgeBlur.web.jsx` (masked backdrop-filter). Colour comes from `expo/app/data/useEdgeColor.js`. `frontend/ui/FrostedSurface.jsx`, `frontend/ui/FrostedSurface.native.jsx` and `frontend/ui/FrostedSurface.web.jsx` frost the floating bar itself, through `GlobalSearch`'s `backdrop` prop.
+- `frontend/ui/ScrollEdgeBlur.jsx`, `frontend/ui/ScrollEdgeBlur.native.jsx`, `frontend/ui/ScrollEdgeBlur.web.jsx`, `frontend/ui/FrostedSurface.jsx`, `frontend/ui/FrostedSurface.native.jsx`, `frontend/ui/FrostedSurface.web.jsx` (the soft edge under a floating search bar: plain tinted fallback, native gradient with stepped blur layers on iOS, and masked backdrop-filter; `FrostedSurface` frosts the bar itself through `GlobalSearch`'s `backdrop` prop; colour comes from `expo/app/data/useEdgeColor.js`)
 
 ## SETTINGS-CARD
 
