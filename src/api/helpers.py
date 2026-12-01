@@ -230,7 +230,7 @@ VALID_SOURCES = {
     MediaTypes.MOVIE.value: ["tmdb", "manual"],
     MediaTypes.ANIME.value: ["mal", "manual"],
     MediaTypes.MANGA.value: ["mal", "mangaupdates", "mangabaka", "manual"],
-    MediaTypes.GAME.value: ["igdb", "manual"],
+    MediaTypes.GAME.value: ["igdb", "vndb", "manual"],
     MediaTypes.BOOK.value: ["openlibrary", "hardcover", "googlebooks", "manual"],
     MediaTypes.COMIC.value: ["comicvine", "gcd", "manual"],
     MediaTypes.BOARDGAME.value: ["bgg", "manual"],
