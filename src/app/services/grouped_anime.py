@@ -19,7 +19,17 @@ from typing import Any
 
 from django.db import transaction
 
-from app.models import Episode, Item, MediaTypes, Season, Sources
+from app.models import (
+    TV,
+    Anime,
+    Episode,
+    Item,
+    MediaTypes,
+    Movie,
+    Season,
+    Sources,
+)
+from app.providers import mal
 from app.services import metadata_resolution
 from integrations import anime_mapping
 
@@ -212,6 +222,108 @@ class AnimeRouteResolver:
     def route_for_mal_id(self, mal_id):
         """Return the route already chosen this run for a MAL identity."""
         return self._mal_routes.get(str(mal_id))
+
+
+@dataclass(frozen=True, slots=True)
+class RequestedAnime:
+    """Where a requested (not yet watched) anime belongs.
+
+    ``kind`` is "existing" (``item`` is already tracked), "flat" (track ``item``,
+    a MAL title) or "grouped" (create the TMDB show in the Anime library).
+    """
+
+    kind: str
+    item: Item | None = None
+
+
+def route_requested_title(user, media_type, tmdb_id, metadata):
+    """Place a title that arrives as a request or watchlist entry (#1598).
+
+    Without this a request files anime under TV Shows or Movies, and that row
+    then takes the later plays away from the Anime library. Returns None when
+    the ordinary TV or movie path applies.
+    """
+    if not getattr(user, "anime_enabled", False):
+        return None
+
+    from integrations.webhooks import anime_mappings
+
+    tmdb_id = str(tmdb_id)
+    tvdb_id = (metadata or {}).get("tvdb_id")
+    is_show = media_type == MediaTypes.TV.value
+
+    if is_show:
+        home = metadata_resolution.find_existing_anime_home(
+            user,
+            tmdb_id=tmdb_id,
+            tvdb_id=tvdb_id,
+        )
+        if home is not None:
+            return RequestedAnime("existing", home[1])
+
+    # Something the user already tracks outside Anime stays where it is.
+    tracked_model = TV if is_show else Movie
+    if tracked_model.objects.filter(
+        user=user,
+        item__source=Sources.TMDB.value,
+        item__media_id=tmdb_id,
+    ).exists():
+        return None
+
+    route = None
+    if is_show:
+        route = AnimeRouteResolver(user).route_for_show(
+            metadata,
+            tmdb_id=tmdb_id,
+            tvdb_id=tvdb_id,
+        )
+        if route != "flat":
+            return RequestedAnime(route) if route else None
+
+    try:
+        mapping_data = anime_mappings.fetch_mapping_data()
+        if is_show:
+            mal_id, _ = anime_mappings.get_mal_id_from_series(
+                mapping_data, "tmdb", tmdb_id, 1, 1,
+            )
+            if not mal_id and tvdb_id:
+                mal_id, _ = anime_mappings.get_mal_id_from_series(
+                    mapping_data, "tvdb", tvdb_id, 1, 1,
+                )
+        else:
+            mal_id = anime_mappings.get_mal_id_from_tmdb_movie(mapping_data, tmdb_id)
+        item = _mal_item(user, mal_id) if mal_id else None
+    except Exception:  # an unreachable mapping or MAL must not lose the request
+        logger.warning(
+            "requested_anime_mal_lookup_failed tmdb_id=%s", tmdb_id, exc_info=True,
+        )
+        item = None
+
+    if item is None:
+        # Same fallback as a play no MAL entry covers: keep it in Anime.
+        return RequestedAnime("grouped") if is_show else None
+
+    kind = (
+        "existing"
+        if Anime.objects.filter(user=user, item=item).exists()
+        else "flat"
+    )
+    return RequestedAnime(kind, item)
+
+
+def _mal_item(user, mal_id):
+    """Return the shared Item for one MAL title."""
+    from integrations.imports import helpers as import_helpers
+
+    metadata = mal.anime(mal_id)
+    item, _ = import_helpers.get_or_create_item_across_buckets(
+        user=user,
+        media_id=str(mal_id),
+        source=Sources.MAL.value,
+        media_type=MediaTypes.ANIME.value,
+        defaults={"title": metadata["title"], "image": metadata["image"]},
+    )
+    return item
 
 
 def classify(tv_metadata, *, snapshot=UNSET):
