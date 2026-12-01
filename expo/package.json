@@ -38,5 +38,9 @@
   },
   "devDependencies": {
     "typescript": "~6.0.3"
+  },
+  "overrides": {
+    "ws": "8.23.1",
+    "cross-spawn": "7.1.2"
   }
 }
