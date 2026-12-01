@@ -1,8 +1,9 @@
 import NativeStatusBar from './app/components/NativeStatusBar';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Image, SafeAreaView, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Animated, BackHandler, Image, SafeAreaView, ScrollView, StyleSheet, View } from 'react-native';
 import { getActiveAuthSession, subscribeAuthSession } from './app/data/authSession';
 import { restoreAuthSession } from './app/data/authTransport';
+import { useSafeAreaKeyboardOverlap } from './app/data/useKeyboardOverlap';
 import { EXTRA_SCREENS } from './app/extraScreens';
 import { installNativeIconRenderer } from './app/iconRenderer';
 import { installNativeCardMenu } from './app/surfaces/cardMenuInstall';
@@ -48,6 +49,25 @@ const STACK_SCREENS = {
   Search: SearchScreen,
   ...EXTRA_SCREENS,
 };
+
+function SignedOutEntrance() {
+  const { keyboard, paddingBottom } = useSafeAreaKeyboardOverlap();
+  const paddingVertical = keyboard.interpolate({
+    inputRange: [0, 160], outputRange: [24, 8], extrapolate: 'clamp',
+  });
+  return <SafeAreaView style={[styles.root, { paddingTop: statusBarInset }]}>
+    <NativeStatusBar backgroundColor={palette.background} />
+    <Animated.View style={[styles.body, { paddingBottom }]}>
+      <ScrollView contentContainerStyle={styles.entranceScroll} keyboardShouldPersistTaps="handled">
+        <Animated.View style={[styles.entrance, { paddingVertical }]}>
+          <Image source={floppyLogo} accessibilityLabel="Floppy"
+            resizeMode="contain" style={styles.entranceLogo} />
+          <AuthScreen entranceOnly />
+        </Animated.View>
+      </ScrollView>
+    </Animated.View>
+  </SafeAreaView>;
+}
 
 export default function App() {
   const [session, setSession] = useState(() => getActiveAuthSession());
@@ -122,16 +142,7 @@ export default function App() {
       <ActivityIndicator color={palette.accentStrong} />
     </SafeAreaView>;
   }
-  if (!session) {
-    return <SafeAreaView style={[styles.root, { paddingTop: statusBarInset }]}>
-      <NativeStatusBar backgroundColor={palette.background} />
-      <ScrollView contentContainerStyle={styles.entrance} keyboardShouldPersistTaps="handled">
-        <Image source={floppyLogo} accessibilityLabel="Floppy"
-          resizeMode="contain" style={styles.entranceLogo} />
-        <AuthScreen navigate={() => {}} entranceOnly />
-      </ScrollView>
-    </SafeAreaView>;
-  }
+  if (!session) return <SignedOutEntrance />;
 
   // The drawer speaks in web hrefs, the same values the server navigation
   // model carries. Map them onto the native surfaces here, once. The server
@@ -139,9 +150,11 @@ export default function App() {
   // prefixed dev servers), so strip that prefix before matching routes.
   const openHref = (href, item) => {
     let path = String(href || '');
+    let search = '';
     try {
       const parsed = new URL(path, 'http://floppy.local');
       path = parsed.pathname;
+      search = parsed.search;
     } catch {
       // Keep the raw string when it is not a URL.
     }
@@ -158,7 +171,7 @@ export default function App() {
     const media = path.match(/^\/medialist\/([^/?#]+)/);
     if (media) { openTab('library', media[1]); return; }
     if (path.startsWith('/collection')) { navigate('Collection'); return; }
-    if (path.startsWith('/history')) { navigate('History'); return; }
+    if (path.startsWith('/history')) { navigate('History', { savedQuery: search }); return; }
     if (/^\/list\/[^/]+\/?$/.test(path) && item?.id) { navigate('ListDetail', { list: { id: item.id } }); return; }
     if (path.startsWith('/lists')) { navigate('Lists'); return; }
     if (path === '/progress' || path === '/progress/') { navigate('Progress'); return; }
@@ -210,6 +223,7 @@ export default function App() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: palette.background },
   body: { flex: 1, minHeight: 0 },
-  entrance: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 24 },
+  entranceScroll: { flexGrow: 1 },
+  entrance: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 16 },
   entranceLogo: { width: 211, height: 64, alignSelf: 'center' },
 });

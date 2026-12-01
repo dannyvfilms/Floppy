@@ -2080,6 +2080,11 @@ class User(AbstractUser):
                 "Import Trakt collection CSV",
             ],
             "simkl": ["Import from SIMKL"],
+            "wetrakr": [
+                "Import from WeTrakr",
+                "Import from WeTrakr (Recurring)",
+                "Import WeTrakr data export",
+            ],
             "myanimelist": ["Import from MyAnimeList"],
             "anilist": ["Import from AniList"],
             "kitsu": ["Import from Kitsu"],
@@ -2115,6 +2120,10 @@ class User(AbstractUser):
             ],
             "kavita": ["Import from Kavita", "Import from Kavita (Recurring)"],
             "komga": ["Import from Komga", "Import from Komga (Recurring)"],
+            "bookorbit": [
+                "Import from BookOrbit",
+                "Import from BookOrbit (Recurring)",
+            ],
             "storyteller": [
                 "Import from Storyteller",
                 "Import from Storyteller (Recurring)",
@@ -2135,8 +2144,14 @@ class User(AbstractUser):
                 "Import from Hardcover Account",
             ],
             "storygraph": ["Import from StoryGraph"],
-            "youtube": ["Import from YouTube Takeout"],
+            "listenbrainz": ["Import from ListenBrainz"],
+            "youtube": [
+                "Import from YouTube Takeout",
+                "Import from YouTube History",
+                "Import from YouTube History (Recurring)",
+            ],
             "koito": ["Import from Koito History"],
+            "tautulli": ["Import from Tautulli", "Import from Tautulli (Recurring)"],
         }
         schedule_task_names = {
             **result_task_names,
@@ -2147,15 +2162,19 @@ class User(AbstractUser):
             "audiobookshelf": ["Import from Audiobookshelf (Recurring)"],
             "kavita": ["Import from Kavita (Recurring)"],
             "komga": ["Import from Komga (Recurring)"],
+            "bookorbit": ["Import from BookOrbit (Recurring)"],
             "hardcover": ["Import from Hardcover Account"],
             "storyteller": ["Import from Storyteller (Recurring)"],
             "pocketcasts": ["Import from Pocket Casts (Recurring)"],
             "gpodder": ["Import from GPodder (Recurring)"],
             "xbox": ["Import from Xbox (Recurring)"],
+            "wetrakr": ["Import from WeTrakr (Recurring)"],
             "psn": ["Import from PSN (Recurring)"],
             "stremio": ["Import from Stremio (Recurring)"],
             "lastfm": ["Poll Last.fm for all users"],
             "koito": ["Poll Koito for user"],
+            "tautulli": ["Import from Tautulli (Recurring)"],
+            "youtube": ["Import from YouTube History (Recurring)"],
         }
 
         if sources is not None:

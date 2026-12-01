@@ -1,0 +1,50 @@
+{
+ "responseContext": {},
+ "onResponseReceivedActions": [
+  {
+   "appendContinuationItemsAction": {
+    "continuationItems": [
+     {
+      "itemSectionRenderer": {
+       "header": {
+        "itemSectionHeaderRenderer": {
+         "title": {
+          "runs": [
+           {
+            "text": "Mar 4, 2025"
+           }
+          ]
+         }
+        }
+       },
+       "contents": [
+        {
+         "videoRenderer": {
+          "videoId": "fffffffffff",
+          "title": {
+           "runs": [
+            {
+             "text": "Older still"
+            }
+           ]
+          },
+          "shortBylineText": {
+           "runs": [
+            {
+             "text": "Old Channel"
+            }
+           ]
+          },
+          "lengthText": {
+           "simpleText": "5:00"
+          }
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ ]
+}
