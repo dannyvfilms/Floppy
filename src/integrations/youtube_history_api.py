@@ -14,9 +14,11 @@ import hashlib
 import json
 import logging
 import re
+import shlex
 import time
 from dataclasses import dataclass, field
 from http import HTTPStatus
+from itertools import pairwise
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
@@ -90,18 +92,11 @@ MONTHS = (
     "nov",
     "dec",
 )
-# The cookie inside a browser's "Copy as cURL": ``-b '...'`` or ``-H 'cookie: ...'``.
-CURL_COOKIE = re.compile(
-    r"""(?:(?:-b|--cookie)\s+\$?(['"])|(?:-H|--header)\s+\$?(['"])cookie:\s*)"""
-    r"""(?P<value>.*?)(?:\1|\2)(?=\s|\\|$)""",
-    re.IGNORECASE | re.DOTALL,
-)
 PICK_REQUEST = (
     "With the Network tab open, reload youtube.com/feed/history signed in. Copy "
     "as cURL the Document request named history, or any XHR/Fetch request with "
     "youtubei in its address."
 )
-HEADER_LINE = re.compile(r"^\s*cookie:\s*(?P<value>.+)$", re.IGNORECASE | re.MULTILINE)
 DATE_LABEL = re.compile(r"^([A-Za-z]{3,9})\.? (\d{1,2})(?:, (\d{4}))?$")
 
 
@@ -154,6 +149,27 @@ class HistoryPage:
     unreadable: int = 0
 
 
+def _curl_cookie(command):
+    """Return the cookie a "Copy as cURL" command sends, or None.
+
+    Split into words as a shell would, which stays quick on any paste.
+    """
+    # A one-line input drops newlines, leaving bare continuation backslashes.
+    command = command.replace("\\\r\n", " ").replace("\\\n", " ")
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return None
+    for flag, word in pairwise(words):
+        # ``$'...'`` quoting leaves its dollar sign on the word.
+        value = word.removeprefix("$")
+        if flag in ("-b", "--cookie"):
+            return value
+        if flag in ("-H", "--header") and value.lower().startswith("cookie:"):
+            return value[len("cookie:") :]
+    return None
+
+
 def _cookie_text(text):
     """Find the cookie in whatever was copied from the browser."""
     if '^"' in text:  # Windows "Copy as cURL (cmd)" escapes with carets.
@@ -161,12 +177,15 @@ def _cookie_text(text):
     if text.lower().startswith(("http://", "https://")):
         msg = f"A link doesn't carry your sign-in. {PICK_REQUEST}"
         raise MediaImportError(msg)
-    found = CURL_COOKIE.search(text) or HEADER_LINE.search(text)
-    if found:
-        return found.group("value")
     if text.lower().startswith("curl"):
-        msg = f"That request carried no cookies. {PICK_REQUEST}"
-        raise MediaImportError(msg)
+        found = _curl_cookie(text)
+        if found is None:
+            msg = f"That request carried no cookies. {PICK_REQUEST}"
+            raise MediaImportError(msg)
+        return found
+    for line in text.splitlines():
+        if line.strip().lower().startswith("cookie:"):
+            return line.strip()[len("cookie:") :]
     return text
 
 

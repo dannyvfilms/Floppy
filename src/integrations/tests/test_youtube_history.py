@@ -8,6 +8,7 @@ import datetime
 import hashlib
 import io
 import json
+import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -252,6 +253,23 @@ class ParserTests(TestCase):
                     api.parse_cookie_header(paste),
                     {"SAPISID": SESSION_VALUE, "LOGIN_INFO": "a:b%3D"},
                 )
+
+    def test_safari_copy_and_hostile_pastes(self):
+        """Safari's layout reads too, and awkward input stays quick."""
+        safari = (
+            "curl 'https://www.youtube.com/feed/history' \\\n-X 'GET' \\\n"
+            f"-H 'Cookie: SAPISID={SESSION_VALUE}; LOGIN_INFO=x' \\\n-H 'Accept: */*'"
+        )
+        for paste in (safari, safari.replace("\n", "")):
+            self.assertEqual(
+                set(api.parse_cookie_header(paste)),
+                {"SAPISID", "LOGIN_INFO"},
+            )
+        started = time.monotonic()
+        for paste in ('curl -b "' + " " * 200_000, "cookie:" + " " * 200_000):
+            with self.assertRaises(helpers.MediaImportError):
+                api.parse_cookie_header(paste)
+        self.assertLess(time.monotonic() - started, 5)
 
     def test_a_request_without_cookies_names_the_one_to_copy(self):
         """A cross-origin request carries no sign-in, and the message says so."""
