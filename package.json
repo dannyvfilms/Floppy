@@ -23,5 +23,8 @@
     "check:page-parity": "node scripts/check_page_parity.mjs",
     "check:page-parity:strict": "node scripts/check_page_parity.mjs --strict",
     "start:native": "npm --prefix expo run start -- --lan"
+  },
+  "overrides": {
+    "tar": "8.0.4"
   }
 }
