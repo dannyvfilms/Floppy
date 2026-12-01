@@ -164,6 +164,15 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         connect_fields=(("base_url", "Server URL", "url"), ("api_key", "API Key", "password")),
     ),
     OnboardingSource(
+        "bookorbit",
+        (BOOK, COMIC),
+        "host_url",
+        "bookorbit_account",
+        tags=("reading",),
+        connect_url_name="bookorbit_connect",
+        connect_fields=(("base_url", "Server URL", "url"), ("api_key", "API Key", "password")),
+    ),
+    OnboardingSource(
         "komga",
         (BOOK, COMIC),
         "host_url",
@@ -345,6 +354,14 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         tags=("reading",),
         connect_url_name="import_storygraph",
         upload_field_name="storygraph_csv",
+    ),
+    OnboardingSource(
+        "listenbrainz",
+        (MUSIC,),
+        "upload",
+        tags=("music",),
+        connect_url_name="import_listenbrainz",
+        upload_field_name="listenbrainz_export",
     ),
     OnboardingSource(
         "yamtrack",

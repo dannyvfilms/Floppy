@@ -18,16 +18,19 @@ Django apps live under `src/`. Paths below are repository-relative.
 | Models and their querysets | `src/app/models/` (one file per subject; `src/app/models/manager.py` holds the per-row hydration and progress annotations shared by detail, Home and list pages) | `docs/agents/domain_model.md` |
 | List-shaped pages (media list, list pages, Home shelves, list API) | `src/app/library_query/` decides which rows and in what order; `src/app/media_list_views.py` renders one page of them; `src/app/media_list_filters.py` is the API entry | `docs/architecture/library-query.md` |
 | Detail pages | `src/app/media_details_views.py`, `src/app/detail_secondary_props.py` (sidebar fact formatting shared with the API), `src/app/season_details_views.py`, `src/app/detail_builders.py`, `src/app/detail_related.py`; music pages in `src/app/music_views.py`, with the artist page's albums and totals (shared with the artist API) in `src/app/music_artist_page.py` | `docs/architecture/media-card.md` |
-| History | `src/app/history_views.py`, `src/app/history_processor.py`, `src/app/history_cache*.py` | `docs/architecture/history-memory.md` |
+| History | `src/app/history_views.py`, `src/app/history_processor.py`, `src/app/history_cache*.py`, `src/app/history_artwork.py` (wide art for the list layout) | `docs/architecture/history-memory.md` |
+| Expo sheet dismissal and nested pickers | `expo/app/components/AdaptivePresentationSheet.jsx` owns presentation lifecycle and overlay placement; `expo/app/surfaces/SelectRowPicker.ios.jsx` supplies Liquid Glass single and multiple selections | `docs/ui/react-components.md` |
 | Progress page (what is left to watch) | `src/app/progress_page.py` (the read, built from `src/app/tv_sort.py` time-left records), `src/app/progress_views.py` (page and breakdown), `src/api/fork_views_progress_page.py` (`/api/v1/progress/`) | `docs/architecture/library-query.md` |
 | Statistics | `src/app/statistics*.py` (pipeline), `src/app/stats_*.py` (sections), `src/app/statistics_views.py` | `docs/architecture/statistics-sync.md` |
 | Discover | `src/app/discover/`, `src/app/discover_views.py`, `src/app/tasks_discover.py` | |
 | Writing plays and tracking state | `src/app/services/` (one module per write subject), `src/app/fork_services_*.py` (movie, episode, music, podcast and history writes the API shares), `src/app/save_views.py`, `src/app/track_actions.py` | `docs/architecture/watched-state-sync.md`, `docs/architecture/podcast-plays.md` |
 | Metadata providers | `src/app/providers/` (one module per provider; `src/app/providers/services.py` dispatches and owns the HTTP session) | `docs/architecture/outbound-fetch.md`, `docs/architecture/provider-credential-consumers.md` |
+| Game metadata (two sources) | `src/app/providers/igdb.py` (default), `src/app/providers/vndb.py` (visual novels, no credentials; `NEVER_STAND_IN_SOURCES` in `src/app/config.py` keeps it from answering for IGDB) | `docs/agents/media_type_integration.md` |
 | Game artwork | `src/app/game_artwork/` | `docs/architecture/game-artwork.md` |
 | Imports, scheduled syncs and webhooks | `src/integrations/imports/`, `src/integrations/tasks/`, `src/integrations/webhooks/` | `docs/architecture/webhook-write-rules.md`, `docs/architecture/webhook-delivery.md`, `docs/architecture/connection-health.md` |
 | View caches | `src/app/cache_utils.py` | `docs/architecture/view-caches.md` |
 | Background tasks | `src/app/tasks.py`, `src/app/tasks_*.py`, `src/integrations/tasks/`, `src/lists/tasks.py`, `src/events/tasks.py`; queues in `src/config/celery.py` and `src/config/settings.py` | `AGENTS.md` (queue rule under Local Commands) |
+| Request priority (what a person waits on goes before deferrable and background work) | `src/app/request_lanes.py`; `scripts/slow_disk_repro.py` reproduces slow-disk behaviour | `docs/architecture/request-priority.md` |
 | Calendar and release events | `src/events/` | `docs/architecture/calendar-reload.md` |
 | Lists and smart lists | `src/lists/` (`src/lists/smart_rules.py` for rules, `src/lists/views_*.py` by subject) | `docs/architecture/library-query.md` |
 | Home, settings and accounts | `src/users/` (`src/users/home_screen.py` for Home, `src/users/provider_views.py` for provider settings) | `docs/architecture/provider-settings.md` |
@@ -71,17 +74,33 @@ Django apps live under `src/`. Paths below are repository-relative.
   `collection_helpers.py` (collection metadata), `cache_utils.py` (view-cache
   keys and clearing). `src/app/helpers.py` takes small value and request
   helpers with no narrower subject. Do not add a new `utils` module.
+- **YouTube history sync.** `src/integrations/youtube_history_api.py` (session
+  cookie client and page parser), `src/integrations/imports/youtube_history.py`
+  (plays, backfill and back-off) and `src/integrations/youtube_views.py`
+  (connect). It writes the same `VideoPlay` rows as the plays API and Takeout,
+  flagged `from_history_sync`. See `docs/integrations/youtube-history.md`.
 - **YouTube game watch time.** `src/app/services/youtube_game.py` reads and
   backfills the tag and published runtime from the watch page.
   `src/app/services/youtube_game_watch.py` matches that tag to a game and
-  totals the viewer's recorded positions or completed video runtimes.
+  totals credited time from the viewer's dated `VideoPlay` rows.
   The PWA and Expo use `frontend/ui/useDeferredYoutubeWatch.js` to request the
   private summary after the detail renders. That request can start a bounded
   game-specific backfill on the default worker in `src/app/tasks_youtube_game.py`.
   The scheduled and opened-game paths share a provider cooldown after HTTP 429
   so a rate limit does not mark the individual video unavailable.
-  Each recorded video play contributes its position or full runtime, and
-  completed videos without play records contribute once.
+  `src/app/models/video.py` records progress-report evidence and the Takeout
+  importer records export evidence on the same video-day. A play can have both
+  sources, or a third when the history sync saw it. The private play API
+  returns the flags, all false for older
+  plays whose sources have yet to be established.
+  The private game summary returns `reported_position_seconds` and
+  `runtime_estimate_seconds` alongside their combined `seconds`. A reported
+  position takes precedence, and later zero-position reports preserve it.
+  Any dated play without a usable position can contribute the full runtime
+  as an estimate. Tracker status provides no watch credit by itself.
+  `src/api/fork_views_library.py` owns bulk video game assignment and known
+  game search for the Videos library on all platforms. The watch service reads
+  and populates the detail summary cache in a batch for the search results.
 
 ### Helper homes
 
@@ -116,7 +135,8 @@ never left in the old file for others to reach into.
 modules so far: `src/integrations/webhook_views.py` (media-server and Seerr
 webhooks), `src/integrations/cover_proxy_views.py` (Audiobookshelf and Plex
 cover proxies), `src/integrations/stremio_views.py` (Stremio connect and the
-add-on), `src/integrations/mal_sync_views.py` (MyAnimeList sync). Their shared
+add-on), `src/integrations/mal_sync_views.py` (MyAnimeList sync),
+`src/integrations/tautulli_views.py` (Tautulli connect, user choice and webhook). Their shared
 helpers are in `src/integrations/view_helpers.py`. Connect and import views
 for the other sources are still in `views.py`; a new view for a split subject
 goes in that subject's module.

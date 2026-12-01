@@ -1,0 +1,561 @@
+"""Sync a connected YouTube account's watch history into video plays.
+
+Plays follow the same rule as the plays API and the Takeout import: one per
+video and day, keyed ``youtube:<id>:<day>``.
+
+What the history can and cannot say:
+
+* A day, not a time. What is new since the last sync was watched between then
+  and now, so those plays are placed back to back, newest first, using their
+  lengths. Without a previous sync that day, today's plays are dated when seen
+  and older days noon, as the plays API does.
+* A resume position (percent of the video), not time spent watching, and only
+  the video's current one. It is applied to the newest day only, and never over
+  a position a scrobbler reported.
+
+See docs/integrations/youtube-history.md.
+"""
+
+import datetime
+import json
+import logging
+import time
+
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+
+from app.helpers import has_real_image
+from app.models import (
+    Item,
+    ItemTag,
+    MediaTypes,
+    Sources,
+    Status,
+    Tag,
+    Video,
+    VideoPlay,
+)
+from app.models.video import COMPLETED_RATIO
+from app.video_helpers import approved_thumbnail_url, set_channel_as_author
+from integrations import connection_health, import_progress, youtube_history_api
+from integrations.imports import helpers
+from integrations.models import YouTubeAccount, YouTubeSeenPlay
+
+logger = logging.getLogger(__name__)
+
+# A routine sync reads until it reaches what the last one saw. These bound how
+# far it goes, and how much older history one run brings in.
+ROUTINE_PAGES = 5
+BACKFILL_PAGES = 10
+PAGE_PAUSE_SECONDS = 2
+FIRST_RETRY = {
+    youtube_history_api.YouTubeRateLimitError: datetime.timedelta(hours=1),
+    youtube_history_api.YouTubeNetworkError: datetime.timedelta(minutes=15),
+    youtube_history_api.YouTubeFormatError: datetime.timedelta(hours=1),
+}
+MAX_RETRY = datetime.timedelta(hours=24)
+MAX_TITLE_LENGTH = 255
+MAX_CHANNEL_LENGTH = 255
+# Shorts are kept, and tagged so lists and filters can leave them out.
+SHORTS_TAG = "Shorts"
+
+
+def encrypt_cookies(cookies):
+    """Return the stored form of a session's cookies."""
+    return helpers.encrypt(json.dumps(cookies, sort_keys=True))
+
+
+def client_for(cookies):
+    """Return a history client that reads days in the server's time zone."""
+    return youtube_history_api.YouTubeHistoryClient(
+        cookies,
+        time_zone=settings.TIME_ZONE,
+    )
+
+
+# Passed as the importer's identifier to also bring in all older history.
+FULL = "full"
+
+
+def importer(identifier, user, mode):
+    """Run one sync for the user's connected account."""
+    account = YouTubeAccount.objects.filter(user=user).first()
+    if account is None:
+        msg = "Connect a YouTube account first."
+        raise helpers.MediaImportError(msg)
+    return YouTubeHistorySync(account, user, full=identifier == FULL).run()
+
+
+class YouTubeHistorySync:
+    """One bounded pass: the recent history, then a slice of any backfill."""
+
+    def __init__(self, account, user, *, full=False):
+        """Keep the connection and the user the plays belong to."""
+        self.full = full
+        self.account = account
+        self.user = user
+        self.stored_cookies = account.cookies
+        self.client = None
+        self.today = timezone.localdate()
+        self.observed_at = timezone.now()
+        self.new_videos = 0
+        self.changed_videos = set()
+        self.new_plays = 0
+        # Read before this run replaces it. Only the recent pages use it: older
+        # history was not necessarily watched since then.
+        self.previous_sync = account.last_sync_at
+        self.recent = True
+        self.next_end = {}
+        self.unreadable = 0
+
+    def run(self):
+        """Sync and record the connection's health either way."""
+        # Kept before anything can fail, so a later run still does the backfill.
+        if self.full:
+            self._save(backfill_active=True, backfill_until=None, backfill_cursor="")
+        try:
+            cookies = self._saved_cookies()
+            self.client = client_for(cookies)
+            self._sync_recent()
+            self._sync_backfill()
+        except helpers.MediaImportError as error:
+            self._record_failure(error)
+            raise
+        finally:
+            self._keep_renewed_cookies()
+        return self._summary()
+
+    def _saved_cookies(self):
+        """Decrypt the session; an unreadable one needs a reconnect."""
+        try:
+            return json.loads(helpers.decrypt_or_raise(self.account.cookies))
+        except helpers.MediaImportError as error:
+            raise youtube_history_api.YouTubeAuthError(str(error)) from error
+
+    def _sync_recent(self):
+        """Read from the top down to the last day already synced."""
+        account = self.account
+        page = self.client.history_page()
+        self._forget_other_account()
+        reach_back = (
+            account.synced_through - datetime.timedelta(days=1)
+            if account.synced_through
+            else None
+        )
+        pages = 1
+        oldest = self._store(page)
+        while (
+            reach_back
+            and page.continuation
+            and (oldest is None or oldest >= reach_back)
+            and pages < ROUTINE_PAGES
+        ):
+            time.sleep(PAGE_PAUSE_SECONDS)
+            page = self.client.history_page(page.continuation)
+            oldest = self._store(page) or oldest
+            pages += 1
+
+        # A long outage can leave more than one run's worth unread. The rest is
+        # handed to the backfill, which carries on from here.
+        if (
+            reach_back
+            and page.continuation
+            and oldest
+            and oldest >= reach_back
+            and pages >= ROUTINE_PAGES
+        ):
+            everything = account.backfill_active and account.backfill_until is None
+            account.backfill_active = True
+            account.backfill_until = None if everything else reach_back
+            account.backfill_cursor = page.continuation
+        elif account.backfill_active and not account.backfill_cursor:
+            # A backfill that was just asked for starts below what was read.
+            account.backfill_cursor = page.continuation
+            account.backfill_active = bool(page.continuation)
+
+        account.synced_through = self.today
+        account.last_sync_at = timezone.now()
+        account.retry_after = None
+        if YouTubeAccount.objects.filter(pk=account.pk).exists():
+            connection_health.record_success(
+                account,
+                extra_fields=[
+                    "synced_through",
+                    "last_sync_at",
+                    "retry_after",
+                    "account_key",
+                    "backfill_active",
+                    "backfill_until",
+                    "backfill_cursor",
+                ],
+            )
+
+    def _sync_backfill(self):
+        """Bring in the next few pages of older history, keeping the place."""
+        account = self.account
+        self.recent = False
+        if not account.backfill_active or not account.backfill_cursor:
+            return
+        for number in range(1, BACKFILL_PAGES + 1):
+            import_progress.report(number, BACKFILL_PAGES, "Older YouTube history")
+            time.sleep(PAGE_PAUSE_SECONDS)
+            try:
+                page = self.client.history_page(account.backfill_cursor)
+            except youtube_history_api.YouTubeFormatError:
+                # A saved place can expire. The next run starts again from the
+                # top; days already imported are skipped over.
+                self._save(backfill_cursor="")
+                raise
+            oldest = self._store(page)
+            done = not page.continuation or (
+                account.backfill_until
+                and oldest
+                and oldest < account.backfill_until
+            )
+            self._save(
+                backfill_cursor="" if done else page.continuation,
+                backfill_active=not done,
+            )
+            if done:
+                return
+
+    def _store(self, page):
+        """Write a page's videos and return the oldest day on it."""
+        self.unreadable += page.unreadable
+        dated = []
+        for entry in page.entries:
+            day = youtube_history_api.parse_day_label(entry.day_label, self.today)
+            if day is None:
+                self.unreadable += 1
+                continue
+            dated.append((entry, day))
+        if page.entries and not dated:
+            msg = "Couldn't read the dates in YouTube's history."
+            raise youtube_history_api.YouTubeFormatError(msg)
+        if not dated:
+            return None
+
+        ids = {entry.video_id for entry, _day in dated}
+        videos = {
+            video.item.media_id: video
+            for video in Video.objects.filter(
+                user=self.user,
+                item__source=Sources.YOUTUBE.value,
+                item__media_type=MediaTypes.VIDEO.value,
+                item__media_id__in=ids,
+            )
+            .select_related("item", "user")
+            .prefetch_related("plays")
+        }
+        seen = set(
+            YouTubeSeenPlay.objects.filter(
+                account=self.account,
+                key__in=[f"{entry.video_id}:{day}" for entry, day in dated],
+            ).values_list("key", flat=True),
+        )
+        for entry, day in dated:
+            key = f"{entry.video_id}:{day}"
+            video = videos.get(entry.video_id)
+            if key in seen and not self._may_have_moved(video, entry, day):
+                continue
+            videos[entry.video_id] = self._store_view(entry, day, key in seen)
+            if key not in seen:
+                YouTubeSeenPlay.objects.get_or_create(account=self.account, key=key)
+                seen.add(key)
+        return min(day for _entry, day in dated)
+
+    def _may_have_moved(self, video, entry, day):
+        """Whether an already imported day has a further resume position."""
+        if video is None or not entry.percent_watched or not entry.length_seconds:
+            return False
+        position = _position(entry, video.length_seconds)
+        play = _play_for_day(video, entry.video_id, day)
+        return bool(
+            play
+            and not play.from_progress_report
+            and position > play.progress
+        )
+
+    def _store_view(self, entry, day, already_seen):
+        """Create or update one video's play for one day.
+
+        @returns The video, or None when the user deleted it and it stays gone.
+        """
+        video_id = entry.video_id
+        with transaction.atomic():
+            video = (
+                Video.objects.filter(
+                    user=self.user,
+                    item__source=Sources.YOUTUBE.value,
+                    item__media_type=MediaTypes.VIDEO.value,
+                    item__media_id=video_id,
+                )
+                .select_related("item", "user")
+                .first()
+            )
+            if video is None and already_seen:
+                return None
+            created_video = video is None
+            play = _play_for_day(video, video_id, day) if video else None
+            when = None
+            if play is None and not already_seen:
+                when = self._viewed_at(
+                    day,
+                    _position(entry, video.length_seconds if video else 0)
+                    or (video.length_seconds if video else 0)
+                    or entry.length_seconds,
+                )
+            if created_video:
+                video = self._create_video(entry, when)
+            else:
+                # Lock the video so a scrobble cannot add the same day meanwhile.
+                Video.objects.select_for_update().filter(pk=video.pk).first()
+                video.refresh_from_db(
+                    fields=["progress", "status", "end_date", "length_seconds"],
+                )
+            _fill_item(video.item, entry)
+            if entry.is_short and not already_seen:
+                self._tag_short(video, video_id)
+
+            play = _play_for_day(video, video_id, day)
+            # A day this account has already delivered, now gone, was deleted.
+            if play is None and already_seen:
+                return video
+
+            newest = not any(
+                timezone.localtime(other.end_date).date() > day
+                for other in video.plays.all()
+            )
+            position = _position(entry, video.length_seconds) if newest else 0
+            if play is not None and play.from_progress_report:
+                # A scrobbler watched this one happen; its figures stand.
+                position = 0
+
+            changed = self._fill_video(video, entry)
+            if play is None:
+                # Normally dated above; not if the play vanished meanwhile.
+                when = when or self._viewed_at(day, 0)
+                VideoPlay.objects.create(
+                    video=video,
+                    external_id=f"youtube:{video_id}:{day}",
+                    progress=position,
+                    end_date=when,
+                    from_history_sync=True,
+                )
+                self.new_plays += 1
+                if not video.end_date or when > video.end_date:
+                    video.end_date = when
+                    changed.add("end_date")
+            elif position > play.progress or not play.from_history_sync:
+                if position > play.progress:
+                    play.progress = position
+                    self.changed_videos.add(video.pk)
+                play.from_history_sync = True
+                play.save(update_fields=["progress", "from_history_sync"])
+
+            if position > video.progress:
+                video.progress = position
+                changed.add("progress")
+            if (
+                position
+                and video.length_seconds
+                and position >= COMPLETED_RATIO * video.length_seconds
+                and video.status != Status.COMPLETED.value
+            ):
+                video.status = Status.COMPLETED.value
+                changed.add("status")
+            if changed:
+                video.save(update_fields=sorted(changed))
+        if created_video:
+            self.new_videos += 1
+        elif changed:
+            self.changed_videos.add(video.pk)
+        return video
+
+    def _create_video(self, entry, viewed_at):
+        item, _ = Item.objects.get_or_create(
+            media_id=entry.video_id,
+            source=Sources.YOUTUBE.value,
+            media_type=MediaTypes.VIDEO.value,
+            library_media_type=MediaTypes.VIDEO.value,
+            defaults={"title": entry.title[:MAX_TITLE_LENGTH]},
+        )
+        video, _ = Video.objects.get_or_create(
+            item=item,
+            user=self.user,
+            defaults={
+                # The history does not say a video was finished, so it is not
+                # marked finished until a position says so.
+                "status": Status.IN_PROGRESS.value,
+                "channel": entry.channel[:MAX_CHANNEL_LENGTH],
+                "watch_url": _watch_url(entry.video_id, short=entry.is_short),
+                "length_seconds": entry.length_seconds,
+                "entry_source": "youtube",
+                # Recency sorts read this; a backfilled watch is not recent.
+                "progressed_at": viewed_at,
+            },
+        )
+        return video
+
+    def _fill_video(self, video, entry):
+        """Add what is missing; never replace what is there."""
+        changed = set()
+        if entry.channel and not video.channel:
+            video.channel = entry.channel[:MAX_CHANNEL_LENGTH]
+            changed.add("channel")
+        if not video.watch_url:
+            video.watch_url = _watch_url(entry.video_id, short=entry.is_short)
+            changed.add("watch_url")
+        if entry.length_seconds and not video.length_seconds:
+            video.length_seconds = entry.length_seconds
+            changed.add("length_seconds")
+        return changed
+
+    def _viewed_at(self, day, seconds):
+        """Estimate when a newly seen watch ended.
+
+        @param day - The history heading it is under.
+        @param seconds - How long it likely played, to place the one before it.
+        """
+        start = timezone.make_aware(datetime.datetime.combine(day, datetime.time()))
+        end = start + datetime.timedelta(days=1, seconds=-1)
+        latest = min(end, self.observed_at)
+        previous = self.previous_sync
+        # New since the last sync: it happened between then and now. Today
+        # qualifies after any earlier sync; a past day only if that sync was
+        # during it (a watch just before midnight).
+        if (
+            self.recent
+            and previous
+            and (day == self.today or start <= previous <= end)
+        ):
+            when = max(self.next_end.get(day, latest), previous, start)
+            self.next_end[day] = when - datetime.timedelta(seconds=seconds)
+            return when
+        if day == self.today:
+            return self.observed_at
+        return start + datetime.timedelta(hours=12)
+
+    def _tag_short(self, video, video_id):
+        """Tag a Short the first time the history delivers it.
+
+        A tag the user removed is not put back on a later rewatch.
+        """
+        if YouTubeSeenPlay.objects.filter(
+            account=self.account,
+            key__startswith=f"{video_id}:",
+        ).exists():
+            return
+        tag = Tag.objects.filter(user=self.user, name__iexact=SHORTS_TAG).first()
+        if tag is None:
+            tag = Tag.objects.create(user=self.user, name=SHORTS_TAG)
+        ItemTag.objects.get_or_create(tag=tag, item=video.item)
+
+    def _forget_other_account(self):
+        """Start over when the saved session now belongs to someone else."""
+        key = self.client.account_key
+        if not key or key == self.account.account_key:
+            return
+        if self.account.account_key:
+            YouTubeSeenPlay.objects.filter(account=self.account).delete()
+            self.account.synced_through = None
+            self.account.backfill_active = False
+            self.account.backfill_cursor = ""
+        self.account.account_key = key
+
+    def _save(self, **values):
+        for name, value in values.items():
+            setattr(self.account, name, value)
+        YouTubeAccount.objects.filter(pk=self.account.pk).update(**values)
+
+    def _keep_renewed_cookies(self):
+        """Save cookies YouTube renewed, unless the user reconnected meanwhile."""
+        if self.client is None:
+            return
+        cookies = self.client.cookies()
+        if not youtube_history_api.is_signed_in_cookie_set(cookies):
+            return
+        stored = json.loads(helpers.decrypt_or_raise(self.stored_cookies))
+        if cookies != stored:
+            YouTubeAccount.objects.filter(
+                pk=self.account.pk,
+                cookies=self.stored_cookies,
+            ).update(cookies=encrypt_cookies(cookies))
+
+    def _record_failure(self, error):
+        """Note what went wrong and how long to leave YouTube alone."""
+        if not YouTubeAccount.objects.filter(
+            pk=self.account.pk,
+            cookies=self.stored_cookies,
+        ).exists():
+            return
+        auth = isinstance(error, helpers.ConnectionAuthError)
+        connection_health.record_failure(self.account, error, auth=auth)
+        first = FIRST_RETRY.get(type(error))
+        if first:
+            doublings = min(max(self.account.failure_count - 1, 0), 10)
+            self._save(
+                retry_after=timezone.now() + min(first * 2**doublings, MAX_RETRY),
+            )
+
+    def _summary(self):
+        updated = len(self.changed_videos)
+        counts = {MediaTypes.VIDEO.value: self.new_videos}
+        if self.new_videos:
+            counts["created"] = self.new_videos
+        if updated:
+            counts["updated"] = updated
+        logger.info(
+            "YouTube history sync for user %s: %s new videos, %s new plays, "
+            "%s updated, %s entries unreadable, backfill=%s",
+            self.user.id,
+            self.new_videos,
+            self.new_plays,
+            updated,
+            self.unreadable,
+            self.account.backfill_active,
+        )
+        warnings = ""
+        if self.unreadable:
+            warnings = f"{self.unreadable} history entries couldn't be read."
+        return counts, warnings
+
+
+def _watch_url(video_id, *, short=False):
+    if short:
+        return f"https://www.youtube.com/shorts/{video_id}"
+    return f"https://www.youtube.com/watch?v={video_id}"
+
+
+def _position(entry, known_length):
+    """Return the resume position in seconds, or 0 when it is unknown."""
+    length = known_length or entry.length_seconds
+    if not entry.percent_watched or not length:
+        return 0
+    return length * entry.percent_watched // 100
+
+
+def _play_for_day(video, video_id, day):
+    """Find this day's play, whichever source recorded it."""
+    external_id = f"youtube:{video_id}:{day}"
+    plays = list(video.plays.all())
+    return next(
+        (play for play in plays if play.external_id == external_id),
+        None,
+    ) or next(
+        (play for play in plays if timezone.localtime(play.end_date).date() == day),
+        None,
+    )
+
+
+def _fill_item(item, entry):
+    """Give the shared item a poster and channel when it has none."""
+    thumbnail = approved_thumbnail_url(
+        f"https://i.ytimg.com/vi/{entry.video_id}/hqdefault.jpg",
+        entry.video_id,
+    )
+    if thumbnail and not has_real_image(item.image):
+        item.image = thumbnail
+        item.save(update_fields=["image"])
+    set_channel_as_author(item, entry.channel[:MAX_CHANNEL_LENGTH])

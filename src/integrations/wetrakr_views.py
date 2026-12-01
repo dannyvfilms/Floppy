@@ -47,6 +47,8 @@ DESTINATION = PushDestination(
     sendable=SENDABLE,
     passive=frozenset({"removals"}),
     export_task="export_wetrakr_library",
+    schedule_tasks=("Import from WeTrakr (Recurring)",),
+    reset_on_connect={"import_cursor": None},
     preview=_library_preview,
 )
 

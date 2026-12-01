@@ -104,6 +104,7 @@ function FileImportBody({
   chips,
   pickFiles,
   onOpenUrl,
+  onOpenHref,
   onPickError,
   onSubmitError,
 }) {
@@ -116,7 +117,7 @@ function FileImportBody({
     multiple: model.multiple,
   }];
   const auto = model.autoSubmit !== false;
-  const blocked = !model.allowedModes && BLOCKED_MODES.includes(preferences.mode);
+  const blocked = !model.anyMode && !model.allowedModes && BLOCKED_MODES.includes(preferences.mode);
 
   useEffect(() => {
     (model.postFields || []).forEach(field => {
@@ -134,6 +135,17 @@ function FileImportBody({
     setChosen(current => ({ ...current, [file.field]: fileNames(picked) }));
     form.setValue(file.field, picked);
     if (auto) submit();
+  }
+
+  // A source that needs something first, such as a connection, only links to it.
+  if (model.href) {
+    return <View style={styles.body}>
+      <Text style={[styles.copy, { color: colors.textSecondary }]}>{model.description}</Text>
+      <View style={styles.actions}>
+        <Button label={model.submitLabel} width="full" palette={buttons}
+          onPress={() => (onOpenHref || onOpenUrl)?.(model.href, model)} />
+      </View>
+    </View>;
   }
 
   return <View style={styles.body}>
@@ -184,7 +196,7 @@ function FileImportBody({
       palette={colors}
       onChangeText={value => form.setValue(field.name, value)} />)}
     {model.note ? <Text style={[styles.copy, { color: colors.textMuted }]}>{model.note}</Text> : null}
-    {files.map((file, index) => <View key={file.field || `file-${index}`} style={styles.fileBlock}>
+    {files.filter(file => file.field).map((file, index) => <View key={file.field || `file-${index}`} style={styles.fileBlock}>
       {file.label ? <Text style={[styles.copy, { color: colors.textMuted }]}>{file.label}</Text> : null}
       <FilePicker
         label={file.selectLabel || model.selectLabel || copy.select}
@@ -222,11 +234,58 @@ function FileImportBody({
  * Server model keys match the legacy island: `files`/`fileField`, `mediaTypes`,
  * `postFields`, `textFields`, `autoSubmit`, `allowedModes`/`defaultMode`.
  */
-export function ProviderFileImportView({
+export function ProviderFileImportView(props) {
+  return props.model?.sources ? <SourcedImport {...props} /> : <SingleImport {...props} />;
+}
+
+/**
+ * A provider with more than one way to import: one card, one "Source" dropdown,
+ * and the chosen source's own control. Frequency, time and mode come from the
+ * shared import-preference card, never from a second set of fields here.
+ * `onSubmit` also receives the chosen source's model.
+ */
+function SourcedImport(props) {
+  const { model, preferences, palette = {}, title, onSubmit } = props;
+  const colors = { ...defaultPalette, ...palette };
+  const [source, setSource] = useState(model.default);
+  // A source stays mounted once opened, so switching away keeps what was typed.
+  const [opened, setOpened] = useState(() => [model.default]);
+  const active = model.sources.find(item => item.value === source) || model.sources[0];
+  const id = model.id || 'import';
+  const content = <View style={styles.body}>
+    {model.sources.length > 1 ? <SelectField
+      id={`${id}-source`}
+      label={model.sourcesLabel}
+      value={active.value}
+      options={model.sources.map(({ value, label }) => ({ value, label }))}
+      palette={colors}
+      onChange={event => {
+        const next = event.target.value;
+        setSource(next);
+        setOpened(list => (list.includes(next) ? list : [...list, next]));
+      }} /> : null}
+    {model.sources.filter(item => item.value === active.value || opened.includes(item.value)).map(item => <View
+      key={item.value}
+      style={item.value === active.value ? null : styles.hidden}>
+      <SingleImport {...props}
+        title={undefined}
+        preferences={preferences ?? model.values}
+        model={{ ...item.model, id: `${id}-${item.value}`, title: undefined }}
+        onSubmit={payload => onSubmit?.(payload, item.model)} />
+    </View>)}
+  </View>;
+  const heading = title || model.title;
+  return heading
+    ? <View style={styles.stack}><SettingsCard title={heading} palette={colors}>{content}</SettingsCard></View>
+    : content;
+}
+
+function SingleImport({
   model = {},
   preferences: preferenceProp,
   onSubmit,
   onOpenUrl,
+  onOpenHref,
   onConfirm,
   pickFiles,
   onPickError,
@@ -271,6 +330,7 @@ export function ProviderFileImportView({
       chips={chips}
       pickFiles={pickFiles}
       onOpenUrl={onOpenUrl}
+      onOpenHref={onOpenHref}
       onPickError={onPickError}
       onSubmitError={onSubmitError} />
   </Form>;
@@ -284,6 +344,7 @@ export function ProviderFileImportView({
 const styles = StyleSheet.create({
   stack: { gap: 12 },
   body: { gap: 12 },
+  hidden: { display: 'none' },
   copy: { fontSize: 12, lineHeight: 17 },
   link: { textDecorationLine: 'underline' },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },

@@ -315,6 +315,11 @@ MEDIA_LIST_FILTER_PARAMS = [
         description="Legacy alias for `tag=<value>&tag_mode=not`.",
     ),
     OpenApiParameter(name="search", type=str, location=OpenApiParameter.QUERY),
+    OpenApiParameter(name="title", type=str, location=OpenApiParameter.QUERY),
+    OpenApiParameter(
+        name="title_mode", type=str, location=OpenApiParameter.QUERY,
+        enum=["contains", "not_contains", "is", "is_not", "starts_with", "ends_with"],
+    ),
     OpenApiParameter(
         name="sort",
         type=str,
@@ -390,6 +395,12 @@ MEDIA_LIST_ROOT_PARAMS = [
 
 HISTORY_LIST_PARAMS = [
     OpenApiParameter(
+        name="artwork",
+        type=str,
+        location=OpenApiParameter.QUERY,
+        description="`list` adds `landscape`, `landscape_pending` and `release_year` to every grouped entry.",
+    ),
+    OpenApiParameter(
         name="limit",
         type=int,
         location=OpenApiParameter.QUERY,
@@ -464,6 +475,12 @@ HISTORY_LIST_PARAMS = [
         type=str,
         location=OpenApiParameter.QUERY,
         description="Filter music entries by an implied (derived) genre name.",
+    ),
+    OpenApiParameter(
+        name="genre_any",
+        type=str,
+        location=OpenApiParameter.QUERY,
+        description="Match any comma-separated name across genres and implied genres.",
     ),
     OpenApiParameter(
         name="media_id",

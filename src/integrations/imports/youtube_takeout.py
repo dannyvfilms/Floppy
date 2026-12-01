@@ -586,31 +586,43 @@ class YouTubeTakeoutImporter:
 
             # Lock the video so a plays API call cannot insert the same day meanwhile.
             video = Video.objects.select_for_update().get(pk=video.pk)
-            plays_created = self._add_plays(video, video_id, times)
-            if plays_created and not video_created:
+            plays_created, provenance_updated = self._add_plays(video, video_id, times)
+            if (plays_created or provenance_updated) and not video_created:
                 invalidate_watch_summaries(self.user.pk)
             latest = max(times)
-            if not video.end_date or latest > video.end_date:
+            synced = video.plays.filter(from_history_sync=True, from_progress_report=False)
+            if synced.exists():
+                # An estimate may have just been moved earlier.
+                latest = video.plays.order_by("-end_date").values_list("end_date", flat=True)[0]
+                if video.end_date != latest:
+                    video.end_date = latest
+                    video.save(update_fields=["end_date"])
+            elif not video.end_date or latest > video.end_date:
                 video.end_date = latest
                 video.save(update_fields=["end_date"])
         return int(video_created), plays_created
 
     def _add_plays(self, video, video_id, times):
-        """Insert one play per day that has none yet. Returns how many were added."""
+        """Record Takeout evidence and return counts of new and newly attested plays."""
         by_day = {}
         for when in sorted(times):
             day = timezone.localtime(when).date().isoformat()
             by_day[f"youtube:{video_id}:{day}"] = when
-        existing = set(
-            VideoPlay.objects.filter(
-                video=video,
-                external_id__in=list(by_day),
-            ).values_list("external_id", flat=True),
-        )
+        found = list(VideoPlay.objects.filter(video=video, external_id__in=list(by_day)))
+        existing = {play.external_id: play.from_takeout for play in found}
+        # The history sync only knows the day. Takeout has the time, so it
+        # replaces an estimate that nothing else has confirmed.
+        for play in found:
+            if play.from_history_sync and not (play.from_takeout or play.from_progress_report):
+                play.end_date = by_day[play.external_id]
+                play.save(update_fields=["end_date"])
         new_plays = [
-            VideoPlay(video=video, external_id=external_id, end_date=when)
+            VideoPlay(video=video, external_id=external_id, end_date=when, from_takeout=True)
             for external_id, when in by_day.items()
             if external_id not in existing
         ]
+        unattested = [external_id for external_id, from_takeout in existing.items() if not from_takeout]
+        if unattested:
+            VideoPlay.objects.filter(video=video, external_id__in=unattested).update(from_takeout=True)
         VideoPlay.objects.bulk_create(new_plays, batch_size=PLAY_BATCH_SIZE)
-        return len(new_plays)
+        return len(new_plays), len(unattested)

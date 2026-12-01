@@ -408,6 +408,7 @@ class ImportDataViewTests(TestCase):
             "import_youtube_takeout",
             "import_wetrakr",
             "import_tvtime",
+            "import_listenbrainz",
         )
         for route in upload_routes:
             with self.subTest(route=route):
@@ -432,43 +433,24 @@ class ImportDataViewTests(TestCase):
         TRAKT_API="test-client-id", TRAKT_API_SECRET="test-client-secret"
     )
     def test_import_data_renders_trakt_profile_dropdown_when_configured(self):
-        """With TRAKT_API/SECRET set, the Trakt card offers the public/private dropdown."""
+        """With TRAKT_API/SECRET set, the Trakt card offers all three sources."""
         response = self.client.get(reverse("provider_detail", args=["trakt"]) + "?tab=import")
 
-        self.assertContains(
-            response, "x-data=\"{ traktProfileType: 'public' }\"", html=False
+        card = response.context["file_import"]
+        self.assertEqual(
+            [source["value"] for source in card["sources"]],
+            ["public", "private", "file"],
         )
-        self.assertContains(
-            response,
-            '<label class="block text-sm text-[var(--color-text-secondary)] mb-2">Profile</label>',
-            html=False,
-        )
-        self.assertContains(
-            response, '<option value="public">Public profile</option>', html=False
-        )
-        self.assertContains(
-            response,
-            '<option value="private">Private profile (OAuth)</option>',
-            html=False,
-        )
+        self.assertContains(response, "<option selected>Public profile</option>", html=False)
 
     @override_settings(TRAKT_API="", TRAKT_API_SECRET="")
     def test_import_data_hides_trakt_public_private_when_unconfigured(self):
-        """Without TRAKT_API/SECRET, only the data-export fallback should render."""
+        """Without TRAKT_API/SECRET, only the data export is offered."""
         response = self.client.get(reverse("provider_detail", args=["trakt"]) + "?tab=import")
 
-        self.assertContains(
-            response, "x-data=\"{ traktProfileType: 'csv' }\"", html=False
-        )
-        self.assertNotContains(
-            response, '<option value="public">Public profile</option>', html=False
-        )
-        self.assertNotContains(
-            response,
-            '<option value="private">Private profile (OAuth)</option>',
-            html=False,
-        )
-        self.assertContains(response, "Select Export File", html=False)
+        card = response.context["file_import"]
+        self.assertEqual([source["value"] for source in card["sources"]], ["file"])
+        self.assertNotContains(response, "Public profile")
 
     def test_import_data_renders_playnite_upload(self):
         """The import page should expose Playnite's library CSV upload."""

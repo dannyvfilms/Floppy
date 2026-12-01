@@ -220,7 +220,8 @@ class SharedProviderPageTests(TestCase):
     def test_file_only_providers_explain_unavailable_automatic_imports(self):
         from users.provider_catalog import FILE_ONLY_IMPORTS
 
-        for slug in FILE_ONLY_IMPORTS:
+        # YouTube also syncs a connected account; test_youtube_history covers it.
+        for slug in FILE_ONLY_IMPORTS - {"youtube"}:
             with self.subTest(slug=slug):
                 response = self.client.get(reverse("provider_detail", args=[slug]))
                 card = next(card for card in response.context["provider_page"]["overviewCards"] if card["key"] == "import")

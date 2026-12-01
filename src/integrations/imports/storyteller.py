@@ -34,9 +34,14 @@ from app.providers import services
 from app.services.synced_status import keep_held_status
 from integrations import connection_health, import_progress
 from integrations.imports.helpers import (
+    SELF_HOSTED_SYNC_TIMEOUT,
+    ConnectionUnreachableError,
     MediaImportError,
+    UnreachableLimit,
     decrypt_or_raise,
+    request_failure_class,
     stamp_entry_source,
+    status_failure_class,
 )
 from integrations.models import StorytellerAccount
 from integrations.safe_fetch import send_to_self_hosted
@@ -47,7 +52,6 @@ ENTRY_SOURCE = "storyteller"
 
 HTTP_BAD_REQUEST = 400
 AUTH_TIMEOUT = 15
-API_TIMEOUT = 20
 TITLE_MATCH_THRESHOLD = 0.72
 BOOK_METADATA_PROVIDER_ORDER = (
     Sources.HARDCOVER.value,
@@ -61,6 +65,10 @@ class StorytellerClientError(Exception):
 
 class StorytellerAuthError(StorytellerClientError):
     """Storyteller auth failure (invalid/expired token)."""
+
+
+class StorytellerUnreachableError(StorytellerClientError):
+    """Raised when the server does not answer."""
 
 
 class StorytellerClient:
@@ -86,16 +94,23 @@ class StorytellerClient:
                 requests.get,
                 self._url(path),
                 headers=self._headers(),
-                timeout=API_TIMEOUT,
+                timeout=SELF_HOSTED_SYNC_TIMEOUT,
             )
         except requests.RequestException as error:
             msg = f"Could not reach Storyteller: {error}"
-            raise StorytellerClientError(msg) from error
+            error_class = (
+                StorytellerUnreachableError
+                if request_failure_class(error) is ConnectionUnreachableError
+                else StorytellerClientError
+            )
+            raise error_class(msg) from error
         if response.status_code in (401, 403):
             msg = "Storyteller token is invalid or expired"
             raise StorytellerAuthError(msg)
         if response.status_code >= HTTP_BAD_REQUEST:
             msg = f"Storyteller request failed ({response.status_code}) for {path}"
+            if status_failure_class(response.status_code) is ConnectionUnreachableError:
+                raise StorytellerUnreachableError(msg)
             raise StorytellerClientError(msg)
         return response.json()
 
@@ -139,7 +154,7 @@ class StorytellerClient:
         """Return the current reading position for a book, or None."""
         try:
             return self._get(f"/api/v2/books/{book_uuid}/positions")
-        except StorytellerAuthError:
+        except (StorytellerAuthError, StorytellerUnreachableError):
             raise
         except StorytellerClientError:
             return None
@@ -192,6 +207,7 @@ class StorytellerImporter:
             raise MediaImportError(str(error)) from error
 
         total = len(books)
+        unreachable = UnreachableLimit()
         for i, book in enumerate(books, start=1):
             import_progress.report(i, total, "Storyteller")
             uuid = book.get("uuid") or book.get("id")
@@ -204,7 +220,16 @@ class StorytellerImporter:
                 if "position" in book:
                     position = book["position"]
                 else:
-                    position = self.client.get_position(str(uuid))
+                    try:
+                        position = self.client.get_position(str(uuid))
+                    except StorytellerUnreachableError as error:
+                        try:
+                            unreachable.failed(error)
+                        except StorytellerUnreachableError:
+                            self._mark_failed(str(error), auth=False)
+                            raise ConnectionUnreachableError(str(error)) from error
+                        continue
+                    unreachable.succeeded()
 
                 progression = self._extract_progression(position)
                 if progression is None or progression <= 0:

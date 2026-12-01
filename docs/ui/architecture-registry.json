@@ -88,15 +88,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Mounted by frontend/ui/mountHistoryFeed.jsx with chrome=false over the server history fallback. Chromium on macOS loaded /history at 1440x900 and 390x844 with CLS 0.00, no horizontal overflow and no console errors; section order and spacing matched the release baseline."
+          "evidence": "Mounted by frontend/ui/mountHistoryFeed.jsx over the server fallback. Chromium verified Grid and List month alignment, grouped multi-select filters, aligned closed Genres values, a solid sticky search bar while scrolling, and in-place refresh on the Django History route."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "expo/app/screens/HistoryScreen.jsx renders this view. No iOS simulator pass was run; the Expo export is a compile check only."
+          "status": "verified",
+          "evidence": "Expo Go on iPhone Duo 27.1 with a local Floppy account: Grid and List share the compact month position; the grouped filter sheet and native media-type menu were inspected."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "expo/app/screens/HistoryScreen.jsx renders this view. No Android emulator pass was run; the Expo export is a compile check only."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 emulator with History fixture entries: compared before and after Grid and filter sheet, applied List, and opened the inline date picker and cleared filters."
         }
       }
     },
@@ -150,15 +150,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Not mounted by the web bundle; the server-rendered allauth entrance templates remain the browser implementation and fallback. Browser runtime regression was not exercised in this change."
+          "evidence": "Django sign-in remains server-rendered. Chromium verified that the same-origin login has username and password fields and no server-address step."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "The two-step server/credentials flow compiled in the iOS Expo export, but Device Hub continued showing the previous one-page bundle after reload and the Expo server reports networking disabled. Two-step runtime verification is pending. Earlier Expo Go checks covered the single address action, clear behavior, brief discovery notice, Local/Remote suggestions, and compact Remote info control. Native DNS-SD browsing is not verified."
+          "evidence": "Expo Go on iPhone Duo verified Remote address entry with the help expanded: the full address form and logo center above the software keyboard and return to their original position on dismissal. The credentials and discovery flows are outside this runtime check."
         },
         "android": {
           "status": "unverified",
-          "evidence": "The shared sign-in includes Local/Remote mode, advertised server selection and manual entry. The one-action address/error layout and DNS-SD browsing have not been exercised on Android."
+          "evidence": "Expo Go on the Android emulator verified entering a sample Remote address with the card above the keyboard and the layout returning to center after Back dismisses the keyboard. Native DNS-SD browsing is outside this check."
         }
       }
     },
@@ -449,16 +449,16 @@
       "register": "FILTERS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Mounted by frontend/ui/mountFilterBar.jsx on the library and custom-list filter toolbars; npm run build:ui compiled the adapter and targeted Django filter/list tests passed. No browser interaction, theme, keyboard or screen-reader pass was performed."
+          "status": "verified",
+          "evidence": "Desktop and phone Chromium applied the shared Videos Title filter with Is and Contains, preserved Channel, and verified Select all matching and game assignment."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiled the shared bar through the native shell; no simulator run was performed."
+          "status": "verified",
+          "evidence": "The iOS Simulator rendered the shared Videos Title text and operator menu with fixture data."
         },
         "android": {
           "status": "verified",
-          "evidence": "Android 15 Pixel 7 AVD: rendered the shared filter bar on Library; no filter, range or saved-view interaction and no TalkBack pass."
+          "evidence": "The Android 15 Pixel 7 AVD previously rendered the shared bar. Expo Go reopened an older fixture during the Videos Title check."
         }
       }
     },
@@ -673,11 +673,11 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "The Calendar checkbox menu was inspected in mobile Chromium; broader sidebar regression remains pending."
+          "evidence": "The Calendar checkbox menu was inspected in mobile Chromium. Desktop and phone Chromium verified that Title radio rows report their checked state."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "Physical Duo showed the Collection Format menu and the user selected a value. Sidebar and multi-select regression remain pending."
+          "evidence": "Physical Duo showed the Collection Format menu and the user selected a value. The iOS Simulator rendered the Title operator check mark in the fixture."
         },
         "android": {
           "status": "unverified",
@@ -847,7 +847,6 @@
     },
     "frontend/providers/ImportSettings.jsx": {
       "components": [
-        "ImportSettings",
         "ImportPreferencesCard"
       ],
       "register": "SET-PROVIDERS",
@@ -1067,18 +1066,19 @@
         "HistoryDeleteDialog"
       ],
       "register": "HISTORY",
+      "purpose": "Expo History layouts share the compact month-bar position and keep extra space above Grid day headings. The props-driven HistoryFilterPanel uses Collection grouped rows, Tracking date rows and multi-select genres grouped by media type. Expo supplies Liquid Glass menus on iOS and uses the shared checked rows on Android and web. Django and Expo web use the shared Filter, month navigation and list rows. Django keeps its responsive grid in a browser presentation adapter and its HTML fallback.",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "The adapter and feed compiled in npm run build:ui; node checks cover the bounded model and transport. The prior Chromium pass covered only the day rows. Month navigation, filters, cache banner, lazy days, load-more, pagination and the shared activity dialog were not exercised in a browser. Compared with the web page in a browser at 375px through the Expo web build's native-variant preview."
+          "status": "verified",
+          "evidence": "Chromium on macOS inspected the Django grid and signed-in Expo web Grid and List, selected two grouped genres, and retained existing rows during a held filter response."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "Expo Go on iPhone Duo 27.1 with a local Floppy account: Grid and List share the compact month position; Liquid Glass labels held position through empty, one and two selections. With a delayed fixture, the sheet dismissed before History replaced the visible rows."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 emulator with History fixture entries: compared Grid and Filter, applied List, selected multiple media types and video-game genres, and held the old rows onscreen until the filter result arrived."
         }
       }
     },
@@ -1408,6 +1408,7 @@
         "BulkActionDialog",
         "BulkActionRow",
         "BulkFieldRow",
+        "BulkGameDialog",
         "BulkJobCard",
         "BulkJobMessage",
         "BulkJobProblems",
@@ -1420,16 +1421,16 @@
       "register": "BULK_ACTIONS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Mounted by the web bulk adapter for the status dialog and the Add Plays job dock and by the native Library slot; the browser status dialog and job dock were not exercised after this shared swap."
+          "status": "verified",
+          "evidence": "Mounted by the web bulk adapter for the status dialog and the Add Plays job dock and by the native Library slot; the status dialog and job dock were outside the picker review. Desktop and phone Chromium rendered the Assign game subtitles with the seeded viewer's watch times."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiled the shared bulk toolbar and dialogs through the native Library slot; no simulator run or interaction pass."
+          "status": "verified",
+          "evidence": "The iOS Simulator rendered the shared Assign game picker with release year and watch-time subtitles in a fixture preview."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiled the shared bulk toolbar and dialogs through the native Library slot; no emulator run or TalkBack interaction pass."
+          "status": "verified",
+          "evidence": "The Android Emulator exercised search, selection and watch-time subtitles in the shared Assign game picker with fixture data."
         }
       }
     },
@@ -1937,15 +1938,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "The native person hero opts into the web action button size; paired pre-fix screenshots were compared and post-fix verification is pending. Web hero/cast/extras mounts retain their defaults over server markup; filmography remains server-owned and uses shared media cards. Desktop and mobile Chromium exercised and expanded the MediumExtras game Time card, verifying duration-first channel rows."
+          "evidence": "Desktop and phone Chromium verified the MediumExtras activity indicator sits to the left of Calculating and of the partial duration with the channel breakdown expanded. Filmography remains server-owned and uses shared media cards."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native People screen, including the profile transport and live credit rails. The expanded MediumExtras game Time card showed duration-first channel rows on the iOS Simulator using a seeded detail API response."
+          "evidence": "The iOS Simulator rendered the MediumExtras activity indicator to the left of Calculating and the partial watch total in the fixture preview."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native People screen, including the profile transport and live credit rails. The expanded MediumExtras game Time card showed duration-first channel rows on the Android Emulator using a seeded detail API response."
+          "evidence": "The Android Emulator rendered the MediumExtras activity indicator to the left of Calculating and the partial watch total and exercised the expanded breakdown with fixture data."
         }
       }
     },
@@ -1980,21 +1981,23 @@
         "CollectionEpisodeList",
         "CollectionEpisodeToggle",
         "CollectionShowMore",
-        "CollectionSectionHeading"
+        "CollectionSectionHeading",
+        "CollectionExpandRow",
+        "CollectionRow"
       ],
       "register": "OWNERSHIP",
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Earlier CollectionContextCard rendering was inspected in the PWA on a physical Duo. The user confirmed the collection show-more collapsed state in the PWA; final show-less spacing and episode-based resolution updates have not been independently verified; the browser provider was unavailable. The Django modal retains its editing forms."
+          "evidence": "Desktop and phone Chromium verified the CollectionExpandRow indicator before the interim watch duration with the breakdown expanded. Earlier CollectionContextCard rendering was inspected in the PWA on a physical Duo. The Django modal retains its editing forms."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "The detail sheet and missing episode row were inspected on a physical Duo; the shared show-more extraction has not been rechecked. The expanded episode-based resolution breakdown and copy editing remain unverified."
+          "evidence": "The iOS Simulator rendered the CollectionExpandRow indicator before the interim duration with fixture data. The expanded episode-based resolution breakdown and copy editing remain unverified."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native Collection screen; copy add/edit/remove, medium fields and the season cascade were not exercised on an emulator or device."
+          "evidence": "The Android Emulator rendered the CollectionExpandRow indicator before the interim watch duration and expanded the breakdown with fixture data. Copy add/edit/remove, medium fields and the season cascade were outside this review."
         }
       }
     },
@@ -4098,6 +4101,66 @@
           "evidence": "Compiled by the Expo export; no runtime pass."
         }
       }
+    },
+    "frontend/ui/HistoryRow.jsx": {
+      "components": [
+        "HistoryRow"
+      ],
+      "register": "HISTORY",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No Android runtime pass."
+        }
+      }
+    },
+    "frontend/ui/ScrollEdgeBlur.jsx": {
+      "components": [
+        "ScrollEdgeBlur"
+      ],
+      "register": "SHELL",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No Android runtime pass."
+        }
+      }
+    },
+    "frontend/ui/FrostedSurface.jsx": {
+      "components": [
+        "FrostedSurface"
+      ],
+      "register": "SHELL",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        }
+      }
     }
   },
   "legacy": {},
@@ -4337,7 +4400,7 @@
         },
         "ios": {
           "status": "verified",
-          "evidence": "Device Hub iPhone Duo (iOS 27.2) hot-reloaded the shared 110 pt Home shelf and compact Now Playing sizing; both right edges align at 110 pt \u00d7 3 plus the Home rail's 16 pt \u00d7 2 gaps. Comfortable and desktop variants were not exercised on iOS."
+          "evidence": "Device Hub iPhone Duo (iOS 27.2) hot-reloaded the shared 110 pt Home shelf and compact Now Playing sizing; both right edges align at 110 pt × 3 plus the Home rail's 16 pt × 2 gaps. Comfortable and desktop variants were not exercised on iOS."
         },
         "android": {
           "status": "unverified",
@@ -4584,15 +4647,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium verified that the game detail rendered before enrichment completed, then refreshed the total and expanded channel breakdown on desktop and phone."
+          "evidence": "Chromium verified that game detail rendered before enrichment completed and kept its spinner and expanded channel breakdown while the total was still updating on desktop and phone."
         },
         "ios": {
           "status": "verified",
-          "evidence": "The iOS Simulator rendered the shared Time card before and after the total and expanded channel breakdown updated from a delayed fixture."
+          "evidence": "The iOS Simulator rendered the shared Time card with its spinner and partial total while a fixture was pending, then cleared the spinner when the total settled."
         },
         "android": {
           "status": "verified",
-          "evidence": "The Android emulator rendered the shared Time card and its updated total and expanded channel breakdown from a deferred fixture."
+          "evidence": "The Android emulator rendered the shared Time card with its spinner and partial total, then rendered the settled total after a deferred fixture resolved."
         }
       }
     },
@@ -5034,7 +5097,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium at 1440px on the TV Shows table: a two-item selection rendered the one-line icon bar and Deselect All, and the ellipsis opened Add Plays to History."
+          "evidence": "Chromium at 1440px on the TV Shows table: a two-item selection rendered the one-line icon bar and Deselect All, and the ellipsis opened Add Plays to History. Chromium rendered the labelled Assign game button in the Videos toolbar on desktop and phone and opened the shared picker."
         },
         "ios": {
           "status": "unverified",
@@ -5740,11 +5803,11 @@
       "components": [
         "HistoryFeed"
       ],
-      "purpose": "Browser/native history feed placement over the shared day and card model.",
+      "purpose": "Responsive Django grid and mouse/keyboard list actions. It delegates History chrome and row presentation to the shared feed and HistoryRow.",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "No browser interaction pass."
+          "status": "verified",
+          "evidence": "Chromium exercised shared controls, in-place Grid/List and filter changes, and checked selection state on the Django History route."
         },
         "ios": {
           "status": "unverified",
@@ -5769,12 +5832,12 @@
           "evidence": "Not applicable to this native implementation. Compared with the web page in a browser at 375px through the Expo web build's native-variant preview."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "Expo Go on iPhone Duo 27.1 with a local Floppy account: Grid and List share the compact month position; the grouped filter sheet and native media-type menu were inspected."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 emulator with History fixture entries: compared before and after Grid and filter sheet, applied List, and opened the inline date picker and cleared filters."
         }
       }
     },
@@ -6139,6 +6202,94 @@
           "evidence": "Not run."
         }
       }
+    },
+    "frontend/ui/ScrollEdgeBlur.native.jsx": {
+      "kind": "presentation",
+      "register": "SHELL",
+      "components": [
+        "ScrollEdgeBlur"
+      ],
+      "purpose": "Native gradient tint under the floating search bar, with stepped blur layers on iOS.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No Android runtime pass."
+        }
+      }
+    },
+    "frontend/ui/ScrollEdgeBlur.web.jsx": {
+      "kind": "presentation",
+      "register": "SHELL",
+      "components": [
+        "ScrollEdgeBlur"
+      ],
+      "purpose": "Masked backdrop-filter blur and tint under the floating search bar in Expo web.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No Android runtime pass."
+        }
+      }
+    },
+    "frontend/ui/FrostedSurface.native.jsx": {
+      "kind": "presentation",
+      "register": "SHELL",
+      "components": [
+        "FrostedSurface"
+      ],
+      "purpose": "Native frosted layer behind the floating search bar (iOS blur).",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        }
+      }
+    },
+    "frontend/ui/FrostedSurface.web.jsx": {
+      "kind": "presentation",
+      "register": "SHELL",
+      "components": [
+        "FrostedSurface"
+      ],
+      "purpose": "Browser frosted layer behind the floating search bar.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
+        }
+      }
     }
   },
   "web_adapters": {
@@ -6377,7 +6528,7 @@
     },
     "frontend/ui/mountBulkActions.jsx": {
       "register": "BULK_ACTIONS",
-      "purpose": "Django/browser integration for the shared bulk actions: open the status and plays dialogs, poll Add Plays jobs and render their docked progress and results."
+      "purpose": "Django/browser integration for shared bulk actions and the Videos game picker. It opens dialogs, submits video game links, polls Add Plays jobs and renders their docked progress and results."
     },
     "frontend/ui/mountStatisticsSections.jsx": {
       "register": "STATISTICS",

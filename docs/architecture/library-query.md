@@ -31,6 +31,11 @@ Surfaces whose unit is not one item keep their own pipeline:
 
 ## Contract
 
+- **Videos Title comparisons** use `title` and `title_mode` against the stored
+  title without regard to case. The results and Select all matching combine
+  Title with Channel and the other filters. The existing `search` parameter
+  still searches across titles and provider IDs.
+
 - **Alphabet selection is web view state.** The optional `initial` URL parameter
   selects an ASCII letter, `0-9`, or `other`; empty/invalid values mean All. SQL
   reads the viewer's preferred displayed title with its existing fallback order,
@@ -222,6 +227,13 @@ reads and a Home shelf must show the same order, and the list, the API and
 (`ORDERS`, or a `FilterCase` for a filter); the test fails until a new key has
 a row. A surface that differs on purpose goes in its `EXEMPT` table with the
 reason.
+
+A ranking scan leaves behind `watch_providers` and every `Item` column stored
+after it (`_UNRANKED_ITEM_COLUMNS` in `executor.py`): SQLite walks that large
+value to reach them. A sort or filter that reads one of those columns must take
+it out of the list, or the scan reloads it row by row. Queries that narrow a
+list of item ids by type or source use `app/query_hints.py`, so the ids drive
+the query instead of the type index.
 
 ## Semantics that surfaces choose
 

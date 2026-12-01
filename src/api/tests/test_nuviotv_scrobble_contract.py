@@ -3,7 +3,7 @@
 The bodies below are the ones NuvioTV's Floppy tracker builds
 (`FloppyScrobbleBodyTest` in the NuvioTV repository). NuvioTV only knows a
 percentage, never seconds, so a stop carries an explicit `completed` flag
-(true from 80%) and no position. Start and pause carry neither. NuvioTV does
+(true from 80%) and no position. Start and pause carry only a percentage. NuvioTV does
 not send a stop under 1%, which is its own cut-off for a skim.
 
 If one of these breaks, a shipped NuvioTV breaks with it.
@@ -289,13 +289,104 @@ class NuvioTvProgressPercentTests(FloppyApiTestCase):
         self.assertEqual(progress.position_seconds, round(7200 * 0.85))
         self.assertTrue(progress.completed)
 
-    def test_a_percent_never_adds_a_history_entry_by_itself(self):
-        """Start and pause with a percent are a live card, not a watch."""
+    def test_start_with_a_percent_is_a_live_card_not_a_watch(self):
+        """A start never writes, whatever the percent."""
         self._send("start", 90)
-        self._send("pause", 95)
 
         self.assertFalse(Movie.objects.filter(user=self.user1, item=self.item).exists())
         self.assertFalse(PlaybackProgress.objects.filter(user=self.user1, item=self.item).exists())
+
+    def test_pause_then_exit_keeps_a_resume_point_and_tracks_in_progress(self):
+        """#2211: no stop ever arrives after a pause, so the pause persists."""
+        self._send("start", 5)
+
+        response = self._send("pause", 40)
+
+        self.assertEqual(response.status_code, HTTP.OK)
+        progress = PlaybackProgress.objects.get(user=self.user1, item=self.item)
+        self.assertEqual(progress.position_seconds, 2880)
+        self.assertEqual(progress.duration_seconds, 7200)
+        self.assertFalse(progress.completed)
+        movie = Movie.objects.get(user=self.user1, item=self.item)
+        self.assertEqual(movie.status, Status.IN_PROGRESS.value)
+
+    def test_a_pause_near_the_end_is_never_a_finished_play(self):
+        """Only a stop can complete a title."""
+        self._send("pause", 95)
+
+        movie = Movie.objects.get(user=self.user1, item=self.item)
+        self.assertEqual(movie.status, Status.IN_PROGRESS.value)
+        self.assertFalse(PlaybackProgress.objects.get(user=self.user1, item=self.item).completed)
+
+    def test_repeated_pauses_and_a_seek_update_one_row_without_extra_history(self):
+        """Pause, seek back, pause again: the latest position, one tracking row."""
+        self._send("pause", 70)
+        self._send("pause", 70)
+        self._send("pause", 20)
+
+        progress = PlaybackProgress.objects.get(user=self.user1, item=self.item)
+        self.assertEqual(progress.position_seconds, 1440)
+        movie = Movie.objects.get(user=self.user1, item=self.item)
+        self.assertEqual(movie.history.count(), 1)
+
+    def test_pause_resume_stop_ends_at_the_stop_position(self):
+        """A later stop replaces the pause's position and can complete."""
+        self._send("pause", 40)
+        self._send("start", 41)
+
+        self._send("stop", 90, completed=True)
+
+        movie = Movie.objects.get(user=self.user1, item=self.item)
+        self.assertEqual(movie.status, Status.COMPLETED.value)
+        progress = PlaybackProgress.objects.get(user=self.user1, item=self.item)
+        self.assertEqual(progress.position_seconds, round(7200 * 0.9))
+        self.assertTrue(progress.completed)
+
+    def test_a_late_pause_cannot_reopen_a_finished_play(self):
+        """A pause arriving after a completing stop leaves it completed."""
+        self._send("stop", 90, completed=True)
+
+        self._send("pause", 40)
+
+        progress = PlaybackProgress.objects.get(user=self.user1, item=self.item)
+        self.assertTrue(progress.completed)
+        self.assertEqual(progress.position_seconds, round(7200 * 0.9))
+        movie = Movie.objects.get(user=self.user1, item=self.item)
+        self.assertEqual(movie.status, Status.COMPLETED.value)
+
+    def test_a_pause_without_a_usable_position_persists_nothing(self):
+        """Missing, zero and skim-length offsets are live-card only."""
+        for percent in (None, 0, 0.5):
+            with self.subTest(percent=percent):
+                self._send("pause", percent)
+        self._send("pause", None, position_seconds=0, duration_seconds=7200)
+        self._send("pause", None, position_seconds=30, duration_seconds=7200)
+
+        self.assertFalse(Movie.objects.filter(user=self.user1, item=self.item).exists())
+        self.assertFalse(PlaybackProgress.objects.filter(user=self.user1, item=self.item).exists())
+
+    def test_a_pause_with_seconds_and_unknown_duration_stores_the_position(self):
+        """No duration anywhere: the position is kept, the duration stays unknown."""
+        self.item.delete()
+
+        response = self._send("pause", None, position_seconds=900)
+
+        self.assertEqual(response.status_code, HTTP.OK)
+        progress = PlaybackProgress.objects.get(user=self.user1, item__media_id="603")
+        self.assertEqual(progress.position_seconds, 900)
+        self.assertFalse(progress.completed)
+
+    def test_a_retried_pause_with_the_same_event_id_applies_once(self):
+        """An Idempotency-Key replay returns the first result."""
+        headers = {**self.headers, "HTTP_IDEMPOTENCY_KEY": "pause-1"}
+        payload = {**MOVIE_START, "action": "pause", "progress_percent": 40}
+        self.client.post(SCROBBLE, payload, format="json", **headers)
+        PlaybackProgress.objects.filter(user=self.user1, item=self.item).update(position_seconds=1)
+
+        self.client.post(SCROBBLE, payload, format="json", **headers)
+
+        progress = PlaybackProgress.objects.get(user=self.user1, item=self.item)
+        self.assertEqual(progress.position_seconds, 1)
 
     def test_a_stop_without_a_percent_still_works_as_before(self):
         """Older NuvioTV builds send no percent; nothing about them changes."""

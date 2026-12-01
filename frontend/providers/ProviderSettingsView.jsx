@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { AccountSettings } from './AccountSettings';
 import { ConnectionSettings } from './ConnectionSettings';
-import { ImportSettings } from './ImportSettings';
 import { SetupGuide } from '../ui/SetupGuide';
 import { Chip } from '../settings/Chip';
 import { Dialog } from '../ui/controls/Dialog';
@@ -16,7 +15,7 @@ const defaultPalette = {
 // credentials, setup guides, account.
 const tabSections = {
   connection: ['credentials', 'guides', 'account'],
-  import: ['imports', 'guides'],
+  import: ['guides'],
   account: ['account'],
   setup: ['guides'],
   tracking: ['guides'],
@@ -131,89 +130,6 @@ export function connectionSettingsModel(credentials, pageLabels = {}) {
   };
 }
 
-function importOptionLabels(labels) {
-  return {
-    modeOptions: [
-      { value: 'history', label: translated(labels, 'History', 'History') },
-      { value: 'watchlist', label: translated(labels, 'Watchlist', 'Watchlist') },
-      { value: 'update_collection', label: translated(labels, 'Collection', 'Collection') },
-    ],
-    overrideOptions: [
-      { value: 'new', label: translated(labels, 'New Items Only', 'New Items Only') },
-      { value: 'overwrite', label: translated(labels, 'Overwrite Existing', 'Overwrite Existing') },
-    ],
-    frequencyOptions: [
-      { value: 'once', label: translated(labels, 'One Time Import', 'One Time Import') },
-      { value: 'daily', label: translated(labels, 'Every Day', 'Every Day') },
-      { value: '2days', label: translated(labels, 'Every 2 Days', 'Every 2 Days') },
-    ],
-  };
-}
-
-/** Map web import preferences plus the import action onto ImportSettings. */
-export function importSettingsModel(imports, pageLabels = {}) {
-  const labels = combinedLabels(imports, pageLabels);
-  const options = importOptionLabels(labels);
-  return {
-    profile: imports.profile,
-    title: imports.title || translated(labels, 'Import options'),
-    description: imports.description || translated(labels, 'Import anime and manga from your AniList profile.'),
-    configured: Boolean(imports.configured),
-    privateImport: Boolean(imports.privateImport),
-    username: imports.username,
-    modeUnsupported: imports.modeUnsupported
-      || translated(labels, 'This import mode is not supported by AniList.')
-      || translated(labels, 'This import mode is not supported by this provider.'),
-    preferences: {
-      title: imports.preferencesTitle || translated(labels, 'Import preferences'),
-      editable: imports.editable !== false,
-      values: { ...(imports.values || {}) },
-      statuses: imports.statuses || [],
-      tags: imports.tags || [],
-      fixed: imports.fixed,
-      fixedFrequency: imports.fixedFrequency,
-      fixedFrequencyHelp: imports.fixedFrequencyHelp,
-      modeOptions: imports.modeOptions || options.modeOptions,
-      overrideOptions: imports.overrideOptions || options.overrideOptions,
-      frequencyOptions: imports.frequencyOptions || options.frequencyOptions,
-      labels: compactLabels({
-        preferences: translated(labels, 'Import preferences'),
-        editable: translated(labels, 'Editable'),
-        readOnly: translated(labels, 'Read-only'),
-        mode: translated(labels, 'Import Mode'),
-        override: translated(labels, 'Override mode'),
-        modeHelp: translated(labels, 'New items leaves existing entries unchanged. Overwrite replaces matching imported entries.'),
-        frequency: translated(labels, 'Import Frequency'),
-        time: translated(labels, 'Import Time'),
-        watchlistStatus: translated(labels, 'Watchlist status'),
-        watchlistTag: translated(labels, 'Watchlist tag'),
-        saving: translated(labels, 'Saving…'),
-        saved: translated(labels, 'Saved'),
-        saveError: translated(labels, 'Could not save preferences. Try again.'),
-        retry: translated(labels, 'Retry'),
-        oneTime: translated(labels, 'One Time Import'),
-      }),
-    },
-    labels: compactLabels({
-      options: translated(labels, 'Import options'),
-      description: translated(labels, 'Import anime and manga from your AniList profile.'),
-      publicLabel: translated(labels, 'Public'),
-      privateLabel: translated(labels, 'Private'),
-      username: translated(labels, 'Public username'),
-      usernamePlaceholder: translated(labels, 'Public AniList username') || translated(labels, 'Public username'),
-      import: translated(labels, 'Import'),
-      importing: translated(labels, 'Importing…'),
-      imported: translated(labels, 'Import started'),
-      importError: translated(labels, 'Could not start the import. Try again.'),
-      privateRequires: translated(labels, 'Private imports require provider credentials.'),
-      configure: translated(labels, 'Configure Connection'),
-      modeUnsupported: imports.modeUnsupported
-        || translated(labels, 'This import mode is not supported by AniList.')
-        || translated(labels, 'This import mode is not supported by this provider.'),
-    }),
-  };
-}
-
 function accountField(field) {
   return {
     name: field.name,
@@ -308,7 +224,7 @@ function SectionHeading({ children, palette }) {
 /**
  * Universal provider settings composition for the connection, import, account
  * and setup surfaces. `model` accepts the web provider view model:
- * `credentials`, `imports` (or `import`), `account` (or `accountConnection`),
+ * `credentials`, `account` (or `accountConnection`),
  * `setupGuides`/`setupGuide`, `guideCopy`/`copy`, plus `labels` and `tab`.
  *
  * All transport stays with the caller. Entered secrets, CSRF values, saved
@@ -324,9 +240,6 @@ export function ProviderSettingsView({
   linkPropsForUrl,
   onSetDefault,
   onFollowUp,
-  onImport,
-  onSavePreferences,
-  onConfigure,
   onConnect,
   onDisconnect,
   onCopy,
@@ -353,7 +266,6 @@ export function ProviderSettingsView({
   };
   const pageLabels = { ...(model.labels || {}), ...(labels || {}) };
   const credentials = model.credentials;
-  const imports = model.imports || model.import;
   const account = model.account || model.accountConnection;
   const guides = guidesFrom(model);
   const copy = model.guideCopy || model.copy || {};
@@ -380,15 +292,6 @@ export function ProviderSettingsView({
         </View>
         <ConnectionSettings model={card} onSave={onSave} onClear={onClear} showKeyLink={false}
           onOpenLink={onOpenLink} onSetDefault={onSetDefault} palette={palette} buttonPalette={buttonPalette} />
-      </React.Fragment>);
-    }
-    if (section === 'imports' && imports) {
-      const card = importSettingsModel(imports, pageLabels);
-      const heading = imports.heading || translated(combinedLabels(imports, pageLabels), 'Import settings');
-      rendered.push(<React.Fragment key="imports">
-        {heading ? <SectionHeading palette={colors}>{heading}</SectionHeading> : null}
-        <ImportSettings model={card} onImport={onImport} onSavePreferences={onSavePreferences}
-          onConfigure={onConfigure} palette={palette} buttonPalette={buttonPalette} />
       </React.Fragment>);
     }
     if (section === 'account' && account) {

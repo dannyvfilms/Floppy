@@ -1,0 +1,257 @@
+{
+ "responseContext": {
+  "mainAppWebResponseContext": {
+   "loggedOut": false
+  }
+ },
+ "contents": {
+  "twoColumnBrowseResultsRenderer": {
+   "tabs": [
+    {
+     "tabRenderer": {
+      "content": {
+       "sectionListRenderer": {
+        "contents": [
+         {
+          "itemSectionRenderer": {
+           "header": {
+            "itemSectionHeaderRenderer": {
+             "title": {
+              "runs": [
+               {
+                "text": "Today"
+               }
+              ]
+             }
+            }
+           },
+           "contents": [
+            {
+             "lockupViewModel": {
+              "contentId": "aaaaaaaaaaa",
+              "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+              "contentImage": {
+               "thumbnailViewModel": {
+                "overlays": [
+                 {
+                  "thumbnailBottomOverlayViewModel": {
+                   "badges": [
+                    {
+                     "thumbnailBadgeViewModel": {
+                      "text": "10:00"
+                     }
+                    }
+                   ],
+                   "progressBar": {
+                    "thumbnailOverlayProgressBarViewModel": {
+                     "startPercent": 40
+                    }
+                   }
+                  }
+                 }
+                ]
+               }
+              },
+              "metadata": {
+               "lockupMetadataViewModel": {
+                "title": {
+                 "content": "Part watched video"
+                },
+                "metadata": {
+                 "contentMetadataViewModel": {
+                  "metadataRows": [
+                   {
+                    "metadataParts": [
+                     {
+                      "text": {
+                       "content": "Sample Channel"
+                      }
+                     },
+                     {
+                      "text": {
+                       "content": "1.2M views"
+                      }
+                     }
+                    ]
+                   }
+                  ]
+                 }
+                }
+               }
+              }
+             }
+            },
+            {
+             "lockupViewModel": {
+              "contentId": "bbbbbbbbbbb",
+              "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+              "contentImage": {
+               "thumbnailViewModel": {
+                "overlays": []
+               }
+              },
+              "metadata": {
+               "lockupMetadataViewModel": {
+                "title": {
+                 "content": "No progress, no length"
+                },
+                "metadata": {
+                 "contentMetadataViewModel": {
+                  "metadataRows": [
+                   {
+                    "metadataParts": [
+                     {
+                      "text": {
+                       "content": "Quiet Channel"
+                      }
+                     }
+                    ]
+                   }
+                  ]
+                 }
+                }
+               }
+              }
+             }
+            },
+            {
+             "lockupViewModel": {
+              "contentId": "ccccccccccc",
+              "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+              "contentImage": {
+               "thumbnailViewModel": {
+                "overlays": []
+               }
+              },
+              "metadata": {
+               "lockupMetadataViewModel": {
+                "title": {
+                 "content": "A stream that is live"
+                },
+                "metadata": {
+                 "contentMetadataViewModel": {
+                  "metadataRows": [
+                   {
+                    "metadataParts": [
+                     {
+                      "text": {
+                       "content": "27K watching"
+                      }
+                     }
+                    ]
+                   }
+                  ]
+                 }
+                }
+               }
+              }
+             }
+            },
+            {
+             "reelShelfRenderer": {
+              "items": [
+               {
+                "shortsLockupViewModel": {
+                 "onTap": {
+                  "innertubeCommand": {
+                   "reelWatchEndpoint": {
+                    "videoId": "sssssssssss"
+                   }
+                  }
+                 },
+                 "overlayMetadata": {
+                  "primaryText": {
+                   "content": "A short one"
+                  }
+                 }
+                }
+               },
+               {
+                "reelItemRenderer": {
+                 "videoId": "ttttttttttt",
+                 "headline": {
+                  "simpleText": "An older style short"
+                 }
+                }
+               }
+              ]
+             }
+            },
+            {
+             "lockupViewModel": {
+              "contentId": "PLsample",
+              "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST"
+             }
+            }
+           ]
+          }
+         },
+         {
+          "itemSectionRenderer": {
+           "header": {
+            "itemSectionHeaderRenderer": {
+             "title": {
+              "runs": [
+               {
+                "text": "Mar 5, 2025"
+               }
+              ]
+             }
+            }
+           },
+           "contents": [
+            {
+             "videoRenderer": {
+              "videoId": "ddddddddddd",
+              "title": {
+               "runs": [
+                {
+                 "text": "Finished long ago"
+                }
+               ]
+              },
+              "shortBylineText": {
+               "runs": [
+                {
+                 "text": "Old Channel"
+                }
+               ]
+              },
+              "lengthText": {
+               "simpleText": "1:02:03"
+              },
+              "thumbnailOverlays": [
+               {
+                "thumbnailOverlayResumePlaybackRenderer": {
+                 "percentDurationWatched": 100
+                }
+               }
+              ]
+             }
+            },
+            {
+             "videoRenderer": {
+              "videoId": "eeeeeeeeeee"
+             }
+            }
+           ]
+          }
+         },
+         {
+          "continuationItemRenderer": {
+           "continuationEndpoint": {
+            "continuationCommand": {
+             "token": "token-page-2"
+            }
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

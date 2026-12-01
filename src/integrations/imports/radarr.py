@@ -13,10 +13,14 @@ from app.models import Item, MediaTypes, Sources
 from app.providers import services
 from integrations import connection_health, import_progress
 from integrations.imports.helpers import (
+    SELF_HOSTED_CHECK_TIMEOUT,
+    SELF_HOSTED_SYNC_TIMEOUT,
     ConnectionAuthError,
     MediaImportError,
     decrypt_or_raise,
     find_item_across_buckets,
+    request_failure_class,
+    status_failure_class,
 )
 from integrations.models import RadarrInstance
 from integrations.safe_fetch import send_to_self_hosted
@@ -37,7 +41,15 @@ class RadarrClient:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
 
-    def _request(self, path: str, params=None, *, method="GET", json=None, timeout=20):
+    def _request(
+        self,
+        path: str,
+        params=None,
+        *,
+        method="GET",
+        json=None,
+        timeout=SELF_HOSTED_SYNC_TIMEOUT,
+    ):
         try:
             response = send_to_self_hosted(
                 partial(requests.request, method) if method != "GET" else requests.get,
@@ -49,13 +61,13 @@ class RadarrClient:
             )
         except requests.RequestException as error:
             msg = f"Could not reach Radarr: {error}"
-            raise MediaImportError(msg) from error
+            raise request_failure_class(error)(msg) from error
         if response.status_code in (401, 403):
             msg = "Radarr API key is invalid or unauthorized"
             raise ConnectionAuthError(msg)
         if response.status_code >= HTTPStatus.BAD_REQUEST:
             msg = f"Radarr request failed ({response.status_code}) for {path}"
-            raise MediaImportError(msg)
+            raise status_failure_class(response.status_code)(msg)
         try:
             return response.json()
         except ValueError as error:
@@ -64,7 +76,9 @@ class RadarrClient:
 
     def healthcheck(self):
         """Verify connection."""
-        return self._request("/api/v3/system/status")
+        return self._request(
+            "/api/v3/system/status", timeout=SELF_HOSTED_CHECK_TIMEOUT
+        )
 
     def movies(self):
         """Fetch movie collection rows."""
