@@ -1566,11 +1566,13 @@ def statistics(request):
 
         start_date_param = request.GET.get("start-date")
         end_date_param = request.GET.get("end-date")
+        requested_range = request.GET.get("range-name")
 
         if not start_date_param and not end_date_param:
             preferred_range = getattr(request.user, "statistics_default_range", None)
             if preferred_range not in statistics_cache.PREDEFINED_RANGES:
                 preferred_range = "Last 12 Months"
+            requested_range = preferred_range
             preferred_start, preferred_end = _get_predefined_range_date_strings(
                 preferred_range,
                 today,
@@ -1603,7 +1605,15 @@ def statistics(request):
                     timezone.get_current_timezone(),
                 )
 
-        selected_range_name = _identify_predefined_range(start_date, end_date)
+        # Two names can cover the same dates, so the chosen one wins as long
+        # as it still matches; this also stops the saved range being renamed.
+        if requested_range in statistics_cache.PREDEFINED_RANGES and (
+            _get_predefined_range_date_strings(requested_range, today, timeformat)
+            == (start_date_str, end_date_str)
+        ):
+            selected_range_name = requested_range
+        else:
+            selected_range_name = _identify_predefined_range(start_date, end_date)
 
         if selected_range_name in statistics_cache.PREDEFINED_RANGES:
             request.user.update_preference(

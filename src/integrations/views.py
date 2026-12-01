@@ -66,6 +66,7 @@ from integrations.imports.audiobookshelf import (
     AudiobookshelfAuthError,
     AudiobookshelfClient,
 )
+from integrations.imports.bookorbit import BookOrbitClient
 from integrations.imports.kapowarr import KapowarrClient
 from integrations.imports.kavita import KavitaClient
 from integrations.imports.komga import KomgaClient
@@ -125,6 +126,7 @@ from integrations.match_corrections import (
 )
 from integrations.models import (
     AudiobookshelfAccount,
+    BookOrbitAccount,
     CollectionSourceState,
     ExternalReference,
     ExternalReferenceReviewStatus,
@@ -2634,7 +2636,7 @@ def _sync_interval(request, account_model, default=15):
 def _reading_server_connect(
     request, service, account_model, client_class, import_task, related_name
 ):
-    """Connect a reading server (Komga, Kavita) using its URL and an API key."""
+    """Connect a self-hosted reading server using its URL and an API key."""
     base_url = request.POST.get("base_url", "").strip()
     api_key = request.POST.get("api_key", "").strip()
 
@@ -2704,6 +2706,33 @@ def _reading_server_sync_now(request, service, account_attr, import_task):
     if queued is not False:
         messages.info(request, f"{service} sync queued.")
     return redirect("import_data")
+
+
+@require_POST
+def bookorbit_connect(request):
+    """Connect BookOrbit using its server URL and an API key."""
+    return _reading_server_connect(
+        request,
+        "BookOrbit",
+        BookOrbitAccount,
+        BookOrbitClient,
+        tasks.import_bookorbit,
+        "bookorbit",
+    )
+
+
+@require_POST
+def bookorbit_disconnect(request):
+    """Disconnect BookOrbit."""
+    return _reading_server_disconnect(request, "BookOrbit", BookOrbitAccount)
+
+
+@require_POST
+def import_bookorbit(request):
+    """Queue a BookOrbit sync now."""
+    return _reading_server_sync_now(
+        request, "BookOrbit", "bookorbit_account", tasks.import_bookorbit
+    )
 
 
 @require_POST
@@ -3185,6 +3214,7 @@ def import_koreader(request):
     return redirect("import_data")
 
 
+WETRAKR_RECURRING_TASK_NAME = "Import from WeTrakr (Recurring)"
 XBOX_RECURRING_TASK_NAME = "Import from Xbox (Recurring)"
 PSN_RECURRING_TASK_NAME = "Import from PSN (Recurring)"
 CONSOLE_RECURRING_FREQUENCIES = {"daily": "*", "2days": "*/2"}
@@ -3353,6 +3383,23 @@ def _start_console_import(request, source, task, recurring_task_name):
         frequency,
         import_time,
     )
+
+
+@require_POST
+def import_wetrakr_account(request):
+    """Import from the connected WeTrakr account now, or on a schedule."""
+    account = getattr(request.user, "wetrakr_account", None)
+    if account is None or not account.is_connected:
+        messages.error(request, "Connect WeTrakr before importing.")
+        return _integration_redirect(request)
+
+    _start_console_import(
+        request,
+        "WeTrakr",
+        tasks.import_wetrakr,
+        WETRAKR_RECURRING_TASK_NAME,
+    )
+    return _integration_redirect(request, connected_slug="wetrakr")
 
 
 @require_POST
@@ -4420,6 +4467,35 @@ def import_storygraph(request):
         "The task to import media from StoryGraph CSV file has been queued.",
     )
     return _integration_redirect(request, connected_slug="storygraph")
+
+
+@require_POST
+def import_listenbrainz(request):
+    """View for importing listening history from a ListenBrainz export."""
+    file = request.FILES.get("listenbrainz_export")
+
+    if not file:
+        messages.error(request, "A ListenBrainz export file is required.")
+        return _integration_redirect(request, connected_slug="listenbrainz")
+
+    staged_file = _stage_upload_or_message(request, file, "ListenBrainz export")
+    if staged_file is None:
+        return _integration_redirect(request, connected_slug="listenbrainz")
+
+    if _queue_staged_task_or_message(
+        request,
+        tasks.import_listenbrainz,
+        user_id=request.user.id,
+        file=staged_file,
+        mode=request.POST.get("mode", "new"),
+        staged_paths=(staged_file,),
+    ) is False:
+        return _integration_redirect(request, connected_slug="listenbrainz")
+    messages.info(
+        request,
+        "The task to import your ListenBrainz history has been queued.",
+    )
+    return _integration_redirect(request, connected_slug="listenbrainz")
 
 
 @require_POST

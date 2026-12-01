@@ -14,6 +14,7 @@ IMPORTS = {
     "stremio": ("Stremio", "screen"),
     "audiobookshelf": ("Audiobookshelf", "books podcasts"),
     "kavita": ("Kavita", "reading"),
+    "bookorbit": ("BookOrbit", "reading"),
     "komga": ("Komga", "reading"),
     "storyteller": ("Storyteller", "reading"),
     "koreader": ("KOReader", "reading"),
@@ -23,6 +24,8 @@ IMPORTS = {
     "gpodder": ("GPodder", "podcasts"),
     "lastfm": ("Last.fm", "music"),
     "koito": ("Koito", "music"),
+    "listenbrainz": ("ListenBrainz", "music"),
+    "tautulli": ("Tautulli", "screen"),
     "trakt": ("Trakt", "screen"),
     "mdblist": ("MDBList", "screen"),
     "simkl": ("SIMKL", "screen anime_manga"),
@@ -51,6 +54,7 @@ IMPORTS = {
 }
 
 TRACKING = {
+    "tautulli": ("Tautulli", "screen"),
     "jellyfin": ("Jellyfin", "screen music"),
     "plex": ("Plex", "screen music"),
     "emby": ("Emby", "screen"),
@@ -65,7 +69,7 @@ TRACKING = {
 # These import actions require a user-supplied export and cannot recur.
 FILE_ONLY_IMPORTS = frozenset({
     "clz", "yamtrack_native", "hltb", "playnite", "grouvee", "imdb", "goodreads",
-    "storygraph", "youtube", "wetrakr", "tvtime",
+    "storygraph", "youtube", "tvtime", "listenbrainz",
 })
 ONE_TIME_IMPORTS = FILE_ONLY_IMPORTS | {"mangabaka"}
 
@@ -80,6 +84,7 @@ ACCOUNT_IMPORTS = frozenset(
         "audiobookshelf",
         "kavita",
         "komga",
+        "bookorbit",
         "storyteller",
         "koreader",
         "mylar",
@@ -89,6 +94,7 @@ ACCOUNT_IMPORTS = frozenset(
         "lastfm",
         "koito",
         "mdblist",
+        "tautulli",
         "mal",
         "xbox",
         "psn",
@@ -133,6 +139,7 @@ IMPORT_MEDIA = {
     "audiobookshelf": "book podcast",
     "kavita": "book comic manga",
     "komga": "book comic",
+    "bookorbit": "book comic",
     "storyteller": "book",
     "koreader": "book",
     "mylar": "comic",
@@ -141,6 +148,8 @@ IMPORT_MEDIA = {
     "gpodder": "podcast",
     "lastfm": "music",
     "koito": "music",
+    "listenbrainz": "music",
+    "tautulli": "movie tv",
     "trakt": "movie tv",
     "mdblist": "movie tv",
     "simkl": "movie tv anime",
@@ -165,6 +174,7 @@ IMPORT_MEDIA = {
     "yamtrack_native": "movie tv anime manga game boardgame book comic music podcast video",
 }
 TRACKING_MEDIA = {
+    "tautulli": "movie tv",
     "plex": "movie tv anime music book",
     "jellyfin": "movie tv anime music",
     "emby": "movie tv anime",
@@ -188,7 +198,9 @@ IMPORT_DESCRIPTIONS = {
     "gpodder": "Import podcast history from GPodder.",
     "lastfm": "Import listening history from Last.fm.",
     "koito": "Import listening history from a self-hosted Koito server.",
+    "listenbrainz": "Import listening history from a ListenBrainz export.",
     "trakt": "Import movies and TV shows from Trakt.",
+    "tautulli": "Import your Plex watch history from Tautulli.",
     "mdblist": "Import watch history and ratings from MDBList.",
     "simkl": "Import movies, TV shows and anime from Simkl.",
     "mal": "Import anime and manga from MyAnimeList.",
@@ -206,16 +218,18 @@ IMPORT_DESCRIPTIONS = {
     "psn": "Sync played games and hours from PlayStation.",
     "imdb": "Import ratings from IMDB.",
     "tvtime": "Import watch history from a TV Time data export.",
-    "wetrakr": "Import history, ratings, notes and lists from a WeTrakr data export.",
+    "wetrakr": "Import history, ratings, notes and lists from WeTrakr.",
     "goodreads": "Import a backup from Goodreads.",
     "hardcover": "Import an export from Hardcover.",
     "storygraph": "Import an export from StoryGraph.",
     "youtube": "Import watch history from Google Takeout.",
     "kavita": "Sync book, comic and manga reading progress from Kavita.",
     "komga": "Sync book and comic reading progress from Komga.",
+    "bookorbit": "Sync reading status, progress and ratings from BookOrbit.",
 }
 
 DESCRIPTIONS = {
+    "tautulli": "Import your Plex watch history from Tautulli and keep it up to date.",
     "playnite": "Import a Playnite library CSV backup.",
     "plex": "Import watch and listen history, receive playback events, and share webhook intake.",
     "jellyfin": "Import server history, receive playback events, and send watched state to your server.",
@@ -254,7 +268,9 @@ CARD_DESCRIPTIONS = {
     "kitsu": "Import anime and manga lists.",
     "kodi": "Track playback from your media player.",
     "koito": "Import music listening history.",
+    "listenbrainz": "Import listening history from a file.",
     "komga": "Import your reading progress.",
+    "bookorbit": "Import your reading progress.",
     "koreader": "Import your reading progress.",
     "lastfm": "Import listens and music data.",
     "libretro": "Find artwork for retro games.",
@@ -281,6 +297,7 @@ CARD_DESCRIPTIONS = {
     "steamgriddb": "Find game logos and backdrops.",
     "storygraph": "Import reading history from a file.",
     "storyteller": "Import your reading progress.",
+    "tautulli": "Import your Plex watch history.",
     "stremio": "Import and track watched titles.",
     "thegamesdb": "Find logos and artwork for games.",
     "tvdb": "Find TV and anime metadata.",
@@ -415,6 +432,7 @@ _ACCOUNT_PROVIDERS = frozenset(
         "audiobookshelf",
         "kavita",
         "komga",
+        "bookorbit",
         "storyteller",
         "koreader",
         "pocketcasts",
@@ -423,6 +441,7 @@ _ACCOUNT_PROVIDERS = frozenset(
         "koito",
         "mdblist",
         "mal",
+        "tautulli",
         "xbox",
         "psn",
         "tmdb",
