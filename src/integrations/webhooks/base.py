@@ -573,13 +573,24 @@ class BaseWebhookProcessor:
             )
             # A stray TV-bucket row (e.g. one a Plex show rating created) must
             # not take episodes from a show the user tracks as flat MAL anime.
+            # Nor may a bare Seerr request take them from a user who keeps anime
+            # as MAL titles (#1598).
             # A row with its own episode history is real tracking and keeps them.
             if (
                 existing_tv_item
                 and existing_tv_item.library_media_type != MediaTypes.ANIME.value
                 and not self._tv_row_has_history(user, existing_tv_item)
-                and existing_anime_home
-                and existing_anime_home[0] == "flat"
+                and (
+                    (existing_anime_home and existing_anime_home[0] == "flat")
+                    or (
+                        not prefers_grouped_anime
+                        and app.models.TV.objects.filter(
+                            user=user,
+                            item=existing_tv_item,
+                            entry_source="jellyseerr",
+                        ).exists()
+                    )
+                )
             ):
                 existing_tv_item = None
             if existing_tv_item:
@@ -689,6 +700,25 @@ class BaseWebhookProcessor:
                     ),
                 ),
             )
+            # TMDB numbers some shows differently from TVDB (one long season
+            # where TVDB has three), so an episode in TMDB numbering needs the
+            # TMDB side of the mapping too (#1598). A payload with no TVDB id
+            # can only be TMDB-numbered, so TMDB is asked first.
+            if not self._payload_numbering_is_tvdb() or translated is not None:
+                tmdb_source = (
+                    "TMDB",
+                    *anime_mappings.get_mal_id_from_series(
+                        mapping_data,
+                        "tmdb",
+                        media_id,
+                        tmdb_season,
+                        tmdb_episode,
+                    ),
+                )
+                if ids.get("tvdb_id"):
+                    mapping_sources.append(tmdb_source)
+                else:
+                    mapping_sources.insert(len(mapping_sources) - 1, tmdb_source)
             for mapping_source, mal_id, mapped_episode in mapping_sources:
                 if not mal_id:
                     continue

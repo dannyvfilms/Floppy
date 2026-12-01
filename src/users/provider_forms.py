@@ -146,12 +146,24 @@ def tautulli_forms(request, tab, account):
     return forms
 
 
+def youtube_forms(request, tab, account):
+    """Build the YouTube sync actions the Source card submits."""
+    if account is None or tab != "import":
+        return {}
+    return {
+        "youtube_sync": _form(request, "youtube-sync", "import_youtube_history", [], submit="Sync now"),
+        "youtube_full": _form(request, "youtube-full", "import_youtube_history", [], {"full": "on"}, submit="Import all history"),
+    }
+
+
 def build(request, slug, tab, context):
     """Return {form key: model} for the integration forms a provider tab shows."""
     user = request.user
     forms = {}
     if slug == "tautulli":
         forms.update(tautulli_forms(request, tab, context.get("tautulli_account")))
+    if slug == "youtube":
+        forms.update(youtube_forms(request, tab, context.get("youtube_account")))
     if slug == "jellyfin":
         forms.update(jellyfin_connection_forms(
             request, tab, context.get("jellyfin_accounts") or [], context.get("jellyfin_pull_interval_minutes", 15)))

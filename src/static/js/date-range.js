@@ -649,6 +649,12 @@ function dateRangePicker(options = {}) {
       const url = new URL(window.location.href);
       url.searchParams.set("start-date", this.startDate);
       url.searchParams.set("end-date", this.endDate);
+      // Dates alone are ambiguous when two ranges cover the same days.
+      if (this.isKnownPredefinedRange(this.selectedRange)) {
+        url.searchParams.set("range-name", this.selectedRange);
+      } else {
+        url.searchParams.delete("range-name");
+      }
       url.searchParams.set("compare", this.normalizeCompareMode(this.compareMode));
       if (this.selectedMediaTypes.length) {
         url.searchParams.set("media-type", StatsMediaMerge.formatMediaTypeParam(this.selectedMediaTypes));

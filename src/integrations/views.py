@@ -66,6 +66,7 @@ from integrations.imports.audiobookshelf import (
     AudiobookshelfAuthError,
     AudiobookshelfClient,
 )
+from integrations.imports.bookorbit import BookOrbitClient
 from integrations.imports.kapowarr import KapowarrClient
 from integrations.imports.kavita import KavitaClient
 from integrations.imports.komga import KomgaClient
@@ -125,6 +126,7 @@ from integrations.match_corrections import (
 )
 from integrations.models import (
     AudiobookshelfAccount,
+    BookOrbitAccount,
     CollectionSourceState,
     ExternalReference,
     ExternalReferenceReviewStatus,
@@ -2559,7 +2561,7 @@ def audiobookshelf_connect(request):
 
     try:
         client = AudiobookshelfClient(base_url, api_token)
-        client.get_me()
+        client.get_me(timeout=helpers.SELF_HOSTED_CHECK_TIMEOUT)
     except AudiobookshelfAuthError as exc:
         messages.error(request, str(exc))
         return _integration_redirect(request)
@@ -2634,7 +2636,7 @@ def _sync_interval(request, account_model, default=15):
 def _reading_server_connect(
     request, service, account_model, client_class, import_task, related_name
 ):
-    """Connect a reading server (Komga, Kavita) using its URL and an API key."""
+    """Connect a self-hosted reading server using its URL and an API key."""
     base_url = request.POST.get("base_url", "").strip()
     api_key = request.POST.get("api_key", "").strip()
 
@@ -2704,6 +2706,33 @@ def _reading_server_sync_now(request, service, account_attr, import_task):
     if queued is not False:
         messages.info(request, f"{service} sync queued.")
     return redirect("import_data")
+
+
+@require_POST
+def bookorbit_connect(request):
+    """Connect BookOrbit using its server URL and an API key."""
+    return _reading_server_connect(
+        request,
+        "BookOrbit",
+        BookOrbitAccount,
+        BookOrbitClient,
+        tasks.import_bookorbit,
+        "bookorbit",
+    )
+
+
+@require_POST
+def bookorbit_disconnect(request):
+    """Disconnect BookOrbit."""
+    return _reading_server_disconnect(request, "BookOrbit", BookOrbitAccount)
+
+
+@require_POST
+def import_bookorbit(request):
+    """Queue a BookOrbit sync now."""
+    return _reading_server_sync_now(
+        request, "BookOrbit", "bookorbit_account", tasks.import_bookorbit
+    )
 
 
 @require_POST

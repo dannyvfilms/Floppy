@@ -95,3 +95,8 @@ test('server-formatted detail values are not formatted a second time', () => {
   } }, { formatDate: () => { throw new Error('already formatted'); } });
   assert.deepEqual(model.facts.map(fact => fact.values[0].text), ['Jan 01, 2020', 'English', 'Jan 01, 2020 – Ongoing']);
 });
+
+test('a VNDB game has no Time to Beat row; its one estimate is a Details fact', () => {
+  assert.equal(detailSecondaryModel({ identity: { media_type: 'game', source: 'vndb' } }).gameLengths, null);
+  assert.ok(detailSecondaryModel({ identity: { media_type: 'game', source: 'igdb' } }).gameLengths);
+});

@@ -7,6 +7,7 @@ from integrations import (
     tmdb_views,
     views,
     wetrakr_views,
+    youtube_views,
 )
 
 urlpatterns = [
@@ -213,6 +214,21 @@ urlpatterns = [
         name="refresh_kavita",
     ),
     path(
+        "import/bookorbit/connect",
+        views.bookorbit_connect,
+        name="bookorbit_connect",
+    ),
+    path(
+        "import/bookorbit/disconnect",
+        views.bookorbit_disconnect,
+        name="bookorbit_disconnect",
+    ),
+    path(
+        "import/bookorbit",
+        views.import_bookorbit,
+        name="import_bookorbit",
+    ),
+    path(
         "import/komga/connect",
         views.komga_connect,
         name="komga_connect",
@@ -395,6 +411,17 @@ urlpatterns = [
         name="tautulli_webhook_reset",
     ),
     path("import/tautulli", tautulli_views.import_tautulli, name="import_tautulli"),
+    path("youtube/connect", youtube_views.youtube_connect, name="youtube_connect"),
+    path(
+        "youtube/disconnect",
+        youtube_views.youtube_disconnect,
+        name="youtube_disconnect",
+    ),
+    path(
+        "import/youtube-history",
+        youtube_views.import_youtube_history,
+        name="import_youtube_history",
+    ),
     path(
         "webhook/tautulli/<str:token>",
         tautulli_views.tautulli_webhook,

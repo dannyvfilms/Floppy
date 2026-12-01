@@ -345,7 +345,8 @@ class ProvidersTests(FloppyApiTestCase):
 
     def test_sync_now_reaches_each_web_sync_route_without_an_account(self):
         """Every sync-now provider resolves its web view; with no account it says so (400), never 500/404."""
-        for slug in ("stremio", "storyteller", "koreader", "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito"):
+        for slug in ("stremio", "storyteller", "koreader", "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito",
+                     "kavita", "komga", "bookorbit"):
             with self.subTest(slug=slug):
                 response = self.call_api(
                     "post", "api_provider_sync", headers=self.auth_headers, args=(slug,), payload={},

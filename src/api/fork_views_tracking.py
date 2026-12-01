@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from app import fork_services_history, history_cache_reader
 from app.fork_services_episode import drop_episode, resolve_or_create_season
 from app.fork_services_movie import resolve_or_create_movie
+from app.history_artwork import attach_list_art
 from app.history_cache_utils import (
     UnsupportedHistoryMediaTypeError,
     normalize_history_media_type_tokens,
@@ -561,6 +562,7 @@ _HISTORY_INT_FILTERS = (
 _HISTORY_STR_FILTERS = (
     "genre",
     "implied_genre",
+    "genre_any",
     "media_id",
     "source",
     "person_source",
@@ -694,6 +696,8 @@ class HistoryView(drf_views.APIView):
             paginated["results"] = history_days
         else:
             paginated = paginate_data(request, history_days, limit, offset)
+        if request.GET.get("artwork") == "list":
+            attach_list_art(paginated["results"])
         return Response(paginated, status=HTTP.OK)
 
 

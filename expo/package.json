@@ -14,6 +14,7 @@
     "@expo/ui": "~58.0.27",
     "@react-native-masked-view/masked-view": "0.3.2",
     "expo": "~58.0.23",
+    "expo-blur": "~58.0.6",
     "expo-camera": "~58.0.14",
     "expo-constants": "~58.0.15",
     "expo-file-system": "~58.0.13",

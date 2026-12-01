@@ -14,6 +14,7 @@ from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import translation
 
+from app.filter_bar import DEFAULT_RELATIVE_UNITS
 from app.forms import MovieForm
 from app.middleware import UserLanguageMiddleware
 from app.models import MediaTypes, Status
@@ -30,6 +31,13 @@ from app.templatetags.app_tags import (
 
 class GermanPresentationTests(SimpleTestCase):
     """Exercise real catalogs and template compilation rather than copied strings."""
+
+    def test_module_level_filter_units_follow_the_active_language(self):
+        with translation.override("de"):
+            german = str(DEFAULT_RELATIVE_UNITS[0][1])
+        with translation.override("en"):
+            self.assertEqual(str(DEFAULT_RELATIVE_UNITS[0][1]), "Days")
+        self.assertNotEqual(german, "Days")
 
     def test_labels_are_localized_without_changing_status_values(self):
         with translation.override("de"):

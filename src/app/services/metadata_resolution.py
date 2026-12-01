@@ -169,7 +169,11 @@ def metadata_default_source(user, media_type: str) -> str:
     if provider_is_enabled(provider, user):
         return provider
 
-    available = available_metadata_sources(media_type, user)
+    available = [
+        source
+        for source in available_metadata_sources(media_type, user)
+        if source.value not in config.NEVER_STAND_IN_SOURCES
+    ]
 
     if media_type == MediaTypes.ANIME.value and provider in GROUPED_ANIME_PROVIDERS:
         # For anime the provider decides the library's storage shape, not just
@@ -350,7 +354,41 @@ def find_existing_anime_home(user, tmdb_id=None, tvdb_id=None):
     if flat:
         return "flat", flat
 
+    flat = _find_flat_anime_by_mapping(user, tmdb_id, tvdb_id)
+    if flat:
+        return "flat", flat
+
     return None
+
+
+def _find_flat_anime_by_mapping(user, tmdb_id, tvdb_id):
+    """Return a tracked MAL title the episode mapping places in this show.
+
+    A MAL title added from search carries no TMDB or TVDB link, so without the
+    mapping a media-server event for the same show opens a second entry (#1598).
+    """
+    from integrations.webhooks import anime_mappings
+
+    tracked = Item.objects.filter(
+        media_type=MediaTypes.ANIME.value,
+        source=Sources.MAL.value,
+        anime__user=user,
+        anime__migrated_to_item__isnull=True,
+    )
+    if not tracked.exists():
+        return None
+
+    try:
+        mal_ids = anime_mappings.get_mal_ids_for_series(
+            anime_mappings.fetch_mapping_data(),
+            tmdb_id=tmdb_id,
+            tvdb_id=tvdb_id,
+        )
+    except Exception:  # an unreachable mapping must not lose the event
+        logger.warning("anime_mapping_unavailable_for_home_lookup", exc_info=True)
+        return None
+
+    return tracked.filter(media_id__in=mal_ids).order_by("id").first()
 
 
 def item_uses_grouped_anime(item: Item | None) -> bool:

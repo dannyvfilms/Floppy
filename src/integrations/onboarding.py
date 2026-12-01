@@ -164,6 +164,15 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         connect_fields=(("base_url", "Server URL", "url"), ("api_key", "API Key", "password")),
     ),
     OnboardingSource(
+        "bookorbit",
+        (BOOK, COMIC),
+        "host_url",
+        "bookorbit_account",
+        tags=("reading",),
+        connect_url_name="bookorbit_connect",
+        connect_fields=(("base_url", "Server URL", "url"), ("api_key", "API Key", "password")),
+    ),
+    OnboardingSource(
         "komga",
         (BOOK, COMIC),
         "host_url",

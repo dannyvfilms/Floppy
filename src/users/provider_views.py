@@ -172,6 +172,7 @@ ACCOUNT_CONNECTIONS = {
                                               ("password", "Password", "password", "Your Pocket Casts password", True))),
     "tautulli": ("Connect Tautulli", (("base_url", "Tautulli URL", "url", "http://tautulli:8181", True),
                                       ("api_key", "API Key", "password", "Tautulli API key", True))),
+    "youtube": ("Connect YouTube", (("cookie", "cURL", "password", "curl 'https://www.youtube.com/feed/history' ...", True),)),
     "koito": ("Connect Koito", (("base_url", "Koito Server URL", "url", "https://koito.example.com", True),
                                 ("api_key", "API Key", "password", "Koito API key", True))),
     "lastfm": ("Connect Last.fm", (("lastfm_username", "Last.fm Username", "text", "Your Last.fm username", True),)),
@@ -180,6 +181,9 @@ ACCOUNT_CONNECTIONS = {
     "kavita": ("Connect Kavita", (("base_url", "Server URL", "url", "https://kavita.example.com", True),
                                   ("api_key", "API Key", "password", "Kavita API key", True),
                                   ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
+    "bookorbit": ("Connect BookOrbit", (("base_url", "Server URL", "url", "https://bookorbit.example.com", True),
+                                        ("api_key", "API Key", "password", "bok_...", True),
+                                        ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
     "komga": ("Connect Komga", (("base_url", "Server URL", "url", "https://komga.example.com", True),
                                 ("api_key", "API Key", "password", "Komga API key", True),
                                 ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
@@ -187,6 +191,15 @@ ACCOUNT_CONNECTIONS = {
     "stremio": ("Connect Stremio", (("email", "Email", "email", "Stremio email", False),
                                     ("password", "Password", "password", "Stremio password", False),
                                     ("auth_key", "Auth key (optional)", "password", "Stremio auth key", False))),
+}
+
+
+# Setup steps that replace the generic connection card text.
+CONNECTION_HELP = {
+    "bookorbit": {
+        "disconnected": "In BookOrbit 3.8 or newer, open Settings, You, API keys. Create a Read key and set Expires to Never.",
+        "attention": "BookOrbit rejected the key. It may have expired. Enter a new key to reconnect.",
+    },
 }
 
 
@@ -302,12 +315,25 @@ def provider_detail(request, slug):
                      "error": redact_secrets(getattr(account, "last_error_message", "") or "")} if account else None,
             messages={"disconnected": _("Connect your account to enable imports."),
                       "connected": _("Your account is connected and imports run automatically."),
-                      "attention": _("Reconnect to restore automatic imports.")},
+                      "attention": _("Reconnect to restore automatic imports."),
+                      **({key: _(text) for key, text in CONNECTION_HELP[slug].items()} if slug in CONNECTION_HELP else {})},
             follow_up={"title": _("Automatic import"), "description": _("Connecting starts an initial import and recurring sync."),
                        "label": _("View activity"), "url": reverse("provider_detail", args=[slug]) + "?tab=activity"},
             connect_url=reverse(f"{slug}_connect"), disconnect_url=reverse(f"{slug}_disconnect"),
         )
         context["account_connection"]["submitLabel"] = _(button)
+        if slug == "youtube":
+            context["account_connection"]["messages"] = {
+                "disconnected": _(
+                    "Paste the copied request here. Unofficial, at your own risk. Treat it like a password."),
+                "connected": _("Your history syncs every 15 minutes. Paste a new cURL to replace the sign-in."),
+                "attention": _("YouTube signed this session out. Paste a new cURL."),
+            }
+            context["account_connection"]["followUp"] = {
+                "title": _("Older history"),
+                "description": _("Import the rest from the Import tab."),
+                "label": _("Open Import"), "url": reverse("provider_detail", args=["youtube"]) + "?tab=import",
+            } if account else None
         if slug == "tautulli":
             context["account_connection"]["messages"] = {
                 "disconnected": _("Use the address Floppy can reach, and the API key from Tautulli under Settings > Web Interface."),
@@ -402,13 +428,13 @@ def provider_detail(request, slug):
         context["account_connection"]["submitLabel"] = _("Connect GPodder")
     if tab in {"connection", "tracking"} and slug in {"emby", "kodi", "navidrome", "nuvio"}:
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
-    if (tab == "tracking" and slug == "tautulli") or (tab == "connection" and slug in {"jellyfin", "seerr", "plex"}) or (tab in {"connection", "import", "tracking"} and slug == "stremio"):
+    if (tab == "tracking" and slug == "tautulli") or (tab == "connection" and slug in {"jellyfin", "seerr", "plex", "youtube"}) or (tab in {"connection", "import", "tracking"} and slug == "stremio"):
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
     if slug == "wetrakr" and tab == "import":
         # Rebuilt from this form when the native client submits the account source.
         account = getattr(request.user, "wetrakr_account", None)
         context["wetrakr_import_ready"] = bool(account and account.is_connected)
-    if slug in {"plex", "jellyfin", "seerr", "koreader", "hardcover", "wetrakr", "tautulli"}:
+    if slug in {"plex", "jellyfin", "seerr", "koreader", "hardcover", "wetrakr", "tautulli", "youtube"}:
         context["provider_forms"] = provider_forms.build(request, slug, tab, context)
     if slug == "jellyfin" and tab in {"sync", "import"}:
         # One set of cards per connection; the web template and the native client both read these.
@@ -454,6 +480,17 @@ def provider_detail(request, slug):
                     "Import as", "Select CLZ Export", "Import a CSV or XML export from", "CLZ (formerly Collectorz.com)",
                     "Columns Floppy has no built-in home for become custom collection fields.",
                 )},
+            }
+        if slug == "bookorbit":
+            account = context.get("bookorbit_account")
+            connected = bool(account and account.is_connected)
+            context["account_import_action"] = {
+                "description": _("Import the latest reading data from your connected account.") if connected else
+                    _("Connect this provider before starting an import."),
+                "label": _("Sync now") if connected else _("Open Connection"),
+                "action": reverse("import_bookorbit") if connected else "",
+                "href": "" if connected else reverse("provider_detail", args=[slug]) + "?tab=connection",
+                "csrf": get_token(request), "next": request.get_full_path(),
             }
         if slug == "audiobookshelf":
             account = context.get("audiobookshelf_account")
