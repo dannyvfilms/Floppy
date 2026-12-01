@@ -5,11 +5,13 @@ from unittest.mock import patch
 from django.utils import timezone
 from django_celery_beat.models import PeriodicTask
 
+from integrations.imports import helpers
 from integrations.models import (
     ExternalReference,
     ExternalReferenceReviewStatus,
     IntegrationToken,
     JellyfinAccount,
+    MangaBakaAccount,
     SyncBinding,
 )
 
@@ -577,10 +579,11 @@ class ProviderFormActionTests(FloppyApiTestCase):
 class MangaBakaScheduleTests(FloppyApiTestCase):
     """The native import form schedules a MangaBaka sync."""
 
-    def test_form_creates_a_listed_schedule_without_the_raw_token(self):
+    def test_form_creates_a_listed_schedule(self):
+        MangaBakaAccount.objects.create(user=self.user1, api_token=helpers.encrypt("mb-secret"))
         response = self.call_api(
             "post", "api_provider_form", headers=self.auth_headers, args=("mangabaka", "mangabaka_import"),
-            payload={"tab": "import", "values": {"token": "mb-secret", "frequency": "daily", "time": "04:30"}},
+            payload={"tab": "import", "values": {"frequency": "daily", "time": "04:30"}},
         )
         self.assertEqual(response.status_code, HTTP.OK, response.content)
         task = PeriodicTask.objects.get(task="Import from MangaBaka")

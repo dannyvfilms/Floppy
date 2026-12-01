@@ -207,10 +207,9 @@ def build(request, slug, tab, context):
             {"name": "time", "type": "time", "label": _("Import Time"), "value": str(user.import_time)[:5], "required": True,
              "showWhen": {"name": "frequency", "not": "once"}},
         ], {"mode": user.import_mode}, submit="Import")
-    elif slug == "mangabaka" and tab == "import":
-        # Rebuilt from this form when the native client submits the token.
+    elif slug == "mangabaka" and tab == "import" and context.get("mangabaka_account"):
+        # Rebuilt from this form when the native client submits the account source.
         forms["mangabaka_import"] = _form(request, "mangabaka-import", "import_mangabaka", [
-            {"name": "token", "type": "password", "label": _("MangaBaka API Token"), "value": "", "required": True},
             {"name": "frequency", "type": "select", "label": _("Import Frequency"), "value": "once",
              "options": [{"value": "once", "label": _("One Time Import")}, {"value": "daily", "label": _("Every Day")},
                          {"value": "2days", "label": _("Every 2 Days")}]},

@@ -59,7 +59,7 @@ from integrations.cover_proxy_views import (
     plex_cover,  # noqa: F401
 )
 from integrations.gpodder_api import GPodderAuthError, GPodderClientError
-from integrations.imports import anilist, helpers, mdblist, simkl, trakt
+from integrations.imports import anilist, helpers, mangabaka, mdblist, simkl, trakt
 from integrations.imports import plex as plex_import
 from integrations.imports import psn as psn_import
 from integrations.imports.audiobookshelf import (
@@ -139,6 +139,7 @@ from integrations.models import (
     KoreaderAccount,
     KoreaderDocumentLink,
     LastFMAccount,
+    MangaBakaAccount,
     MDBListAccount,
     MylarInstance,
     PlaytimeSnapshot,
@@ -1326,43 +1327,72 @@ def import_mal(request):
 
 
 @require_POST
-def import_mangabaka(request):
-    """View for importing a manga library from MangaBaka.
-
-    MangaBaka exposes no public per-user API, so the Personal Access Token is
-    the only credential. A recurring schedule keeps it encrypted in the task
-    and is named after the Floppy user, as there is no MangaBaka username.
-    """
-    token = (request.POST.get("token") or "").strip()
+def mangabaka_connect(request):
+    """Save a MangaBaka Personal Access Token and run a first import."""
+    token = (request.POST.get("api_token") or "").strip()
     if not token:
         messages.error(request, "MangaBaka API token is required.")
         return _integration_redirect(request, connected_slug="mangabaka")
 
-    mode = request.POST["mode"]
-    frequency = request.POST.get("frequency", "once")
-    if frequency == "once":
-        tasks.import_mangabaka.delay(
-            token=helpers.encrypt(token),
-            user_id=request.user.id,
-            mode=mode,
-        )
-        messages.info(
+    try:
+        mangabaka.check_token(token)
+    except helpers.MediaImportError as error:
+        messages.error(request, str(error))
+        return _integration_redirect(request, connected_slug="mangabaka")
+    except Exception as error:
+        logger.exception("Failed to connect to MangaBaka")
+        messages.error(
             request,
-            "The task to import media from MangaBaka has been queued.",
+            "Failed to connect to MangaBaka "
+            f"({exception_summary(error)}). Check the logs for details.",
         )
-    else:
-        helpers.create_import_schedule(
-            request.user.username,
-            request,
-            mode,
-            frequency,
-            request.POST.get("time") or str(request.user.import_time)[:5],
-            "MangaBaka",
-            token=helpers.encrypt(token),
-            # Submitting again for the same time replaces the token and mode.
-            extra_kwargs={"mode": mode},
-            replace_existing=True,
-        )
+        return _integration_redirect(request, connected_slug="mangabaka")
+
+    _run_with_lock_retry(
+        "connect MangaBaka",
+        lambda: MangaBakaAccount.objects.update_or_create(
+            user=request.user,
+            defaults={
+                "api_token": helpers.encrypt(token),
+                "connection_broken": False,
+                "last_error_message": "",
+            },
+        ),
+    )
+    messages.success(request, "Connected to MangaBaka.")
+    _start_console_import(
+        request, "MangaBaka", tasks.import_mangabaka, MANGABAKA_TASK_NAME
+    )
+    return _integration_redirect(request, connected_slug="mangabaka")
+
+
+@require_POST
+def mangabaka_disconnect(request):
+    """Forget the MangaBaka token and its schedules."""
+    from django_celery_beat.models import PeriodicTask
+
+    def _disconnect():
+        PeriodicTask.objects.filter(
+            _periodic_task_filter_for_user(request.user.id),
+            task=MANGABAKA_TASK_NAME,
+        ).delete()
+        MangaBakaAccount.objects.filter(user=request.user).delete()
+
+    _run_with_lock_retry("disconnect MangaBaka", _disconnect)
+    messages.info(request, "Disconnected MangaBaka.")
+    return _integration_redirect(request, connected_slug="mangabaka")
+
+
+@require_POST
+def import_mangabaka(request):
+    """Import from the connected MangaBaka account now, or on a schedule."""
+    if getattr(request.user, "mangabaka_account", None) is None:
+        messages.error(request, "Connect MangaBaka before importing.")
+        return _integration_redirect(request, connected_slug="mangabaka")
+
+    _start_console_import(
+        request, "MangaBaka", tasks.import_mangabaka, MANGABAKA_TASK_NAME
+    )
     return _integration_redirect(request, connected_slug="mangabaka")
 
 
@@ -3231,6 +3261,7 @@ XBOX_RECURRING_TASK_NAME = "Import from Xbox (Recurring)"
 PSN_RECURRING_TASK_NAME = "Import from PSN (Recurring)"
 CONSOLE_RECURRING_FREQUENCIES = {"daily": "*", "2days": "*/2"}
 CONSOLE_DEFAULT_IMPORT_TIME = "04:00"
+MANGABAKA_TASK_NAME = "Import from MangaBaka"
 
 
 def _next_crontab_run(crontab):

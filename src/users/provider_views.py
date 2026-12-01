@@ -188,6 +188,7 @@ ACCOUNT_CONNECTIONS = {
                                 ("api_key", "API Key", "password", "Komga API key", True),
                                 ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
     "xbox": ("Connect Xbox", (("api_key", "OpenXBL API key", "password", "OpenXBL API key", False),)),
+    "mangabaka": ("Connect MangaBaka", (("api_token", "MangaBaka API Token", "password", "mb-...", True),)),
     "stremio": ("Connect Stremio", (("email", "Email", "email", "Stremio email", False),
                                     ("password", "Password", "password", "Stremio password", False),
                                     ("auth_key", "Auth key (optional)", "password", "Stremio auth key", False))),
@@ -196,6 +197,11 @@ ACCOUNT_CONNECTIONS = {
 
 # Setup steps that replace the generic connection card text.
 CONNECTION_HELP = {
+    "mangabaka": {
+        "disconnected": "MangaBaka has no public profile API, so a personal access token is required. Create one under Settings → API and apps on MangaBaka, then paste it below.",
+        "connected": "Your account is connected. Choose how often to import on the Import tab.",
+        "attention": "MangaBaka rejected the token. Enter a current one.",
+    },
     "bookorbit": {
         "disconnected": "In BookOrbit 3.8 or newer, open Settings, You, API keys. Create a Read key and set Expires to Never.",
         "attention": "BookOrbit rejected the key. It may have expired. Enter a new key to reconnect.",
@@ -333,6 +339,12 @@ def provider_detail(request, slug):
                 "title": _("Older history"),
                 "description": _("Import the rest from the Import tab."),
                 "label": _("Open Import"), "url": reverse("provider_detail", args=["youtube"]) + "?tab=import",
+            } if account else None
+        if slug == "mangabaka":
+            context["account_connection"]["followUp"] = {
+                "title": _("Automatic import"),
+                "description": _("Choose how often to import on the Import tab."),
+                "label": _("Open Import"), "url": reverse("provider_detail", args=["mangabaka"]) + "?tab=import",
             } if account else None
         if slug == "tautulli":
             context["account_connection"]["messages"] = {

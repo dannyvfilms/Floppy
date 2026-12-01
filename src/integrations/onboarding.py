@@ -284,11 +284,12 @@ ONBOARDING_SOURCES: tuple[OnboardingSource, ...] = (
         "mangabaka",
         (MANGA,),
         "api_key",
+        "mangabaka_account",
         tags=("anime_manga",),
         # MangaBaka keeps other people's libraries off the API entirely, so a
-        # token is the only way in and there is nothing to connect persistently.
-        connect_url_name="import_mangabaka",
-        connect_fields=(("token", "MangaBaka API Token", "password"),),
+        # token is the only way in.
+        connect_url_name="mangabaka_connect",
+        connect_fields=(("api_token", "MangaBaka API Token", "password"),),
     ),
     OnboardingSource(
         "hltb",

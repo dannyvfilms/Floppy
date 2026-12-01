@@ -12,6 +12,7 @@ from django_celery_beat.models import PeriodicTask
 from app.models import Item, Manga, MediaTypes, Sources, Status
 from integrations import tasks
 from integrations.imports import helpers, mangabaka
+from integrations.models import MangaBakaAccount
 
 RAW_TOKEN = "mb-test-token"
 
@@ -261,47 +262,78 @@ class ImportMangaBaka(TestCase):
         self.assertIn("no series id", warnings)
 
 
-class MangaBakaScheduleViewTests(TestCase):
-    """The import form runs once or creates a recurring sync."""
+class MangaBakaAccountViewTests(TestCase):
+    """The token is saved on Connection; Import only runs or schedules."""
 
     def setUp(self):
         self.user = get_user_model().objects.create_user(username="reader", password="pw")
         self.client.force_login(self.user)
 
-    def _post(self, **overrides):
-        data = {"token": RAW_TOKEN, "mode": "new", "frequency": "daily", "time": "04:30"}
+    def _account(self):
+        return MangaBakaAccount.objects.create(
+            user=self.user, api_token=helpers.encrypt(RAW_TOKEN),
+        )
+
+    def _import(self, **overrides):
+        data = {"mode": "new", "frequency": "daily", "time": "04:30"}
         data.update(overrides)
         return self.client.post(reverse("import_mangabaka"), data)
 
-    def test_one_time_import_schedules_nothing(self):
+    def test_connect_saves_the_token_encrypted_and_runs_a_first_import(self):
+        with (
+            patch("app.providers.services.api_request", return_value=page_payload([])),
+            patch.object(tasks.import_mangabaka, "delay") as delay,
+        ):
+            self.client.post(reverse("mangabaka_connect"), {"api_token": RAW_TOKEN})
+        account = MangaBakaAccount.objects.get(user=self.user)
+        self.assertEqual(helpers.decrypt(account.api_token), RAW_TOKEN)
+        delay.assert_called_once_with(user_id=self.user.id, mode="new")
+
+    def test_connect_refuses_a_rejected_token(self):
+        with patch("app.providers.services.api_request", side_effect=http_error(401)):
+            self.client.post(reverse("mangabaka_connect"), {"api_token": RAW_TOKEN})
+        self.assertFalse(MangaBakaAccount.objects.exists())
+
+    def test_import_without_an_account_does_nothing(self):
         with patch.object(tasks.import_mangabaka, "delay") as delay:
-            self._post(frequency="once")
-        delay.assert_called_once()
+            self._import()
+        delay.assert_not_called()
         self.assertFalse(PeriodicTask.objects.filter(task="Import from MangaBaka").exists())
 
-    def test_recurring_import_stores_an_encrypted_token_and_is_listed(self):
-        with patch.object(tasks.import_mangabaka, "delay") as delay:
-            self._post()
-        delay.assert_not_called()
+    def test_schedule_stores_no_token_and_is_listed(self):
+        self._account()
+        self._import()
         task = PeriodicTask.objects.get(task="Import from MangaBaka")
-        kwargs = json.loads(task.kwargs)
-        self.assertNotEqual(kwargs["token"], RAW_TOKEN)
-        self.assertEqual(helpers.decrypt(kwargs["token"]), RAW_TOKEN)
+        self.assertEqual(json.loads(task.kwargs), {"user_id": self.user.id, "mode": "new"})
         schedules = self.user.get_import_tasks(sources={"mangabaka"})["schedules"]
         self.assertEqual([row["source"] for row in schedules], ["mangabaka"])
 
-    def test_resubmitting_replaces_the_token_and_mode(self):
-        self._post()
-        self._post(token="mb-new-token", mode="overwrite")
-        task = PeriodicTask.objects.get(task="Import from MangaBaka")
-        kwargs = json.loads(task.kwargs)
-        self.assertEqual(helpers.decrypt(kwargs["token"]), "mb-new-token")
-        self.assertEqual(kwargs["mode"], "overwrite")
-
-    def test_scheduled_task_runs_with_its_stored_arguments(self):
-        self._post()
+    def test_scheduled_run_reads_the_account_and_records_success(self):
+        account = self._account()
+        account.connection_broken = True
+        account.save()
+        self._import()
         kwargs = json.loads(PeriodicTask.objects.get(task="Import from MangaBaka").kwargs)
-        payload = page_payload([entry_payload(7)])
-        with patch("app.providers.services.api_request", return_value=payload):
+        with patch("app.providers.services.api_request", return_value=page_payload([entry_payload(7)])):
             tasks.import_mangabaka.apply(kwargs=kwargs, throw=True)
+        account.refresh_from_db()
         self.assertEqual(Manga.objects.filter(user=self.user).count(), 1)
+        self.assertFalse(account.connection_broken)
+        self.assertIsNotNone(account.last_sync_at)
+
+    def test_rejected_token_marks_the_account(self):
+        account = self._account()
+        with (
+            patch("app.providers.services.api_request", side_effect=http_error(401)),
+            self.assertRaises(helpers.ConnectionAuthError),
+        ):
+            tasks.import_mangabaka.apply(kwargs={"user_id": self.user.id, "mode": "new"}, throw=True)
+        account.refresh_from_db()
+        self.assertTrue(account.connection_broken)
+
+    def test_disconnect_removes_the_token_and_schedules(self):
+        self._account()
+        self._import()
+        self.client.post(reverse("mangabaka_disconnect"))
+        self.assertFalse(MangaBakaAccount.objects.exists())
+        self.assertFalse(PeriodicTask.objects.filter(task="Import from MangaBaka").exists())

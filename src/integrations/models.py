@@ -3169,3 +3169,34 @@ class YouTubeSeenPlay(models.Model):
     def __str__(self):
         """Readable representation."""
         return f"YouTubeSeenPlay({self.account_id}, {self.key})"
+
+
+class MangaBakaAccount(models.Model):
+    """Store a user's MangaBaka token and sync state."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="mangabaka_account",
+    )
+    api_token = models.TextField(help_text="Encrypted MangaBaka Personal Access Token")
+    last_sync_at = models.DateTimeField(null=True, blank=True)
+    connection_broken = models.BooleanField(default=False)
+    last_error_message = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "MangaBaka account"
+        verbose_name_plural = "MangaBaka accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"MangaBakaAccount({self.user.username})"
+
+    @property
+    def is_connected(self):
+        """Return True when the account appears connected."""
+        return bool(self.api_token) and not self.connection_broken

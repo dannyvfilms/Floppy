@@ -258,15 +258,17 @@ def _youtube_sources(request, preferences, context):
 
 
 def _mangabaka_sources(request, preferences, context):
-    token = _import_source(
-        request, preferences, action="import_mangabaka",
-        description=_("MangaBaka has no public profile API, so a personal access token is required. Create one under Settings \u2192 API and apps on MangaBaka, then paste it below."),
-        textFields=[{"name": "token", "label": _("MangaBaka API Token"), "type": "password",
-                     "placeholder": "mb-...", "required": True}],
-        blockedLabel=_("This import mode is not supported by this provider."),
-        native={"type": "form", "key": "mangabaka_import"},
-    )
-    return _sourced_import(preferences, [("token", _("API token"), token)])
+    account = context.get("mangabaka_account")
+    if account:
+        source = _import_source(
+            request, preferences, action="import_mangabaka",
+            description=_("Import manga from a MangaBaka library."),
+            blockedLabel=_("This import mode is not supported by this provider."),
+            native={"type": "form", "key": "mangabaka_import"},
+        )
+    else:
+        source = _needs_connection(request, preferences, "mangabaka", _("Connect MangaBaka to import automatically."))
+    return _sourced_import(preferences, [("account", _("MangaBaka account"), source)])
 
 
 # Providers share this card; those with more than one way to import get a Source dropdown.
