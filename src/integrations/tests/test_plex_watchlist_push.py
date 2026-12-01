@@ -11,10 +11,12 @@ from app.models import Item, MediaTypes, Sources
 from integrations import plex as plex_api
 from integrations.models import PlexAccount
 from integrations.plex_watchlist_push import (
+    PUSH_MEDIA_TYPES,
     PlexWatchlistPushError,
     candidate_guids,
     cloud_rating_key,
     resolve_target_item,
+    target_from_metadata,
     toggle_watchlist,
 )
 
@@ -90,7 +92,8 @@ class PlexWatchlistPushApiTests(TestCase):
     @patch("integrations.plex.requests.get")
     def test_watchlisted_at_absent_when_section_lacks_key(self, mock_get):
         mock_get.return_value = _response(
-            200, {"MediaContainer": {"Metadata": [{"ratingKey": "other"}], "totalSize": 1}}
+            200,
+            {"MediaContainer": {"Metadata": [{"ratingKey": "other"}], "totalSize": 1}},
         )
         self.assertIsNone(plex_api.watchlisted_at("token", CLOUD_KEY))
 
@@ -139,6 +142,41 @@ class PlexWatchlistPushServiceTests(TestCase):
         self.assertEqual(
             candidate_guids(self.movie), ["imdb://tt1375666", "tmdb://603"]
         )
+
+    def test_metadata_target_gears_guids_to_the_route_id(self):
+        target = target_from_metadata(
+            MediaTypes.SEASON.value,
+            "1399",
+            {
+                "title": "Game of Thrones",
+                "provider_external_ids": {"imdb_id": "tt0944947", "tvdb_id": "121361"},
+            },
+        )
+        self.assertEqual(
+            candidate_guids(target),
+            ["imdb://tt0944947", "tmdb://1399", "tvdb://121361"],
+        )
+        self.assertEqual(PUSH_MEDIA_TYPES[target.media_type], "show")
+
+    @patch("integrations.plex.requests.get")
+    def test_transient_target_does_not_create_an_item(self, mock_get):
+        mock_get.return_value = _response(
+            200,
+            _search_response([_cloud_entry(extra_guids=[{"id": "imdb://tt1375666"}])]),
+        )
+        target = target_from_metadata(
+            MediaTypes.MOVIE.value,
+            "1595124",
+            {
+                "title": "Steps",
+                "provider_external_ids": {"imdb_id": "tt1375666"},
+                "release_date": "2026-11-20",
+            },
+        )
+        before = Item.objects.count()
+        self.assertEqual(cloud_rating_key(target, "token"), CLOUD_KEY)
+        self.assertEqual(Item.objects.count(), before)
+        self.assertFalse(Item.objects.filter(media_id="1595124").exists())
 
     def test_stored_cloud_key_avoids_the_network(self):
         self.movie.provider_external_ids = {"plex_cloud_key": "stored-key"}
@@ -215,12 +253,15 @@ class PlexWatchlistPushServiceTests(TestCase):
     def test_toggle_adds_when_absent_and_removes_when_present(self, mock_get, mock_put):
         def state_get(url, **kwargs):
             if "watchlist/all" in url:
-                entries = (
-                    [{"ratingKey": CLOUD_KEY}] if state_get.on_watchlist else []
-                )
+                entries = [{"ratingKey": CLOUD_KEY}] if state_get.on_watchlist else []
                 return _response(
                     200,
-                    {"MediaContainer": {"Metadata": entries, "totalSize": len(entries)}},
+                    {
+                        "MediaContainer": {
+                            "Metadata": entries,
+                            "totalSize": len(entries),
+                        }
+                    },
                 )
             return _response(
                 200,
@@ -266,13 +307,59 @@ class PlexWatchlistPanelViewTests(TestCase):
         self.client.force_login(self.user)
         self.assertEqual(self.client.get(self.url).status_code, 404)
 
-    def test_unknown_media_is_404(self):
+    def test_untracked_title_renders_a_panel_from_provider_metadata(self):
+        """A Discover title has no Item row; the panel must still work."""
         PlexAccount.objects.create(user=self.user, plex_token="token")
         self.client.force_login(self.user)
-        self.assertEqual(
-            self.client.get(reverse("plex_watchlist", args=["movie", 999])).status_code,
-            404,
+        metadata = {
+            "title": "Steps",
+            "provider_external_ids": {"imdb_id": "tt1375666"},
+            "release_date": "2026-11-20",
+        }
+
+        def plex_get(url, **kwargs):
+            if "watchlist/all" in url:
+                return _response(
+                    200, {"MediaContainer": {"Metadata": [], "totalSize": 0}}
+                )
+            return _response(
+                200,
+                _search_response(
+                    [_cloud_entry(extra_guids=[{"id": "imdb://tt1375666"}])]
+                ),
+            )
+
+        with (
+            patch(
+                "integrations.plex_watchlist_push_views.services.get_media_metadata",
+                return_value=metadata,
+            ),
+            patch("integrations.plex.requests.get", side_effect=plex_get),
+        ):
+            response = self.client.get(
+                reverse("plex_watchlist", args=["movie", 1595124])
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Add to Plex watchlist")
+        self.assertContains(
+            response,
+            "tv.plex.provider.discover/details?key=%2Flibrary%2Fmetadata%2F"
+            + CLOUD_KEY,
         )
+        self.assertFalse(Item.objects.filter(media_id="1595124").exists())
+
+    def test_metadata_failure_still_renders_a_panel(self):
+        """HTMX does not swap 4xx/5xx, so a failure must be a 200 panel."""
+        PlexAccount.objects.create(user=self.user, plex_token="token")
+        self.client.force_login(self.user)
+        with patch(
+            "integrations.plex_watchlist_push_views.services.get_media_metadata",
+            side_effect=RuntimeError("tmdb down"),
+        ):
+            response = self.client.get(reverse("plex_watchlist", args=["movie", 999]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Could not load this title")
 
     @patch("integrations.plex.requests.get")
     def test_get_offers_add_when_absent(self, mock_get):
@@ -283,6 +370,12 @@ class PlexWatchlistPanelViewTests(TestCase):
         self.client.force_login(self.user)
         response = self.client.get(self.url)
         self.assertContains(response, "Add to Plex watchlist")
+        self.assertContains(
+            response,
+            "tv.plex.provider.discover/details?key=%2Flibrary%2Fmetadata%2F"
+            + CLOUD_KEY,
+        )
+        self.assertNotContains(response, "section/watchlist")
 
     @patch("integrations.plex.requests.put")
     @patch("integrations.plex.requests.get")

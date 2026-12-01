@@ -17,8 +17,9 @@ with (#2171).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+from app import helpers
 from app.models import Item, MediaTypes, Sources
 from integrations import plex as plex_api
 
@@ -43,6 +44,80 @@ class PlexWatchlistState:
     title: str
     rating_key: str
     on_watchlist: bool
+
+
+@dataclass(frozen=True)
+class PlexTarget:
+    """A title Plex can identify, whether or not Floppy has an Item row.
+
+    Discover pages render catalog titles that were never tracked, so the panel
+    cannot require a DB row: without one the target is rebuilt from provider
+    metadata. When a row does exist it is kept in ``cache_item`` so a resolved
+    cloud key can be cached on the item; a transient target simply skips that
+    optimization.
+    """
+
+    media_id: str
+    source: str
+    media_type: str
+    title: str
+    year: int | None = None
+    external_ids: dict[str, str] = field(default_factory=dict)
+    cache_item: Item | None = field(default=None, compare=False, repr=False)
+
+
+def target_from_item(item: Item) -> PlexTarget:
+    """Return the push target for a stored item, keeping it as the cache sink."""
+    release = item.release_datetime
+    return PlexTarget(
+        media_id=str(item.media_id),
+        source=item.source,
+        media_type=item.media_type,
+        title=str(item.title or ""),
+        year=release.year if release else None,
+        external_ids=dict(item.provider_external_ids or {}),
+        cache_item=item,
+    )
+
+
+def target_from_metadata(
+    media_type: str,
+    media_id: str,
+    metadata: dict,
+    *,
+    source: str = Sources.TMDB.value,
+) -> PlexTarget:
+    """Return a push target from provider metadata for an untracked title.
+
+    ``media_type`` stays the route type (season included) because it decides
+    the Plex push kind; ``media_id`` is the route id, which for a season is the
+    show's id, exactly what the Plex watchlist needs.
+    """
+    external_ids = {
+        str(key): str(value)
+        for key, value in (metadata.get("provider_external_ids") or {}).items()
+        if value
+    }
+    for key in ("imdb_id", "tvdb_id", "tmdb_id"):
+        value = metadata.get(key)
+        if value and key not in external_ids:
+            external_ids[key] = str(value)
+    release = helpers.extract_release_datetime(metadata)
+    return PlexTarget(
+        media_id=str(media_id),
+        source=source,
+        media_type=media_type,
+        title=str(metadata.get("title") or ""),
+        year=release.year if release else None,
+        external_ids=external_ids,
+    )
+
+
+def _as_target(item_or_target: Item | PlexTarget) -> PlexTarget:
+    """Accept either a stored item or an already-built target."""
+    if isinstance(item_or_target, PlexTarget):
+        return item_or_target
+    return target_from_item(item_or_target)
 
 
 def resolve_target_item(source: str, media_type: str, media_id: str) -> Item | None:
@@ -72,15 +147,17 @@ def resolve_target_item(source: str, media_type: str, media_id: str) -> Item | N
     return None
 
 
-def candidate_guids(item: Item) -> list[str]:
+def candidate_guids(item_or_target: Item | PlexTarget) -> list[str]:
     """Return the Plex GUIDs that can identify this item in the catalog."""
-    external_ids = item.provider_external_ids or {}
+    target = _as_target(item_or_target)
+    external_ids = target.external_ids or {}
     guids = []
     imdb_id = external_ids.get("imdb_id")
     if imdb_id:
         guids.append(f"imdb://{imdb_id}")
-    if item.source == Sources.TMDB.value:
-        guids.append(f"tmdb://{item.media_id}")
+    if target.source == Sources.TMDB.value:
+        tmdb_id = external_ids.get("tmdb_id") or target.media_id
+        guids.append(f"tmdb://{tmdb_id}")
     tvdb_id = external_ids.get("tvdb_id")
     if tvdb_id:
         guids.append(f"tvdb://{tvdb_id}")
@@ -159,8 +236,17 @@ def _title_year_match(
     return matches[0] if len(matches) == 1 else None
 
 
-def remember_cloud_key(item: Item, rating_key: str) -> None:
-    """Cache the resolved cloud key on the item without clobbering other ids."""
+def remember_cloud_key(item_or_target: Item | PlexTarget, rating_key: str) -> None:
+    """Cache the resolved cloud key on the item without clobbering other ids.
+
+    A transient target (an untracked Discover title) has no row to write to; it
+    is rebuilt on the next panel open, which is cheaper than persisting a
+    half-populated Item just to hold one key.
+    """
+    target = _as_target(item_or_target)
+    item = target.cache_item
+    if item is None or item.pk is None:
+        return
     external_ids = dict(item.provider_external_ids or {})
     if external_ids.get(CLOUD_KEY_FIELD) == rating_key:
         return
@@ -169,7 +255,9 @@ def remember_cloud_key(item: Item, rating_key: str) -> None:
     item.save(update_fields=["provider_external_ids"])
 
 
-def cloud_rating_key(item: Item, plex_token: str, *, refresh: bool = False) -> str:
+def cloud_rating_key(
+    item_or_target: Item | PlexTarget, plex_token: str, *, refresh: bool = False
+) -> str:
     """Resolve (and cache) the Plex cloud rating key for an item.
 
     The lookup order is deliberately deterministic: a stored key needs no
@@ -177,59 +265,61 @@ def cloud_rating_key(item: Item, plex_token: str, *, refresh: bool = False) -> s
     external ids, and only when Plex's own rows carry no ids at all does a
     unique title-and-year agreement count.
     """
-    kind = PUSH_MEDIA_TYPES.get(item.media_type)
+    target = _as_target(item_or_target)
+    kind = PUSH_MEDIA_TYPES.get(target.media_type)
     if kind is None:
-        msg = f"Plex watchlist does not support {item.media_type} items"
+        msg = f"Plex watchlist does not support {target.media_type} items"
         raise PlexWatchlistPushError(msg)
 
-    stored = (item.provider_external_ids or {}).get(CLOUD_KEY_FIELD)
+    stored = (target.external_ids or {}).get(CLOUD_KEY_FIELD)
     if stored and not refresh:
         return str(stored)
 
-    if not item.title:
-        msg = f"Plex cannot match {item.pk} without a title."
+    if not target.title:
+        msg = "Plex cannot match this title without a name."
         raise PlexWatchlistPushError(msg)
 
-    guids = candidate_guids(item)
-    candidates = plex_api.search_cloud_items(plex_token, item.title, kind=kind)
+    guids = candidate_guids(target)
+    candidates = plex_api.search_cloud_items(plex_token, target.title, kind=kind)
     entry = _matching_entry(candidates, kind, guids)
     if entry is None:
-        year = item.release_datetime.year if item.release_datetime else None
-        entry = _title_year_match(candidates, kind, item.title, year)
+        entry = _title_year_match(candidates, kind, target.title, target.year)
 
     if entry is None:
-        msg = f"Plex could not match {item.title} in its catalog."
+        msg = f"Plex could not match {target.title} in its catalog."
         raise PlexWatchlistPushError(msg)
 
     rating_key = _entry_rating_key(entry)
     if not rating_key:
-        msg = f"Plex returned no watchlist key for {item.title}."
+        msg = f"Plex returned no watchlist key for {target.title}."
         raise PlexWatchlistPushError(msg)
 
-    remember_cloud_key(item, rating_key)
+    remember_cloud_key(target, rating_key)
     return rating_key
 
 
-def watchlist_state(user, item: Item) -> PlexWatchlistState:
+def watchlist_state(user, item_or_target: Item | PlexTarget) -> PlexWatchlistState:
     """Return whether the connected Plex account has the item watchlisted."""
+    target = _as_target(item_or_target)
     plex_account = getattr(user, "plex_account", None)
     if plex_account is None or not plex_account.plex_token:
         msg = "Connect Plex before changing the watchlist."
         raise PlexWatchlistPushError(msg)
     token = plex_account.plex_token
-    rating_key = cloud_rating_key(item, token)
+    rating_key = cloud_rating_key(target, token)
     on_watchlist = bool(plex_api.watchlisted_at(token, rating_key))
     return PlexWatchlistState(
-        title=item.title, rating_key=rating_key, on_watchlist=on_watchlist
+        title=target.title, rating_key=rating_key, on_watchlist=on_watchlist
     )
 
 
-def toggle_watchlist(user, item: Item) -> bool:
+def toggle_watchlist(user, item_or_target: Item | PlexTarget) -> bool:
     """Add the item to the Plex watchlist, or remove it when already there.
 
     Returns the resulting state: True when the title ended up watchlisted.
     """
-    state = watchlist_state(user, item)
+    target = _as_target(item_or_target)
+    state = watchlist_state(user, target)
     token = user.plex_account.plex_token
     if state.on_watchlist:
         plex_api.remove_from_watchlist(token, state.rating_key)

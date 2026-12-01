@@ -207,7 +207,7 @@
                         hx-get="{% url 'plex_watchlist' media_type media.media_id %}"
                         hx-target="#{% component_id 'plex-watchlist' media %}"
                         hx-trigger="click"
-                        @click="plexWatchlistOpen = true"><img src="{% static "img/plex-logo.svg" %}" alt="" aria-hidden="true" class="h-5 w-5 object-contain"></button>
+                        @click="plexWatchlistOpen = true"><img src="{% static "img/plex-logo.svg" %}" alt="" aria-hidden="true" class="h-4 w-4 object-contain"></button>
 
                 <template x-teleport="body">
                 <div x-show="plexWatchlistOpen"

@@ -41,11 +41,13 @@
     </form>
   {% endif %}
 
-  <a href="{{ watchlist_page_url }}"
-     target="_blank"
-     rel="noreferrer"
-     class="mt-4 inline-flex items-center gap-2 text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text)]">
-    {% include "app/icons/external-link.svg" with classes="w-4 h-4" %}
-    {% translate "Open Plex Watchlist" %}
-  </a>
+  {% if plex_item_url %}
+    <a href="{{ plex_item_url }}"
+       target="_blank"
+       rel="noreferrer"
+       class="mt-4 inline-flex items-center gap-2 text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text)]">
+      {% include "app/icons/external-link.svg" with classes="w-4 h-4" %}
+      {% translate "Open on Plex" %}
+    </a>
+  {% endif %}
 </div>

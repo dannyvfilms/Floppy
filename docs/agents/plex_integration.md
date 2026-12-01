@@ -116,18 +116,26 @@ direction of `PlexAccount`; the inbound mirror stays in
     servers do not own can still be watchlisted, which is what tools like
     watchlistarr downstream into Sonarr/Radarr rely on.
 -   **Resolution order is deterministic:** a `plex_cloud_key` cached in
-    `Item.provider_external_ids` → a catalog composite lookup
-    (`metadata.provider.plex.tv/library/sections/all/composite?guids=`)
-    against the item's `imdb://`, `tmdb://` and `tvdb://` GUIDs → a Discover
-    title search whose candidates are accepted only when they carry one of
-    the same external ids. No name-only guessing: a wrong match writes to
-    the user's real Plex account.
+    `Item.provider_external_ids` → a Discover title search whose candidates are
+    accepted only when they carry one of the same external ids (`imdb://`,
+    `tmdb://`, `tvdb://`). No name-only guessing: a wrong match writes to the
+    user's real Plex account.
+-   **Untracked Discover titles work too.** A detail page opened from Discover
+    may have no `Item` row at all. The panel then builds the same identity from
+    cached TMDB metadata (title, release year, `provider_external_ids`) instead
+    of creating a half-populated row; strict external-id matching is identical
+    for tracked and untracked titles, and the resolved cloud key is only cached
+    when a row exists to hold it.
 -   **The cached key is self-healing.** Provider syncs may rewrite
     `provider_external_ids` wholesale; a missing key simply re-resolves, so
     the cache is an optimization, not a source of truth.
 -   **Season and anime routes resolve to the show row** (Plex watchlists
     shows as a whole); only TMDB-sourced movies, shows and anime offer the
     chip, matching the Seerr chip's ground rule.
+-   **The panel links to the title, not the watchlist.** "Open on Plex" uses
+    Plex Web's Discover deep link
+    (`#!/provider/tv.plex.provider.discover/details?key=%2Flibrary%2Fmetadata%2F<ratingKey>`),
+    built from the same cloud key the toggle uses.
 -   **404 on userState is a normal answer** meaning "not watchlisted"; the
     panel renders state from the account on every open and re-reads it after
     a toggle so Plex, not the click, decides what the button says next.
