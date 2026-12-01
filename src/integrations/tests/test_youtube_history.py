@@ -260,7 +260,7 @@ class ParserTests(TestCase):
             "-H 'Origin: https://www.youtube.com' \\\n-H 'Accept: */*'"
         )
 
-        with self.assertRaisesMessage(helpers.MediaImportError, "named history"):
+        with self.assertRaisesMessage(helpers.MediaImportError, "Document request named history"):
             api.parse_cookie_header(paste)
 
     def test_a_link_is_explained(self):

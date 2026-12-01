@@ -325,10 +325,10 @@ def provider_detail(request, slug):
         if slug == "youtube":
             context["account_connection"]["messages"] = {
                 "disconnected": _(
-                    "In a private window, sign in and open youtube.com/feed/history. In developer tools, "
-                    "open Network, reload, right-click the request named history and choose Copy as cURL. "
-                    "Paste it all here, then close the window. Unofficial, at your own risk. Treat it like "
-                    "a password."),
+                    "In a private window, sign in to youtube.com/feed/history. Open developer tools > Network "
+                    "and reload. Right-click the Document request named history (or an XHR/Fetch request "
+                    "containing youtubei), Copy as cURL, paste it here and close the window. Unofficial, at "
+                    "your own risk. Treat it like a password."),
                 "connected": _("Your history syncs every 15 minutes. Paste a new cURL to replace the sign-in."),
                 "attention": _("YouTube signed this session out. Paste a new cURL."),
             }

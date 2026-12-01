@@ -29,10 +29,17 @@ API](#other-ways-to-get-history-in) instead.
 2. Open the developer tools and their Network tab, then reload the page. In
    Safari, first turn on **Settings > Advanced > Show features for web
    developers**; the tools are then under **Develop > Show Web Inspector**.
-3. Right-click the request named **history** (the page itself, usually first in
-   the list) and choose **Copy as cURL**. The copy must contain a `Cookie` line
-   (or `-b`). Other requests, such as ones to `youtube.com` without `www`, carry
-   no sign-in. If Safari's copy has no cookie line, use Chrome or Firefox.
+3. Right-click one of these and choose **Copy as cURL**:
+
+   | Type filter | Name | Address |
+   |---|---|---|
+   | Document | `history` | `https://www.youtube.com/feed/history` |
+   | XHR/Fetch (if the first is missing) | `browse`, or any other | contains `www.youtube.com/youtubei/` |
+
+   The Document request only appears when the page is reloaded with the Network
+   tab already open. The copy must contain a `Cookie` line (or `-b`). Other
+   requests, such as ones to `youtube.com` without `www`, carry no sign-in. If
+   Safari's copy has no cookie line, use Chrome or Firefox.
 4. In Floppy, open **Providers > YouTube > Connection**, paste all of it and
    connect. Floppy takes the sign-in cookies out of it and discards the rest.
    The `Cookie` header value on its own also works. A link does not: it carries
@@ -137,7 +144,7 @@ The Activity tab lists every run. No browser and no new dependency is involved.
 
 | Message | What to do |
 |---|---|
-| "That request carried no cookies" | Copy the request named **history** on `youtube.com/feed/history`, not another one |
+| "That request carried no cookies" | Copy one of the two requests in [Connect](#connect), not another one |
 | "No YouTube sign-in found in that" | The cookies are there but you are signed out in that window. Sign in, reload and copy again |
 | "A link doesn't carry your sign-in" | Copy the request as cURL, not its address |
 | "YouTube signed this session out" | Reconnect with a new copy from a private window |

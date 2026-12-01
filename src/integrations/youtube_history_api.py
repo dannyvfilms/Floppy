@@ -97,8 +97,9 @@ CURL_COOKIE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 PICK_REQUEST = (
-    "Open youtube.com/feed/history signed in, reload with the Network tab open, "
-    "right-click the request named history and choose Copy as cURL."
+    "With the Network tab open, reload youtube.com/feed/history signed in. Copy "
+    "as cURL the Document request named history, or any XHR/Fetch request with "
+    "youtubei in its address."
 )
 HEADER_LINE = re.compile(r"^\s*cookie:\s*(?P<value>.+)$", re.IGNORECASE | re.MULTILINE)
 DATE_LABEL = re.compile(r"^([A-Za-z]{3,9})\.? (\d{1,2})(?:, (\d{4}))?$")
