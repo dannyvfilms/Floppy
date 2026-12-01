@@ -325,7 +325,7 @@ def provider_detail(request, slug):
         if slug == "youtube":
             context["account_connection"]["messages"] = {
                 "disconnected": _(
-                    "Follow the steps below, then paste here. Unofficial, at your own risk. Treat it like a password."),
+                    "Paste the copied request here. Unofficial, at your own risk. Treat it like a password."),
                 "connected": _("Your history syncs every 15 minutes. Paste a new cURL to replace the sign-in."),
                 "attention": _("YouTube signed this session out. Paste a new cURL."),
             }
