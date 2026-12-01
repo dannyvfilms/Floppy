@@ -2028,6 +2028,9 @@ CELERY_TASK_ROUTES = {
     "Import from Hardcover Account": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Pocket Casts (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from GPodder (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Import from YouTube History (Recurring)": {
+        "priority": CELERY_TASK_PRIORITY_FOLLOWUP,
+    },
     "Migrate TV shows to preferred metadata provider": {
         "priority": CELERY_TASK_PRIORITY_BACKGROUND,
     },

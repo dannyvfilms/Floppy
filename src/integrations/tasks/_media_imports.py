@@ -1,5 +1,6 @@
 import json
 import logging
+from datetime import timedelta
 
 from celery import current_task, shared_task
 from django.contrib.auth import get_user_model
@@ -55,6 +56,7 @@ from integrations.imports import (
     wetrakr,
     xbox,
     yamtrack,
+    youtube_history,
     youtube_takeout,
 )
 from integrations.jellyfin_client import JellyfinClientError
@@ -63,7 +65,7 @@ from integrations.jellyfin_sync import (
     JellyfinPushSyncService,
     format_jellyfin_push_message,
 )
-from integrations.models import ImportRun
+from integrations.models import ImportRun, YouTubeAccount
 from integrations.plex_watchlist import PlexWatchlistSyncService
 from integrations.tasks import _jellyfin_health
 from integrations.tasks._import_helpers import (
@@ -77,6 +79,8 @@ from integrations.tasks._import_helpers import (
     TAUTULLI_IMPORT_TIME_LIMIT,
     WETRAKR_IMPORT_SOFT_TIME_LIMIT,
     WETRAKR_IMPORT_TIME_LIMIT,
+    YOUTUBE_HISTORY_SOFT_TIME_LIMIT,
+    YOUTUBE_HISTORY_TIME_LIMIT,
     YOUTUBE_TAKEOUT_IMPORT_SOFT_TIME_LIMIT,
     YOUTUBE_TAKEOUT_IMPORT_TIME_LIMIT,
     _run_file_import,
@@ -122,6 +126,7 @@ DAY_SCOPED_IMPORTERS = (
     mdblist.importer,
     stremio.importer,
     tautulli.importer,
+    youtube_history.importer,
 )
 
 # A sync that dies leaves its lock behind; it expires on its own after this.
@@ -271,14 +276,20 @@ def import_media(
         except BaseException:
             ImportRun.objects.filter(pk=import_run.pk).update(status=ImportRun.Status.FAILED)
             raise
-    elif has_imported_media(imported_counts) and importer_func == gpodder.importer:
+    elif has_imported_media(imported_counts) and importer_func in (
+        gpodder.importer,
+        youtube_history.importer,
+    ):
         # GPodder saves each play through the ORM, so post_save already marked
         # the touched history and statistics days (it is day scoped, so no
         # sweep is left behind), and the importer queues a calendar reload for
         # just the items it created. It polls every 15 minutes; a library-wide
         # rebuild per imported play kept a small host busy (#1158).
+        # The YouTube history sync is the same, and its videos carry no upload
+        # date, so it has nothing to put on the calendar.
         logger.info(
-            "import_catchup_skipped reason=signal_writes importer=gpodder user_id=%s",
+            "import_catchup_skipped reason=signal_writes importer=%s user_id=%s",
+            source,
             user_id,
         )
     elif has_imported_media(imported_counts) and day_scoped:
@@ -605,6 +616,111 @@ def import_tautulli(user_id, full=False):
 def import_tautulli_recurring(user_id):
     """Catch up on new Tautulli history (hourly, and after a webhook)."""
     return _run_tautulli_import(user_id)
+
+
+YOUTUBE_HISTORY_RECURRING_TASK_NAME = "Import from YouTube History (Recurring)"
+# YouTube documents no safe rate. One page or two every 15 minutes is far less
+# than a person scrolling their own history.
+YOUTUBE_HISTORY_INTERVAL_MINUTES = 15
+# A dead session does not revive, so it is checked rarely.
+YOUTUBE_HISTORY_BROKEN_PROBE = timedelta(hours=6)
+
+
+def ensure_youtube_history_schedule(user):
+    """Create the user's recurring YouTube history sync."""
+    from django_celery_beat.models import IntervalSchedule, PeriodicTask
+
+    if PeriodicTask.objects.filter(
+        task=YOUTUBE_HISTORY_RECURRING_TASK_NAME,
+        **helpers.periodic_task_user_kwargs(user.id),
+    ).exists():
+        return
+    interval, _ = IntervalSchedule.objects.get_or_create(
+        every=YOUTUBE_HISTORY_INTERVAL_MINUTES,
+        period=IntervalSchedule.MINUTES,
+    )
+    PeriodicTask.objects.create(
+        # The Activity tab reads the username between "for " and " (every".
+        name=(
+            f"Import from YouTube History for {user.username} "
+            f"(every {YOUTUBE_HISTORY_INTERVAL_MINUTES} minutes)"
+        ),
+        task=YOUTUBE_HISTORY_RECURRING_TASK_NAME,
+        interval=interval,
+        kwargs=json.dumps({"user_id": user.id}),
+        start_time=timezone.now(),
+        enabled=True,
+    )
+
+
+def remove_youtube_history_schedule(user):
+    """Drop the user's recurring YouTube history sync."""
+    from django_celery_beat.models import PeriodicTask
+
+    PeriodicTask.objects.filter(
+        task=YOUTUBE_HISTORY_RECURRING_TASK_NAME,
+        **helpers.periodic_task_user_kwargs(user.id),
+    ).delete()
+
+
+def _run_youtube_history(user_id, *, full=False, scheduled=False):
+    """Run one sync per account at a time, honouring any back-off."""
+    account = YouTubeAccount.objects.filter(user_id=user_id).first()
+    if account is None:
+        return "No YouTube account is connected."
+    if scheduled and not full:
+        if account.retry_after and timezone.now() < account.retry_after:
+            return "Waiting before asking YouTube again."
+        if not connection_health.due_for_probe(
+            account,
+            interval=YOUTUBE_HISTORY_BROKEN_PROBE,
+        ):
+            return "Waiting for the YouTube account to be reconnected."
+
+    lock = f"youtube-history:{user_id}"
+    again = f"{lock}:full"
+    if not cache.add(lock, 1, YOUTUBE_HISTORY_TIME_LIMIT):
+        if full:
+            cache.set(again, 1, YOUTUBE_HISTORY_TIME_LIMIT)
+        return "A YouTube sync is already running."
+    try:
+        return import_media(
+            youtube_history.importer,
+            youtube_history.FULL if full else None,
+            user_id,
+            "new",
+        )
+    except helpers.MediaImportError as error:
+        logger.warning("YouTube history sync failed for user %s: %s", user_id, error)
+        return f"YouTube sync failed: {error}"
+    finally:
+        cache.delete(lock)
+        if cache.get(again):
+            cache.delete(again)
+            import_youtube_history.apply_async(
+                kwargs={"user_id": user_id, "full": True},
+                countdown=60,
+            )
+
+
+@shared_task(
+    name="Import from YouTube History",
+    soft_time_limit=YOUTUBE_HISTORY_SOFT_TIME_LIMIT,
+    time_limit=YOUTUBE_HISTORY_TIME_LIMIT,
+)
+def import_youtube_history(user_id, full=False):
+    """Sync the connected account now, optionally with all older history."""
+    return _run_youtube_history(user_id, full=full)
+
+
+@shared_task(
+    name=YOUTUBE_HISTORY_RECURRING_TASK_NAME,
+    soft_time_limit=YOUTUBE_HISTORY_SOFT_TIME_LIMIT,
+    time_limit=YOUTUBE_HISTORY_TIME_LIMIT,
+)
+def import_youtube_history_recurring(user_id):
+    """Pick up what was watched since the last sync."""
+    return _run_youtube_history(user_id, scheduled=True)
 
 
 @shared_task(name="Import from Steam")

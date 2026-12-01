@@ -1727,3 +1727,6 @@ the action key (`ProviderDetailView.jsx`).
 
 BookOrbit: `src/users/provider_views.py` (`ACCOUNT_CONNECTIONS`, `CONNECTION_HELP`, account import action) feeds the shared
 connection and import cards; `src/integrations/imports/bookorbit.py` runs the read-only sync.
+YouTube history sync (issue #1553, 2026-11-30): `src/users/provider_forms.youtube_forms`,
+`provider_ui._youtube_sources` and `provider_views.ACCOUNT_CONNECTIONS["youtube"]` feed the shared
+settings components on web and Expo; `src/integrations/youtube_views.py` handles the posts.

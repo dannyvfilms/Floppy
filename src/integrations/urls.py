@@ -6,6 +6,7 @@ from integrations import (
     tmdb_views,
     views,
     wetrakr_views,
+    youtube_views,
 )
 
 urlpatterns = [
@@ -409,6 +410,17 @@ urlpatterns = [
         name="tautulli_webhook_reset",
     ),
     path("import/tautulli", tautulli_views.import_tautulli, name="import_tautulli"),
+    path("youtube/connect", youtube_views.youtube_connect, name="youtube_connect"),
+    path(
+        "youtube/disconnect",
+        youtube_views.youtube_disconnect,
+        name="youtube_disconnect",
+    ),
+    path(
+        "import/youtube-history",
+        youtube_views.import_youtube_history,
+        name="import_youtube_history",
+    ),
     path(
         "webhook/tautulli/<str:token>",
         tautulli_views.tautulli_webhook,

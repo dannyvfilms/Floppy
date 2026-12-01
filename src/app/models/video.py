@@ -95,9 +95,12 @@ class VideoPlay(models.Model):
     progress = models.PositiveIntegerField(default=0)
     end_date = models.DateTimeField()
     # A Takeout row and a progress report can describe the same video-day.
-    # Both false means no source has been recorded for the play.
+    # All false means no source has been recorded for the play.
     from_takeout = models.BooleanField(default=False)
     from_progress_report = models.BooleanField(default=False)
+    # Seen in the account's own history. A play only this saw has an estimated
+    # time (the history gives a day) that a Takeout import may correct.
+    from_history_sync = models.BooleanField(default=False)
 
     class Meta:
         """Same external id updates one play."""
