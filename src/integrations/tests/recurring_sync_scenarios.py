@@ -16,6 +16,7 @@ from integrations import tasks
 from integrations.imports import helpers
 from integrations.models import (
     AudiobookshelfAccount,
+    BookOrbitAccount,
     GPodderAccount,
     KapowarrInstance,
     KavitaAccount,
@@ -259,6 +260,31 @@ class KomgaScenario(SyncScenario):
 
     def run(self, user):
         return tasks.import_komga_recurring(user.id)
+
+
+class BookOrbitScenario(SyncScenario):
+    name = "bookorbit"
+
+    def connect(self, user):
+        BookOrbitAccount.objects.create(
+            user=user,
+            base_url="https://orbit.local/",
+            api_key=helpers.encrypt("bok_key"),
+        )
+
+    def patches(self):
+        from integrations.tests.imports.test_bookorbit import _book
+
+        payload = {"items": [_book(1, "reading", progress=25)], "total": 1}
+        return [
+            patch(
+                "integrations.imports.reading_server.requests.post",
+                side_effect=lambda *_a, **_k: _response(payload),
+            ),
+        ]
+
+    def run(self, user):
+        return tasks.import_bookorbit_recurring(user.id)
 
 
 class KavitaScenario(SyncScenario):
@@ -678,6 +704,7 @@ SCENARIOS = (
     MylarScenario,
     KapowarrScenario,
     KomgaScenario,
+    BookOrbitScenario,
     KavitaScenario,
     HardcoverScenario,
     GPodderScenario,

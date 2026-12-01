@@ -1,6 +1,13 @@
 from django.urls import path, re_path
 
-from integrations import simkl_views, tmdb_views, views, wetrakr_views
+from integrations import (
+    simkl_views,
+    tautulli_views,
+    tmdb_views,
+    views,
+    wetrakr_views,
+    youtube_views,
+)
 
 urlpatterns = [
     path("tmdb/connect", tmdb_views.tmdb_connect, name="tmdb_connect"),
@@ -101,6 +108,12 @@ urlpatterns = [
     ),
     path("import/kitsu", views.import_kitsu, name="import_kitsu"),
     path("import/mangabaka", views.import_mangabaka, name="import_mangabaka"),
+    path("import/mangabaka/connect", views.mangabaka_connect, name="mangabaka_connect"),
+    path(
+        "import/mangabaka/disconnect",
+        views.mangabaka_disconnect,
+        name="mangabaka_disconnect",
+    ),
     path("import/yamtrack", views.import_yamtrack, name="import_yamtrack"),
     path("import/clz", views.import_clz, name="import_clz"),
     path("import/hltb", views.import_hltb, name="import_hltb"),
@@ -149,12 +162,22 @@ urlpatterns = [
     path("import/hardcover", views.import_hardcover, name="import_hardcover"),
     path("import/storygraph", views.import_storygraph, name="import_storygraph"),
     path(
+        "import/listenbrainz",
+        views.import_listenbrainz,
+        name="import_listenbrainz",
+    ),
+    path(
         "import/youtube-takeout",
         views.import_youtube_takeout,
         name="import_youtube_takeout",
     ),
     path("import/tvtime", views.import_tvtime, name="import_tvtime"),
     path("import/wetrakr", views.import_wetrakr, name="import_wetrakr"),
+    path(
+        "import/wetrakr/account",
+        views.import_wetrakr_account,
+        name="import_wetrakr_account",
+    ),
     path(
         "import/audiobookshelf/connect",
         views.audiobookshelf_connect,
@@ -194,6 +217,21 @@ urlpatterns = [
         "import/kavita/refresh",
         views.refresh_kavita,
         name="refresh_kavita",
+    ),
+    path(
+        "import/bookorbit/connect",
+        views.bookorbit_connect,
+        name="bookorbit_connect",
+    ),
+    path(
+        "import/bookorbit/disconnect",
+        views.bookorbit_disconnect,
+        name="bookorbit_disconnect",
+    ),
+    path(
+        "import/bookorbit",
+        views.import_bookorbit,
+        name="import_bookorbit",
     ),
     path(
         "import/komga/connect",
@@ -364,6 +402,35 @@ urlpatterns = [
         "import/yamtrack/template",
         views.import_template_csv,
         name="import_template_csv",
+    ),
+    path("tautulli/connect", tautulli_views.tautulli_connect, name="tautulli_connect"),
+    path(
+        "tautulli/disconnect",
+        tautulli_views.tautulli_disconnect,
+        name="tautulli_disconnect",
+    ),
+    path("tautulli/user", tautulli_views.tautulli_user, name="tautulli_user"),
+    path(
+        "tautulli/webhook-reset",
+        tautulli_views.tautulli_webhook_reset,
+        name="tautulli_webhook_reset",
+    ),
+    path("import/tautulli", tautulli_views.import_tautulli, name="import_tautulli"),
+    path("youtube/connect", youtube_views.youtube_connect, name="youtube_connect"),
+    path(
+        "youtube/disconnect",
+        youtube_views.youtube_disconnect,
+        name="youtube_disconnect",
+    ),
+    path(
+        "import/youtube-history",
+        youtube_views.import_youtube_history,
+        name="import_youtube_history",
+    ),
+    path(
+        "webhook/tautulli/<str:token>",
+        tautulli_views.tautulli_webhook,
+        name="tautulli_webhook",
     ),
     path(
         "webhook/jellyfin/<str:token>",

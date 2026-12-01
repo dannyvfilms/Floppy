@@ -93,7 +93,9 @@ from app.history_cache_utils import (  # noqa: F401
     history_day_key,
     history_day_keys_for_range,
     history_deferred_item_fields,
+    history_entry_matches_genres,
     history_entry_sort_key,
+    history_genre_names,
 )
 from app.history_entry_builders import (  # noqa: F401
     _attach_entry_score,
@@ -1680,6 +1682,10 @@ def build_history_days(
     # --- Post-process: genre filter, sort, group by day ---
     if implied_genre_filters:
         entries = [e for e in entries if entry_matches_implied_genre(e)]
+
+    if genre_any := filters.get("genre_any"):
+        names = history_genre_names(genre_any)
+        entries = [entry for entry in entries if history_entry_matches_genres(entry, names)]
 
     undated_entries = [e for e in entries if e["played_at_local"] is None]
     entries = [e for e in entries if e["played_at_local"] is not None]

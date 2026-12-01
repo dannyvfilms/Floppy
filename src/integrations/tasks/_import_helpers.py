@@ -83,14 +83,28 @@ STREMIO_IMPORT_TIME_LIMIT = 30 * 60
 WETRAKR_IMPORT_SOFT_TIME_LIMIT = 90 * 60
 WETRAKR_IMPORT_TIME_LIMIT = 120 * 60
 
+# A first Tautulli sync can cover years of sessions, each new title matched once.
+# A run that is cut off resumes: handled sessions are skipped on the next one.
+TAUTULLI_IMPORT_SOFT_TIME_LIMIT = 90 * 60
+TAUTULLI_IMPORT_TIME_LIMIT = 120 * 60
+# At most 15 history pages a run, each with a 20 second timeout.
+YOUTUBE_HISTORY_SOFT_TIME_LIMIT = 10 * 60
+YOUTUBE_HISTORY_TIME_LIMIT = 12 * 60
+
 # YouTube Takeout can contain a large history that takes hours to parse and
 # write. Keep this exception task-specific so other imports retain the global
 # worker bound.
 YOUTUBE_TAKEOUT_IMPORT_SOFT_TIME_LIMIT = 4 * 60 * 60
 YOUTUBE_TAKEOUT_IMPORT_TIME_LIMIT = YOUTUBE_TAKEOUT_IMPORT_SOFT_TIME_LIMIT + 5 * 60
 
+# A long ListenBrainz history is hundreds of thousands of listens, each written
+# on its own. Uploading the file again after a limit skips what already landed.
+LISTENBRAINZ_IMPORT_SOFT_TIME_LIMIT = 4 * 60 * 60
+LISTENBRAINZ_IMPORT_TIME_LIMIT = LISTENBRAINZ_IMPORT_SOFT_TIME_LIMIT + 5 * 60
+
 # ImportRun.source -> hard limit, for sources that outlive the global one.
 SOURCE_TIME_LIMITS = {
+    "listenbrainz": LISTENBRAINZ_IMPORT_TIME_LIMIT,
     "stremio": STREMIO_IMPORT_TIME_LIMIT,
     "wetrakr": WETRAKR_IMPORT_TIME_LIMIT,
     "youtube_takeout": YOUTUBE_TAKEOUT_IMPORT_TIME_LIMIT,

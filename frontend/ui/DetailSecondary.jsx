@@ -45,6 +45,16 @@ function PlatformsRow({ names, collected, counts, palette }) {
     items={all.map(name => ({ key: name, label: name, count: counts[name] }))} />;
 }
 
+// Long name lists fold away like Platform, each name on its own line.
+const FOLDED_FACTS = { companies: actionIcons.building, tags: actionIcons.tag };
+
+function FoldedRow({ fact, palette, onOpenLink, onOpenPerson }) {
+  const items = fact.values.map((value, index) => ({ key: `${value.text}-${index}`, label: value.text,
+    onPress: value.identity && onOpenPerson ? () => onOpenPerson(value.identity)
+      : value.href && onOpenLink ? () => onOpenLink(value.href, value) : undefined }));
+  return <CollectionExpandRow icon={FOLDED_FACTS[fact.key]} label={factLabel(fact.label)} palette={palette} items={items} />;
+}
+
 export function DetailMetadata({ facts = [], title = 'Details', emptyLabel = 'No details available',
   palette, onOpenLink, onOpenPerson, promoted = false, variant = 'native', collectedPlatforms = [], platformCounts = {}, children }) {
   const rows = promoted ? facts.filter(fact => !fact.promoted) : facts;
@@ -54,7 +64,9 @@ export function DetailMetadata({ facts = [], title = 'Details', emptyLabel = 'No
     {rows.length || !promoted ? <CollectionGroup title={title} palette={palette} variant={variant}>
       {rows.length ? rows.map(fact => fact.key === 'platforms' && (fact.values || []).length
         ? <PlatformsRow key={fact.key} names={fact.values.map(value => value.text)} collected={collectedPlatforms} counts={platformCounts} palette={palette} />
-        : <CollectionRow key={fact.key} icon={factIcon(fact.key)} label={factLabel(fact.label)}
+        : FOLDED_FACTS[fact.key] && (fact.values || []).length
+          ? <FoldedRow key={fact.key} fact={fact} palette={palette} onOpenLink={onOpenLink} onOpenPerson={onOpenPerson} />
+          : <CollectionRow key={fact.key} icon={factIcon(fact.key)} label={factLabel(fact.label)}
         palette={palette} multiline>
         <View style={styles.factValues}>
           {(fact.values || []).map((value, index) => <Value key={`${fact.key}-${index}`} value={value}

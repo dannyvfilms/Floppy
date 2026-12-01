@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="BookOrbit">
+  <rect width="64" height="64" rx="14" fill="#1f2a44"/>
+  <path d="M21 18h17a5 5 0 0 1 5 5v23H26a5 5 0 0 1-5-5z" fill="#fff"/>
+  <ellipse cx="32" cy="32" rx="27" ry="9" transform="rotate(-22 32 32)" fill="none" stroke="#7dd3fc" stroke-width="3"/>
+</svg>

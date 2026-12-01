@@ -1,7 +1,10 @@
+import json
 import logging
+from datetime import timedelta
 
 from celery import current_task, shared_task
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.db.models import Q
 from django.utils import timezone
 
@@ -14,6 +17,7 @@ from integrations import connection_health, import_progress
 from integrations.imports import (
     anilist,
     audiobookshelf,
+    bookorbit,
     clz,
     goodreads,
     gpodder,
@@ -28,6 +32,7 @@ from integrations.imports import (
     kitsu,
     komga,
     koreader,
+    listenbrainz,
     mal,
     mangabaka,
     mdblist,
@@ -43,6 +48,7 @@ from integrations.imports import (
     storygraph,
     storyteller,
     stremio,
+    tautulli,
     trakt,
     trakt_collection,
     trakt_export,
@@ -50,6 +56,7 @@ from integrations.imports import (
     wetrakr,
     xbox,
     yamtrack,
+    youtube_history,
     youtube_takeout,
 )
 from integrations.jellyfin_client import JellyfinClientError
@@ -58,16 +65,22 @@ from integrations.jellyfin_sync import (
     JellyfinPushSyncService,
     format_jellyfin_push_message,
 )
-from integrations.models import ImportRun
+from integrations.models import ImportRun, YouTubeAccount
 from integrations.plex_watchlist import PlexWatchlistSyncService
 from integrations.tasks import _jellyfin_health
 from integrations.tasks._import_helpers import (
     GOODREADS_IMPORT_TASK_NAME,
     LEGACY_GOODREADS_IMPORT_TASK_NAMES,
+    LISTENBRAINZ_IMPORT_SOFT_TIME_LIMIT,
+    LISTENBRAINZ_IMPORT_TIME_LIMIT,
     STREMIO_IMPORT_SOFT_TIME_LIMIT,
     STREMIO_IMPORT_TIME_LIMIT,
+    TAUTULLI_IMPORT_SOFT_TIME_LIMIT,
+    TAUTULLI_IMPORT_TIME_LIMIT,
     WETRAKR_IMPORT_SOFT_TIME_LIMIT,
     WETRAKR_IMPORT_TIME_LIMIT,
+    YOUTUBE_HISTORY_SOFT_TIME_LIMIT,
+    YOUTUBE_HISTORY_TIME_LIMIT,
     YOUTUBE_TAKEOUT_IMPORT_SOFT_TIME_LIMIT,
     YOUTUBE_TAKEOUT_IMPORT_TIME_LIMIT,
     _run_file_import,
@@ -95,6 +108,7 @@ DAY_SCOPED_IMPORTERS = (
     kitsu.importer,
     mangabaka.importer,
     komga.importer,
+    bookorbit.importer,
     kavita.importer,
     storyteller.importer,
     koreader.importer,
@@ -111,6 +125,8 @@ DAY_SCOPED_IMPORTERS = (
     plex.mark_watched_importer,
     mdblist.importer,
     stremio.importer,
+    tautulli.importer,
+    youtube_history.importer,
 )
 
 # A sync that dies leaves its lock behind; it expires on its own after this.
@@ -260,14 +276,20 @@ def import_media(
         except BaseException:
             ImportRun.objects.filter(pk=import_run.pk).update(status=ImportRun.Status.FAILED)
             raise
-    elif has_imported_media(imported_counts) and importer_func == gpodder.importer:
+    elif has_imported_media(imported_counts) and importer_func in (
+        gpodder.importer,
+        youtube_history.importer,
+    ):
         # GPodder saves each play through the ORM, so post_save already marked
         # the touched history and statistics days (it is day scoped, so no
         # sweep is left behind), and the importer queues a calendar reload for
         # just the items it created. It polls every 15 minutes; a library-wide
         # rebuild per imported play kept a small host busy (#1158).
+        # The YouTube history sync is the same, and its videos carry no upload
+        # date, so it has nothing to put on the calendar.
         logger.info(
-            "import_catchup_skipped reason=signal_writes importer=gpodder user_id=%s",
+            "import_catchup_skipped reason=signal_writes importer=%s user_id=%s",
+            source,
             user_id,
         )
     elif has_imported_media(imported_counts) and day_scoped:
@@ -296,11 +318,43 @@ def import_media(
     return format_import_message(imported_counts, warnings)
 
 
-def _run_arr_import(service_name, importer_func, user_id, mode, instance_id=None):
+# Seconds before each further try at a server that did not answer. Queued with a
+# countdown, so no worker waits; after the last one the next scheduled sync runs.
+ARR_RETRY_DELAYS = (2 * 60, 10 * 60)
+
+
+def _run_arr_import(
+    service_name,
+    importer_func,
+    user_id,
+    mode,
+    instance_id=None,
+    *,
+    retry_task,
+    attempt=0,
+):
     """Run ARR imports without surfacing expected connection failures as task tracebacks."""
     try:
         return import_media(
             importer_func, None, user_id, mode, instance_id=instance_id
+        )
+    except helpers.ConnectionUnreachableError as exc:
+        logger.warning("%s import failed for user %s: %s", service_name, user_id, exc)
+        if attempt >= len(ARR_RETRY_DELAYS):
+            return f"{service_name} import failed: {exc}"
+        delay = ARR_RETRY_DELAYS[attempt]
+        retry_task.apply_async(
+            kwargs={
+                "user_id": user_id,
+                "mode": mode,
+                "instance_id": instance_id,
+                "attempt": attempt + 1,
+            },
+            countdown=delay,
+        )
+        return (
+            f"{service_name} import failed: {exc}. "
+            f"Trying again in {delay // 60} minutes."
         )
     except helpers.MediaImportError as exc:
         logger.warning("%s import failed for user %s: %s", service_name, user_id, exc)
@@ -405,13 +459,31 @@ def import_kitsu(username, user_id, mode):
 
 
 @shared_task(name="Import from MangaBaka")
-def import_mangabaka(token, user_id, mode):
-    """Celery task for importing a MangaBaka library from an API token."""
-    return import_media(mangabaka.importer, token, user_id, mode)
+def import_mangabaka(user_id, mode, token=None):
+    """Celery task for importing a MangaBaka library.
+
+    The saved account's token is read at run time, so a schedule never stores
+    it. ``token`` is the encrypted one-off token the JSON import API passes.
+    """
+    if token:
+        return import_media(mangabaka.importer, token, user_id, mode)
+    user = get_user_model().objects.get(id=user_id)
+    account = getattr(user, "mangabaka_account", None)
+    if account is None:
+        msg = "Connect your MangaBaka account before importing."
+        raise helpers.MediaImportError(msg)
+    try:
+        result = import_media(mangabaka.importer, account.api_token, user_id, mode)
+    except helpers.MediaImportError as error:
+        connection_health.record_failure(
+            account, error, auth=isinstance(error, helpers.ConnectionAuthError),
+        )
+        raise
+    account.last_sync_at = timezone.now()
+    connection_health.record_success(account, extra_fields=["last_sync_at"])
+    return result
 
 
-# Task name stays "Import from Yamtrack": it is persisted in celery result
-# and beat rows, and matched by name in users.models.
 @shared_task(name="Import from Yamtrack")
 def import_yamtrack(file, user_id, mode):
     """Celery task for importing a Floppy backup or Yamtrack CSV."""
@@ -487,6 +559,218 @@ def import_trakt_export(file, user_id, mode):
 def import_wetrakr_export(file, user_id, mode):
     """Celery task for importing a WeTrakr data export archive."""
     return _run_file_import(wetrakr.importer, file, user_id, mode)
+
+
+@shared_task(
+    name="Import from WeTrakr",
+    soft_time_limit=WETRAKR_IMPORT_SOFT_TIME_LIMIT,
+    time_limit=WETRAKR_IMPORT_TIME_LIMIT,
+)
+def import_wetrakr(user_id, mode="new"):
+    """Celery task for importing everything from a connected WeTrakr account."""
+    return import_media(wetrakr.account_importer, None, user_id, mode)
+
+
+@shared_task(
+    name="Import from WeTrakr (Recurring)",
+    soft_time_limit=WETRAKR_IMPORT_SOFT_TIME_LIMIT,
+    time_limit=WETRAKR_IMPORT_TIME_LIMIT,
+)
+def import_wetrakr_recurring(user_id, mode="new"):
+    """Scheduled WeTrakr import: only what changed since the last one."""
+    return import_media(
+        wetrakr.account_importer,
+        None,
+        user_id,
+        mode,
+        incremental=True,
+    )
+
+
+TAUTULLI_RECURRING_TASK_NAME = "Import from Tautulli (Recurring)"
+
+
+def ensure_tautulli_schedule(user):
+    """Create the hourly catch-up for webhooks that never arrived."""
+    from django_celery_beat.models import IntervalSchedule, PeriodicTask
+
+    if PeriodicTask.objects.filter(
+        task=TAUTULLI_RECURRING_TASK_NAME,
+        **helpers.periodic_task_user_kwargs(user.id),
+    ).exists():
+        return
+    interval, _ = IntervalSchedule.objects.get_or_create(
+        every=1,
+        period=IntervalSchedule.HOURS,
+    )
+    PeriodicTask.objects.create(
+        # The Activity tab reads the username between "for " and " (every".
+        name=f"Import from Tautulli for {user.username} (every hour)",
+        task=TAUTULLI_RECURRING_TASK_NAME,
+        interval=interval,
+        kwargs=json.dumps({"user_id": user.id}),
+        start_time=timezone.now(),
+        enabled=True,
+    )
+
+
+def remove_tautulli_schedule(user):
+    """Drop the user's hourly Tautulli catch-up."""
+    from django_celery_beat.models import PeriodicTask
+
+    PeriodicTask.objects.filter(
+        task=TAUTULLI_RECURRING_TASK_NAME,
+        **helpers.periodic_task_user_kwargs(user.id),
+    ).delete()
+
+
+def _run_tautulli_import(user_id, *, full=False):
+    """Serialize syncs for one account: a webhook can land during a long import."""
+    lock = f"tautulli-import:{user_id}"
+    again = f"{lock}:again"
+    if not cache.add(lock, 1, TAUTULLI_IMPORT_TIME_LIMIT):
+        cache.set(again, 1, TAUTULLI_IMPORT_TIME_LIMIT)
+        return "A Tautulli import is already running."
+    try:
+        return import_media(
+            tautulli.importer,
+            tautulli.FULL if full else None,
+            user_id,
+            "new",
+        )
+    finally:
+        cache.delete(lock)
+        if cache.get(again):
+            cache.delete(again)
+            import_tautulli_recurring.apply_async(
+                kwargs={"user_id": user_id},
+                countdown=60,
+            )
+
+
+@shared_task(
+    name="Import from Tautulli",
+    soft_time_limit=TAUTULLI_IMPORT_SOFT_TIME_LIMIT,
+    time_limit=TAUTULLI_IMPORT_TIME_LIMIT,
+)
+def import_tautulli(user_id, full=False):
+    """Import the connected user's Tautulli history now."""
+    return _run_tautulli_import(user_id, full=full)
+
+
+@shared_task(
+    name=TAUTULLI_RECURRING_TASK_NAME,
+    soft_time_limit=TAUTULLI_IMPORT_SOFT_TIME_LIMIT,
+    time_limit=TAUTULLI_IMPORT_TIME_LIMIT,
+)
+def import_tautulli_recurring(user_id):
+    """Catch up on new Tautulli history (hourly, and after a webhook)."""
+    return _run_tautulli_import(user_id)
+
+
+YOUTUBE_HISTORY_RECURRING_TASK_NAME = "Import from YouTube History (Recurring)"
+# YouTube documents no safe rate. One page or two every 15 minutes is far less
+# than a person scrolling their own history.
+YOUTUBE_HISTORY_INTERVAL_MINUTES = 15
+# A dead session does not revive, so it is checked rarely.
+YOUTUBE_HISTORY_BROKEN_PROBE = timedelta(hours=6)
+
+
+def ensure_youtube_history_schedule(user):
+    """Create the user's recurring YouTube history sync."""
+    from django_celery_beat.models import IntervalSchedule, PeriodicTask
+
+    if PeriodicTask.objects.filter(
+        task=YOUTUBE_HISTORY_RECURRING_TASK_NAME,
+        **helpers.periodic_task_user_kwargs(user.id),
+    ).exists():
+        return
+    interval, _ = IntervalSchedule.objects.get_or_create(
+        every=YOUTUBE_HISTORY_INTERVAL_MINUTES,
+        period=IntervalSchedule.MINUTES,
+    )
+    PeriodicTask.objects.create(
+        # The Activity tab reads the username between "for " and " (every".
+        name=(
+            f"Import from YouTube History for {user.username} "
+            f"(every {YOUTUBE_HISTORY_INTERVAL_MINUTES} minutes)"
+        ),
+        task=YOUTUBE_HISTORY_RECURRING_TASK_NAME,
+        interval=interval,
+        kwargs=json.dumps({"user_id": user.id}),
+        start_time=timezone.now(),
+        enabled=True,
+    )
+
+
+def remove_youtube_history_schedule(user):
+    """Drop the user's recurring YouTube history sync."""
+    from django_celery_beat.models import PeriodicTask
+
+    PeriodicTask.objects.filter(
+        task=YOUTUBE_HISTORY_RECURRING_TASK_NAME,
+        **helpers.periodic_task_user_kwargs(user.id),
+    ).delete()
+
+
+def _run_youtube_history(user_id, *, full=False, scheduled=False):
+    """Run one sync per account at a time, honouring any back-off."""
+    account = YouTubeAccount.objects.filter(user_id=user_id).first()
+    if account is None:
+        return "No YouTube account is connected."
+    if scheduled and not full:
+        if account.retry_after and timezone.now() < account.retry_after:
+            return "Waiting before asking YouTube again."
+        if not connection_health.due_for_probe(
+            account,
+            interval=YOUTUBE_HISTORY_BROKEN_PROBE,
+        ):
+            return "Waiting for the YouTube account to be reconnected."
+
+    lock = f"youtube-history:{user_id}"
+    again = f"{lock}:full"
+    if not cache.add(lock, 1, YOUTUBE_HISTORY_TIME_LIMIT):
+        if full:
+            cache.set(again, 1, YOUTUBE_HISTORY_TIME_LIMIT)
+        return "A YouTube sync is already running."
+    try:
+        return import_media(
+            youtube_history.importer,
+            youtube_history.FULL if full else None,
+            user_id,
+            "new",
+        )
+    except helpers.MediaImportError as error:
+        logger.warning("YouTube history sync failed for user %s: %s", user_id, error)
+        return f"YouTube sync failed: {error}"
+    finally:
+        cache.delete(lock)
+        if cache.get(again):
+            cache.delete(again)
+            import_youtube_history.apply_async(
+                kwargs={"user_id": user_id, "full": True},
+                countdown=60,
+            )
+
+
+@shared_task(
+    name="Import from YouTube History",
+    soft_time_limit=YOUTUBE_HISTORY_SOFT_TIME_LIMIT,
+    time_limit=YOUTUBE_HISTORY_TIME_LIMIT,
+)
+def import_youtube_history(user_id, full=False):
+    """Sync the connected account now, optionally with all older history."""
+    return _run_youtube_history(user_id, full=full)
+
+
+@shared_task(
+    name=YOUTUBE_HISTORY_RECURRING_TASK_NAME,
+    soft_time_limit=YOUTUBE_HISTORY_SOFT_TIME_LIMIT,
+    time_limit=YOUTUBE_HISTORY_TIME_LIMIT,
+)
+def import_youtube_history_recurring(user_id):
+    """Pick up what was watched since the last sync."""
+    return _run_youtube_history(user_id, scheduled=True)
 
 
 @shared_task(name="Import from Steam")
@@ -603,6 +887,16 @@ def import_youtube_takeout(file, user_id, mode):
     return _run_file_import(youtube_takeout.importer, file, user_id, mode)
 
 
+@shared_task(
+    name="Import from ListenBrainz",
+    soft_time_limit=LISTENBRAINZ_IMPORT_SOFT_TIME_LIMIT,
+    time_limit=LISTENBRAINZ_IMPORT_TIME_LIMIT,
+)
+def import_listenbrainz(file, user_id, mode):
+    """Celery task for importing a ListenBrainz data export."""
+    return _run_file_import(listenbrainz.importer, file, user_id, mode)
+
+
 @shared_task(name="Import from StoryGraph")
 def import_storygraph(file, user_id, mode):
     """Celery task for importing media data from StoryGraph."""
@@ -657,10 +951,16 @@ def import_jellyfin_playback_reporting(file, user_id, mode="new", account_id=Non
 
 
 @shared_task(name="Import from Radarr")
-def import_radarr(user_id, mode="new", username=None, instance_id=None):
+def import_radarr(user_id, mode="new", username=None, instance_id=None, attempt=0):
     """Celery task for importing movie collection data from Radarr."""
     return _run_arr_import(
-        "Radarr", radarr.importer, user_id, mode, instance_id=instance_id
+        "Radarr",
+        radarr.importer,
+        user_id,
+        mode,
+        instance_id=instance_id,
+        retry_task=import_radarr,
+        attempt=attempt,
     )
 
 
@@ -673,15 +973,26 @@ def import_radarr_recurring(instance_id):
         pk=instance_id
     )
     return _run_arr_import(
-        "Radarr", radarr.importer, user_id, "new", instance_id=instance_id
+        "Radarr",
+        radarr.importer,
+        user_id,
+        "new",
+        instance_id=instance_id,
+        retry_task=import_radarr,
     )
 
 
 @shared_task(name="Import from Mylar3")
-def import_mylar(user_id, mode="new", username=None, instance_id=None):
+def import_mylar(user_id, mode="new", username=None, instance_id=None, attempt=0):
     """Celery task for importing comic collection data from Mylar3."""
     return _run_arr_import(
-        "Mylar3", mylar.importer, user_id, mode, instance_id=instance_id
+        "Mylar3",
+        mylar.importer,
+        user_id,
+        mode,
+        instance_id=instance_id,
+        retry_task=import_mylar,
+        attempt=attempt,
     )
 
 
@@ -694,15 +1005,26 @@ def import_mylar_recurring(instance_id):
         pk=instance_id
     )
     return _run_arr_import(
-        "Mylar3", mylar.importer, user_id, "new", instance_id=instance_id
+        "Mylar3",
+        mylar.importer,
+        user_id,
+        "new",
+        instance_id=instance_id,
+        retry_task=import_mylar,
     )
 
 
 @shared_task(name="Import from Kapowarr")
-def import_kapowarr(user_id, mode="new", username=None, instance_id=None):
+def import_kapowarr(user_id, mode="new", username=None, instance_id=None, attempt=0):
     """Celery task for importing comic collection data from Kapowarr."""
     return _run_arr_import(
-        "Kapowarr", kapowarr.importer, user_id, mode, instance_id=instance_id
+        "Kapowarr",
+        kapowarr.importer,
+        user_id,
+        mode,
+        instance_id=instance_id,
+        retry_task=import_kapowarr,
+        attempt=attempt,
     )
 
 
@@ -715,7 +1037,12 @@ def import_kapowarr_recurring(instance_id):
         pk=instance_id
     )
     return _run_arr_import(
-        "Kapowarr", kapowarr.importer, user_id, "new", instance_id=instance_id
+        "Kapowarr",
+        kapowarr.importer,
+        user_id,
+        "new",
+        instance_id=instance_id,
+        retry_task=import_kapowarr,
     )
 
 
@@ -742,10 +1069,16 @@ def remove_collection_source_states(user_id, source, instance_id):
 
 
 @shared_task(name="Import from Sonarr")
-def import_sonarr(user_id, mode="new", username=None, instance_id=None):
+def import_sonarr(user_id, mode="new", username=None, instance_id=None, attempt=0):
     """Celery task for importing TV collection data from Sonarr."""
     return _run_arr_import(
-        "Sonarr", sonarr.importer, user_id, mode, instance_id=instance_id
+        "Sonarr",
+        sonarr.importer,
+        user_id,
+        mode,
+        instance_id=instance_id,
+        retry_task=import_sonarr,
+        attempt=attempt,
     )
 
 
@@ -758,7 +1091,12 @@ def import_sonarr_recurring(instance_id):
         pk=instance_id
     )
     return _run_arr_import(
-        "Sonarr", sonarr.importer, user_id, "new", instance_id=instance_id
+        "Sonarr",
+        sonarr.importer,
+        user_id,
+        "new",
+        instance_id=instance_id,
+        retry_task=import_sonarr,
     )
 
 
@@ -870,6 +1208,18 @@ def import_kavita(user_id, mode="new"):
 def import_kavita_recurring(user_id):
     """Recurring import task for Kavita."""
     return import_media(kavita.importer, None, user_id, "new")
+
+
+@shared_task(name="Import from BookOrbit")
+def import_bookorbit(user_id, mode="new"):
+    """Celery task for importing reading data from BookOrbit."""
+    return import_media(bookorbit.importer, None, user_id, mode)
+
+
+@shared_task(name="Import from BookOrbit (Recurring)")
+def import_bookorbit_recurring(user_id):
+    """Recurring import task for BookOrbit."""
+    return import_media(bookorbit.importer, None, user_id, "new")
 
 
 @shared_task(name="Import from Komga")

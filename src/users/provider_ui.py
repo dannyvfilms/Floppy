@@ -55,6 +55,9 @@ FILE_IMPORTS = {
     "tvtime": ("import_tvtime", "", "", "Import from a TV Time GDPR data export (Settings -> Export My Data). Select the shows file, the movies file, or both.",
                "Select CSV File", {"auto": False, "submit": "Import", "files": (
                    ("tvtime_shows_csv", "Shows CSV (tracking-prod-records.csv)"), ("tvtime_movies_csv", "Movies CSV (tracking-prod-records-v2.csv)"))}),
+    "listenbrainz": ("import_listenbrainz", "listenbrainz_export", ".zip,.jsonl,.json",
+                     "Import your ListenBrainz history (Settings -> Export data). Upload the .zip, or a .jsonl or .json file of listens. Plays you already have are skipped.",
+                     "Select File", {"fields": ("mode",)}),
     "storygraph": ("import_storygraph", "storygraph_csv", ".csv", "Import from StoryGraph export (Profile -> Manage Account -> Export StoryGraph Library)", "Select CSV File"),
 }
 CSV_FORMAT_DOCS = "https://github.com/dannyvfilms/Floppy/wiki/6.-Admin-and-Operations#csv-import-floppy--yamtrack-format"
@@ -89,52 +92,317 @@ def file_import(request, slug, preferences, context=None):
     return model
 
 
-def jellyfin_file_imports(request, accounts):
-    """One Playback Reporting TSV upload per Jellyfin connection.
+def _import_source(request, preferences, *, description, submit="Import", action="", **extra):
+    """One import control: a button (and any fields) posting the saved preferences."""
+    return {
+        "action": reverse(action) if action else "", "csrf": get_token(request), "next": request.get_full_path(),
+        "values": preferences["values"], "description": description, "submitLabel": submit,
+        "postFields": [{"name": name, "key": name} for name in ("frequency", "time", "mode")],
+        "files": [], "textFields": [], "mediaTypes": [], "autoSubmit": False, "note": "",
+        "blockedLabel": _("This import mode is not supported by this provider."),
+        **extra,
+    }
 
-    The file is read against the connection it is sent to, so each model carries
-    that connection's id as a hidden value the client posts with the file.
+
+def _sourced_import(preferences, sources, default=None):
+    """Describe a provider's ways to import as one card with a Source dropdown."""
+    return {
+        "sourcesLabel": _("Source"), "values": preferences["values"],
+        "default": default or sources[0][0],
+        "sources": [{"value": value, "label": label, "model": model} for value, label, model in sources],
+    }
+
+
+def _needs_connection(request, preferences, slug, description):
+    """Describe a source that cannot run yet: why, and a link to Connection."""
+    return _import_source(
+        request, preferences, description=description, submit=_("Open Connection"),
+        href=reverse("provider_detail", args=[slug]) + "?tab=connection",
+        native={"type": "tab", "tab": "connection"},
+    )
+
+
+def _wetrakr_sources(request, preferences, context):
+    account = getattr(request.user, "wetrakr_account", None)
+    connected = bool(account and account.is_connected)
+    if connected:
+        from_account = _import_source(
+            request, preferences, action="import_wetrakr_account",
+            description=_("Bring in your plays, watchlist, ratings, notes and lists."),
+            native={"type": "form", "key": "wetrakr_import"},
+        )
+    else:
+        from_account = _needs_connection(request, preferences, "wetrakr", _("Connect WeTrakr to import automatically."))
+    return _sourced_import(preferences, [
+        ("account", _("WeTrakr account"), from_account),
+        ("file", _("Export file"), file_import(request, "wetrakr", preferences, context)),
+    ], default="account" if connected else "file")
+
+
+def _hardcover_sources(request, preferences, context):
+    ready = bool(context.get("hardcover_personal_key"))
+    if ready:
+        from_account = _import_source(
+            request, preferences, action="hardcover_sync",
+            description=_("Pull your shelves, ratings and progress using your API key."),
+            native={"type": "form", "key": "hardcover_sync"},
+        )
+    else:
+        from_account = _needs_connection(request, preferences, "hardcover", _("Save a Hardcover API key to turn this on."))
+    return _sourced_import(preferences, [
+        ("account", _("Hardcover account"), from_account),
+        ("file", _("CSV file"), file_import(request, "hardcover", preferences, context)),
+    ], default="account" if ready else "file")
+
+
+def _trakt_sources(request, preferences, context):
+    export = _import_source(
+        request, preferences, action="import_trakt_export_file", submit=_("Select Export File"),
+        description=_("Upload the .zip from a Trakt data export to import your history, ratings, watchlist, collection and lists. Individual .json files and the older .csv export also work. Importing lists replaces any lists previously imported from Trakt."),
+        selectLabel=_("Select Export File"), fileField="trakt_export", accept=".zip,.json,.csv",
+        multiple=True, binary=True, autoSubmit=True, anyMode=True,
+        postFields=[{"name": "mode", "key": "mode"}],
+        oneTime={"label": _("One-time"), "title": _("File uploads can't be scheduled. This file imports once, now.")},
+    )
+    del export["files"]
+    if not context.get("trakt_configured"):
+        export["note"] = _("Username and account imports need TRAKT_API and TRAKT_API_SECRET to be set.")
+        return _sourced_import(preferences, [("file", _("Export file"), export)])
+    public = _import_source(
+        request, preferences, action="import_trakt_public",
+        description=_("Import a public Trakt profile."),
+        textFields=[{"name": "user", "label": _("Username"), "type": "text",
+                     "placeholder": _("Public Trakt username"), "required": True}],
+        native={"type": "username"},
+    )
+    private = _import_source(
+        request, preferences, action="trakt_oauth", submit=_("Connect with Trakt & Import"),
+        description=_("Connect with Trakt and import your private profile."),
+        note=_("Your Trakt app needs this Redirect URI: %(uri)s") % {"uri": context.get("trakt_redirect_uri", "")},
+        native={"type": "browser"},
+    )
+    return _sourced_import(preferences, [
+        ("public", _("Public profile"), public),
+        ("private", _("Private profile"), private),
+        ("file", _("Export file"), export),
+    ])
+
+
+def _anilist_sources(request, preferences, context):
+    unsupported = _("This import mode is not supported by AniList.")
+    public = _import_source(
+        request, preferences, action="import_anilist_public",
+        description=_("Import anime and manga from your AniList profile."),
+        textFields=[{"name": "user", "label": _("Public username"), "type": "text",
+                     "placeholder": _("Public AniList username"), "required": True}],
+        blockedLabel=unsupported, native={"type": "username"},
+    )
+    if credentials.is_configured("anilist", request.user):
+        private = _import_source(
+            request, preferences, action="import_anilist_oauth", submit=_("Connect with AniList & Import"),
+            description=_("Connect with AniList and import your private profile."),
+            blockedLabel=unsupported, native={"type": "browser"},
+        )
+    else:
+        private = _needs_connection(request, preferences, "anilist", _("Private imports require provider credentials."))
+    return _sourced_import(preferences, [
+        ("public", _("Public profile"), public),
+        ("private", _("Private profile"), private),
+    ])
+
+
+def _tautulli_sources(request, preferences, context):
+    account = context.get("tautulli_account")
+    if not (account and account.tautulli_user_id):
+        waiting = _needs_connection(request, preferences, "tautulli", _("Connect Tautulli and choose your user to import."))
+        return _sourced_import(preferences, [("new", _("New history"), waiting)])
+
+    def source(description, submit, form_key, **extra):
+        return _import_source(
+            request, preferences, action="import_tautulli", description=description, submit=submit,
+            postFields=[], anyMode=True, native={"type": "form", "key": form_key}, **extra,
+        )
+
+    return _sourced_import(preferences, [
+        ("new", _("New history"), source(
+            _("Bring in what %(user)s has watched since the last sync.") % {"user": account.tautulli_username},
+            _("Sync now"), "tautulli_sync")),
+        ("all", _("All history"), source(
+            _("Read every session again. Nothing is duplicated, and plays you deleted stay deleted."),
+            _("Import all history"), "tautulli_full", hidden={"full": "on"})),
+    ])
+
+
+def _youtube_sources(request, preferences, context):
+    account = context.get("youtube_account")
+    upload = ("file", _("Takeout file"), file_import(request, "youtube", preferences, context))
+    if account is None:
+        waiting = _needs_connection(request, preferences, "youtube", _("Connect YouTube to sync your history automatically."))
+        return _sourced_import(preferences, [("new", _("YouTube account"), waiting), upload], default="file")
+
+    def source(description, submit, form_key, **extra):
+        return _import_source(
+            request, preferences, action="import_youtube_history", description=description, submit=submit,
+            postFields=[], anyMode=True, native={"type": "form", "key": form_key}, **extra,
+        )
+
+    older = _("Older history is importing in batches. It continues on its own.") if account.backfill_active else _(
+        "Read everything YouTube still lists, in batches. Nothing is duplicated, and plays you deleted stay deleted.")
+    return _sourced_import(preferences, [
+        ("new", _("New history"), source(
+            _("Bring in what you watched since the last sync."), _("Sync now"), "youtube_sync")),
+        ("all", _("All history"), source(
+            older, _("Import all history"), "youtube_full", hidden={"full": "on"})),
+        upload,
+    ], default="new")
+
+
+def _mangabaka_sources(request, preferences, context):
+    account = context.get("mangabaka_account")
+    if account:
+        source = _import_source(
+            request, preferences, action="import_mangabaka",
+            description=_("Import manga from a MangaBaka library."),
+            blockedLabel=_("This import mode is not supported by this provider."),
+            native={"type": "form", "key": "mangabaka_import"},
+        )
+    else:
+        source = _needs_connection(request, preferences, "mangabaka", _("Connect MangaBaka to import automatically."))
+    return _sourced_import(preferences, [("account", _("MangaBaka account"), source)])
+
+
+# Providers share this card; those with more than one way to import get a Source dropdown.
+IMPORT_SOURCES = {
+    "anilist": _anilist_sources,
+    "wetrakr": _wetrakr_sources,
+    "hardcover": _hardcover_sources,
+    "mangabaka": _mangabaka_sources,
+    "trakt": _trakt_sources,
+    "tautulli": _tautulli_sources,
+    "youtube": _youtube_sources,
+}
+
+
+def _jellyfin_preferences(request, preferences, account, title, interval, status):
+    """Describe the automatic history pull as the shared Import preferences card.
+
+    The only choice is how often; the pull always adds new history. Saving posts
+    the connection's settings, carrying its Sync toggles so they stay as they are.
+    """
+    model = {
+        "title": title, "editable": preferences["editable"] and bool(account), "csrf": preferences["csrf"],
+        "labels": preferences["labels"], "hideTime": True, "note": status,
+        "values": {"mode": "new", "frequency": "interval" if account and account.pull_history_enabled else "once"},
+        "modeOptions": [{"value": "history", "label": _("History")}],
+        "overrideOptions": [{"value": "new", "label": _("New Items Only")}],
+        "frequencyOptions": [
+            {"value": "once", "label": _("One Time Import")},
+            {"value": "interval", "label": _("Every %(minutes)s minutes") % {"minutes": interval}},
+        ],
+    }
+    if account:
+        carried = ("push_watched_enabled", "push_unwatched_enabled", "scheduled_push_enabled", "instant_push_enabled")
+        model["saveUrl"] = reverse("jellyfin_settings")
+        model["post"] = {
+            "field": "pull_history_enabled", "onValue": "interval", "formKey": f"jellyfin_history_{account.id}",
+            "hidden": {"account_id": account.id, "next": request.get_full_path(),
+                       **{name: "on" for name in carried if getattr(account, name)}},
+        }
+    return model
+
+
+def jellyfin_file_imports(request, accounts, preferences, interval=15, statuses=None):
+    """One import card per Jellyfin connection: from the server, or a TSV upload.
+
+    Both are read against the connection they are sent to, so each model carries
+    that connection's id as a hidden value the client posts back.
     """
     several = len(accounts) > 1
-    return [{
-        "id": f"jellyfin-pr-import-{account.id}",
-        "title": _("Playback Reporting TSV") + (f": {account.display_name}" if several or account.name else ""),
-        "action": reverse("jellyfin_playback_reporting_import"), "csrf": get_token(request),
-        "next": request.get_full_path(), "hidden": {"account_id": account.id}, "accountId": account.id,
-        "values": {}, "postFields": [], "textFields": [], "mediaTypes": [], "multiple": False,
-        "description": _("Or upload a Playback Reporting TSV manually. Only needed if your key can't reach the Playback Reporting API (e.g. a non-admin key) and you'd rather not use the current-watched-state backfill above."),
-        "fileField": "playback_reporting_file", "accept": ".tsv,.txt,text/tab-separated-values,text/plain",
-        "selectLabel": _("Select TSV file"), "autoSubmit": False, "submitLabel": _("Import / reimport history"),
-        "note": "", "blockedLabel": "",
-    } for account in accounts]
+    cards = []
+    if not accounts:
+        return [{
+            "id": "jellyfin-import-none", "cardTitle": _("Import options"), "accountId": None,
+            "preferences": _jellyfin_preferences(request, preferences, None, _("Import preferences"), interval, ""),
+            **_sourced_import(preferences, [("server", _("Jellyfin server"), _needs_connection(
+                request, preferences, "jellyfin", _("Connect Jellyfin to import history.")))]),
+        }]
+    for account in accounts:
+        hidden = {"account_id": account.id}
+        server = _import_source(
+            request, preferences, action="jellyfin_pull_now", submit=_("Import history now"),
+            description=_("Pull your watch history straight from your Jellyfin server."),
+            hidden=hidden, postFields=[], anyMode=True,
+            native={"type": "form", "key": f"jellyfin_pull_{account.id}"},
+        )
+        upload = {
+            "action": reverse("jellyfin_playback_reporting_import"), "csrf": get_token(request),
+            "next": request.get_full_path(), "hidden": hidden,
+            "values": {}, "postFields": [], "textFields": [], "mediaTypes": [], "multiple": False,
+            "description": _("Upload a Playback Reporting TSV if your key can't reach the plugin."),
+            "fileField": "playback_reporting_file", "accept": ".tsv,.txt,text/tab-separated-values,text/plain",
+            "selectLabel": _("Select TSV file"), "autoSubmit": False, "submitLabel": _("Import / reimport history"),
+            "note": "", "blockedLabel": "", "anyMode": True,
+        }
+        name = f": {account.display_name}" if several or account.name else ""
+        cards.append({
+            "id": f"jellyfin-pr-import-{account.id}",
+            "cardTitle": _("Import options") + name,
+            "preferences": _jellyfin_preferences(
+                request, preferences, account, _("Import preferences") + name, interval,
+                (statuses or {}).get(account.id, "")),
+            "accountId": account.id,
+            **_sourced_import(preferences, [
+                ("server", _("Jellyfin server"), server),
+                ("file", _("TSV file"), upload),
+            ]),
+        })
+    return cards
 
 
 def import_preferences(request, slug, context=None):
     """Shared import controls and saved preferences, with no provider secrets."""
     context = context or {}
-    fixed = {"radarr", "sonarr", "mylar", "kapowarr", "stremio", "audiobookshelf", "kavita", "komga",
-             "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn"}
+    fixed = {"radarr", "sonarr", "mylar", "kapowarr", "stremio", "audiobookshelf", "kavita", "komga", "bookorbit",
+             "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn", "tautulli"}
+    youtube = context.get("youtube_account")
+    if slug == "youtube" and youtube:
+        fixed = fixed | {"youtube"}
     fixed_values = None
     if slug in fixed:
-        if slug in {"kavita", "komga"}:
+        if slug in {"kavita", "komga", "bookorbit"}:
             account = context.get(f"{slug}_account")
             frequency = _("Every %(minutes)s minutes") % {"minutes": account.sync_interval_minutes} if account else _("Choose when connecting")
         elif slug in {"audiobookshelf", "lastfm"}:
             frequency = _("Every %(minutes)s minutes") % {"minutes": context.get(f"{slug}_poll_interval", 15)}
         elif slug == "koito":
             frequency = _("Every 15 minutes")
+        elif slug == "tautulli":
+            frequency = _("Every hour")
+        elif slug == "youtube":
+            frequency = _("Every 15 minutes")
         elif slug == "psn":
             frequency = _("Every 3 hours")
         else:
             frequency = _("Every 2 hours")
-        mode = _("Sync reading progress") if slug in {"kavita", "komga", "audiobookshelf"} else (
+        mode = _("Sync reading progress") if slug in {"kavita", "komga", "bookorbit", "audiobookshelf"} else (
             _("Sync owned collection") if slug in {"radarr", "sonarr", "mylar", "kapowarr"} else _("Only sync new items")
         )
         explanation = _("Pocket Casts uses a fixed schedule to estimate podcast completion time and imports new items automatically.") if slug == "pocketcasts" else (
-            _("The interval is chosen in Connection. This integration manages its own reading progress sync.") if slug in {"kavita", "komga"} else
+            _("The interval is chosen in Connection. This integration manages its own reading progress sync.") if slug in {"kavita", "komga", "bookorbit"} else
             _("This integration manages its own schedule and import behavior.")
         )
         fixed_values = {"mode": mode, "frequency": frequency, "explanation": explanation}
+        if slug == "youtube":
+            if youtube.last_sync_at:
+                fixed_values["status"] = _("Last sync: %(when)s") % {"when": user_datetime_format(youtube.last_sync_at, request.user)}
+            if youtube.last_error_message:
+                fixed_values["status"] = _("Error: %(message)s") % {"message": youtube.last_error_message}
+        if slug == "tautulli":
+            account = context.get("tautulli_account")
+            if account and account.last_sync_at:
+                fixed_values["status"] = _("Last sync: %(when)s") % {"when": user_datetime_format(account.last_sync_at, request.user)}
+            if account and account.last_error_message:
+                fixed_values["status"] = _("Error: %(message)s") % {"message": account.last_error_message}
     user = request.user
     labels = {text: _(text) for text in (
         "Import preferences", "Editable", "Read-only", "Import Mode", "History", "Watchlist", "Collection",
@@ -155,8 +423,7 @@ def import_preferences(request, slug, context=None):
         "tagNames": [tag["name"] for tag in tags],
         "tags": [{"value": "", "label": _("No tag")}] + [{"value": str(tag["id"]), "label": tag["name"]} for tag in tags],
         "fixed": fixed_values, "profile": "clz" if slug == "clz" else "", "fixedFrequency": slug in ONE_TIME_IMPORTS,
-        "fixedFrequencyHelp": _("Files are imported once when uploaded; automatic imports are unavailable.") if slug in FILE_ONLY_IMPORTS else
-            _("MangaBaka imports require a personal token and cannot run automatically.") if slug == "mangabaka" else "",
+        "fixedFrequencyHelp": _("Files are imported once when uploaded; automatic imports are unavailable.") if slug in FILE_ONLY_IMPORTS else "",
         "editable": not user.is_demo, "saveUrl": reverse("save_import_settings"), "csrf": get_token(request), "labels": labels,
     }
 
@@ -358,11 +625,13 @@ def overview_cards(user, provider, overview=None):
                 latest = {"status": _status(run.status), "date": user_datetime_format(run.started_at, user)}
             if not count and provider["state"]["capabilities"].get("import") == "Scheduled import enabled":
                 count, summary = 1, _("Scheduled import enabled")
-        one_time = slug in ONE_TIME_IMPORTS
+        # YouTube's file import runs once, but the provider itself can sync.
+        one_time = slug in ONE_TIME_IMPORTS and slug != "youtube"
+        file_only = slug in FILE_ONLY_IMPORTS and slug != "youtube"
         cards.append({"key": "import", "title": _("Automatic import"), "url": f"{base}?tab=import",
                       "tone": "info" if count and not one_time else "neutral",
-                      "badge": _("File only") if slug in FILE_ONLY_IMPORTS else _("One-time") if one_time else _("Active") if count else _("Inactive"),
-                      "subtitle": _("Automatic imports are unavailable for file uploads") if slug in FILE_ONLY_IMPORTS else
+                      "badge": _("File only") if file_only else _("One-time") if one_time else _("Active") if count else _("Inactive"),
+                      "subtitle": _("Automatic imports are unavailable for file uploads") if file_only else
                           _("Automatic imports are unavailable for this provider") if one_time else summary if count else _("No automatic imports configured"),
                       "detail": _("Next import") + ": " + next_run if next_run and not one_time else "", "tooltip": ""})
     if provider.get("activity") and provider.get("import"):
@@ -610,7 +879,8 @@ def provider_page(request, provider, tab, credential_context=None):
     """Build safe browser props. Saved credential values/previews are never serialized."""
     user = request.user
     base = reverse("provider_detail", args=[provider["slug"]])
-    react_content = tab in {"overview", "metadata"} or provider["slug"] == "anilist"
+    anilist_page = provider["slug"] == "anilist" and tab != "import"
+    react_content = tab in {"overview", "metadata"} or anilist_page
     page = {
         "provider": {"label": provider["label"], "description": provider["description"],
                      "logo": SOURCES_CONFIG.get(provider.get("logo_slug") or provider["slug"], {}).get("logo"), "media": provider["media_labels"]},
@@ -620,7 +890,7 @@ def provider_page(request, provider, tab, credential_context=None):
         "urls": {key: f"{base}?tab={key}" for key in provider["tabs"]},
         "activityUrl": f"{base}?tab=activity&format=json",
         "csrf": get_token(request), "next": request.get_full_path(),
-        "labels": _labels() if provider["slug"] == "anilist" else {
+        "labels": _labels() if anilist_page else {
             "Media types": _("Media types"), "Provider sections": _("Provider sections"),
             "Continue Guided Setup": _("Continue Guided Setup"),
         },
@@ -657,14 +927,6 @@ def provider_page(request, provider, tab, credential_context=None):
         context = credential_context
         provider = context["metadata_provider"]
         page["credentials"] = provider_credentials(request, context)
-    elif tab == "import":
-        configured = credentials.is_configured("anilist", user)
-        preferences = import_preferences(request, "anilist")
-        page["labels"].update(preferences["labels"])
-        page["imports"] = {
-            **preferences, "configured": configured,
-            "publicUrl": reverse("import_anilist_public"), "privateUrl": reverse("import_anilist_oauth") if configured else "",
-        }
     return page
 
 
@@ -732,8 +994,9 @@ def _labels():
         "Retry": _("Retry"),
         "Import anime and manga from your AniList profile.": _("Import anime and manga from your AniList profile."),
         "Import private profile (requires authentication)": _("Import private profile (requires authentication)"),
-        "Public": _("Public"),
-        "Private": _("Private"),
+        "Source": _("Source"),
+        "Public profile": _("Public profile"),
+        "Private profile": _("Private profile"),
         "Public username": _("Public username"),
         "Public AniList username": _("Public AniList username"),
         "Import": _("Import"),

@@ -6,12 +6,14 @@ normalized state the universal FilterBar renders.
 """
 
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
 
+# Lazy: built once per process, translated per request.
 DEFAULT_RELATIVE_UNITS = [
-    ("days", _("Days")),
-    ("weeks", _("Weeks")),
-    ("months", _("Months")),
-    ("years", _("Years")),
+    ("days", gettext_lazy("Days")),
+    ("weeks", gettext_lazy("Weeks")),
+    ("months", gettext_lazy("Months")),
+    ("years", gettext_lazy("Years")),
 ]
 
 def title_filter_modes():

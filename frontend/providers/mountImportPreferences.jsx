@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { ImportPreferencesCard } from './ImportSettings';
-import { readThemePalette, savePreferenceValues } from './transport.web';
+import { readThemePalette, saveConnectionChoice, savePreferenceValues } from './transport.web';
 
 const modeOptions = [
   { value: 'history', label: 'History' },
@@ -24,7 +24,7 @@ function translatedOptions(options, t) {
 
 function preferencesModel(initial, t) {
   return {
-    title: t('Import preferences'),
+    title: initial.title || t('Import preferences'),
     profile: initial.profile,
     editable: initial.editable,
     fixed: initial.fixed,
@@ -34,9 +34,11 @@ function preferencesModel(initial, t) {
     statuses: initial.statuses || [],
     tags: initial.tags || [],
     tagNames: initial.tagNames || [],
-    modeOptions: translatedOptions(modeOptions, t),
-    overrideOptions: translatedOptions(overrideOptions, t),
-    frequencyOptions: translatedOptions(frequencyOptions, t),
+    modeOptions: initial.modeOptions || translatedOptions(modeOptions, t),
+    overrideOptions: initial.overrideOptions || translatedOptions(overrideOptions, t),
+    frequencyOptions: initial.frequencyOptions || translatedOptions(frequencyOptions, t),
+    hideTime: initial.hideTime,
+    note: initial.note,
     labels: initial.labels || {},
   };
 }
@@ -50,6 +52,8 @@ function ImportPreferencesHost({ host, initial }) {
   const [values, setValues] = useState(initialValues.current);
 
   function broadcast(next) {
+    // A connection's own card (`post`) is not the account-wide import choice.
+    if (initial.post) return;
     if (parent) parent.importPreferences = next;
     // Fallback file forms may be siblings of the preferences island and may
     // not have an Alpine ancestor. Always synchronize their posted fields.
@@ -73,7 +77,9 @@ function ImportPreferencesHost({ host, initial }) {
     onSave={next => {
       setValues(next);
       broadcast(next);
-      return savePreferenceValues({ url: saveUrl, csrf, values: next });
+      return initial.post
+        ? saveConnectionChoice({ url: saveUrl, csrf, post: initial.post, values: next })
+        : savePreferenceValues({ url: saveUrl, csrf, values: next });
     }}
   />;
 }

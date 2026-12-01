@@ -1,7 +1,8 @@
-"""Import a WeTrakr data export (a ``.zip`` of flat ``.csv`` files).
+"""Import from WeTrakr: a data export, or a connected account.
 
-WeTrakr has no public API yet, but its export carries the same kinds of data
-as Trakt's: ``tracklog.csv`` (history, watchlist, dropped), ``ratings.csv``,
+The account is read by ``integrations.imports.wetrakr_account``; this module
+holds the importer both share and the export reader. A data export is a
+``.zip`` of flat ``.csv`` files carrying the same kinds of data as Trakt's: ``tracklog.csv`` (history, watchlist, dropped), ``ratings.csv``,
 ``notes.csv`` and ``lists.csv``. ``WeTrakrExport`` converts those rows into the
 shapes the Trakt API returns, so ``WeTrakrImporter`` can run the standard
 ``TraktImporter`` unchanged, the same way ``trakt_export`` does.
@@ -22,8 +23,10 @@ import logging
 import zipfile
 from datetime import datetime
 
-from app.models import Status
+import app
+from app.models import Sources, Status
 from app.providers import services
+from integrations import wetrakr_api
 from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
 from integrations.imports.trakt import (
     MODE_STAGES,
@@ -31,6 +34,8 @@ from integrations.imports.trakt import (
     TRAKT_UNKNOWN_DATE,
     TraktImporter,
 )
+from integrations.imports.wetrakr_account import WeTrakrAccountData
+from integrations.models import WeTrakrAccount
 
 logger = logging.getLogger(__name__)
 
@@ -263,6 +268,10 @@ class WeTrakrExport:
         """Return ``discarded`` movies and shows."""
         return self._tracklog_entries("discarded", {"movie", "show"})
 
+    def paused(self):
+        """Return nothing: the tracklog has no on-hold status."""
+        return []
+
     def ratings(self):
         """Return movie, show and episode ratings; season ratings are skipped."""
         entries = []
@@ -375,20 +384,39 @@ class WeTrakrExport:
 
 
 class WeTrakrImporter(TraktImporter):
-    """Run the standard Trakt import over a WeTrakr export instead of the API."""
+    """Run the standard Trakt import over WeTrakr data instead of Trakt's API."""
 
     # Worst case ~16 MB: entries over METADATA_MEMO_MAX_BYTES are never kept.
     metadata_memo_size = 128
 
     def __init__(self, export, user, mode):
-        """Initialize from ``export``; the only network use is TMDB."""
+        """Initialize from ``export``, an upload or a connected account."""
         self.export = export
         super().__init__(export.username, user, mode)
         # Saved match decisions are keyed by Trakt ids, which WeTrakr lacks.
         self.external_reference_integration = None
 
     def _validate_username(self):
-        """No account to validate for a file import."""
+        """No Trakt account to validate."""
+
+    def _get_existing_episode_watch_keys(self):
+        """Also remember undated plays, which have no time to compare.
+
+        A scheduled account import re-reads the same plays, and each re-read of
+        an undated one would otherwise add another.
+        """
+        return super()._get_existing_episode_watch_keys() | {
+            (media_id, season, episode, None)
+            for media_id, season, episode in app.models.Episode.objects.filter(
+                related_season__user=self.user,
+                item__source=Sources.TMDB.value,
+                end_date__isnull=True,
+            ).values_list(
+                "item__media_id",
+                "item__season_number",
+                "item__episode_number",
+            )
+        }
 
     def _supports_hidden_sections(self):
         """Read dropped shows unconditionally: they come from the tracklog."""
@@ -416,7 +444,7 @@ class WeTrakrImporter(TraktImporter):
         return reader() if reader else []
 
     def process_watchlist(self):
-        """Import the watchlist, then mark discarded items as dropped.
+        """Import the watchlist, then mark discarded and on-hold items.
 
         Trakt's dropped list only marks shows that history creates; a WeTrakr
         user can also discard a movie, or a show they never started.
@@ -430,6 +458,12 @@ class WeTrakrImporter(TraktImporter):
                 entry,
                 "watchlist",
                 {"status": Status.DROPPED.value},
+            )
+        for entry in self.export.paused():
+            self._process_generic_entry(
+                entry,
+                "watchlist",
+                {"status": Status.PAUSED.value},
             )
 
     def import_data(self):
@@ -481,5 +515,64 @@ def importer(file, user, mode):
         )
     if list_warnings:
         messages = "\n".join(filter(None, [messages, *list_warnings]))
+
+    return imported_counts, messages
+
+
+def account_importer(_identifier, user, mode, *, incremental=False):
+    """Import from the user's connected WeTrakr account.
+
+    ``incremental`` (scheduled runs) reads only what changed since the last
+    successful import, and nothing at all when WeTrakr says nothing did.
+    Overwrite always reads everything, because it replaces what it touches.
+    """
+    # Imported here to keep the integrations -> lists dependency at call time.
+    from lists.imports.wetrakr import import_wetrakr_lists
+
+    account = WeTrakrAccount.objects.filter(user=user).first()
+    if account is None or not account.is_connected:
+        msg = "Connect your WeTrakr account before importing."
+        raise MediaImportError(msg)
+
+    since = account.import_cursor if incremental and mode == "new" else None
+    data = WeTrakrAccountData(wetrakr_api.WeTrakrClient(account), since=since)
+    # Read first, so a change made while importing is picked up next time.
+    changed_at, lists_changed_at = data.last_activities()
+    if since and changed_at and changed_at <= since:
+        return {}, ""
+
+    importer_run = WeTrakrImporter(data, user, mode)
+    imported_counts, messages = importer_run.import_data()
+
+    lists_changed = since is None or bool(
+        lists_changed_at and lists_changed_at > since,
+    )
+    if mode not in MODE_STAGES and lists_changed:
+        wetrakr_lists, locked = data.lists()
+        lists_created, items_skipped = import_wetrakr_lists(
+            user,
+            wetrakr_lists,
+            keep=locked,
+        )
+        if lists_created:
+            imported_counts["lists"] = lists_created
+        if items_skipped:
+            data.warnings.append(
+                f"Skipped {items_skipped} list item(s) that could not be matched "
+                "in TMDB.",
+            )
+
+    data.finish_warnings()
+    extra = [w for w in data.warnings if w not in messages]
+    if extra:
+        messages = "\n".join(filter(None, [messages, *dict.fromkeys(extra)]))
+
+    complete = not (data.incomplete or importer_run.incomplete)
+    if changed_at and complete and mode not in MODE_STAGES:
+        # Only for the login that was read: a reconnect starts over.
+        WeTrakrAccount.objects.filter(
+            pk=account.pk,
+            profile_key=account.profile_key,
+        ).update(import_cursor=changed_at)
 
     return imported_counts, messages
