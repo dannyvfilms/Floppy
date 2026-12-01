@@ -123,7 +123,8 @@ class AccessCopyBrowserTests(SerialStaticLiveServerTestCase):
 
         self.page.get_by_role("button", name="Copy API token").click()
         self.expect_copies(1)
-        expect(self.page.get_by_role("button", name="Copied!")).to_be_visible()
+        # "Copied!" is announced in a visually hidden live region next to the button.
+        expect(host.get_by_text("Copied!")).to_have_count(1)
 
         self.page.evaluate(DISPOSE_HOST)
         expect(host).not_to_have_attribute("data-react-mounted", "true")
