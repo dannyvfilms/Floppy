@@ -21,4 +21,5 @@ export {
   HistoryEditDialog,
   HistoryDeleteDialog,
   HistoryFilterFab,
+  HistoryFilterPanel,
 } from './HistoryFeed.jsx';

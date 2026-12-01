@@ -23,6 +23,7 @@ from app.fork_services_history import (
     delete_history_record_core,
     delete_instance_without_history,
 )
+from app.history_artwork import attach_list_art
 from app.history_entry_builders import _serialize_item, _serialize_show
 from app.models import BasicMedia, MediaTypes
 from integrations.state.ratings import rating_edit
@@ -62,6 +63,12 @@ _FEED_PARAMS = [
     OpenApiParameter("implied_genre", str),
     OpenApiParameter("logging_style", str),
 ]
+
+_ARTWORK_PARAM = OpenApiParameter(
+    "artwork",
+    str,
+    description="`list` adds `landscape`, `landscape_pending` and `release_year` to every entry.",
+)
 
 
 def django_request(request, **updates):
@@ -111,7 +118,7 @@ class HistoryDayView(drf_views.APIView):
 
     @extend_schema(
         operation_id="getHistoryDay",
-        parameters=[OpenApiParameter("entry_offset", int), *_FEED_PARAMS],
+        parameters=[OpenApiParameter("entry_offset", int), _ARTWORK_PARAM, *_FEED_PARAMS],
     responses={200: OpenApiTypes.OBJECT},
     )
     def get(self, request, day_key):
@@ -141,6 +148,8 @@ class HistoryDayView(drf_views.APIView):
         )
         if day is None:
             return Response({"detail": "History day not found."}, status=HTTP.NOT_FOUND)
+        if request.GET.get("artwork") == "list":
+            attach_list_art([day])
         return Response({"day": day}, status=HTTP.OK)
 
 
@@ -158,6 +167,7 @@ class HistoryReleaseDaysView(drf_views.APIView):
             OpenApiParameter("implied_genre", str),
             OpenApiParameter("limit", int, description="Days per page."),
             OpenApiParameter("offset", int, description="Days to skip."),
+            _ARTWORK_PARAM,
         ],
     responses={200: OpenApiTypes.OBJECT},
     )
@@ -188,6 +198,8 @@ class HistoryReleaseDaysView(drf_views.APIView):
                 entry["item"] = _serialize_item(entry.get("item"))
                 if entry.get("show") is not None:
                     entry["show"] = _serialize_show(entry["show"])
+        if request.GET.get("artwork") == "list":
+            attach_list_art(page["results"])
         return Response(page, status=HTTP.OK)
 
 

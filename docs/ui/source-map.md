@@ -66,6 +66,7 @@ Status: `Partial / coexisting`
 
 - `expo/app/components/NativeStatusBar.jsx`, `expo/app/themeColor.js`, `expo/app/theme.js`, `expo/app/systemColor.ios.js`, `expo/app/systemColor.js` (iOS system semantic colors; other hosts retain the existing proof palette)
 - `expo/app/components/Screen.jsx`, `expo/app/components/Screen.ios.jsx` (shared screen presentation; iOS applies the remaining 22-point page margin after the shell's safe-area inset on each side)
+- `frontend/ui/ScrollEdgeBlur.jsx` (plain tinted fallback), `frontend/ui/ScrollEdgeBlur.native.jsx` (gradient; stepped blur layers on iOS), `frontend/ui/ScrollEdgeBlur.web.jsx` (masked backdrop-filter). Colour comes from `expo/app/data/useEdgeColor.js`. `frontend/ui/FrostedSurface.jsx`, `frontend/ui/FrostedSurface.native.jsx` and `frontend/ui/FrostedSurface.web.jsx` frost the floating bar itself, through `GlobalSearch`'s `backdrop` prop.
 
 ## SETTINGS-CARD
 
@@ -861,6 +862,7 @@ Status: `Legacy`
 - `expo/app/screens/HistoryScreen.jsx`, `expo/app/data/historyTransportCore.js` (+ `historyTransportCore.test.mjs`) (native History screen and transport; release-date mode pages by day through `limit`/`offset` on `/api/v1/history/release/`, like the activity feed)
 - `frontend/ui/historyScrollAnchor.web.js` (browser adapter: Back or reload returns History to the day the reader left; loads the waiting days down to it first).
 - `frontend/ui/historyFirstView.js` (shared first-view rule: about two screens of entries, whole days; `scripts/historyFirstView.test.mjs`). The server mirrors it in `src/app/history_views.py` (`HISTORY_FIRST_VIEW_ENTRIES`, `_first_view_day_count`). Waiting days load as they come near the screen through `HistoryFeed.web.jsx`'s own observer (1.5-screen look-ahead from `homeRowLoading.js`) on web and the Home watcher `expo/app/data/homeRowWatcherCore.js` in `HistoryScreen.jsx` on Expo. `frontend/ui/historyScrollAnchor.web.js` (browser only) returns Back to the day the reader left.
+- `frontend/ui/HistoryRow.jsx` (History's list layout row, used by `frontend/ui/HistoryFeed.jsx`). Wide artwork comes from `src/app/history_artwork.py`.
 
 ## STATISTICS
 

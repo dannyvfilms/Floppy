@@ -241,3 +241,31 @@ class HistoryFeedExtrasTests(FloppyApiTestCase):
             headers=self.auth_headers,
         )
         self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
+
+
+class HistoryListArtworkTests(FloppyApiTestCase):
+    """GET /history/?artwork=list."""
+
+    def setUp(self):
+        """Give the first movie a dated play."""
+        super().setUp()
+        movie = self.movie_medias[0]
+        movie.status = Status.COMPLETED.value
+        movie.end_date = timezone.now() - timedelta(days=2)
+        movie.save()
+
+    def _entries(self, **query):
+        response = self.call_api(
+            "get", "api_history", params=query, headers=self.auth_headers
+        )
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        return [entry for day in response.json()["results"] for entry in day["entries"]]
+
+    def test_list_artwork_is_opt_in(self):
+        """Only a client that asks gets the extra fields."""
+        plain = self._entries()
+        self.assertTrue(plain)
+        self.assertNotIn("landscape", plain[0])
+        listed = self._entries(artwork="list")
+        self.assertIn("landscape", listed[0])
+        self.assertIn("release_year", listed[0])

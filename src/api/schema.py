@@ -395,6 +395,12 @@ MEDIA_LIST_ROOT_PARAMS = [
 
 HISTORY_LIST_PARAMS = [
     OpenApiParameter(
+        name="artwork",
+        type=str,
+        location=OpenApiParameter.QUERY,
+        description="`list` adds `landscape`, `landscape_pending` and `release_year` to every grouped entry.",
+    ),
+    OpenApiParameter(
         name="limit",
         type=int,
         location=OpenApiParameter.QUERY,

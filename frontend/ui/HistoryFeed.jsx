@@ -8,6 +8,7 @@ import { DateTimePicker } from './DateTimePicker';
 import { Title } from './Title';
 import { Icon } from './Icon';
 import { MediaCard } from './MediaCard';
+import { HistoryRow } from './HistoryRow';
 import { libraryGridLayout } from './mediaCardSizing';
 import { RatingStars } from './RatingStars';
 import { RefreshNotice } from './RefreshNotice';
@@ -67,6 +68,9 @@ const DEFAULT_LABELS = {
   viewYourActivity: 'View your activity history',
   mediaType: 'Media type',
   viewMode: 'View mode',
+  layout: 'Layout',
+  layoutGrid: 'Grid',
+  layoutList: 'List',
   activity: 'Activity (watched)',
   release: 'Release dates',
   releaseOne: 'release',
@@ -313,10 +317,7 @@ export function HistoryEntryCard({
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
   function act(action) {
-    if (action.key === 'lists') onAddToList?.(entry);
-    else if (action.key === 'activity') onOpenActivity?.(entry);
-    else if (action.key === 'edit') onEdit?.(entry);
-    else if (action.key === 'delete') onDelete?.(entry);
+    runEntryAction(action, entry, { onOpenActivity, onEdit, onDelete, onAddToList });
   }
   return <MediaCard
     model={cardModel(entry, copy, webActions)}
@@ -327,6 +328,32 @@ export function HistoryEntryCard({
     onAction={act}
     renderActionIcon={action => (action.icon
       ? <Icon spec={action.icon} color={colors.accentContrast} size={16} /> : null)} />;
+}
+
+// The list layout: one row per entry, each carrying its own date.
+// The last measured list width: later lists start at the right size.
+let knownListWidth = 0;
+
+function DayList({ entries, labels, palette, onOpen, onOpenActivity, onEdit, onDelete, onAddToList, webActions }) {
+  // The press-and-hold menu sizes its child to the content, so each row is told the list's width.
+  const [width, setWidth] = useState(knownListWidth);
+  return <View onLayout={event => {
+    knownListWidth = event.nativeEvent.layout.width;
+    setWidth(knownListWidth);
+  }}>
+    {/* No rows before the width is known, so none draws once and then reflows. */}
+    {width ? entries.map(entry => <HistoryRow key={entry.key} entry={entry} dateLabel={entry.dateLine} width={width}
+      palette={palette}
+      actions={cardModel(entry, labels, webActions).actions} onOpen={onOpen}
+      onAction={action => runEntryAction(action, entry, { onOpenActivity, onEdit, onDelete, onAddToList })} />) : null}
+  </View>;
+}
+
+function runEntryAction(action, entry, { onOpenActivity, onEdit, onDelete, onAddToList }) {
+  if (action.key === 'lists') onAddToList?.(entry);
+  else if (action.key === 'activity') onOpenActivity?.(entry);
+  else if (action.key === 'edit') onEdit?.(entry);
+  else if (action.key === 'delete') onDelete?.(entry);
 }
 
 function DayGrid({ entries, layout, ...cardProps }) {
@@ -371,6 +398,40 @@ function useWaitingDayRef(day, watchDay, onLoadDay) {
   return ref;
 }
 
+// The rest of a day past the per-page cap. Where the platform can report what is
+// near the screen it loads itself, like a waiting day, and the button appears
+// only if that load brought nothing. Without a watcher the button is the way.
+function MoreOfDay({ day, copy, colors, watchDay, onLoadMore }) {
+  const count = day.entries?.length ?? 0;
+  const latest = useRef({ day, onLoadMore });
+  latest.current = { day, onLoadMore };
+  const stop = useRef(null);
+  const [askedAt, setAskedAt] = useState(-1);
+  const asked = useRef(-1);
+  const auto = typeof watchDay === 'function';
+  const failed = askedAt === count && !day.loadingMore;
+  // `count` is a dependency so the next page watches afresh once this one lands.
+  const ref = useCallback(node => {
+    stop.current?.();
+    stop.current = null;
+    if (!node || !auto) return;
+    stop.current = watchDay(`${latest.current.day.key}:more`, node, level => {
+      if (level === 'far' || asked.current === count || latest.current.day.loadingMore) return;
+      asked.current = count;
+      setAskedAt(count);
+      latest.current.onLoadMore?.(latest.current.day);
+    }) || null;
+  }, [watchDay, auto, count]);
+  useEffect(() => () => stop.current?.(), []);
+  return <View ref={ref} collapsable={false} style={styles.loadMore}>
+    {auto && !failed
+      ? <ActivityIndicator size="small" color={colors.textMuted} accessibilityLabel={copy.loadingDay} />
+      : <Button label={day.remaining ? `${copy.loadMore} (${day.remaining})` : copy.loadMore}
+        size="sm" tone="surface" palette={buttonPalette(colors)} disabled={day.loadingMore}
+        busy={day.loadingMore} onPress={() => onLoadMore?.(day)} />}
+  </View>;
+}
+
 export function HistoryDayGroup({
   day,
   mode = 'activity',
@@ -386,10 +447,12 @@ export function HistoryDayGroup({
   onLoadDay,
   onRetryDay,
   watchDay,
+  display = 'grid',
 }) {
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
   const entries = day.entries || [];
+  const asList = display === 'list';
   const waitingRef = useWaitingDayRef(day, watchDay, onLoadDay);
   const { width: viewportWidth } = useWindowDimensions();
   const layout = libraryGridLayout(viewportWidth);
@@ -397,14 +460,15 @@ export function HistoryDayGroup({
     labels: copy, palette: colors, layout, onOpen: onOpenEntry, onOpenActivity,
     onEdit: onEditEntry, onDelete: onDeleteEntry, onAddToList, webActions,
   };
-  return <View style={styles.dayGroup}>
-    <View style={[styles.dayHeader, { borderBottomColor: colors.border }]}>
+  // The list reads as one run of rows, so it has no day headings.
+  return <View style={asList ? styles.listDay : styles.dayGroup}>
+    {asList ? null : <View style={[styles.dayHeader, { borderBottomColor: colors.border }]}>
       <View style={styles.dayDate}>
         {day.weekday ? <Text style={[styles.weekday, { color: colors.text }]}>{day.weekday}</Text> : null}
         <Text style={[styles.dateLabel, { color: colors.text }, !day.weekday && styles.dateLabelOnly]}>{day.dateLabel}</Text>
       </View>
       <HistoryDaySummary day={day} mode={mode} labels={copy} palette={colors} />
-    </View>
+    </View>}
     {day.lazy ? <View ref={waitingRef} style={[styles.lazyDay, { borderColor: colors.border }]}>
       {day.error ? <>
         <Text style={[styles.lazyText, { color: colors.danger }]}>{copy.loadDayError}</Text>
@@ -418,15 +482,14 @@ export function HistoryDayGroup({
           disabled={day.loading} busy={day.loading} onPress={() => onLoadDay?.(day)} />
       </>}
     </View> : <>
-      <DayGrid entries={entries.filter(entry => !SQUARE_TYPES.has(entry.mediaType) && entry.mediaType !== 'video')}
-        {...gridProps} />
-      <DayGrid entries={entries.filter(entry => SQUARE_TYPES.has(entry.mediaType))} {...gridProps} />
-      <DayGrid entries={entries.filter(entry => entry.mediaType === 'video')} {...gridProps} />
-      {day.hasMore ? <View style={styles.loadMore}>
-        <Button label={day.remaining ? `${copy.loadMore} (${day.remaining})` : copy.loadMore}
-          size="sm" tone="surface" palette={buttonPalette(colors)} disabled={day.loadingMore}
-          busy={day.loadingMore} onPress={() => onLoadMore?.(day)} />
-      </View> : null}
+      {asList ? <DayList entries={entries} {...gridProps} /> : <>
+        <DayGrid entries={entries.filter(entry => !SQUARE_TYPES.has(entry.mediaType) && entry.mediaType !== 'video')}
+          {...gridProps} />
+        <DayGrid entries={entries.filter(entry => SQUARE_TYPES.has(entry.mediaType))} {...gridProps} />
+        <DayGrid entries={entries.filter(entry => entry.mediaType === 'video')} {...gridProps} />
+      </>}
+      {day.hasMore ? <MoreOfDay day={day} copy={copy} colors={colors} watchDay={watchDay}
+        onLoadMore={onLoadMore} /> : null}
     </>}
   </View>;
 }
@@ -465,6 +528,8 @@ export function HistoryFilterPanel({
   onClear,
   onSaveView,
   variant = 'chips',
+  // 'grid' or 'list' when this sheet also chooses the layout; unset hides it.
+  layout,
 }) {
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
@@ -475,6 +540,7 @@ export function HistoryFilterPanel({
     genres: filterList(filters, 'genres', 'genre'),
     impliedGenres: filterList(filters, 'impliedGenres', 'impliedGenre'),
     mode: filters.mode || 'activity',
+    ...(layout ? { layout } : {}),
   });
   const [state, setState] = useState(initial);
   const [naming, setNaming] = useState(false);
@@ -508,6 +574,10 @@ export function HistoryFilterPanel({
     accessibilityLabel={label} />;
 
   return <View style={styles.filterPanel}>
+    {layout ? <SelectField label={copy.layout} name="layout" palette={colors}
+      options={[{ value: 'grid', label: copy.layoutGrid }, { value: 'list', label: copy.layoutList }]}
+      value={state.layout}
+      onChange={event => setState(current => ({ ...current, layout: event.target.value }))} /> : null}
     <Text style={[styles.filterHeading, { color: colors.text }]}>{copy.dateRange}</Text>
     <View style={styles.rangeRow}>
       <View style={styles.rangeField}>
@@ -866,6 +936,10 @@ export function HistoryFeed({
   webActions = false,
   onAddToList,
   watchDay,
+  display = 'grid',
+  layoutChoice = false,
+  // The platform draws the filters itself (a presentation sheet), so the feed does not.
+  externalFilters = false,
 }) {
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
@@ -889,7 +963,7 @@ export function HistoryFeed({
       labels={{ retry: copy.retryRefresh }} palette={colors} background={colors.surface}
       border={colors.danger} color={colors.text} onRetry={() => onRefresh?.()} /> : null}
 
-    {chrome && nav.monthLabel ? <View style={styles.monthNav}>
+    {chrome && nav.monthLabel ? <View style={[styles.monthNav, display === 'list' && styles.monthNavList]}>
       <View style={styles.monthNavSide}>
         {showYears && nav.previousYear ? <MonthButton label={nav.previousYear.label || copy.previousYear}
           icon={actionIcons.chevronsLeft} colors={colors} disabled={nav.previousYear.disabled}
@@ -914,11 +988,11 @@ export function HistoryFeed({
       </View>
     </View> : null}
 
-    {chrome && filtersOpen ? <DialogShell title={copy.filterTitle} closeLabel={copy.close} sheet
+    {chrome && filtersOpen && !externalFilters ? <DialogShell title={copy.filterTitle} closeLabel={copy.close} sheet
       onClose={() => setFiltersOpen(false)} colors={colors}>
       <ScrollView style={styles.dialogScroll} contentContainerStyle={styles.dialogBody}>
         <HistoryFilterPanel filters={filters} options={options} labels={copy}
-          palette={colors} variant={filterVariant}
+          palette={colors} variant={filterVariant} layout={layoutChoice ? display : undefined}
           onApply={state => { setFiltersOpen(false); onApplyFilters?.(state); }}
           onClear={() => { setFiltersOpen(false); onClearFilters?.(); }} onSaveView={onSaveView} />
       </ScrollView>
@@ -934,11 +1008,11 @@ export function HistoryFeed({
       ? <HistoryState kind="empty" labels={copy} palette={colors} onPress={onRetry} />
       : null}
 
-    {days.map(day => <HistoryDayGroup key={day.key} day={day} mode={mode} labels={copy}
-      palette={colors} onOpenEntry={onOpenEntry} onOpenActivity={onOpenActivity}
+    {days.length ? <View style={display === 'list' ? styles.listDays : styles.days}>{days.map(day => <HistoryDayGroup key={day.key} day={day} mode={mode} labels={copy}
+      display={display} palette={colors} onOpenEntry={onOpenEntry} onOpenActivity={onOpenActivity}
       webActions={webActions} onAddToList={onAddToList}
       onEditEntry={onEditEntry} onDeleteEntry={onDeleteEntry} onLoadMore={onLoadMore}
-      onLoadDay={onLoadDay} onRetryDay={onRetryDay} watchDay={watchDay} />)}
+      onLoadDay={onLoadDay} onRetryDay={onRetryDay} watchDay={watchDay} />)}</View> : null}
 
     {chrome && model.pagination && model.pagination.pageCount > 1 ? <View style={styles.pagination}>
       <Button label={copy.previousPage} size="sm" tone="surface" palette={buttonPalette(colors)}
@@ -984,7 +1058,12 @@ const styles = StyleSheet.create({
   summaryItem: { minWidth: 96, flexGrow: 1 },
   summaryValue: { fontSize: 16, fontWeight: '600' },
   summaryLabel: { fontSize: 11, marginTop: 2 },
+  days: { gap: 16 },
+  // Rows carry their own padding, so the list closes up under the month buttons.
+  listDays: { marginTop: -16 },
+  monthNavList: { marginBottom: 0 },
   dayGroup: { gap: 16 },
+  listDay: {},
   dayHeader: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, borderBottomWidth: 1, paddingBottom: 12 },
   dayDate: { flexDirection: 'row', alignItems: 'baseline', gap: 6, flexWrap: 'wrap', flex: 1 },
   weekday: { fontSize: 20, fontWeight: '600' },

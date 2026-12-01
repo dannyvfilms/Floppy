@@ -1,11 +1,13 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useWindowDimensions } from 'react-native';
+import { ScrollView, useWindowDimensions } from 'react-native';
+import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
 import {
   HistoryActivityDialog,
   HistoryDeleteDialog,
   HistoryEditDialog,
   HistoryFeed,
   HistoryFilterFab,
+  HistoryFilterPanel,
 } from '../../../frontend/ui/HistoryFeed.native.jsx';
 import { HistoryView } from '../../../frontend/pages/HistoryView';
 import { Screen } from '../components/Screen';
@@ -19,6 +21,9 @@ import {
   parseHistoryFilterUrl,
   shiftMonth,
 } from '../data/historyTransport';
+import { readLocalSetting, writeLocalSetting } from '../data/localSettings';
+import LibrarySettings from '../surfaces/LibrarySettings';
+import { useCalendarRail } from '../surfaces/CalendarRailControls';
 import { firstViewDayCount } from '../../../frontend/ui/historyFirstView';
 import { createMeasuredRowWatcher, measureInWindow } from '../data/homeRowWatcherCore';
 import { useAccountDisplay } from '../data/accountDisplay';
@@ -39,6 +44,10 @@ export const surface = {
 
 const SERVER_PAGE_DAYS = 31;
 const SERVER_DAY_ENTRIES = 30;
+// Grid or list, kept on this device.
+const LAYOUT_SETTING = 'historyLayout';
+// The layout last read or chosen, so a later visit draws it from the first frame.
+let knownLayout = null;
 
 const labels = {
   mediaType: 'Media type',
@@ -59,7 +68,8 @@ function decorate(days, mode, captions) {
   return days.map(day => ({
     ...day,
     dateLabel: formatUserDate(day.date) || day.dateLabel,
-    entries: day.entries.map(entry => {
+    entries: day.entries.map(item => {
+      const entry = { ...item, dateLine: formatUserDate(item.date) };
       const base = mode === 'release'
         ? { ...entry, verb: 'Released', when: formatUserDate(entry.date), canViewActivity: false, canEdit: false, canDelete: false }
         : { ...entry, when: formatUserDate(entry.whenValue || entry.date) };
@@ -69,7 +79,8 @@ function decorate(days, mode, captions) {
 }
 
 function filterParams(filters, queryFrom, queryTo, scope) {
-  const params = {};
+  // `artwork` brings the wide thumbnails the list layout shows, so switching layouts needs no reload.
+  const params = { artwork: 'list' };
   if (scope && Object.keys(scope).length) params.scope = scope;
   if (queryFrom) params.from = queryFrom;
   if (queryTo) params.to = queryTo;
@@ -81,6 +92,11 @@ function filterParams(filters, queryFrom, queryTo, scope) {
 
 // The web page body starts 24px below the header.
 const pageTop = { paddingTop: 24 };
+const filterSheet = { scroll: { flex: 1 }, body: { paddingHorizontal: 16, paddingBottom: 48 } };
+// The list layout starts higher: under a floating search bar its own spacing is enough.
+const listTop = { paddingTop: 12 };
+// Negative takes back part of the search bar's own bottom space.
+const listTopRail = { paddingTop: -12 };
 
 // The last History pages loaded for the signed-in session. Coming back to History shows
 // them at once while the fresh copy loads, instead of an empty screen each visit.
@@ -140,6 +156,25 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
   // The server-side card hides the caption line on a compact phone grid.
   const captions = !(width <= 768 && display.compact);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // null until the saved choice is read; the feed waits for it rather than draw the
+  // grid and then rearrange into the list.
+  const [layout, setLayout] = useState(knownLayout);
+  // On a side rail the filter button becomes the rail's settings menu, which also chooses the layout.
+  const rail = useCalendarRail();
+  useEffect(() => {
+    let active = true;
+    Promise.resolve(readLocalSetting(LAYOUT_SETTING)).catch(() => null).then(saved => {
+      knownLayout = saved === 'list' ? 'list' : 'grid';
+      if (active) setLayout(knownLayout);
+    });
+    return () => { active = false; };
+  }, []);
+
+  function chooseLayout(next) {
+    knownLayout = next;
+    setLayout(next);
+    writeLocalSetting(LAYOUT_SETTING, next);
+  }
 
   const queryKey = JSON.stringify([mode, mediaTypeKey, genreKey, impliedGenreKey, queryFrom, queryTo, scope, serverOffset]);
 
@@ -194,6 +229,19 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
       });
     return () => { active = false; };
   }, [transport, cache, queryKey, reloadToken, serverOffset, queryFrom, queryTo, mode, mediaTypeKey, genreKey, impliedGenreKey]);
+
+  // The server fetches missing backdrops in the background. While the list layout is
+  // waiting on some, read the page once more so they appear without leaving it.
+  const artRetried = useRef(new Set());
+  useEffect(() => {
+    if (!server || layout !== 'list' || loading || refreshing || artRetried.current.has(queryKey)) return undefined;
+    if (!rawDays.some(day => day.entries.some(entry => entry.landscapePending))) return undefined;
+    const timer = setTimeout(() => {
+      artRetried.current.add(queryKey);
+      setReloadToken(current => current + 1);
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [server, layout, loading, refreshing, queryKey, rawDays]);
 
   function beginRefresh() {
     if (!server) return;
@@ -305,7 +353,8 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
     beginRefresh();
   }
 
-  function applyFilters(state) {
+  function applyFilters({ layout: chosenLayout, ...state }) {
+    if (chosenLayout && chosenLayout !== layout) chooseLayout(chosenLayout);
     const activeCount = (state.from ? 1 : 0) + (state.to ? 1 : 0)
       + (state.mediaTypes?.length ? 1 : 0) + (state.genres?.length ? 1 : 0)
       + (state.impliedGenres?.length ? 1 : 0) + (state.mode !== 'activity' ? 1 : 0);
@@ -471,16 +520,30 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
     setFiltersOpen(open);
   }
 
-  return <Screen chrome={false} contentStyle={pageTop}
+  return <Screen chrome={false} contentStyle={layout === 'list' ? (rail ? listTopRail : listTop) : pageTop}
     onScroll={dayWatcher.check} onContentSizeChange={dayWatcher.check}
-    floating={server ? <HistoryFilterFab count={filters.activeCount} label={labels.filters}
-      palette={historyPalette} onPress={() => toggleFilters(true)} /> : null}>
-    <HistoryView
+    floating={!server ? null : rail ? <LibrarySettings palette={historyPalette} items={[
+      { heading: 'Layout' },
+      { label: 'Grid', symbol: 'square.grid.3x3', selected: layout === 'grid', onSelect: () => chooseLayout('grid') },
+      { label: 'List', symbol: 'list.bullet', selected: layout === 'list', onSelect: () => chooseLayout('list') },
+      { separator: true },
+      {
+        key: 'filters',
+        label: filters.activeCount ? `${labels.filters} (${filters.activeCount})` : labels.filters,
+        symbol: 'line.3.horizontal.decrease',
+        onSelect: () => toggleFilters(true),
+      },
+    ]} /> : <HistoryFilterFab count={filters.activeCount} label={labels.filters}
+      palette={historyPalette} onPress={() => toggleFilters(true)} />}>
+    {layout ? <HistoryView
       title={null}
       subtitle={null}
       filtersOpen={filtersOpen}
       onFiltersOpenChange={toggleFilters}
       Feed={HistoryFeed}
+      display={layout}
+      layoutChoice={!rail}
+      externalFilters={rail}
       model={model}
       labels={server ? labels : { ...labels, ...signedOutLabels }}
       palette={historyPalette}
@@ -501,6 +564,18 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
       onSaveView={server ? saveView : undefined}
       onRetry={server ? beginRefresh : undefined}
       onRefresh={beginRefresh}>
+      {rail && filtersOpen ? <AdaptivePresentationSheet isPresented title="Filter history"
+        onDismiss={() => toggleFilters(false)} onClose={() => toggleFilters(false)}
+        titleColor={historyPalette.text} containerColor={historyPalette.background}>
+        <ScrollView style={filterSheet.scroll} contentContainerStyle={filterSheet.body}
+          keyboardShouldPersistTaps="handled">
+          <HistoryFilterPanel filters={filters} options={genreOptions} labels={labels}
+            palette={historyPalette} variant="select"
+            onApply={state => { toggleFilters(false); applyFilters(state); }}
+            onClear={() => { toggleFilters(false); clearFilters(); }}
+            onSaveView={server ? saveView : undefined} />
+        </ScrollView>
+      </AdaptivePresentationSheet> : null}
       <DiscoverListPicker picker={listPicker} onChoose={chooseList} onClose={() => setListPicker(null)} />
       <HistoryActivityDialog
         entry={activityEntry}
@@ -522,6 +597,6 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
         palette={historyPalette}
         onClose={() => setDeletingEntry(null)}
         onConfirm={deleteEntry} />
-    </HistoryView>
+    </HistoryView> : null}
   </Screen>;
 }
