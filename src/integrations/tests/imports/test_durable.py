@@ -152,13 +152,29 @@ class DurableImportTests(TransactionTestCase):
             self.persist()
         self.assertEqual(Movie.objects.count(), 0)
 
-    def test_stale_in_memory_cursor_replays_receipt_without_writing_twice(self):
-        """A duplicate invocation reads the committed database cursor."""
-        self.persist()
+    def test_stale_cursor_resumes_after_committed_chunk_size_changes(self):
+        """A retry starts after the committed prefix, even with a smaller chunk size."""
+        with (
+            patch("app.statistics_sync.mark_aggregate", side_effect=RuntimeError("crash")),
+            self.assertRaisesMessage(RuntimeError, "crash"),
+        ):
+            self.persist()
+
+        ImportRun.objects.filter(pk=self.run.pk).update(chunk_rows=1)
+        self.run.refresh_from_db()
+        self.assertEqual((self.run.commit_cursor, self.run.chunk_rows), (2, 1))
         self.run.commit_cursor = 0
+
         self.persist()
+
+        self.run.refresh_from_db()
+        self.assertEqual(self.run.commit_cursor, 3)
         self.assertEqual(Movie.objects.count(), 3)
         self.assertEqual(Movie.history.count(), 3)
+        self.assertEqual(
+            list(self.run.chunk_receipts.order_by("start").values_list("start", "end")),
+            [(0, 2), (2, 3)],
+        )
 
     def test_outbox_failure_retains_pending_work_and_duplicate_delivery_is_safe(self):
         """Broker failure never acknowledges the durable publication intent."""

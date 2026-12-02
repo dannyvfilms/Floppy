@@ -489,6 +489,9 @@ def persist(run, owner, user):
 
     warnings = []
     fast_chunks = 0
+    # The committed cursor and adaptive chunk size may be newer than this
+    # object. Replaying from a stale cursor can assemble a different chunk.
+    run.refresh_from_db(fields=["commit_cursor", "chunk_rows"])
     while run.commit_cursor < run.prepared_state["entries"]:
         candidates = list(run.prepared_entries.filter(ordinal__gte=run.commit_cursor)[:run.chunk_rows])
         # Never mix model types/operations in a persistence transaction.
