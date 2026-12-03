@@ -12,6 +12,9 @@
     "react-dom": "19.3.1",
     "react-native-web": "0.21.4"
   },
+  "overrides": {
+    "tar": "^8.0.2"
+  },
   "scripts": {
     "build:ui": "node scripts/build_ui.mjs",
     "check:ui": "node scripts/build_ui.mjs --check",
