@@ -349,9 +349,7 @@ class StatisticsViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.context["tvdb_enabled"])
-        self.assertContains(
-            response, "Choose how TV shows tagged as Anime via TVDB appear."
-        )
+        self.assertContains(response, 'data-anime-split="false"')
 
     @patch("app.statistics_views.tvdb.enabled", return_value=False)
     def test_statistics_view_hides_anime_genre_preference_without_tvdb(
@@ -365,9 +363,7 @@ class StatisticsViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.context["tvdb_enabled"])
-        self.assertNotContains(
-            response, "Choose how TV shows tagged as Anime via TVDB appear."
-        )
+        self.assertNotContains(response, "data-anime-split=")
 
     def test_statistics_view_uses_canonical_music_detail_links(self):
         """Music statistics cards should link through shared artist/album details routes."""

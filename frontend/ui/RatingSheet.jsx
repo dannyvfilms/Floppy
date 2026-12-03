@@ -12,13 +12,13 @@ import { Title } from './Title';
 const MOBILE_MAX_WIDTH = 640;
 
 export function RatingSheet({
-  open, title, subtitle, onClose, children, footer, palette, closeLabel = 'Close',
+  open, title, subtitle, onClose, children, footer, palette, closeLabel = 'Close', fitContent = false,
   primaryLabel, onPrimary, primaryBusy = false, primaryDisabled = false, cancelLabel = 'Cancel', danger,
 }) {
   const { width, height } = useWindowDimensions();
   const mobile = width < MOBILE_MAX_WIDTH;
   const card = mobile
-    ? { width: '100%', height: '94%', borderTopLeftRadius: 16, borderTopRightRadius: 16 }
+    ? { width: '100%', maxHeight: '94%', height: fitContent ? undefined : '94%', borderTopLeftRadius: 16, borderTopRightRadius: 16 }
     : { width: Math.min(560, width - 32), maxHeight: Math.min(760, height - 48), borderRadius: 14 };
   return <Modal visible={open} transparent animationType={mobile ? 'slide' : 'fade'} onRequestClose={onClose}>
     <View style={[styles.root, { justifyContent: mobile ? 'flex-end' : 'center' }]}>

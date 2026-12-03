@@ -58,6 +58,16 @@ class StatisticsComparisonTests(FloppyApiTestCase):
         total = payload["comparison"]["total"]
         self.assertEqual(total["periodLabel"], "last month")
 
+    def test_rolling_range_names_the_actual_comparison(self):
+        for mode, label in (("previous_period", "previous 30 days"), ("last_year", "last year")):
+            with self.subTest(mode=mode):
+                payload = self._overview(range_name="Last 30 Days", compare=mode).json()
+                self.assertEqual(payload["comparison"]["total"]["periodLabel"], label)
+
+    def test_overview_range_counts_inactive_days_and_both_endpoints(self):
+        payload = self._overview(start_date="2024-03-01", end_date="2024-03-31").json()
+        self.assertEqual(payload["range"]["days"], 31)
+
     def test_media_type_gate_is_server_owned(self):
         """Available types are the enabled ones; selected is a subset."""
         gate = self._overview().json()["media_types"]

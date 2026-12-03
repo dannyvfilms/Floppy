@@ -1,5 +1,45 @@
 {
   "universal": {
+    "frontend/ui/ScrollEdgeBlur.jsx": {
+      "components": [
+        "ScrollEdgeBlur"
+      ],
+      "register": "SHELL",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "The Statistics PWA uses its in-flow top bar."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator captured Statistics at rest, under the frosted search while scrolling, and after returning to the top."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Statistics uses the inline search bar on Android."
+        }
+      }
+    },
+    "frontend/ui/FrostedSurface.jsx": {
+      "components": [
+        "FrostedSurface"
+      ],
+      "register": "SHELL",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "The Statistics PWA uses its in-flow top bar."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator captured Statistics at rest, under the frosted search while scrolling, and after returning to the top."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Statistics uses the inline search bar on Android."
+        }
+      }
+    },
     "frontend/ui/MdblistConnect.jsx": {
       "components": [
         "MdblistConnect"
@@ -591,16 +631,16 @@
       "register": "STATISTICS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Expo web build in a browser at phone width (preferences modal opened, one value saved and restored); not mounted by the Django web bundle."
+          "status": "verified",
+          "evidence": "Chromium in the Django web app checked desktop and phone placement, modeled Duo rail geometry, preference save and draft cancellation. The mobile sheet fits its content and keeps Cancel and Save near the settings. Duo Safari hit testing confirmed that the outer rail is decorative."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "No simulator run was performed."
+          "status": "verified",
+          "evidence": "Expo Go on iPhone Duo rendered the system rail button, half-height opening, expanded sheet and adjacent action buttons."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "No emulator run was performed."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 rendered the floating button, half-height opening and expanded sheet with adjacent action buttons."
         }
       }
     },
@@ -1210,26 +1250,47 @@
     "frontend/ui/StatisticsSummary.jsx": {
       "components": [
         "StatisticsSummary",
-        "StatisticsToolbar",
         "StatisticsActivityOverview",
         "StatisticsHero",
         "StatisticsHighlights",
+        "HighlightCard",
         "StatisticsSummaryCards",
         "StatisticsState"
       ],
       "register": "STATISTICS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "The shared summary is not mounted in the browser; the existing server/Alpine Statistics page remains the web owner and no browser interaction pass was performed."
+          "status": "verified",
+          "evidence": "Chromium verified the equal compact cards, full metric values, and vertical alignment of the comparison trigger. Phone, landscape and desktop frames were captured."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native Statistics screen; the summary, highlights, controls and states were not exercised on a simulator or device."
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator verified the History grid scroll edge, the compact card typography and leading space, and the centered comparison trigger."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native Statistics screen; the summary, highlights, controls and states were not exercised on an emulator or device."
+          "status": "verified",
+          "evidence": "Expo Go on the API 35 emulator verified the compact metric card treatment in the standard Android shell."
+        }
+      }
+    },
+    "frontend/ui/StatisticsToolbar.jsx": {
+      "components": [
+        "StatisticsToolbar",
+        "ToolbarMenu"
+      ],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "The mounted toolbar and shared popovers were exercised by the Statistics layout and media-selection browser tests, including the matching border and checked filter state."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on iPhone Duo rendered the compact toolbar and SwiftUI Liquid Glass range, Compare and media menus. The Duo renders Range, Media type and Refresh together in its system rail with a separate Preferences button. Runtime exercised Range, Compare, media selection, custom dates, Preferences and a successful refresh request."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on an Android API 35 emulator rendered the compact toolbar and shared range and Compare menus, and applied a media filter. The active filter border matched the other controls."
         }
       }
     },
@@ -4048,7 +4109,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Rendered in Chromium at desktop (1280 px) and phone (390 px) width from the Preferences Rating Scale menu; throwaway database and test login. Creating, editing, tier moves and saving were exercised."
+          "evidence": "Rendered in Chromium at desktop (1280 px) and phone (390 px) width from the Preferences Rating Scale menu; throwaway database and test login. Creating, editing, tier moves and saving were exercised. Chromium also verified the content-fitting Statistics Preferences sheet."
         },
         "ios": {
           "status": "verified",
@@ -4687,7 +4748,6 @@
     },
     "frontend/ui/cardModels.js": {
       "components": [
-        "highlightCardModel",
         "personCardModel",
         "creditCardModel",
         "dlcCardModel",
@@ -4850,6 +4910,94 @@
     }
   },
   "platform": {
+    "frontend/ui/ScrollEdgeBlur.native.jsx": {
+      "kind": "presentation",
+      "register": "SHELL",
+      "components": [
+        "ScrollEdgeBlur"
+      ],
+      "purpose": "Native gradient tint under the floating search bar, with stepped blur layers on iOS.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "The Statistics PWA uses its in-flow top bar."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator captured Statistics at rest, under the frosted search while scrolling, and after returning to the top."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Statistics uses the inline search bar on Android."
+        }
+      }
+    },
+    "frontend/ui/ScrollEdgeBlur.web.jsx": {
+      "kind": "presentation",
+      "register": "SHELL",
+      "components": [
+        "ScrollEdgeBlur"
+      ],
+      "purpose": "Masked backdrop-filter blur and tint under the floating search bar in Expo web.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "The Statistics PWA uses its in-flow top bar."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "The iOS rail uses the native adapter."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Statistics uses the inline search bar on Android."
+        }
+      }
+    },
+    "frontend/ui/FrostedSurface.native.jsx": {
+      "kind": "presentation",
+      "register": "SHELL",
+      "components": [
+        "FrostedSurface"
+      ],
+      "purpose": "Native frosted layer behind the floating search bar (iOS blur).",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "The Statistics PWA uses its in-flow top bar."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator captured Statistics at rest, under the frosted search while scrolling, and after returning to the top."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Statistics uses the inline search bar on Android."
+        }
+      }
+    },
+    "frontend/ui/FrostedSurface.web.jsx": {
+      "kind": "presentation",
+      "register": "SHELL",
+      "components": [
+        "FrostedSurface"
+      ],
+      "purpose": "Browser frosted layer behind the floating search bar.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "The Statistics PWA uses its in-flow top bar."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "The iOS rail uses the native adapter."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Statistics uses the inline search bar on Android."
+        }
+      }
+    },
     "frontend/ui/CardScrim.native.jsx": {
       "kind": "presentation",
       "register": "MEDIA-CARD",
@@ -6371,7 +6519,7 @@
     },
     "frontend/ui/mountStatisticsSummary.jsx": {
       "register": "STATISTICS",
-      "purpose": "Browser summary adapter for the shared Statistics overview: read the server-built summary/highlight models, select the active media types from the page URL, merge per-type values for multi-select, follow the existing stats-media-type-changed event and theme tokens, and open highlight links; the Alpine range/media-type controls and saved preference stay server-owned."
+      "purpose": "Browser adapter for the Statistics toolbar, preferences and shared overview. Reads server-built models, resolves media selection and theme tokens, localizes the Highlights heading and subtitle, and opens highlight links. The Django template provides the initial overview fallback."
     },
     "frontend/ui/mountStatisticsCharts.jsx": {
       "register": "STATISTICS",

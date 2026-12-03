@@ -131,6 +131,7 @@ function absoluteLogo(model, serverUrl) {
 export default function ShellSlot({
   standalone = false,
   overlaySearch = false,
+  softScrollEdge = false,
   active = 'home',
   activeHref = '/',
   canGoBack = false,
@@ -310,6 +311,7 @@ export default function ShellSlot({
 
   if (Platform.OS === 'ios') {
     return <NativeShell open={open} onToggle={() => setOpen(value => !value)} overlaySearch={overlaySearch}
+      softScrollEdge={softScrollEdge}
       sidebar={sidebar} search={search} labels={labels} palette={shellPalette}
       canGoBack={canGoBack} onBack={() => { setOpen(false); onBack?.(); }}>
       {content}

@@ -3,6 +3,7 @@ import os
 import re
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import tag
 from django.utils import timezone
 from playwright.sync_api import expect, sync_playwright
@@ -33,6 +34,7 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
         super().tearDownClass()
 
     def setUp(self):
+        cache.clear()
         self.credentials = {"username": "stats-layout", "password": "12345"}
         user = get_user_model().objects.create_user(**self.credentials)
         # Most plays on a Wednesday, the longest English weekday name.
@@ -81,7 +83,7 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
             with self.subTest(width=width):
                 page = self.open_statistics(width)
                 expect(
-                    page.locator('[data-testid="stats-summary-card"]').filter(has=page.get_by_text("Most Active Day", exact=True)).locator('[data-testid="stats-summary-value"]'),
+                    page.locator('[data-testid="stats-summary-card"]').filter(has=page.get_by_text("Busiest Day", exact=True)).locator('[data-testid="stats-summary-value"]'),
                 ).to_be_visible()
                 spills = page.evaluate(
                     """() => [...document.querySelectorAll('[data-testid="stats-summary-card"]')]
@@ -92,12 +94,75 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                           title: card.querySelector('[data-testid="stats-summary-label"]')?.textContent.trim(),
                           cardOverflows: card.scrollWidth > card.clientWidth,
                           textOverflows: text.scrollWidth > text.clientWidth,
-                          offScreen: box.left < 0 || box.right > window.innerWidth,
+                          offScreen: window.innerWidth >= 1024
+                            && (box.left < 0 || box.right > window.innerWidth),
                         };
                       })
                       .filter((c) => c.cardOverflows || c.textOverflows || c.offScreen)""",
                 )
                 self.assertEqual(spills, [])
+
+    def test_compact_metrics_scroll_between_headline_and_highlights(self):
+        for width, height in ((320, 800), (390, 844), (780, 420)):
+            with self.subTest(width=width):
+                page = self.open_statistics(width, height)
+                row = page.get_by_test_id("stats-summary-cards")
+                cards = row.get_by_test_id("stats-summary-card")
+                expect(cards).to_have_count(5)
+                expect(cards.get_by_test_id("stats-summary-label")).to_have_text(
+                    ["Avg. Daily", "Avg. Rating", "Completion", "Busiest Day", "Streak"],
+                )
+                boxes = [card.bounding_box() for card in cards.all()]
+                self.assertEqual(len({(round(box["width"], 1), round(box["height"], 1)) for box in boxes}), 1)
+                expect(cards.nth(2).get_by_test_id("stats-summary-value")).to_have_text("100%")
+                headline = page.get_by_test_id("stats-hero-count").bounding_box()
+                row_box = row.bounding_box()
+                highlights = page.get_by_test_id("stats-highlights-heading").bounding_box()
+                self.assertLess(headline["y"], row_box["y"])
+                self.assertLessEqual(row_box["y"] + row_box["height"], highlights["y"])
+                self.assertEqual({card.bounding_box()["y"] for card in cards.all()}, {row_box["y"]})
+                self.assertTrue(row.evaluate("el => el.scrollWidth > el.clientWidth"))
+                row.evaluate("el => { el.scrollLeft = el.scrollWidth; }")
+                row.scroll_into_view_if_needed()
+                expect(cards.last).to_be_in_viewport(ratio=0.98)
+                self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+
+    def test_compact_headline_uses_the_selected_activity_comparison(self):
+        page = self.open_statistics(390)
+        page.goto(f"{self.live_server_url}/statistics?compare=none")
+        overview = page.locator("[data-statistics-summary-root]")
+        expect(overview.get_by_text(re.compile(r"Keep exploring\."))).to_be_visible()
+        page.goto(f"{self.live_server_url}/statistics?compare=previous_period")
+        comparison = overview.get_by_test_id("stats-hero-comparison")
+        expect(comparison).to_be_visible()
+        expect(comparison).to_contain_text("vs")
+        expect(comparison).to_contain_text("New")
+        expect(overview.get_by_test_id("stats-summary-card").filter(has_text="Activity")).to_have_count(0)
+        info = comparison.get_by_role("button", name="Show comparison totals")
+        info_box = info.bounding_box()
+        label_box = comparison.get_by_test_id("stats-hero-comparison-label").bounding_box()
+        self.assertAlmostEqual(info_box["y"] + info_box["height"] / 2, label_box["y"] + label_box["height"] / 2, delta=1)
+        info.click()
+        tooltip = page.get_by_role("tooltip")
+        expect(tooltip).to_contain_text("0h")
+        expect(tooltip).to_contain_text("No activity")
+
+    def test_highlights_are_uniform_and_show_full_titles(self):
+        for width in (320, 780, 1440):
+            with self.subTest(width=width):
+                page = self.open_statistics(width)
+                cards = page.get_by_test_id("stats-highlight-card")
+                expect(cards).to_have_count(2)
+                sizes = [(card.bounding_box()["width"], card.bounding_box()["height"]) for card in cards.all()]
+                self.assertEqual(sizes[0], sizes[1])
+                titles = cards.get_by_test_id("stats-highlight-title")
+                expect(titles.first).to_contain_text("history of everything")
+                self.assertTrue(titles.evaluate_all("""titles => titles.every(title => {
+                    const box = title.getBoundingClientRect();
+                    const card = title.closest('[data-testid="stats-highlight-card"]').getBoundingClientRect();
+                    return title.scrollWidth <= title.clientWidth && title.scrollHeight <= title.clientHeight
+                        && box.bottom <= card.bottom && box.top >= card.top;
+                })"""))
 
     def test_populated_overview_panels_stay_inside_the_page(self):
         for width in (320, 360, 1280):
@@ -126,7 +191,7 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
         for width in NARROW_WIDTHS:
             with self.subTest(width=width):
                 page = self.open_statistics(width)
-                value = page.locator('[data-testid="stats-summary-card"]').filter(has=page.get_by_text("Most Active Day", exact=True)).locator('[data-testid="stats-summary-value"]')
+                value = page.locator('[data-testid="stats-summary-card"]').filter(has=page.get_by_text("Busiest Day", exact=True)).locator('[data-testid="stats-summary-value"]')
                 expect(value).to_be_visible()
                 lines = value.evaluate(
                     "(el) => Math.round(el.getBoundingClientRect().height"
@@ -139,7 +204,7 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
             with self.subTest(width=width):
                 page = self.open_statistics(width)
                 card = page.locator('[data-testid="stats-summary-card"]').filter(
-                    has=page.get_by_text("Average Rating", exact=True),
+                    has=page.get_by_text("Avg. Rating", exact=True),
                 )
                 score = card.locator('[data-testid="stats-summary-value"]')
                 expect(score).to_have_text(re.compile(r"^7(?:\.0)?(?:\s*/\s*10)?$"))
@@ -221,29 +286,71 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
             "4 titles",
             timeout=15000,
         )
-        expect(page.locator(".stats-range-button .stats-button-title")).not_to_be_empty()
+        expect(page.get_by_test_id("stats-range-trigger")).not_to_be_empty()
         expect(
-            page.locator('[data-testid="stats-summary-card"]').filter(has=page.get_by_text("Most Active Day", exact=True)).locator('[data-testid="stats-summary-value"]'),
+            page.locator('[data-testid="stats-summary-card"]').filter(has=page.get_by_text("Busiest Day", exact=True)).locator('[data-testid="stats-summary-value"]'),
         ).to_be_visible()
         self.assertEqual(page.evaluate("window.__floppyBoostMarker"), "home")
 
     def test_dropdown_menus_stay_on_a_short_screen(self):
-        # 640px is where the toolbar wraps and the "Updated ... ago" line pushes the
-        # menus further down, so the room left below them is smaller than at 1100px.
-        for width in (1100, 640):
+        for width in (1100, 640, 320):
             page = self.open_statistics(width, height=600)
-            for button, panel in (
-                (".stats-mediatype-button", ".stats-mediatype-wrapper"),
-                (".stats-range-button", ".stats-range-wrapper"),
-                (".stats-compare-button", ".stats-compare-wrapper"),
-            ):
-                with self.subTest(width=width, menu=button):
-                    page.locator(button).click()
-                    menu = page.locator(f"{panel} .stats-dropdown-panel")
+            toolbar = page.get_by_test_id("stats-toolbar")
+            buttons = toolbar.get_by_role("button").all()
+            self.assertEqual(len(buttons), 4 if width >= 769 else 3)
+            positions = [button.bounding_box() for button in buttons]
+            self.assertTrue(all(abs(box["y"] - positions[0]["y"]) <= 1 for box in positions))
+            menu_names = ("media", "range", "compare") if width >= 769 else ("media", "range")
+            for name in menu_names:
+                with self.subTest(width=width, menu=name):
+                    page.get_by_test_id(f"stats-{name}-trigger").click()
+                    menu = page.get_by_test_id(f"stats-{name}-menu")
                     expect(menu).to_be_visible()
-                    # Let the open animation finish before measuring.
-                    page.wait_for_timeout(400)
-                    bottom = menu.evaluate("(el) => el.getBoundingClientRect().bottom")
-                    self.assertLessEqual(bottom, 600)
-                    page.locator(button).click()
+                    bounds = menu.bounding_box()
+                    self.assertGreaterEqual(bounds["y"], 0)
+                    self.assertLessEqual(bounds["y"] + bounds["height"], 600)
+                    self.assertLessEqual(bounds["x"] + bounds["width"], width)
+                    if width < 769 and name == "range":
+                        menu.get_by_role("menuitem", name="Compare to:").click()
+                        expect(menu.get_by_role("menuitem", name="Previous period")).to_be_visible()
+                        expect(menu.get_by_role("menuitem", name="Last year")).to_be_visible()
+                    page.keyboard.press("Escape")
                     expect(menu).to_be_hidden()
+
+    def test_preferences_button_fits_the_duo_rail_and_saves(self):
+        page = self.open_statistics(390, height=700)
+        trigger = page.get_by_test_id("stats-preferences-trigger")
+        expect(trigger).to_have_css("width", "56px")
+        expect(trigger).to_have_css("right", "24px")
+
+        page.evaluate(
+            """() => {
+                document.documentElement.style.setProperty('--safe-right', '40px');
+                window.dispatchEvent(new Event('resize'));
+            }""",
+        )
+        expect(trigger).to_have_css("width", "28px")
+        expect(trigger).to_have_css("right", "6px")
+        # Safari tabs paint beyond their hit-testable viewport.
+        page.evaluate("document.documentElement.toggleAttribute('data-safari-rail', true)")
+        expect(trigger).to_have_css("width", "56px")
+        expect(trigger).to_have_css("right", "40px")
+        page.evaluate("document.documentElement.removeAttribute('data-safari-rail')")
+        expect(trigger).to_have_css("width", "28px")
+        trigger.click()
+        sheet = page.get_by_role("dialog", name="Statistics Preferences")
+        save = sheet.get_by_role("button", name="Save", exact=True)
+        last_setting = sheet.get_by_role("button", name="Rating Scale:")
+        save.click(trial=True)
+        self.assertLess(sheet.bounding_box()["height"], 500)
+        setting_bounds = last_setting.bounding_box()
+        self.assertLess(save.bounding_box()["y"] - setting_bounds["y"] - setting_bounds["height"], 65)
+        page.get_by_role("button", name="Week Start Day: Monday").click()
+        page.get_by_role("radio", name="Sunday").click()
+        with page.expect_response("**/statistics/preferences") as saved:
+            page.get_by_role("button", name="Save", exact=True).click()
+        self.assertTrue(saved.value.ok)
+        self.assertIn("week_start_day=sunday", saved.value.request.post_data)
+        expect(trigger).to_be_visible()
+        trigger.click()
+        expect(page.get_by_role("button", name="Week Start Day: Sunday")).to_be_visible()

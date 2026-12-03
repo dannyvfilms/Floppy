@@ -1,7 +1,7 @@
 import calendar as _calendar
 import logging
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from urllib.parse import quote
 
 from dateutil.relativedelta import relativedelta
@@ -14,7 +14,6 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.utils.timesince import timesince
-from django.utils.timezone import datetime
 from django.utils.translation import gettext, gettext_noop, ngettext
 from django.views.decorators.http import require_GET, require_POST
 
@@ -222,6 +221,31 @@ def _get_statistics_card_tooltip_labels(selected_range_name, compare_mode):
         comparison_label = STATISTICS_COMPARE_LABELS.get(compare_mode, "")
 
     return current_label, comparison_label.title()
+
+
+def _statistics_activity_period_label(range_name, compare_mode):
+    if compare_mode != STATISTICS_COMPARE_PREVIOUS_PERIOD:
+        return gettext(STATISTICS_COMPARE_LABELS[compare_mode]).lower()
+    if range_name and range_name.lower().startswith("last "):
+        return gettext("previous %(period)s") % {"period": range_name[5:].lower()}
+    return {
+        "Today": gettext("yesterday"),
+        "Yesterday": gettext("previous day"),
+        "This Week": gettext("last week"),
+        "This Month": gettext("last month"),
+        "This Year": gettext("last year"),
+    }.get(range_name, gettext("Previous period").lower())
+
+
+def _statistics_range_days(start_date, end_date, all_summary):
+    """Count elapsed calendar days, including inactive days and both endpoints."""
+    today = timezone.localdate()
+    if start_date and end_date:
+        start = timezone.localdate(start_date) if isinstance(start_date, datetime) else start_date
+        end = timezone.localdate(end_date) if isinstance(end_date, datetime) else end_date
+        return max(0, (min(end, today) - start).days + 1)
+    runs = all_summary.get("active_runs") or []
+    return max(0, (today - date(1970, 1, 1)).days - runs[0][0] + 1) if runs else 0
 
 
 def _normalize_statistics_compare_mode(compare_mode, *, finite_range: bool):
@@ -477,11 +501,17 @@ def _statistics_comparison(badge_data, period_label):
     if not badge_data:
         return {}
     state = badge_data.get("badge_state") or "none"
+    details = badge_data.get("details") or ""
+    if tooltip := badge_data.get("tooltip"):
+        details = (
+            f"{tooltip['current_label']}: {tooltip['current_total']}\n"
+            f"{tooltip['comparison_label']}: {tooltip['comparison_total']}\n{details}"
+        ).strip()
     return {
         "label": badge_data.get("badge_short") or badge_data.get("badge") or "",
         "state": state,
         "periodLabel": period_label or "",
-        "details": badge_data.get("details") or "",
+        "details": details,
     }
 
 
@@ -751,6 +781,9 @@ def _build_statistics_react_props(user, context, statistics_data):
         )
 
     summary_all = summary_for("all", total_comparison)
+    range_days = _statistics_range_days(
+        context.get("start_date"), context.get("end_date"), summary_stats_by_type.get("all") or {},
+    )
     summary_types = {
         media_type: summary_for(media_type, comparisons.get(media_type))
         for media_type in types
@@ -841,6 +874,8 @@ def _build_statistics_react_props(user, context, statistics_data):
     return {
         "summary": {
             "all": summary_all,
+            "rangeDays": range_days,
+            "avgDailyHours": summary_all["totalMinutes"] / (60 * range_days) if range_days else None,
             "types": summary_types,
             "highlights": {
                 "all": _statistics_highlights_model(history_highlights, user),
@@ -1396,7 +1431,7 @@ def _statistics_comparison_section(user, context, statistics_data):
         entry = comparisons.get(media_type) or {}
         tooltip = entry.get("tooltip") or {}
         state = entry.get("badge_state") or "none"
-        if state not in ("up", "down"):
+        if state not in ("up", "down", "new"):
             state = "neutral"
         rows.append({
             "key": media_type,
@@ -1744,22 +1779,9 @@ def statistics(request):
         start_date_str_for_url = start_date_str or ""
         end_date_str_for_url = end_date_str or ""
 
-        _compare_label = STATISTICS_COMPARE_LABELS[selected_compare_mode]
-        _range_to_comparison_label = {
-            "Today": gettext_noop("yesterday"),
-            "Yesterday": gettext_noop("previous day"),
-            "This Week": gettext_noop("last week"),
-            "This Month": gettext_noop("last month"),
-            "This Year": gettext_noop("last year"),
-        }
-        if selected_range_name and selected_range_name.lower().startswith("last"):
-            activity_comparison_period_label = selected_range_name.lower()
-        elif selected_range_name in _range_to_comparison_label:
-            activity_comparison_period_label = _range_to_comparison_label[
-                selected_range_name
-            ]
-        else:
-            activity_comparison_period_label = _compare_label.lower()
+        activity_comparison_period_label = _statistics_activity_period_label(
+            selected_range_name, selected_compare_mode,
+        )
 
         context = {
             "user": request.user,
@@ -1774,7 +1796,7 @@ def statistics(request):
             "statistics_built_at": statistics_built_at,
             "selected_range_dates_label": selected_range_dates_label,
             "selected_compare_mode": selected_compare_mode,
-            "selected_compare_label": _compare_label,
+            "selected_compare_label": STATISTICS_COMPARE_LABELS[selected_compare_mode],
             "activity_comparison_period_label": activity_comparison_period_label,
             "comparison_range_dates_label": comparison_range_dates_label,
             "hours_per_media_type_comparison": hours_per_media_type_comparison,

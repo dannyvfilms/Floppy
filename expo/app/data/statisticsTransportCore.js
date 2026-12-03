@@ -791,13 +791,20 @@ function comparisonModel(comparison, colors) {
   };
 }
 
-function summaryComparison(comparison, mediaType) {
+function summaryComparison(comparison, mediaType, currentRange) {
   if (!comparison) return {};
   if (!mediaType) return comparison.total || {};
   const row = (comparison.rows || []).find(item => item.type === mediaType);
-  return row
-    ? { label: row.deltaLabel || '', state: row.state, periodLabel: comparison.total?.periodLabel || '', details: '' }
-    : {};
+  if (!row?.deltaLabel) return {};
+  const periodLabel = comparison.total?.periodLabel || '';
+  return {
+    label: row.deltaLabel,
+    state: row.state,
+    periodLabel,
+    details: row.comparisonLabel
+      ? `${currentRange || 'Current period'}: ${row.currentLabel}\n${comparison.rangeLabel || periodLabel}: ${row.comparisonLabel}`
+      : '',
+  };
 }
 
 // The talent endpoint returns the web section's own models: role leaders,
@@ -866,7 +873,7 @@ export function statisticsModelFromPayload(payload, selectedTypes = [], options 
     : Object.values(overviewsByType);
 
   return {
-    summary: summaryModel(activeSummary, mediaType || 'all', summaryComparison(payload?.comparison, mediaType)),
+    summary: summaryModel(activeSummary, mediaType || 'all', summaryComparison(payload?.comparison, mediaType, payload?.range?.label)),
     highlights: highlightsFromCards(activeHighlights),
     charts: chartFamily(stats, mediaType, colors, types),
     comparison: comparisonModel(payload?.comparison, colors),
@@ -879,6 +886,7 @@ export function statisticsModelFromPayload(payload, selectedTypes = [], options 
     selectedMediaTypes: payload?.media_types?.selected || null,
     building: Boolean(payload?.building),
     scaleMax: stats.score_distribution?.scale_max || 10,
+    rangeDays: numberValue(payload?.range?.days),
     rangeName: payload?.range?.range_name || '',
     range: {
       name: payload?.range?.range_name || '',

@@ -100,14 +100,9 @@ function dateRangePicker(options = {}) {
   ];
 
   return {
-    isRangeOpen: false,
-    isCompareOpen: false,
-    isMediaTypeOpen: false,
-    activeTab: "predefined",
     selectedRange: initialRangeName || "Last 12 Months",
     startDate: initialStartDate || formatDateForInput(defaultStartDate),
     endDate: initialEndDate || formatDateForInput(today),
-    customRangeLabel: "",
     compareMode: initialCompareMode,
     // Empty means "All media"; otherwise the ticked media type slugs.
     selectedMediaTypes: [],
@@ -301,60 +296,59 @@ function dateRangePicker(options = {}) {
           this.updateFilteredCharts();
         }
       });
-      const refitMenus = () => {
-        if (this.isRangeOpen || this.isMediaTypeOpen || this.isCompareOpen) {
-          this.fitOpenMenus();
-        }
+    },
+
+    statisticsToolbarModel() {
+      return {
+        model: {
+          refreshing: this.refreshing,
+          range: {
+            selected: this.isKnownPredefinedRange(this.selectedRange) ? this.selectedRange : "custom",
+            label: this.rangeTriggerLabel(),
+            startDate: this.startDate,
+            endDate: this.endDate,
+            options: this.predefinedRanges.map(({ name, displayName }) => ({
+              value: name, label: displayName, dateLabel: this.getPredefinedRangeDatesLabel(name),
+            })),
+          },
+          mediaTypes: {
+            label: this.mediaTypeTriggerLabel(),
+            selected: [...this.selectedMediaTypes],
+            options: this.mediaTypeOptions.filter(option => option.value !== "all"),
+          },
+        },
+        comparison: this.hasFiniteRange() ? {
+          selected: this.compareMode,
+          options: this.comparisonOptions.map(option => ({
+            ...option, detail: this.comparisonSummaryLabel(option.value),
+          })),
+        } : null,
+        labels: {
+          range: gettext("Date range"),
+          mediaType: gettext("Media type"),
+          compareTo: gettext("Compare to:"),
+          allMedia: gettext("All media"),
+          customRange: gettext("Custom range"),
+          startDate: gettext("Start Date"),
+          endDate: gettext("End Date"),
+          cancel: gettext("Cancel"),
+          close: gettext("Close"),
+          apply: gettext("Apply Range"),
+          refresh: gettext("Refresh statistics"),
+          refreshing: gettext("Refreshing statistics"),
+        },
       };
-      window.addEventListener("resize", refitMenus);
-      window.addEventListener("scroll", refitMenus, { passive: true });
     },
 
-    toggleRangeDropdown() {
-      this.isRangeOpen = !this.isRangeOpen;
-      if (this.isRangeOpen) {
-        this.isCompareOpen = false;
-        this.isMediaTypeOpen = false;
-        this.fitOpenMenus();
-      }
-    },
-
-    // The menus are positioned under their buttons, and where that is depends on
-    // how the toolbar wraps and how far the page is scrolled. Cap each open menu
-    // to the room left below it so it scrolls instead of leaving the window.
-    fitOpenMenus() {
-      this.$nextTick(() => {
-        this.$root.querySelectorAll(".stats-dropdown-panel").forEach((panel) => {
-          if (!panel.offsetParent) {
-            return;
-          }
-          // offsetTop ignores the open/close scale animation, unlike getBoundingClientRect.
-          const top = panel.offsetParent.getBoundingClientRect().top + panel.offsetTop;
-          panel.style.maxHeight = `${Math.max(160, window.innerHeight - top - 16)}px`;
-        });
-      });
-    },
-
-    toggleCompareDropdown() {
-      if (!this.hasFiniteRange()) {
+    changeToolbarRange(range) {
+      if (range.value !== "custom") {
+        this.selectPredefinedRange(range.value);
         return;
       }
-
-      this.isCompareOpen = !this.isCompareOpen;
-      if (this.isCompareOpen) {
-        this.isRangeOpen = false;
-        this.isMediaTypeOpen = false;
-        this.fitOpenMenus();
-      }
-    },
-
-    toggleMediaTypeDropdown() {
-      this.isMediaTypeOpen = !this.isMediaTypeOpen;
-      if (this.isMediaTypeOpen) {
-        this.isRangeOpen = false;
-        this.isCompareOpen = false;
-        this.fitOpenMenus();
-      }
+      this.startDate = range.startDate;
+      this.endDate = range.endDate;
+      this.selectedRange = this.formatDateRange(range.startDate, range.endDate);
+      this.applyDateFilter();
     },
 
     // Every selectable type, without the "All media" row.
@@ -367,34 +361,14 @@ function dateRangePicker(options = {}) {
       return types.length === this.mediaTypeValues().length ? [] : types;
     },
 
-    isMediaTypeSelected(value) {
-      return value === "all"
-        ? this.selectedMediaTypes.length === 0
-        : this.selectedMediaTypes.includes(value);
-    },
-
     // The one selected type, or "all" when nothing or several are selected.
     singleMediaType() {
       return this.selectedMediaTypes.length === 1 ? this.selectedMediaTypes[0] : "all";
     },
 
-    // Clicking "All media" clears the selection; clicking a type adds or
-    // removes it, so from "All media" the first click selects just that type.
-    selectMediaType(value) {
-      let types;
-      if (value === "all") {
-        types = [];
-      } else if (this.selectedMediaTypes.includes(value)) {
-        types = this.selectedMediaTypes.filter((type) => type !== value);
-      } else {
-        types = [...this.selectedMediaTypes, value];
-      }
+    setMediaTypes(types) {
       const order = this.mediaTypeValues();
-      types.sort((a, b) => order.indexOf(a) - order.indexOf(b));
-      this.selectedMediaTypes = this.normalizeMediaTypes(types);
-      if (value === "all") {
-        this.isMediaTypeOpen = false;
-      }
+      this.selectedMediaTypes = this.normalizeMediaTypes(order.filter(type => types.includes(type)));
       const url = new URL(window.location.href);
       if (this.selectedMediaTypes.length) {
         url.searchParams.set("media-type", StatsMediaMerge.formatMediaTypeParam(this.selectedMediaTypes));
@@ -490,20 +464,6 @@ function dateRangePicker(options = {}) {
         : gettext("Custom range");
     },
 
-    currentRangeSummaryLabel() {
-      if (!this.hasFiniteRange()) {
-        return gettext("All activity");
-      }
-      return this.formatDateRange(this.startDate, this.endDate);
-    },
-
-    comparisonTriggerLabel() {
-      const option = this.comparisonOptions.find(
-        (entry) => entry.value === this.compareMode,
-      );
-      return option ? option.label : gettext("Previous period");
-    },
-
     comparisonSummaryLabel(mode = this.compareMode) {
       if (mode === "none") {
         return "";
@@ -523,13 +483,11 @@ function dateRangePicker(options = {}) {
 
     async selectComparisonMode(mode) {
       if (this.isComparisonDisabled(mode) || this.compareMode === mode) {
-        this.isCompareOpen = false;
         return;
       }
 
       const previousMode = this.compareMode;
       this.compareMode = mode;
-      this.isCompareOpen = false;
       try {
         await this.saveCompareModePreference(mode);
       } catch (error) {
@@ -543,7 +501,6 @@ function dateRangePicker(options = {}) {
     selectPredefinedRange(rangeName) {
       this.selectedRange = rangeName;
       this.updateDatesFromRange(rangeName);
-      this.isRangeOpen = false;
       this.applyDateFilter();
     },
 
@@ -627,22 +584,6 @@ function dateRangePicker(options = {}) {
         return gettext("All activity");
       }
       return this.formatDateRange(range.start, range.end);
-    },
-
-    updateDateRange() {
-      if (this.hasFiniteRange() && parseLocalDate(this.endDate) < parseLocalDate(this.startDate)) {
-        this.endDate = this.startDate;
-      }
-
-      this.customRangeLabel = this.formatDateRange(this.startDate, this.endDate);
-      this.compareMode = this.normalizeCompareMode(this.compareMode);
-    },
-
-    applyCustomRange() {
-      this.customRangeLabel = this.formatDateRange(this.startDate, this.endDate);
-      this.selectedRange = this.customRangeLabel;
-      this.isRangeOpen = false;
-      this.applyDateFilter();
     },
 
     applyDateFilter() {
@@ -893,8 +834,7 @@ function dateRangePicker(options = {}) {
         return;
       }
 
-      this.customRangeLabel = this.formatDateRange(this.startDate, this.endDate);
-      this.selectedRange = this.customRangeLabel;
+      this.selectedRange = this.formatDateRange(this.startDate, this.endDate);
     },
 
     isKnownPredefinedRange(rangeName) {
