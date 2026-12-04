@@ -3,9 +3,9 @@
   "private": true,
   "devDependencies": {
     "@babel/parser": "8.1.0",
-    "@tailwindcss/cli": "4.1.11",
+    "@tailwindcss/cli": "4.1.18",
     "esbuild": "0.28.2",
-    "tailwindcss": "4.1.11"
+    "tailwindcss": "4.1.18"
   },
   "dependencies": {
     "react": "19.3.1",
