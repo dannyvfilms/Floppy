@@ -1,0 +1,25 @@
+{% load app_tags %}
+{# Deferred Plex Discover link for the detail links popup. #}
+{# Plex's cloud rating key is not part of TMDB metadata, so it is resolved #}
+{# after the page renders and swapped into the "External links" section. #}
+{# An unresolved or unsupported title leaves the slot empty. #}
+{% if plex_link %}
+  <div id="detail-link-plex" hx-swap-oob="true">
+    <a href="{{ plex_link.url }}"
+       target="_blank"
+       rel="noreferrer"
+       class="inline-flex h-8 items-center gap-2 rounded-full border {{ plex_link.chip_classes }} pl-0 pr-3 text-sm text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:brightness-110">
+      <span class="-my-px -ml-px flex h-8 w-8 shrink-0 items-center justify-center rounded-full border {{ plex_link.badge_classes }}">
+        {% if plex_link.logo_src %}
+          <img src="{{ plex_link.logo_src|image_url }}"
+               alt=""
+               aria-hidden="true"
+               class="h-4 w-4 object-contain">
+        {% else %}
+          <span class="text-[9px] font-black tracking-[0.12em] {{ plex_link.accent_classes }}">{{ plex_link.fallback_text|slice:":4" }}</span>
+        {% endif %}
+      </span>
+      <span class="text-sm font-medium text-[var(--color-text)]">{{ plex_link.label }}</span>
+    </a>
+  </div>
+{% endif %}

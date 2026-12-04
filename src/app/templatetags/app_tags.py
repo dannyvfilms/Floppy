@@ -2967,7 +2967,8 @@ def detail_action_row(context, media, media_type):
 
     Icons that cannot do anything for the item are left out: manual items have no
     provider to sync with, Seerr needs a configured server and a TMDB movie or
-    show, and podcast shows keep their notes in their own tracker form.
+    show, the Plex watchlist chip needs a connected Plex account and a TMDB
+    title, and podcast shows keep their notes in their own tracker form.
     """
     request = context.get("request")
     user = getattr(request, "user", None)
@@ -2976,16 +2977,37 @@ def detail_action_row(context, media, media_type):
         if isinstance(media, dict)
         else getattr(media, "source", None)
     )
+    # Only touch the (reverse OneToOne) Plex account on routes that can use it,
+    # so pages with no Plex chip pay no extra query (query-budget safe).
+    plex_supported = (
+        source == Sources.TMDB.value
+        and media_type
+        in (
+            MediaTypes.MOVIE.value,
+            MediaTypes.TV.value,
+            MediaTypes.ANIME.value,
+            MediaTypes.SEASON.value,
+        )
+    ) or (
+        # A MAL anime row resolves through Floppy's MAL->TMDB mapping;
+        # without an entry the panel says so instead of guessing.
+        source == Sources.MAL.value
+        and media_type == MediaTypes.ANIME.value
+    )
+    plex_account = getattr(user, "plex_account", None) if (user and plex_supported) else None
     show = {
         "link": bool(context.get("detail_link_sections")),
         "tags": True,
         "notes": not context.get("podcast_show"),
+        "plex_watchlist": bool(
+            user and plex_account is not None and plex_account.plex_token
+        ),
         "lists": True,
         "seerr": bool(
             user
-            and user.seerr_url
-            and user.seerr_api_key
-            and user.seerr_user_id
+            and getattr(user, "seerr_url", None)
+            and getattr(user, "seerr_api_key", None)
+            and getattr(user, "seerr_user_id", None)
             and source == Sources.TMDB.value
             and media_type in (MediaTypes.MOVIE.value, MediaTypes.TV.value),
         ),

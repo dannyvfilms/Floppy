@@ -2232,6 +2232,7 @@ class DetailActionRowTests(SimpleTestCase):
         source=Sources.TMDB.value,
         media_type="movie",
         seerr=False,
+        plex=False,
         links=False,
         podcast_show=None,
     ):
@@ -2239,6 +2240,7 @@ class DetailActionRowTests(SimpleTestCase):
             seerr_url="https://seerr.test" if seerr else "",
             seerr_api_key="key" if seerr else "",
             seerr_user_id=1 if seerr else None,
+            **({"plex_account": SimpleNamespace(plex_token="token")} if plex else {}),
         )
         context = {
             "request": SimpleNamespace(user=user),
@@ -2263,6 +2265,40 @@ class DetailActionRowTests(SimpleTestCase):
         self.assertFalse(self.row(seerr=False)["seerr"])
         self.assertFalse(self.row(seerr=True, media_type="season")["seerr"])
         self.assertFalse(self.row(seerr=True, source=Sources.MAL.value)["seerr"])
+
+    def test_plex_watchlist_needs_a_connected_account_and_a_plex_route(self):
+        self.assertTrue(self.row(plex=True)["plex_watchlist"])
+        for media_type in ("tv", "anime", "season"):
+            self.assertTrue(self.row(plex=True, media_type=media_type)["plex_watchlist"])
+        self.assertFalse(self.row()["plex_watchlist"])
+        # MAL anime resolves through the MAL->TMDB mapping; other MAL routes do not.
+        self.assertTrue(
+            self.row(
+                plex=True, source=Sources.MAL.value, media_type="anime"
+            )["plex_watchlist"]
+        )
+        self.assertFalse(
+            self.row(
+                plex=True, source=Sources.MAL.value, media_type="movie"
+            )["plex_watchlist"]
+        )
+
+    def test_plex_watchlist_needs_a_token_not_just_an_account(self):
+        user = SimpleNamespace(
+            seerr_url="",
+            seerr_api_key="",
+            seerr_user_id=None,
+            plex_account=SimpleNamespace(plex_token=""),
+        )
+        context = {
+            "request": SimpleNamespace(user=user),
+            "detail_link_sections": [],
+        }
+        self.assertFalse(
+            app_tags.detail_action_row(
+                context, {"source": Sources.TMDB.value}, "movie"
+            )["plex_watchlist"]
+        )
 
     def test_podcast_shows_have_no_notes_icon(self):
         self.assertFalse(self.row(podcast_show=object())["notes"])

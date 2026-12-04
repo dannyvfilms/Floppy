@@ -599,7 +599,8 @@ Status: `Partial / coexisting` — Expo uses the shared detail composition; the 
 
 - Shared `DetailView` slots (`actionsSlot`, `scoreSlot`, `sectionsSlot`, `childrenSlot`, `onOpenPerson`, `onOpenTitle`) with `DetailActionBar`, `DetailScoreRow`, `DetailCollectionBlock`, `DetailNotesBlock`, `DetailRelatedGrid`, `DetailIssueCards`, `DetailEpisodeCards` and `DetailEpisodeHeader`: `Partial / coexisting`, `Primitives`; native `DetailScreen` owns the page payload and navigation, and `surfaces/DetailFeatures.jsx` owns the track dialog and check-in, tags, notes, lists, activity history, progress card, collection copies, cover and edition pickers, Seerr and metadata sync through `detailTransport.js`/`mediaCardTransport.js`. Web detail and episode shells below remain until their composition and interactions migrate. Browser: compared with the web pages at 375px through the Expo web build (film, show, season, episode, anime, comic, book); one check-in, note, list membership, tag and track save were written and undone. iOS and Android runtime not verified.
 
-- `src/templates/app/components/detail_action_buttons.html` (links menu also lists the viewer's Plex/Jellyfin, Seerr and Radarr/Sonarr pages as "Players"/"Requests"/"Downloads" groups; data from `integrations/arr_library.server_link_groups`, see INTEGRATION-PANELS; template unchanged)
+- `src/templates/app/components/detail_action_buttons.html` (the External links menu is a shared include, `app/components/detail_links_menu.html`, used by both the action row and the public-page branch; it lists the viewer's Plex/Jellyfin, Seerr and Radarr/Sonarr pages as "Players"/"Requests"/"Downloads" groups; data from `integrations/arr_library.server_link_groups`, see INTEGRATION-PANELS; template unchanged; the row also carries the Plex Watchlist chip opening `integrations/plex_watchlist_panel.html`, a play-triangle glyph button gated by `detail_action_row` in `src/app/templatetags/app_tags.py`, see INTEGRATION-PANELS)
+- `src/templates/app/components/detail_links_menu.html` (shared External links menu include: source + external chips, Plex Discover lazy `plex_extras` + Rotten Tomatoes slots; used by `detail_action_buttons.html` on the action row and the public-page branch, see INTEGRATION-PANELS)
 - `src/templates/app/components/detail_activity_subtitle_slot.html`
 - `src/templates/app/components/detail_mobile_meta.html`
 - `src/templates/app/components/detail_notes_section.html`
@@ -1380,6 +1381,8 @@ Status: `Partial / coexisting` (library panel React-owned on the web; Seerr requ
 - `src/templates/integrations/library_panel.html` (server fallback + props)
 - `src/templates/integrations/seerr_request.html`
 - `src/templates/integrations/seerr_status.html`
+- `src/templates/integrations/plex_watchlist_panel.html` (Plex Watchlist chip panel; view `integrations/plex_watchlist_push_views.py`, logic `integrations/plex_watchlist_push.py`)
+- `src/templates/integrations/plex_extras.html` (HTMX fragment `plex_extras`, not login-gated; emits the public "Plex Discover" chip OOB into `detail_links_menu.html`'s `detail-link-plex` slot, or nothing on no-match; see INTEGRATION-PANELS)
 
 ## DEVICE-CONNECT
 
