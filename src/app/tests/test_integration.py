@@ -1659,8 +1659,10 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         self.assertLessEqual(page_layout["bodyWidth"], page_layout["viewportWidth"])
         self.assertEqual(page_layout["chartWidth"], 150)
 
-        self.page.get_by_role("button", name="All media", exact=True).click()
-        self.page.get_by_role("button", name="Movies", exact=True).click()
+        self.page.get_by_test_id("stats-media-trigger").click()
+        self.page.get_by_test_id("stats-media-menu").get_by_role(
+            "checkbox", name="Movies", exact=True,
+        ).click()
         # The chart's accessible summary replaces the retired subtitle.
         expect(self.page.locator('[data-testid="status-composition-chart"]')).to_have_attribute(
             "aria-label", re.compile(r"^Status Composition\. Total "),
