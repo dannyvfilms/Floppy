@@ -28,6 +28,7 @@ from django.core.cache import cache
 from django.db import IntegrityError, OperationalError, connection, transaction
 from django.db.models import F, Model, Q
 from django.db.models.functions import Coalesce, Greatest
+from django.urls import get_urlconf, set_urlconf
 from django.utils import timezone
 
 from app.db_retry import is_lock_error
@@ -1111,17 +1112,23 @@ def _aggregate_range(
         finally:
             timings["days_ms"] += (time.monotonic() - build_started) * 1000
 
-    data = _aggregate_statistics_from_days(
-        user,
-        day_list,
-        start_date,
-        end_date,
-        build_missing=True,
-        credit_backfill_hints=credit_hints,
-        timings=timings,
-        pass_memo=pass_memo,
-        build_days=build_missing,
-    )
+    previous_urlconf = get_urlconf()
+    if settings.ROOT_URLCONF == "config.celery_urls":
+        set_urlconf("app.statistics_urls")
+    try:
+        data = _aggregate_statistics_from_days(
+            user,
+            day_list,
+            start_date,
+            end_date,
+            build_missing=True,
+            credit_backfill_hints=credit_hints,
+            timings=timings,
+            pass_memo=pass_memo,
+            build_days=build_missing,
+        )
+    finally:
+        set_urlconf(previous_urlconf)
     # Cache-only: artwork the cache lacks is fetched by the background worker.
     images_started = time.monotonic()
     normalize_highlight_images(data)
