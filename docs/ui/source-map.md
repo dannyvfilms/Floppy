@@ -1573,7 +1573,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/statisticsHighlightScope.js`
 - `frontend/ui/Spinner.jsx`
 - `frontend/ui/SpinnerTheme.web.jsx`
-- `frontend/ui/StatisticsCharts.jsx`
+- `frontend/ui/StatisticsCharts.jsx` (shared Statistics bar scales, bounded axis ticks and grid-aligned labels for web and native)
 - `frontend/ui/StatisticsSections.jsx`
 - `frontend/ui/StatisticsSummary.jsx`
 - `frontend/ui/StremioConfigurator.jsx`

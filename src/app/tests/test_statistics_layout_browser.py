@@ -218,6 +218,49 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
         expect(decade.locator("img")).to_have_attribute("src", re.compile(r"mystery-[1-3]\.jpg$"))
         expect(page.get_by_test_id("stats-highlights-rail").get_by_text("Top Medium")).to_have_count(0)
 
+    def test_large_bar_chart_values_keep_axis_labels_inside_the_plot(self):
+        # Synthetic runtimes give the four existing movies thousands of hours
+        # of activity, without creating thousands of database fixtures.
+        Item.objects.filter(media_id__startswith="movie-").update(runtime_minutes=60_000)
+        cache.clear()
+        for width in (360, 1280):
+            with self.subTest(width=width):
+                page = self.open_statistics(width)
+                hours = page.locator('[data-props-id="statistics-charts-hours"]')
+                axes = hours.get_by_test_id("statistics-bar-axis")
+                expect(axes).to_have_count(3)
+                for axis in axes.all():
+                    result = axis.evaluate(
+                        """axis => {
+                          const bounds = axis.getBoundingClientRect();
+                          const ticks = [...axis.querySelectorAll('[data-testid="statistics-bar-tick"]')];
+                          const boxes = ticks.map(tick => tick.getBoundingClientRect());
+                          return {
+                            values: ticks.map(tick => Number(tick.textContent)),
+                            inside: boxes.every(box => {
+                              const centre = (box.top + box.bottom) / 2;
+                              return centre >= bounds.top - 1 && centre <= bounds.bottom + 1;
+                            }),
+                            overlap: boxes.some((box, index) =>
+                              index > 0 && box.top < boxes[index - 1].bottom - 1),
+                            aligned: boxes.every((box, index) => Math.abs(
+                              (box.top + box.bottom) / 2 - bounds.top
+                              - index * bounds.height / (boxes.length - 1)
+                            ) <= 1),
+                          };
+                        }""",
+                    )
+                    values = result["values"]
+                    self.assertGreaterEqual(len(values), 2)
+                    self.assertLessEqual(len(values), 6)
+                    self.assertGreaterEqual(values[0], 1000)
+                    self.assertEqual(values[-1], 0)
+                    self.assertEqual(len(set(values)), len(values))
+                    self.assertEqual(values, sorted(values, reverse=True))
+                    self.assertTrue(result["inside"], result)
+                    self.assertFalse(result["overlap"], result)
+                    self.assertTrue(result["aligned"], result)
+
     def test_populated_overview_panels_stay_inside_the_page(self):
         for width in (320, 360, 1280):
             with self.subTest(width=width):
