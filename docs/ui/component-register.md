@@ -925,6 +925,7 @@ Song and podcast episode tracking uses the shared TrackDialog and TrackForm, wit
 - Implementation: `src/templates/app/episode_ordering.html`, `tv_provider_switch.html`, remap/library-move results, `src/static/js/episodeOrderReview.js`.
 - Contract: matched/suggested/manual/archived choices, source/episode coordinates, confirmations/errors and preserved user tracking.
 - Data: `src/app/episode_order_views.py`, metadata-sync/detail routes and domain services.
+- Library move availability: the existing metadata-panel and results consumers allow moving out of a disabled source library when the destination is enabled. Web remains server-owned; Expo has no per-title move workflow. Retirement requires a shared move flow and native transport. Browser, iOS and Android runtime verification of this availability change are pending.
 - Reuse/blockers: selection/review patterns shared; mutation semantics need explicit API audit.
 - Validation targets: `src/app/tests/test_episode_ordering.py`, `test_tv_provider_switch.py`.
 
