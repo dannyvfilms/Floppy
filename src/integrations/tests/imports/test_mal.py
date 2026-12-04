@@ -442,19 +442,37 @@ class ImportMALExistingTitles(TestCase):
         self.assertEqual(row.history.count(), history_after_first)
         self.assertEqual(Anime.objects.filter(user=self.user).count(), 1)
 
-    def test_deleted_titles_are_not_updated_or_recreated(self):
-        row = self._track(MediaTypes.ANIME.value, progress=3, status=Status.PLANNING.value)
-        DeletedMedia.objects.create(
+    def test_import_updates_remaining_row_after_deletion(self):
+        row = self._track(
+            "anime",
+            progress=6,
+            status=Status.IN_PROGRESS.value,
+            entry_source="yamtrack",
+        )
+        Anime.objects.create(
             user=self.user,
-            media_type=MediaTypes.ANIME.value,
-            source=Sources.MAL.value,
-            media_id="1",
+            item=row.item,
+            progress=2,
+            status=Status.IN_PROGRESS.value,
+        ).delete()
+        self._track("anime", "2", progress=3, status=Status.IN_PROGRESS.value).delete()
+        self.assertEqual(
+            set(DeletedMedia.objects.filter(user=self.user).values_list("media_id", flat=True)),
+            {"1", "2"},
         )
 
-        self._run(anime=[self._entry("anime", num_episodes_watched=7)])
+        counts = self._run(anime=[
+            self._entry("anime", "1", num_episodes_watched=8),
+            self._entry("anime", "2", num_episodes_watched=5),
+        ])
 
         row.refresh_from_db()
-        self.assertEqual(row.progress, 3)
+        self.assertEqual(row.progress, 8)
+        self.assertEqual(list(Anime.objects.filter(user=self.user)), [row])
+        self.assertEqual(counts, {"anime": 1, "created": 0, "updated": 1})
+        self.assertTrue(
+            DeletedMedia.objects.filter(user=self.user, media_id="2").exists(),
+        )
 
     def test_new_titles_still_import_alongside_updates(self):
         self._track(MediaTypes.ANIME.value, "1", progress=1, status=Status.IN_PROGRESS.value)

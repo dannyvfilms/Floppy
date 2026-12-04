@@ -71,6 +71,72 @@ def _guide(title, description, steps, copy, warning=None, notes=()):
     }, copy
 
 
+# Only what is needed to pick the user and server: the history sync reads the
+# rest, so titles with quotes can never break the JSON.
+TAUTULLI_TEMPLATE = """{
+  "event": "{action}",
+  "server_id": "{server_machine_id}",
+  "user_id": "{user_id}"
+}"""
+
+
+def _tautulli_guide(request, account):
+    from users.templatetags.user_tags import user_datetime_format
+
+    url = app_helpers.build_absolute_app_url(request, reverse("tautulli_webhook", args=[account.webhook_token]))
+    guide, copy = _guide(
+        _("Tautulli webhook"),
+        _("Optional. Floppy syncs within about a minute of playback ending instead of within the hour."), [
+            [_t("In Tautulli, go to"), _b("Settings > Notification Agents"), _t(", click"), _b("Add a new notification agent"),
+             _t("and choose"), _b("Webhook"), _t(".")],
+            [_t("Set the webhook URL to:"), _copy("webhook")],
+            [_t("Set the webhook method to"), _b("POST"), _t(".")],
+            [_t("Under"), _b("Triggers"), _t(", turn on"), _b("Playback Stop"), _t("and"), _b("Watched"), _t(".")],
+            [_t("Under"), _b("Data"), _t(", paste this into JSON Data for both triggers:"), _pre(TAUTULLI_TEMPLATE)],
+            [_t("Save, then use"), _b("Test Notifications"), _t(". This page shows when it arrives.")],
+        ], {"webhook": url},
+        notes=[
+            _("Tautulli may skip Playback Stop once the watched percentage is passed. The setting is Notifications & Newsletters > Show Advanced > Allow Playback Stop Notifications Exceeding Watched Percent."),
+        ],
+    )
+    _primary(guide, "Webhook URL")
+    guide["collapsed"] = bool(account.webhook_received_at)
+    # ``key`` names a form in provider_forms (the native client posts it);
+    # ``url`` is where the web fallback posts.
+    guide["actions"] = [{
+        "key": "tautulli_webhook_reset", "label": _("New webhook URL"),
+        "hint": _("The current URL stops working."), "url": reverse("tautulli_webhook_reset"),
+    }]
+    received = account.webhook_received_at
+    if received:
+        text = _("Last webhook received %(when)s.") % {"when": user_datetime_format(received, request.user)}
+        guide["badge"] = {"label": _("Receiving"), "tone": "success", "summary": text, "tooltip": text}
+    else:
+        text = _("No Tautulli webhooks received yet.")
+        guide["badge"] = {"label": _("Not received yet"), "tone": "neutral", "summary": text, "tooltip": text}
+    return [guide], copy
+
+
+def _youtube_guide(account):
+    guide, copy = _guide(
+        _("Get your sign-in"),
+        _("Floppy needs one copied request from YouTube."), [
+            [_t("In a private window, sign in to"), _b("youtube.com"), _t(".")],
+            [_t("Right-click the page, choose"), _b("Inspect"), _t("and open"), _b("Network"), _t(".")],
+            [_t("With it open, type"), _code("youtube.com/feed/history"), _t("in the address bar.")],
+            [_t("Find the"), _b("Document"), _t("request called"), _b("history"), _t(".")],
+            [_t("Right-click it, choose"), _b("Copy as cURL"), _t("and paste it below.")],
+            [_t("Close the private window.")],
+        ], {},
+        notes=[
+            _("No history request? Under XHR/Fetch, search youtubei and copy any request."),
+            _("In Safari, first turn on Settings > Advanced > Show features for web developers."),
+        ],
+    )
+    guide["collapsed"] = bool(account and account.is_connected)
+    return [guide], copy
+
+
 def setup_guide(request, slug):
     """Return (guide model, {copy key: value}) for a provider, or (None, {})."""
     absolute = lambda path: app_helpers.build_absolute_app_url(request, path)  # noqa: E731
@@ -148,6 +214,11 @@ def _plex_webhook_badge(user, context):
 
 def setup_guides(request, slug, context):
     """Return ([guide models], {copy key: value}); a provider can show several guides."""
+    if slug == "youtube":
+        return _youtube_guide(context.get("youtube_account"))
+    if slug == "tautulli":
+        account = context.get("tautulli_account")
+        return _tautulli_guide(request, account) if account else ([], {})
     if slug == "jellyfin":
         url = app_helpers.build_absolute_app_url(request, reverse("jellyfin_webhook", args=[request.user.token]))
         warning = {"title": _("Webhook template needs updating"),
@@ -193,7 +264,7 @@ def setup_guides(request, slug, context):
         if warning:
             official["badge"] = {"label": _("Needs update"), "tone": "warning", "summary": _("Webhook template needs updating."),
                                  "tooltip": warning["text"]}
-        merged = {**official, "title": _("Jellyfin webhook"), "steps": [],
+        merged = {**official, "title": _("Jellyfin webhook"), "steps": [], "methodLabel": _("Plugin repository"),
                   "description": _("Jellyfin sends what you watch to this URL. Choose the setup that matches your plugin repository."),
                   "methods": [{"title": _("Official plugin repository"), "description": official["description"], "steps": official["steps"]},
                               {"title": _("Unofficial plugin repository"), "description": unofficial["description"], "steps": unofficial["steps"]}]}
@@ -223,7 +294,7 @@ def setup_guides(request, slug, context):
                     [_t("Set the webhook URL to:"), _copy("global")],
                     [_t("Paste this"), _b("JSON Payload"), _t("template into Seerr, replacing"), _code("REPLACE_WITH_SHARED_SECRET"),
                      _t("with the value your administrator configured in"), _code("SEERR_GLOBAL_WEBHOOK_SECRET"), _t(":"),
-                     _pre(SEERR_TEMPLATE.replace('"{{requestedBy_username}}"', '"{{requestedBy_username}}",\n  "secret": "REPLACE_WITH_SHARED_SECRET"'))],
+                     _pre(SEERR_TEMPLATE.replace('"{{requestedBy_username}}"', '"{{requestedBy_username}}",\n  "secret": "REPLACE_WITH_SHARED_SECRET"'))],  # pragma: allowlist secret
                 ], copy)[0])
             _primary(guides[1], "Global webhook URL", "global")
             guides[1]["collapsed"] = True

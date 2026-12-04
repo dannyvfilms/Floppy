@@ -1982,13 +1982,13 @@ class AudiobookshelfClientRetryTests(TestCase):
     @patch("integrations.imports.audiobookshelf.time.sleep")
     @patch("integrations.imports.audiobookshelf.requests.get")
     def test_raises_after_exhausting_retries(self, mock_get, mock_sleep):
-        """Persistent timeouts should still raise once retries are exhausted."""
+        """A read timeout gets one more try, then raises."""
         mock_get.side_effect = requests.exceptions.ReadTimeout("handshake timed out")
 
         with self.assertRaises(requests.exceptions.ReadTimeout):
             self.client._request("/api/me")
 
-        self.assertEqual(mock_get.call_count, 3)
+        self.assertEqual(mock_get.call_count, 2)
 
 
 def _ms(moment):

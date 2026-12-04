@@ -111,6 +111,12 @@ paths:
           type: integer
         description: Restrict music entries to one artist's album id.
       - in: query
+        name: artwork
+        schema:
+          type: string
+        description: '`list` adds `landscape`, `landscape_pending` and `release_year`
+          to every grouped entry.'
+      - in: query
         name: end_date
         schema:
           type: string
@@ -126,6 +132,11 @@ paths:
         schema:
           type: string
         description: Filter by genre name.
+      - in: query
+        name: genre_any
+        schema:
+          type: string
+        description: Match any comma-separated name across genres and implied genres.
       - in: query
         name: implied_genre
         schema:

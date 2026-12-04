@@ -143,7 +143,9 @@ export function historyQuery(params = {}) {
   if (params.to) query.end_date = params.to;
   if (params.genre) query.genre = params.genre;
   if (params.impliedGenre) query.implied_genre = params.impliedGenre;
+  if (params.genreAny) query.genre_any = params.genreAny;
   if (params.loggingStyle) query.logging_style = params.loggingStyle;
+  if (params.artwork) query.artwork = params.artwork;
   if (params.limit !== undefined) query.limit = params.limit;
   if (params.offset !== undefined) query.offset = params.offset;
   if (params.maxEntriesPerDay !== undefined) {
@@ -195,6 +197,12 @@ function mapEntries(day, dayIndex) {
       status: entry.status || null,
       genres: entry.genres || entry.item?.genres || [],
       releaseDate: entry.item?.release_date || '',
+      // Sent when asked for with `artwork`: the list layout's wide thumbnail and year.
+      landscape: entry.landscape || null,
+      landscapePending: Boolean(entry.landscape_pending),
+      releaseYear: entry.release_year || null,
+      seasonNumber: entry.season_number ?? entry.item?.season_number ?? null,
+      episodeNumber: entry.episode_number ?? entry.item?.episode_number ?? null,
       href: entry.url || '',
       item: entry.item || null,
       image: {
@@ -278,6 +286,7 @@ export function historySavedViewQuery(filters = {}) {
   if (filters.mode && filters.mode !== 'activity') params.push(['history_mode', filters.mode]);
   if (filters.genres?.length) params.push(['genre', filters.genres.join(',')]);
   if (filters.impliedGenres?.length) params.push(['implied_genre', filters.impliedGenres.join(',')]);
+  if (filters.genreAny?.length) params.push(['genre_any', filters.genreAny.join(',')]);
   return params.map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&');
 }
 
@@ -288,6 +297,9 @@ export function genreOptionsFromPayload(payload) {
   return {
     genres: list(payload?.genres),
     impliedGenres: list(payload?.implied_genres),
+    ...(payload?.genre_groups && typeof payload.genre_groups === 'object' && !Array.isArray(payload.genre_groups)
+      ? { genreGroups: Object.fromEntries(Object.entries(payload.genre_groups).map(([type, names]) => [type, list(names)])) }
+      : {}),
   };
 }
 
@@ -307,6 +319,8 @@ export function createRemoteHistoryActions(request) {
       if (params.to) query.end_date = params.to;
       if (params.genre) query.genre = params.genre;
       if (params.impliedGenre) query.implied_genre = params.impliedGenre;
+      if (params.genreAny) query.genre_any = params.genreAny;
+      if (params.artwork) query.artwork = params.artwork;
       // Release days are paged by day like the main feed (bounded response).
       if (params.limit !== undefined) query.limit = params.limit;
       if (params.offset !== undefined) query.offset = params.offset;

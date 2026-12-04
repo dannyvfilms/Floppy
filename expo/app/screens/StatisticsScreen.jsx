@@ -1,6 +1,7 @@
 import React, { useContext, useEffect, useMemo, useState } from 'react';
-import { Platform, ScrollView } from 'react-native';
+import { ScrollView } from 'react-native';
 import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
+import { SheetBodyScrollView } from '../components/SheetHost';
 import { StatisticsView } from '../../../frontend/pages/StatisticsView';
 import { Screen } from '../components/Screen';
 import StatisticsMenu, { useStatisticsRail } from '../surfaces/StatisticsMenu';
@@ -32,10 +33,6 @@ const labels = {
   empty: 'No content logged',
   emptyCopy: 'No media items were logged during the selected time period.',
 };
-
-// At multiple detents iOS uses the first list swipe to expand the sheet.
-// Keep the ranked list at a partial detent so its contents scroll on that first gesture.
-const rankingSnapPoints = Platform.OS === 'ios' ? [{ fraction: 0.58 }] : ['half', 'full'];
 
 const signedOutLabels = {
   empty: 'Sign in to see your statistics',
@@ -341,14 +338,15 @@ export default function StatisticsScreen({ navigate, onBack }) {
       model={model}
       ToolbarMenu={StatisticsMenu}
       renderToolbarControls={RailControls ? controls => <RailControls {...controls} onOpenPreferences={openPreferences} /> : undefined}
-      renderRankingSheet={({ open, title, subtitle, onClose, children }) => <AdaptivePresentationSheet
-        isPresented={open} onDismiss={onClose} onClose={onClose} title={title} subtitle={subtitle}
+      renderRankingSheet={({ open, title, subtitle, onClose, onDismissed, children }) => <AdaptivePresentationSheet
+        isPresented={open} onDismiss={onClose} onClose={onClose} onDismissed={onDismissed}
+        title={title} subtitle={subtitle}
         containerColor={statisticsPalette.background} titleColor={statisticsPalette.text}
-        subtitleColor={statisticsPalette.textMuted} snapPoints={rankingSnapPoints}>
-        <ScrollView testID="stats-ranking-scroll" style={{ flex: 1 }} nestedScrollEnabled
+        subtitleColor={statisticsPalette.textMuted}>
+        <SheetBodyScrollView testID="stats-ranking-scroll"
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, gap: 12 }}>
           {children}
-        </ScrollView>
+        </SheetBodyScrollView>
       </AdaptivePresentationSheet>}
       comparison={comparisonModel}
       charts={chartModel}

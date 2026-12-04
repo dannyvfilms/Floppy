@@ -35,12 +35,13 @@ TESTABLE = frozenset({"jellyfin", "radarr", "sonarr", "mylar", "kapowarr"})
 # Providers whose "Sync now" posts only saved-account parameters on the web.
 SYNC_NOW = frozenset({
     "audiobookshelf", "radarr", "sonarr", "mylar", "kapowarr", "stremio", "storyteller", "koreader",
-    "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito",
+    "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito", "kavita", "komga", "bookorbit",
 })
 # Providers whose web "Sync now" posts to a route not named ``import_<slug>``.
 SYNC_ROUTES = {"lastfm": "poll_lastfm_manual", "koito": "poll_koito_manual"}
 # Username-driven imports and schedules: provider slug -> web import route.
 IMPORT_ROUTES = {
+    "trakt": "import_trakt_public",
     "mal": "import_mal",
     "kitsu": "import_kitsu",
     "steam": "import_steam",
@@ -218,29 +219,18 @@ def _connection_block(slug, context, item, request):
     }
 
 
-def _trakt_file_import(slug, page, context):
-    """Trakt's export upload lives in the web import modal; describe it like the other file imports."""
-    if slug != "trakt" or page.get("tab") != "import":
-        return None
-    from django.utils.translation import gettext as _
-
-    preferences = context.get("import_preferences") or {}
-    return {
-        "values": preferences.get("values") or {},
-        "description": _("Upload the .zip from a Trakt data export to import your history, ratings, watchlist, collection and lists. Individual .json files and the older .csv export also work. Importing lists replaces any lists previously imported from Trakt."),
-        "selectLabel": _("Select Export File"),
-        "fileField": "trakt_export",
-        "accept": ".zip,.json,.csv",
-        "binary": True,
-        "mediaTypes": [],
-        "postFields": [{"name": "mode", "key": "mode"}],
-        "multiple": False,
-        "autoSubmit": True,
-        "submitLabel": _("Import"),
-        "textFields": [],
-        "note": "",
-        "blockedLabel": _("This import mode is not supported by this provider."),
-    }
+def _import_card(request, context):
+    """Return the Import card, giving browser-only sources the web page to open."""
+    card = context.get("file_import")
+    if not card or "sources" not in card:
+        return card
+    web_url = app_helpers.build_absolute_app_url(
+        request, reverse("provider_detail", args=[context["provider"]["slug"]]) + "?tab=import",
+    )
+    for source in card["sources"]:
+        if source["model"].get("native", {}).get("type") == "browser":
+            source["model"]["href"] = web_url
+    return card
 
 
 # /api/v1/providers/<slug>/
@@ -263,7 +253,7 @@ class ProviderDetailView(drf_views.APIView):
         # Webhook and addon URLs disclose permanent account/install credentials.
         # Keep ordinary provider configuration available without those guides.
         guides_session_required = bool(copy_values) and slug in {
-            "plex", "jellyfin", "emby", "kodi", "seerr", "stremio",
+            "plex", "jellyfin", "emby", "kodi", "seerr", "stremio", "tautulli",
         } and not isinstance(request.successful_authenticator, SessionAuthentication)
         payload = {
             "slug": slug,
@@ -278,7 +268,7 @@ class ProviderDetailView(drf_views.APIView):
             "guidesSessionRequired": guides_session_required,
             "forms": _clean(context.get("provider_forms") or {}),
             "importPreferences": _clean(context.get("import_preferences")),
-            "fileImport": _clean(context.get("file_import") or _trakt_file_import(slug, page, context)),
+            "fileImport": _clean(_import_card(request._request, context)),
             "fileImports": _clean(context.get("jellyfin_file_imports") or []),
             "accountImportAction": _clean(context.get("account_import_action")),
             "schedules": _schedule_rows(request.user, slug),
@@ -351,6 +341,7 @@ FILE_IMPORT_EXTENSIONS = {
     "goodreads": (".csv",),
     "hardcover": (".csv",),
     "storygraph": (".csv",),
+    "listenbrainz": (".zip", ".jsonl", ".json"),
     "youtube-takeout": (".json", ".html", ".zip"),
     "jellyfin-playback-reporting": (".tsv", ".txt"),
 }

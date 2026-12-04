@@ -113,7 +113,8 @@ export function detailSecondaryModel(payload = {}, { formatDate = value => Strin
     watchProviders: secondary.watch_providers ?? null,
     watchProviderRegion: secondary.watch_provider_region ?? 'UNSET',
     labels,
-    gameLengths: lengths || payload.identity?.media_type === 'game' ? {
+    // VNDB gives one estimate, listed as Length in the facts; nothing fills Time to Beat for it.
+    gameLengths: lengths || (payload.identity?.media_type === 'game' && payload.identity?.source !== 'vndb') ? {
       available: Boolean(lengths?.available), pending: Boolean(lengths?.pending || payload.game_lengths_pending),
       sourceLabel: lengths?.source_label || '', sourceUrl: lengths?.source_url || '',
       cards: (lengths?.cards || []).map(card => ({ label: card.label, value: card.value, count: card.count, glyph: card.glyph || '◷' })),

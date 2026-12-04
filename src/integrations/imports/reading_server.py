@@ -1,6 +1,6 @@
-"""Shared pieces for the self-hosted reading servers (Komga, Kavita).
+"""Shared pieces for the self-hosted reading servers (Komga, Kavita, BookOrbit).
 
-Both servers sync reading progress the same way: poll with a stored key, match
+The servers sync reading progress the same way: poll with a stored key, match
 each book or series to an item, write progress without overriding a status the
 user chose, and record health on the account. Each server keeps only its own
 client, matching rules and link table.
@@ -21,6 +21,7 @@ from app.models import Item, Sources, Status
 from app.services.synced_status import keep_held_status
 from integrations import connection_health, import_progress
 from integrations.imports.helpers import (
+    SELF_HOSTED_SYNC_TIMEOUT,
     ConnectionAuthError,
     MediaImportError,
     decrypt_or_raise,
@@ -35,7 +36,7 @@ logger = logging.getLogger(__name__)
 SYNC_OVERLAP = timedelta(minutes=5)
 
 
-def request_json(service, method, url, **kwargs):
+def request_json(service, method, url, *, timeout=SELF_HOSTED_SYNC_TIMEOUT, **kwargs):
     """Call a self-hosted server and return its JSON body.
 
     A rejected key raises ``ConnectionAuthError`` (the only failure that may
@@ -46,7 +47,7 @@ def request_json(service, method, url, **kwargs):
         response = send_to_self_hosted(
             getattr(requests, method),
             url,
-            timeout=20,
+            timeout=timeout,
             **kwargs,
         )
     except SelfHostedUrlError as error:

@@ -16,20 +16,20 @@ import { FloatingSearchContext, ShellLayoutContext } from './shellContext';
 import { ScrollEdgeBlur } from '../../../frontend/ui/ScrollEdgeBlur';
 import { useEdgeColor } from '../data/useEdgeColor';
 
-function MenuLayout({ open, sidebar, search, children, palette, division, reduceMotion, overlaySearch, softScrollEdge, inlineMenu, onToggle, labels }) {
+function MenuLayout({ open, sidebar, search, children, palette, division, reduceMotion, inlineMenu, onToggle, labels }) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [contentWidth, setContentWidth] = useState(0);
   const [arrangement, setArrangement] = useState(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [searchHeight, setSearchHeight] = useState(96);
-  // Statistics uses the History branch's soft edge on the iOS rail. Other pages retain their current shell layout.
-  const floating = softScrollEdge && !inlineMenu;
+  // A rail device's search floats: pages scroll underneath it, through the soft scroll edge. A phone's
+  // search sits in the top bar, which is not floating.
+  const floating = !inlineMenu;
   const edgeColor = useEdgeColor();
   // The soft edge appears only once the page has moved, so nothing is blurred at rest.
   const [scrolled, setScrolled] = useState(false);
   const onScrollOffset = useCallback(offset => setScrolled(offset > 2), []);
-  useEffect(() => { if (!floating) setScrolled(false); }, [floating]);
   const pose = useDevicePose();
   const measuredDivision = division?.frame || (arrangement?.containerWidth === contentWidth ? arrangement : null);
   const target = menuGeometry(contentWidth || width, pose, measuredDivision);
@@ -72,11 +72,8 @@ function MenuLayout({ open, sidebar, search, children, palette, division, reduce
       style={[styles.content, { marginLeft: open && !geometry.full ? geometry.menuWidth + geometry.gap : 0 },
         floating && { marginTop: -insets.top }]} accessibilityElementsHidden={open && geometry.full}
       importantForAccessibility={open && geometry.full ? 'no-hide-descendants' : 'auto'}>
-      {!inlineMenu && !floating ? <View onLayout={event => setSearchHeight(event.nativeEvent.layout.height)}
-        style={[styles.search, horizontalContentPadding(insets, 22), overlaySearch && styles.searchOverlay]}>{search}</View> : null}
       <ShellLayoutContext.Provider value={{ ...viewport, insets: floating ? { ...insets, top: 0 } : insets,
-        headerHeight: !inlineMenu && (floating || overlaySearch) ? searchHeight : 0,
-        onScrollOffset: floating ? onScrollOffset : undefined }}>
+        headerHeight: floating ? searchHeight : 0, onScrollOffset: floating ? onScrollOffset : undefined }}>
         {children}
       </ShellLayoutContext.Provider>
       {floating ? <>
@@ -142,7 +139,7 @@ function EdgeSwipeBack({ onBack }) {
   return <View {...responder.panHandlers} style={styles.edgeSwipe} />;
 }
 
-function ShellWithRail({ open, onToggle, sidebar, search, children, palette, hasRail, canGoBack, onBack, division, overlaySearch, softScrollEdge, labels }) {
+function ShellWithRail({ open, onToggle, sidebar, search, children, palette, hasRail, canGoBack, onBack, division, labels }) {
   const modal = useRailModal()?.active;
   const insets = useSafeAreaInsets();
   const [reduceMotion, setReduceMotion] = useState(false);
@@ -157,7 +154,7 @@ function ShellWithRail({ open, onToggle, sidebar, search, children, palette, has
       update: { type: LayoutAnimation.Types.easeOut } });
     onToggle();
   };
-  const menu = { open, sidebar, search, palette, children, reduceMotion, overlaySearch, softScrollEdge,
+  const menu = { open, sidebar, search, palette, children, reduceMotion,
     inlineMenu: !hasRail, onToggle: toggle, labels };
   return <>
     {/* A phone has no toolbar buttons now, so no native header to swallow touches over the top bar. */}

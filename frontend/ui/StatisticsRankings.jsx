@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from './actionIcons';
-import { HistoryEntryCard } from './HistoryFeed.jsx';
+import { HistoryRow } from './HistoryRow';
 import { Icon } from './Icon';
 import { RatingSheet } from './RatingSheet';
 import { distinctArtwork } from './statisticsHighlightScope';
@@ -93,25 +93,18 @@ function Metric({ row, denominator, color, palette }) {
 }
 
 function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limit = true }) {
-  const cardPalette = {
-    ...palette,
-    mediaCard: {
-      card: palette.surfaceStrong,
-      placeholder: palette.surface,
-      text: palette.text,
-      textMuted: palette.textMuted,
-    },
-  };
   const items = rows.map((row, index) => {
     const colorKind = row.group ? INTEREST_COLORS[index % INTEREST_COLORS.length] : row.kind;
     const color = (palette.light && LIGHT_TYPE_COLORS[colorKind]) || palette[TYPE_COLORS[colorKind]] || palette.link;
-    return <HistoryEntryCard key={row.key} entry={{
+    return <HistoryRow key={row.key} entry={{
       ...row,
+      image: { src: row.image },
+      landscape: row.image,
       testID: `${testID}-row-${index}`,
       typeColor: color,
       typeIcon: row.group ? 'tag' : TYPE_ICONS[row.kind],
       subtitle: supportingText(row),
-    }} palette={cardPalette} onOpen={onSelect && (limit || row.href) ? () => onSelect(row) : undefined}
+    }} palette={palette} onOpen={onSelect && (limit || row.href) ? () => onSelect(row) : undefined}
       ranking={{
         narrow,
         style: [styles.row, { borderBottomColor: palette.border }, index === rows.length - 1 && styles.lastRow],
@@ -168,6 +161,7 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
     title: detail.title,
     subtitle: detail.subtitle,
     onClose: () => setDetailOpen(false),
+    onDismissed: () => { if (!detailOpen) setDetail(null); },
     children: <>
       {detail.summary ? <Text style={[styles.detailTotal, { color: palette.link }]}>{detail.summary}</Text> : null}
       <Text accessibilityRole="header" style={[styles.headingTitle, { color: palette.text }]}>{detail.heading}</Text>
@@ -211,7 +205,8 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
           rows: row.rows,
         })} />
     </View> : null}
-    {sheet ? (renderSheet ? renderSheet(sheet) : <RatingSheet {...sheet} palette={palette} fitContent />) : null}
+    {sheet ? (renderSheet ? renderSheet(sheet) : <RatingSheet open={sheet.open} title={sheet.title} subtitle={sheet.subtitle}
+      onClose={sheet.onClose} palette={palette} fitContent>{sheet.children}</RatingSheet>) : null}
   </View>;
 }
 

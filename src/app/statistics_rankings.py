@@ -3,6 +3,7 @@
 from collections import defaultdict
 from itertools import islice
 
+from django.conf import settings
 from django.utils.translation import gettext
 
 from app.models import Item, ItemTag, MediaTypes
@@ -33,7 +34,7 @@ def _entry(kind, title, image, href, minutes, count=0, unit="", **extra):
         "typeLabel": app_tags.media_type_readable(kind),
         "title": title,
         "image": app_tags.image_url(image)
-        if image and not image.startswith("data:")
+        if image and image != settings.IMG_NONE and not image.startswith("data:")
         else "",
         "href": href,
         "minutes": minutes,

@@ -223,6 +223,10 @@ SOURCES_CONFIG = {
         "name": "Kavita",
         "logo": static("img/kavita-logo.svg"),
     },
+    "bookorbit": {
+        "name": "BookOrbit",
+        "logo": static("img/bookorbit-logo.svg"),
+    },
     "komga": {
         "name": "Komga",
         "logo": static("img/komga-logo.svg"),
@@ -246,6 +250,10 @@ SOURCES_CONFIG = {
     "lastfm": {
         "name": "Last.fm",
         "logo": static("img/lastfm-logo.png"),
+    },
+    "tautulli": {
+        "name": "Tautulli",
+        "logo": static("img/tautulli-logo.svg"),
     },
     "koito": {
         "name": "Koito",
@@ -274,6 +282,10 @@ SOURCES_CONFIG = {
     "letterboxd": {
         "name": "Letterboxd",
         "logo": static("img/letterboxd-logo.png"),
+    },
+    "listenbrainz": {
+        "name": "ListenBrainz",
+        "logo": static("img/listenbrainz-logo.svg"),
     },
     "storygraph": {
         "name": "StoryGraph",

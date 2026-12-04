@@ -3596,3 +3596,47 @@ class StatisticsTalentFragmentTests(TestCase):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         mock_featured.assert_called_once()
+
+
+class StatisticsOverlappingRangeNameTests(TestCase):
+    """Ranges sharing dates keep the name the user chose."""
+
+    # 30 November: This Month and Last 30 Days are the same dates.
+    NOW = datetime(2026, 11, 30, 12, tzinfo=UTC)
+
+    def setUp(self):
+        """Create a user whose saved range is Last 30 Days."""
+        credentials = {"username": "test", "password": "12345"}
+        self.user = get_user_model().objects.create_user(**credentials)
+        self.user.statistics_default_range = "Last 30 Days"
+        self.user.save(update_fields=["statistics_default_range"])
+        self.client.login(**credentials)
+
+    def _assert_range(self, params, expected):
+        with patch("django.utils.timezone.now", return_value=self.NOW):
+            response = self.client.get(reverse("statistics"), params)
+        self.assertEqual(response.context["selected_range_name"], expected)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.statistics_default_range, expected)
+
+    def test_saved_default_is_not_renamed(self):
+        """Opening the page must not rewrite the saved range."""
+        self._assert_range({}, "Last 30 Days")
+
+    def test_chosen_name_is_kept(self):
+        """The picker's name wins over the first date match."""
+        dates = {"start-date": "2026-11-01", "end-date": "2026-11-30"}
+        for name in ("Last 30 Days", "This Month"):
+            with self.subTest(name=name):
+                self._assert_range({**dates, "range-name": name}, name)
+
+    def test_name_is_ignored_when_dates_do_not_match_it(self):
+        """A stale or edited link is named by its dates."""
+        self._assert_range(
+            {
+                "start-date": "2026-11-24",
+                "end-date": "2026-11-30",
+                "range-name": "Last 30 Days",
+            },
+            "Last 7 Days",
+        )
