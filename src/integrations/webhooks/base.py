@@ -1650,34 +1650,6 @@ class BaseWebhookProcessor:
     def _handle_movie(self, media_id, payload, user):
         """Handle movie playback event."""
         from app.services import metadata_resolution
-
-        if self._is_unplayed(payload):
-            # Marking unplayed reverts state; it does not delete history. The
-            # bare .delete() this replaces removed every rewatch row for the
-            # title, so one click in a media server could erase years of plays.
-            from app.services.unwatch import retract_watch
-
-            unplayed_item = app.models.Item.objects.filter(
-                media_id=media_id,
-                source=Sources.TMDB.value,
-                media_type=MediaTypes.MOVIE.value,
-            ).first()
-            if unplayed_item is None:
-                logger.debug(
-                    "Movie marked as unplayed but no item exists: %s",
-                    media_id,
-                )
-                return None
-
-            result = retract_watch(user, unplayed_item)
-            logger.info(
-                "Marked movie as unplayed: %s (rows reverted=%s, plays kept=%s)",
-                media_id,
-                result.rows_reverted,
-                result.preserved_plays,
-            )
-            return None
-
         from integrations.imports import helpers as import_helpers
 
         movie_metadata = app.providers.tmdb.movie(media_id)

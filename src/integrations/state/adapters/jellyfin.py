@@ -73,6 +73,17 @@ class JellyfinStateAdapter:
             )
         return self._client
 
+    def has_current_movie_unplayed_mark(self, item):
+        """Honor the profile's unplayed mark while local watch state agrees with its snapshot."""
+        return (
+            item.media_type == MediaTypes.MOVIE.value
+            and self.account.current_movie_unplayed_marks()
+            .filter(
+                watch_state__item=item,
+            )
+            .exists()
+        )
+
     def resolve_external_id(self, item):
         """Return the Jellyfin item id for a Floppy item, or None."""
         # The server's numbering is independent of the personal tracking

@@ -14,6 +14,9 @@ from app.providers import services
 from app.services import metadata_resolution
 from app.services.completion import select_preferred_activity_entry
 from app.services.episode_scores import set_episode_score, tracked_episode_plays
+from app.services.sync_lock import state_transaction
+from app.services.unwatch import retract_movie_watch
+from app.services.watch_state import effective_state
 from integrations.imports.helpers import (
     MediaImportError,
     decrypt_or_raise,
@@ -269,6 +272,64 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
                 item=processed_item,
                 **playback_context,
             )
+
+    def _handle_movie(self, media_id, payload, user):
+        """Apply a movie toggle and remember an attributable unplayed mark."""
+        if not self._is_unplayed(payload):
+            item = super()._handle_movie(media_id, payload, user)
+            if item is not None and payload["Event"] == "MarkPlayed":
+                account, _ = attribute_connection(user, payload)
+                if account is not None:
+                    with state_transaction(user.pk):
+                        account.movie_unplayed_marks.filter(
+                            watch_state__item=item,
+                        ).delete()
+            return item
+
+        item = Item.objects.filter(
+            media_id=media_id,
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+        ).first()
+        if item is None:
+            return None
+
+        account, _ = attribute_connection(user, payload)
+        with state_transaction(user.pk):
+            before = effective_state(user, item)
+            event_ts = getattr(self, "_event_ts", None)
+            if (
+                event_ts is not None
+                and before is not None
+                and before.last_watched_at is not None
+                and before.last_watched_at.timestamp() > event_ts
+            ):
+                # A redelivered toggle must not override a later local watch.
+                return None
+            if (
+                account is not None
+                and before is not None
+                and account.current_movie_unplayed_marks()
+                .filter(watch_state=before)
+                .exists()
+            ):
+                return None
+
+            result = retract_movie_watch(user, item)
+            state = effective_state(user, item) if result.rows_reverted else before
+            if account is not None and state is not None:
+                account.movie_unplayed_marks.update_or_create(
+                    watch_state=state,
+                    defaults={"local_state_at": state.updated_at},
+                )
+
+        logger.info(
+            "Processed Jellyfin movie unplay: %s (rows reverted=%s, plays kept=%s)",
+            media_id,
+            result.rows_reverted,
+            result.preserved_plays,
+        )
+        return None
 
     def _is_supported_event(self, event_type, user=None):
         if event_type in (

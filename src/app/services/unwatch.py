@@ -1,15 +1,7 @@
-"""Retract a watch without destroying the record that it happened.
+"""Retract watches while retaining viewings the event cannot identify.
 
-Marking something unwatched and deleting its history are different operations
-and must stay different. Today a provider's "mark unplayed" runs a bare
-``.delete()`` over every matching row, so one click in Jellyfin can remove a
-decade of rewatches — and because those filters are hardcoded to TMDB, on a
-TVDB-sourced or grouped-anime item the same click silently does nothing at all.
-
-Retraction here reverts the *state* the user sees and deletes only plays that
-can be attributed to a specific recorded event. Anything unattributable is
-preserved and surfaced, because a play we cannot identify is far more likely to
-be someone's genuine history than the one the provider means.
+A movie with several viewings can only be retracted by identifying one of
+them. Episodes without a play ID retract their latest viewing.
 """
 
 import logging
