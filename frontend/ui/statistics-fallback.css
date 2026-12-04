@@ -178,6 +178,11 @@
   }
 }
 
+@media (max-width: 600px) {
+  body[data-mobile-grid="compact"] .stats-highlight-fallback { grid-auto-columns: 110px; }
+  body[data-mobile-grid="comfortable"] .stats-highlight-fallback { grid-auto-columns: min(168px, calc((100% - 12px) / 2)); }
+}
+
 @media (max-width: 1023px) {
   .statistics-page .stats-toolbar-spacing {
     margin-bottom: 10px;

@@ -189,7 +189,7 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                     content = page.get_by_test_id("stats-highlights-heading").bounding_box()
                     self.assertAlmostEqual(first["x"], content["x"], delta=1)
                     self.assertAlmostEqual(second["x"] - first["x"] - first["width"], 12, delta=1)
-                    self.assertAlmostEqual(second["x"] + second["width"], content["x"] + content["width"], delta=1)
+                    self.assertAlmostEqual(first["width"], 110, delta=1)
                 else:
                     self.assertAlmostEqual(cards.first.bounding_box()["width"], 176, delta=1)
                 titles = cards.locator(".media-card-title")
@@ -200,6 +200,12 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                     return title.scrollWidth <= title.clientWidth && title.scrollHeight <= title.clientHeight
                         && box.bottom <= card.bottom && box.top >= card.top;
                 })"""))
+
+    def test_highlights_follow_comfortable_mobile_grid(self):
+        get_user_model().objects.filter(username=self.credentials["username"]).update(mobile_grid_layout="comfortable")
+        page = self.open_statistics(390)
+        cards = page.get_by_test_id("stats-highlights-rail").get_by_test_id("stats-highlight-card")
+        self.assertAlmostEqual(cards.first.bounding_box()["width"], 168, delta=1)
 
     def test_movie_filter_uses_matching_decade_artwork(self):
         Item.objects.filter(media_id="movie-0").update(image="")

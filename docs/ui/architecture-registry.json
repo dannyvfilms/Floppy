@@ -1270,15 +1270,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium verified the fitted Highlights cards and the history moments appended to the same row in React and the server fallback."
+          "evidence": "Chromium verified Compact and Comfortable Highlights widths in the shared summary and the server fallback."
         },
         "ios": {
-          "status": "verified",
-          "evidence": "Expo Go on the iPhone Duo simulator reached the anniversary cards by swiping the Highlights rail."
+          "status": "unverified",
+          "evidence": "The shared rail receives the account Mobile Grid preference from the Expo adapter; the new sizing has not been inspected in an iOS runtime."
         },
         "android": {
           "status": "verified",
-          "evidence": "Expo Go on Android API 35 reached the anniversary cards by swiping the Highlights rail."
+          "evidence": "Android Expo Go rendered the shared Highlights rail in Compact and Comfortable preview states; account preference loading is covered structurally."
         }
       }
     },

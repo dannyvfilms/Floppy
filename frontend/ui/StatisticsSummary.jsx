@@ -230,10 +230,8 @@ export function StatisticsHighlights({ model, labels, palette, onSelectHighlight
 
   const itemGap = 12;
   const availableWidth = rowWidth || width - 32;
-  const shelfWidth = SHELF_CARD_WIDTHS.default;
-  const cardWidth = availableWidth < shelfWidth * 3 + itemGap * 2
-    ? (availableWidth - itemGap) / 2
-    : shelfWidth;
+  const shelfWidth = model.highlightCardWidth || SHELF_CARD_WIDTHS.default;
+  const cardWidth = Math.min(shelfWidth, (availableWidth - itemGap) / 2);
   const renderCard = item => <HighlightCard item={item} palette={colors}
     onSelectHighlight={onSelectHighlight} width={cardWidth} />;
   const scope = selectedTypes.join(',');

@@ -83,15 +83,16 @@ class StatisticsIslandFallbackTests(SerialStaticLiveServerTestCase):
         page.goto(f"{self.live_server_url}/statistics")
         return page
 
-    def test_server_highlights_fit_two_cards_and_one_gap(self):
+    def test_server_highlights_follow_mobile_grid(self):
         page = self.open_statistics(viewport={"width": 390, "height": 844}, block_summary=True)
         rail = page.locator(".stats-highlight-fallback").first
         cards = rail.locator(".stats-highlight-fallback-card")
         cards.nth(1).wait_for(state="visible", timeout=10_000)
         first, second = cards.nth(0).bounding_box(), cards.nth(1).bounding_box()
-        bounds = rail.bounding_box()
         self.assertAlmostEqual(second["x"] - first["x"] - first["width"], 12, delta=1)
-        self.assertAlmostEqual(second["x"] + second["width"], bounds["x"] + bounds["width"], delta=1)
+        self.assertAlmostEqual(first["width"], 110, delta=1)
+        page.locator("body").evaluate("body => body.dataset.mobileGrid = 'comfortable'")
+        self.assertAlmostEqual(cards.first.bounding_box()["width"], 168, delta=1)
 
     def test_charts_react_replaces_are_not_drawn_by_the_legacy_script(self):
         page = self.open_statistics()

@@ -1519,6 +1519,9 @@ def users_needing_sync(limit: int | None = None) -> list[int]:
     cap_cutoff = now - timedelta(seconds=_heavy_max_delay_seconds())
     heavy_behind = Q(heavy_synced_generation__lt=F("generation"))
     dirty_users = StatisticsDirtyDay.objects.values("user_id")
+    outdated_users = StatisticsSnapshot.objects.exclude(
+        schema_version=SNAPSHOT_SCHEMA_VERSION
+    ).values("user_id")
     queryset = (
         StatisticsSyncState.objects.filter(
             Q(lease_expires_at__isnull=True) | Q(lease_expires_at__lt=now)
@@ -1529,6 +1532,7 @@ def users_needing_sync(limit: int | None = None) -> list[int]:
             | Q(synced_day__isnull=True)
             | Q(synced_day__lt=today)
             | Q(user_id__in=dirty_users)
+            | Q(user_id__in=outdated_users)
             | (heavy_behind & Q(last_marked_at__lte=settle_cutoff))
             | (heavy_behind & Q(heavy_synced_at__isnull=True))
             | (heavy_behind & Q(heavy_synced_at__lte=cap_cutoff))
