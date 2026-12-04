@@ -224,6 +224,8 @@ Top Content and Top Interests in `frontend/ui/StatisticsRankings.jsx` are fully 
 
 Statistics Highlights supplies the `wrapTitle` and `subtitleAlways` model options to `frontend/ui/MediaCard.jsx` and `frontend/ui/MediaCard.web.jsx`. Those options keep the title and goal measurements visible in Comfortable cards on both surfaces. The Statistics fallback remains in `app/components/statistics/highlight_set.html` while the web summary island hydrates.
 
+The web summary adapter and Expo Statistics screen supply the same Home shelf width using the account's Mobile Grid preference; the shared Highlights rail consumes that width. The browser fallback follows the same phone sizing until hydration. Chromium verified both settings and the fallback; Android Expo Go rendered both preview states. The iOS bundle builds, but its new sizing has not been inspected in a simulator.
+
 The iOS `NativeCardMenu.ios.jsx` defines the full rounded `MediaCard` as the system context-menu preview shape for Home, Library, Search and other MediaCardSlot consumers. Android's Material menu and the Expo web dropdown have no corresponding lifted preview; browser card ownership, remaining consumers and retirement conditions are unchanged. Browser, iOS and Android runtime verification are recorded separately in the component register.
 
 `expo/app/surfaces/MediaCardSlot.jsx` composes `AdaptivePresentationSheet` with the shared `TrackDialog` and `ListsForm` (with inline Create list) for card tracking and list actions, matching Detail on Expo iOS, Android and web. The browser card adapter and other modal hosts remain; their retirement conditions are unchanged. Browser, iOS and Android runtime verification is pending independently.
@@ -838,6 +840,7 @@ Status: `Legacy`
 
 Status: `Legacy`
 
+- The metadata panel and library-move results remain server-owned on web; the move is available when its destination library is enabled even if the source is disabled. Expo has no per-title move consumer. Retire these templates when the shared move flow and native transport replace them. Browser, iOS and Android runtime verification of this availability change are pending.
 - `src/static/js/episodeOrderReview.js`
 - `src/templates/app/components/library_move_results.html`
 - `src/templates/app/components/remap_search_results.html`
