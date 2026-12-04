@@ -1,5 +1,7 @@
 import React, { useContext, useEffect, useMemo, useState } from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, useWindowDimensions } from 'react-native';
+import { shelfCardWidth } from '../../../frontend/ui/HomeShelves';
+import { useMobileGridLayout } from '../data/useMobileGridLayout';
 import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
 import { SheetBodyScrollView } from '../components/SheetHost';
 import { StatisticsView } from '../../../frontend/pages/StatisticsView';
@@ -57,6 +59,8 @@ function rangeOptionsFrom(names) {
 }
 
 export default function StatisticsScreen({ navigate, onBack }) {
+  const { width } = useWindowDimensions();
+  const mobileGridLayout = useMobileGridLayout();
   const searchHeight = useContext(ShellLayoutContext)?.headerHeight || 0;
   const transport = useMemo(() => createStatisticsTransport(), []);
   const server = transport.mode === 'server';
@@ -175,6 +179,7 @@ export default function StatisticsScreen({ navigate, onBack }) {
     mediaTypes: { selected: types, options: remote?.mediaTypeOptions || [] },
     summary: remote?.summary || {},
     highlightGoals: remote?.highlightGoals || {},
+    highlightCardWidth: shelfCardWidth(width, mobileGridLayout),
     rankings: remote?.rankings,
     scaleMax: remote?.scaleMax || 10,
     rangeDays: remote?.rangeDays || 0,
@@ -183,7 +188,7 @@ export default function StatisticsScreen({ navigate, onBack }) {
     empty,
     refreshing: refreshing || modelState === 'refreshing' || Boolean(remote?.building),
     updatedLabel: '',
-  }), [range, types, remote, loading, error, empty, refreshing, modelState]);
+  }), [range, types, remote, loading, error, empty, refreshing, modelState, width, mobileGridLayout]);
 
   const featured = useMemo(
     () => featuredOverride || featuredFromPerson(talentPayload?.featuredPerson),

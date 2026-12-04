@@ -321,6 +321,8 @@ System theme resolution uses the React Native-supported `auto` override on iOS a
 
 Statistics Highlights uses the shared React Native `MediaCard` and its browser implementation with opt-in title wrapping and always-visible metric lines. Home and other consumers retain their existing card presentation. Statistics server markup remains a first-paint fallback until the summary island can own first paint.
 
+Statistics Highlights uses the shared shelf width and the account's Mobile Grid preference on web, iOS and Android. The React summary is fully shared; the server fallback remains until hydration. Chromium verified both settings and the fallback. Android Expo Go rendered both preview states; the iOS bundle builds, but its new sizing is not runtime verified.
+
 The iOS `NativeCardMenu` supplies the whole rounded MediaCard as the context-menu preview shape, so the system lift can follow the card's outline. Android uses a Material menu without an iOS-style lift, and Expo web uses the shared dropdown; their card rendering and existing fallback retirement conditions are unchanged. The browser implementation remains separately owned by its web adapter. Browser: structural only for this change. iOS: context-menu lift requires runtime verification. Android: structural only; its menu does not use the lifted preview.
 
 Expo MediaCardSlot presents its tracking and list actions in the same `AdaptivePresentationSheet` used by Detail, with the shared embedded `TrackDialog` and `ListsForm`. Home, Library, Search and other slot consumers use the new host; the browser card adapter and remaining modal consumers retain their existing hosts and retirement conditions. The sheet is created only after an action is opened. Browser, iOS and Android interaction verification is pending separately.
@@ -927,6 +929,7 @@ Song and podcast episode tracking uses the shared TrackDialog and TrackForm, wit
 - Implementation: `src/templates/app/episode_ordering.html`, `tv_provider_switch.html`, remap/library-move results, `src/static/js/episodeOrderReview.js`.
 - Contract: matched/suggested/manual/archived choices, source/episode coordinates, confirmations/errors and preserved user tracking.
 - Data: `src/app/episode_order_views.py`, metadata-sync/detail routes and domain services.
+- Library move availability: the existing metadata-panel and results consumers allow moving out of a disabled source library when the destination is enabled. Web remains server-owned; Expo has no per-title move workflow. Retirement requires a shared move flow and native transport. Browser, iOS and Android runtime verification of this availability change are pending.
 - Reuse/blockers: selection/review patterns shared; mutation semantics need explicit API audit.
 - Validation targets: `src/app/tests/test_episode_ordering.py`, `test_tv_provider_switch.py`.
 

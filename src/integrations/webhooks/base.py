@@ -542,10 +542,27 @@ class BaseWebhookProcessor:
         prefers_grouped_anime = _metadata_resolution.prefers_grouped_anime(user)
 
         grouped_anime_match = None
+        existing_tv_item = (
+            self._find_existing_tracked_tv_item(
+                user, ids, media_id,
+                preferred_library_media_type=MediaTypes.ANIME.value,
+            )
+            if user.anime_enabled else None
+        )
         if (
             user.anime_enabled
             and prefers_grouped_anime
             and not (existing_anime_home and existing_anime_home[0] == "flat")
+            and not (
+                existing_tv_item
+                and existing_tv_item.library_media_type != MediaTypes.ANIME.value
+                and (
+                    self._tv_row_has_history(user, existing_tv_item)
+                    or not app.models.TV.objects.filter(
+                        user=user, item=existing_tv_item, entry_source="jellyseerr",
+                    ).exists()
+                )
+            )
         ):
             grouped_anime_match = self._classify_grouped_anime(tv_metadata)
             if grouped_anime_match is not None and grouped_anime_match.is_grouped_anime:
@@ -565,12 +582,6 @@ class BaseWebhookProcessor:
 
         if user.anime_enabled:
             anime_route_refused = False
-            existing_tv_item = self._find_existing_tracked_tv_item(
-                user,
-                ids,
-                media_id,
-                preferred_library_media_type=MediaTypes.ANIME.value,
-            )
             # A stray TV-bucket row (e.g. one a Plex show rating created) must
             # not take episodes from a show the user tracks as flat MAL anime.
             # Nor may a bare Seerr request take them from a user who keeps anime

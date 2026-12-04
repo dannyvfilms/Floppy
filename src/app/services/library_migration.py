@@ -18,6 +18,7 @@ from app.models import (
     MediaTypes,
     Season,
     Sources,
+    WatchState,
 )
 from app.providers import services, tmdb, tvdb
 from app.services import anime_migration, metadata_resolution
@@ -119,16 +120,12 @@ def _destination_provider_for_item(user, item: Item, target_media_type: str) -> 
 
 def get_move_context(user, item: Item) -> dict | None:
     """Return the modal/search context when a user can move this item."""
-    if not getattr(user, "tv_enabled", False) or not getattr(
-        user,
-        "anime_enabled",
-        False,
-    ):
-        return None
     try:
         target_media_type = destination_media_type(item)
         _source_shape(item)
     except LibraryMigrationError:
+        return None
+    if not getattr(user, f"{target_media_type}_enabled", False):
         return None
     if _owned_source_tracker(user, item) is None:
         return None
@@ -181,12 +178,12 @@ def _source_coordinates(user, item: Item) -> tuple[list[Season], list[Episode]]:
     if tv is None:
         _migration_error("The source show is no longer tracked.")
     seasons = list(
-        Season.objects.filter(related_tv=tv)
+        Season.all_objects.filter(related_tv=tv)
         .select_related("item")
         .order_by("item__season_number", "id")
     )
     episodes = list(
-        Episode.objects.filter(related_season__in=seasons)
+        Episode.ratings.filter(related_season__in=seasons)
         .select_related("item", "related_season__item")
         .order_by("id")
     )
@@ -240,20 +237,13 @@ def preflight_library_move(
     target_media_id: str,
 ) -> LibraryMigrationPlan:
     """Validate ownership, provider identity, and coordinates without writes."""
-    if not getattr(user, "tv_enabled", False) or not getattr(
-        user,
-        "anime_enabled",
-        False,
-    ):
-        _migration_error(
-            "Enable both TV Shows and Anime before moving a title."
-        )
-
     target_media_type = (target_media_type or "").strip()
     target_source = (target_source or "").strip()
     target_media_id = (target_media_id or "").strip()
     if target_media_type not in {MediaTypes.TV.value, MediaTypes.ANIME.value}:
         _migration_error("Choose TV Shows or Anime as the destination.")
+    if not getattr(user, f"{target_media_type}_enabled", False):
+        _migration_error("Enable the destination library before moving a title.")
     if not target_media_id:
         _migration_error("Choose a destination title.")
 
@@ -455,18 +445,24 @@ def _move_owned_relations(source_item: Item, target_item: Item, user_id: int) ->
                 with transaction.atomic():
                     related.save(update_fields=[field.attname])
             except IntegrityError:
-                related.delete()
+                if model is WatchState:
+                    # Both identities have state; keep their provenance and
+                    # reproject the grouped move after the plays are moved.
+                    continue
+                _migration_error(
+                    "The destination has conflicting saved data; nothing was changed."
+                )
 
 
 def _move_grouped(user, source_item: Item, plan: LibraryMigrationPlan) -> Item:
     source_tv = TV.objects.select_for_update().get(user=user, item=source_item)
     source_seasons = list(
-        Season.objects.filter(related_tv=source_tv)
+        Season.all_objects.filter(related_tv=source_tv)
         .select_related("item")
         .order_by("id")
     )
     source_episodes = list(
-        Episode.objects.filter(related_season__in=source_seasons)
+        Episode.ratings.filter(related_season__in=source_seasons)
         .select_related("item", "related_season__item")
         .order_by("id")
     )
@@ -494,6 +490,9 @@ def _move_grouped(user, source_item: Item, plan: LibraryMigrationPlan) -> Item:
         target_tv = source_tv
 
     _move_owned_relations(source_item, target_item, user.id)
+    season_destinations = {}
+    merged_seasons = []
+    changed_items = {source_item.pk: source_item, target_item.pk: target_item}
     for source_season in source_seasons:
         season_number = int(source_season.item.season_number)
         source_season_item = source_season.item
@@ -501,14 +500,16 @@ def _move_grouped(user, source_item: Item, plan: LibraryMigrationPlan) -> Item:
         if not metadata:
             # The preview only lets an empty season through when the
             # destination lacks it; there is nowhere to move it to.
-            if Episode.objects.filter(related_season=source_season).exists():
+            if Episode.ratings.filter(related_season=source_season).exists():
                 _migration_error(
                     f"The destination has no matching season {season_number}; nothing was changed."
                 )
             source_season.delete()
             continue
         destination_season_item = _season_item(plan, season_number, metadata)
-        destination_season = Season.objects.filter(
+        changed_items[source_season_item.pk] = source_season_item
+        changed_items[destination_season_item.pk] = destination_season_item
+        destination_season = Season.all_objects.filter(
             user=user,
             related_tv=target_tv,
             item=destination_season_item,
@@ -519,22 +520,13 @@ def _move_grouped(user, source_item: Item, plan: LibraryMigrationPlan) -> Item:
             source_season.save(update_fields=["item_id", "related_tv_id"])
             destination_season = source_season
         else:
-            Episode.objects.filter(related_season=source_season).update(
-                related_season=destination_season,
-            )
-            source_season.delete()
+            merged_seasons.append(source_season)
+        season_destinations[source_season.pk] = destination_season
         _move_owned_relations(
             source_season_item,
             destination_season_item,
             user.id,
         )
-
-    if target_tv.pk != source_tv.pk:
-        source_tv.delete()
-        for field_name, value in (destination_fields or {}).items():
-            setattr(target_tv, field_name, value)
-        if destination_fields:
-            target_tv.save_base(update_fields=list(destination_fields))
 
     for episode in source_episodes:
         season_number = int(episode.related_season.item.season_number)
@@ -557,8 +549,34 @@ def _move_grouped(user, source_item: Item, plan: LibraryMigrationPlan) -> Item:
             target_item.title,
         )
         source_episode_item = episode.item
-        Episode.objects.filter(pk=episode.pk).update(item=destination_episode_item)
+        changed_items[source_episode_item.pk] = source_episode_item
+        changed_items[destination_episode_item.pk] = destination_episode_item
+        destination_season = season_destinations[episode.related_season_id]
+        updates = {"item": destination_episode_item, "related_season": destination_season}
+        if episode.external_id and Episode.ratings.filter(
+            related_season=destination_season,
+            item=destination_episode_item,
+            external_id=episode.external_id,
+        ).exclude(pk=episode.pk).exists():
+            # The destination retains the import identity; keep both plays and
+            # their individual notes, ratings and history without duplicating it.
+            updates["external_id"] = None
+        Episode.ratings.filter(pk=episode.pk).update(**updates)
         _move_owned_relations(source_episode_item, destination_episode_item, user.id)
+
+    for source_season in merged_seasons:
+        source_season.delete()
+    if target_tv.pk != source_tv.pk:
+        source_tv.delete()
+        for field_name, value in (destination_fields or {}).items():
+            setattr(target_tv, field_name, value)
+        if destination_fields:
+            target_tv.save_base(update_fields=list(destination_fields))
+
+    from app.services.watch_state import project_watch_state
+
+    for item in changed_items.values():
+        project_watch_state(user, item, record_changes=False)
 
     return target_item
 

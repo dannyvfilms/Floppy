@@ -5,6 +5,7 @@ import { StatisticsActivityOverview } from './StatisticsSummary';
 import { StatisticsToolbar } from './StatisticsToolbar';
 import { StatisticsPreferencesButton, StatisticsPreferencesModal } from './StatisticsPreferences';
 import { rootStyle } from './rootStyle.web';
+import { useShelfCardWidth } from './shelfWidth.web';
 
 const WEEKDAY_NAMES = [
   'Monday',
@@ -282,6 +283,7 @@ function PreferencesAdapter({ host }) {
 
 function Adapter({ props }) {
   const palette = useStatisticsPalette();
+  const highlightCardWidth = useShelfCardWidth();
   const validTypes = useMemo(() => [...new Set([
     ...Object.keys(props.types || {}), ...Object.keys(props.highlightGoals?.byType || {}),
   ])], [props.types, props.highlightGoals]);
@@ -307,6 +309,7 @@ function Adapter({ props }) {
     return {
       summary: summary || {},
       highlightGoals: props.highlightGoals || {},
+      highlightCardWidth,
       rankings: props.rankings,
       rankingRange: props.rankingRange,
       mediaTypes: { selected: selectedTypes },
@@ -316,7 +319,7 @@ function Adapter({ props }) {
       loading: false,
       error: false,
     };
-  }, [props, selectedTypes]);
+  }, [props, selectedTypes, highlightCardWidth]);
 
   function openHighlight(item) {
     if (item?.href) window.location.assign(item.href);

@@ -29,6 +29,10 @@ payload also reads live database state (undated items, current status and
 score, reading completions, talent), which is why *any* change makes every
 range stale while only the days it touched need rebuilding.
 
+The reconciler also selects users with snapshots from an older schema. This
+recovers upgrades when the first queued sync is deferred or lost, even if the
+user's generation and day markers are otherwise current.
+
 Daily reading units remain separate from minutes. When an entry lacks a
 recorded duration, its elapsed start-to-end interval supplies minutes, split
 at local day boundaries; it does not replace pages or play counts. Recorded

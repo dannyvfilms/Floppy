@@ -95,6 +95,21 @@ class StatisticsSyncTestCase(TestCase):
 
 
 class SchemaUpgradeTests(StatisticsSyncTestCase):
+    @NON_EAGER
+    @patch(SYNC_TASK)
+    def test_reconciler_recovers_a_lost_schema_upgrade(self, enqueue):
+        self.full_sync()
+        self.assertNotIn(self.user.id, statistics_sync.users_needing_sync())
+        StatisticsSnapshot.objects.filter(user_id=self.user.id).update(
+            schema_version=statistics_sync.SNAPSHOT_SCHEMA_VERSION - 1
+        )
+
+        self.assertIn(self.user.id, statistics_sync.users_needing_sync())
+        self.assertEqual(statistics_sync.reconcile(), 1)
+        enqueue.assert_called_once()
+        self.full_sync()
+        self.assertNotIn(self.user.id, statistics_sync.users_needing_sync())
+
     def test_a_schema_bump_rebuilds_every_range_of_a_synced_user(self):
         """Heavy ranges such as All Time must not wait for the next full sync."""
         self.full_sync()
