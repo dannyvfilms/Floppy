@@ -33,6 +33,11 @@ The reconciler also selects users with snapshots from an older schema. This
 recovers upgrades when the first queued sync is deferred or lost, even if the
 user's generation and day markers are otherwise current.
 
+Workers reverse the media, album, podcast and image-cache links in Statistics
+snapshots through the lightweight `app.statistics_urls` routes during aggregation. A parity test
+compares those paths to the web URL configuration without importing the web
+configuration in a worker.
+
 Daily reading units remain separate from minutes. When an entry lacks a
 recorded duration, its elapsed start-to-end interval supplies minutes, split
 at local day boundaries; it does not replace pages or play counts. Recorded

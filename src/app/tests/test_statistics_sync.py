@@ -14,7 +14,7 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import OperationalError
 from django.test import TestCase, TransactionTestCase, override_settings
-from django.urls import reverse
+from django.urls import get_urlconf, reverse, set_urlconf
 from django.utils import timezone
 
 from app import statistics_cache, statistics_day_builder, statistics_sync
@@ -30,6 +30,8 @@ from app.models import (
     Status,
 )
 from app.statistics_day_cache import _day_cache_key
+from app.statistics_goal_cards import _music_track_href, _podcast_href
+from app.templatetags import app_tags
 from integrations.models import ImportRun
 
 NON_EAGER = override_settings(CELERY_TASK_ALWAYS_EAGER=False, TESTING=False)
@@ -95,6 +97,57 @@ class StatisticsSyncTestCase(TestCase):
 
 
 class SchemaUpgradeTests(StatisticsSyncTestCase):
+    @override_settings(ROOT_URLCONF="config.celery_urls")
+    def test_worker_publishes_rankings_and_highlight_artwork(self):
+        self.movies[0].item.image = "https://example.com/poster.jpg"
+        self.movies[0].item.genres = ["Drama"]
+        self.movies[0].item.save(update_fields=["image", "genres"])
+        app_tags._reverse_cached.cache_clear()
+        self.addCleanup(app_tags._reverse_cached.cache_clear)
+
+        result = self.full_sync()["published"]["All Time"]
+
+        self.assertTrue(result["rankings"]["content"]["movie"][0]["href"].startswith("/details/"))
+        self.assertTrue(result["highlight_artwork"]["movie"]["medium"]["href"].startswith("/details/"))
+        self.assertIsNone(get_urlconf())
+
+    @override_settings(ROOT_URLCONF="config.celery_urls")
+    @patch("app.statistics_aggregator._aggregate_statistics_from_days", side_effect=RuntimeError("failed"))
+    def test_worker_restores_urlconf_after_aggregation_fails(self, _aggregate):
+        previous_urlconf = get_urlconf()
+        with self.assertRaisesMessage(RuntimeError, "failed"):
+            statistics_sync._aggregate_range(self.user, "Today", 0)
+        self.assertEqual(get_urlconf(), previous_urlconf)
+
+    def test_worker_reverse_routes_match_web(self):
+        routes = {
+            "media_details": {"source": "manual", "media_type": "movie", "media_id": "123", "title": "title"},
+            "music_album_details": {"artist_id": 1, "artist_slug": "artist", "album_id": 2, "album_slug": "album"},
+            "podcast_show_detail": {"show_id": 3},
+            "image_cache": {"token": "token"},
+        }
+        for name, kwargs in routes.items():
+            with self.subTest(name=name):
+                self.assertEqual(
+                    reverse(name, urlconf="app.statistics_urls", kwargs=kwargs),
+                    reverse(name, urlconf="config.urls", kwargs=kwargs),
+                )
+
+    @override_settings(ROOT_URLCONF="config.celery_urls")
+    @patch("app.image_cache.is_enabled", return_value=True)
+    def test_worker_builds_music_podcast_and_cached_artwork_links(self, _enabled):
+        app_tags._reverse_cached.cache_clear()
+        self.addCleanup(app_tags._reverse_cached.cache_clear)
+        previous_urlconf = get_urlconf()
+        set_urlconf("app.statistics_urls")
+        self.addCleanup(set_urlconf, previous_urlconf)
+        self.assertIn("/album/2/", _music_track_href({
+            "album_id": 2, "album": "Album", "album_artist_id": 1,
+            "album_artist_name": "Artist",
+        }))
+        self.assertEqual(_podcast_href({"show_id": 3}), "/podcast/show/3/")
+        self.assertTrue(app_tags.image_url("https://image.tmdb.org/a.jpg").startswith("/image-cache/"))
+
     @NON_EAGER
     @patch(SYNC_TASK)
     def test_reconciler_recovers_a_lost_schema_upgrade(self, enqueue):
