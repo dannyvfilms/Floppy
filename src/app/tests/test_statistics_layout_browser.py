@@ -1,6 +1,7 @@
 import datetime
 import os
 import re
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -111,6 +112,18 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                       .filter((c) => c.cardOverflows || c.textOverflows || c.offScreen)""",
                 )
                 self.assertEqual(spills, [])
+
+    def test_refresh_spinner_tracks_a_background_sweep(self):
+        with patch("app.statistics_sync.background_refreshing", return_value=False) as running:
+            page = self.open_statistics(390)
+            trigger = page.get_by_test_id("stats-refresh-trigger")
+            expect(trigger).to_have_attribute("aria-label", "Refresh statistics")
+            running.return_value = True
+            page.reload()
+            expect(trigger).to_have_attribute("aria-label", "Refreshing statistics")
+            expect(trigger.get_by_role("progressbar")).to_be_visible()
+            running.return_value = False
+            expect(trigger).to_have_attribute("aria-label", "Refresh statistics", timeout=10_000)
 
     def test_compact_metrics_scroll_between_headline_and_highlights(self):
         for width, height in ((320, 800), (390, 844), (780, 420)):

@@ -5,10 +5,10 @@ when it looks wrong. Replaces the chunked "refresh run" design (#1272).
 
 ## The promise
 
-The user never waits for Statistics and never sees a refresh banner. Every
-change marks what it touched; a background sync rebuilds that and republishes
-the ranges before the page is next opened. The page always serves the last
-published numbers. Only two things show progress:
+The page serves the last published numbers while background work runs. The
+Refresh control indicates a pending sweep, including between worker slices.
+When the visible range is rebuilt, the page can show it while older history
+continues in the background. Two things show progress:
 
 * the **Refresh** button, and
 * a range that has **never** been built (fresh install, new user), which shows
@@ -125,6 +125,8 @@ database upsert per range to avoid a read-then-write lock upgrade.
    full sweep or a manual refresh makes them due at once. On a large library
    one All Time aggregate takes ~15 s and cannot be split, which is why it is
    not rebuilt on every pass while changes keep arriving.
+   During a full sweep, a finite range whose own days are ready can publish
+   before unrelated older dirty days; an incomplete range is never published.
    Each range builds any calendar day it has never built with one prefetch per
    slice first.
 5. Record progress, release the lease, and queue another pass if changes landed

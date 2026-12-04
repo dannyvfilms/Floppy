@@ -31,6 +31,7 @@ VERIFIED_OPERATIONS = frozenset(
         ("/api/v1/sync/progress-changes/", "GET"),
         ("/api/v1/media/{media_type}/{source}/{media_id}/detail/", "GET"),
         ("/api/v1/media/{media_type}/{source}/{media_id}/detail/gallery/", "GET"),
+        ("/api/v1/statistics/refresh/", "GET"),
     }
 )
 
@@ -365,6 +366,18 @@ _STATIC_OPERATION_OVERRIDES = {
                 "properties": {
                     "range": _OBJECT_SCHEMA,
                     "statistics": _OBJECT_SCHEMA,
+                },
+            }
+        }
+    },
+    ("/api/v1/statistics/refresh/", "GET"): {
+        "responses": {
+            200: {
+                "type": "object",
+                "required": ["refreshing", "range_stale"],
+                "properties": {
+                    "refreshing": {"type": "boolean"},
+                    "range_stale": {"type": "boolean"},
                 },
             }
         }

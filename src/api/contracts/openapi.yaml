@@ -3265,6 +3265,37 @@ paths:
                     type: object
                     additionalProperties: true
           description: ''
+  /api/v1/statistics/refresh/:
+    get:
+      operationId: getStatisticsRefreshStatus
+      description: Report background work and whether a named range is ready.
+      parameters:
+      - in: query
+        name: range_name
+        schema:
+          type: string
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - refreshing
+                - range_stale
+                properties:
+                  refreshing:
+                    type: boolean
+                  range_stale:
+                    type: boolean
+          description: ''
+      x-required-scope: statistics:read
   /api/v1/sync/bootstrap/:
     post:
       operationId: api_v1_sync_bootstrap_create

@@ -418,6 +418,7 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/statistics/featured-person/` | POST | `statistics:write` |
 | `/api/v1/statistics/overview/` | GET | `statistics:read` |
 | `/api/v1/statistics/preferences/` | GET PATCH | GET `statistics:read`; PATCH `statistics:write` |
+| `/api/v1/statistics/refresh/` | GET | `statistics:read` |
 | `/api/v1/statistics/refresh/` | POST | `statistics:write` |
 | `/api/v1/statistics/talent/` | GET | `statistics:read` |
 | `/api/v1/studios/{source}/{studio_id}/` | GET | `catalog:read` |

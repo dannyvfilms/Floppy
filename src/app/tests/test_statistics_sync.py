@@ -783,6 +783,32 @@ class SlowHostContinuationTests(StatisticsSyncTestCase):
 class SliceBoundTests(StatisticsSyncTestCase):
     """A sync gives way to webhooks and stops starting ranges it cannot finish."""
 
+    def test_full_sweep_publishes_ready_ranges_before_old_dirty_days(self):
+        self.user.statistics_default_range = "This Year"
+        self.user.save(update_fields=["statistics_default_range"])
+        self.full_sync()
+        self.mark([self.day(400)])
+        with self.captureOnCommitCallbacks(execute=False):
+            statistics_sync.mark_aggregate(self.user.id, full_sweep=True)
+        state = self.state()
+        cache.set(statistics_sync._day_epoch_key(self.user.id), state.full_sweep_requested_at.isoformat())
+
+        build_days = statistics_sync._build_days
+
+        def stop_before_old_days(user, days, *args, **kwargs):
+            if self.day(400) in days:
+                raise statistics_sync._OutOfTimeError
+            return build_days(user, days, *args, **kwargs)
+
+        with patch("app.statistics_sync._build_days", side_effect=stop_before_old_days):
+            result = statistics_sync.run_sync(self.user.id, budget_seconds=60)
+
+        self.assertEqual(result["status"], "continued")
+        self.assertIn("This Year", result["published"])
+        self.assertNotIn("All Time", result["published"])
+        self.assertTrue(StatisticsDirtyDay.objects.filter(user=self.user, day=self.day(400)).exists())
+        self.assertIsNotNone(self.state().full_sweep_requested_at)
+
     def cost_all_ranges(self, seconds):
         for range_name in (*statistics_sync.HOT_RANGES, *statistics_sync.HEAVY_RANGES):
             cache.set(statistics_sync._range_cost_key(self.user.id, range_name), seconds)

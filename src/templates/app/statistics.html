@@ -411,6 +411,8 @@
       if (this.selectedRangeName && window.CacheUpdater) {
         this.cacheUpdater = CacheUpdater.init('statistics', {
           rangeName: this.selectedRangeName,
+          statusUrl: '{% url "cache_status" %}',
+          timeout: Number.POSITIVE_INFINITY,
           onRefreshComplete: () => {
             this.cacheRefreshing = false;
           },
@@ -478,6 +480,7 @@
     initialEndDate: '{{ end_date_str|default:""|escapejs }}',
     initialCompareMode: '{{ selected_compare_mode|default:"previous_period"|escapejs }}',
     refreshUrl: '{% url "refresh_statistics" %}',
+    cacheStatusUrl: '{% url "cache_status" %}',
     compareModeUpdateUrl: '{% url "update_statistics_compare_mode" %}',
     mediaTypesUpdateUrl: '{% url "update_statistics_media_types" %}',
     csrfToken: '{{ csrf_token }}',
