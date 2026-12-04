@@ -132,10 +132,12 @@ function formatChartHours(hours) {
 }
 
 function niceStep(max) {
-  if (max <= 5) return 1;
-  if (max <= 10) return 2;
-  if (max <= 40) return 5;
-  return 10;
+  // Keep at most five intervals, using readable whole-number steps.
+  const roughStep = Math.max(1, max / 5);
+  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
+  const normalized = roughStep / magnitude;
+  const rounded = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
+  return rounded * magnitude;
 }
 
 function ChartCard({ title, copy, palette, children, headerRight, padding, flat }) {
@@ -414,14 +416,19 @@ function BarChart({
   const tickCount = Math.round(top / step);
   const ticks = [];
   for (let index = 0; index <= tickCount; index += 1) ticks.push(index * step);
+  const axisWidth = Math.max(32, String(top).length * 8 + 6);
   const labelHeight = rotateLabels ? 44 : 24;
   const labelStep = rotateLabels && labels.length > 12 ? 2 : 1;
   const chartHeight = height - labelHeight;
   const barWidth = Math.max(8, Math.min(20, Math.round(340 / labels.length)));
   return <View accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
     <View style={[styles.barChart, { height: chartHeight }]}>
-      <View style={styles.barAxis}>
-        {ticks.slice().reverse().map(tick => <Text key={tick} style={[styles.barTick, { color: MAX_TICK_COLOR }]}>{tick}</Text>)}
+      <View testID="statistics-bar-axis" style={[styles.barAxis, { width: axisWidth }]}>
+        {ticks.slice().reverse().map((tick, index) => <Text key={tick}
+          testID="statistics-bar-tick" numberOfLines={1} style={[styles.barTick, {
+            color: MAX_TICK_COLOR,
+            top: `${(index / Math.max(1, ticks.length - 1)) * 100}%`,
+          }]}>{tick}</Text>)}
       </View>
       <View style={styles.barPlot}>
         {ticks.slice().reverse().map((tick, index) => <View key={tick} style={[styles.barGridLine, {
@@ -448,7 +455,7 @@ function BarChart({
       </View>
     </View>
     <View style={[styles.barLabels, { height: labelHeight }]}>
-      <View style={styles.barLabelSpacer} />
+      <View style={{ width: axisWidth }} />
       {labels.map((label, index) => <View key={`${label}-label-${index}`} style={styles.barLabelSlot}>
         {index % labelStep === 0 ? <Text numberOfLines={rotateLabels ? undefined : 1} style={[styles.barLabel, {
           color: MAX_TICK_COLOR,
@@ -838,8 +845,8 @@ const styles = StyleSheet.create({
   heatmapDay: { fontSize: 14, lineHeight: 16, textAlign: 'right' },
   heatmapWeeks: { flexDirection: 'row' },
   barChart: { flexDirection: 'row' },
-  barAxis: { width: 32, justifyContent: 'space-between', paddingRight: 6 },
-  barTick: { fontSize: 12, lineHeight: 14, textAlign: 'right', marginTop: -7 },
+  barAxis: { position: 'relative', flexShrink: 0 },
+  barTick: { position: 'absolute', left: 0, right: 6, fontSize: 12, lineHeight: 14, textAlign: 'right', marginTop: -7 },
   barPlot: { flex: 1, minWidth: 0, justifyContent: 'flex-end' },
   barGridLine: { position: 'absolute', left: 0, right: 0, height: 1 },
   barRow: { flexDirection: 'row', alignItems: 'flex-end', height: '100%' },
@@ -847,7 +854,6 @@ const styles = StyleSheet.create({
   barFill: { borderRadius: 6, borderWidth: 1 },
   barValue: { fontSize: 10, lineHeight: 12, textAlign: 'center', marginBottom: 2 },
   barLabels: { flexDirection: 'row' },
-  barLabelSpacer: { width: 32 },
   barLabelSlot: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 0, overflow: 'visible' },
   barLabel: { fontSize: 12, lineHeight: 14, textAlign: 'center' },
   ratingEmpty: { alignItems: 'center', justifyContent: 'center' },
