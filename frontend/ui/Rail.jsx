@@ -45,6 +45,7 @@ export function Rail({
   itemWidth = 176,
   getItemWidth,
   itemGap = 16,
+  endPadding = 8,
   viewAll,
   onSort,
   sortLabel,
@@ -229,7 +230,7 @@ export function Rail({
         onScroll={handleScroll}
         onContentSizeChange={handleContentSizeChange}
         onLayout={handleLayout}
-        contentContainerStyle={[styles.scroller, { gap: itemGap }]}>
+        contentContainerStyle={[styles.scroller, { gap: itemGap, paddingRight: endPadding }]}>
         {items.map((item, index) => <View key={item?.id ?? index} style={[styles.item, { width: getItemWidth ? getItemWidth(item) : itemWidth }]}>
           {index < mountedCards ? renderItem?.(item, index) : null}
         </View>)}
@@ -267,7 +268,7 @@ const styles = StyleSheet.create({
   hiddenControl: { opacity: 0 },
   arrow: { fontSize: 20, lineHeight: 20 },
   chevron: { fontSize: 16, lineHeight: 16 },
-  scroller: { paddingBottom: 8, paddingRight: 8, alignItems: 'flex-start' },
+  scroller: { paddingBottom: 8, alignItems: 'flex-start' },
   item: { flexShrink: 0 },
   loading: { width: 56, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: 4 },
   loadingText: { fontSize: 10 },

@@ -133,6 +133,7 @@ function absoluteLogo(model, serverUrl) {
 export default function ShellSlot({
   standalone = false,
   overlaySearch = false,
+  softScrollEdge = false,
   active = 'home',
   activeHref = '/',
   canGoBack = false,

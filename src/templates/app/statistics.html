@@ -87,199 +87,16 @@
     }
     .stats-hero-title { font-size: 1.875rem; }
     @media (min-width: 1024px) {
-      .stats-hero-row     { grid-template-columns: repeat(5, 1fr); }
-      .stats-summary-row  { grid-template-columns: repeat(5, 1fr); }
       .consumption-row    { grid-template-columns: repeat(var(--consumption-cols, 3), 1fr); }
-      .stats-hero-text  { grid-column: span 2 / span 2; container-type: inline-size; align-self: center; }
-      .stats-hero-cards { grid-column: span 3 / span 3; }
+      .stats-hero-text { align-self: center; }
       .stats-hero-title {
-        font-size: clamp(1.2rem, 8cqi, 3.5rem);
+        font-size: clamp(1.2rem, 3.2cqi, 3.5rem);
         line-height: 1.1;
         white-space: nowrap;
         overflow: hidden;
       }
     }
 
-    /* The summary cards sit next to the sidebar and shrink to ~130-180px between
-       1024px and 1535px, and to ~150px on small phones. Let their text shrink and
-       wrap instead of spilling out, and compact them where space is tightest. */
-    .stats-summary-row > div > div:last-child {
-      min-width: 0;
-      overflow-wrap: break-word;
-    }
-    @media (max-width: 399px), (min-width: 1024px) and (max-width: 1535px) {
-      .stats-summary-row > div {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 0.5rem;
-        padding: 0.75rem;
-      }
-      .stats-summary-row > div > div:first-child {
-        margin-right: 0;
-      }
-      .stats-summary-row > div > div:last-child {
-        width: 100%;
-      }
-    }
-    @media (min-width: 1024px) and (max-width: 1535px) {
-      .stats-summary-row > div p.font-bold,
-      .stats-summary-row > div div.font-bold {
-        font-size: 1rem;
-      }
-    }
-
-    .stats-button-copy {
-      min-width: 0;
-      display: flex;
-      flex: 1 1 auto;
-      align-items: center;
-      gap: 0.75rem;
-      overflow: hidden;
-    }
-    .stats-button-title {
-      flex: 0 0 auto;
-      font-weight: 600;
-      color: var(--color-text);
-      white-space: nowrap;
-    }
-    .stats-button-divider {
-      width: 1px;
-      height: 1.25rem;
-      align-self: center;
-      background: var(--color-border);
-      flex: 0 0 auto;
-    }
-    .stats-button-summary {
-      min-width: 0;
-      color: var(--color-text-muted);
-      font-size: 0.95rem;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .stats-compare-copy {
-      min-width: 0;
-      display: flex;
-      flex: 1 1 auto;
-      align-items: center;
-      gap: 0.75rem;
-      overflow: hidden;
-    }
-    .stats-compare-prefix {
-      flex: 0 0 auto;
-      color: var(--color-text-muted);
-      font-size: 0.95rem;
-      white-space: nowrap;
-    }
-    .stats-compare-value {
-      min-width: 0;
-      flex: 1 1 auto;
-      font-weight: 600;
-      color: var(--color-text);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      text-align: left;
-    }
-    .stats-dropdown-panel {
-      background: var(--color-surface-strong);
-      border: 1px solid var(--color-border);
-      border-radius: 0.5rem;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
-      overflow-x: hidden;
-      overflow-y: auto;
-      /* Fallback only: date-range.js caps each open menu to the room left below it. */
-      max-height: calc(100dvh - 12rem);
-    }
-    .stats-range-panel {
-      width: min(90vw, 420px);
-      max-width: calc(100vw - 2rem);
-    }
-    .stats-compare-panel {
-      width: min(90vw, 360px);
-      max-width: calc(100vw - 2rem);
-    }
-    .stats-option-row {
-      width: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      padding: 0.75rem;
-      border-radius: 0.375rem;
-      text-align: left;
-      color: var(--color-text);
-      transition: background-color 150ms ease, color 150ms ease;
-      cursor: pointer;
-    }
-    .stats-option-row:hover {
-      background: var(--color-surface-hover);
-    }
-    .stats-option-row.is-selected {
-      background: #4f46e5;
-      color: #fff;
-    }
-    .stats-option-row.is-disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-    .stats-option-copy {
-      min-width: 0;
-      flex: 1 1 auto;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-    }
-    .stats-option-title {
-      min-width: 0;
-      font-size: 0.95rem;
-      font-weight: 600;
-      line-height: 1.25;
-    }
-    .stats-option-summary {
-      min-width: 0;
-      font-size: 0.85rem;
-      color: var(--color-text-muted);
-      line-height: 1.35;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      text-align: right;
-    }
-    .stats-option-row.is-selected .stats-option-summary {
-      color: rgba(255, 255, 255, 0.8);
-    }
-    .stats-compare-label {
-      font-size: 0.95rem;
-      font-weight: 500;
-      color: var(--color-text-muted);
-      white-space: nowrap;
-    }
-    .stats-range-wrapper {
-      flex: 0 0 auto;
-      min-width: 0;
-    }
-    .stats-compare-wrapper {
-      flex: 0 0 auto;
-      min-width: 0;
-    }
-    .stats-mediatype-wrapper {
-      flex: 0 0 auto;
-      min-width: 0;
-    }
-    /* Keep the trigger the same width whatever is ticked, so the menu below it
-       does not jump as the label changes. Long labels truncate. */
-    .stats-mediatype-button .stats-button-title {
-      flex: 1 1 auto;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      text-align: left;
-    }
-    .stats-mediatype-wrapper .stats-dropdown-panel {
-      width: 100%;
-    }
     .stats-metric-icon {
       width: 2.75rem;
       height: 2.75rem;
@@ -492,161 +309,27 @@
         right: auto;
       }
     }
-    @media (min-width: 769px) {
-      .stats-range-button,
-      .stats-compare-button,
-      .stats-mediatype-button,
-      .stats-refresh-button {
-        height: 2.75rem;
-      }
-      .stats-range-button,
-      .stats-compare-button,
-      .stats-mediatype-button {
-        padding-top: 0;
-        padding-bottom: 0;
-      }
-      .stats-mediatype-button {
-        width: 14rem;
-      }
-    }
-    @media (max-width: 768px) {
-      .stats-range-row {
-        flex-wrap: wrap;
-        align-items: stretch;
-      }
-      .stats-range-wrapper {
-        flex: 1 1 100%;
-      }
-      .stats-compare-wrapper {
-        flex: 1 1 auto;
-      }
-      .stats-mediatype-wrapper {
-        flex: 1 1 auto;
-      }
-      .stats-range-button {
-        width: 100%;
-      }
-      .stats-mediatype-button {
-        width: 100%;
-      }
-      .stats-compare-label {
-        width: 100%;
-        margin-top: 0.25rem;
-      }
-      .stats-button-copy {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 0.125rem;
-      }
-      .stats-button-summary {
-        white-space: normal;
-      }
-      .stats-range-button .stats-button-copy {
-        flex-direction: row;
-        align-items: center;
-        gap: 0.5rem;
-      }
-      .stats-range-button .stats-button-summary {
-        font-size: 0.875rem;
-        white-space: nowrap;
-      }
-      .stats-compare-copy {
-        gap: 0.5rem;
-      }
-      .stats-compare-prefix {
-        font-size: 0.875rem;
-      }
-      .stats-range-panel,
-      .stats-compare-panel {
-        width: 100%;
-        max-width: none;
-      }
-      .stats-option-copy {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 0.15rem;
-      }
-      .stats-option-summary {
-        white-space: normal;
-        text-align: left;
-      }
-      .stats-refresh-button {
-        height: 2.75rem;
-        width: 2.75rem;
-        flex: 0 0 2.75rem;
-      }
-    }
-    /* Duo displays have room for compact desktop rows at the same width in
-       either orientation; a shorter viewport should not enlarge the cards. */
+    /* Duo displays have room for compact desktop cards in both orientations. */
     @media (min-width: 600px) and (max-width: 1023.98px) {
-      .stats-range-row > div {
-        display: grid;
-        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.4fr) 2.75rem;
-        width: 100%;
-        align-items: stretch;
-      }
-      .stats-range-button,
-      .stats-mediatype-button,
-      .stats-compare-button {
-        width: 100%;
-        height: 2.75rem;
-        padding: 0.5rem 0.75rem;
-        font-size: 0.875rem;
-      }
-      .stats-range-panel {
-        width: min(420px, calc(100vw - 4rem));
-      }
-      .stats-compare-panel {
-        width: min(360px, calc(100vw - 4rem));
-      }
-      .stats-dropdown-panel {
-        max-height: calc(100dvh - 11rem - var(--header-safe-top) - var(--safe-bottom));
-        overflow-y: auto;
-      }
-      .stats-refresh-button {
-        grid-column: -2 / -1;
-      }
-      .stats-hero-cards {
-        margin-bottom: 1rem;
-      }
-      .stats-summary-row {
-        grid-template-columns: repeat(6, minmax(0, 1fr));
-      }
-      .stats-summary-row > div {
-        grid-column: span 2;
-      }
-      .stats-summary-row > div:nth-last-child(-n+2) {
-        grid-column: span 3;
-      }
       .consumption-row {
         grid-template-columns: repeat(3, minmax(0, 1fr));
       }
-      .stats-summary-row > div,
       .consumption-row > div {
         flex-direction: column;
         align-items: flex-start;
         gap: 0.5rem;
         padding: 0.75rem;
       }
-      .stats-summary-row > div > div:first-child,
       .consumption-row > div > div:first-child {
         padding: 0.375rem;
         margin-right: 0;
       }
-      .stats-summary-row > div > div:first-child svg,
       .consumption-row > div > div:first-child svg {
         width: 1.25rem;
         height: 1.25rem;
       }
     }
     @media (min-width: 900px) and (max-width: 1023.98px) {
-      .stats-summary-row {
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-      }
-      .stats-summary-row > div,
-      .stats-summary-row > div:nth-last-child(-n+2) {
-        grid-column: auto;
-      }
       .stats-chart-pair,
       .stats-hour-charts {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -675,39 +358,25 @@
     }
     @media (min-width: 1024px) {
       @container statistics (max-width: 1250px) {
-        .stats-summary-row > div,
         .consumption-row > div {
           padding: 0.75rem;
         }
-        .stats-summary-row > div > div:first-child,
         .consumption-row > div > div:first-child {
           padding: 0.25rem;
           margin-right: 0.5rem;
         }
-        .stats-summary-row > div > div:first-child svg,
         .consumption-row > div > div:first-child svg {
           width: 1.25rem;
           height: 1.25rem;
         }
-        .stats-summary-row > div > div:last-child,
         .consumption-row > div > div:last-child {
           min-width: 0;
         }
-        .stats-summary-row p,
         .consumption-row p {
           white-space: nowrap;
         }
       }
       @container statistics (max-width: 1099px) {
-        .stats-summary-row {
-          grid-template-columns: repeat(6, minmax(0, 1fr));
-        }
-        .stats-summary-row > div {
-          grid-column: span 2;
-        }
-        .stats-summary-row > div:nth-last-child(-n+2) {
-          grid-column: span 3;
-        }
         .consumption-row {
           grid-template-columns: repeat(3, minmax(0, 1fr));
         }
@@ -839,288 +508,13 @@
         </span>
       </div>
     {% endif %}
-    <div class="stats-range-row flex flex-wrap items-center justify-end gap-2 mb-4 sm:mb-6">
-      <div class="flex flex-wrap items-center gap-2">
-      <div class="stats-range-wrapper relative min-w-0">
-        <button @click="toggleRangeDropdown()"
-                class="stats-range-button flex items-center gap-2 px-4 py-2.5 bg-[var(--color-surface)] hover:bg-[var(--color-surface-muted)] rounded-lg transition-all duration-200 border border-gray-700 shadow-sm cursor-pointer">
-          <svg xmlns="http://www.w3.org/2000/svg"
-               width="24"
-               height="24"
-               viewBox="0 0 24 24"
-               fill="none"
-               stroke="currentColor"
-               stroke-width="2"
-               stroke-linecap="round"
-               stroke-linejoin="round"
-               class="w-5 h-5 text-[var(--color-link)] shrink-0">
-            <path d="M8 2v4"></path>
-            <path d="M16 2v4"></path>
-            <rect width="18" height="18" x="3" y="4" rx="2"></rect>
-            <path d="M3 10h18"></path>
-          </svg>
-          <div class="stats-button-copy">
-            <span class="stats-button-title" x-text="rangeTriggerLabel()">{{ selected_range_name }}</span>
-          </div>
-          <svg xmlns="http://www.w3.org/2000/svg"
-               width="24"
-               height="24"
-               viewBox="0 0 24 24"
-               fill="none"
-               stroke="currentColor"
-               stroke-width="2"
-               stroke-linecap="round"
-               stroke-linejoin="round"
-               class="w-4 h-4 text-[var(--color-text-muted)] transition-transform duration-200 shrink-0"
-               :class="{'rotate-180': isRangeOpen}">
-            <path d="m6 9 6 6 6-6"></path>
-          </svg>
-        </button>
-
-        <div x-cloak
-             x-show="isRangeOpen"
-             x-transition
-             @click.outside="isRangeOpen = false"
-             class="absolute left-0 z-20 mt-2 stats-dropdown-panel stats-range-panel">
-          <div class="flex border-b border-gray-700">
-            <button @click="activeTab = 'predefined'"
-                    :class="{'text-[var(--color-text)] border-b-2 border-indigo-500': activeTab === 'predefined', 'text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]': activeTab !== 'predefined'}"
-                    class="flex-1 py-3 text-sm font-medium transition-colors cursor-pointer">
-              {% translate "Predefined Ranges" %}
-            </button>
-            <button @click="activeTab = 'custom'"
-                    :class="{'text-[var(--color-text)] border-b-2 border-indigo-500': activeTab === 'custom', 'text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]': activeTab !== 'custom'}"
-                    class="flex-1 py-3 text-sm font-medium transition-colors cursor-pointer">
-              {% translate "Custom Range" %}
-            </button>
-          </div>
-
-          <div x-show="activeTab === 'predefined'" class="p-2 overflow-y-auto" style="max-height: 320px;">
-            <div class="space-y-1">
-              <template x-for="range in predefinedRanges" :key="range.name">
-                <button @click="selectPredefinedRange(range.name)"
-                        class="stats-option-row"
-                        :class="{'is-selected': selectedRange === range.name}">
-                  <div class="stats-option-copy">
-                    <span class="stats-option-title" x-text="range.displayName"></span>
-                    <span class="stats-option-summary" x-text="getPredefinedRangeDatesLabel(range.name)"></span>
-                  </div>
-                  <svg x-show="selectedRange === range.name"
-                       xmlns="http://www.w3.org/2000/svg"
-                       width="24"
-                       height="24"
-                       viewBox="0 0 24 24"
-                       fill="none"
-                       stroke="currentColor"
-                       stroke-width="2"
-                       stroke-linecap="round"
-                       stroke-linejoin="round"
-                       class="w-4 h-4 shrink-0 text-[var(--color-text)]">
-                    <path d="M20 6 9 17l-5-5"></path>
-                  </svg>
-                </button>
-              </template>
-            </div>
-          </div>
-
-          <div x-show="activeTab === 'custom'" class="p-4">
-            <div class="space-y-4">
-              <div class="grid grid-cols-2 gap-4">
-                <div>
-                  <label class="block text-sm font-medium mb-2 text-[var(--color-text-secondary)]">{% translate "Start Date" %}</label>
-                  <input x-model="startDate"
-                         @change="updateDateRange()"
-                         class="w-full p-2.5 bg-[var(--color-surface-strong)] rounded-md text-[var(--color-text)] border border-gray-600 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-sm"
-                         type="date">
-                </div>
-                <div>
-                  <label class="block text-sm font-medium mb-2 text-[var(--color-text-secondary)]">{% translate "End Date" %}</label>
-                  <input x-model="endDate"
-                         @change="updateDateRange()"
-                         class="w-full p-2.5 bg-[var(--color-surface-strong)] rounded-md text-[var(--color-text)] border border-gray-600 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-sm"
-                         type="date">
-                </div>
-              </div>
-
-<div class="flex justify-end gap-2 pt-2">
-                <button @click="isRangeOpen = false"
-                        class="px-4 py-2 bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text-secondary)] text-sm rounded-md transition-colors cursor-pointer">
-                  {% translate "Cancel" %}
-                </button>
-                <button @click="applyCustomRange()"
-                        class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm rounded-md transition-colors cursor-pointer flex items-center gap-2">
-                  <svg xmlns="http://www.w3.org/2000/svg"
-                       width="24"
-                       height="24"
-                       viewBox="0 0 24 24"
-                       fill="none"
-                       stroke="currentColor"
-                       stroke-width="2"
-                       stroke-linecap="round"
-                       stroke-linejoin="round"
-                       class="w-4 h-4">
-                    <path d="M20 6 9 17l-5-5"></path>
-                  </svg>
-                  {% translate "Apply Range" %}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="stats-mediatype-wrapper relative min-w-0">
-        <button @click="toggleMediaTypeDropdown()"
-                class="stats-mediatype-button flex items-center gap-2 px-4 py-2.5 bg-[var(--color-surface)] hover:bg-[var(--color-surface-muted)] rounded-lg transition-all duration-200 border border-gray-700 shadow-sm cursor-pointer">
-          <svg xmlns="http://www.w3.org/2000/svg"
-               width="20"
-               height="20"
-               viewBox="0 0 24 24"
-               fill="none"
-               stroke="currentColor"
-               stroke-width="2"
-               stroke-linecap="round"
-               stroke-linejoin="round"
-               class="w-5 h-5 text-[var(--color-link)] shrink-0">
-            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
-          </svg>
-          <span class="stats-button-title"
-                :title="mediaTypeTriggerLabel()"
-                x-text="mediaTypeTriggerLabel()">{% if selected_media_types %}{{ selected_media_types }}{% else %}{% translate "All media" %}{% endif %}</span>
-          <svg xmlns="http://www.w3.org/2000/svg"
-               width="24"
-               height="24"
-               viewBox="0 0 24 24"
-               fill="none"
-               stroke="currentColor"
-               stroke-width="2"
-               stroke-linecap="round"
-               stroke-linejoin="round"
-               class="w-4 h-4 text-[var(--color-text-muted)] transition-transform duration-200 shrink-0"
-               :class="{'rotate-180': isMediaTypeOpen}">
-            <path d="m6 9 6 6 6-6"></path>
-          </svg>
-        </button>
-
-        <div x-cloak
-             x-show="isMediaTypeOpen"
-             x-transition
-             @click.outside="isMediaTypeOpen = false"
-             class="absolute right-0 z-20 mt-2 stats-dropdown-panel"
-             style="min-width: 160px;">
-          <div class="p-2 space-y-1">
-            <template x-for="opt in mediaTypeOptions" :key="opt.value">
-              <button @click="selectMediaType(opt.value)"
-                      class="stats-option-row"
-                      :class="{'is-selected': isMediaTypeSelected(opt.value)}">
-                <span class="stats-option-title" x-text="opt.label"></span>
-                <svg x-show="isMediaTypeSelected(opt.value)"
-                     xmlns="http://www.w3.org/2000/svg"
-                     width="24"
-                     height="24"
-                     viewBox="0 0 24 24"
-                     fill="none"
-                     stroke="currentColor"
-                     stroke-width="2"
-                     stroke-linecap="round"
-                     stroke-linejoin="round"
-                     class="w-4 h-4 shrink-0 text-[var(--color-text)]">
-                  <path d="M20 6 9 17l-5-5"></path>
-                </svg>
-              </button>
-            </template>
-          </div>
-        </div>
-      </div>
-
-      {% comment %}
-        Rendered visible so the trigger reserves its width before Alpine fills
-        the label; x-show hides it for infinite ranges once Alpine starts.
-      {% endcomment %}
-      <div class="stats-compare-wrapper relative min-w-0" x-show="hasFiniteRange()">
-        <button @click="toggleCompareDropdown()"
-                class="stats-compare-button flex items-center gap-2 w-full px-4 py-2.5 bg-[var(--color-surface)] hover:bg-[var(--color-surface-muted)] rounded-lg transition-all duration-200 border border-gray-700 shadow-sm cursor-pointer">
-          <div class="stats-compare-copy">
-            <span class="stats-compare-prefix">{% translate "Compare to:" %}</span>
-            <span class="stats-compare-value"
-                  x-text="comparisonTriggerLabel()">{% if selected_compare_mode == 'last_year' %}{% translate "Last year" %}{% elif selected_compare_mode == 'none' %}{% translate "No comparison" %}{% else %}{% translate "Previous period" %}{% endif %}</span>
-          </div>
-          <svg xmlns="http://www.w3.org/2000/svg"
-               width="24"
-               height="24"
-               viewBox="0 0 24 24"
-               fill="none"
-               stroke="currentColor"
-               stroke-width="2"
-               stroke-linecap="round"
-               stroke-linejoin="round"
-               class="w-4 h-4 text-[var(--color-text-muted)] transition-transform duration-200 shrink-0"
-               :class="{'rotate-180': isCompareOpen}">
-            <path d="m6 9 6 6 6-6"></path>
-          </svg>
-        </button>
-
-        <div x-cloak
-             x-show="isCompareOpen"
-             x-transition
-             @click.outside="isCompareOpen = false"
-             class="absolute right-0 z-20 mt-2 stats-dropdown-panel stats-compare-panel">
-          <div class="p-2 space-y-1">
-            <template x-for="option in comparisonOptions" :key="option.value">
-              <button @click="selectComparisonMode(option.value)"
-                      class="stats-option-row"
-                      :class="{
-                        'is-selected': compareMode === option.value,
-                        'is-disabled': isComparisonDisabled(option.value)
-                      }"
-                      :disabled="isComparisonDisabled(option.value)">
-                <div class="stats-option-copy">
-                  <span class="stats-option-title" x-text="option.label"></span>
-                  <span x-show="option.value !== 'none' && comparisonSummaryLabel(option.value)"
-                        class="stats-option-summary"
-                        x-text="comparisonSummaryLabel(option.value)"></span>
-                </div>
-                <svg x-show="compareMode === option.value"
-                     xmlns="http://www.w3.org/2000/svg"
-                     width="24"
-                     height="24"
-                     viewBox="0 0 24 24"
-                     fill="none"
-                     stroke="currentColor"
-                     stroke-width="2"
-                     stroke-linecap="round"
-                     stroke-linejoin="round"
-                     class="w-4 h-4 shrink-0 text-[var(--color-text)]">
-                  <path d="M20 6 9 17l-5-5"></path>
-                </svg>
-              </button>
-            </template>
-          </div>
-        </div>
-      </div>
-
-      <button @click="refreshStatistics()"
-              :disabled="refreshing"
-              class="stats-refresh-button flex items-center justify-center px-3 py-2.5 bg-[var(--color-surface)] hover:bg-[var(--color-surface-muted)] disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-all duration-200 border border-gray-700 shadow-sm cursor-pointer"
-              title="{% translate "Refresh statistics" %}">
-        <svg xmlns="http://www.w3.org/2000/svg"
-             width="24"
-             height="24"
-             viewBox="0 0 24 24"
-             fill="none"
-             stroke="currentColor"
-             stroke-width="2"
-             stroke-linecap="round"
-             stroke-linejoin="round"
-             class="w-5 h-5 text-[var(--color-link)] transition-transform duration-300"
-             :class="{'animate-spin': refreshing}">
-          <path d="M21.5 2v6h-6"></path>
-          <path d="M21.34 15.57a10 10 0 1 1-.57-8.38"></path>
-          <path d="M2.5 22v-6h6"></path>
-          <path d="M2.66 8.43a10 10 0 1 1 .57 8.38"></path>
-        </svg>
-      </button>
-      </div>
+    <div class="stats-toolbar-spacing mb-4 sm:mb-6"
+         x-effect="$el.statisticsToolbar = statisticsToolbarModel(); $el.dispatchEvent(new Event('stats-toolbar-state'))"
+         @stats-toolbar-range="changeToolbarRange($event.detail)"
+         @stats-toolbar-media="setMediaTypes($event.detail)"
+         @stats-toolbar-compare="selectComparisonMode($event.detail)"
+         @stats-toolbar-refresh="refreshStatistics()">
+      <div data-statistics-toolbar-root x-ignore></div>
     </div>
 
     <div class="space-y-8">
@@ -1136,202 +530,80 @@
           <p class="stats-hero-title font-bold text-[var(--color-text)] leading-snug">
             {% translate "with" %} <span class="text-[var(--color-link)] tabular-nums" x-text="(currentTypeSummary.total || 0).toLocaleString()">{{ summary_stats_by_type.all.total|default:0 }}</span> <span x-text="currentTypeLabel + '.'">{% translate "titles" %}.</span>
           </p>
-          <div class="flex items-center gap-2 mt-4 pb-3 text-sm text-[var(--color-text-muted)]">
+          <div class="stats-hero-caption flex items-center gap-2 mt-4 pb-3 text-sm text-[var(--color-text-muted)]{% if statistics_react_props.summary.all.comparison.label and statistics_react_props.summary.all.comparison.periodLabel %} stats-hero-caption-wide{% endif %}">
             <div class="w-7 h-7 rounded-full bg-[var(--color-surface)] flex items-center justify-center text-[var(--color-link)] shrink-0">
               <svg viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5"><path d="M10 2l1.8 5.4L17 10l-5.2 2.6L10 18l-1.8-5.4L3 10l5.2-2.6z"/></svg>
             </div>
             <span>{% translate "That's" %} <span x-text="(currentTypeSummary.total_days || 0).toLocaleString()"></span> {% translate "days of" %} <span x-text="currentTypeFlavor"></span>{% translate ". Keep exploring." %}</span>
           </div>
-        </div>
-        <div class="min-w-0 stats-hero-cards">
-          <div x-show="isHighlightSetVisible('all')">
-            {% with highlights=history_highlights %}
-              {% include "app/components/statistics/highlight_set.html" %}
-            {% endwith %}
-          </div>
-          {% for mt, type_highlights in history_highlights_by_type.items %}
-          <div x-show="isHighlightSetVisible('{{ mt }}')" x-cloak>
-            {% with highlights=type_highlights %}
-              {% include "app/components/statistics/highlight_set.html" %}
-            {% endwith %}
-          </div>
-          {% endfor %}
+          {% with comparison=statistics_react_props.summary.all.comparison %}
+            {% if comparison.label and comparison.periodLabel %}
+              <div class="stats-hero-comparison items-center gap-2 text-sm text-[var(--color-text-muted)]">
+                <span aria-hidden="true" class="w-7 h-7 rounded-full bg-[var(--color-surface)] inline-flex items-center justify-center shrink-0 {% if comparison.state == 'up' or comparison.state == 'new' %}text-green-400{% elif comparison.state == 'down' %}text-red-400{% endif %}">{% if comparison.state == 'up' or comparison.state == 'new' %}↗{% elif comparison.state == 'down' %}↘{% else %}→{% endif %}</span>
+                <span><strong class="{% if comparison.state == 'up' or comparison.state == 'new' %}text-green-400{% elif comparison.state == 'down' %}text-red-400{% endif %}">{{ comparison.label|translate_activity_text }}</strong> {% blocktranslate trimmed with period=comparison.periodLabel|translate_detail_value %}vs {{ period }}{% endblocktranslate %}</span>
+              </div>
+            {% endif %}
+          {% endwith %}
         </div>
       </div>
 
-      <!-- Statistics Cards -->
-      <div class="stats-summary-row grid grid-cols-2 gap-3 sm:gap-4 mb-2 sm:mb-4">
-        <div class="bg-[var(--color-surface)] rounded-lg p-3 sm:p-5 flex items-center min-w-0">
-          <div class="bg-indigo-600/20 p-2 sm:p-3 rounded-full mr-3 shrink-0">
-            <svg xmlns="http://www.w3.org/2000/svg"
-                 width="24"
-                 height="24"
-                 viewBox="0 0 24 24"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="2"
-                 stroke-linecap="round"
-                 stroke-linejoin="round"
-                 class="w-4 h-4 sm:w-6 sm:h-6 text-[var(--color-link)]">
-              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-              <path d="m9 11 3 3L22 4"></path>
-            </svg>
+      {% with summary=statistics_react_props.summary %}
+        {% translate "hrs" as hours_short %}
+        <div class="stats-summary-row" tabindex="0">
+          <div>
+            <div class="stats-summary-icon" aria-hidden="true">{% include "app/icons/clock.svg" %}</div>
+            <div>
+              <h3>{% translate "Avg. Daily" %}</h3>
+              <p class="font-bold" x-text="{{ summary.rangeDays }} ? ((currentTypeSummary.total_minutes || 0) / (60 * {{ summary.rangeDays }})).toLocaleString(undefined, {minimumFractionDigits: 1, maximumFractionDigits: 1}) + ' {{ hours_short|escapejs }}' : '--'">{% if summary.rangeDays %}{{ summary.avgDailyHours|floatformat:1 }} {{ hours_short }}{% else %}--{% endif %}</p>
+            </div>
           </div>
           <div>
-            <h3 class="text-xs sm:text-sm font-medium text-[var(--color-text-muted)]">{% translate "Completed Items" %}</h3>
-            <p x-show="currentTypeSummary.total" class="text-xl sm:text-2xl font-bold" style="display:none">
-              <span x-text="currentTypeSummary.completed"></span>
-              <span class="text-[var(--color-text-muted)] text-sm sm:text-lg">/ <span x-text="currentTypeSummary.total"></span></span>
-            </p>
-            <p x-show="!currentTypeSummary.total" class="text-xl sm:text-2xl font-bold text-[var(--color-text-muted)]" style="display:none">--</p>
+            <div class="stats-summary-icon stats-summary-rating" aria-hidden="true">{% include "app/icons/star.svg" %}</div>
+            <div>
+              <h3>{% translate "Avg. Rating" %}</h3>
+              <p class="font-bold" x-show="currentTypeSummary.has_score"><span x-text="currentTypeSummary.average_score">{{ summary.all.averageScore }}</span><span> / {{ summary.scaleMax }}</span></p>
+              <p class="font-bold" x-show="!currentTypeSummary.has_score" x-cloak>--</p>
+            </div>
+          </div>
+          <div>
+            <div class="stats-summary-icon" aria-hidden="true"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 14 10 5 10-5"/></svg></div>
+            <div>
+              <h3>{% translate "Completion" %}</h3>
+              <p class="font-bold" x-text="currentTypeSummary.total ? (currentTypeSummary.completed / currentTypeSummary.total).toLocaleString(undefined, {style: 'percent', maximumFractionDigits: 0}) : '--'">{% if summary.all.total %}{% widthratio summary.all.completed summary.all.total 100 %}%{% else %}--{% endif %}</p>
+            </div>
+          </div>
+          <div>
+            <div class="stats-summary-icon stats-summary-active" aria-hidden="true">{% include "app/icons/calendar.svg" %}</div>
+            <div>
+              <h3>{% translate "Busiest Day" %}</h3>
+              <p class="font-bold" x-text="currentTypeSummary.most_active_day_label || '--'">{{ summary.all.mostActiveDayLabel|default:"--" }}</p>
+            </div>
+          </div>
+          <div>
+            <div class="stats-summary-icon stats-summary-streak" aria-hidden="true">{% include "app/icons/flame.svg" %}</div>
+            <div>
+              <h3>{% translate "Streak" %}</h3>
+              {% translate "day" as one_day %}
+              {% translate "days" as many_days %}
+              <p class="font-bold" x-text="currentTypeSummary.total ? currentTypeSummary.current_streak + ' ' + (currentTypeSummary.current_streak === 1 ? '{{ one_day|escapejs }}' : '{{ many_days|escapejs }}') : '--'">{{ summary.all.currentStreak }} {% if summary.all.currentStreak == 1 %}{{ one_day }}{% else %}{{ many_days }}{% endif %}</p>
+            </div>
           </div>
         </div>
-        <div class="bg-[var(--color-surface)] rounded-lg p-3 sm:p-5 flex items-center min-w-0">
-          <div class="bg-yellow-600/20 p-2 sm:p-3 rounded-full mr-3 shrink-0">
-            <svg xmlns="http://www.w3.org/2000/svg"
-                 width="24"
-                 height="24"
-                 viewBox="0 0 24 24"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="2"
-                 stroke-linecap="round"
-                 stroke-linejoin="round"
-                 class="w-4 h-4 sm:w-6 sm:h-6 text-yellow-400">
-              <path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526">
-              </path>
-              <circle cx="12" cy="8" r="6"></circle>
-            </svg>
-          </div>
-          <div>
-            <h3 class="text-xs sm:text-sm font-medium text-[var(--color-text-muted)]">{% translate "Average Rating" %}</h3>
-            <p x-show="currentTypeSummary.has_score" class="text-xl sm:text-2xl font-bold" style="display:none">
-              <span x-text="currentTypeSummary.average_score"></span>
-              <span class="text-[var(--color-text-muted)] text-sm sm:text-lg">/ {{ user|rating_scale_max }}</span>
-            </p>
-            <p x-show="!currentTypeSummary.has_score" class="text-xl sm:text-2xl font-bold text-[var(--color-text-muted)]" style="display:none">--</p>
-          </div>
-        </div>
-        <div class="bg-[var(--color-surface)] rounded-lg p-3 sm:p-5 flex items-center min-w-0">
-          <div class="bg-emerald-600/20 p-2 sm:p-3 rounded-full mr-3 shrink-0">
-            <svg xmlns="http://www.w3.org/2000/svg"
-                 width="24"
-                 height="24"
-                 viewBox="0 0 24 24"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="2"
-                 stroke-linecap="round"
-                 stroke-linejoin="round"
-                 class="w-4 h-4 sm:w-6 sm:h-6 text-emerald-400">
-              <path d="M8 2v4"></path>
-              <path d="M16 2v4"></path>
-              <rect width="18" height="18" x="3" y="4" rx="2"></rect>
-              <path d="M3 10h18"></path>
-            </svg>
-          </div>
-          <div>
-            <h3 class="text-xs sm:text-sm font-medium text-[var(--color-text-muted)]">{% translate "Most Active Day" %}</h3>
-            <p x-show="currentTypeSummary.most_active_day" class="text-xl sm:text-2xl font-bold" x-text="currentTypeSummary.most_active_day_label" style="display:none"></p>
-            <p x-show="currentTypeSummary.most_active_day" class="text-xs sm:text-sm text-[var(--color-text-muted)]" x-text="interpolate(gettext('%(percent)s of activity'), {percent: currentTypeSummary.most_active_day_percentage + '%'}, true)" style="display:none"></p>
-            <p x-show="!currentTypeSummary.most_active_day" class="text-xl sm:text-2xl font-bold text-[var(--color-text-muted)]" style="display:none">--</p>
-          </div>
-        </div>
-        <div class="bg-[var(--color-surface)] rounded-lg p-3 sm:p-5 flex items-center min-w-0">
-          <div class="bg-red-600/20 p-2 sm:p-3 rounded-full mr-3 shrink-0">
-            <svg xmlns="http://www.w3.org/2000/svg"
-                 width="24"
-                 height="24"
-                 viewBox="0 0 24 24"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="2"
-                 stroke-linecap="round"
-                 stroke-linejoin="round"
-                 class="w-4 h-4 sm:w-6 sm:h-6 text-red-400">
-              <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z">
-              </path>
-            </svg>
-          </div>
-          <div>
-            <h3 class="text-xs sm:text-sm font-medium text-[var(--color-text-muted)]">{% translate "Current Streak" %}</h3>
-            <div x-show="currentTypeSummary.most_active_day" style="display:none">
-              {% translate " day" as media_i18n_13 %}<div class="text-xl sm:text-2xl font-bold" x-text="currentTypeSummary.current_streak + '{{ media_i18n_13|escapejs }}' + (currentTypeSummary.current_streak === 1 ? '' : 's')"></div>
-              <div class="flex items-center gap-1 text-xs sm:text-sm text-[var(--color-text-muted)]">
-                {% translate "Longest: " as media_i18n_14 %}{% translate " day" as media_i18n_13 %}<span x-text="'{{ media_i18n_14|escapejs }}' + currentTypeSummary.longest_streak + '{{ media_i18n_13|escapejs }}' + (currentTypeSummary.longest_streak === 1 ? '' : 's')"></span>
-                <div x-show="currentTypeSummary.longest_streak_start" class="relative" x-data="{ tooltipOpen: false }">
-                  <button @mouseenter="tooltipOpen = true" @mouseleave="tooltipOpen = false" @click="tooltipOpen = !tooltipOpen" @click.outside="tooltipOpen = false" class="text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors cursor-pointer inline-flex items-center" type="button" aria-label="{% translate "Show information" %}" style="transform: translateY(1px);">
-                    {% include "app/icons/info.svg" with classes="w-3.5 h-3.5" %}
-                  </button>
-                  <div x-show="tooltipOpen"
-                       x-transition:enter="transition ease-out duration-200"
-                       x-transition:enter-start="opacity-0 scale-95"
-                       x-transition:enter-end="opacity-100 scale-100"
-                       x-transition:leave="transition ease-in duration-150"
-                       x-transition:leave-start="opacity-100 scale-100"
-                       x-transition:leave-end="opacity-0 scale-95"
-                       class="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 w-64 max-w-[calc(100vw-2rem)] p-3 text-[var(--color-text)] text-xs rounded-lg z-10 stats-tooltip"
-                       style="display: none;">
-                    <p x-text="currentTypeSummary.longest_streak_dates_display"></p>
-                    <div class="absolute left-1/2 -translate-x-1/2 top-full w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent stats-tooltip-arrow"></div>
-                  </div>
-                </div>
+      {% endwith %}
+      {% with goals=statistics_react_props.summary.initialHighlightGoals %}
+        {% if goals %}
+          <div class="stats-goals-fallback">
+            <div class="stats-highlights-heading">
+              <span aria-hidden="true" class="stats-goals-heading-icon">✦</span>
+              <div>
+                <h2>{% translate "Your Highlights" %}</h2>
+                <p>{% translate "Standouts from your library this period." %}</p>
               </div>
             </div>
-            <p x-show="!currentTypeSummary.most_active_day" class="text-xl sm:text-2xl font-bold text-[var(--color-text-muted)]" style="display:none">--</p>
+            {% include "app/components/statistics/highlight_set.html" %}
           </div>
-        </div>
-        <div class="bg-[var(--color-surface)] rounded-lg p-3 sm:p-5 flex items-center min-w-0">
-          <div class="{% if total_activity_comparison.badge_state == 'up' %}bg-green-600/20{% elif total_activity_comparison.badge_state == 'down' %}bg-red-600/20{% else %}bg-gray-600/20{% endif %} p-2 sm:p-3 rounded-full mr-3 shrink-0">
-            {% if total_activity_comparison.badge_state == 'up' %}
-              {% include "app/icons/bars-increasing.svg" with classes="w-4 h-4 sm:w-6 sm:h-6 text-green-400" %}
-            {% elif total_activity_comparison.badge_state == 'down' %}
-              {% include "app/icons/bars-increasing.svg" with classes="w-4 h-4 sm:w-6 sm:h-6 text-red-400" %}
-            {% else %}
-              {% include "app/icons/bars-increasing.svg" with classes="w-4 h-4 sm:w-6 sm:h-6 text-[var(--color-text-muted)]" %}
-            {% endif %}
-          </div>
-          <div class="min-w-0">
-            <h3 class="text-xs sm:text-sm font-medium text-[var(--color-text-muted)]">{% translate "Activity" %}</h3>
-            <p class="text-xl sm:text-2xl font-bold {% if total_activity_comparison.badge_state == 'up' %}text-green-400{% elif total_activity_comparison.badge_state == 'down' %}text-red-400{% else %}text-[var(--color-text-muted)]{% endif %}">
-              {% if total_activity_comparison.badge %}{{ total_activity_comparison.badge|translate_activity_text }}{% else %}--{% endif %}
-            </p>
-            {% if total_activity_comparison.badge %}
-              <div class="flex items-center gap-1 text-xs sm:text-sm text-[var(--color-text-muted)]">
-                <span>{% blocktranslate trimmed with value_1=activity_comparison_period_label|translate_detail_value %}vs {{ value_1 }}{% endblocktranslate %}</span>
-                {% if total_activity_comparison.tooltip %}
-                  <div class="relative" x-data="{ tooltipOpen: false }">
-                    <button @mouseenter="tooltipOpen = true" @mouseleave="tooltipOpen = false" @click="tooltipOpen = !tooltipOpen" @click.outside="tooltipOpen = false" class="text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors cursor-pointer inline-flex items-center" type="button" aria-label="{% translate "Show comparison totals" %}" style="transform: translateY(1px);">
-                      {% include "app/icons/info.svg" with classes="w-3.5 h-3.5" %}
-                    </button>
-                    <div x-show="tooltipOpen"
-                         x-transition:enter="transition ease-out duration-200"
-                         x-transition:enter-start="opacity-0 scale-95"
-                         x-transition:enter-end="opacity-100 scale-100"
-                         x-transition:leave="transition ease-in duration-150"
-                         x-transition:leave-start="opacity-100 scale-100"
-                         x-transition:leave-end="opacity-0 scale-95"
-                         class="absolute right-0 bottom-full mb-2 w-56 max-w-[calc(100vw-2rem)] p-3 text-[var(--color-text)] text-xs rounded-lg z-10 stats-tooltip"
-                         style="display: none;">
-                      <div class="stats-tooltip-lines">
-                        <div class="stats-tooltip-line">
-                          <span class="stats-tooltip-label">{{ total_activity_comparison.tooltip.current_label }}</span>
-                          <span class="stats-tooltip-value">{{ total_activity_comparison.tooltip.current_total }}</span>
-                        </div>
-                        <div class="stats-tooltip-line">
-                          <span class="stats-tooltip-label">{{ total_activity_comparison.tooltip.comparison_label }}</span>
-                          <span class="stats-tooltip-value">{{ total_activity_comparison.tooltip.comparison_total }}</span>
-                        </div>
-                      </div>
-                      <div class="absolute right-2 top-full w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent stats-tooltip-arrow"></div>
-                    </div>
-                  </div>
-                {% endif %}
-              </div>
-            {% endif %}
-          </div>
-        </div>
-      </div>
+        {% endif %}
+      {% endwith %}
       </div>
       <!-- Activity Rhythm + Time Across Your Worlds -->
       {{ statistics_react_props.charts.overview|json_script:"statistics-charts-overview" }}
@@ -1993,281 +1265,16 @@
     </div>
   </div>
 
-  {# Statistics preferences FAB #}
-  <div x-data="{
-    open: false,
-    saving: false,
-    activityHistoryView: '{{ user.activity_history_view|default:'heatmap' }}',
-    durationFormat: '{{ user.duration_format|default:'hours_minutes' }}',
-    weekStartDay: '{{ user.week_start_day|default:'monday' }}',
-    ratingScale: '{{ user.rating_scale|default:'10' }}',
-    {% if not user.anime_enabled and tvdb_enabled %}
-    statsAnimeGenre: '{{ user.stats_split_tv_anime|yesno:"true,false" }}',
-    statsAnimeGenreOpen: false,
-    {% endif %}
-    activityHistoryViewOpen: false,
-    durationFormatOpen: false,
-    weekStartDayOpen: false,
-    ratingScaleOpen: false,
-    activityHistoryViewLabel() {
-      return this.activityHistoryView === 'heatmap' ? 'Activity Heatmap' : 'Stacked Bar Chart';
-    },
-    durationFormatLabel() {
-      return this.durationFormat === 'hours_minutes' ? 'Hours and minutes (500h 30min)' : 'Days and hours (20d 20h 30min)';
-    },
-    weekStartDayLabel() {
-      return this.weekStartDay === 'monday' ? 'Monday' : 'Sunday';
-    },
-    ratingScaleLabel() {
-      return { '5': '1-5 stars', '0': 'Disabled' }[this.ratingScale] || '1-10 stars';
-    },
-    {% if not user.anime_enabled and tvdb_enabled %}
-    statsAnimeGenreLabel() {
-      return this.statsAnimeGenre === 'true' ? 'Display as Anime' : 'Display in TV Shows';
-    },
-    {% endif %}
-    async save() {
-      this.saving = true;
-      const form = new FormData();
-      form.append('activity_history_view', this.activityHistoryView);
-      form.append('duration_format', this.durationFormat);
-      form.append('week_start_day', this.weekStartDay);
-      form.append('rating_scale', this.ratingScale);
-      {% if not user.anime_enabled and tvdb_enabled %}
-      form.append('stats_split_tv_anime', this.statsAnimeGenre);
-      {% endif %}
-      await fetch('{% url 'update_statistics_preferences' %}', {
-        method: 'POST',
-        headers: { 'X-CSRFToken': '{{ csrf_token }}' },
-        body: form,
-      });
-      window.location.reload();
-    }
-  }">
-    {# FAB button #}
-    <button @click="open = true"
-            class="fixed bottom-6 right-[max(1.5rem,var(--safe-right))] z-40 w-14 h-14 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg flex items-center justify-center cursor-pointer transition-colors"
-            title="{% translate "Statistics preferences" %}"
-            aria-label="{% translate "Statistics preferences" %}">
-      {% include "app/icons/vertical-sliders.svg" with classes="w-5 h-5" %}
-    </button>
-
-    {# Modal overlay #}
-    <div x-show="open"
-         x-cloak
-         @keydown.escape.window="open = false"
-         class="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50"
-         @mousedown.self="open = false">
-      <div class="w-full sm:w-[420px] relative z-60">
-        <div class="bg-[var(--color-surface)] rounded-t-2xl sm:rounded-xl p-6 overflow-visible modal-max-height">
-          {# Header #}
-          <div class="flex items-center justify-between mb-5">
-            <h2 class="text-lg font-semibold text-[var(--color-text)]">{% translate "Statistics Preferences" %}</h2>
-            <button @click="open = false"
-                    class="text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors cursor-pointer">
-              {% include "app/icons/x.svg" with classes="w-5 h-5" %}
-            </button>
-          </div>
-
-          <div class="space-y-4">
-            {# Activity History View #}
-            <div>
-              <label class="block text-sm font-medium text-[var(--color-text-secondary)] mb-1">{% translate "Activity History View" %}</label>
-              <div class="relative" @click.outside="activityHistoryViewOpen = false">
-                <button type="button"
-                        @click="activityHistoryViewOpen = !activityHistoryViewOpen"
-                        class="flex items-center justify-between w-full px-3 py-2 bg-[var(--color-panel)] border border-gray-600 rounded-md text-[var(--color-text-secondary)] text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent cursor-pointer">
-                  <span x-text="activityHistoryViewLabel()"></span>
-                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[var(--color-text-muted)]"><path d="m6 9 6 6 6-6"></path></svg>
-                </button>
-                <div x-show="activityHistoryViewOpen"
-                     x-transition:enter="transition ease-out duration-100"
-                     x-transition:enter-start="transform opacity-0 scale-95"
-                     x-transition:enter-end="transform opacity-100 scale-100"
-                     x-transition:leave="transition ease-in duration-75"
-                     x-transition:leave-start="transform opacity-100 scale-100"
-                     x-transition:leave-end="transform opacity-0 scale-95"
-                     class="absolute left-0 right-0 mt-2 py-1 bg-[var(--color-panel)] rounded-md shadow-lg overflow-hidden z-10 border border-gray-600">
-                  <button type="button"
-                          @click="activityHistoryView = 'heatmap'; activityHistoryViewOpen = false"
-                          :class="activityHistoryView === 'heatmap' ? 'text-[var(--color-text)] bg-[var(--color-surface-strong)]' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-strong)] hover:text-[var(--color-text)]'"
-                          class="block w-full px-3 py-2 text-left text-sm transition-colors">
-                    {% translate "Activity Heatmap" %}
-                  </button>
-                  <button type="button"
-                          @click="activityHistoryView = 'stacked'; activityHistoryViewOpen = false"
-                          :class="activityHistoryView === 'stacked' ? 'text-[var(--color-text)] bg-[var(--color-surface-strong)]' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-strong)] hover:text-[var(--color-text)]'"
-                          class="block w-full px-3 py-2 text-left text-sm transition-colors">
-                    {% translate "Stacked Bar Chart" %}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {# Duration Format #}
-            <div>
-              <label class="block text-sm font-medium text-[var(--color-text-secondary)] mb-1">{% translate "Duration Format" %}</label>
-              <div class="relative" @click.outside="durationFormatOpen = false">
-                <button type="button"
-                        @click="durationFormatOpen = !durationFormatOpen"
-                        class="flex items-center justify-between w-full px-3 py-2 bg-[var(--color-panel)] border border-gray-600 rounded-md text-[var(--color-text-secondary)] text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent cursor-pointer">
-                  <span x-text="durationFormatLabel()"></span>
-                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[var(--color-text-muted)]"><path d="m6 9 6 6 6-6"></path></svg>
-                </button>
-                <div x-show="durationFormatOpen"
-                     x-transition:enter="transition ease-out duration-100"
-                     x-transition:enter-start="transform opacity-0 scale-95"
-                     x-transition:enter-end="transform opacity-100 scale-100"
-                     x-transition:leave="transition ease-in duration-75"
-                     x-transition:leave-start="transform opacity-100 scale-100"
-                     x-transition:leave-end="transform opacity-0 scale-95"
-                     class="absolute left-0 right-0 mt-2 py-1 bg-[var(--color-panel)] rounded-md shadow-lg overflow-hidden z-10 border border-gray-600">
-                  <button type="button"
-                          @click="durationFormat = 'hours_minutes'; durationFormatOpen = false"
-                          :class="durationFormat === 'hours_minutes' ? 'text-[var(--color-text)] bg-[var(--color-surface-strong)]' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-strong)] hover:text-[var(--color-text)]'"
-                          class="block w-full px-3 py-2 text-left text-sm transition-colors">
-                    {% translate "Hours and minutes (500h 30min)" %}
-                  </button>
-                  <button type="button"
-                          @click="durationFormat = 'long_units'; durationFormatOpen = false"
-                          :class="durationFormat === 'long_units' ? 'text-[var(--color-text)] bg-[var(--color-surface-strong)]' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-strong)] hover:text-[var(--color-text)]'"
-                          class="block w-full px-3 py-2 text-left text-sm transition-colors">
-                    {% translate "Days and hours (20d 20h 30min)" %}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {# Week Start Day #}
-            <div>
-              <label class="block text-sm font-medium text-[var(--color-text-secondary)] mb-1">{% translate "Week Start Day" %}</label>
-              <div class="relative" @click.outside="weekStartDayOpen = false">
-                <button type="button"
-                        @click="weekStartDayOpen = !weekStartDayOpen"
-                        class="flex items-center justify-between w-full px-3 py-2 bg-[var(--color-panel)] border border-gray-600 rounded-md text-[var(--color-text-secondary)] text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent cursor-pointer">
-                  <span x-text="weekStartDayLabel()"></span>
-                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[var(--color-text-muted)]"><path d="m6 9 6 6 6-6"></path></svg>
-                </button>
-                <div x-show="weekStartDayOpen"
-                     x-transition:enter="transition ease-out duration-100"
-                     x-transition:enter-start="transform opacity-0 scale-95"
-                     x-transition:enter-end="transform opacity-100 scale-100"
-                     x-transition:leave="transition ease-in duration-75"
-                     x-transition:leave-start="transform opacity-100 scale-100"
-                     x-transition:leave-end="transform opacity-0 scale-95"
-                     class="absolute left-0 right-0 mt-2 py-1 bg-[var(--color-panel)] rounded-md shadow-lg overflow-hidden z-10 border border-gray-600">
-                  <button type="button"
-                          @click="weekStartDay = 'monday'; weekStartDayOpen = false"
-                          :class="weekStartDay === 'monday' ? 'text-[var(--color-text)] bg-[var(--color-surface-strong)]' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-strong)] hover:text-[var(--color-text)]'"
-                          class="block w-full px-3 py-2 text-left text-sm transition-colors">
-                    {% translate "Monday" %}
-                  </button>
-                  <button type="button"
-                          @click="weekStartDay = 'sunday'; weekStartDayOpen = false"
-                          :class="weekStartDay === 'sunday' ? 'text-[var(--color-text)] bg-[var(--color-surface-strong)]' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-strong)] hover:text-[var(--color-text)]'"
-                          class="block w-full px-3 py-2 text-left text-sm transition-colors">
-                    {% translate "Sunday" %}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {# Rating Scale #}
-            <div>
-              <label class="block text-sm font-medium text-[var(--color-text-secondary)] mb-1">{% translate "Rating Scale" %}</label>
-              <div class="relative" @click.outside="ratingScaleOpen = false">
-                <button type="button"
-                        @click="ratingScaleOpen = !ratingScaleOpen"
-                        class="flex items-center justify-between w-full px-3 py-2 bg-[var(--color-panel)] border border-gray-600 rounded-md text-[var(--color-text-secondary)] text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent cursor-pointer">
-                  <span x-text="ratingScaleLabel()"></span>
-                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[var(--color-text-muted)]"><path d="m6 9 6 6 6-6"></path></svg>
-                </button>
-                <div x-show="ratingScaleOpen"
-                     x-transition:enter="transition ease-out duration-100"
-                     x-transition:enter-start="transform opacity-0 scale-95"
-                     x-transition:enter-end="transform opacity-100 scale-100"
-                     x-transition:leave="transition ease-in duration-75"
-                     x-transition:leave-start="transform opacity-100 scale-100"
-                     x-transition:leave-end="transform opacity-0 scale-95"
-                     class="absolute left-0 right-0 mt-2 py-1 bg-[var(--color-panel)] rounded-md shadow-lg overflow-hidden z-10 border border-gray-600">
-                  <button type="button"
-                          @click="ratingScale = '10'; ratingScaleOpen = false"
-                          :class="ratingScale === '10' ? 'text-[var(--color-text)] bg-[var(--color-surface-strong)]' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-strong)] hover:text-[var(--color-text)]'"
-                          class="block w-full px-3 py-2 text-left text-sm transition-colors">
-                    {% translate "1-10 stars" %}
-                  </button>
-                  <button type="button"
-                          @click="ratingScale = '5'; ratingScaleOpen = false"
-                          :class="ratingScale === '5' ? 'text-[var(--color-text)] bg-[var(--color-surface-strong)]' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-strong)] hover:text-[var(--color-text)]'"
-                          class="block w-full px-3 py-2 text-left text-sm transition-colors">
-                    {% translate "1-5 stars" %}
-                  </button>
-                  <button type="button"
-                          @click="ratingScale = '0'; ratingScaleOpen = false"
-                          :class="ratingScale === '0' ? 'text-[var(--color-text)] bg-[var(--color-surface-strong)]' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-strong)] hover:text-[var(--color-text)]'"
-                          class="block w-full px-3 py-2 text-left text-sm transition-colors">
-                    {% translate "Disabled" %}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {% if not user.anime_enabled and tvdb_enabled %}
-            <div>
-              <label class="block text-sm font-medium text-[var(--color-text-secondary)] mb-1">{% translate "Anime Statistics" %}</label>
-              <p class="text-xs text-[var(--color-text-muted)] mb-2">{% translate "Choose how TV shows tagged as Anime via TVDB appear." %}</p>
-              <div class="relative" @click.outside="statsAnimeGenreOpen = false">
-                <button type="button"
-                        @click="statsAnimeGenreOpen = !statsAnimeGenreOpen"
-                        class="flex items-center justify-between w-full px-3 py-2 bg-[var(--color-panel)] border border-gray-600 rounded-md text-[var(--color-text-secondary)] text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent cursor-pointer">
-                  <span x-text="statsAnimeGenreLabel()"></span>
-                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-[var(--color-text-muted)]"><path d="m6 9 6 6 6-6"></path></svg>
-                </button>
-                <div x-show="statsAnimeGenreOpen"
-                     x-transition:enter="transition ease-out duration-100"
-                     x-transition:enter-start="transform opacity-0 scale-95"
-                     x-transition:enter-end="transform opacity-100 scale-100"
-                     x-transition:leave="transition ease-in duration-75"
-                     x-transition:leave-start="transform opacity-100 scale-100"
-                     x-transition:leave-end="transform opacity-0 scale-95"
-                     class="absolute left-0 right-0 mt-2 py-1 bg-[var(--color-panel)] rounded-md shadow-lg overflow-hidden z-10 border border-gray-600">
-                  <button type="button"
-                          @click="statsAnimeGenre = 'false'; statsAnimeGenreOpen = false"
-                          :class="statsAnimeGenre === 'false' ? 'text-[var(--color-text)] bg-[var(--color-surface-strong)]' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-strong)] hover:text-[var(--color-text)]'"
-                          class="block w-full px-3 py-2 text-left text-sm transition-colors">
-                    {% translate "Display in TV Shows" %}
-                  </button>
-                  <button type="button"
-                          @click="statsAnimeGenre = 'true'; statsAnimeGenreOpen = false"
-                          :class="statsAnimeGenre === 'true' ? 'text-[var(--color-text)] bg-[var(--color-surface-strong)]' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-strong)] hover:text-[var(--color-text)]'"
-                          class="block w-full px-3 py-2 text-left text-sm transition-colors">
-                    {% translate "Display as Anime" %}
-                  </button>
-                </div>
-              </div>
-            </div>
-            {% endif %}
-          </div>
-
-          {# Action buttons #}
-          <div class="flex gap-3 mt-6">
-            <button type="button"
-                    @click="open = false"
-                    class="flex-1 px-4 py-2 bg-[var(--color-surface-strong)] text-[var(--color-text-secondary)] rounded-md text-sm font-medium hover:bg-[var(--color-surface-border)] transition-colors cursor-pointer">
-              {% translate "Cancel" %}
-            </button>
-            <button type="button"
-                    @click="save()"
-                    :disabled="saving"
-                    class="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-md text-sm font-medium hover:bg-indigo-500 transition-colors cursor-pointer disabled:opacity-50">
-              <span x-show="!saving">{% translate "Save" %}</span>
-              <span x-show="saving" x-cloak>{% translate "Saving…" %}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
+  <div data-statistics-preferences-root
+       data-save-url="{% url 'update_statistics_preferences' %}"
+       data-csrf="{{ csrf_token }}"
+       data-activity-history-view="{{ user.activity_history_view|default:'heatmap' }}"
+       data-duration-format="{{ user.duration_format|default:'hours_minutes' }}"
+       data-week-start-day="{{ user.week_start_day|default:'monday' }}"
+       data-rating-scale="{{ user.rating_scale|default:'10' }}"
+       {% if not user.anime_enabled and tvdb_enabled %}
+         data-anime-split="{{ user.stats_split_tv_anime|yesno:'true,false' }}"
+       {% endif %}></div>
   </div>
 {% endblock content %}
 

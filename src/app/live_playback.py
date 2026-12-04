@@ -31,6 +31,7 @@ PLAYBACK_CACHE_PREFIX = "active_playback_v2"
 PLAYBACK_CACHE_TIMEOUT_SECONDS = 6 * 60 * 60
 PLAYBACK_HARD_STALE_SECONDS = 4 * 60 * 60
 PLAYBACK_PAUSE_STALE_SECONDS = 45 * 60
+PLAYBACK_END_BUFFER_SECONDS = 30
 PLAYBACK_SCROBBLE_BUFFER_SECONDS = 30  # small buffer after calculated end time
 # Watched threshold the media servers scrobble at, used as the floor for a
 # scrobbled title's progress when the event carries no view offset.
@@ -945,6 +946,20 @@ def get_user_playback_state(
     if scrobble_expires_at_ts and now_ts >= scrobble_expires_at_ts:
         clear_user_playback_state(user_id, slot)
         return None
+
+    if (
+        state.get("status") == PLAYBACK_STATUS_PLAYING
+        and state.get("event_type") == "media.play"
+        and not state.get("checkin_token")
+    ):
+        duration = _coerce_int(state.get("duration_seconds"), 0)
+        offset = max(0, _coerce_int(state.get("view_offset_seconds"), 0))
+        updated_at = _coerce_int(state.get("updated_at_ts"), 0)
+        if duration > 0 and updated_at > 0:
+            estimated_end = updated_at + max(0, duration - offset)
+            if now_ts >= estimated_end + PLAYBACK_END_BUFFER_SECONDS:
+                # Keep the last event available for ordering and a late stop.
+                return None
 
     state_copy = dict(state)
     state_copy["estimated_progress_seconds"] = _estimate_progress_seconds(

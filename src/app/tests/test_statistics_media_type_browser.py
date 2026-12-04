@@ -77,13 +77,14 @@ class StatisticsMediaTypeSelectionTests(SerialStaticLiveServerTestCase):
         return page
 
     def pick(self, page, name):
-        menu = page.locator(".stats-mediatype-wrapper .stats-dropdown-panel")
+        menu = page.get_by_test_id("stats-media-menu")
         if not menu.is_visible():
-            page.locator(".stats-mediatype-button").click()
-        menu.get_by_role("button", name=name, exact=True).click()
+            page.get_by_test_id("stats-media-trigger").click()
+        role = "menuitem" if name == "All media" else "checkbox"
+        menu.get_by_role(role, name=name, exact=True).click()
 
     def trigger(self, page):
-        return page.locator(".stats-mediatype-button .stats-button-title")
+        return page.get_by_test_id("stats-media-trigger")
 
     def test_first_click_selects_only_that_type_then_more_can_be_added(self):
         page = self.open_statistics()
@@ -92,6 +93,9 @@ class StatisticsMediaTypeSelectionTests(SerialStaticLiveServerTestCase):
 
         self.pick(page, "Movies")
         expect(self.trigger(page)).to_have_text("Movies")
+        border = page.get_by_test_id("stats-range-trigger").evaluate("(el) => getComputedStyle(el).borderColor")
+        expect(self.trigger(page)).to_have_css("border-color", border)
+        expect(page.get_by_role("checkbox", name="Movies")).to_be_checked()
         expect(page.locator('[data-testid="stats-hero-count"]')).to_contain_text("2 films")
         self.assertIn("media-type=movie", page.url)
         self.assertNotIn("game", page.url)
@@ -103,9 +107,9 @@ class StatisticsMediaTypeSelectionTests(SerialStaticLiveServerTestCase):
 
     def test_menu_does_not_shift_as_the_trigger_label_changes(self):
         page = self.open_statistics()
-        page.locator(".stats-mediatype-button").click()
-        menu = page.locator(".stats-mediatype-wrapper .stats-dropdown-panel")
-        button = page.locator(".stats-mediatype-button")
+        page.get_by_test_id("stats-media-trigger").click()
+        menu = page.get_by_test_id("stats-media-menu")
+        button = page.get_by_test_id("stats-media-trigger")
         expect(menu).to_be_visible()
         before_menu = menu.bounding_box()
         before_button = button.bounding_box()

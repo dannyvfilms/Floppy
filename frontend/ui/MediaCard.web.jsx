@@ -639,7 +639,7 @@ export const MediaCard = React.memo(function MediaCard({
   const grid = variant === 'grid' || variant === 'grid-square';
   const cardRef = useRef(null);
   const titleRef = useRef(null);
-  const restTitle = useRestTitle(titleRef, model.title, grid);
+  const restTitle = useRestTitle(titleRef, model.title, grid && !model.wrapTitle);
   const visualRef = useRef(null);
   useBodyHeight(cardRef, variant === 'grid-square', visualRef);
   const revealed = useTapToReveal(cardRef, host, !!shownActions, !!selection?.active, !!shownActions?.clickable);
@@ -760,6 +760,7 @@ export const MediaCard = React.memo(function MediaCard({
     variant === 'grid-square' ? gridSquareVariantClass : grid ? gridVariantClass : '',
     // A card whose subtitle is the point (Now Playing's episode and clock) keeps it visible without hover.
     grid && model.subtitleAlways ? 'media-card-subtitle-always' : '',
+    grid && model.wrapTitle ? 'media-card-title-lines-all media-card-title-hover-all media-card-title-wrap' : '',
     className,
   ].filter(Boolean).join(' ');
   return <div ref={cardRef} className={rootClass}

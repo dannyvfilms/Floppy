@@ -681,6 +681,17 @@ export function overviewsFromPayload(payload, { showYearCharts = false } = {}) {
       );
     }
   });
+  for (const [mediaType, model] of Object.entries(models)) {
+    const rankedUrls = new Set((payload.rankings?.content?.[mediaType] || []).map(row => row.href));
+    const platformNames = new Set((payload.rankings?.interests?.platforms?.[mediaType] || []).map(row => row.title));
+    model.panels = model.panels.filter(panel => {
+      if (panel.key === `${mediaType}-most-played`) return !panel.items.every(item => rankedUrls.has(item.href));
+      if (panel.key === 'game-platforms') {
+        return platformNames.size > 20 || !panel.items.every(item => platformNames.has(item.title));
+      }
+      return true;
+    });
+  }
   return models;
 }
 
@@ -791,13 +802,20 @@ function comparisonModel(comparison, colors) {
   };
 }
 
-function summaryComparison(comparison, mediaType) {
+function summaryComparison(comparison, mediaType, currentRange) {
   if (!comparison) return {};
   if (!mediaType) return comparison.total || {};
   const row = (comparison.rows || []).find(item => item.type === mediaType);
-  return row
-    ? { label: row.deltaLabel || '', state: row.state, periodLabel: comparison.total?.periodLabel || '', details: '' }
-    : {};
+  if (!row?.deltaLabel) return {};
+  const periodLabel = comparison.total?.periodLabel || '';
+  return {
+    label: row.deltaLabel,
+    state: row.state,
+    periodLabel,
+    details: row.comparisonLabel
+      ? `${currentRange || 'Current period'}: ${row.currentLabel}\n${comparison.rangeLabel || periodLabel}: ${row.comparisonLabel}`
+      : '',
+  };
 }
 
 // The talent endpoint returns the web section's own models: role leaders,
@@ -854,8 +872,8 @@ export function statisticsModelFromPayload(payload, selectedTypes = [], options 
     : summaryStats.all || {};
   const highlightsByType = stats.history_highlights_by_type || {};
   const activeHighlights = mediaType
-    ? (highlightsByType[mediaType] || stats.history_highlights || {})
-    : (stats.history_highlights || {});
+    ? highlightsByType[mediaType] || stats.history_highlights
+    : stats.history_highlights;
   const types = mediaType ? [mediaType] : (chartTypes.length ? chartTypes : allTypes);
 
   const overviewsByType = overviewsFromPayload(stats, {
@@ -866,8 +884,10 @@ export function statisticsModelFromPayload(payload, selectedTypes = [], options 
     : Object.values(overviewsByType);
 
   return {
-    summary: summaryModel(activeSummary, mediaType || 'all', summaryComparison(payload?.comparison, mediaType)),
+    summary: summaryModel(activeSummary, mediaType || 'all', summaryComparison(payload?.comparison, mediaType, payload?.range?.label)),
     highlights: highlightsFromCards(activeHighlights),
+    highlightGoals: payload?.highlightGoals || {},
+    rankings: stats.rankings || {},
     charts: chartFamily(stats, mediaType, colors, types),
     comparison: comparisonModel(payload?.comparison, colors),
     overviews: overviewItems,
@@ -879,6 +899,7 @@ export function statisticsModelFromPayload(payload, selectedTypes = [], options 
     selectedMediaTypes: payload?.media_types?.selected || null,
     building: Boolean(payload?.building),
     scaleMax: stats.score_distribution?.scale_max || 10,
+    rangeDays: numberValue(payload?.range?.days),
     rangeName: payload?.range?.range_name || '',
     range: {
       name: payload?.range?.range_name || '',

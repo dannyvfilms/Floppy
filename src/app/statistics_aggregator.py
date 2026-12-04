@@ -12,6 +12,7 @@ from datetime import date as date_type
 from datetime import datetime, timedelta
 
 from django.apps import apps
+from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Model
 from django.utils import timezone
@@ -33,11 +34,13 @@ from app.statistics_highlights import (
     _get_today_release_entry,
     _select_history_entry_for_day,
 )
+from app.statistics_rankings import RANKING_LIMIT, build_statistics_rankings
 from app.statistics_talent import (
     STATISTICS_TOP_N,
     STATISTICS_TOP_RATED_OVERALL,
     _aggregate_top_talent,
 )
+from app.stats_utils import _coerce_genre_list
 from app.templatetags import app_tags
 
 logger = logging.getLogger(__name__)
@@ -616,8 +619,7 @@ def _empty_reading_consumption(unit_name="Unit", completion_label="Items Finishe
 
 def _build_platform_breakdown(game_data, collection_platform_map, item_info_map):
     """Summarize game time using collection choices before unambiguous metadata."""
-    platform_hours = defaultdict(float)
-    platform_game_ids = defaultdict(set)
+    platform_game_hours = defaultdict(Counter)
     for item in game_data:
         item_id = item.get("item_id")
         if item_id is None:
@@ -636,22 +638,41 @@ def _build_platform_breakdown(game_data, collection_platform_map, item_info_map)
                 platform = cleaned[0]
         if not platform:
             continue
-        platform_hours[platform] += hours
-        platform_game_ids[platform].add(item_id)
+        platform_game_hours[platform][item_id] += hours
 
-    return sorted(
-        [
-            {
-                "name": name,
-                "games": len(platform_game_ids[name]),
-                "hours": hours,
-                "formatted_hours": helpers.minutes_to_hhmm(hours * 60),
+    platforms = []
+    for name, game_hours in platform_game_hours.items():
+        hours = sum(game_hours.values())
+        platform = {
+            "name": name,
+            "games": len(game_hours),
+            "hours": hours,
+            "formatted_hours": helpers.minutes_to_hhmm(hours * 60),
+        }
+        for item_id, played_hours in game_hours.most_common():
+            item = item_info_map.get(item_id, {})
+            if not _has_highlight_artwork(item.get("image")):
+                continue
+            cover = {
+                "image": item["image"],
+                "minutes": played_hours * 60,
+                "href": app_tags.media_url({**item, "media_type": MediaTypes.GAME.value})
+                if item.get("media_id") and item.get("source") else "",
             }
-            for name, hours in platform_hours.items()
-        ],
-        key=lambda x: x["hours"],
-        reverse=True,
-    )
+            if _add_highlight_cover(platform, "artwork", cover):
+                break
+        platform["contributors"] = [
+            {
+                "title": item["title"],
+                "image": item.get("image", ""),
+                "href": app_tags.media_url({**item, "media_type": MediaTypes.GAME.value}),
+                "minutes": played_hours * 60,
+            }
+            for item_id, played_hours in game_hours.most_common(RANKING_LIMIT)
+            if (item := item_info_map.get(item_id, {})).get("media_id") and item.get("source")
+        ]
+        platforms.append(platform)
+    return sorted(platforms, key=lambda platform: platform["hours"], reverse=True)
 
 
 def _build_weekday_hour_charts(weekday_hour_counts):
@@ -781,7 +802,7 @@ def _decade_rollup():
 
 
 def _reading_genre_rollup():
-    return defaultdict(lambda: {"units": 0, "titles": 0, "name": ""})
+    return defaultdict(lambda: {"units": 0, "minutes": 0, "titles": 0, "name": ""})
 
 
 class _RangeAccumulators:
@@ -1026,6 +1047,10 @@ def _merge_top_played_entry(top_played_by_type, media_type, item_id, entry):
     aggregate["minutes"] += entry.get("minutes") or 0
     aggregate["plays"] += entry.get("plays") or 0
     aggregate["episode_count"] += entry.get("episode_count") or 0
+    if channel := entry.get("channel"):
+        aggregate["channel"] = channel
+    if duration_minutes := entry.get("duration_minutes"):
+        aggregate["duration_minutes"] = aggregate.get("duration_minutes", 0) + duration_minutes
     activity_dt = _parse_activity_dt(entry.get("activity_dt"))
     if activity_dt and (
         aggregate["activity_dt"] is None or activity_dt > aggregate["activity_dt"]
@@ -1048,6 +1073,7 @@ _MUSIC_FILL_FIELDS = (
     "album_id",
     "album_artist_id",
     "album_artist_name",
+    "genres",
     "label",
     "code",
 )
@@ -1111,6 +1137,7 @@ def _merge_rollups(acc, day_stats):
         rollup = acc.reading_genres[reading_type]
         for genre, payload in genres.get(reading_type, {}).items():
             rollup[genre]["units"] += payload.get("units", 0)
+            rollup[genre]["minutes"] += payload.get("minutes", 0)
             rollup[genre]["titles"] += payload.get("titles", 0)
             rollup[genre]["name"] = payload.get("name") or genre
 
@@ -1681,7 +1708,7 @@ def _build_scores_and_top_rated(acc, distribution_types, score_scale_max, row_me
 
 # --- Top played ------------------------------------------------------------
 
-_TOP_PLAYED_MEDIA_TYPES = ("movie", "tv", "game", "boardgame", "anime", "music")
+_TOP_PLAYED_MEDIA_TYPES = ("movie", "tv", "game", "boardgame", "anime", "music", "video")
 
 
 def _plays_label(total_minutes):
@@ -1693,31 +1720,40 @@ def _build_top_played(acc, row_memo):
     """Build the most played titles per media type, with their rows."""
     top_played = {}
     media_refs = []
-    for media_type in _TOP_PLAYED_MEDIA_TYPES:
+    ranks = [
+        (kind, kind, "minutes") for kind in _TOP_PLAYED_MEDIA_TYPES
+    ] + [
+        (kind, kind, "duration_minutes") for kind in _READING_MEDIA_TYPES
+    ] + [("boardgame_by_time", "boardgame", "duration_minutes"), ("movie_by_repeat", "movie", "plays")]
+    for key, media_type, metric in ranks:
         entries = list(acc.top_played_by_type.get(media_type, {}).values())
-        entries = [entry for entry in entries if entry.get("minutes", 0) > 0]
+        minimum = 1 if key == "movie_by_repeat" else 0
+        entries = [entry for entry in entries if entry.get(metric, 0) > minimum]
         baseline_dt = datetime(1970, 1, 1, tzinfo=timezone.get_current_timezone())
         entries.sort(
             key=lambda entry, baseline_dt=baseline_dt: (
+                entry.get(metric, 0),
                 entry.get("minutes", 0),
                 entry.get("activity_dt") or baseline_dt,
             ),
             reverse=True,
         )
         entries = entries[:STATISTICS_TOP_N]
-        top_played[media_type] = entries
+        top_played[key] = entries
         media_refs.extend((media_type, entry.get("media_id")) for entry in entries)
 
     media_map = _shared_media_objects(row_memo, media_refs)
-    for media_type, entries in top_played.items():
+    for key, media_type, metric in ranks:
+        entries = top_played[key]
         enriched = []
         for entry in entries:
             media = media_map.get((media_type, entry.get("media_id")))
             if not media:
                 continue
-            total_minutes = entry.get("minutes", 0)
+            reading = media_type in _READING_MEDIA_TYPES
+            total_minutes = entry.get("minutes" if key == "movie_by_repeat" else metric, 0)
             formatted_duration = helpers.minutes_to_hhmm(total_minutes)
-            if media_type == "boardgame":
+            if key == "boardgame":
                 formatted_duration = _plays_label(total_minutes)
             enriched.append(
                 {
@@ -1727,10 +1763,134 @@ def _build_top_played(acc, row_memo):
                     "episode_count": entry.get("episode_count", 0),
                     "last_activity": entry.get("activity_dt"),
                     "play_count": entry.get("plays", 0),
+                    **({"reading_units": entry.get("minutes", 0)} if reading else {}),
                 }
             )
-        top_played[media_type] = enriched
+        top_played[key] = enriched
     return top_played
+
+
+HIGHLIGHT_ALTERNATE_LIMIT = 5
+
+
+def _add_highlight_cover(groups, key, cover):
+    """Keep enough distinct, ranked covers to fill a six-card rail."""
+    primary = groups.setdefault(key, {**cover, "alternates": []})
+    previous = (primary, *primary["alternates"])
+    if any(
+        row["image"] == cover["image"]
+        or (cover.get("href") and row.get("href") == cover["href"])
+        for row in previous
+    ):
+        return False
+    primary["alternates"].append(cover)
+    return len(primary["alternates"]) == HIGHLIGHT_ALTERNATE_LIMIT
+
+
+def _highlight_artwork(acc, consumption):
+    """Use artwork from the most engaged title in each candidate group."""
+    by_type = {}
+    for kind, section in consumption.items():
+        genres = section.get("highlight_genres", section.get("top_genres")) or []
+        wanted = {f"genre:{row['name'].casefold()}" for row in genres}
+        if kind == MediaTypes.MOVIE.value and section.get("top_decades"):
+            wanted.add(f"decade:{section['top_decades'][0]['label']}")
+        if channels := section.get("top_channels"):
+            wanted.add(f"channel:{channels[0]['name'].casefold()}")
+        wanted.add("medium")
+        results = {}
+        by_type[kind] = results
+
+        if kind == MediaTypes.PODCAST.value:
+            shows = sorted(
+                acc.podcast_rollups["shows"].values(),
+                key=lambda show: (show["minutes"], show["plays"]),
+                reverse=True,
+            )
+            for show in shows:
+                if not _has_highlight_artwork(show.get("image")):
+                    continue
+                cover = {
+                    "image": show["image"],
+                    "minutes": show["minutes"],
+                    "podcast_show": {key: show.get(key) for key in ("show", "show_id", "podcast_uuid")},
+                }
+                if _add_highlight_cover(results, "medium", cover):
+                    break
+            continue
+
+        if kind == MediaTypes.MUSIC.value:
+            tracks = sorted(
+                acc.music_rollups["tracks"].values(),
+                key=lambda track: track["minutes"],
+                reverse=True,
+            )
+            for track in tracks:
+                artwork = track.get("album_image")
+                if not _has_highlight_artwork(artwork):
+                    continue
+                groups = {"medium"} | {f"genre:{name.casefold()}" for name in track.get("genres", ())}
+                for group in groups & wanted:
+                    cover = {
+                        "image": artwork,
+                        "minutes": track["minutes"],
+                        "href": app_tags.music_album_url({
+                            "id": track.get("album_id"), "title": track.get("album"),
+                            "artist_id": track.get("album_artist_id"),
+                            "artist_name": track.get("album_artist_name"),
+                        }),
+                    }
+                    if _add_highlight_cover(results, group, cover):
+                        wanted.remove(group)
+                if not wanted:
+                    break
+            if not wanted:
+                continue
+
+        def engagement(entry, kind=kind):
+            if kind in _READING_MEDIA_TYPES or kind == MediaTypes.BOARDGAME.value:
+                minutes = entry.get("duration_minutes", 0)
+                return (minutes, entry.get("minutes", 0))
+            return (entry.get("minutes", 0), entry.get("plays", 0))
+
+        candidates = sorted(acc.top_played_by_type.get(kind, {}).values(), key=engagement, reverse=True)
+        for offset in range(0, len(candidates), 64):
+            batch = candidates[offset : offset + 64]
+            metadata = Item.objects.only("genres", "image", "source", "media_id", "title", "release_datetime").in_bulk(
+                [entry["item_id"] for entry in batch],
+            )
+            for entry in batch:
+                item = metadata.get(entry["item_id"])
+                if not item or not _has_highlight_artwork(item.image):
+                    continue
+                groups = {"medium"} | {
+                    f"genre:{value.casefold()}" for value in _coerce_genre_list(item.genres)
+                }
+                if channel := entry.get("channel"):
+                    groups.add(f"channel:{channel.casefold()}")
+                if item.release_datetime:
+                    groups.add(f"decade:{item.release_datetime.year // 10 * 10}s")
+                for group in groups & wanted:
+                    cover = {
+                        "image": item.image,
+                        "minutes": engagement(entry)[0],
+                        "href": app_tags.media_url({
+                            "source": item.source, "media_id": item.media_id,
+                            "media_type": kind, "title": item.title,
+                        }),
+                    }
+                    if _add_highlight_cover(results, group, cover):
+                        wanted.remove(group)
+            if not wanted:
+                break
+    return by_type
+
+
+def _has_highlight_artwork(image):
+    return bool(
+        image and image != settings.IMG_NONE and not image.startswith("data:")
+        and not image.split("?", 1)[0].endswith("/none.svg")
+    )
 
 
 # --- Activity and watch / listen consumption -------------------------------
@@ -1951,6 +2111,16 @@ def _build_play_consumptions(acc, start_date, end_date):
     video_consumption = _build_listened_consumption(
         acc, MediaTypes.VIDEO.value, "Video Plays", span
     )
+    channels = {}
+    for entry in acc.top_played_by_type.get(MediaTypes.VIDEO.value, {}).values():
+        if name := entry.get("channel"):
+            channel = channels.setdefault(name.casefold(), {"name": name, "minutes": 0, "titles": 0})
+            channel["minutes"] += entry["minutes"]
+            channel["titles"] += 1
+    if channels:
+        video_consumption["top_channels"] = [max(
+            channels.values(), key=lambda row: (row["minutes"], row["titles"])
+        )]
     return {
         MediaTypes.TV.value: tv_consumption,
         MediaTypes.MOVIE.value: movie_consumption,
@@ -2050,7 +2220,7 @@ def _build_daily_average_chart(user, game_data):
         item_info_map = {
             row["id"]: row
             for row in Item.objects.filter(id__in=all_item_ids).values(
-                "id", "title", "image", "platforms"
+                "id", "title", "image", "platforms", "media_id", "source"
             )
         }
 
@@ -2357,7 +2527,10 @@ def _build_reading_consumption(acc, user, media_type, start_date, end_date, row_
         for meta in acc.items_by_type.get(media_type, {}).values()
         if meta.get("item_id")
     ]
-    top_entries = list(acc.top_played_by_type.get(media_type, {}).values())
+    top_entries = [
+        entry for entry in acc.top_played_by_type.get(media_type, {}).values()
+        if entry.get("minutes", 0) > 0
+    ]
     listening_minutes = (
         acc.listening_minutes_total if media_type == MediaTypes.BOOK.value else 0
     )
@@ -2421,6 +2594,17 @@ def _build_reading_consumption(acc, user, media_type, start_date, end_date, row_
         unit_name,
         limit=STATISTICS_TOP_N,
     )
+    timed_authors = stats._build_reading_top_authors(
+        (
+            (items_with_authors.get(entry["item_id"]), entry.get("duration_minutes", 0))
+            for entry in acc.top_played_by_type.get(media_type, {}).values()
+        ),
+        "Minute",
+        limit=1,
+    )
+    highlight_genres = _top_items(
+        list(acc.reading_genres.get(media_type, {}).values()), ("minutes", "units"),
+    )
     top_entries = top_entries[:STATISTICS_TOP_N]
     top_items = _reading_top_items(media_type, top_entries, unit_name, row_memo)
     genre_items = _reading_top_genres(acc.reading_genres.get(media_type, {}), unit_name)
@@ -2445,6 +2629,8 @@ def _build_reading_consumption(acc, user, media_type, start_date, end_date, row_
         "completion_label": completion_label,
         "top_items": top_items,
         "top_authors": top_authors,
+        "top_authors_by_time": timed_authors,
+        "highlight_genres": highlight_genres,
         "top_genres": genre_items,
         "highlights": _reading_highlights(top_items, average_completed_length),
     }
@@ -2522,6 +2708,9 @@ def _build_history_highlights(acc, user, start_date, end_date, history_memo):
         ),
         "today_month": today.month,
         "today_day": today.day,
+        "today_release": _build_today_card(today_in_history, today_in_history_year, None, None),
+        "today_personal": _build_today_card(None, None, today_in_user_history, today_in_user_history_year)
+        if today_in_user_history else None,
     }
 
     # Per-media-type highlight cards (same structure as history_highlights)
@@ -2555,6 +2744,9 @@ def _build_history_highlights(acc, user, start_date, end_date, history_memo):
             ),
             "today_month": today.month,
             "today_day": today.day,
+            "today_release": _build_today_card(type_today_h, type_today_year, None, None),
+            "today_personal": _build_today_card(None, None, type_today_user_h, type_today_user_year)
+            if type_today_user_h else None,
         }
     return history_highlights, history_highlights_by_type
 
@@ -3049,6 +3241,14 @@ def _aggregate_statistics_from_days(
     )
     clock.mark("finish_other")
 
+    genre_consumption = {**plays, **reading, "game": game_consumption, "boardgame": boardgame_consumption}
+    highlight_artwork = _highlight_artwork(acc, genre_consumption)
+    clock.mark("highlight_artwork")
+    rankings = build_statistics_rankings(
+        acc, user, game_consumption["platform_breakdown"], start_date, end_date,
+    )
+    clock.mark("rankings")
+
     return {
         "media_count": media_count,
         "activity_data": activity_data,
@@ -3076,6 +3276,8 @@ def _aggregate_statistics_from_days(
         "daily_hours_by_media_type": daily_hours_by_media_type,
         "history_highlights": history_highlights,
         "history_highlights_by_type": history_highlights_by_type,
+        "highlight_artwork": highlight_artwork,
+        "rankings": rankings,
         "summary_stats_by_type": summary_stats_by_type,
         "consumption_stats_by_type": consumption_stats_by_type,
         "weekday_hour_chart_data": weekday_hour_chart_data,

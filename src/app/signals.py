@@ -60,6 +60,7 @@ from app.models import (
     Season,
     Sources,
     Status,
+    Tag,
     Video,
     VideoGameLink,
     VideoGameTag,
@@ -1014,6 +1015,23 @@ def refresh_discover_cache_on_item_tag_change(sender, instance, **kwargs):
     if kwargs.get("raw"):
         return
     _invalidate_discover_from_item_tag(instance)
+
+
+@receiver([post_save, post_delete], sender=ItemTag)
+def refresh_statistics_on_item_tag_change(sender, instance, **kwargs):
+    """Refresh range rankings after a personal tag membership changes."""
+    if kwargs.get("raw") or media_change_side_effects_suppressed():
+        return
+    tag = getattr(instance, "tag", None)
+    if tag:
+        transaction.on_commit(lambda: statistics_cache.invalidate_statistics_cache(tag.user_id))
+
+
+@receiver(post_save, sender=Tag)
+def refresh_statistics_on_tag_change(sender, instance, **kwargs):
+    """Refresh ranking names after a tag is renamed."""
+    if not kwargs.get("raw") and not kwargs.get("created") and not media_change_side_effects_suppressed():
+        statistics_cache.invalidate_statistics_cache(instance.user_id)
 
 
 @receiver([post_save, post_delete], sender=ItemPersonCredit)

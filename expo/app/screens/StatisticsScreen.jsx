@@ -1,10 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
+import { ScrollView } from 'react-native';
+import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
+import { SheetBodyScrollView } from '../components/SheetHost';
 import { StatisticsView } from '../../../frontend/pages/StatisticsView';
 import { Screen } from '../components/Screen';
+import StatisticsMenu, { useStatisticsRail } from '../surfaces/StatisticsMenu';
+import StatisticsPreferencesTrigger from '../surfaces/StatisticsPreferencesTrigger';
+import { renderSelectRowPicker } from '../surfaces/SelectRowPicker';
+import { routeCardHref } from '../data/serverCardCore';
+import { ShellLayoutContext } from '../surfaces/shellContext';
 import { palette, statisticsPalette } from '../theme';
 import {
   StatisticsBanner,
-  StatisticsPreferencesButton,
   StatisticsPreferencesModal,
 } from '../../../frontend/ui/StatisticsPreferences';
 import {
@@ -50,6 +57,7 @@ function rangeOptionsFrom(names) {
 }
 
 export default function StatisticsScreen({ navigate, onBack }) {
+  const searchHeight = useContext(ShellLayoutContext)?.headerHeight || 0;
   const transport = useMemo(() => createStatisticsTransport(), []);
   const server = transport.mode === 'server';
   // Empty means "the account's own default range"; the server answers with it.
@@ -166,8 +174,10 @@ export default function StatisticsScreen({ navigate, onBack }) {
     range,
     mediaTypes: { selected: types, options: remote?.mediaTypeOptions || [] },
     summary: remote?.summary || {},
-    highlights: remote?.highlights || [],
+    highlightGoals: remote?.highlightGoals || {},
+    rankings: remote?.rankings,
     scaleMax: remote?.scaleMax || 10,
+    rangeDays: remote?.rangeDays || 0,
     loading,
     error,
     empty,
@@ -297,17 +307,47 @@ export default function StatisticsScreen({ navigate, onBack }) {
     });
   }
 
+  const RailControls = useStatisticsRail();
+  const openPreferences = server && prefs ? () => setPrefsOpen(true) : undefined;
   const prefsPalette = { ...palette, accentText: palette.onAccentStrong };
   const building = Boolean(remote?.building);
-  return <Screen chrome={false} contentStyle={{ paddingTop: 24 }}>
-    {server && prefs ? <StatisticsPreferencesButton palette={prefsPalette} onPress={() => setPrefsOpen(true)} /> : null}
+  const closePreferences = () => {
+    if (!prefsSaving) {
+      setPrefsOpen(false);
+      setPrefsError('');
+    }
+  };
+  // On the rail Screen adds the measured search inset. Tighten only the gap below the field.
+  const paddingTop = RailControls ? (searchHeight ? -10 : 0) : 24;
+  return <Screen chrome={false} contentStyle={{ paddingTop, paddingBottom: 78 }}
+    floating={!RailControls && openPreferences ? <StatisticsPreferencesTrigger palette={prefsPalette} onPress={openPreferences} /> : null}>
     {server && !bannerHidden ? <StatisticsBanner building={building} refreshing={refreshing && !building}
       palette={prefsPalette} onDismiss={() => setBannerHidden(true)} /> : null}
     <StatisticsPreferencesModal open={prefsOpen} palette={prefsPalette} saving={prefsSaving} error={prefsError}
       values={prefs} choices={prefs?.display_choices} splitAvailable={Boolean(prefs?.stats_split_available)}
-      onSave={savePreferences} onClose={() => setPrefsOpen(false)} />
+      onSave={savePreferences} onClose={closePreferences} renderPicker={renderSelectRowPicker}
+      renderSheet={({ open, title, onClose, children, footer }) => <AdaptivePresentationSheet
+        isPresented={open} onDismiss={() => setPrefsOpen(false)} onClose={onClose} title={title}
+        containerColor={prefsPalette.background} titleColor={prefsPalette.text}>
+        <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }}>
+          {children}
+        </ScrollView>
+        {footer}
+      </AdaptivePresentationSheet>} />
     <StatisticsView
       model={model}
+      ToolbarMenu={StatisticsMenu}
+      renderToolbarControls={RailControls ? controls => <RailControls {...controls} onOpenPreferences={openPreferences} /> : undefined}
+      renderRankingSheet={({ open, title, subtitle, onClose, onDismissed, children }) => <AdaptivePresentationSheet
+        isPresented={open} onDismiss={onClose} onClose={onClose} onDismissed={onDismissed}
+        title={title} subtitle={subtitle}
+        containerColor={statisticsPalette.background} titleColor={statisticsPalette.text}
+        subtitleColor={statisticsPalette.textMuted}>
+        <SheetBodyScrollView testID="stats-ranking-scroll"
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, gap: 12 }}>
+          {children}
+        </SheetBodyScrollView>
+      </AdaptivePresentationSheet>}
       comparison={comparisonModel}
       charts={chartModel}
       talent={talentModel}
@@ -322,7 +362,12 @@ export default function StatisticsScreen({ navigate, onBack }) {
       onChangeMediaTypes={changeMediaTypes}
       onCompareMode={changeCompare}
       onRefresh={refresh}
-      onSelectHighlight={item => navigate('Detail', { item })}
+      onSelectHighlight={item => {
+        if (item.person) navigate('People', { identity: item.person });
+        // Expo History does not expose across-year month/day filters, so its
+        // anniversary cards retain the existing direct link to the media.
+        else routeCardHref(item.detailHref || item.href, navigate);
+      }}
       onRoleSortChange={sortBy => saveSort(transport.saveTopTalentSort, sortBy)}
       onStudioSortChange={sortBy => saveSort(transport.saveStudioSort, sortBy)}
       onTasteSortChange={sortBy => saveSort(transport.saveGenreSort, sortBy)}
