@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { StatisticsView } from '../pages/StatisticsView';
 import { StatisticsActivityOverview } from './StatisticsSummary';
+import { StatisticsToolbar } from './StatisticsToolbar';
+import { StatisticsPreferencesButton, StatisticsPreferencesModal } from './StatisticsPreferences';
 import { rootStyle } from './rootStyle.web';
 
 const WEEKDAY_NAMES = [
@@ -36,6 +38,7 @@ function readPalette() {
   const css = rootStyle();
   const token = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
   return {
+    light: css.colorScheme === 'light',
     background: token('--color-page-bg', '#18181b'),
     surface: surfaceColor(css, token),
     surfaceStrong: token('--color-surface-strong', '#3f3f46'),
@@ -56,15 +59,14 @@ function readPalette() {
   };
 }
 
-function readSelectedTypes(validTypes) {
+function readSelectedTypes(validTypes, preferred = []) {
   const params = new URLSearchParams(window.location.search);
   const wanted = new Set(
-    String(params.get('media-type') || '')
-      .split(',')
-      .map(value => value.trim()),
+    params.has('media-type')
+      ? params.get('media-type').split(',').map(value => value.trim())
+      : preferred,
   );
-  const selected = validTypes.filter(value => wanted.has(value));
-  return selected.length === validTypes.length ? [] : selected;
+  return validTypes.filter(value => wanted.has(value));
 }
 
 function epochDayToIso(day) {
@@ -169,27 +171,127 @@ function mergeSummary(rows) {
   };
 }
 
-function Adapter({ props }) {
+function useStatisticsPalette() {
   const [palette, setPalette] = useState(readPalette);
-  const validTypes = useMemo(() => Object.keys(props.types || {}), [props.types]);
-  const [selectedTypes, setSelectedTypes] = useState(() => readSelectedTypes(validTypes));
-
   useEffect(() => {
-    const updatePalette = () => setPalette(readPalette());
-    const observer = new MutationObserver(updatePalette);
+    const update = () => setPalette(readPalette());
+    const observer = new MutationObserver(update);
     observer.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['class', 'style'],
     });
     const scheme = window.matchMedia('(prefers-color-scheme: dark)');
-    scheme.addEventListener('change', updatePalette);
+    scheme.addEventListener('change', update);
+    return () => {
+      observer.disconnect();
+      scheme.removeEventListener('change', update);
+    };
+  }, []);
+  return palette;
+}
 
+function ToolbarAdapter({ host }) {
+  const bridge = host.parentElement;
+  const [state, setState] = useState(() => bridge.statisticsToolbar);
+  const palette = useStatisticsPalette();
+  useEffect(() => {
+    const update = () => setState(bridge.statisticsToolbar);
+    bridge.addEventListener('stats-toolbar-state', update);
+    update();
+    return () => bridge.removeEventListener('stats-toolbar-state', update);
+  }, [bridge]);
+  const send = (name, detail) => bridge.dispatchEvent(new CustomEvent(`stats-toolbar-${name}`, { detail }));
+  return state ? <StatisticsToolbar {...state} palette={palette}
+    onChangeRange={range => send('range', range)}
+    onChangeMediaTypes={types => send('media', types)}
+    onCompareMode={mode => send('compare', mode)}
+    onRefresh={() => send('refresh')} /> : null;
+}
+
+function PreferencesAdapter({ host }) {
+  const palette = useStatisticsPalette();
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const values = useMemo(() => ({
+    activity_history_view: host.dataset.activityHistoryView,
+    duration_format: host.dataset.durationFormat,
+    week_start_day: host.dataset.weekStartDay,
+    rating_scale: host.dataset.ratingScale,
+    stats_split_tv_anime: host.dataset.animeSplit === 'true',
+  }), [host]);
+  const translate = window.gettext || (message => message);
+
+  useEffect(() => {
+    // A standalone Duo exposes its interactive rail as a viewport inset.
+    // Safari's decorative extension outside the viewport cannot receive taps.
+    const portrait = window.matchMedia('(orientation: portrait)');
+    const update = () => {
+      const css = rootStyle();
+      const right = parseFloat(css.getPropertyValue('--safe-right'));
+      const left = parseFloat(css.getPropertyValue('--safe-left'));
+      const edge = right >= 40 ? 'right' : left >= 40 ? 'left' : null;
+      if (portrait.matches && edge) host.dataset.statisticsInsetRail = edge;
+      else delete host.dataset.statisticsInsetRail;
+    };
+    update();
+    window.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('resize', update);
+    portrait.addEventListener('change', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('resize', update);
+      portrait.removeEventListener('change', update);
+    };
+  }, [host]);
+
+  function close() {
+    if (!saving) {
+      setOpen(false);
+      setError('');
+    }
+  }
+
+  async function save(next) {
+    setSaving(true);
+    setError('');
+    try {
+      const response = await fetch(host.dataset.saveUrl, {
+        method: 'POST',
+        headers: { 'X-CSRFToken': host.dataset.csrf },
+        body: new URLSearchParams(next),
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      window.location.reload();
+    } catch {
+      setError(translate('Statistics preferences could not be saved. Try again.'));
+      setSaving(false);
+    }
+  }
+
+  return <>
+    <StatisticsPreferencesButton label={translate('Statistics preferences')}
+      palette={{ ...palette, accentStrong: `var(--stats-button-surface, ${palette.accentStrong})`,
+        accent: `var(--stats-button-surface, ${palette.accent})`, accentText: 'var(--stats-button-ink, #fff)' }}
+      onPress={() => setOpen(true)} />
+    <StatisticsPreferencesModal open={open} values={values}
+      splitAvailable={host.hasAttribute('data-anime-split')} saving={saving} error={error}
+      palette={palette} variant="web" translate={translate} onClose={close} onSave={save} />
+  </>;
+}
+
+function Adapter({ props }) {
+  const palette = useStatisticsPalette();
+  const validTypes = useMemo(() => [...new Set([
+    ...Object.keys(props.types || {}), ...Object.keys(props.highlightGoals?.byType || {}),
+  ])], [props.types, props.highlightGoals]);
+  const [selectedTypes, setSelectedTypes] = useState(() => readSelectedTypes(validTypes, props.selectedMediaTypes));
+
+  useEffect(() => {
     const updateSelection = () => setSelectedTypes(readSelectedTypes(validTypes));
     window.addEventListener('stats-media-type-changed', updateSelection);
     window.addEventListener('popstate', updateSelection);
     return () => {
-      observer.disconnect();
-      scheme.removeEventListener('change', updatePalette);
       window.removeEventListener('stats-media-type-changed', updateSelection);
       window.removeEventListener('popstate', updateSelection);
     };
@@ -202,13 +304,14 @@ function Adapter({ props }) {
       : selectedTypes.length > 1
         ? mergeSummary(selectedTypes.map(type => props.types?.[type]).filter(Boolean))
         : props.all;
-    const highlights = single
-      ? props.highlights?.types?.[single] || props.highlights?.all || []
-      : props.highlights?.all || [];
     return {
       summary: summary || {},
-      highlights,
+      highlightGoals: props.highlightGoals || {},
+      rankings: props.rankings,
+      rankingRange: props.rankingRange,
+      mediaTypes: { selected: selectedTypes },
       scaleMax: props.scaleMax || 10,
+      rangeDays: props.rangeDays || 0,
       updatedLabel: props.updatedLabel || '',
       loading: false,
       error: false,
@@ -219,6 +322,7 @@ function Adapter({ props }) {
     if (item?.href) window.location.assign(item.href);
   }
 
+  const translate = window.gettext || (message => message);
   return <StatisticsView
     title=""
     subtitle=""
@@ -228,9 +332,22 @@ function Adapter({ props }) {
     summary={<StatisticsActivityOverview
       model={model}
       palette={palette}
+      labels={{
+        averageDaily: translate('Avg. Daily'),
+        averageRating: translate('Avg. Rating'),
+        completion: translate('Completion'),
+        mostActiveDay: translate('Busiest Day'),
+        currentStreak: translate('Streak'),
+        hoursShort: translate('hrs'),
+        highlightsTitle: translate('Your Highlights'),
+        highlightsCopy: translate('Standouts from your library this period.'),
+      }}
       onSelectHighlight={openHighlight} />} />;
 }
 
 export function mountStatisticsSummary(host, props) {
-  return mountRoot(host, <Adapter props={props} />);
+  if (host.matches('[data-statistics-preferences-root]')) return mountRoot(host, <PreferencesAdapter host={host} />);
+  return mountRoot(host, host.matches('[data-statistics-toolbar-root]')
+    ? <ToolbarAdapter host={host} />
+    : <Adapter props={props} />);
 }

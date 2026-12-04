@@ -1,0 +1,229 @@
+import React, { useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { actionIcons } from './actionIcons';
+import { HistoryRow } from './HistoryRow';
+import { Icon } from './Icon';
+import { RatingSheet } from './RatingSheet';
+import { distinctArtwork } from './statisticsHighlightScope';
+import { ToolbarMenu } from './StatisticsToolbar';
+
+const ROW_HEIGHT = 76;
+const VISIBLE_ROWS = 6;
+const CONTENT_MODES = { overall: 'Highlight', time: 'Combined', rated: 'Rated' };
+const TYPE_COLORS = {
+  movie: 'warning', tv: 'success', anime: 'link', game: 'ratingStar',
+  podcast: 'link', music: 'streak', book: 'success', manga: 'streak',
+};
+const LIGHT_TYPE_COLORS = {
+  movie: '#994b00', tv: '#087253', anime: '#3546a3', game: '#805600',
+  podcast: '#6341ab', music: '#a52a5a', book: '#087253', manga: '#a52a5a',
+};
+const INTEREST_COLORS = ['game', 'podcast', 'tv', 'movie', 'music', 'anime'];
+const TYPE_ICONS = {
+  movie: 'monitor', tv: 'monitor', anime: 'monitor', video: 'play', game: 'cube', boardgame: 'cube',
+  podcast: 'audioLines', music: 'disc', book: 'book', manga: 'book', comic: 'book',
+};
+const INTEREST_LABELS = {
+  genres: 'Genre', tags: 'Tag', years: 'Release Year', countries: 'Country',
+  languages: 'Language', platforms: 'Platform', artists: 'Artist', albums: 'Album',
+};
+const INTEREST_UNITS = { platforms: 'game', artists: 'track', albums: 'track' };
+const duration = minutes => {
+  const total = Math.round(minutes || 0);
+  const hours = Math.floor(total / 60);
+  const rest = total % 60;
+  return hours ? `${hours}h ${String(rest).padStart(2, '0')}min` : `${rest}min`;
+};
+const timeOrder = (a, b) => b.minutes - a.minutes || b.count - a.count || a.title.localeCompare(b.title);
+
+export function StatisticsSectionHeading({ title, subtitle, icon, tint, palette, menu, testID, singleLine }) {
+  return <View testID={testID} style={styles.heading}>
+    <View style={[styles.badge, { backgroundColor: palette.surface }]}>
+      {icon ? <Icon spec={actionIcons[icon]} size={15} color={tint} />
+        : <Text style={{ color: palette.link, fontSize: 13 }}>{'\u2726'}</Text>}
+    </View>
+    <View style={styles.headingCopy}>
+      <Text accessibilityRole="header" style={[styles.headingTitle, { color: palette.text }]}>{title}</Text>
+      <Text numberOfLines={singleLine ? 1 : undefined}
+        style={[styles.headingSubtitle, { color: palette.textMuted }]}>{subtitle}</Text>
+    </View>
+    {menu}
+  </View>;
+}
+
+function interestRows(groups, kinds, contributors) {
+  const merged = new Map();
+  for (const kind of kinds) {
+    for (const row of groups?.[kind] || []) {
+      if (!merged.has(row.group)) merged.set(row.group, { ...row, key: row.group, minutes: 0, count: 0, rows: [] });
+      const match = merged.get(row.group);
+      match.minutes += row.minutes;
+      match.count += row.count;
+      match.rows.push(...row.rows.map(key => contributors[key]).filter(Boolean));
+    }
+  }
+  const ranked = [...merged.values()].sort(timeOrder).slice(0, 20).map(row => {
+    const rows = row.rows.sort(timeOrder).slice(0, 20);
+    const artworkChoices = rows.filter(entry => entry.image);
+    return { ...row, rows, artworkChoices, image: artworkChoices[0]?.image, href: artworkChoices[0]?.href };
+  });
+  return distinctArtwork(ranked);
+}
+
+function supportingText(row) {
+  return [
+    row.minutes > 0 ? duration(row.minutes) : '',
+    row.count > 0 && row.unit ? `${row.count.toLocaleString()} ${row.unit}` : '',
+  ].filter(Boolean).join(' · ');
+}
+
+function Metric({ row, denominator, color, palette }) {
+  const share = denominator > 0 && row.minutes > 0 ? Math.min(1, row.minutes / denominator) : null;
+  if (row.scoreLabel == null && share == null) return null;
+  const percent = share == null ? null : Math.round(share * 100);
+  return <View style={styles.metric}>
+    <Text accessibilityLabel={percent == null ? undefined : `${percent === 0 ? 'Less than one' : percent} percent of tracked time`}
+      style={[styles.metricValue, { color: palette.text }]}>
+      {row.scoreLabel ?? (percent === 0 ? '<1%' : `${percent}%`)}
+    </Text>
+    {share == null ? null : <View style={[styles.track, { backgroundColor: palette.border }]}>
+      <View style={[styles.track, { backgroundColor: color, width: `${share * 100}%` }]} />
+    </View>}
+  </View>;
+}
+
+function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limit = true }) {
+  const items = rows.map((row, index) => {
+    const colorKind = row.group ? INTEREST_COLORS[index % INTEREST_COLORS.length] : row.kind;
+    const color = (palette.light && LIGHT_TYPE_COLORS[colorKind]) || palette[TYPE_COLORS[colorKind]] || palette.link;
+    return <HistoryRow key={row.key} entry={{
+      ...row,
+      image: { src: row.image },
+      landscape: row.image,
+      testID: `${testID}-row-${index}`,
+      typeColor: color,
+      typeIcon: row.group ? 'tag' : TYPE_ICONS[row.kind],
+      subtitle: supportingText(row),
+    }} palette={palette} onOpen={onSelect && (limit || row.href) ? () => onSelect(row) : undefined}
+      ranking={{
+        narrow,
+        style: [styles.row, { borderBottomColor: palette.border }, index === rows.length - 1 && styles.lastRow],
+        accessory: <Metric row={row} denominator={denominator} color={color} palette={palette} />,
+      }} />;
+  });
+  return limit && rows.length > VISIBLE_ROWS
+    ? <ScrollView testID={testID} nestedScrollEnabled style={styles.visibleRows}>{items}</ScrollView>
+    : <View testID={testID}>{items}</View>;
+}
+
+export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenItem, renderSheet }) {
+  const [contentMode, setContentMode] = useState('overall');
+  const [interestMode, setInterestMode] = useState('genres');
+  const [width, setWidth] = useState(0);
+  const [detail, setDetail] = useState(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  function openDetail(next) {
+    setDetail(next);
+    setDetailOpen(true);
+  }
+  const data = model.rankings;
+  if (!data?.available?.length) return null;
+
+  const selected = model.mediaTypes?.selected || [];
+  const kinds = data.available.filter(kind => !selected.length || selected.includes(kind));
+  const timeRows = kinds.flatMap(kind => data.content?.[kind] || []);
+  const ratedRows = kinds.flatMap(kind => data.rated?.[kind] || []);
+  const overallRows = kinds.flatMap(kind => data.content?.[kind]?.slice(0, 1) || []);
+  const content = {
+    overall: overallRows.sort(timeOrder),
+    time: timeRows.sort(timeOrder).slice(0, 20),
+    rated: ratedRows.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)).slice(0, 20),
+  };
+  const contentKeys = Object.keys(CONTENT_MODES).filter(key => content[key]?.length);
+  const interestKeys = Object.keys(data.interestModes || {}).filter(key =>
+    kinds.some(kind => data.interests?.[key]?.[kind]?.length));
+  const activeContent = contentKeys.includes(contentMode) ? contentMode : contentKeys[0];
+  const activeInterest = interestKeys.includes(interestMode) ? interestMode : interestKeys[0];
+  const interests = activeInterest ? interestRows(data.interests[activeInterest], kinds, data.contributorRows || {}) : [];
+  const total = kinds.reduce((sum, kind) => sum + (data.totals?.[kind] || 0), 0);
+  const narrow = width < 370;
+  const modeMenu = (id, title, modes, keys, active, change) => <Menu id={id}
+    label={modes[active]} accessibilityLabel={`${title}: ${modes[active]}`} compact align="end"
+    items={keys.map(value => ({ value, label: modes[value], checked: value === active, onPress: () => change(value) }))}
+    closeLabel="Close" palette={palette} />;
+  const rangeLabel = model.rankingRange || model.range?.label;
+  const contentTitle = 'Top Content';
+  const interestsTitle = 'Top Interests';
+  if (!activeContent && !activeInterest) return null;
+
+  const sheet = detail && {
+    open: detailOpen,
+    title: detail.title,
+    subtitle: detail.subtitle,
+    onClose: () => setDetailOpen(false),
+    onDismissed: () => { if (!detailOpen) setDetail(null); },
+    children: <>
+      {detail.summary ? <Text style={[styles.detailTotal, { color: palette.link }]}>{detail.summary}</Text> : null}
+      <Text accessibilityRole="header" style={[styles.headingTitle, { color: palette.text }]}>{detail.heading}</Text>
+      <RankedRows rows={detail.rows} palette={palette} narrow testID="stats-ranking-detail" limit={false}
+        denominator={detail.denominator} onSelect={onOpenItem && (row => { setDetailOpen(false); onOpenItem(row); })} />
+      {detail.count > detail.rows.length ? <Text style={{ color: palette.textMuted }}>
+        {detail.count.toLocaleString()} contributing titles
+      </Text> : null}
+    </>,
+  };
+  return <View testID="stats-rankings" onLayout={event => setWidth(event.nativeEvent.layout.width)}
+    style={[styles.sections, width >= 840 && styles.sideBySide]}>
+    {activeContent ? <View style={styles.section}>
+      <StatisticsSectionHeading title={contentTitle} subtitle="Leaders for this period." singleLine
+        icon="trophy" tint={palette.ratingStar} palette={palette}
+        menu={modeMenu('top-content', contentTitle, CONTENT_MODES, contentKeys, activeContent, setContentMode)} />
+      <RankedRows rows={content[activeContent]} palette={palette} narrow={narrow} testID="stats-top-content"
+        denominator={total} onSelect={row => openDetail({
+          title: row.typeLabel,
+          heading: 'Top ranked content',
+          subtitle: [CONTENT_MODES[activeContent], rangeLabel].filter(Boolean).join(' · '),
+          rows: (activeContent === 'rated' ? data.rated : data.content)[row.kind] || [],
+          denominator: activeContent === 'rated' ? null : total,
+        })} />
+    </View> : null}
+    {activeInterest ? <View style={styles.section}>
+      <StatisticsSectionHeading title={interestsTitle} subtitle="What held your attention this period."
+        icon="pulse" tint={palette.link} palette={palette}
+        menu={modeMenu('top-interests', interestsTitle, data.interestModes, interestKeys, activeInterest, setInterestMode)} />
+      <RankedRows rows={interests.map(row => ({
+        ...row,
+        typeLabel: INTEREST_LABELS[activeInterest],
+        unit: (INTEREST_UNITS[activeInterest] || 'title') + (row.count === 1 ? '' : 's'),
+      }))}
+        palette={palette} narrow={narrow} testID="stats-top-interests" denominator={total} onSelect={row => openDetail({
+          title: row.title,
+          heading: 'Top contributing content',
+          subtitle: [row.typeLabel, rangeLabel].filter(Boolean).join(' · '),
+          summary: duration(row.minutes),
+          count: row.count,
+          rows: row.rows,
+        })} />
+    </View> : null}
+    {sheet ? (renderSheet ? renderSheet(sheet) : <RatingSheet open={sheet.open} title={sheet.title} subtitle={sheet.subtitle}
+      onClose={sheet.onClose} palette={palette} fitContent>{sheet.children}</RatingSheet>) : null}
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  sections: { gap: 22, width: '100%' },
+  sideBySide: { flexDirection: 'row' },
+  section: { flex: 1, minWidth: 0 },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  badge: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  headingCopy: { flex: 1, minWidth: 0 },
+  headingTitle: { fontSize: 15, lineHeight: 19, fontWeight: '700' },
+  headingSubtitle: { fontSize: 12, lineHeight: 16 },
+  row: { minHeight: ROW_HEIGHT, paddingVertical: 3, borderBottomWidth: StyleSheet.hairlineWidth },
+  lastRow: { borderBottomWidth: 0 },
+  visibleRows: { maxHeight: ROW_HEIGHT * VISIBLE_ROWS },
+  metric: { width: 47, gap: 5, alignItems: 'flex-end', marginRight: 3 },
+  metricValue: { fontSize: 15, lineHeight: 18, fontWeight: '700' },
+  track: { width: '100%', height: 5, borderRadius: 3 },
+  detailTotal: { fontSize: 26, lineHeight: 30, fontWeight: '700' },
+});

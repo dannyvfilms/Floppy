@@ -18,6 +18,7 @@ from rest_framework.response import Response
 from app import statistics_cache, stats_cast_crew
 from app import statistics_views as web_statistics
 from app.models import MediaTypes
+from app.statistics_goal_cards import build_goal_cards
 from app.statistics_views import (
     _get_predefined_range_date_strings,
     _identify_predefined_range,
@@ -179,22 +180,6 @@ def _media_type_gate(user):
     }
 
 
-def _activity_period_label(range_name, selected):
-    """Name the compared period the way the web activity card does."""
-    shorthand = {
-        "Today": "yesterday",
-        "Yesterday": "previous day",
-        "This Week": "last week",
-        "This Month": "last month",
-        "This Year": "last year",
-    }
-    if range_name and range_name.lower().startswith("last"):
-        return range_name.lower()
-    if range_name in shorthand:
-        return shorthand[range_name]
-    return web_statistics.STATISTICS_COMPARE_LABELS.get(selected, "").lower()
-
-
 def _comparison_block(request, data, start_date, end_date, range_name):
     """Return the Compare-to section: options plus per-type deltas."""
     web = web_statistics
@@ -257,7 +242,7 @@ def _comparison_block(request, data, start_date, end_date, range_name):
         duration_format=getattr(request.user, "duration_format", "hours_minutes"),
     ).get("all")
     section = web._statistics_comparison_section(request.user, context, data)
-    period_label = _activity_period_label(range_name, selected)
+    period_label = web._statistics_activity_period_label(range_name, selected)
     section["total"] = {
         "periodLabel": period_label,
         **web._statistics_comparison(total_comparison or {}, period_label),
@@ -314,12 +299,33 @@ class StatisticsOverviewView(drf_views.APIView):
             end_date,
             range_name,
         )
+        goals = build_goal_cards(data, request.user, start_date, end_date)
+        public_cards = [*goals["all"], *goals["mediumByType"].values(), *goals["memories"]["all"]]
+        for groups in (goals["byType"], goals["candidatesByType"], goals["genresByType"], goals["memories"]["byType"]):
+            for cards in groups.values():
+                public_cards.extend(cards)
+        for card in public_cards:
+            for cover in (card, *card.get("artworkChoices", [])):
+                if cover["image"].startswith("/"):
+                    cover["image"] = request.build_absolute_uri(cover["image"])
+        statistics = _json_safe(data)
+        rankings = statistics.get("rankings", {})
+        ranked_rows = list(rankings.get("contributorRows", {}).values())
+        for group in ("content", "rated"):
+            for rows in rankings.get(group, {}).values():
+                ranked_rows.extend(rows)
+        for entry in ranked_rows:
+            if entry["image"].startswith("/"):
+                entry["image"] = request.build_absolute_uri(entry["image"])
         return Response(
             {
                 "range": {
                     "start_date": start_date,
                     "end_date": end_date,
                     "range_name": range_name,
+                    "days": web_statistics._statistics_range_days(
+                        start_date, end_date, (data.get("summary_stats_by_type") or {}).get("all") or {},
+                    ),
                     "label": web_statistics._format_statistics_range_label(
                         request.user,
                         start_date,
@@ -329,7 +335,8 @@ class StatisticsOverviewView(drf_views.APIView):
                 "building": building,
                 "comparison": compare,
                 "media_types": _media_type_gate(request.user),
-                "statistics": _json_safe(data),
+                "highlightGoals": goals,
+                "statistics": statistics,
             },
             status=HTTP.OK,
         )

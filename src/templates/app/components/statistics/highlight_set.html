@@ -1,8 +1,14 @@
-{% load app_tags %}
-{# React (mountStatisticsSummary) draws the highlight cards; the shell below is the first paint. #}
-{% statistics_highlight_cards highlights as highlight_cards %}
-<div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-  {% for card in highlight_cards %}
-    {% include "app/components/card_shell.html" with href=card.href title=card.title image=card.image|image_url aspect="3/2" %}
+{# First-paint fallback for the shared Statistics goal rail. #}
+<div class="stats-highlight-fallback" tabindex="0">
+  {% for card in goals %}
+    {% if card.href %}<a href="{{ card.href }}" class="stats-highlight-fallback-card">
+    {% else %}<div class="stats-highlight-fallback-card">{% endif %}
+      {% if card.image %}<img alt="" loading="lazy" decoding="sync" src="{{ card.image }}">{% endif %}
+      <span class="stats-highlight-fallback-chip">{{ card.label }}</span>
+      <div class="stats-highlight-fallback-copy">
+        <strong>{{ card.title }}</strong>
+        {% if card.metric or card.subtitle %}<p>{{ card.metric }}{% if card.metric and card.subtitle %} · {% endif %}{{ card.subtitle }}</p>{% endif %}
+      </div>
+    {% if card.href %}</a>{% else %}</div>{% endif %}
   {% endfor %}
 </div>

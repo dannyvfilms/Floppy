@@ -7,22 +7,59 @@
  * hero and summary rows are siblings in the fallback; the shared component
  * places a 1rem gap between them.
  */
-[data-statistics-summary-root] > .stats-summary-row {
-  margin-top: 1rem;
+[data-statistics-summary-root]:has(> .stats-hero-row) {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
-/* The fallback hides its summary card values until Alpine runs; reserve the
-   settled card height so filling them cannot move the page. */
+[data-statistics-summary-root] > .stats-summary-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+}
+
+[data-statistics-summary-root] .stats-summary-row > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+
+[data-statistics-summary-root] .stats-summary-row h3 {
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.stats-summary-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  color: var(--color-link);
+  background: color-mix(in srgb, currentColor 25%, transparent);
+}
+
+.stats-summary-rating { color: #facc15; }
+.stats-summary-active { color: #34d399; }
+.stats-summary-streak { color: #fb7185; }
+
 @media (min-width: 1024px) {
   [data-statistics-summary-root] .stats-summary-row > div {
-    min-height: 121px;
+    min-height: 88px;
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 
-/* Alpine reveals the compare trigger and fills the consumption tiles after
-   the first paint. Reserve both so the toolbar and the rows below stay put. */
-.stats-compare-wrapper[x-cloak] {
-  display: block !important;
+/* Reserve the toolbar row before the React island mounts. */
+[data-statistics-toolbar-root] {
+  min-height: 44px;
 }
 
 @media (min-width: 640px) {
@@ -38,39 +75,211 @@
 }
 
 @media (min-width: 1024px) {
-  [data-statistics-summary-root] .stats-hero-row {
-    min-height: 141px;
-  }
-
   .stats-chart-pair {
     min-height: 255px;
   }
 }
-/* The hero copy gains its numbers from Alpine after paint. Reserve the settled
-   copy height below the desktop layout so the cards do not jump. */
+.stats-hero-comparison {
+  display: flex;
+  margin-top: 10px;
+}
+
+[data-statistics-summary-root] .stats-hero-caption-wide {
+  display: none;
+}
+
+.stats-highlights-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--color-text);
+}
+
+.stats-highlights-heading h2 { font-size: 15px; line-height: 19px; font-weight: 700; }
+.stats-highlights-heading p { color: var(--color-text-muted); font-size: 12px; line-height: 16px; }
+.stats-goals-heading-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-link);
+}
+
+.stats-goals-fallback {
+  container-type: inline-size;
+}
+
+.stats-highlight-fallback {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 176px;
+  gap: 12px;
+  overflow-x: auto;
+}
+
+.stats-highlight-fallback-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  position: relative;
+  aspect-ratio: 2 / 3;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--color-surface-strong);
+}
+
+.stats-highlight-fallback-card img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.stats-highlight-fallback-copy {
+  position: relative;
+  padding: 20px 10px 10px;
+  background: linear-gradient(transparent, #111827);
+  color: #fff;
+  font-size: 14px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.stats-highlight-fallback-copy p {
+  color: #d1d5db;
+  font-size: 12px;
+  line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stats-highlight-fallback-chip {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  border-radius: 4px;
+  padding: 4px 6px;
+  background-color: #111827e6;
+  color: #fff;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+@container (width < 552px) {
+  .stats-highlight-fallback {
+    grid-auto-columns: calc((100% - 12px) / 2);
+  }
+}
+
 @media (max-width: 1023px) {
-  [data-statistics-summary-root] .stats-hero-text {
-    min-height: 163px;
-    justify-content: flex-start;
+  .statistics-page .stats-toolbar-spacing {
+    margin-bottom: 10px;
   }
-}
 
-/* Same reservation for the stacked summary cards below the desktop layout. */
-@media (max-width: 399px) {
+  [data-statistics-summary-root] .stats-hero-title {
+    font-size: 22px;
+    line-height: 1.1;
+  }
+
+  [data-statistics-summary-root] .stats-hero-caption,
+  .stats-hero-comparison {
+    margin-top: 10px;
+    padding-bottom: 0;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  [data-statistics-summary-root] .stats-hero-caption > :first-child,
+  .stats-hero-comparison > :first-child {
+    width: 19px;
+    height: 19px;
+  }
+
+  [data-statistics-summary-root] > .stats-summary-row {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    overflow-x: auto;
+  }
+
   [data-statistics-summary-root] .stats-summary-row > div {
-    min-height: 126px;
-  }
-}
-
-@media (min-width: 400px) and (max-width: 639px) {
-  [data-statistics-summary-root] .stats-summary-row > div {
-    min-height: 84px;
-  }
-}
-
-@media (max-width: 1023px) {
-  [data-statistics-summary-root] .stats-hero-text > div {
-    align-items: flex-start;
+    flex: 0 0 clamp(114px, calc((100% - 16px) / 3), 152px);
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
     min-height: 52px;
+    padding: 6px;
+    padding-inline-start: 10px;
   }
+
+  [data-statistics-summary-root] .stats-summary-row > div > div:first-child {
+    width: 28px;
+    height: 28px;
+  }
+
+  [data-statistics-summary-root] .stats-summary-row .font-bold {
+    font-size: 15px;
+    line-height: 20px;
+  }
+
+  [data-statistics-summary-root] .stats-summary-active + div .font-bold {
+    font-size: 10px;
+  }
+
+  [data-statistics-summary-root] .stats-summary-row h3 {
+    font-size: 10px;
+    line-height: 13px;
+  }
+
+}
+
+[data-statistics-preferences-root] [data-testid="stats-preferences-trigger"] {
+  position: fixed;
+  z-index: 40;
+  bottom: 24px;
+  right: max(24px, var(--safe-right));
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 20%);
+  transition: background-color 150ms, border-color 150ms;
+}
+
+[data-testid="stats-preferences-footer"] {
+  padding-bottom: max(16px, calc(8px + var(--safe-bottom)));
+}
+
+/* Safari tabs paint an outer rail outside the touchable viewport. Place the
+   glass button only in a Duo side inset that is inside the layout viewport. */
+html:not([data-safari-rail]) [data-statistics-preferences-root][data-statistics-inset-rail] {
+  --stats-rail-width: var(--safe-right);
+  --stats-rail-size: min(44px, calc(var(--stats-rail-width) - 12px));
+  --stats-rail-gutter: calc((var(--stats-rail-width) - var(--stats-rail-size)) / 2);
+}
+
+html:not([data-safari-rail]) [data-statistics-preferences-root][data-statistics-inset-rail="left"] {
+  --stats-rail-width: var(--safe-left);
+}
+
+html:not([data-safari-rail]) [data-statistics-preferences-root][data-statistics-inset-rail] [data-testid="stats-preferences-trigger"] {
+  width: var(--stats-rail-size);
+  height: var(--stats-rail-size);
+  right: var(--stats-rail-gutter);
+  --stats-button-surface: color-mix(in srgb, var(--color-surface-strong) 70%, transparent);
+  --stats-button-ink: var(--color-text);
+  border: 1px solid color-mix(in srgb, var(--color-text) 21%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+}
+
+html:not([data-safari-rail]) [data-statistics-preferences-root][data-statistics-inset-rail="left"] [data-testid="stats-preferences-trigger"] {
+  right: auto;
+  left: var(--stats-rail-gutter);
 }
