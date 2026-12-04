@@ -94,4 +94,4 @@ class StaticJavascriptViewTests(TestCase):
 
         body = response.content.decode()
         self.assertIn("function dateRangePicker(options = {}) {", body)
-        self.assertIn("consumptionTiles() {", body)
+        self.assertIn("window.dateRangePicker = dateRangePicker", body)
