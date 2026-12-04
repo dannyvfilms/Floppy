@@ -253,7 +253,7 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
   const compact = width >= 1024 && width < 1536;
   const desktop = width >= 1024;
   const [rowWidth, setRowWidth] = useState(0);
-  const cardWidth = Math.max(114, Math.min(152, ((rowWidth || width) - 16) / 3));
+  const cardWidth = Math.max(124, Math.min(152, ((rowWidth || width) - 16) / 3));
   const gap = desktop ? 16 : 8;
   const layout = {
     card: {
@@ -269,7 +269,7 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
     iconSize: !desktop ? 17 : compact ? 20 : 24,
     labelSize: desktop ? 14 : 10,
     labelLine: desktop ? 20 : 13,
-    valueSize: !desktop ? 15 : compact ? 17 : 20,
+    valueSize: !desktop ? 14 : compact ? 17 : 20,
     suffixSize: desktop ? 18 : 11,
     minHeight: desktop ? 88 : 52,
   };
@@ -303,7 +303,7 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
       value={completion} palette={colors} layout={layout} />,
     <SummaryCard key="active" icon="calendar" color={colors.activeDay}
       iconBackground="rgba(5, 150, 105, 0.2)" label={copy.mostActiveDay}
-      value={mostActiveValue} valueSize={desktop ? undefined : 10} palette={colors} layout={layout} />,
+      value={mostActiveValue} valueSize={desktop ? (compact ? 15 : undefined) : 10} palette={colors} layout={layout} />,
     <SummaryCard key="streak" icon="flame" color={colors.streak}
       iconBackground="rgba(220, 38, 38, 0.2)" label={copy.currentStreak}
       value={streakValue} palette={colors} layout={layout} />,
