@@ -7,11 +7,16 @@
  * hero and summary rows are siblings in the fallback; the shared component
  * places a 1rem gap between them.
  */
+[data-statistics-summary-root]:has(> .stats-hero-row) {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
 [data-statistics-summary-root] > .stats-summary-row {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 16px;
-  margin-top: 1rem;
 }
 
 [data-statistics-summary-root] .stats-summary-row > div {
@@ -70,10 +75,6 @@
 }
 
 @media (min-width: 1024px) {
-  [data-statistics-summary-root] .stats-hero-row {
-    min-height: 141px;
-  }
-
   .stats-chart-pair {
     min-height: 255px;
   }
@@ -83,16 +84,41 @@
   margin-top: 10px;
 }
 
-[data-statistics-summary-root] .stats-hero-caption-wide,
-.stats-highlights-heading {
+[data-statistics-summary-root] .stats-hero-caption-wide {
   display: none;
+}
+
+.stats-highlights-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--color-text);
+}
+
+.stats-highlights-heading h2 { font-size: 15px; line-height: 19px; font-weight: 700; }
+.stats-highlights-heading p { color: var(--color-text-muted); font-size: 12px; line-height: 16px; }
+.stats-goals-heading-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-link);
+}
+
+.stats-goals-fallback {
+  container-type: inline-size;
 }
 
 .stats-highlight-fallback {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 16px;
+  grid-auto-columns: 176px;
+  gap: 12px;
+  overflow-x: auto;
 }
 
 .stats-highlight-fallback-card {
@@ -100,7 +126,7 @@
   flex-direction: column;
   justify-content: flex-end;
   position: relative;
-  aspect-ratio: 3 / 2;
+  aspect-ratio: 2 / 3;
   border-radius: 12px;
   overflow: hidden;
   background: var(--color-surface-strong);
@@ -128,35 +154,33 @@
   color: #d1d5db;
   font-size: 12px;
   line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-@media (max-width: 639px) {
-  .stats-highlight-fallback {
-    grid-auto-columns: 100%;
-    gap: 0;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-  }
+.stats-highlight-fallback-chip {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  border-radius: 4px;
+  padding: 4px 6px;
+  background-color: #111827e6;
+  color: #fff;
+  font-size: 11px;
+  line-height: 14px;
+}
 
-  .stats-highlight-fallback-card {
-    scroll-snap-align: start;
+@container (width < 552px) {
+  .stats-highlight-fallback {
+    grid-auto-columns: calc((100% - 12px) / 2);
   }
 }
 
 @media (max-width: 1023px) {
   .statistics-page .stats-toolbar-spacing {
     margin-bottom: 10px;
-  }
-
-  /* Apply the shared overview's order and sizing before the island mounts. */
-  [data-statistics-summary-root]:has(> .stats-hero-row) {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-
-  [data-statistics-summary-root] > .stats-hero-row {
-    display: contents;
   }
 
   [data-statistics-summary-root] .stats-hero-title {
@@ -176,11 +200,6 @@
   .stats-hero-comparison > :first-child {
     width: 19px;
     height: 19px;
-  }
-
-  [data-statistics-summary-root] .stats-hero-cards {
-    order: 1;
-    margin: 0;
   }
 
   [data-statistics-summary-root] > .stats-summary-row {
@@ -219,19 +238,6 @@
     line-height: 13px;
   }
 
-  .stats-highlights-heading h2 {
-    font-size: 15px;
-    line-height: 19px;
-  }
-
-  .stats-highlights-heading p {
-    font-size: 12px;
-    line-height: 16px;
-  }
-
-  .stats-highlights-heading {
-    display: flex;
-  }
 }
 
 [data-statistics-preferences-root] [data-testid="stats-preferences-trigger"] {

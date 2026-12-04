@@ -22,6 +22,7 @@ from app import statistics as stats
 from app.log_safety import exception_summary
 from app.models import MediaTypes, Status
 from app.providers import tvdb
+from app.statistics_goal_cards import build_goal_cards, highlight_scope
 from app.statistics_talent import (
     TALENT_MEDIA_TYPES,
     _aggregate_top_talent,
@@ -871,12 +872,22 @@ def _build_statistics_react_props(user, context, statistics_data):
     }
 
     built_at = context.get("statistics_built_at")
+    goals = {"all": [], "byType": {}}
+    if not context.get("database_error"):
+        goals = build_goal_cards(
+            statistics_data, user, context.get("start_date"), context.get("end_date"),
+        )
+    selected_types = _normalize_statistics_media_types(context.get("selected_media_types"))
+    initial_goals, initial_memories = highlight_scope(goals, selected_types)
     return {
         "summary": {
             "all": summary_all,
             "rangeDays": range_days,
             "avgDailyHours": summary_all["totalMinutes"] / (60 * range_days) if range_days else None,
             "types": summary_types,
+            "selectedMediaTypes": selected_types,
+            "highlightGoals": goals,
+            "initialHighlightGoals": [*initial_goals, *initial_memories],
             "highlights": {
                 "all": _statistics_highlights_model(history_highlights, user),
                 "types": {
@@ -1647,7 +1658,7 @@ def statistics(request):
 
         selected_media_types = ",".join(
             _normalize_statistics_media_types(
-                getattr(request.user, "statistics_default_media_types", ""),
+                request.GET.get("media-type", getattr(request.user, "statistics_default_media_types", "")),
                 allowed=set(request.user.get_enabled_media_types())
                 | {
                     MediaTypes.TV.value,

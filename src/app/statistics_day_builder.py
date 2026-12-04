@@ -469,6 +469,7 @@ def _build_prefetch_for_range(user, day_list):
                     "video__status",
                     "video__score",
                     "video__length_seconds",
+                    "video__channel",
                 )
                 .iterator(chunk_size=2000),
             ),
@@ -593,6 +594,11 @@ def _add_boardgame_rows(
                 hour_minutes[key][hour] += value
         minutes_by_type[key] += minutes
         daily_minutes_by_type[key] += minutes
+        if minutes:
+            update_top_played(
+                key, row.get("item_id"), row.get("id"), activity_dt=activity_dt,
+                duration_minutes=minutes,
+            )
 
 
 def _add_music_plays(
@@ -770,6 +776,8 @@ def _add_music_plays(
             genres = _coerce_genre_list(artist.genres)
         elif getattr(music, "track", None) and music.track.genres:
             genres = _coerce_genre_list(music.track.genres)
+        if genres:
+            track_stats["genres"] = genres
 
         if runtime_minutes > 0 and not genres:
             missing_genres += 1
@@ -1163,6 +1171,8 @@ def build_stats_for_day(
         plays=0,
         episode_count=0,
         activity_dt=None,
+        duration_minutes=0,
+        channel="",
     ):
         if not item_id:
             return
@@ -1180,6 +1190,10 @@ def build_stats_for_day(
         entry["minutes"] += minutes or 0
         entry["plays"] += plays or 0
         entry["episode_count"] += episode_count or 0
+        if channel:
+            entry["channel"] = channel
+        if duration_minutes:
+            entry["duration_minutes"] = entry.get("duration_minutes", 0) + duration_minutes
         activity_dt = _localize_datetime(activity_dt) if activity_dt else None
         if activity_dt and (
             entry["activity_dt"] is None or activity_dt > entry["activity_dt"]
@@ -1802,6 +1816,7 @@ def build_stats_for_day(
                     "video__status",
                     "video__score",
                     "video__length_seconds",
+                    "video__channel",
                 )
                 .iterator(chunk_size=1000)
             )
@@ -1818,6 +1833,11 @@ def build_stats_for_day(
             _add_hour(MediaTypes.VIDEO.value, localized, runtime_minutes)
             minutes_by_type[MediaTypes.VIDEO.value] += runtime_minutes
             daily_minutes_by_type[MediaTypes.VIDEO.value] += runtime_minutes
+            _update_top_played(
+                MediaTypes.VIDEO.value, play.get("video__item_id"), play.get("video__id"),
+                minutes=runtime_minutes, plays=1, activity_dt=play["end_date"],
+                channel=play.get("video__channel") or "",
+            )
             _update_item_meta(
                 MediaTypes.VIDEO.value,
                 play.get("video__item_id"),
@@ -1902,6 +1922,16 @@ def build_stats_for_day(
                     hour_minutes[media_type][hour] += value
             minutes_by_type[media_type] += reading_minutes
             daily_minutes_by_type[media_type] += reading_minutes
+            if reading_minutes:
+                _update_top_played(
+                    media_type, row.get("item_id"), row.get("id"),
+                    activity_dt=activity_dt, duration_minutes=reading_minutes,
+                )
+                for genre in _coerce_genre_list(row.get("item__genres")):
+                    name = str(genre).title()
+                    rollup = reading_genres[media_type][name]
+                    rollup["minutes"] = rollup.get("minutes", 0) + reading_minutes
+                    rollup["name"] = name
             total_minutes = row.get("progress") or 0
             if total_minutes <= 0:
                 continue
@@ -2094,6 +2124,7 @@ def build_stats_for_day(
         for genre, payload in reading_genres[reading_type].items():
             reading_payload[genre] = {
                 "units": payload["units"],
+                "minutes": payload.get("minutes", 0),
                 "titles": len(payload["titles"]),
                 "name": payload["name"],
             }

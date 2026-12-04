@@ -34,6 +34,8 @@ recorded duration, its elapsed start-to-end interval supplies minutes, split
 at local day boundaries; it does not replace pages or play counts. Recorded
 durations take precedence, and audiobook listening sessions remain separate.
 
+Statistics Highlights uses the same day payloads for engaged titles. Range snapshots cache eligible genre, medium, decade, and platform artwork using recorded engagement among matching titles that have covers. Each candidate group keeps a small ranked set of matching posters. The Highlights model reserves the title cards’ covers and prefers unused illustrations for aggregate cards. Platform artwork follows the same collection selection and unambiguous platform metadata as the ranking. Range snapshots keep the release and personal anniversaries separately so both can appear when available. The web and API adapters use the same goal model and restrict Highest Rated by the date the score was given.
+
 ## Durable state (`app/models/statistics.py`)
 
 * `StatisticsDirtyDay(user, day, token)` — one row per dirty day. Marking is an

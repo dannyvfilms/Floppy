@@ -18,6 +18,7 @@ from rest_framework.response import Response
 from app import statistics_cache, stats_cast_crew
 from app import statistics_views as web_statistics
 from app.models import MediaTypes
+from app.statistics_goal_cards import build_goal_cards
 from app.statistics_views import (
     _get_predefined_range_date_strings,
     _identify_predefined_range,
@@ -289,6 +290,15 @@ class StatisticsOverviewView(drf_views.APIView):
             end_date,
             range_name,
         )
+        goals = build_goal_cards(data, request.user, start_date, end_date)
+        public_cards = [*goals["all"], *goals["mediumByType"].values(), *goals["memories"]["all"]]
+        for groups in (goals["byType"], goals["candidatesByType"], goals["genresByType"], goals["memories"]["byType"]):
+            for cards in groups.values():
+                public_cards.extend(cards)
+        for card in public_cards:
+            for cover in (card, *card.get("artworkChoices", [])):
+                if cover["image"].startswith("/"):
+                    cover["image"] = request.build_absolute_uri(cover["image"])
         return Response(
             {
                 "range": {
@@ -307,6 +317,7 @@ class StatisticsOverviewView(drf_views.APIView):
                 "building": building,
                 "comparison": compare,
                 "media_types": _media_type_gate(request.user),
+                "highlightGoals": goals,
                 "statistics": _json_safe(data),
             },
             status=HTTP.OK,

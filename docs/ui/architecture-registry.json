@@ -469,16 +469,16 @@
       "register": "RAILS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Duo PWA rendered Home and detail rails; bottom padding was subsequently reduced by 4px and still needs a refreshed browser comparison."
+          "status": "verified",
+          "evidence": "Chromium measured Statistics with two cards and one gap, including the server-rendered fallback and wide phone."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Duo Expo Go rendered detail rails; bottom padding was subsequently reduced by 4px. Full Home, Search, scroll and accessibility regression remains pending."
+          "evidence": "iPhone Duo in Expo Go rendered the fitted Statistics rail and scrolled to the platform artwork."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiled the shared rail through the native shell; no emulator run was performed."
+          "status": "verified",
+          "evidence": "Android API 35 in Expo Go rendered the fitted Statistics rail."
         }
       }
     },
@@ -1261,15 +1261,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium verified the equal compact cards, full metric values, and vertical alignment of the comparison trigger. Phone, landscape and desktop frames were captured."
+          "evidence": "Chromium verified the fitted Highlights cards and the history moments appended to the same row in React and the server fallback."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Expo Go on the iPhone Duo simulator verified the History grid scroll edge, the compact card typography and leading space, and the centered comparison trigger."
+          "evidence": "Expo Go on the iPhone Duo simulator reached the anniversary cards by swiping the Highlights rail."
         },
         "android": {
           "status": "verified",
-          "evidence": "Expo Go on the API 35 emulator verified the compact metric card treatment in the standard Android shell."
+          "evidence": "Expo Go on Android API 35 reached the anniversary cards by swiping the Highlights rail."
         }
       }
     },
@@ -2530,17 +2530,18 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Quick status, the nested submenu and long-press navigation handling are not runtime verified. Native person/studio credit grids use canonical shared card models and an opt-in hover-line policy; paired pre-fix screenshots showed drift and post-fix browser comparison is pending. Existing browser adapter and other model defaults are unchanged."
+          "evidence": "Quick status, the nested submenu and long-press navigation handling are not runtime verified. Native person/studio credit grids use canonical shared card models and an opt-in hover-line policy; paired pre-fix screenshots showed drift and post-fix browser comparison is pending. Existing browser adapter and other model defaults are unchanged. Chromium verified wrapped titles and persistent Statistics goal metrics."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "The user captured the previous nested Menu presentation; its replacement with a menu-style Picker and full-card context-menu preview shape have not been runtime verified. Earlier iPhone Duo (iOS 27.2) testing covered compact Home cards and one touch-action path. The new person/studio hover-line behavior has not been run on iOS. Render cost (2026-11-14): iPhone 16 Pro simulator, Expo Go: Library after five more pages keeps 45 cards mounted with no re-render of existing cards (180 mounted, 1,380 renders before); layout pixel-identical to the unchanged build."
+          "evidence": "The user captured the previous nested Menu presentation; its replacement with a menu-style Picker and full-card context-menu preview shape have not been runtime verified. Earlier iPhone Duo (iOS 27.2) testing covered compact Home cards and one touch-action path. The new person/studio hover-line behavior has not been run on iOS. Render cost (2026-11-14): iPhone 16 Pro simulator, Expo Go: Library after five more pages keeps 45 cards mounted with no re-render of existing cards (180 mounted, 1,380 renders before); layout pixel-identical to the unchanged build. iPhone Duo in Expo Go rendered the Statistics goal cards with persistent metrics."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Quick status and long-press changes are not runtime verified. Neither the shared 24px chip sizing nor Expo Go runtime interaction with the saved touch-action setting has been exercised on Android. Render cost (2026-11-14): Android API 35 emulator, Expo Go: Library after five more pages keeps 54 cards mounted with no re-render of existing cards (150 mounted, 1,350 renders before); app memory 604 MB to 540 MB."
+          "evidence": "Quick status and long-press changes are not runtime verified. Neither the shared 24px chip sizing nor Expo Go runtime interaction with the saved touch-action setting has been exercised on Android. Render cost (2026-11-14): Android API 35 emulator, Expo Go: Library after five more pages keeps 54 cards mounted with no re-render of existing cards (150 mounted, 1,350 renders before); app memory 604 MB to 540 MB. Android API 35 in Expo Go rendered the Statistics goal cards with persistent metrics."
         }
-      }
+      },
+      "purpose": "Shared React Native media card. Statistics Highlights opts into wrapped titles and persistent goal metrics."
     },
     "frontend/ui/ArtworkImage.jsx": {
       "components": [
@@ -4165,6 +4166,24 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/statisticsHighlightScope.js": {
+      "components": ["statisticsHighlightScope"],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium exercised All Media, Movies, and mixed Movie and Game selections. The JavaScript regression checks shared slots, deduplication and genre aggregation."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone Duo in Expo Go switched from All Media to Movies and displayed Favorite Decade."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Android API 35 in Expo Go rendered the curated All Media winners and reached the history moments at the end of the same rail."
+        }
+      }
+    },
     "frontend/settings/statusTones.js": {
       "components": [
         "isLightTheme",
@@ -5538,11 +5557,11 @@
       "components": [
         "MediaCard"
       ],
-      "purpose": "Browser MediaCard implementation shared by list item cards and Now Playing; it preserves the existing grid/poster artwork and gradient behavior and accepts an optional header slot.",
+      "purpose": "Browser implementation for the shared MediaCard contract, including wrapped titles and persistent goal metrics for Statistics Highlights.",
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Quick status and long-press changes are not runtime verified. The browser adapter places status and next-episode chips in opposing corners, so narrow cards can collide. Compact CSS selects Next and wider cards retain Next ep; generated CSS is checked, but compact-breakpoint browser runtime verification remains pending. Render cost (2026-11-14): Chromium at 2x with 4x CPU throttle on a copy of real data: Home first load renders each of 128 cards once (803 renders before); before/after screenshots differ by at most 0.02% of pixels."
+          "evidence": "Quick status and long-press changes are not runtime verified. The browser adapter places status and next-episode chips in opposing corners, so narrow cards can collide. Compact CSS selects Next and wider cards retain Next ep; generated CSS is checked, but compact-breakpoint browser runtime verification remains pending. Render cost (2026-11-14): Chromium at 2x with 4x CPU throttle on a copy of real data: Home first load renders each of 128 cards once (803 renders before); before/after screenshots differ by at most 0.02% of pixels. Chromium verified wrapped titles and persistent Statistics goal metrics."
         },
         "ios": {
           "status": "unverified",

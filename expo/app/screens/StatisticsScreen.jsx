@@ -6,6 +6,7 @@ import { Screen } from '../components/Screen';
 import StatisticsMenu, { useStatisticsRail } from '../surfaces/StatisticsMenu';
 import StatisticsPreferencesTrigger from '../surfaces/StatisticsPreferencesTrigger';
 import { renderSelectRowPicker } from '../surfaces/SelectRowPicker';
+import { routeCardHref } from '../data/serverCardCore';
 import { ShellLayoutContext } from '../surfaces/shellContext';
 import { palette, statisticsPalette } from '../theme';
 import {
@@ -172,7 +173,7 @@ export default function StatisticsScreen({ navigate, onBack }) {
     range,
     mediaTypes: { selected: types, options: remote?.mediaTypeOptions || [] },
     summary: remote?.summary || {},
-    highlights: remote?.highlights || [],
+    highlightGoals: remote?.highlightGoals || {},
     scaleMax: remote?.scaleMax || 10,
     rangeDays: remote?.rangeDays || 0,
     loading,
@@ -349,7 +350,12 @@ export default function StatisticsScreen({ navigate, onBack }) {
       onChangeMediaTypes={changeMediaTypes}
       onCompareMode={changeCompare}
       onRefresh={refresh}
-      onSelectHighlight={item => navigate('Detail', { item })}
+      onSelectHighlight={item => {
+        if (item.person) navigate('People', { identity: item.person });
+        // Expo History does not expose across-year month/day filters, so its
+        // anniversary cards retain the existing direct link to the media.
+        else routeCardHref(item.detailHref || item.href, navigate);
+      }}
       onRoleSortChange={sortBy => saveSort(transport.saveTopTalentSort, sortBy)}
       onStudioSortChange={sortBy => saveSort(transport.saveStudioSort, sortBy)}
       onTasteSortChange={sortBy => saveSort(transport.saveGenreSort, sortBy)}

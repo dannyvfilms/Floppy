@@ -1,7 +1,6 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,10 +8,12 @@ import {
   View,
 } from 'react-native';
 import { actionIcons } from './actionIcons';
-import { ArtworkImage } from './ArtworkImage';
 import { Button } from './Button';
-import { CardScrim } from './CardScrim';
+import { SHELF_CARD_WIDTHS } from './HomeShelves';
 import { Icon } from './Icon';
+import { MediaCard } from './MediaCard';
+import { Rail } from './Rail';
+import { statisticsHighlightScope } from './statisticsHighlightScope';
 import { Tooltip } from './controls/Tooltip';
 import { statisticsButtonPalette, StatisticsToolbar } from './StatisticsToolbar';
 
@@ -66,11 +67,8 @@ const DEFAULT_LABELS = {
   retry: 'Try again',
   empty: 'Nothing tracked in this range',
   emptyCopy: 'Choose a wider range or add something to your library.',
-  firstPlay: 'First Play',
-  lastPlay: 'Last Play',
   highlightsTitle: 'Your Highlights',
-  highlightsCopy: 'Key moments from your library this period.',
-  today: 'Today',
+  highlightsCopy: 'Standouts from your library this period.',
   notAvailable: '--',
 };
 
@@ -198,84 +196,61 @@ export function StatisticsHero({ model, labels, palette }) {
 }
 
 export function HighlightCard({ item, palette, onSelectHighlight, width }) {
-  const title = item.title || DEFAULT_LABELS.notAvailable;
   const open = item.href && onSelectHighlight ? () => onSelectHighlight(item) : undefined;
-  const Frame = open ? Pressable : View;
-  return <Frame testID="stats-highlight-card" accessibilityRole={open ? 'link' : undefined} onPress={open}
-    style={[styles.highlightCard, { minHeight: width * 2 / 3, backgroundColor: palette.surface }]}>
-    <ArtworkImage src={item.image} style={StyleSheet.absoluteFill} palette={{ placeholder: palette.surfaceStrong }} />
-    <View style={styles.highlightCopy}>
-      <CardScrim style={styles.highlightScrim} />
-      <Text style={styles.highlightLabel}>{item.label}</Text>
-      <Text testID="stats-highlight-title" style={styles.highlightTitle}>{title}</Text>
-    </View>
-  </Frame>;
+  const subtitle = [item.metric, item.subtitle].filter(Boolean);
+  const card = {
+    shape: 'poster',
+    image: { src: item.image, source: 'primary' },
+    href: item.href,
+    title: item.title,
+    wrapTitle: true,
+    recommend: !item.href,
+    subtitleAlways: true,
+    lines: subtitle.length ? [{
+      clamp: true, dormant: true, parts: subtitle.map(text => ({ text })),
+      tooltip: subtitle.join(' · '),
+    }] : [],
+    cornerChips: [{ kind: 'text', position: 'top-left', text: item.label }],
+  };
+  return <View testID="stats-highlight-card">
+    <MediaCard model={card} variant="grid" width={width} readOnly
+      palette={{ ...palette, card: palette.surface }} onOpen={open} />
+  </View>;
 }
 
 export function StatisticsHighlights({ model, labels, palette, onSelectHighlight }) {
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
   const { width } = useWindowDimensions();
-  const [trackWidth, setTrackWidth] = useState(0);
-  const [page, setPage] = useState(0);
-  const scrollRef = useRef(null);
-  const cards = (model.highlights || []).slice(0, 3);
-  if (!cards.length) return null;
+  const [rowWidth, setRowWidth] = useState(0);
+  const selectedTypes = model.mediaTypes?.selected || [];
+  const { cards, memories } = statisticsHighlightScope(model.highlightGoals || {}, selectedTypes);
+  if (!cards.length && !memories.length) return null;
 
-  const desktop = width >= 1024;
-  const heading = !desktop ? <View testID="stats-highlights-heading" style={styles.highlightsHeading}>
-    <View style={[styles.heroSpark, { backgroundColor: colors.surface }]}>
-      <Text style={[styles.heroSparkText, { color: colors.link }]}>{'\u2726'}</Text>
-    </View>
-    <View style={styles.summaryCopy}>
-      <Text accessibilityRole="header" style={[styles.highlightsTitle, { color: colors.text }]}>
-        {copy.highlightsTitle}
-      </Text>
-      <Text style={[styles.heroCaption, styles.compactCaption, { color: colors.textMuted }]}>{copy.highlightsCopy}</Text>
-    </View>
-  </View> : null;
-
-  if (width >= 640) {
-    const estimatedTrackWidth = desktop ? (width - 336) * 0.6 : width - 48;
-    const cardWidth = ((trackWidth || estimatedTrackWidth) - 16 * (cards.length - 1)) / cards.length;
-    return <View>
-      {heading}
-      <View style={styles.highlightRow} onLayout={event => setTrackWidth(event.nativeEvent.layout.width)}>
-        {cards.map(item => <View key={item.key || item.label} style={styles.highlightGrow}>
-          <HighlightCard item={item} width={cardWidth} palette={colors} onSelectHighlight={onSelectHighlight} />
-        </View>)}
+  const itemGap = 12;
+  const availableWidth = rowWidth || width - 32;
+  const shelfWidth = SHELF_CARD_WIDTHS.default;
+  const cardWidth = availableWidth < shelfWidth * 3 + itemGap * 2
+    ? (availableWidth - itemGap) / 2
+    : shelfWidth;
+  const renderCard = item => <HighlightCard item={item} palette={colors}
+    onSelectHighlight={onSelectHighlight} width={cardWidth} />;
+  const scope = selectedTypes.join(',');
+  return <View onLayout={event => setRowWidth(event.nativeEvent.layout.width)}>
+    <View testID="stats-highlights-heading" style={styles.highlightsHeading}>
+      <View style={[styles.heroSpark, { backgroundColor: colors.surface }]}>
+        <Text style={[styles.heroSparkText, { color: colors.link }]}>{'\u2726'}</Text>
       </View>
-    </View>;
-  }
-
-  const pageWidth = Math.max(1, trackWidth || width - 48);
-  return <View>
-    {heading}
-    <ScrollView ref={scrollRef} horizontal
-      onLayout={event => setTrackWidth(event.nativeEvent.layout.width)}
-      showsHorizontalScrollIndicator={false}
-      pagingEnabled
-      onMomentumScrollEnd={event => {
-        const offset = event.nativeEvent.contentOffset.x;
-        setPage(Math.round(offset / Math.max(1, pageWidth)));
-      }}
-      contentContainerStyle={styles.highlightCarousel}>
-      {cards.map(item => <View key={item.key || item.label} style={{ width: pageWidth }}>
-        <HighlightCard item={item} width={pageWidth} palette={colors} onSelectHighlight={onSelectHighlight} />
-      </View>)}
-    </ScrollView>
-    <View style={styles.highlightDots}>
-      {cards.map((item, index) => <Pressable key={item.key || item.label}
-        accessibilityRole="button"
-        accessibilityLabel={`Show ${item.label} highlight`}
-        onPress={() => {
-          setPage(index);
-          scrollRef.current?.scrollTo?.({ x: index * pageWidth, animated: true });
-        }}
-        style={[styles.highlightDot, {
-          backgroundColor: index === page ? '#818cf8' : colors.textMuted,
-        }]} />)}
+      <View style={styles.summaryCopy}>
+        <Text accessibilityRole="header" style={[styles.highlightsTitle, { color: colors.text }]}>
+          {copy.highlightsTitle}
+        </Text>
+        <Text style={[styles.heroCaption, styles.compactCaption, { color: colors.textMuted }]}>{copy.highlightsCopy}</Text>
+      </View>
     </View>
+    <Rail key={scope} testID="stats-highlights-rail" accessibilityLabel={copy.highlightsTitle}
+      items={[...cards, ...memories].map(item => ({ ...item, id: item.key }))} itemWidth={cardWidth} itemGap={itemGap} endPadding={0}
+      palette={colors} renderItem={renderCard} />
   </View>;
 }
 
@@ -363,26 +338,10 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
 
 export function StatisticsActivityOverview({ model, labels, palette, onSelectHighlight }) {
   const colors = mergePalette(palette);
-  const { width } = useWindowDimensions();
-  const desktop = width >= 1024;
-  // Phones and tablets read the metrics before the artwork, including when the Duo rail narrows the content.
-  if (!desktop) return <View style={styles.activityOverview}>
+  return <View style={styles.activityOverview}>
     <StatisticsHero model={model} labels={labels} palette={colors} />
     <StatisticsSummaryCards model={model} labels={labels} palette={colors} />
     <StatisticsHighlights model={model} labels={labels} palette={colors} onSelectHighlight={onSelectHighlight} />
-  </View>;
-
-  return <View style={styles.activityOverview}>
-    <View style={[styles.heroRow, styles.heroRowWide]}>
-      <View style={styles.heroTextWide}>
-        <StatisticsHero model={model} labels={labels} palette={colors} />
-      </View>
-      <View style={styles.heroCardsWide}>
-        <StatisticsHighlights model={model} labels={labels} palette={colors}
-          onSelectHighlight={onSelectHighlight} />
-      </View>
-    </View>
-    <StatisticsSummaryCards model={model} labels={labels} palette={colors} />
   </View>;
 }
 
@@ -441,10 +400,6 @@ const styles = StyleSheet.create({
   root: { gap: 16, width: '100%' },
   rootWithRail: { gap: 0 },
   hero: { gap: 0, justifyContent: 'center' },
-  heroRow: { gap: 12, width: '100%' },
-  heroRowWide: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
-  heroTextWide: { flex: 2, minWidth: 0, alignSelf: 'center' },
-  heroCardsWide: { flex: 3, minWidth: 0 },
   heroLine: { fontWeight: '700' },
   heroCaptionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, paddingBottom: 12 },
   heroCaptionCompact: { marginTop: 10, paddingBottom: 0 },
@@ -456,21 +411,6 @@ const styles = StyleSheet.create({
   compactCaption: { fontSize: 12, lineHeight: 16 },
   highlightsHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   highlightsTitle: { fontSize: 15, lineHeight: 19, fontWeight: '700' },
-  highlightRow: { flexDirection: 'row', alignItems: 'stretch', gap: 16 },
-  highlightGrow: { flex: 1, minWidth: 0 },
-  highlightCarousel: {},
-  highlightCard: {
-    borderRadius: 12,
-    overflow: 'hidden',
-    flexGrow: 1,
-    justifyContent: 'flex-end',
-  },
-  highlightCopy: { padding: 10, paddingTop: 20 },
-  highlightScrim: { ...StyleSheet.absoluteFillObject },
-  highlightLabel: { color: '#d1d5db', fontSize: 12, lineHeight: 16 },
-  highlightTitle: { color: '#ffffff', fontSize: 14, lineHeight: 18, fontWeight: '700' },
-  highlightDots: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 12, marginBottom: 12 },
-  highlightDot: { width: 8, height: 8, borderRadius: 4 },
   summaryColumn: { width: '100%' },
   summaryRow: { flexDirection: 'row', width: '100%' },
   summaryCell: { flex: 1, minWidth: 0 },

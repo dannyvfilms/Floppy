@@ -58,15 +58,14 @@ function readPalette() {
   };
 }
 
-function readSelectedTypes(validTypes) {
+function readSelectedTypes(validTypes, preferred = []) {
   const params = new URLSearchParams(window.location.search);
   const wanted = new Set(
-    String(params.get('media-type') || '')
-      .split(',')
-      .map(value => value.trim()),
+    params.has('media-type')
+      ? params.get('media-type').split(',').map(value => value.trim())
+      : preferred,
   );
-  const selected = validTypes.filter(value => wanted.has(value));
-  return selected.length === validTypes.length ? [] : selected;
+  return validTypes.filter(value => wanted.has(value));
 }
 
 function epochDayToIso(day) {
@@ -282,8 +281,10 @@ function PreferencesAdapter({ host }) {
 
 function Adapter({ props }) {
   const palette = useStatisticsPalette();
-  const validTypes = useMemo(() => Object.keys(props.types || {}), [props.types]);
-  const [selectedTypes, setSelectedTypes] = useState(() => readSelectedTypes(validTypes));
+  const validTypes = useMemo(() => [...new Set([
+    ...Object.keys(props.types || {}), ...Object.keys(props.highlightGoals?.byType || {}),
+  ])], [props.types, props.highlightGoals]);
+  const [selectedTypes, setSelectedTypes] = useState(() => readSelectedTypes(validTypes, props.selectedMediaTypes));
 
   useEffect(() => {
     const updateSelection = () => setSelectedTypes(readSelectedTypes(validTypes));
@@ -302,12 +303,10 @@ function Adapter({ props }) {
       : selectedTypes.length > 1
         ? mergeSummary(selectedTypes.map(type => props.types?.[type]).filter(Boolean))
         : props.all;
-    const highlights = single
-      ? props.highlights?.types?.[single] || props.highlights?.all || []
-      : props.highlights?.all || [];
     return {
       summary: summary || {},
-      highlights,
+      highlightGoals: props.highlightGoals || {},
+      mediaTypes: { selected: selectedTypes },
       scaleMax: props.scaleMax || 10,
       rangeDays: props.rangeDays || 0,
       updatedLabel: props.updatedLabel || '',
@@ -338,7 +337,7 @@ function Adapter({ props }) {
         currentStreak: translate('Streak'),
         hoursShort: translate('hrs'),
         highlightsTitle: translate('Your Highlights'),
-        highlightsCopy: translate('Key moments from your library this period.'),
+        highlightsCopy: translate('Standouts from your library this period.'),
       }}
       onSelectHighlight={openHighlight} />} />;
 }

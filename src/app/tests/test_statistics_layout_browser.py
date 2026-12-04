@@ -50,6 +50,9 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                 media_type=MediaTypes.MOVIE.value,
                 title=(f"Movie {index}: " + "An exceptionally long title about the history of everything"),
                 runtime_minutes=120,
+                release_datetime=datetime.datetime(2004 + index, 6, 1, tzinfo=datetime.UTC),
+                genres=["Mystery"],
+                image=f"https://example.com/mystery-{index}.jpg",
             )
             Movie.objects.create(
                 item=item,
@@ -66,6 +69,13 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
         )
         self.addCleanup(context.close)
         page = context.new_page()
+        page.route(
+            "https://example.com/mystery-*.jpg",
+            lambda route: route.fulfill(
+                content_type="image/svg+xml",
+                body='<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"/>',
+            ),
+        )
         page.goto(f"{self.live_server_url}/")
         page.get_by_placeholder("Enter your username").fill(
             self.credentials["username"],
@@ -147,15 +157,42 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
         expect(tooltip).to_contain_text("0h")
         expect(tooltip).to_contain_text("No activity")
 
-    def test_highlights_are_uniform_and_show_full_titles(self):
-        for width in (320, 780, 1440):
+    def test_highlights_show_one_subtitle_line_and_append_memories_to_the_rail(self):
+        Item.objects.filter(media_id="movie-0").update(runtime_minutes=220)
+        Movie.objects.filter(item__media_id="movie-1").update(score=9)
+        for width in (320, 390, 430, 780, 1440):
             with self.subTest(width=width):
                 page = self.open_statistics(width)
-                cards = page.get_by_test_id("stats-highlight-card")
-                expect(cards).to_have_count(2)
-                sizes = [(card.bounding_box()["width"], card.bounding_box()["height"]) for card in cards.all()]
-                self.assertEqual(sizes[0], sizes[1])
-                titles = cards.get_by_test_id("stats-highlight-title")
+                rail = page.get_by_test_id("stats-highlights-rail")
+                cards = rail.get_by_test_id("stats-highlight-card")
+                expect(cards.nth(0)).to_contain_text("Most Watched")
+                expect(cards.nth(1)).to_contain_text("Highest Rated")
+                expect(cards.nth(2)).to_contain_text("Top Medium")
+                medium = cards.nth(2)
+                expect(medium.locator("img")).to_have_attribute("src", re.compile(r"mystery-[23]\.jpg$"))
+                genre = cards.filter(has_text="Top Genre")
+                expect(genre.locator("img")).to_have_attribute("src", re.compile(r"mystery-[23]\.jpg$"))
+                self.assertNotEqual(medium.locator("img").get_attribute("src"), genre.locator("img").get_attribute("src"))
+                expect(genre.locator("a").first).to_have_attribute("href", re.compile(r"/movie/movie-[23]/"))
+                expect(rail.get_by_text("Favorite Decade")).to_have_count(0)
+                expect(cards.nth(cards.count() - 2)).to_contain_text("First Play")
+                expect(cards.last).to_contain_text("Last Play")
+                expect(page.get_by_role("heading", name="Memories", exact=True)).to_have_count(0)
+                subtitles = cards.first.locator(".media-card-year")
+                expect(subtitles).to_have_count(1)
+                expect(subtitles).to_contain_text(" · ")
+                self.assertEqual(subtitles.evaluate("e => getComputedStyle(e).webkitLineClamp"), "1")
+                sizes = {(card.bounding_box()["width"], card.bounding_box()["height"]) for card in cards.all()}
+                self.assertEqual(len(sizes), 1)
+                if width <= 430:
+                    first, second = cards.nth(0).bounding_box(), cards.nth(1).bounding_box()
+                    content = page.get_by_test_id("stats-highlights-heading").bounding_box()
+                    self.assertAlmostEqual(first["x"], content["x"], delta=1)
+                    self.assertAlmostEqual(second["x"] - first["x"] - first["width"], 12, delta=1)
+                    self.assertAlmostEqual(second["x"] + second["width"], content["x"] + content["width"], delta=1)
+                else:
+                    self.assertAlmostEqual(cards.first.bounding_box()["width"], 176, delta=1)
+                titles = cards.locator(".media-card-title")
                 expect(titles.first).to_contain_text("history of everything")
                 self.assertTrue(titles.evaluate_all("""titles => titles.every(title => {
                     const box = title.getBoundingClientRect();
@@ -163,6 +200,17 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                     return title.scrollWidth <= title.clientWidth && title.scrollHeight <= title.clientHeight
                         && box.bottom <= card.bottom && box.top >= card.top;
                 })"""))
+
+    def test_movie_filter_uses_matching_decade_artwork(self):
+        Item.objects.filter(media_id="movie-0").update(image="")
+        page = self.open_statistics(390)
+        page.goto(f"{self.live_server_url}/statistics?media-type=movie")
+        decade = page.get_by_test_id("stats-highlights-rail").get_by_test_id("stats-highlight-card").filter(
+            has_text="Favorite Decade",
+        )
+        expect(decade).to_contain_text("2000s")
+        expect(decade.locator("img")).to_have_attribute("src", re.compile(r"mystery-[1-3]\.jpg$"))
+        expect(page.get_by_test_id("stats-highlights-rail").get_by_text("Top Medium")).to_have_count(0)
 
     def test_populated_overview_panels_stay_inside_the_page(self):
         for width in (320, 360, 1280):

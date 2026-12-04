@@ -861,8 +861,8 @@ export function statisticsModelFromPayload(payload, selectedTypes = [], options 
     : summaryStats.all || {};
   const highlightsByType = stats.history_highlights_by_type || {};
   const activeHighlights = mediaType
-    ? (highlightsByType[mediaType] || stats.history_highlights || {})
-    : (stats.history_highlights || {});
+    ? highlightsByType[mediaType] || stats.history_highlights
+    : stats.history_highlights;
   const types = mediaType ? [mediaType] : (chartTypes.length ? chartTypes : allTypes);
 
   const overviewsByType = overviewsFromPayload(stats, {
@@ -875,6 +875,7 @@ export function statisticsModelFromPayload(payload, selectedTypes = [], options 
   return {
     summary: summaryModel(activeSummary, mediaType || 'all', summaryComparison(payload?.comparison, mediaType, payload?.range?.label)),
     highlights: highlightsFromCards(activeHighlights),
+    highlightGoals: payload?.highlightGoals || {},
     charts: chartFamily(stats, mediaType, colors, types),
     comparison: comparisonModel(payload?.comparison, colors),
     overviews: overviewItems,

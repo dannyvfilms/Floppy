@@ -87,12 +87,10 @@
     }
     .stats-hero-title { font-size: 1.875rem; }
     @media (min-width: 1024px) {
-      .stats-hero-row     { grid-template-columns: repeat(5, 1fr); }
       .consumption-row    { grid-template-columns: repeat(var(--consumption-cols, 3), 1fr); }
-      .stats-hero-text  { grid-column: span 2 / span 2; container-type: inline-size; align-self: center; }
-      .stats-hero-cards { grid-column: span 3 / span 3; }
+      .stats-hero-text { align-self: center; }
       .stats-hero-title {
-        font-size: clamp(1.2rem, 8cqi, 3.5rem);
+        font-size: clamp(1.2rem, 3.2cqi, 3.5rem);
         line-height: 1.1;
         white-space: nowrap;
         overflow: hidden;
@@ -313,9 +311,6 @@
     }
     /* Duo displays have room for compact desktop cards in both orientations. */
     @media (min-width: 600px) and (max-width: 1023.98px) {
-      .stats-hero-cards {
-        margin-bottom: 1rem;
-      }
       .consumption-row {
         grid-template-columns: repeat(3, minmax(0, 1fr));
       }
@@ -550,29 +545,6 @@
             {% endif %}
           {% endwith %}
         </div>
-        <div class="min-w-0 stats-hero-cards">
-          {% if statistics_react_props.summary.highlights.all %}
-            <div class="stats-highlights-heading items-center gap-2 mb-3">
-              <span aria-hidden="true" class="w-7 h-7 rounded-full bg-[var(--color-surface)] inline-flex items-center justify-center text-[var(--color-link)] shrink-0">✦</span>
-              <div>
-                <h2 class="text-base font-bold leading-5">{% translate "Your Highlights" %}</h2>
-                <p class="text-sm leading-5 text-[var(--color-text-muted)]">{% translate "Key moments from your library this period." %}</p>
-              </div>
-            </div>
-          {% endif %}
-          <div x-show="isHighlightSetVisible('all')">
-            {% with highlights=history_highlights %}
-              {% include "app/components/statistics/highlight_set.html" %}
-            {% endwith %}
-          </div>
-          {% for mt, type_highlights in history_highlights_by_type.items %}
-          <div x-show="isHighlightSetVisible('{{ mt }}')" x-cloak>
-            {% with highlights=type_highlights %}
-              {% include "app/components/statistics/highlight_set.html" %}
-            {% endwith %}
-          </div>
-          {% endfor %}
-        </div>
       </div>
 
       {% with summary=statistics_react_props.summary %}
@@ -617,6 +589,20 @@
             </div>
           </div>
         </div>
+      {% endwith %}
+      {% with goals=statistics_react_props.summary.initialHighlightGoals %}
+        {% if goals %}
+          <div class="stats-goals-fallback">
+            <div class="stats-highlights-heading">
+              <span aria-hidden="true" class="stats-goals-heading-icon">✦</span>
+              <div>
+                <h2>{% translate "Your Highlights" %}</h2>
+                <p>{% translate "Standouts from your library this period." %}</p>
+              </div>
+            </div>
+            {% include "app/components/statistics/highlight_set.html" %}
+          </div>
+        {% endif %}
       {% endwith %}
       </div>
       <!-- Activity Rhythm + Time Across Your Worlds -->

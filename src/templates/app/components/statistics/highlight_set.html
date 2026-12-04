@@ -1,14 +1,13 @@
-{% load app_tags %}
-{# The shared Statistics overview takes over this first-paint grid after mount. #}
-{% statistics_highlight_cards highlights as highlight_cards %}
-<div class="stats-highlight-fallback">
-  {% for card in highlight_cards %}
+{# First-paint fallback for the shared Statistics goal rail. #}
+<div class="stats-highlight-fallback" tabindex="0">
+  {% for card in goals %}
     {% if card.href %}<a href="{{ card.href }}" class="stats-highlight-fallback-card">
     {% else %}<div class="stats-highlight-fallback-card">{% endif %}
-      {% if card.image %}<img alt="" loading="lazy" decoding="sync" src="{{ card.image|image_url }}">{% endif %}
+      {% if card.image %}<img alt="" loading="lazy" decoding="sync" src="{{ card.image }}">{% endif %}
+      <span class="stats-highlight-fallback-chip">{{ card.label }}</span>
       <div class="stats-highlight-fallback-copy">
-        <p>{{ card.label }}</p>
         <strong>{{ card.title }}</strong>
+        {% if card.metric or card.subtitle %}<p>{{ card.metric }}{% if card.metric and card.subtitle %} · {% endif %}{{ card.subtitle }}</p>{% endif %}
       </div>
     {% if card.href %}</a>{% else %}</div>{% endif %}
   {% endfor %}
