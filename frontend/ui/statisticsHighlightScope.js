@@ -45,7 +45,7 @@ function genreWinner(genres) {
   };
 }
 
-function distinctArtwork(cards) {
+export function distinctArtwork(cards) {
   const images = new Set();
   const links = new Set();
   function reserve(cover) {

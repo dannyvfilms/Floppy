@@ -2,11 +2,12 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { useVerticalBarEdgeIOS } from 'expo-status-bar';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { useDevicePose } from '../data/useDevicePose';
-import { Button, Divider, Host, HStack, Image, Menu, Text } from '@expo/ui/swift-ui';
+import { Button, Divider, Host, HStack, Image, Menu, Picker, Text } from '@expo/ui/swift-ui';
 import {
   accessibilityIdentifier, accessibilityLabel, buttonStyle, disabled, font, foregroundStyle,
-  contentShape, frame, lineLimit, menuActionDismissBehavior, menuIndicator, menuOrder, padding, shapes,
+  contentShape, fixedSize, frame, lineLimit, menuActionDismissBehavior, menuIndicator, menuOrder, padding, pickerStyle, shapes, tag,
 } from '@expo/ui/swift-ui/modifiers';
 
 const symbols = { calendar: 'calendar', funnel: 'line.3.horizontal.decrease' };
@@ -61,7 +62,7 @@ function StatisticsRailControls({ range, media, refresh, palette, onOpenPreferen
 }
 
 // SwiftUI supplies the system Liquid Glass menu on supported iOS versions.
-export default function StatisticsMenu({ id, label, accessibilityLabel: spokenLabel, icon, iconOnly, items, footer, palette }) {
+export default function StatisticsMenu({ id, label, accessibilityLabel: spokenLabel, icon, iconOnly, items, footer, palette, compact }) {
   // The compact system menu needs only the option name and its selection mark.
   const row = item => <Button key={item.value} label={item.label}
     systemImage={item.checked ? 'checkmark' : undefined} onPress={item.onPress}
@@ -69,20 +70,25 @@ export default function StatisticsMenu({ id, label, accessibilityLabel: spokenLa
 
   const { extra: extraRanges, primary: primaryItems, custom: customRange } = id === 'range'
     ? groupRanges(items) : { extra: [], primary: items, custom: null };
-  return <View style={[styles.trigger, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+  const chipSize = compact && { width: Math.max(86, Math.min(154, label.length * 8 + 32)) };
+  const menu = (
     <Host style={styles.host}>
       <Menu modifiers={[buttonStyle('plain'), menuIndicator('hidden'), menuOrder('fixed'),
         accessibilityLabel(spokenLabel), accessibilityIdentifier(`stats-${id}-trigger`)]}
-        label={<HStack spacing={8} modifiers={[frame({ height: 42 }), frame({ maxWidth: Infinity }),
-          padding({ horizontal: iconOnly ? 0 : 11 }), contentShape(shapes.rectangle())]}>
+        label={<HStack spacing={compact ? 4 : 8} modifiers={[frame({ height: compact ? 34 : 42 }), frame({ maxWidth: Infinity }),
+          padding({ horizontal: iconOnly ? 0 : compact ? 8 : 11 }), contentShape(shapes.rectangle())]}>
           {icon ? <Image systemName={symbols[icon]} size={18} color={palette.link} /> : null}
           {!iconOnly ? <>
-            <Text modifiers={[font({ size: 16, weight: 'semibold' }), foregroundStyle(palette.text),
-              lineLimit(1), frame({ maxWidth: Infinity, alignment: 'leading' })]}>{label}</Text>
+            <Text modifiers={[font({ size: compact ? 12 : 16, weight: 'semibold' }), foregroundStyle(palette.text),
+              lineLimit(1), compact ? fixedSize({ horizontal: true }) : frame({ maxWidth: Infinity, alignment: 'leading' })]}>{label}</Text>
             <Image systemName='chevron.down' size={12} color={palette.textMuted} />
           </> : null}
         </HStack>}>
-        {primaryItems.map(row)}
+        {compact ? <Picker label={spokenLabel} selection={items.find(item => item.checked)?.value}
+          onSelectionChange={value => items.find(item => item.value === value)?.onPress()}
+          modifiers={[pickerStyle('inline')]}>
+          {items.map(item => <Text key={item.value} modifiers={[tag(item.value)]}>{item.label}</Text>)}
+        </Picker> : primaryItems.map(row)}
         {extraRanges.length ? <Menu label="More ranges" modifiers={[menuOrder('fixed')]}>{extraRanges.map(row)}</Menu> : null}
         {customRange ? row(customRange) : null}
         {footer ? <Divider /> : null}
@@ -90,10 +96,17 @@ export default function StatisticsMenu({ id, label, accessibilityLabel: spokenLa
           modifiers={[menuOrder('fixed')]}>{footer.items.map(row)}</Menu> : null}
       </Menu>
     </Host>
-  </View>;
+  );
+  // iOS supplies a system glass surface; native versions without it keep the same touch target.
+  if (compact && isLiquidGlassAvailable()) {
+    return <GlassView isInteractive glassEffectStyle="regular" style={[styles.compact, chipSize]}>{menu}</GlassView>;
+  }
+  return <View style={[styles.trigger, compact && styles.compact, chipSize,
+    { backgroundColor: palette.surface, borderColor: palette.border }]}>{menu}</View>;
 }
 
 const styles = StyleSheet.create({
   trigger: { height: 44, borderRadius: 8, borderWidth: 1 },
+  compact: { height: 34, borderRadius: 17 },
   host: { flex: 1 },
 });

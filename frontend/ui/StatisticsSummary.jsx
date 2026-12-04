@@ -15,6 +15,7 @@ import { MediaCard } from './MediaCard';
 import { Rail } from './Rail';
 import { statisticsHighlightScope } from './statisticsHighlightScope';
 import { Tooltip } from './controls/Tooltip';
+import { StatisticsRankings, StatisticsSectionHeading } from './StatisticsRankings';
 import { statisticsButtonPalette, StatisticsToolbar } from './StatisticsToolbar';
 
 const DEFAULT_PALETTE = {
@@ -237,17 +238,8 @@ export function StatisticsHighlights({ model, labels, palette, onSelectHighlight
     onSelectHighlight={onSelectHighlight} width={cardWidth} />;
   const scope = selectedTypes.join(',');
   return <View onLayout={event => setRowWidth(event.nativeEvent.layout.width)}>
-    <View testID="stats-highlights-heading" style={styles.highlightsHeading}>
-      <View style={[styles.heroSpark, { backgroundColor: colors.surface }]}>
-        <Text style={[styles.heroSparkText, { color: colors.link }]}>{'\u2726'}</Text>
-      </View>
-      <View style={styles.summaryCopy}>
-        <Text accessibilityRole="header" style={[styles.highlightsTitle, { color: colors.text }]}>
-          {copy.highlightsTitle}
-        </Text>
-        <Text style={[styles.heroCaption, styles.compactCaption, { color: colors.textMuted }]}>{copy.highlightsCopy}</Text>
-      </View>
-    </View>
+    <StatisticsSectionHeading testID="stats-highlights-heading" title={copy.highlightsTitle}
+      subtitle={copy.highlightsCopy} palette={colors} />
     <Rail key={scope} testID="stats-highlights-rail" accessibilityLabel={copy.highlightsTitle}
       items={[...cards, ...memories].map(item => ({ ...item, id: item.key }))} itemWidth={cardWidth} itemGap={itemGap} endPadding={0}
       palette={colors} renderItem={renderCard} />
@@ -336,12 +328,14 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
   </View>;
 }
 
-export function StatisticsActivityOverview({ model, labels, palette, onSelectHighlight }) {
+export function StatisticsActivityOverview({ model, labels, palette, onSelectHighlight, Menu, renderRankingSheet }) {
   const colors = mergePalette(palette);
   return <View style={styles.activityOverview}>
     <StatisticsHero model={model} labels={labels} palette={colors} />
     <StatisticsSummaryCards model={model} labels={labels} palette={colors} />
     <StatisticsHighlights model={model} labels={labels} palette={colors} onSelectHighlight={onSelectHighlight} />
+    <StatisticsRankings model={model} palette={colors} Menu={Menu} renderSheet={renderRankingSheet}
+      onOpenItem={onSelectHighlight} />
   </View>;
 }
 
@@ -376,6 +370,7 @@ export function StatisticsSummary({
   onCompareMode,
   ToolbarMenu,
   renderToolbarControls,
+  renderRankingSheet,
 }) {
   const colors = mergePalette(palette);
   const loading = Boolean(model.loading);
@@ -392,7 +387,7 @@ export function StatisticsSummary({
       : loading ? <StatisticsState kind="loading" labels={labels} palette={colors} />
         : empty ? <StatisticsState kind="empty" labels={labels} palette={colors} />
           : <StatisticsActivityOverview model={model} labels={labels} palette={colors}
-            onSelectHighlight={onSelectHighlight} />}
+            onSelectHighlight={onSelectHighlight} Menu={ToolbarMenu} renderRankingSheet={renderRankingSheet} />}
   </View>;
 }
 
@@ -409,8 +404,6 @@ const styles = StyleSheet.create({
   comparisonGlyph: { fontSize: 11 },
   heroCaption: { flexShrink: 1, fontSize: 14, lineHeight: 20 },
   compactCaption: { fontSize: 12, lineHeight: 16 },
-  highlightsHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  highlightsTitle: { fontSize: 15, lineHeight: 19, fontWeight: '700' },
   summaryColumn: { width: '100%' },
   summaryRow: { flexDirection: 'row', width: '100%' },
   summaryCell: { flex: 1, minWidth: 0 },

@@ -51,7 +51,7 @@ def _item_href(item, media_type):
     )
 
 
-def _top_rating(user, media_type, start, end):
+def _rated_titles(user, media_type, start, end, limit):
     model_names = ("anime", "tv") if media_type == "anime" else (media_type,)
     candidates = []
     for model_name in model_names:
@@ -79,11 +79,13 @@ def _top_rating(user, media_type, start, end):
                 "item__image",
             )
             .order_by("-score", F("scored_at").desc(nulls_last=True), "pk")
-            .first()
-        )
-        if rated:
-            candidates.append(rated)
-    return max(candidates, key=_rating_rank, default=None)
+        )[:limit]
+        candidates.extend(rated)
+    return sorted(candidates, key=_rating_rank, reverse=True)[:limit]
+
+
+def _top_rating(user, media_type, start, end):
+    return next(iter(_rated_titles(user, media_type, start, end, 1)), None)
 
 
 def _rating_rank(row):

@@ -66,7 +66,7 @@ function dateTimePalette(palette) {
   };
 }
 
-export function ToolbarMenu({ id, label, accessibilityLabel, icon, iconOnly, align, items, footer, closeLabel, palette }) {
+export function ToolbarMenu({ id, label, accessibilityLabel, icon, iconOnly, align, items, footer, closeLabel, palette, compact }) {
   const trigger = useRef(null);
   const [anchor, setAnchor] = useState(null);
   const [level, setLevel] = useState(null);
@@ -92,18 +92,21 @@ export function ToolbarMenu({ id, label, accessibilityLabel, icon, iconOnly, ali
     <Pressable ref={trigger} testID={`stats-${id}-trigger`} accessibilityRole='button'
       accessibilityLabel={accessibilityLabel} accessibilityState={{ expanded: Boolean(anchor) }}
       onPress={() => trigger.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }))}
-      style={({ hovered, pressed }) => [styles.trigger, iconOnly && styles.square, {
+      style={({ hovered, pressed }) => [styles.trigger, iconOnly && styles.square,
+        compact && { height: 34, minWidth: 86, justifyContent: 'center', borderRadius: 17, paddingHorizontal: 11, gap: 5 }, {
         backgroundColor: hovered || pressed ? palette.surfaceMuted : palette.surface,
         borderColor: palette.border,
       }]}>
       {icon ? <Icon spec={actionIcons[icon]} size={20} color={palette.link} /> : null}
       {!iconOnly && <>
-        <Text numberOfLines={1} style={[styles.label, id === 'compare' && styles.compareLabel, { color: palette.text }]}>{label}</Text>
-        <Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} />
+        <Text numberOfLines={1} style={[styles.label, id === 'compare' && styles.compareLabel,
+          compact && { fontSize: 12, flex: undefined, flexShrink: 1 }, { color: palette.text }]}>{label}</Text>
+        <Icon spec={actionIcons.chevronDown} size={compact ? 12 : 16} color={palette.textMuted} />
       </>}
     </Pressable>
     <DropdownMenu open={Boolean(anchor)} anchor={anchor} onClose={close} closeLabel={closeLabel}
-      align={align} palette={palette} estimatedHeight={150} preferredWidth={id === 'media' ? undefined : 340}>
+      align={align} palette={palette} estimatedHeight={150}
+      preferredWidth={compact ? 210 : id === 'media' ? undefined : 340}>
       <View testID={`stats-${id}-menu`} style={styles.menu}>
         {level ? <DropdownBackItem label={level.label} onPress={() => setLevel(null)} palette={palette} /> : null}
         <ScrollView style={styles.menu} keyboardShouldPersistTaps='handled'>

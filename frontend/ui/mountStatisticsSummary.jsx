@@ -38,6 +38,7 @@ function readPalette() {
   const css = rootStyle();
   const token = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
   return {
+    light: css.colorScheme === 'light',
     background: token('--color-page-bg', '#18181b'),
     surface: surfaceColor(css, token),
     surfaceStrong: token('--color-surface-strong', '#3f3f46'),
@@ -306,6 +307,8 @@ function Adapter({ props }) {
     return {
       summary: summary || {},
       highlightGoals: props.highlightGoals || {},
+      rankings: props.rankings,
+      rankingRange: props.rankingRange,
       mediaTypes: { selected: selectedTypes },
       scaleMax: props.scaleMax || 10,
       rangeDays: props.rangeDays || 0,

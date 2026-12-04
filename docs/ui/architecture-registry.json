@@ -1247,6 +1247,15 @@
         }
       }
     },
+    "frontend/ui/StatisticsRankings.jsx": {
+      "components": ["StatisticsRankings", "StatisticsSectionHeading"],
+      "register": "STATISTICS",
+      "verification": {
+        "web": { "status": "verified", "evidence": "Chromium at 1440 and 390 px verified side-by-side and stacked layout, both standard menus, contributing titles and navigation to media details." },
+        "ios": { "status": "verified", "evidence": "Expo Go on the iPhone Duo verified the stacked ranking sections, the Liquid Glass mode control and the partial native content drill-down with the sheet-owned rail." },
+        "android": { "status": "verified", "evidence": "Expo Go on Android API 35 verified the stacked ranking sections, standard mode control and the partial native content drill-down." }
+      }
+    },
     "frontend/ui/StatisticsSummary.jsx": {
       "components": [
         "StatisticsSummary",

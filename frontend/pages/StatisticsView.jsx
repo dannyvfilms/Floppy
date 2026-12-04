@@ -47,6 +47,7 @@ export function StatisticsView({
   onCompareMode,
   ToolbarMenu,
   renderToolbarControls,
+  renderRankingSheet,
   onRoleSortChange,
   onStudioSortChange,
   onTasteSortChange,
@@ -74,6 +75,7 @@ export function StatisticsView({
       comparison={comparison}
       ToolbarMenu={ToolbarMenu}
       renderToolbarControls={renderToolbarControls}
+      renderRankingSheet={renderRankingSheet}
       onCompareMode={onCompareMode}
       onSelectHighlight={onSelectHighlight}
       onRetry={onRetry} />) : null}

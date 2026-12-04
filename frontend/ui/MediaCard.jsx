@@ -328,6 +328,7 @@ const MediaCardBody = React.memo(function MediaCardBody({
   onRate,
   renderRating,
   style,
+  rankingAccessory,
 }) {
   const colors = resolvePalette(palette);
   const copy = {
@@ -390,6 +391,36 @@ const MediaCardBody = React.memo(function MediaCardBody({
   }
 
   if (model.layout === 'row') {
+    if (model.rowSize === 'ranking') {
+      const row = <>
+        <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+          style={[styles.rankingArtwork, { width: model.artworkWidth }]}>
+          {model.image.src ? <Artwork model={model} palette={colors} />
+            : <View style={[styles.rankingPlaceholder, {
+              aspectRatio: model.aspectRatio, backgroundColor: colors.card,
+            }]}>
+              <Icon spec={actionIcons[model.typeIcon] || actionIcons.image} size={22} color={model.typeColor} />
+            </View>}
+        </View>
+        <View style={styles.rankingCopy}>
+          <View style={styles.rankingTypeRow}>
+            {model.typeIcon ? <Icon spec={actionIcons[model.typeIcon]} size={13} color={model.typeColor} /> : null}
+            <Text numberOfLines={1} style={[styles.rankingType, { color: model.typeColor }]}>{model.typeLabel}</Text>
+          </View>
+          <Text numberOfLines={1} style={[styles.rankingTitle, { color: colors.text }]}>{model.title}</Text>
+          {model.subtitle ? <Text numberOfLines={1} style={[styles.rankingType, { color: colors.textMuted }]}>
+            {model.subtitle}
+          </Text> : null}
+        </View>
+        {rankingAccessory}
+      </>;
+      return onOpen
+        ? <Pressable accessibilityRole="button" testID={model.testID} onPress={onOpen}
+          style={({ hovered, pressed }) => [styles.rankingRow, style, (hovered || pressed) && { backgroundColor: colors.card }]}>
+          {row}
+        </Pressable>
+        : <View testID={model.testID} style={[styles.rankingRow, style]}>{row}</View>;
+    }
     // `rowSplit` (the search list) puts the title block and the actions on one
     // line, actions at the end, like the web's list rows.
     const split = Boolean(model.rowSplit);
@@ -502,6 +533,13 @@ export const MediaCard = React.memo(function MediaCard(props) {
 });
 
 const styles = StyleSheet.create({
+  rankingRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  rankingArtwork: { borderRadius: 7, overflow: 'hidden' },
+  rankingPlaceholder: { alignItems: 'center', justifyContent: 'center' },
+  rankingCopy: { flex: 1, minWidth: 0, gap: 1 },
+  rankingTypeRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  rankingType: { fontSize: 11, lineHeight: 15, flexShrink: 1 },
+  rankingTitle: { fontSize: 15, lineHeight: 18, fontWeight: '600' },
   card: { position: 'relative', borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
   artworkWrap: { position: 'relative' },
   artworkStage: { position: 'relative' },

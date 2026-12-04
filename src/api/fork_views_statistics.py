@@ -299,6 +299,15 @@ class StatisticsOverviewView(drf_views.APIView):
             for cover in (card, *card.get("artworkChoices", [])):
                 if cover["image"].startswith("/"):
                     cover["image"] = request.build_absolute_uri(cover["image"])
+        statistics = _json_safe(data)
+        rankings = statistics.get("rankings", {})
+        ranked_rows = list(rankings.get("contributorRows", {}).values())
+        for group in ("content", "rated"):
+            for rows in rankings.get(group, {}).values():
+                ranked_rows.extend(rows)
+        for entry in ranked_rows:
+            if entry["image"].startswith("/"):
+                entry["image"] = request.build_absolute_uri(entry["image"])
         return Response(
             {
                 "range": {
@@ -318,7 +327,7 @@ class StatisticsOverviewView(drf_views.APIView):
                 "comparison": compare,
                 "media_types": _media_type_gate(request.user),
                 "highlightGoals": goals,
-                "statistics": _json_safe(data),
+                "statistics": statistics,
             },
             status=HTTP.OK,
         )

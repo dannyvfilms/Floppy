@@ -8,6 +8,7 @@ import { DateTimePicker } from './DateTimePicker';
 import { Title } from './Title';
 import { Icon } from './Icon';
 import { MediaCard } from './MediaCard';
+import { MediaCard as SharedMediaCard } from './MediaCard.jsx';
 import { libraryGridLayout } from './mediaCardSizing';
 import { RatingStars } from './RatingStars';
 import { RefreshNotice } from './RefreshNotice';
@@ -309,9 +310,17 @@ export function HistoryEntryCard({
   onDelete,
   onAddToList,
   webActions = false,
+  ranking,
 }) {
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
+  if (ranking) return <SharedMediaCard
+    model={{
+      ...entry, layout: 'row', rowSize: 'ranking', aspectRatio: 5 / 3,
+      artworkWidth: ranking.narrow ? 104 : 116, image: { src: entry.image },
+    }}
+    palette={colors.mediaCard} style={ranking.style} rankingAccessory={ranking.accessory}
+    onOpen={onOpen ? () => onOpen(entry) : undefined} readOnly />;
   function act(action) {
     if (action.key === 'lists') onAddToList?.(entry);
     else if (action.key === 'activity') onOpenActivity?.(entry);

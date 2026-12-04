@@ -23,6 +23,7 @@ from app.log_safety import exception_summary
 from app.models import MediaTypes, Status
 from app.providers import tvdb
 from app.statistics_goal_cards import build_goal_cards, highlight_scope
+from app.statistics_rankings import RANKING_LIMIT
 from app.statistics_talent import (
     TALENT_MEDIA_TYPES,
     _aggregate_top_talent,
@@ -887,6 +888,8 @@ def _build_statistics_react_props(user, context, statistics_data):
             "types": summary_types,
             "selectedMediaTypes": selected_types,
             "highlightGoals": goals,
+            "rankings": statistics_data.get("rankings") or {},
+            "rankingRange": context.get("selected_range_dates_label") or "",
             "initialHighlightGoals": [*initial_goals, *initial_memories],
             "highlights": {
                 "all": _statistics_highlights_model(history_highlights, user),
@@ -1365,6 +1368,21 @@ def _statistics_media_overview_models(context, statistics_data, user, range_labe
 
     def add(media_type, model):
         model["rangeLabel"] = range_label
+        rankings = statistics_data.get("rankings") or {}
+        ranked_urls = {row["href"] for row in rankings.get("content", {}).get(media_type, [])}
+        platform_groups = rankings.get("interests", {}).get("platforms", {}).get(media_type, [])
+        platform_names = {group["title"] for group in platform_groups}
+        model["panels"] = [
+            panel for panel in model.get("panels", [])
+            if not (
+                panel["key"] == f"{media_type}-most-played"
+                and all(item.get("href") in ranked_urls for item in panel["items"])
+            ) and not (
+                panel["key"] == "game-platforms"
+                and 0 < len(platform_groups) <= RANKING_LIMIT
+                and all(item.get("title") in platform_names for item in panel["items"])
+            )
+        ]
         models[media_type] = model
 
     for media_type in (MediaTypes.TV.value, MediaTypes.ANIME.value,

@@ -681,6 +681,17 @@ export function overviewsFromPayload(payload, { showYearCharts = false } = {}) {
       );
     }
   });
+  for (const [mediaType, model] of Object.entries(models)) {
+    const rankedUrls = new Set((payload.rankings?.content?.[mediaType] || []).map(row => row.href));
+    const platformNames = new Set((payload.rankings?.interests?.platforms?.[mediaType] || []).map(row => row.title));
+    model.panels = model.panels.filter(panel => {
+      if (panel.key === `${mediaType}-most-played`) return !panel.items.every(item => rankedUrls.has(item.href));
+      if (panel.key === 'game-platforms') {
+        return platformNames.size > 20 || !panel.items.every(item => platformNames.has(item.title));
+      }
+      return true;
+    });
+  }
   return models;
 }
 
@@ -876,6 +887,7 @@ export function statisticsModelFromPayload(payload, selectedTypes = [], options 
     summary: summaryModel(activeSummary, mediaType || 'all', summaryComparison(payload?.comparison, mediaType, payload?.range?.label)),
     highlights: highlightsFromCards(activeHighlights),
     highlightGoals: payload?.highlightGoals || {},
+    rankings: stats.rankings || {},
     charts: chartFamily(stats, mediaType, colors, types),
     comparison: comparisonModel(payload?.comparison, colors),
     overviews: overviewItems,

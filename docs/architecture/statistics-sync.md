@@ -374,6 +374,13 @@ throws away every day payload the user has.
 
 ## What marks changes
 
+The range snapshot contains the Top Content and Top Interests rankings. Content
+uses the same merged activity totals as the charts and applies the range to
+rating dates. Interest totals retain per-type membership for media filters,
+with up to 20 ranked contributors per group referenced through a shared row
+table. Personal tag assignments, renames and removals mark the range aggregates
+without rebuilding day rows.
+
 Signals (`app/signals.py`, `_handle_media_cache_change`) mark the days a media
 row touched; a change with no day marks the aggregate. A `pre_save`/`post_save`
 pair marks the day a Movie, Music, Podcast, Game, BoardGame, Anime, Manga, Book

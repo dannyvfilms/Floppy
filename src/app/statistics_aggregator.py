@@ -34,6 +34,7 @@ from app.statistics_highlights import (
     _get_today_release_entry,
     _select_history_entry_for_day,
 )
+from app.statistics_rankings import RANKING_LIMIT, build_statistics_rankings
 from app.statistics_talent import (
     STATISTICS_TOP_N,
     STATISTICS_TOP_RATED_OVERALL,
@@ -660,6 +661,16 @@ def _build_platform_breakdown(game_data, collection_platform_map, item_info_map)
             }
             if _add_highlight_cover(platform, "artwork", cover):
                 break
+        platform["contributors"] = [
+            {
+                "title": item["title"],
+                "image": item.get("image", ""),
+                "href": app_tags.media_url({**item, "media_type": MediaTypes.GAME.value}),
+                "minutes": played_hours * 60,
+            }
+            for item_id, played_hours in game_hours.most_common(RANKING_LIMIT)
+            if (item := item_info_map.get(item_id, {})).get("media_id") and item.get("source")
+        ]
         platforms.append(platform)
     return sorted(platforms, key=lambda platform: platform["hours"], reverse=True)
 
@@ -3231,6 +3242,12 @@ def _aggregate_statistics_from_days(
     clock.mark("finish_other")
 
     genre_consumption = {**plays, **reading, "game": game_consumption, "boardgame": boardgame_consumption}
+    highlight_artwork = _highlight_artwork(acc, genre_consumption)
+    clock.mark("highlight_artwork")
+    rankings = build_statistics_rankings(
+        acc, user, game_consumption["platform_breakdown"], start_date, end_date,
+    )
+    clock.mark("rankings")
 
     return {
         "media_count": media_count,
@@ -3259,7 +3276,8 @@ def _aggregate_statistics_from_days(
         "daily_hours_by_media_type": daily_hours_by_media_type,
         "history_highlights": history_highlights,
         "history_highlights_by_type": history_highlights_by_type,
-        "highlight_artwork": _highlight_artwork(acc, genre_consumption),
+        "highlight_artwork": highlight_artwork,
+        "rankings": rankings,
         "summary_stats_by_type": summary_stats_by_type,
         "consumption_stats_by_type": consumption_stats_by_type,
         "weekday_hour_chart_data": weekday_hour_chart_data,
