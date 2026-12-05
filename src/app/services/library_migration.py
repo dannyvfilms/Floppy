@@ -486,7 +486,8 @@ def _move_grouped(user, source_item: Item, plan: LibraryMigrationPlan) -> Item:
         }
     if target_tv is None:
         source_tv.item = target_item
-        source_tv.save(update_fields=["item_id"])
+        # Moving an existing tracker must not start or fetch a new season.
+        source_tv.save_base(update_fields=["item_id"])
         target_tv = source_tv
 
     _move_owned_relations(source_item, target_item, user.id)
