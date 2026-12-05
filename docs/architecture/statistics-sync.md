@@ -5,10 +5,10 @@ when it looks wrong. Replaces the chunked "refresh run" design (#1272).
 
 ## The promise
 
-The user never waits for Statistics and never sees a refresh banner. Every
-change marks what it touched; a background sync rebuilds that and republishes
-the ranges before the page is next opened. The page always serves the last
-published numbers. Only two things show progress:
+The page serves the last published numbers while background work runs. The
+Refresh control indicates a pending sweep, including between worker slices.
+When the visible range is rebuilt, the page can show it while older history
+continues in the background. Two things show progress:
 
 * the **Refresh** button, and
 * a range that has **never** been built (fresh install, new user), which shows
@@ -32,6 +32,11 @@ range stale while only the days it touched need rebuilding.
 The reconciler also selects users with snapshots from an older schema. This
 recovers upgrades when the first queued sync is deferred or lost, even if the
 user's generation and day markers are otherwise current.
+
+Workers reverse the media, album, podcast and image-cache links in Statistics
+snapshots through the lightweight `app.statistics_urls` routes during aggregation. A parity test
+compares those paths to the web URL configuration without importing the web
+configuration in a worker.
 
 Daily reading units remain separate from minutes. When an entry lacks a
 recorded duration, its elapsed start-to-end interval supplies minutes, split
@@ -120,6 +125,8 @@ database upsert per range to avoid a read-then-write lock upgrade.
    full sweep or a manual refresh makes them due at once. On a large library
    one All Time aggregate takes ~15 s and cannot be split, which is why it is
    not rebuilt on every pass while changes keep arriving.
+   During a full sweep, a finite range whose own days are ready can publish
+   before unrelated older dirty days; an incomplete range is never published.
    Each range builds any calendar day it has never built with one prefetch per
    slice first.
 5. Record progress, release the lease, and queue another pass if changes landed

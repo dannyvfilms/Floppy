@@ -142,6 +142,30 @@ export default function StatisticsScreen({ navigate, onBack }) {
     () => (payload ? statisticsModelFromPayload(payload, selectedTypes || payload.media_types?.selected || []) : null),
     [payload, selectedTypes],
   );
+
+  useEffect(() => {
+    if (!server || !(remote?.refreshing || remote?.rangeStale || remote?.building)) return undefined;
+    let cancelled = false;
+    let timer;
+    const poll = () => {
+      transport.loadRefreshStatus({ rangeName: remote?.rangeName }).then(async status => {
+        if (cancelled) return;
+        const rangeReady = remote.rangeStale && !status?.range_stale;
+        const customFinished = !remote.rangeName && remote.refreshing && !status?.refreshing;
+        if (rangeReady || customFinished) {
+          const data = await transport.loadModel({ ...rangeRequest, compare });
+          if (cancelled) return;
+          setPayload(data || null);
+          setTalentKey(value => value + 1);
+        } else {
+          setPayload(current => current && { ...current, refreshing: status?.refreshing, range_stale: status?.range_stale });
+        }
+      }).catch(failure => console.warn('Statistics refresh status could not load', failure))
+        .finally(() => { if (!cancelled) timer = setTimeout(poll, 15000); });
+    };
+    timer = setTimeout(poll, 15000);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [server, transport, rangeKey, compare, remote?.refreshing, remote?.rangeStale, remote?.building, payload]);
   const types = selectedTypes || remote?.selectedMediaTypes || [];
 
   const loading = modelState === 'loading';
@@ -186,7 +210,7 @@ export default function StatisticsScreen({ navigate, onBack }) {
     loading,
     error,
     empty,
-    refreshing: refreshing || modelState === 'refreshing' || Boolean(remote?.building),
+    refreshing: refreshing || modelState === 'refreshing' || Boolean(remote?.building || remote?.refreshing || remote?.rangeStale),
     updatedLabel: '',
   }), [range, types, remote, loading, error, empty, refreshing, modelState, width, mobileGridLayout]);
 
@@ -235,11 +259,15 @@ export default function StatisticsScreen({ navigate, onBack }) {
     setRefreshing(true);
     setBannerHidden(false);
     if (remote?.rangeName) {
-      transport.requestRefresh({ rangeName: remote.rangeName }).catch(failure => {
+      transport.requestRefresh({ rangeName: remote.rangeName }).then(() => {
+        setReloadKey(value => value + 1);
+      }).catch(failure => {
         console.warn('Statistics refresh could not be queued', failure);
+        setRefreshing(false);
       });
+    } else {
+      setReloadKey(value => value + 1);
     }
-    setReloadKey(value => value + 1);
   }
 
   function savePreferences(values) {

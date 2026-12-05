@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { useVerticalBarEdgeIOS } from 'expo-status-bar';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
@@ -54,7 +54,10 @@ function StatisticsRailControls({ range, media, refresh, palette, onOpenPreferen
     <Stack.Toolbar.Menu icon={symbols.funnel} accessibilityLabel={media.accessibilityLabel} tintColor={palette.text}>
       {media.items.map(action)}
     </Stack.Toolbar.Menu>
-    <Stack.Toolbar.Button {...refresh} icon="arrow.clockwise" tintColor={palette.text} />
+    {refresh.busy
+      ? <Stack.Toolbar.View><ActivityIndicator accessibilityLabel={refresh.accessibilityLabel} color={palette.text} /></Stack.Toolbar.View>
+      : <Stack.Toolbar.Button accessibilityLabel={refresh.accessibilityLabel} disabled={refresh.disabled}
+        onPress={refresh.onPress} icon="arrow.clockwise" tintColor={palette.text} />}
     {onOpenPreferences ? <Stack.Toolbar.Spacer width={8} sharesBackground={false} /> : null}
     {onOpenPreferences ? <Stack.Toolbar.Button icon="slider.vertical.3" separateBackground
       accessibilityLabel="Statistics preferences" tintColor={palette.text} onPress={onOpenPreferences} /> : null}

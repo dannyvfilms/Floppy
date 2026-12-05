@@ -192,7 +192,7 @@ export function StatisticsToolbar({
   };
 
   return <>
-    {renderControls ? (!custom ? renderControls({ range: rangeControl, media: mediaControl, refresh: refreshControl, palette }) : null)
+    {renderControls ? (!custom ? renderControls({ range: rangeControl, media: mediaControl, refresh: { ...refreshControl, busy: refreshing }, palette }) : null)
       : <View style={styles.root}>
         <View style={[styles.row, !compact && styles.wideRow]} testID='stats-toolbar'>
           <View style={compact ? styles.primary : styles.wideRange}>

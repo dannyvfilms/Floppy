@@ -33,6 +33,12 @@ class StatisticsComparisonTests(FloppyApiTestCase):
             headers=self.auth_headers,
         )
 
+    @patch("app.statistics_sync.background_refreshing", return_value=True)
+    def test_overview_reports_background_refresh(self, _refreshing):
+        payload = self._overview(range_name="This Year", start_date="", end_date="").json()
+        self.assertTrue(payload["refreshing"])
+        self.assertIsInstance(payload["range_stale"], bool)
+
     def test_previous_period_comparison_has_options_and_rows(self):
         """Compare=previous_period selects it and returns the three options."""
         payload = self._overview(compare="previous_period").json()

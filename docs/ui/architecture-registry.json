@@ -1291,15 +1291,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "The mounted toolbar and shared popovers were exercised by the Statistics layout and media-selection browser tests, including the matching border and checked filter state."
+          "evidence": "Chromium verified the refresh indicator appears during a background sweep and clears afterwards; existing toolbar and filter coverage remains."
         },
         "ios": {
-          "status": "verified",
-          "evidence": "Expo Go on iPhone Duo rendered the compact toolbar and SwiftUI Liquid Glass range, Compare and media menus. The Duo renders Range, Media type and Refresh together in its system rail with a separate Preferences button. Runtime exercised Range, Compare, media selection, custom dates, Preferences and a successful refresh request."
+          "status": "unverified",
+          "evidence": "The iOS rail now renders a native activity indicator during refresh; this new state needs simulator verification."
         },
         "android": {
           "status": "verified",
-          "evidence": "Expo Go on an Android API 35 emulator rendered the compact toolbar and shared range and Compare menus, and applied a media filter. The active filter border matched the other controls."
+          "evidence": "Android Expo Go rendered the shared toolbar in ready and refreshing preview states; transport status handling is covered by tests."
         }
       }
     },
