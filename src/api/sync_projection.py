@@ -1,0 +1,68 @@
+"""Lightweight representations for media synchronisation clients."""
+
+from rest_framework import serializers
+
+from app.models import Item
+
+from .serializers import ItemSerializer, StatusField, _episode_remaining
+
+
+class SyncItemSerializer(ItemSerializer):
+    """Keep the provider coordinates and metadata needed by sync clients."""
+
+    class Meta:
+        """Declare the compact item fields."""
+
+        model = Item
+        fields = (
+            "media_id",
+            "source",
+            "media_type",
+            "ids",
+            "season_number",
+            "episode_number",
+            "title",
+            "release_datetime",
+            "runtime_minutes",
+        )
+
+
+_SYNC_ITEM_SERIALIZER = SyncItemSerializer()
+
+
+def serialize_sync_media(entry, next_episode_by_item_id, *, separate_entries=False):
+    """Project tracked or untracked media without building UI metadata."""
+    item = entry.item
+    media = entry.media
+    result = {
+        "id": item.pk,
+        "item": _SYNC_ITEM_SERIALIZER.to_representation(item),
+        "tracked": media is not None,
+        "consumption_id": media.pk if media is not None else None,
+        "status": StatusField().to_representation(media) if media is not None else None,
+        "created_at": getattr(media, "created_at", None),
+        "updated_at": getattr(media, "updated_at", None),
+        "progressed_at": getattr(media, "progressed_at", None),
+        "notes": getattr(media, "notes", None),
+        "progress": getattr(media, "progress", None),
+        "episodes_left": _episode_remaining(media)[0] if media is not None else None,
+        "next_episode": next_episode_by_item_id.get(item.pk)
+        if media is not None
+        else None,
+    }
+    if separate_entries and media is not None:
+        result["entry_id"] = media.pk
+    return result
+
+
+class SyncCollectionEntrySerializer(serializers.Serializer):
+    """Keep copy identity, item metadata and collection timestamps."""
+
+    def to_representation(self, instance):
+        """Return the collection fields required for synchronisation."""
+        return {
+            "id": instance.pk,
+            "item": _SYNC_ITEM_SERIALIZER.to_representation(instance.item),
+            "collected_at": instance.collected_at,
+            "updated_at": instance.updated_at,
+        }

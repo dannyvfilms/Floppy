@@ -141,8 +141,19 @@ class CollectionView(drf_views.APIView):
         if item_media_type:
             queryset = queryset.filter(item__media_type=item_media_type)
 
+        compact = request.query_params.get("representation") == "sync"
+        if compact:
+            queryset = queryset.defer("item__watch_providers")
         total = queryset.count()
         page_entries = list(queryset[offset : offset + limit])
+        if compact:
+            from .sync_projection import SyncCollectionEntrySerializer
+
+            paginated = paginate_data(
+                request, page_entries, limit, offset, total=total, already_sliced=True,
+            )
+            paginated["results"] = SyncCollectionEntrySerializer(page_entries, many=True).data
+            return Response(paginated, status=HTTP.OK)
         # FORK: attach the viewer's rating and TV completeness so native
         # clients can filter on them.
         _decorate_collection_entries(request.user, page_entries)

@@ -1014,7 +1014,7 @@ class ListItemView(drf_views.APIView):
         )
 
 
-def _rehydrate_deferred_items(page_entries):
+def _rehydrate_deferred_items(page_entries, *, include_watch_providers=True):
     """Refetch full Item rows for one page of entries.
 
     `get_media_list`/`get_media_list_entries` defer several rarely-used Item
@@ -1028,7 +1028,10 @@ def _rehydrate_deferred_items(page_entries):
     item_ids = {entry.item.id for entry in page_entries if entry.item is not None}
     if not item_ids:
         return
-    fresh_items_by_id = Item.objects.select_related("floppy_identity").in_bulk(item_ids)
+    queryset = Item.objects.select_related("floppy_identity")
+    if not include_watch_providers:
+        queryset = queryset.defer("watch_providers")
+    fresh_items_by_id = queryset.in_bulk(item_ids)
     for entry in page_entries:
         fresh_item = fresh_items_by_id.get(entry.item.id if entry.item else None)
         if fresh_item is None:
@@ -1051,6 +1054,14 @@ def _media_list_response(request, media_type=None):
             status=HTTP.BAD_REQUEST,
         )
 
+    if request.query_params.get("representation") == "sync" and media_type not in (
+        "movie", "tv",
+    ):
+        return Response(
+            {"detail": "Sync representation requires movie or tv media type."},
+            status=HTTP.BAD_REQUEST,
+        )
+
     try:
         filters = parse_media_list_filters(request)
         entries, total = get_media_list_entries(
@@ -1059,6 +1070,7 @@ def _media_list_response(request, media_type=None):
             filters,
             limit=limit,
             offset=offset,
+            defer=("watch_providers",) if request.query_params.get("representation") == "sync" else (),
         )
     except MediaListFilterError as error:
         return Response(
@@ -1075,7 +1087,26 @@ def _media_list_response(request, media_type=None):
         already_sliced=total is not None,
     )
     page_entries = paginated_data["results"]
-    _rehydrate_deferred_items(page_entries)
+    compact = request.query_params.get("representation") == "sync"
+    _rehydrate_deferred_items(page_entries, include_watch_providers=not compact)
+    if compact:
+        from .sync_projection import serialize_sync_media
+
+        next_episode_by_item_id = get_next_episode_map(page_entries, enrich=False)
+        BasicMedia.objects.annotate_episode_progress(
+            [entry.media for entry in page_entries if entry.media is not None],
+            media_type,
+        )
+        paginated_data["results"] = [
+            serialize_sync_media(
+                entry,
+                next_episode_by_item_id,
+                separate_entries=filters.separate_entries,
+            )
+            for entry in page_entries
+        ]
+        return Response(paginated_data, status=HTTP.OK)
+
     lists_by_item_id = build_lists_by_item_id(request.user, page_entries)
     next_episode_by_item_id = get_next_episode_map(page_entries)
     BasicMedia.objects.annotate_episode_progress(
