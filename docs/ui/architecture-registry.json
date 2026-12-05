@@ -1249,6 +1249,7 @@
     },
     "frontend/ui/StatisticsRankings.jsx": {
       "components": ["StatisticsRankings", "StatisticsSectionHeading"],
+      "purpose": "Shared rankings use landscape backdrops or History-style contained artwork, with the selected contributor's genre type and platform family labels.",
       "register": "STATISTICS",
       "verification": {
         "web": { "status": "verified", "evidence": "Chromium at 1440 and 390 px verified side-by-side and stacked layout, both standard menus, contributing titles and navigation to media details." },
@@ -1270,15 +1271,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium verified Compact and Comfortable Highlights widths in the shared summary and the server fallback."
+          "evidence": "Chromium verified Compact and Comfortable Highlights widths and the compact desktop summary. The browser podcast poster was also rendered with its blur fill."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "The shared rail receives the account Mobile Grid preference from the Expo adapter; the new sizing has not been inspected in an iOS runtime."
+          "evidence": "The compact summary and podcast poster rendered in an iOS Expo preview, and the tablet toolbar rendered beside the hero on an iPad simulator. The account Mobile Grid preference has not been inspected in an iOS runtime."
         },
         "android": {
           "status": "verified",
-          "evidence": "Android Expo Go rendered the shared Highlights rail in Compact and Comfortable preview states; account preference loading is covered structurally."
+          "evidence": "Android Expo Go rendered the shared Highlights rail in Compact and Comfortable preview states, plus the podcast poster and compact summary; account preference loading is covered structurally."
         }
       }
     },
@@ -1291,7 +1292,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium verified the refresh indicator appears during a background sweep and clears afterwards; existing toolbar and filter coverage remains."
+          "evidence": "Chromium verified the refresh indicator and consolidated toolbar menus at desktop, tablet and phone widths."
         },
         "ios": {
           "status": "unverified",
@@ -2551,7 +2552,7 @@
           "evidence": "Quick status and long-press changes are not runtime verified. Neither the shared 24px chip sizing nor Expo Go runtime interaction with the saved touch-action setting has been exercised on Android. Render cost (2026-11-14): Android API 35 emulator, Expo Go: Library after five more pages keeps 54 cards mounted with no re-render of existing cards (150 mounted, 1,350 renders before); app memory 604 MB to 540 MB. Android API 35 in Expo Go rendered the Statistics goal cards with persistent metrics."
         }
       },
-      "purpose": "Shared React Native media card. Statistics Highlights opts into wrapped titles and persistent goal metrics."
+      "purpose": "Shared React Native media card. Statistics Highlights opts into wrapped titles and persistent goal metrics; podcast poster artwork uses a blurred fill behind the uncropped cover."
     },
     "frontend/ui/ArtworkImage.jsx": {
       "components": [
@@ -4181,15 +4182,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "evidence": "Chromium reviewed the ranking variant with uncropped artwork; a History list runtime pass remains pending."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "evidence": "The ranking variant rendered in an iOS Expo preview; a History list runtime pass remains pending."
         },
         "android": {
           "status": "unverified",
-          "evidence": "No Android runtime pass."
+          "evidence": "The ranking variant rendered in an Android Expo preview; a History list runtime pass remains pending."
         }
       }
     },

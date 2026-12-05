@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { Button } from './Button';
 import { DateTimePicker } from './DateTimePicker';
@@ -125,8 +125,6 @@ export function StatisticsToolbar({
   model, labels: suppliedLabels, palette, comparison, onChangeRange, onChangeMediaTypes, onCompareMode, onRefresh,
   Menu = ToolbarMenu, renderControls,
 }) {
-  const { width } = useWindowDimensions();
-  const compact = width < 769;
   const labels = { ...toolbarLabels, ...suppliedLabels };
   const [custom, setCustom] = useState(false);
   const [startDate, setStartDate] = useState('');
@@ -169,7 +167,6 @@ export function StatisticsToolbar({
     },
   }));
   const compareSelection = compare.find(option => option.checked)?.label;
-  const compareLabel = compareSelection ? `${labels.compareTo} ${compareSelection}` : labels.compareTo;
   const compareFooter = compare.length ? { value: 'compare', label: labels.compareTo, detail: compareSelection, items: compare } : null;
   const closeCustom = () => setCustom(false);
   const apply = () => {
@@ -194,17 +191,13 @@ export function StatisticsToolbar({
   return <>
     {renderControls ? (!custom ? renderControls({ range: rangeControl, media: mediaControl, refresh: { ...refreshControl, busy: refreshing }, palette }) : null)
       : <View style={styles.root}>
-        <View style={[styles.row, !compact && styles.wideRow]} testID='stats-toolbar'>
-          <View style={compact ? styles.primary : styles.wideRange}>
-            <Menu {...menuProps} {...rangeControl} id='range' align={compact ? 'start' : 'end'} icon='calendar'
-              footer={compact ? compareFooter : null} />
+        <View style={styles.row} testID='stats-toolbar'>
+          <View style={styles.primary}>
+            <Menu {...menuProps} {...rangeControl} id='range' align='start' icon='calendar' footer={compareFooter} />
           </View>
-          <View style={compact ? styles.compactControl : styles.wideMedia}>
-            <Menu {...menuProps} {...mediaControl} id='media' icon='funnel' iconOnly={compact} />
+          <View style={styles.compactControl}>
+            <Menu {...menuProps} {...mediaControl} id='media' icon='funnel' iconOnly />
           </View>
-          {!compact && compare.length > 0 ? <View style={styles.wideCompare}>
-            <Menu {...menuProps} id='compare' label={compareLabel} accessibilityLabel={compareLabel} items={compare} />
-          </View> : null}
           <Pressable {...refreshControl} accessibilityRole='button' testID='stats-refresh-trigger'
             accessibilityState={{ busy: refreshing, disabled: refreshing }}
             style={({ hovered, pressed }) => [styles.trigger, styles.square, {
@@ -246,12 +239,8 @@ export function StatisticsToolbar({
 const styles = StyleSheet.create({
   root: { gap: 8, width: '100%' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  wideRow: { justifyContent: 'flex-end' },
   primary: { flex: 1, minWidth: 0 },
   compactControl: { width: 44 },
-  wideRange: { width: 190, flexShrink: 1 },
-  wideMedia: { width: 224, flexShrink: 1 },
-  wideCompare: { width: 244, flexShrink: 1 },
   trigger: {
     height: 44, flexDirection: 'row', alignItems: 'center', gap: 8,
     paddingHorizontal: 12, borderRadius: 8, borderWidth: 1,

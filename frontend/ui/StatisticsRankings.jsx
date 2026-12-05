@@ -20,7 +20,7 @@ const LIGHT_TYPE_COLORS = {
 };
 const INTEREST_COLORS = ['game', 'podcast', 'tv', 'movie', 'music', 'anime'];
 const TYPE_ICONS = {
-  movie: 'monitor', tv: 'monitor', anime: 'monitor', video: 'play', game: 'cube', boardgame: 'cube',
+  movie: 'monitor', tv: 'monitor', anime: 'monitor', video: 'play', game: 'gamepad', boardgame: 'cube',
   podcast: 'audioLines', music: 'disc', book: 'book', manga: 'book', comic: 'book',
 };
 const INTEREST_LABELS = {
@@ -35,6 +35,13 @@ const duration = minutes => {
   return hours ? `${hours}h ${String(rest).padStart(2, '0')}min` : `${rest}min`;
 };
 const timeOrder = (a, b) => b.minutes - a.minutes || b.count - a.count || a.title.localeCompare(b.title);
+const platformFamily = title => {
+  if (/playstation|\bps[1-5pv]\b/i.test(title)) return 'PlayStation';
+  if (/nintendo|\bwii\b|\bgame\s?boy\b|\b(?:snes|nes|3ds|ds)\b/i.test(title)) return 'Nintendo';
+  if (/xbox/i.test(title)) return 'Xbox';
+  if (/sega|dreamcast|genesis|mega drive/i.test(title)) return 'Sega';
+  return 'Platform';
+};
 
 export function StatisticsSectionHeading({ title, subtitle, icon, tint, palette, menu, testID, singleLine }) {
   return <View testID={testID} style={styles.heading}>
@@ -67,7 +74,11 @@ function interestRows(groups, kinds, contributors) {
     const artworkChoices = rows.filter(entry => entry.image);
     return { ...row, rows, artworkChoices, image: artworkChoices[0]?.image, href: artworkChoices[0]?.href };
   });
-  return distinctArtwork(ranked);
+  return distinctArtwork(ranked).map(row => {
+    const selected = row.artworkChoices.find(choice => choice.image === row.image && choice.href === row.href);
+    return { ...row, landscape: selected?.landscape, artworkTypeLabel: selected?.typeLabel,
+      artworkKind: selected?.kind };
+  });
 }
 
 function supportingText(row) {
@@ -99,7 +110,8 @@ function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limi
     return <HistoryRow key={row.key} entry={{
       ...row,
       image: { src: row.image },
-      landscape: row.image,
+      landscape: row.landscape,
+      mediaType: row.artworkKind || row.kind,
       testID: `${testID}-row-${index}`,
       typeColor: color,
       typeIcon: row.group ? 'tag' : TYPE_ICONS[row.kind],
@@ -193,7 +205,8 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
         menu={modeMenu('top-interests', interestsTitle, data.interestModes, interestKeys, activeInterest, setInterestMode)} />
       <RankedRows rows={interests.map(row => ({
         ...row,
-        typeLabel: INTEREST_LABELS[activeInterest],
+        typeLabel: activeInterest === 'genres' ? (row.artworkTypeLabel || INTEREST_LABELS.genres)
+          : activeInterest === 'platforms' ? platformFamily(row.title) : INTEREST_LABELS[activeInterest],
         unit: (INTEREST_UNITS[activeInterest] || 'title') + (row.count === 1 ? '' : 's'),
       }))}
         palette={palette} narrow={narrow} testID="stats-top-interests" denominator={total} onSelect={row => openDetail({

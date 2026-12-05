@@ -45,6 +45,8 @@ durations take precedence, and audiobook listening sessions remain separate.
 
 Statistics Highlights uses the same day payloads for engaged titles. Range snapshots cache eligible genre, medium, decade, and platform artwork using recorded engagement among matching titles that have covers. Each candidate group keeps a small ranked set of matching posters. The Highlights model reserves the title cards’ covers and prefers unused illustrations for aggregate cards. Platform artwork follows the same collection selection and unambiguous platform metadata as the ranking. Range snapshots keep the release and personal anniversaries separately so both can appear when available. The web and API adapters use the same goal model and restrict Highest Rated by the date the score was given.
 
+Top Content groups video watches by their stored channel and totals their plays and minutes. Watches without a channel cannot be attributed and are omitted from that ranking, though their time still contributes to the overall total. Ranking artwork uses the same cached and asynchronously warmed backdrops as History, with the cover as a fallback. Country interests use the stored production-country metadata, and spoken-language interests use the title's listed languages; neither records where a viewing occurred or which audio track was played. Takeout entries explicitly marked as Google ads are excluded during import, but older stored video plays do not carry an ad marker.
+
 ## Durable state (`app/models/statistics.py`)
 
 * `StatisticsDirtyDay(user, day, token)` — one row per dirty day. Marking is an

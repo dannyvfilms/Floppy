@@ -664,6 +664,7 @@ def _build_platform_breakdown(game_data, collection_platform_map, item_info_map)
         platform["contributors"] = [
             {
                 "title": item["title"],
+                "item_id": item_id,
                 "image": item.get("image", ""),
                 "href": app_tags.media_url({**item, "media_type": MediaTypes.GAME.value}),
                 "minutes": played_hours * 60,

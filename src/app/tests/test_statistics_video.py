@@ -40,19 +40,63 @@ class VideoStatisticsTests(TestCase):
         short = self._video("short", 30 * 60)
         long = self._video("long", 90 * 60)
         short.upsert_play("youtube:short:2026-09-01", 30 * 60, end_date=day)
-        long.upsert_play("youtube:long:2026-09-02", 90 * 60, end_date=day + datetime.timedelta(days=1))
+        long.upsert_play(
+            "youtube:long:2026-09-02",
+            90 * 60,
+            end_date=day + datetime.timedelta(days=1),
+        )
 
         data = get_statistics_data(self.user, start_date=None, end_date=None)
 
         video = data["video_consumption"]
         self.assertTrue(video["has_data"])
-        self.assertEqual(data["hours_per_media_type"][MediaTypes.VIDEO.value], "2h 0min")
+        self.assertEqual(
+            data["hours_per_media_type"][MediaTypes.VIDEO.value], "2h 0min"
+        )
         self.assertEqual(data["minutes_per_media_type"][MediaTypes.VIDEO.value], 120)
 
     def test_no_videos_means_no_video_section(self):
         data = get_statistics_data(self.user, start_date=None, end_date=None)
 
         self.assertFalse(data["video_consumption"].get("has_data"))
+
+    def test_rankings_combine_videos_by_channel_and_keep_time_and_plays(self):
+        day = datetime.datetime(
+            2026, 9, 1, 12, 0, tzinfo=timezone.get_current_timezone()
+        )
+        for name, duration in (("short", 1800), ("long", 5400)):
+            video = self._video(name, duration)
+            video.channel = "Example Channel"
+            video.save(update_fields=["channel"])
+            video.upsert_play(f"youtube:{name}:2026-09-01", duration, end_date=day)
+
+        rankings = get_statistics_data(self.user, start_date=None, end_date=None)[
+            "rankings"
+        ]
+        channel = rankings["content"]["video"][0]
+        self.assertEqual(channel["title"], "Example Channel")
+        self.assertEqual(channel["minutes"], 120)
+        self.assertEqual(channel["count"], 2)
+        self.assertEqual(rankings["totals"]["video"], 120)
+
+    def test_top_content_omits_unattributed_videos(self):
+        day = datetime.datetime(
+            2026, 9, 1, 12, 0, tzinfo=timezone.get_current_timezone()
+        )
+        ad = self._video("ad", 7200)
+        ad.upsert_play("youtube:ad:2026-09-01", 7200, end_date=day)
+        channel_video = self._video("channel", 1800)
+        channel_video.channel = "Example Channel"
+        channel_video.save(update_fields=["channel"])
+        channel_video.upsert_play("youtube:channel:2026-09-01", 1800, end_date=day)
+
+        rankings = get_statistics_data(self.user, start_date=None, end_date=None)[
+            "rankings"
+        ]
+        self.assertEqual(
+            [row["title"] for row in rankings["content"]["video"]], ["Example Channel"]
+        )
+        self.assertEqual(rankings["totals"]["video"], 150)
 
     def test_a_sub_minute_video_still_counts_as_a_play(self):
         tz = timezone.get_current_timezone()
