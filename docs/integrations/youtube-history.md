@@ -156,9 +156,9 @@ background YouTube metadata lookup, then a reported position. Takeout does not
 include watch duration, so a published runtime is an estimate per play rather
 than proof of time watched. Videos without any timing add plays but no minutes;
 rankings and percentages become more complete as metadata is found. The lookup
-continues in bounded batches across all watched videos and pauses when YouTube
-rate-limits requests or repeated lookups fail. The scheduler resumes it after a
-pause or worker restart; unavailable items are retried later. Deleted, private,
+continues in a single chain of bounded batches across all watched videos and
+pauses when YouTube rate-limits requests or repeated lookups fail. The scheduler
+recovers a lost chain after a pause or worker restart; unavailable items are retried later. Deleted, private,
 live or otherwise unavailable videos may never provide a runtime.
 
 ## Sources considered

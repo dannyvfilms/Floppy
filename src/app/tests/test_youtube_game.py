@@ -176,12 +176,18 @@ class LookupDueTests(TestCase):
         self.assertEqual(youtube_game.backfill_runtime_items(), 0)
 
     def test_runtime_backfill_continues_without_waiting_for_schedule(self):
+        from django.core.cache import cache
+
         from app.tasks_youtube_game import backfill_youtube_video_runtimes
 
+        cache.delete("youtube:runtime-backfill:chain")
+        self.addCleanup(cache.delete, "youtube:runtime-backfill:chain")
         with patch.object(youtube_game, "backfill_runtime_items", return_value=40), \
              patch.object(backfill_youtube_video_runtimes, "apply_async") as enqueue:
             self.assertEqual(backfill_youtube_video_runtimes.run(), {"looked_up": 40})
-        enqueue.assert_called_once_with(countdown=1)
+        self.assertEqual(enqueue.call_count, 1)
+        self.assertEqual(enqueue.call_args.kwargs["countdown"], 1)
+        self.assertTrue(enqueue.call_args.kwargs["args"][0])
 
     def test_runtime_backfill_does_not_continue_during_provider_cooldown(self):
         from django.core.cache import cache
@@ -189,11 +195,23 @@ class LookupDueTests(TestCase):
         from app.tasks_youtube_game import backfill_youtube_video_runtimes
 
         cache.set(youtube_game.RATE_LIMIT_KEY, 1, timeout=60)
+        cache.delete("youtube:runtime-backfill:chain")
         self.addCleanup(cache.delete, youtube_game.RATE_LIMIT_KEY)
         with patch.object(youtube_game, "backfill_runtime_items", return_value=40), \
              patch.object(backfill_youtube_video_runtimes, "apply_async") as enqueue:
             backfill_youtube_video_runtimes.run()
         enqueue.assert_not_called()
+
+    def test_scheduled_runtime_backfill_does_not_spawn_a_second_chain(self):
+        from django.core.cache import cache
+
+        from app.tasks_youtube_game import backfill_youtube_video_runtimes
+
+        cache.set("youtube:runtime-backfill:chain", "existing", timeout=60)
+        self.addCleanup(cache.delete, "youtube:runtime-backfill:chain")
+        with patch.object(youtube_game, "backfill_runtime_items") as backfill:
+            self.assertEqual(backfill_youtube_video_runtimes.run()["status"], "already_running")
+        backfill.assert_not_called()
 
     def test_runtime_backfill_pauses_on_repeated_provider_failures(self):
         from django.core.cache import cache

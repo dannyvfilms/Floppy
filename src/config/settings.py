@@ -2323,7 +2323,8 @@ CELERY_BEAT_SCHEDULE = {
     },
     "backfill_youtube_video_runtimes": {
         "task": "Backfill YouTube video runtimes",
-        "schedule": 60,
+        # The task chains batches itself; Beat only recovers a lost chain.
+        "schedule": 300,
     },
     "sync_mal_ratings": {
         "task": "Sync MAL ratings from API",

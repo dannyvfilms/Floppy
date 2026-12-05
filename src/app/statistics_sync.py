@@ -394,25 +394,23 @@ def ensure_sync(user_id: int, *, urgent: bool = False, scheduled=False) -> bool:
     Losing this message is harmless: the reconciler finds unfinished work. The
     eager/test path skips it and the read path syncs inline instead.
 
-    ``scheduled`` is for the reconciler and its self-follow-up: it queues at
-    most one message per user until the task starts, instead of one per tick
-    while the message waits behind a busy worker. The pending marker expires
-    after the lease window so a message lost before delivery is still recovered.
+    Non-urgent marks and reconciler follow-ups share a pending marker, so a
+    stream of updates does not queue duplicate syncs behind a busy worker. The
+    marker expires after the lease window to recover a lost message. Urgent
+    requests still use their dedicated interactive lane immediately.
     """
     if not user_id or _eager_mode():
         return False
     if _bulk_import_active(user_id) or (not urgent and interactive_request_active()):
         return False
     pending_seconds = _lease_seconds()
-    if scheduled:
-        # The shorter interactive gate would expire between reconciler ticks
-        # and cannot show a message still waiting in the queue.
+    if not urgent:
+        if not scheduled and not cache.add(
+            _gate_key(user_id), True, _enqueue_gate_seconds()
+        ):
+            return False
         if not cache.add(_pending_key(user_id), True, pending_seconds):
             return False
-    elif not urgent and not cache.add(
-        _gate_key(user_id), True, _enqueue_gate_seconds()
-    ):
-        return False
     try:
         from app.tasks_interactive import statistics_sync_task
 
@@ -428,13 +426,14 @@ def ensure_sync(user_id: int, *, urgent: bool = False, scheduled=False) -> bool:
         statistics_sync_task.apply_async(args=[user_id], priority=priority, queue=queue)
     except Exception as exc:  # pragma: no cover - broker unavailable
         cache.delete(_gate_key(user_id))
-        if scheduled:
+        if not urgent:
             cache.delete(_pending_key(user_id))
         logger.warning("stats_sync_enqueue_failed user_id=%s error=%s", user_id, exc)
         return False
     # Any successful publication counts as pending, so a mark that queued a
     # message debounces the next reconciler tick too.
-    cache.set(_pending_key(user_id), True, pending_seconds)
+    if urgent:
+        cache.set(_pending_key(user_id), True, pending_seconds)
     return True
 
 

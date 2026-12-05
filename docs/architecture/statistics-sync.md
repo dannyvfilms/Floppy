@@ -314,15 +314,14 @@ It does not detect duplicate Beat producers or remove legacy periodic schedules.
 Routing changes also affect new publications only: previously queued messages
 retain their original queue and expiry, and remain registered for consumption.
 
-The reconciler does not publish a second per-user sync message while the last one
-is still waiting. A successful enqueue writes `stats:sync:pending:{uid}`; the task
+Non-urgent marks and the reconciler do not publish a second per-user sync message
+while the last one is still waiting. An enqueue reserves `stats:sync:pending:{uid}`; the task
 deletes it when it starts, and the marker expires after the lease window
 (`STATISTICS_SYNC_LEASE_SECONDS`) if delivery was lost before that. So a busy
 worker sees one queued sync per user instead of one per 60 s tick. A lost
 publication becomes eligible for recovery when its marker expires and a fresh
-tick can run. The 5-second
-interactive gate still coalesces rapid marks; the scheduled path uses the
-pending marker because a tick interval outlives the gate.
+tick can run. The 5-second gate also coalesces rapid marks. Urgent viewer
+requests bypass the pending marker and use the interactive queue.
 
 ## The read path
 

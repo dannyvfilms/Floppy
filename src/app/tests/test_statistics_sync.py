@@ -897,6 +897,24 @@ class HighlightHistoryDayTests(StatisticsSyncTestCase):
 
 class ReconcilerTests(StatisticsSyncTestCase):
     @NON_EAGER
+    @patch(SYNC_TASK)
+    def test_repeated_marks_do_not_queue_more_syncs_while_one_is_pending(self, enqueue):
+        self.assertTrue(statistics_sync.ensure_sync(self.user.id))
+        cache.delete(statistics_sync._gate_key(self.user.id))
+        self.assertFalse(statistics_sync.ensure_sync(self.user.id))
+        self.assertEqual(enqueue.call_count, 1)
+        self.assertTrue(statistics_sync.ensure_sync(self.user.id, urgent=True))
+        self.assertEqual(enqueue.call_count, 2)
+
+    @NON_EAGER
+    @patch(SYNC_TASK, side_effect=RuntimeError("broker unavailable"))
+    def test_failed_background_publish_releases_the_pending_marker(self, enqueue):
+        self.assertFalse(statistics_sync.ensure_sync(self.user.id))
+        self.assertIsNone(cache.get(statistics_sync._pending_key(self.user.id)))
+        self.assertFalse(statistics_sync.ensure_sync(self.user.id))
+        self.assertEqual(enqueue.call_count, 2)
+
+    @NON_EAGER
     # The recovered sync must finish in one task; the default 10s budget
     # leaves it "continued" on a slower machine.
     @override_settings(STATISTICS_SYNC_TASK_BUDGET_SECONDS=600)
