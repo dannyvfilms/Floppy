@@ -4,7 +4,12 @@ from rest_framework import serializers
 
 from app.models import Item
 
-from .serializers import ItemSerializer, StatusField, _episode_remaining
+from .serializers import (
+    EpisodeSerializer,
+    ItemSerializer,
+    StatusField,
+    _episode_remaining,
+)
 
 
 class SyncItemSerializer(ItemSerializer):
@@ -66,3 +71,15 @@ class SyncCollectionEntrySerializer(serializers.Serializer):
             "collected_at": instance.collected_at,
             "updated_at": instance.updated_at,
         }
+
+
+def serialize_sync_episodes(episodes, *, source, tracked_episodes):
+    """Serialize episode identities and metadata without UI enrichment."""
+    serializer = EpisodeSerializer(
+        context={
+            "source": source,
+            "tracked_episodes": tracked_episodes,
+            "sync_item_serializer": _SYNC_ITEM_SERIALIZER,
+        },
+    )
+    return [serializer.to_representation(episode) for episode in episodes]

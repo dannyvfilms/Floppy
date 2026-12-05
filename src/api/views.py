@@ -25,6 +25,7 @@ from health_check.mixins import CheckMixin
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
+from api.sync_projection import serialize_sync_episodes
 from app import history_cache, local_covers, metadata_utils
 from app.activity_builders import (
     _get_game_lengths_refresh_lock,
@@ -3263,6 +3264,7 @@ class MediaSeasonEpisodesView(drf_views.APIView):
             episodes = media_metadata["episodes"]
 
         paginated = paginate_data(request, episodes, limit, offset)
+        compact = request.query_params.get("representation") == "sync"
 
         # TODO: see if lists infos can be saved in the `episodes` object to avoid using `context` to pass additional parameters
         episode_numbers = [
@@ -3276,36 +3278,37 @@ class MediaSeasonEpisodesView(drf_views.APIView):
         item_ids_by_number = {}
         identity_by_number = {}
         if episode_numbers:
-            episode_items = filter_item_bucket(
-                Item.objects.filter(
-                    media_id=media_id,
-                    source=source,
-                    media_type=MediaTypes.EPISODE.value,
-                    season_number=season_number,
-                    episode_number__in=episode_numbers,
-                ),
-                MediaTypes.EPISODE.value,
-                library_media_type=request.query_params.get("library_media_type"),
-            ).order_by("id")
-            rows_by_number = defaultdict(list)
-            for episode_number, item_id, floppy_id in episode_items.values_list(
-                "episode_number",
-                "id",
-                "floppy_identity__pk",
-            ):
-                rows_by_number[episode_number].append((item_id, floppy_id))
-            for episode_number, rows in rows_by_number.items():
-                item_ids_by_number[episode_number] = rows[0][0]
-                if len(rows) == 1 and rows[0][1]:
-                    identity_by_number[episode_number] = str(rows[0][1])
-            lists_by_item_id = CustomListItem.objects.get_user_item_lists_map(
-                user,
-                item_ids_by_number.values(),
-            )
-            lists_by_number = {
-                episode_number: lists_by_item_id.get(item_id, [])
-                for episode_number, item_id in item_ids_by_number.items()
-            }
+            if not compact:
+                episode_items = filter_item_bucket(
+                    Item.objects.filter(
+                        media_id=media_id,
+                        source=source,
+                        media_type=MediaTypes.EPISODE.value,
+                        season_number=season_number,
+                        episode_number__in=episode_numbers,
+                    ),
+                    MediaTypes.EPISODE.value,
+                    library_media_type=request.query_params.get("library_media_type"),
+                ).order_by("id")
+                rows_by_number = defaultdict(list)
+                for episode_number, item_id, floppy_id in episode_items.values_list(
+                    "episode_number",
+                    "id",
+                    "floppy_identity__pk",
+                ):
+                    rows_by_number[episode_number].append((item_id, floppy_id))
+                for episode_number, rows in rows_by_number.items():
+                    item_ids_by_number[episode_number] = rows[0][0]
+                    if len(rows) == 1 and rows[0][1]:
+                        identity_by_number[episode_number] = str(rows[0][1])
+                lists_by_item_id = CustomListItem.objects.get_user_item_lists_map(
+                    user,
+                    item_ids_by_number.values(),
+                )
+                lists_by_number = {
+                    episode_number: lists_by_item_id.get(item_id, [])
+                    for episode_number, item_id in item_ids_by_number.items()
+                }
 
             tracked_episodes = BasicMedia.objects.get_season_episodes(
                 user,
@@ -3324,6 +3327,18 @@ class MediaSeasonEpisodesView(drf_views.APIView):
                     and tracked_number not in tracked_by_number
                 ):
                     tracked_by_number[tracked_number] = tracked
+
+        if compact:
+            paginated["results"] = serialize_sync_episodes(
+                paginated["results"],
+                source=source,
+                tracked_episodes=tracked_by_number,
+            )
+            paginated["media_type_status"] = get_media_type_availability(
+                user,
+                request.query_params.get("library_media_type") or media_type,
+            )
+            return Response(paginated, status=HTTP.OK)
 
         provider_rows = {
             episode.get("episode_number"): episode for episode in paginated["results"]
