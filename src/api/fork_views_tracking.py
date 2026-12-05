@@ -44,7 +44,12 @@ from .helpers import (
     try_parse_datetime_input,
     validate_episode_score,
 )
-from .schema import HISTORY_LIST_PARAMS, MEDIA_TYPE_PARAM, MEDIA_TYPE_TV_ONLY_PARAM
+from .schema import (
+    HISTORY_LIST_PARAMS,
+    LIBRARY_MEDIA_TYPE_PARAM,
+    MEDIA_TYPE_PARAM,
+    MEDIA_TYPE_TV_ONLY_PARAM,
+)
 from .serializers import HistorySerializer, serialize_data
 
 logger = logging.getLogger(__name__)
@@ -492,10 +497,38 @@ class TagDetailView(drf_views.APIView):
 class MediaTagsView(drf_views.APIView):
     """Read or replace the caller's tags on a media item."""
 
-    def _get_item(self, media_type, source, media_id):
-        return resolve_item_queryset(media_id, source, media_type).first()
+    @staticmethod
+    def _requested_bucket(request) -> str | None:
+        """Library bucket from the query string (GET) or the body (PUT)."""
+        value = request.query_params.get("library_media_type")
+        if not value and isinstance(getattr(request, "data", None), dict):
+            value = request.data.get("library_media_type")
+        return str(value) if value else None
 
-    @extend_schema(parameters=[MEDIA_TYPE_PARAM])
+    def _get_item(self, request, media_type, source, media_id):
+        library_media_type = self._requested_bucket(request)
+        item = resolve_item_queryset(
+            media_id,
+            source,
+            media_type,
+            library_media_type=library_media_type,
+        ).first()
+        if (
+            item is None
+            and media_type == MediaTypes.ANIME.value
+            and source in {Sources.TMDB.value, Sources.TVDB.value}
+        ):
+            # TMDB/TVDB anime lives in the TV model under the anime bucket;
+            # media_type="anime" matches only flat MAL-style rows.
+            item = resolve_item_queryset(
+                media_id,
+                source,
+                MediaTypes.TV.value,
+                library_media_type=library_media_type or MediaTypes.ANIME.value,
+            ).first()
+        return item
+
+    @extend_schema(parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM])
     def get(self, request, media_type, source, media_id):
         """Return the user's tags applied to this item."""
         if not check_valid_type(media_type):
@@ -503,7 +536,7 @@ class MediaTagsView(drf_views.APIView):
                 {"detail": "Unsupported media type."},
                 status=HTTP.BAD_REQUEST,
             )
-        item = self._get_item(media_type, source, media_id)
+        item = self._get_item(request, media_type, source, media_id)
         if item is None:
             return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
         tags = Tag.objects.filter(user=request.user, item_tags__item=item)
@@ -512,7 +545,7 @@ class MediaTagsView(drf_views.APIView):
             status=HTTP.OK,
         )
 
-    @extend_schema(parameters=[MEDIA_TYPE_PARAM])
+    @extend_schema(parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM])
     def put(self, request, media_type, source, media_id):
         """Replace the user's tags on this item with the given tag ids."""
         if not check_valid_type(media_type):
@@ -520,7 +553,7 @@ class MediaTagsView(drf_views.APIView):
                 {"detail": "Unsupported media type."},
                 status=HTTP.BAD_REQUEST,
             )
-        item = self._get_item(media_type, source, media_id)
+        item = self._get_item(request, media_type, source, media_id)
         if item is None:
             return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
 

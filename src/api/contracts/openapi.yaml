@@ -2920,6 +2920,12 @@ paths:
       operationId: api_v1_media_tags_retrieve
       description: Return the user's tags applied to this item.
       parameters:
+      - in: query
+        name: library_media_type
+        schema:
+          type: string
+        description: Library the tv show, season or episode is stored in. Set to `anime`
+          for titles in the Anime library; omitted means the regular TV library.
       - in: path
         name: media_id
         schema:
@@ -2990,6 +2996,12 @@ paths:
       operationId: api_v1_media_tags_update
       description: Replace the user's tags on this item with the given tag ids.
       parameters:
+      - in: query
+        name: library_media_type
+        schema:
+          type: string
+        description: Library the tv show, season or episode is stored in. Set to `anime`
+          for titles in the Anime library; omitted means the regular TV library.
       - in: path
         name: media_id
         schema:
