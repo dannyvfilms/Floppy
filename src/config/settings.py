@@ -2321,6 +2321,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "Backfill YouTube game tags",
         "schedule": 60 * 30,  # 20 videos per run keeps requests to YouTube slow
     },
+    "backfill_youtube_video_runtimes": {
+        "task": "Backfill YouTube video runtimes",
+        "schedule": 60,
+    },
     "sync_mal_ratings": {
         "task": "Sync MAL ratings from API",
         "schedule": crontab(hour=5, minute=15),  # every day at 5:15 AM

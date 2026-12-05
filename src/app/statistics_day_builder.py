@@ -469,6 +469,7 @@ def _build_prefetch_for_range(user, day_list):
                     "video__status",
                     "video__score",
                     "video__length_seconds",
+                    "video__item__video_game_tag__runtime_seconds",
                     "video__channel",
                 )
                 .iterator(chunk_size=2000),
@@ -1816,12 +1817,18 @@ def build_stats_for_day(
                     "video__status",
                     "video__score",
                     "video__length_seconds",
+                    "video__item__video_game_tag__runtime_seconds",
                     "video__channel",
                 )
                 .iterator(chunk_size=1000)
             )
         for play in video_plays:
-            seconds = play.get("video__length_seconds") or play.get("progress") or 0
+            seconds = (
+                play.get("video__length_seconds")
+                or play.get("video__item__video_game_tag__runtime_seconds")
+                or play.get("progress")
+                or 0
+            )
             # Fractional minutes, so a 45 second video still counts and long
             # ones do not lose up to a minute per play.
             runtime_minutes = seconds / 60

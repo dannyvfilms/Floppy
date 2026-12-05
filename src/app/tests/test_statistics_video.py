@@ -1,11 +1,12 @@
 import datetime
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase
 from django.utils import timezone
 
-from app.models import Item, MediaTypes, Sources, Status, Video
+from app.models import Item, MediaTypes, Sources, Status, Video, VideoGameTag
 from app.statistics_cache import get_statistics_data
 
 
@@ -78,6 +79,43 @@ class VideoStatisticsTests(TestCase):
         self.assertEqual(channel["minutes"], 120)
         self.assertEqual(channel["count"], 2)
         self.assertEqual(rankings["totals"]["video"], 120)
+
+    def test_rankings_use_fetched_runtimes_and_sort_channels_by_time(self):
+        day = datetime.datetime(2026, 9, 1, 12, tzinfo=timezone.get_current_timezone())
+        for name, channel, length, plays in (
+            ("short", "Frequent", 60, 3),
+            ("long", "Longer", 3600, 1),
+        ):
+            video = self._video(name, 0)
+            video.channel = channel
+            video.save(update_fields=["channel"])
+            VideoGameTag.objects.create(
+                item=video.item, status=VideoGameTag.Status.NOT_FOUND,
+                runtime_seconds=length, checked_at=timezone.now(),
+            )
+            for index in range(plays):
+                video.upsert_play(
+                    f"youtube:{name}:{index}", 0,
+                    end_date=day + datetime.timedelta(days=index),
+                )
+        rankings = get_statistics_data(self.user, start_date=None, end_date=None)["rankings"]
+        rows = rankings["content"]["video"]
+        self.assertEqual([(r["title"], r["minutes"], r["count"]) for r in rows],
+                         [("Longer", 60, 1), ("Frequent", 3, 3)])
+        self.assertEqual(rankings["totals"]["video"], 63)
+
+    def test_new_runtime_marks_existing_play_days_dirty(self):
+        from app.services import youtube_game
+
+        day = datetime.datetime(2026, 9, 1, 12, tzinfo=timezone.get_current_timezone())
+        video = self._video("HQp_b8VHtgI", 0)
+        video.upsert_play("youtube:runtime:2026-09-01", 0, end_date=day)
+        with patch("app.services.youtube_game.fetch_watch_page", return_value=({}, 600)), \
+             patch("app.statistics_sync.mark_days") as mark_days:
+            youtube_game.refresh_game_tag(video.item_id)
+        mark_days.assert_called_once_with(
+            self.user.pk, {day.strftime("%Y%m%d")}, reason="youtube_runtime"
+        )
 
     def test_top_content_omits_unattributed_videos(self):
         day = datetime.datetime(

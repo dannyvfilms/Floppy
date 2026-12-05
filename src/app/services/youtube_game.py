@@ -8,6 +8,7 @@ a title is never guessed from the video's words.
 import json
 import logging
 import re
+from collections import defaultdict
 from contextlib import suppress
 from datetime import timedelta
 from http import HTTPStatus
@@ -46,6 +47,8 @@ MAX_FAILURES = 5
 RATE_LIMIT_KEY = "youtube-game:provider-cooldown"
 RATE_LIMIT_BACKOFF_SECONDS = 1800
 RATE_LIMITED = "rate_limited"
+RUNTIME_FAILURE_LIMIT = 5
+RUNTIME_BACKFILL_BATCH = 40
 
 
 BAD_ID = "invalid video id"
@@ -200,6 +203,16 @@ def refresh_game_tag(item_id):
             "failures": 0,
         },
     )
+    if runtime and runtime != (existing.runtime_seconds if existing else None):
+        from app import history_cache, statistics_sync
+
+        days_by_user = defaultdict(set)
+        for user_id, watched_at in VideoPlay.objects.filter(
+            video__item=item, video__length_seconds=0,
+        ).values_list("video__user_id", "end_date").iterator(chunk_size=1000):
+            days_by_user[user_id].add(history_cache.history_day_key(watched_at))
+        for user_id, days in days_by_user.items():
+            statistics_sync.mark_days(user_id, days, reason="youtube_runtime")
     return VideoGameTag.Status.FOUND if game else VideoGameTag.Status.NOT_FOUND
 
 
@@ -244,6 +257,43 @@ def _recent_play(item_ref):
 
 def _watched_recently(item_id):
     return _recent_play(item_id).exists()
+
+
+def backfill_runtime_items(limit=RUNTIME_BACKFILL_BATCH):
+    """Fill missing runtimes for watched videos, retrying old failed lookups."""
+    if cache.get(RATE_LIMIT_KEY):
+        return 0
+    now = timezone.now()
+    watched = VideoPlay.objects.filter(
+        video__item_id=OuterRef("pk"), video__length_seconds=0,
+    )
+    due = (
+        Q(video_game_tag__isnull=True)
+        | Q(video_game_tag__runtime_seconds__isnull=True,
+            video_game_tag__checked_at__lte=now - UNAVAILABLE_BACKOFF,
+            video_game_tag__failures__lt=MAX_FAILURES)
+        | Q(video_game_tag__runtime_seconds__isnull=True,
+            video_game_tag__checked_at__lte=now - NOT_FOUND_RECHECK)
+        | Q(video_game_tag__runtime_seconds=0,
+            video_game_tag__checked_at__lte=now - NOT_FOUND_RECHECK)
+    )
+    ids = list(Item.objects.filter(
+        Exists(watched), due, source=Sources.YOUTUBE.value,
+        media_type=MediaTypes.VIDEO.value,
+    ).order_by("-pk").values_list("pk", flat=True)[:limit])
+    completed = 0
+    failures = 0
+    for item_id in ids:
+        result = refresh_due_item(item_id)
+        if result == RATE_LIMITED:
+            break
+        failures = failures + 1 if result == VideoGameTag.Status.UNAVAILABLE else 0
+        completed += 1
+        if failures >= RUNTIME_FAILURE_LIMIT:
+            cache_add(RATE_LIMIT_KEY, timeout=RATE_LIMIT_BACKOFF_SECONDS)
+            logger.warning("youtube_runtime_backfill paused after consecutive failures")
+            break
+    return completed
 
 
 def backfill_due_items(limit=20):

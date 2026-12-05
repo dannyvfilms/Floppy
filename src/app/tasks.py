@@ -332,6 +332,7 @@ from app.tasks_watch_state import (  # noqa: E402
 from app.tasks_youtube_game import (  # noqa: E402,F401
     backfill_youtube_game_detail,
     backfill_youtube_game_tags,
+    backfill_youtube_video_runtimes,
     lookup_youtube_game_tag,
 )
 

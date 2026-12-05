@@ -28,6 +28,28 @@ def backfill_youtube_game_tags():
     return {"looked_up": youtube_game.backfill_due_items()}
 
 
+@shared_task(name="Backfill YouTube video runtimes", soft_time_limit=600, time_limit=620)
+def backfill_youtube_video_runtimes():
+    """Run one bounded batch, with a single worker across scheduled invocations."""
+    from django.core.cache import cache
+
+    from app.cache_safety import ON_ERROR_SKIP, acquire_lock, release_lock
+    from app.services import youtube_game
+
+    key = "youtube:runtime-backfill"
+    if not acquire_lock(key, timeout=660, on_error=ON_ERROR_SKIP):
+        return {"looked_up": 0, "status": "already_running"}
+    logger.info("youtube_runtime_backfill start")
+    try:
+        count = youtube_game.backfill_runtime_items()
+        logger.info("youtube_runtime_backfill finish looked_up=%s", count)
+    finally:
+        release_lock(key)
+    if count == youtube_game.RUNTIME_BACKFILL_BATCH and not cache.get(youtube_game.RATE_LIMIT_KEY):
+        backfill_youtube_video_runtimes.apply_async(countdown=1)
+    return {"looked_up": count}
+
+
 @shared_task(name="Backfill opened game's YouTube history", ignore_result=True,
              soft_time_limit=120, time_limit=140)
 def backfill_youtube_game_detail(user_id, game_id, token):
