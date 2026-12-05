@@ -83,3 +83,17 @@ def serialize_sync_episodes(episodes, *, source, tracked_episodes):
         },
     )
     return [serializer.to_representation(episode) for episode in episodes]
+
+
+def serialize_sync_seasons(entries):
+    """Project season identity and status without UI enrichment."""
+    return [
+        {
+            "id": entry.item.pk,
+            "consumption_id": entry.id,
+            "item": _SYNC_ITEM_SERIALIZER.to_representation(entry.item),
+            "tracked": entry.id is not None,
+            "status": StatusField().to_representation(entry),
+        }
+        for entry in entries
+    ]

@@ -1,3 +1,4 @@
+
 # FORK: endpoints for fork-only features, kept out of the upstream-owned
 # views.py so future feat/add-api syncs stay clean. URL wiring lives in
 # fork_urls.py (included from urls.py with a single line).
@@ -40,6 +41,10 @@ from .helpers import (
     resolve_item_queryset,
 )
 from .serializers import serialize_data
+from .sync_schema import (
+    COLLECTION_REPRESENTATION_PARAM,
+    COLLECTION_REPRESENTATIONS,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +131,10 @@ class MediaProgressView(drf_views.APIView):
 class CollectionView(drf_views.APIView):
     """List collection entries or add an owned copy to the collection."""
 
+    @extend_schema(
+        parameters=[COLLECTION_REPRESENTATION_PARAM],
+        responses={200: COLLECTION_REPRESENTATIONS},
+    )
     def get(self, request):
         """List the user's collection entries."""
         limit, offset, error_response = parse_limit_offset(request)

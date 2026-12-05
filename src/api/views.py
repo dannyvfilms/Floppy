@@ -1,3 +1,4 @@
+
 import logging
 from collections import defaultdict
 from http import HTTPStatus as HTTP  # noqa: N814
@@ -106,7 +107,6 @@ from .contract_serializers import (
     ListItemsEnvelopeSerializer,
     MediaUpdateRequestSerializer,
     SearchEnvelopeSerializer,
-    TrackedMediaEnvelopeSerializer,
     TrackedMediaResponseSerializer,
     TrackedMediaUpdateRequestSerializer,
     TrackMediaRequestSerializer,
@@ -158,6 +158,12 @@ from .serializers import (
     TimelineItemSerializer,
     UntrackedMediaSerializer,
     serialize_data,
+)
+from .sync_schema import (
+    EPISODE_LIST_REPRESENTATIONS,
+    MEDIA_LIST_REPRESENTATIONS,
+    SEASON_DETAIL_REPRESENTATIONS,
+    SEASON_LIST_REPRESENTATIONS,
 )
 
 logger = logging.getLogger(__name__)
@@ -1140,7 +1146,7 @@ class MediaListView(drf_views.APIView):
     @extend_schema(
         parameters=MEDIA_LIST_ROOT_PARAMS,
         operation_id="listTrackedMedia",
-        responses={200: TrackedMediaEnvelopeSerializer},
+        responses={200: MEDIA_LIST_REPRESENTATIONS},
     )
     def get(self, request):
         """Retrieve the filtered media list for the authenticated user."""
@@ -1156,7 +1162,7 @@ class MediaTypeListView(drf_views.APIView):
     @extend_schema(
         parameters=[MEDIA_TYPE_COMPLETE_PARAM, *MEDIA_LIST_FILTER_PARAMS],
         operation_id="listTrackedMediaByType",
-        responses={200: TrackedMediaEnvelopeSerializer},
+        responses={200: MEDIA_LIST_REPRESENTATIONS},
     )
     def get(self, request, media_type):
         """Retrieve the filtered media list of a specific media type."""
@@ -2475,7 +2481,20 @@ class MediaRecommendationsView(drf_views.APIView):
 class MediaSeasonsView(drf_views.APIView):
     """Media seasons view."""
 
-    @extend_schema(parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM])
+    @extend_schema(
+        parameters=[
+            MEDIA_TYPE_PARAM,
+            LIBRARY_MEDIA_TYPE_PARAM,
+            OpenApiParameter(
+                name="representation",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                enum=["full", "sync"],
+                description="Defaults to full. Sync returns season identity, basic item metadata, tracked state and status; pagination is unchanged.",
+            ),
+        ],
+        responses={200: SEASON_LIST_REPRESENTATIONS},
+    )
     def get(self, request, media_type, source, media_id):
         """Retrieve the history timeline for a specific media."""
         user = request.user
@@ -2530,20 +2549,22 @@ class MediaSeasonsView(drf_views.APIView):
             seasons = media_metadata["related"]["seasons"]
 
         paginated_data = paginate_data(request, seasons, limit, offset)
+        compact = request.query_params.get("representation") == "sync"
         lists_by_number = {}
-        for season in paginated_data["results"]:
-            season_number = season.get("season_number")
-            if season_number is None:
-                continue
+        if not compact:
+            for season in paginated_data["results"]:
+                season_number = season.get("season_number")
+                if season_number is None:
+                    continue
 
-            lists_by_number[season_number] = get_item_lists(
-                user,
-                media_id,
-                source,
-                MediaTypes.SEASON.value,
-                season_number=season_number,
-                library_media_type=request.query_params.get("library_media_type"),
-            )
+                lists_by_number[season_number] = get_item_lists(
+                    user,
+                    media_id,
+                    source,
+                    MediaTypes.SEASON.value,
+                    season_number=season_number,
+                    library_media_type=request.query_params.get("library_media_type"),
+                )
 
         season_numbers = [
             season.get("season_number")
@@ -2636,6 +2657,18 @@ class MediaSeasonsView(drf_views.APIView):
                     },
                 )(),
             )
+
+        if compact:
+            from .sync_projection import serialize_sync_seasons
+
+            paginated_data["results"] = serialize_sync_seasons(
+                season_media_entries,
+            )
+            paginated_data["media_type_status"] = get_media_type_availability(
+                user,
+                season_bucket or media_type,
+            )
+            return Response(paginated_data, status=HTTP.OK)
 
         BasicMedia.objects.annotate_episode_progress(
             [entry for entry in season_media_entries if getattr(entry, "id", None)],
@@ -2850,10 +2883,20 @@ class MediaSeasonDetailView(drf_views.APIView):
         )
 
     @extend_schema(
-        parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM],
+        parameters=[
+            MEDIA_TYPE_PARAM,
+            LIBRARY_MEDIA_TYPE_PARAM,
+            OpenApiParameter(
+                name="representation",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                enum=["full", "sync"],
+                description="Defaults to full. Sync returns only max_progress, with the same provider count and default as the full season detail.",
+            ),
+        ],
         operation_id="retrieveMediaSeason",
         responses={
-            200: CompleteMediaResponseSerializer,
+            200: SEASON_DETAIL_REPRESENTATIONS,
             400: DetailErrorSerializer,
             403: DetailErrorSerializer,
             404: DetailErrorSerializer,
@@ -2907,6 +2950,14 @@ class MediaSeasonDetailView(drf_views.APIView):
             return Response(
                 {"detail": "Season not found.", "code": "MEDIA_NOT_FOUND"},
                 status=HTTP.NOT_FOUND,
+            )
+
+        if request.query_params.get("representation") == "sync":
+            # Preserve CompleteMediaSerializer's provider count and default.
+            count = media_metadata.get("max_progress")
+            return Response(
+                {"max_progress": int(count) if count is not None else 1},
+                status=HTTP.OK,
             )
 
         library_media_type = request.query_params.get("library_media_type")
@@ -3193,8 +3244,19 @@ class MediaSeasonEpisodesView(drf_views.APIView):
     """Season episodes view."""
 
     @extend_schema(
-        parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM],
+        parameters=[
+            MEDIA_TYPE_PARAM,
+            LIBRARY_MEDIA_TYPE_PARAM,
+            OpenApiParameter(
+                name="representation",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                enum=["full", "sync"],
+                description="Defaults to full. Sync returns episode identity, basic item metadata, tracked state, status and progress; pagination is unchanged.",
+            ),
+        ],
         responses={
+            200: EPISODE_LIST_REPRESENTATIONS,
             400: DetailErrorSerializer,
             404: DetailErrorSerializer,
             500: DetailErrorSerializer,

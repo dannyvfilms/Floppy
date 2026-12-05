@@ -1,5 +1,6 @@
 """Check that the compact response preserves synchronisation semantics."""
 
+from copy import deepcopy
 from datetime import UTC, datetime
 from http import HTTPStatus as HTTP  # noqa: N814
 from unittest import mock
@@ -253,3 +254,179 @@ class SyncProjectionTests(FloppyApiTestCase):
             len(full.content),
             "Compact episode responses must contain fewer bytes",
         )
+
+
+    def test_season_projection(self):
+        """Preserve season identity and status without unnecessary queries."""
+        season = self.season_medias[0]
+        item = season.item
+
+        path = (
+            f"/api/v1/media/tv/{item.source}/{item.media_id}/seasons/"
+        )
+
+        metadata = {
+            "related": {
+                "seasons": [
+                    {
+                        "season_number": item.season_number,
+                        "season_title": "Tracked season",
+                    },
+                    {
+                        "season_number": 1001,
+                        "season_title": "Untracked season",
+                    },
+                ],
+            },
+        }
+
+        with mock.patch(
+            "api.views.services.get_media_metadata",
+            return_value=metadata,
+        ):
+            self.get_page(path)
+            self.get_page(path, representation="sync")
+
+            with CaptureQueriesContext(connection) as full_queries:
+                full = self.client.get(
+                    path, {"limit": 200}, **self.auth_headers,
+                )
+
+            with (
+                mock.patch("api.views.get_item_lists") as lists,
+                mock.patch(
+                    "api.views.BasicMedia.objects.annotate_episode_progress",
+                ) as annotate,
+                CaptureQueriesContext(connection) as compact_queries,
+            ):
+                compact = self.client.get(
+                    path,
+                    {"limit": 200, "representation": "sync"},
+                    **self.auth_headers,
+                )
+
+            lists.assert_not_called()
+            annotate.assert_not_called()
+
+            self.assertEqual(full.status_code, HTTP.OK)
+            self.assertEqual(compact.status_code, HTTP.OK)
+
+            self.assert_projection(full.json(), compact.json())
+
+            rows = compact.json()["results"]
+
+            self.assertEqual(
+                [row["tracked"] for row in rows],
+                [True, False],
+            )
+            self.assertEqual(
+                [row["item"]["season_number"] for row in rows],
+                [item.season_number, 1001],
+            )
+
+            self.assertIsNone(rows[1]["status"])
+
+            self.assertEqual(
+                full.json()["media_type_status"],
+                compact.json()["media_type_status"],
+            )
+
+            self.assertLess(len(compact_queries), len(full_queries))
+            self.assertLess(len(compact.content), len(full.content))
+
+            for offset in (0, 1):
+                with self.subTest(offset=offset):
+                    self.assert_projection(
+                        self.get_page(path, limit=1, offset=offset),
+                        self.get_page(
+                            path, limit=1, offset=offset,
+                            representation="sync",
+                        ),
+                    )
+
+
+    def test_season_detail_projection(self):
+        """Use the provider count, preserving zero and the absent-value default."""
+        item, episodes_path, fixture = self.get_episode_projection_fixture()
+        path = episodes_path.removesuffix("episodes/")
+        metadata = {
+            **fixture,
+            "media_id": item.media_id,
+            "source": item.source,
+            "media_type": MediaTypes.SEASON.value,
+            "season_number": item.season_number,
+            "title": "Season",
+            "details": {},
+        }
+        for value in (4, 0, "12", None):
+            with self.subTest(value=value):
+                data = dict(metadata, max_progress=value)
+                with (
+                    mock.patch(
+                        "api.views.services.get_media_metadata",
+                        side_effect=lambda *args, data=data, **kwargs: deepcopy(data),
+                    ),
+                    mock.patch("api.serializers.cached_backdrop_or_warm", return_value=None),
+                ):
+                    full = self.get_page(path)
+                    with (
+                        mock.patch("api.views.BasicMedia.objects.filter_media_prefetch") as tracked,
+                        mock.patch("api.views.get_item_lists") as lists,
+                        mock.patch("api.views._season_watches") as watches,
+                    ):
+                        compact = self.get_page(path, representation="sync")
+                    tracked.assert_not_called()
+                    lists.assert_not_called()
+                    watches.assert_not_called()
+                expected = int(value) if value is not None else 1
+                self.assertEqual(full["max_progress"], expected)
+                self.assertEqual(compact, {"max_progress": expected})
+
+    def test_season_detail_projection_missing(self):
+        """Compact mode preserves the existing missing-season response."""
+        _, episodes_path, _ = self.get_episode_projection_fixture()
+        path = episodes_path.removesuffix("episodes/")
+        with mock.patch("api.views.services.get_media_metadata", return_value=None):
+            full = self.client.get(path, **self.auth_headers)
+            compact = self.client.get(
+                path, {"representation": "sync"}, **self.auth_headers,
+            )
+        self.assertEqual(full.status_code, HTTP.NOT_FOUND)
+        self.assertEqual(compact.status_code, full.status_code)
+        self.assertEqual(compact.json(), full.json())
+
+
+    def test_sync_representation_schema(self):
+        """Document both valid shapes, including overlapping empty envelopes."""
+        from drf_spectacular.generators import SchemaGenerator
+
+        schema = SchemaGenerator().get_schema(request=None, public=True)
+        components = schema["components"]["schemas"]
+        expected = {
+            "MediaListRepresentations": 2,
+            "SeasonListRepresentations": 1,
+            "EpisodeListRepresentations": 1,
+            "SeasonDetailRepresentations": 1,
+            "CollectionRepresentations": 1,
+        }
+        counts = dict.fromkeys(expected, 0)
+        for name in expected:
+            component = components[name]
+            self.assertEqual(len(component["anyOf"]), 2)
+            self.assertNotIn("oneOf", component)
+            for alternative in component["anyOf"]:
+                self.assertIn(alternative["$ref"].rsplit("/", 1)[-1], components)
+
+        for path in schema["paths"].values():
+            operation = path.get("get", {})
+            response = operation.get("responses", {}).get("200", {})
+            body = response.get("content", {}).get("application/json", {}).get("schema", {})
+            name = body.get("$ref", "").rsplit("/", 1)[-1]
+            if name not in expected:
+                continue
+            counts[name] += 1
+            self.assertTrue(any(
+                parameter.get("name") == "representation" and parameter.get("in") == "query"
+                for parameter in operation.get("parameters", [])
+            ), name)
+        self.assertEqual(counts, expected)
