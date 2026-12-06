@@ -37,7 +37,7 @@ UNRESOLVED_MODEL = "?"
 
 # Managers a model exposes; reaching one names the model.
 MANAGER_ATTRS = frozenset(
-    {"objects", "_base_manager", "_default_manager", "all_objects"}
+    {"objects", "_base_manager", "_default_manager", "all_objects", "ratings"}
 )
 # QuerySet methods that return a QuerySet. A chain of these ending in
 # ``.update()`` is a queryset write, even when the model is a variable.

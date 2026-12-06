@@ -4,6 +4,8 @@ const root = { fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'strok
 const icon = children => ({ viewBox: '0 0 24 24', root, children });
 
 export const actionIcons = {
+  gamepad: icon([{ tag: 'path', attrs: { d: 'M6 11h4m-2-2v4m7-1h.01M18 10h.01M17.32 5H6.68A4 4 0 0 0 2.7 8.59C2.65 9.42 2 14.46 2 16a3 3 0 0 0 5.12 2.12l1.3-1.3A2 2 0 0 1 9.83 16h4.34a2 2 0 0 1 1.41.59l1.3 1.3A3 3 0 0 0 22 16c0-1.54-.65-6.58-.7-7.41A4 4 0 0 0 17.32 5Z' }, children: [] }]),
+  trophy: icon([{ tag: 'path', attrs: { d: 'M8 21h8M12 17v4M7 3h10v8a5 5 0 0 1-10 0V3Zm0 2H3v3a4 4 0 0 0 4 4m10-7h4v3a4 4 0 0 1-4 4' }, children: [] }]),
   disc: icon([{ tag: 'circle', attrs: { cx: '12', cy: '12', r: '10' }, children: [] }, { tag: 'circle', attrs: { cx: '12', cy: '12', r: '2' }, children: [] }]),
   monitor: icon([{ tag: 'rect', attrs: { width: '20', height: '14', x: '2', y: '3', rx: '2' }, children: [] }, { tag: 'path', attrs: { d: 'M8 21h8M12 17v4' }, children: [] }]),
   sun: icon([{ tag: 'circle', attrs: { cx: '12', cy: '12', r: '4' }, children: [] }, { tag: 'path', attrs: { d: 'M12 2v2M12 20v2m-6.93-15.07 1.41 1.41m11.02 11.02 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.02-11.02 1.41-1.41' }, children: [] }]),
@@ -13,6 +15,7 @@ export const actionIcons = {
   dollar: icon([{ tag: 'path', attrs: { d: 'M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6' }, children: [] }]),
   building: icon([{ tag: 'path', attrs: { d: 'M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z' }, children: [] }, { tag: 'path', attrs: { d: 'M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2M10 6h4M10 10h4M10 14h4M10 18h4' }, children: [] }]),
   mapPin: icon([{ tag: 'path', attrs: { d: 'M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0' }, children: [] }, { tag: 'circle', attrs: { cx: '12', cy: '10', r: '3' }, children: [] }]),
+  bookmark: icon([{ tag: 'path', attrs: { d: 'm19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z' }, children: [] }]),
   download: icon([{ tag: 'path', attrs: { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3' }, children: [] }]),
   close: icon([{ tag: 'path', attrs: { d: 'M18 6 6 18M6 6l12 12' }, children: [] }]),
   alarmClock: icon([{"tag": "circle", "attrs": {"cx": "12", "cy": "13", "r": "8"}, "children": []}, {"tag": "path", "attrs": {"d": "M12 9v4l2 2"}, "children": []}, {"tag": "path", "attrs": {"d": "M5 3 2 6"}, "children": []}, {"tag": "path", "attrs": {"d": "m22 6-3-3"}, "children": []}, {"tag": "path", "attrs": {"d": "M6.38 18.7 4 21"}, "children": []}, {"tag": "path", "attrs": {"d": "M17.64 18.67 20 21"}, "children": []}]),
@@ -48,6 +51,17 @@ export const actionIcons = {
   bookmarkPlus: icon([{"tag": "path", "attrs": {"d": "m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"}, "children": []}, {"tag": "line", "attrs": {"x1": "12", "x2": "12", "y1": "7", "y2": "13"}, "children": []}, {"tag": "line", "attrs": {"x1": "15", "x2": "9", "y1": "10", "y2": "10"}, "children": []}]),
   eyeOff: icon([{"tag": "path", "attrs": {"d": "M9.88 9.88a3 3 0 1 0 4.24 4.24"}, "children": []}, {"tag": "path", "attrs": {"d": "M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"}, "children": []}, {"tag": "path", "attrs": {"d": "M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"}, "children": []}, {"tag": "line", "attrs": {"x1": "2", "x2": "22", "y1": "2", "y2": "22"}, "children": []}]),
   calendar: icon([{"tag": "path", "attrs": {"d": "M8 2v4"}, "children": []}, {"tag": "path", "attrs": {"d": "M16 2v4"}, "children": []}, {"tag": "rect", "attrs": {"width": "18", "height": "18", "x": "3", "y": "4", "rx": "2"}, "children": []}, {"tag": "path", "attrs": {"d": "M3 10h18"}, "children": []}]),
+  clock: icon([
+    { tag: 'circle', attrs: { cx: '12', cy: '12', r: '10' }, children: [] },
+    { tag: 'polyline', attrs: { points: '12 6 12 12 16 14' }, children: [] },
+  ]),
+  layers: icon([
+    { tag: 'path', attrs: { d: 'M12 3 2 8l10 5 10-5-10-5Z' }, children: [] },
+    { tag: 'path', attrs: { d: 'm2 14 10 5 10-5' }, children: [] },
+  ]),
+  flame: icon([
+    { tag: 'path', attrs: { d: 'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z' }, children: [] },
+  ]),
   fourSquare: icon([{"tag": "rect", "attrs": {"width": "7", "height": "7", "x": "3", "y": "3", "rx": "1"}, "children": []}, {"tag": "rect", "attrs": {"width": "7", "height": "7", "x": "14", "y": "3", "rx": "1"}, "children": []}, {"tag": "rect", "attrs": {"width": "7", "height": "7", "x": "14", "y": "14", "rx": "1"}, "children": []}, {"tag": "rect", "attrs": {"width": "7", "height": "7", "x": "3", "y": "14", "rx": "1"}, "children": []}]),
   list: icon([{"tag": "line", "attrs": {"x1": "8", "x2": "21", "y1": "6", "y2": "6"}, "children": []}, {"tag": "line", "attrs": {"x1": "8", "x2": "21", "y1": "12", "y2": "12"}, "children": []}, {"tag": "line", "attrs": {"x1": "8", "x2": "21", "y1": "18", "y2": "18"}, "children": []}, {"tag": "line", "attrs": {"x1": "3", "x2": "3.01", "y1": "6", "y2": "6"}, "children": []}, {"tag": "line", "attrs": {"x1": "3", "x2": "3.01", "y1": "12", "y2": "12"}, "children": []}, {"tag": "line", "attrs": {"x1": "3", "x2": "3.01", "y1": "18", "y2": "18"}, "children": []}]),
   chevronsLeft: icon([{"tag": "path", "attrs": {"d": "m11 17-5-5 5-5"}, "children": []}, {"tag": "path", "attrs": {"d": "m18 17-5-5 5-5"}, "children": []}]),
@@ -66,6 +80,7 @@ export const actionIcons = {
   circleCheck: icon([{"tag": "circle", "attrs": {"cx": "12", "cy": "12", "r": "10"}, "children": []}, {"tag": "path", "attrs": {"d": "m9 12 2 2 4-4"}, "children": []}]),
   ellipsis: icon([{"tag": "circle", "attrs": {"cx": "12", "cy": "12", "r": "1"}, "children": []}, {"tag": "circle", "attrs": {"cx": "19", "cy": "12", "r": "1"}, "children": []}, {"tag": "circle", "attrs": {"cx": "5", "cy": "12", "r": "1"}, "children": []}]),
   checkmark: icon([{"tag": "path", "attrs": {"d": "M20 6 9 17l-5-5"}, "children": []}]),
+  verticalSliders: icon([{ tag: 'path', attrs: { d: 'M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M2 14h4m4-6h4m4 8h4' }, children: [] }]),
   horizontalSliders: icon([{"tag": "path", "attrs": {"d": "M20 7h-9"}, "children": []}, {"tag": "path", "attrs": {"d": "M14 17H5"}, "children": []}, {"tag": "circle", "attrs": {"cx": "17", "cy": "17", "r": "3"}, "children": []}, {"tag": "circle", "attrs": {"cx": "7", "cy": "7", "r": "3"}, "children": []}]),
   link: icon([{"tag": "path", "attrs": {"d": "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"}, "children": []}, {"tag": "path", "attrs": {"d": "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"}, "children": []}]),
   sync: icon([{"tag": "path", "attrs": {"d": "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"}, "children": []}, {"tag": "path", "attrs": {"d": "M21 3v5h-5"}, "children": []}, {"tag": "path", "attrs": {"d": "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"}, "children": []}, {"tag": "path", "attrs": {"d": "M8 16H3v5"}, "children": []}]),

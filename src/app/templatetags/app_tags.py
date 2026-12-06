@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from django import template
 from django.conf import settings
+from django.middleware.csrf import get_token
 from django.templatetags.static import static
 from django.urls import get_script_prefix
 from django.urls import reverse as _django_reverse
@@ -665,6 +666,48 @@ def watched_count(history):
 
 
 @register.filter
+def episode_lifetime_watches(episode):
+    """Count genuine lifetime watches in either a scoped or physical episode row."""
+    return (
+        episode["lifetime_watches"]
+        if "lifetime_watches" in episode
+        else watched_count(episode.get("all_history"))
+    )
+
+
+@register.simple_tag
+def episode_row_history(episode):
+    """Separate visible watch totals from the physical play edited by the track button."""
+    from app.models import Episode
+
+    get = (
+        episode.get
+        if isinstance(episode, dict)
+        else lambda key: getattr(episode, key, None)
+    )
+    history = get("history") or []
+    first = history[0] if history else None
+    summary = get("watch_summary")
+    if summary is None:
+        count = watched_count(history)
+        progress = get("watched_by_progress")
+    else:
+        count = summary["count"]
+        progress = False
+        if count:
+            first = summary
+        elif first and Episode.is_watch(first):
+            first = None
+    return {
+        "first": first,
+        "count": count,
+        "progress": progress,
+        "watched": bool(count or progress),
+        "active": bool(first or progress),
+    }
+
+
+@register.filter
 def rating_plays(episode):
     """Return the plays a row's rating reads, ignoring any open rewatch pass.
 
@@ -858,6 +901,8 @@ def _normalize_title_value(value):
 def _resolve_title_pair(item, preference):
     """Resolve display/alternate titles for dicts and model-like objects."""
     if isinstance(item, dict):
+        if "selected_title" in item:
+            return item["selected_title"], None
         title = item.get("title")
         original_title = item.get("original_title")
         localized_title = item.get("localized_title")
@@ -1393,15 +1438,26 @@ def event_within_days(event, days):
 
 
 @register.filter
-def media_url(media):
+def media_url(media, prefer_permanent=True):
     """Return the media URL for both metadata and model object cases."""
     is_dict = isinstance(media, dict)
 
     if is_dict:
+        if prefer_permanent and media.get("floppy_id") and media.get("floppy_kind"):
+            return reverse(
+                "floppy_identity_detail",
+                kwargs={"kind": media["floppy_kind"], "public_id": media["floppy_id"]},
+            )
         actual_media_type = media.get("media_type")
         if not actual_media_type:
             return ""
     else:
+        state = getattr(media, "_state", None)
+        if prefer_permanent and state and (identity := state.fields_cache.get("floppy_identity")):
+            return reverse(
+                "floppy_identity_detail",
+                kwargs={"kind": identity.kind, "public_id": identity.pk},
+            )
         try:
             actual_media_type = media.media_type
         except (AttributeError, KeyError, TypeError):
@@ -2966,9 +3022,8 @@ def detail_action_row(context, media, media_type):
     """Say which icons the detail action row shows, and which fold into More on phones.
 
     Icons that cannot do anything for the item are left out: manual items have no
-    provider to sync with, Seerr needs a configured server and a TMDB movie or
-    show, the Plex watchlist chip needs a connected Plex account and a TMDB
-    title, and podcast shows keep their notes in their own tracker form.
+    provider to sync with, and the Request button needs either a Seerr server
+    (TMDB movies and shows) or a connected Plex account (TMDB and MAL anime).
     """
     request = context.get("request")
     user = getattr(request, "user", None)
@@ -2977,40 +3032,23 @@ def detail_action_row(context, media, media_type):
         if isinstance(media, dict)
         else getattr(media, "source", None)
     )
-    # Only touch the (reverse OneToOne) Plex account on routes that can use it,
-    # so pages with no Plex chip pay no extra query (query-budget safe).
-    plex_supported = (
-        source == Sources.TMDB.value
-        and media_type
-        in (
-            MediaTypes.MOVIE.value,
-            MediaTypes.TV.value,
-            MediaTypes.ANIME.value,
-            MediaTypes.SEASON.value,
-        )
-    ) or (
-        # A MAL anime row resolves through Floppy's MAL->TMDB mapping;
-        # without an entry the panel says so instead of guessing.
-        source == Sources.MAL.value
-        and media_type == MediaTypes.ANIME.value
+    # Imported here: the views import detail_builders, which imports this module.
+    from integrations.plex_watchlist_push_views import watchlist_available
+
+    plex = bool(user) and watchlist_available(user, source, media_type)
+    seerr = bool(
+        user
+        and getattr(user, "seerr_url", None)
+        and getattr(user, "seerr_api_key", None)
+        and getattr(user, "seerr_user_id", None)
+        and source == Sources.TMDB.value
+        and media_type in (MediaTypes.MOVIE.value, MediaTypes.TV.value)
     )
-    plex_account = getattr(user, "plex_account", None) if (user and plex_supported) else None
     show = {
         "link": bool(context.get("detail_link_sections")),
         "tags": True,
-        "notes": not context.get("podcast_show"),
-        "plex_watchlist": bool(
-            user and plex_account is not None and plex_account.plex_token
-        ),
+        "request": plex or seerr,
         "lists": True,
-        "seerr": bool(
-            user
-            and getattr(user, "seerr_url", None)
-            and getattr(user, "seerr_api_key", None)
-            and getattr(user, "seerr_user_id", None)
-            and source == Sources.TMDB.value
-            and media_type in (MediaTypes.MOVIE.value, MediaTypes.TV.value),
-        ),
         "history": True,
         "sync": source != Sources.MANUAL.value,
     }
@@ -3019,7 +3057,20 @@ def detail_action_row(context, media, media_type):
     overflow = (
         shown[DETAIL_ROW_PHONE_CAP - 1 :] if len(shown) > DETAIL_ROW_PHONE_CAP else []
     )
-    return {**show, "overflow": overflow}
+    row = {**show, "overflow": overflow}
+    if show["request"]:
+        media_id = (
+            media.get("media_id")
+            if isinstance(media, dict)
+            else getattr(media, "media_id", None)
+        )
+        identity = [media_type, source, media_id]
+        row["request_props"] = {
+            "plexUrl": reverse("api_media_plex_watchlist", args=identity) if plex else "",
+            "seerrUrl": reverse("api_media_seerr_request", args=identity) if seerr else "",
+            "csrfToken": get_token(request),
+        }
+    return row
 
 
 @register.simple_tag(takes_context=True)

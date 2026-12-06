@@ -3,7 +3,7 @@ import { mountRoot } from '../settings/root';
 import { ArrLibraryPanels } from './IntegrationPanels';
 import { copyText } from './clipboard.web';
 
-const palette = {
+export const palette = {
   background: 'var(--color-surface-dim)',
   surface: 'var(--color-surface)',
   surfaceStrong: 'var(--color-surface)',
@@ -25,7 +25,7 @@ const palette = {
 
 // The web renders Open-in links as real anchors so they open in a new tab and
 // keep middle-click and copy-link behavior.
-const linkProps = url => ({ href: url, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } });
+export const linkProps = url => ({ href: url, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } });
 
 function startSearch(host, props, panel) {
   // Same POST the server fallback form sends; the response replaces the whole

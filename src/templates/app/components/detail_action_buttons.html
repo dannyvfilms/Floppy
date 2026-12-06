@@ -57,7 +57,9 @@
 
           {% detail_action_row media media_type as row %}
           <div class="flex w-full flex-wrap items-center gap-2 md:w-auto">
-            {% include "app/components/detail_links_menu.html" %}
+            {% if row.link %}
+              {% include "app/components/detail_link_menu.html" %}
+            {% endif %}
 
             {% component_id 'tag-preview' media as detail_tag_preview_id %}
             {% component_id 'tag-preview-genres' media as detail_tag_preview_genres_id %}
@@ -112,52 +114,46 @@
               </template>
             </div>
 
-            {% if row.notes %}
-              <div x-data="{ trackOpen: false }" class="flex-1 md:flex-none">
+            {% if row.request %}
+              <div x-data="{ requestOpen: false, requestLoaded: false }" class="flex-1 md:flex-none">
                 <button type="button"
+                        id="detail-action-request"
                         class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
-                        title="{% translate "Add or edit notes" %}"
-                        aria-label="{% translate "Add or edit notes" %}"
-                        hx-get="{% media_view_url 'track_modal' media %}"
-                        hx-vals='{"return_url": "{{ request.get_full_path|urlencode }}", "focus": "notes", "track_action_update": "1"{% if hardcover_edition_id %}, "edition_id": "{{ hardcover_edition_id }}"{% endif %}}'
-                        hx-target="#{% component_id 'notes-track' media %}"
-                        hx-trigger="click"
-                        @click="trackOpen = true">{% include "app/icons/page.svg" with classes="w-4 h-4" %}</button>
+                        title="{% translate "Request" %}"
+                        aria-label="{% translate "Request" %}"
+                        aria-haspopup="dialog"
+                        @click="requestOpen = true; requestLoaded = true">{% include "app/icons/bookmark.svg" with classes="w-4 h-4" %}</button>
 
+                {% component_id 'request-props' media as request_props_id %}
                 <template x-teleport="body">
-                <div x-show="trackOpen"
-                @mousedown.self="trackOpen = false"
+                <div x-show="requestOpen"
+                @mousedown.self="requestOpen = false"
                      x-cloak
-                     @keydown.escape.window="trackOpen = false"
-                     class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-                  <div class="modal-max-height overflow-y-auto px-4 md:px-0 relative z-60 w-full"
-                       style="width: min(96vw, 72rem)"
-                       @click.stop>
-                    <div id="{% component_id 'notes-track' media %}"></div>
-                  </div>
-                </div>
-                </template>
-              </div>
-            {% endif %}
-
-            {% if row.plex_watchlist %}
-              <div x-data="{ plexWatchlistOpen: false }" class="flex-1 md:flex-none{% if "plex_watchlist" in row.overflow %} max-[400px]:hidden{% endif %}">
-                <button id="detail-action-plex_watchlist" class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
-                        title="{% translate "Add to your Plex watchlist" %}"
-                        aria-label="{% translate "Add to your Plex watchlist" %}"
-                        hx-get="{% url 'plex_watchlist' media_type media.media_id %}?source={{ media.source|urlencode }}"
-                        hx-target="#{% component_id 'plex-watchlist' media %}"
-                        hx-trigger="click"
-                        @click="plexWatchlistOpen = true">{% include "app/icons/plex.svg" with classes="w-4 h-4" %}</button>
-
-                <template x-teleport="body">
-                <div x-show="plexWatchlistOpen"
-                @mousedown.self="plexWatchlistOpen = false"
-                     x-cloak
-                     @keydown.escape.window="plexWatchlistOpen = false"
+                     @keydown.escape.window="requestOpen = false"
                      class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
                   <div class="w-96 max-h-[90dvh] px-4 md:px-0 relative z-60">
-                    <div id="{% component_id 'plex-watchlist' media %}"></div>
+                    <div class="bg-[var(--color-surface)] p-6 rounded-lg max-h-[70svh] overflow-y-auto"
+                         role="dialog"
+                         aria-modal="true"
+                         aria-label="{% translate "Request" %}">
+                      <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-2xl font-bold text-[var(--color-text)]">{% translate "Request" %}</h2>
+                        <button type="button"
+                                class="text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer"
+                                aria-label="{% translate "Close" %}"
+                                @click="requestOpen = false">{% include "app/icons/x.svg" with classes="w-6 h-6" %}</button>
+                      </div>
+                      {# The island reads its props from a sibling script. #}
+                      <div>
+                        {{ row.request_props|json_script:request_props_id }}
+                        {# Mounted on first open; each later open asks it to read the state again. #}
+                        <template x-if="requestLoaded">
+                          <div data-request-panel-root
+                               data-props-id="{{ request_props_id }}"
+                               x-init="$watch('requestOpen', open => open && $el.dispatchEvent(new CustomEvent('request-panel-refresh')))"></div>
+                        </template>
+                      </div>
+                    </div>
                   </div>
                 </div>
                 </template>
@@ -170,29 +166,6 @@
                       {% lists_modal_click media request.get_full_path %}>{% include "app/icons/list-add.svg" with classes="w-4 h-4" %}</button>
 
             </div>
-
-            {% if row.seerr %}
-              <div x-data="{ seerrOpen: false }" class="flex-1 md:flex-none{% if "seerr" in row.overflow %} max-[400px]:hidden{% endif %}">
-                <button id="detail-action-seerr" class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
-                        title="{% translate "Request in Seerr" %}"
-                        hx-get="{% url 'seerr_request' media_type media.media_id %}"
-                        hx-target="#{% component_id 'seerr' media %}"
-                        hx-trigger="click"
-                        @click="seerrOpen = true">{% include "app/icons/download.svg" with classes="w-4 h-4" %}</button>
-
-                <template x-teleport="body">
-                <div x-show="seerrOpen"
-                @mousedown.self="seerrOpen = false"
-                     x-cloak
-                     @keydown.escape.window="seerrOpen = false"
-                     class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-                  <div class="w-96 max-h-[90dvh] px-4 md:px-0 relative z-60">
-                    <div id="{% component_id 'seerr' media %}"></div>
-                  </div>
-                </div>
-                </template>
-              </div>
-            {% endif %}
 
             <button type="button"
                     id="detail-action-history"
@@ -257,12 +230,6 @@
                       {% if key == "history" %}
                         {% include "app/icons/history.svg" with classes="w-4 h-4 shrink-0" %}
                         {% translate "View history" %}
-                      {% elif key == "seerr" %}
-                        {% include "app/icons/download.svg" with classes="w-4 h-4 shrink-0" %}
-                        {% translate "Request in Seerr" %}
-                      {% elif key == "plex_watchlist" %}
-                        {% include "app/icons/plex.svg" with classes="w-4 h-4 shrink-0" %}
-                        {% translate "Plex Watchlist" %}
                       {% elif key == "sync" %}
                         {% include "app/icons/circle-spinning-clockwise.svg" with classes="w-4 h-4 shrink-0" %}
                         {% translate "Sync metadata" %}
@@ -278,11 +245,11 @@
         {% endif %}
       </div>
 {% else %}
-  {# Public page: only the External links menu is public (the Plex Discover chip lives there). #}
+  {# Public page: only the links menu is public (the Plex catalog chip lives there). #}
   {% detail_action_row media media_type as row %}
   {% if row.link %}
     <div class="mt-4 flex flex-wrap items-center gap-2">
-      {% include "app/components/detail_links_menu.html" %}
+      {% include "app/components/detail_link_menu.html" %}
     </div>
   {% endif %}
 {% endif %}

@@ -475,10 +475,10 @@ class PlexWatchlistPanelViewTests(TestCase):
             title="Inception",
             provider_external_ids={"plex_cloud_key": CLOUD_KEY},
         )
-        self.url = reverse("plex_watchlist", args=["movie", 603])
+        self.url = reverse("api_media_plex_watchlist", args=["movie", "tmdb", "603"])
 
-    def test_anonymous_is_redirected_to_login(self):
-        self.assertEqual(self.client.get(self.url).status_code, 302)
+    def test_anonymous_is_refused(self):
+        self.assertIn(self.client.get(self.url).status_code, (401, 403))
 
     def test_without_plex_account_is_404(self):
         self.client.force_login(self.user)
@@ -514,11 +514,11 @@ class PlexWatchlistPanelViewTests(TestCase):
             patch("integrations.plex.requests.get", side_effect=plex_get),
         ):
             response = self.client.get(
-                reverse("plex_watchlist", args=["movie", 1595124])
+                reverse("api_media_plex_watchlist", args=["movie", "tmdb", "1595124"])
             )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Add to Plex watchlist")
+        self.assertIs(response.json()["on_watchlist"], False)
         self.assertContains(
             response,
             "tv.plex.provider.discover/details?key=%2Flibrary%2Fmetadata%2F"
@@ -527,16 +527,16 @@ class PlexWatchlistPanelViewTests(TestCase):
         self.assertFalse(Item.objects.filter(media_id="1595124").exists())
 
     def test_metadata_failure_still_renders_a_panel(self):
-        """HTMX does not swap 4xx/5xx, so a failure must be a 200 panel."""
+        """A failure is a 200 payload carrying the reason, not a failed request."""
         PlexAccount.objects.create(user=self.user, plex_token="token")
         self.client.force_login(self.user)
         with patch(
             "integrations.plex_watchlist_push_views.services.get_media_metadata",
             side_effect=RuntimeError("tmdb down"),
         ):
-            response = self.client.get(reverse("plex_watchlist", args=["movie", 999]))
+            response = self.client.get(reverse("api_media_plex_watchlist", args=["movie", "tmdb", "999"]))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Could not load this title")
+        self.assertIn("Could not load this title", response.json()["error"])
 
     def test_definitive_resolution_failure_shows_its_own_reason(self):
         """A no-match (e.g. an anime with no TMDB identity) must not be masked
@@ -550,12 +550,12 @@ class PlexWatchlistPanelViewTests(TestCase):
                 "Plex could not identify this anime: no exact TMDB match."
             ),
         ):
-            response = self.client.get(reverse("plex_watchlist", args=["anime", 61990]))
+            response = self.client.get(reverse("api_media_plex_watchlist", args=["anime", "tmdb", "61990"]))
         self.assertEqual(response.status_code, 200)
         self.assertContains(
             response, "Plex could not identify this anime: no exact TMDB match."
         )
-        self.assertNotContains(response, "Could not load this title")
+        self.assertNotIn("Could not load this title", response.json()["error"])
 
     @patch("integrations.plex.requests.get")
     def test_get_offers_add_when_absent(self, mock_get):
@@ -565,13 +565,13 @@ class PlexWatchlistPanelViewTests(TestCase):
         PlexAccount.objects.create(user=self.user, plex_token="token")
         self.client.force_login(self.user)
         response = self.client.get(self.url)
-        self.assertContains(response, "Add to Plex watchlist")
+        self.assertIs(response.json()["on_watchlist"], False)
         self.assertContains(
             response,
             "tv.plex.provider.discover/details?key=%2Flibrary%2Fmetadata%2F"
             + CLOUD_KEY,
         )
-        self.assertNotContains(response, "section/watchlist")
+        self.assertNotIn("section/watchlist", response.json()["url"])
 
     @patch("integrations.plex.requests.put")
     @patch("integrations.plex.requests.get")
@@ -595,7 +595,7 @@ class PlexWatchlistPanelViewTests(TestCase):
         PlexAccount.objects.create(user=self.user, plex_token="token")
         self.client.force_login(self.user)
         response = self.client.post(self.url)
-        self.assertContains(response, "On watchlist")
+        self.assertIs(response.json()["on_watchlist"], True)
         self.assertIn("addToWatchlist", mock_put.call_args.args[0])
 
     @patch("integrations.plex.requests.get")
@@ -604,7 +604,7 @@ class PlexWatchlistPanelViewTests(TestCase):
         PlexAccount.objects.create(user=self.user, plex_token="token")
         self.client.force_login(self.user)
         response = self.client.get(self.url)
-        self.assertContains(response, "Could not reach Plex.")
+        self.assertEqual(response.json()["error"], "Could not reach Plex.")
 
 
 class PlexAnimeRouteTests(TestCase):
@@ -621,7 +621,7 @@ class PlexAnimeRouteTests(TestCase):
             media_type=MediaTypes.ANIME.value,
             title="Dragon Ball Super: Beerus",
         )
-        self.url = reverse("plex_watchlist", args=["anime", 63367]) + "?source=mal"
+        self.url = reverse("api_media_plex_watchlist", args=["anime", "mal", "63367"])
 
     def test_mapping_identity_builds_a_tmdb_target(self):
         identity = AnimeTMDBIdentity(media_id="312359", media_type="tv")
@@ -686,7 +686,7 @@ class PlexAnimeRouteTests(TestCase):
             response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Dragon Ball Super: Beerus")
-        self.assertContains(response, "Add to Plex watchlist")
+        self.assertIs(response.json()["on_watchlist"], False)
 
     def test_unmapped_anime_uses_a_unique_exact_tmdb_match(self):
         mal_metadata = {
@@ -790,7 +790,7 @@ class PlexExtrasViewTests(TestCase):
         with patch("integrations.plex.requests.get") as mock_get:
             response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Plex Discover")
+        self.assertContains(response, ">Plex</span>")
         self.assertContains(
             response,
             "tv.plex.provider.discover/details?key=%2Flibrary%2Fmetadata%2F"
@@ -802,7 +802,7 @@ class PlexExtrasViewTests(TestCase):
         self.client.logout()
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Plex Discover")
+        self.assertContains(response, ">Plex</span>")
 
     def test_anonymous_searches_the_catalog_without_a_token(self):
         self.client.logout()
@@ -831,8 +831,8 @@ class PlexExtrasViewTests(TestCase):
             first = self.client.get(reverse("plex_extras", args=["movie", 1595124]))
             second = self.client.get(reverse("plex_extras", args=["movie", 1595124]))
         self.assertEqual(first.status_code, 200)
-        self.assertContains(first, "Plex Discover")
-        self.assertContains(second, "Plex Discover")
+        self.assertContains(first, ">Plex</span>")
+        self.assertContains(second, ">Plex</span>")
         # The second load reuses the shared route cache, so no re-search.
         self.assertEqual(mock_get.call_count, 2)
 
@@ -849,7 +849,7 @@ class PlexExtrasViewTests(TestCase):
             second = self.client.get(reverse("plex_extras", args=["movie", 1595124]))
         self.assertEqual(first.status_code, 200)
         self.assertEqual(second.status_code, 200)
-        self.assertNotContains(second, "Plex Discover")
+        self.assertNotContains(second, ">Plex</span>")
 
     @patch("integrations.plex.requests.get")
     def test_transient_failure_is_not_cached(self, mock_get):
@@ -863,7 +863,7 @@ class PlexExtrasViewTests(TestCase):
         url = reverse("plex_extras", args=["movie", other.media_id])
         mock_get.side_effect = plex_api.PlexClientError("Could not reach Plex.")
         first = self.client.get(url)
-        self.assertNotContains(first, "Plex Discover")
+        self.assertNotContains(first, ">Plex</span>")
 
         mock_get.side_effect = None
         mock_get.return_value = _response(
@@ -871,4 +871,4 @@ class PlexExtrasViewTests(TestCase):
             _search_response([_cloud_entry(extra_guids=[{"id": "imdb://tt1375666"}])]),
         )
         second = self.client.get(url)
-        self.assertContains(second, "Plex Discover")
+        self.assertContains(second, ">Plex</span>")

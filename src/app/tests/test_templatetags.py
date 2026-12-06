@@ -2234,100 +2234,93 @@ class DetailActionRowTests(SimpleTestCase):
         seerr=False,
         plex=False,
         links=False,
-        podcast_show=None,
     ):
         user = SimpleNamespace(
+            is_authenticated=True,
             seerr_url="https://seerr.test" if seerr else "",
             seerr_api_key="key" if seerr else "",
             seerr_user_id=1 if seerr else None,
             **({"plex_account": SimpleNamespace(plex_token="token")} if plex else {}),
         )
         context = {
-            "request": SimpleNamespace(user=user),
+            "request": SimpleNamespace(user=user, META={}),
             "detail_link_sections": [{"title": "Links"}] if links else [],
-            "podcast_show": podcast_show,
         }
-        return app_tags.detail_action_row(context, {"source": source}, media_type)
+        return app_tags.detail_action_row(
+            context, {"source": source, "media_id": "603"}, media_type
+        )
 
     def test_plain_page_keeps_every_icon_inline(self):
         row = self.row()
         self.assertEqual(row["overflow"], [])
         self.assertFalse(row["link"])
-        self.assertFalse(row["seerr"])
+        self.assertFalse(row["request"])
+        self.assertNotIn("request_props", row)
 
     def test_manual_items_have_no_sync_icon(self):
         self.assertFalse(self.row(source=Sources.MANUAL.value)["sync"])
         self.assertTrue(self.row()["sync"])
 
-    def test_seerr_needs_a_configured_server_and_a_tmdb_movie_or_show(self):
-        self.assertTrue(self.row(seerr=True)["seerr"])
-        self.assertTrue(self.row(seerr=True, media_type="tv")["seerr"])
-        self.assertFalse(self.row(seerr=False)["seerr"])
-        self.assertFalse(self.row(seerr=True, media_type="season")["seerr"])
-        self.assertFalse(self.row(seerr=True, source=Sources.MAL.value)["seerr"])
+    def test_request_offers_seerr_for_a_tmdb_movie_or_show(self):
+        for media_type in ("movie", "tv"):
+            props = self.row(seerr=True, media_type=media_type)["request_props"]
+            self.assertEqual(
+                props["seerrUrl"], f"/api/v1/media/{media_type}/tmdb/603/request"
+            )
+            self.assertEqual(props["plexUrl"], "")
+        self.assertFalse(self.row(seerr=True, media_type="season")["request"])
+        self.assertFalse(self.row(seerr=True, source=Sources.MAL.value)["request"])
 
-    def test_plex_watchlist_needs_a_connected_account_and_a_plex_route(self):
-        self.assertTrue(self.row(plex=True)["plex_watchlist"])
-        for media_type in ("tv", "anime", "season"):
-            self.assertTrue(self.row(plex=True, media_type=media_type)["plex_watchlist"])
-        self.assertFalse(self.row()["plex_watchlist"])
+    def test_request_offers_plex_on_routes_plex_can_match(self):
+        for media_type in ("movie", "tv", "anime", "season"):
+            props = self.row(plex=True, media_type=media_type)["request_props"]
+            self.assertEqual(
+                props["plexUrl"],
+                f"/api/v1/media/{media_type}/tmdb/603/plex-watchlist",
+            )
         # MAL anime resolves through the MAL->TMDB mapping; other MAL routes do not.
         self.assertTrue(
-            self.row(
-                plex=True, source=Sources.MAL.value, media_type="anime"
-            )["plex_watchlist"]
+            self.row(plex=True, source=Sources.MAL.value, media_type="anime")["request"]
         )
         self.assertFalse(
-            self.row(
-                plex=True, source=Sources.MAL.value, media_type="movie"
-            )["plex_watchlist"]
+            self.row(plex=True, source=Sources.MAL.value, media_type="movie")["request"]
         )
 
-    def test_plex_watchlist_needs_a_token_not_just_an_account(self):
+    def test_plex_needs_a_token_not_just_an_account(self):
         user = SimpleNamespace(
+            is_authenticated=True,
             seerr_url="",
             seerr_api_key="",
             seerr_user_id=None,
             plex_account=SimpleNamespace(plex_token=""),
         )
         context = {
-            "request": SimpleNamespace(user=user),
+            "request": SimpleNamespace(user=user, META={}),
             "detail_link_sections": [],
         }
         self.assertFalse(
             app_tags.detail_action_row(
                 context, {"source": Sources.TMDB.value}, "movie"
-            )["plex_watchlist"]
+            )["request"]
         )
 
-    def test_podcast_shows_have_no_notes_icon(self):
-        self.assertFalse(self.row(podcast_show=object())["notes"])
-        self.assertTrue(self.row()["notes"])
-
     def test_five_icons_do_not_overflow(self):
-        # tags, notes, lists, history, sync
-        self.assertEqual(self.row()["overflow"], [])
-        # tags, notes, lists, history (manual: no sync) + links
+        # links, tags, lists, history, sync
+        self.assertEqual(self.row(links=True)["overflow"], [])
+        # tags, request, lists, history (manual: no sync) + links
         self.assertEqual(
             self.row(source=Sources.MANUAL.value, links=True)["overflow"], []
         )
 
     def test_six_icons_move_the_last_two_into_more(self):
-        row = self.row(links=True)
+        row = self.row(links=True, seerr=True)
         self.assertEqual(row["overflow"], ["history", "sync"])
 
-    def test_seven_icons_move_the_last_three_into_more(self):
-        row = self.row(links=True, seerr=True)
-        self.assertEqual(row["overflow"], ["seerr", "history", "sync"])
-
-    def test_overflow_never_holds_the_first_four_icons(self):
+    def test_request_never_folds_into_more(self):
         for links in (False, True):
-            for seerr in (False, True):
-                for source in (Sources.TMDB.value, Sources.MANUAL.value):
-                    overflow = self.row(links=links, seerr=seerr, source=source)[
-                        "overflow"
-                    ]
-                    self.assertTrue(set(overflow) <= {"history", "seerr", "sync"})
+            for source in (Sources.TMDB.value, Sources.MANUAL.value):
+                overflow = self.row(links=links, seerr=True, source=source)["overflow"]
+                self.assertTrue(set(overflow) <= {"history", "sync"})
 
 
 class MusicRelationsReactPropsTests(SimpleTestCase):

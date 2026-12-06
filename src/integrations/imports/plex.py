@@ -888,7 +888,7 @@ class PlexHistoryImporter:
         if reference and reference.review_status == external_references.ExternalReferenceReviewStatus.IGNORED.value:
             self.summary_counts["skipped_ignored"] += 1
             return
-        target = external_references.reference_target(reference)
+        target = external_references.reference_target(reference, source=Sources.TMDB.value)
         if target and (
             target.media_type == media_type
             or (
@@ -1691,7 +1691,7 @@ class PlexHistoryImporter:
         media_id = None
         found_season = None
         found_episode = None
-        target = external_references.reference_target(reference)
+        target = external_references.reference_target(reference, source=Sources.TMDB.value)
         if target and target.media_type in (
             MediaTypes.TV.value,
             MediaTypes.EPISODE.value,

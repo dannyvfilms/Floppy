@@ -1,6 +1,7 @@
 """Upsert a video play. The caller already applied the 45 second bar."""
 
 import datetime
+from contextlib import suppress
 from http import HTTPStatus as HTTP  # noqa: N814
 
 from django.db import transaction
@@ -21,6 +22,7 @@ from app.models import (
     VideoGameTag,
     VideoPlay,
 )
+from app.play_duration import tracked_video_play_seconds
 from app.services import youtube_game
 from app.tasks_youtube_game import lookup_youtube_game_tag
 from app.video_helpers import approved_thumbnail_url, set_channel_as_author
@@ -91,7 +93,7 @@ class VideoPlayView(APIView):
         video = _tracked_video(request, source, media_id)
         if video is None:
             return Response({"detail": "Video not found"}, status=HTTP.NOT_FOUND)
-        plays = video.plays.order_by("-end_date", "-id")
+        plays = video.plays.select_related("video__item__video_game_tag").order_by("-end_date", "-id")
         return Response(
             {
                 "count": len(plays),
@@ -99,6 +101,10 @@ class VideoPlayView(APIView):
                     {
                         "external_id": play.external_id,
                         "progress_seconds": play.progress,
+                        "observed_seconds": play.observed_seconds,
+                        "observed_started_at": play.observed_started_at,
+                        "watch_seconds": tracked_video_play_seconds(play),
+                        "duration_evidence": play.duration_evidence,
                         "end_date": play.end_date,
                         "from_takeout": play.from_takeout,
                         "from_progress_report": play.from_progress_report,
@@ -138,6 +144,8 @@ class VideoPlayView(APIView):
                 or request.data.get("progress_seconds")
                 or 0
             )
+            observed = request.data.get("observedSeconds", request.data.get("observed_seconds"))
+            observed_seconds = min(max(int(observed), 0), MAX_SECONDS) if observed is not None else None
             length_seconds = int(
                 request.data.get("lengthSeconds")
                 or request.data.get("length_seconds")
@@ -147,6 +155,16 @@ class VideoPlayView(APIView):
             return Response(
                 {"detail": "seconds must be integers"}, status=HTTP.BAD_REQUEST
             )
+        started = request.data.get("observedStartedAt", request.data.get("observed_started_at"))
+        observed_started_at = None
+        if started is not None:
+            with suppress(ValueError):
+                observed_started_at = parse_datetime(str(started))
+            if observed_started_at is None or timezone.is_naive(observed_started_at):
+                return Response(
+                    {"detail": "observedStartedAt must be a timestamp with a time zone"},
+                    status=HTTP.BAD_REQUEST,
+                )
         # Negative seconds count as zero and huge ones as the column maximum,
         # so a bad value never reaches the database.
         progress_seconds = min(max(progress_seconds, 0), MAX_SECONDS)
@@ -232,6 +250,8 @@ class VideoPlayView(APIView):
             external_id,
             progress_seconds,
             end_date=_end_date_from_external_id(external_id),
+            observed_seconds=observed_seconds,
+            observed_started_at=observed_started_at,
         )
         return Response(
             {"status": video.status, "external_id": play.external_id},

@@ -460,16 +460,6 @@ urlpatterns = [
         name="library_panel",
     ),
     path(
-        "seerr/<str:media_type>/<int:media_id>/",
-        views.seerr_request,
-        name="seerr_request",
-    ),
-    path(
-        "plex/watchlist/<str:media_type>/<int:media_id>/",
-        plex_watchlist_push_views.plex_watchlist,
-        name="plex_watchlist",
-    ),
-    path(
         "plex/extras/<str:media_type>/<int:media_id>/",
         plex_watchlist_push_views.plex_extras,
         name="plex_extras",

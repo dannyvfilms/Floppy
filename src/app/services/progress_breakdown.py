@@ -23,6 +23,7 @@ from app.helpers import minutes_to_hm
 from app.models import Episode, Season, Status
 from app.providers import services
 from app.services.bulk_episode_tracking import coerce_episode_datetime
+from app.services.identity_watches import completed_addresses
 from app.services.rewatch_progress import RewatchRun, resolve_rewatch
 from app.templatetags.app_tags import media_url
 
@@ -322,12 +323,12 @@ def _season_payloads(media_id, source, season_numbers):
     return payloads
 
 
-def _episode_rows(payload, watched_numbers, pass_numbers, link, now):
+def _episode_rows(payload, watched_numbers, pass_numbers, link, now, *, aliases=()):
     """Merge a catalogue season with the watched numbers into episode rows."""
     rows = {}
     for episode in (payload or {}).get("episodes") or []:
         number = episode.get("episode_number")
-        if number is None:
+        if number is None or number in aliases:
             continue
         air_date = coerce_episode_datetime(episode.get("air_date"))
         if number in watched_numbers:
@@ -389,13 +390,14 @@ def build_progress_breakdown(*, tv=None, season=None):
     title = tv.item.title
     payloads = _season_payloads(media_id, source, None)
     by_number = {tracked_season.item.season_number: tracked_season for tracked_season in tracked}
-    watched_by_season = {}
-    watched_rows = (
-        Episode.objects.filter(related_season__in=tracked, status=Status.COMPLETED.value)
-        .order_by().values_list("related_season_id", "item__episode_number").distinct()
+    listed = {
+        (number, episode.get("episode_number"))
+        for number, payload in payloads.items()
+        for episode in payload.get("episodes", ())
+    }
+    watched_by_season, aliases = completed_addresses(
+        tv, listed=listed, focus_season=season.item.season_number if season else None,
     )
-    for season_id, episode_number in watched_rows:
-        watched_by_season.setdefault(season_id, set()).add(episode_number)
     now = timezone.now()
 
     def link_for(season_number):
@@ -414,12 +416,10 @@ def build_progress_breakdown(*, tv=None, season=None):
         return link
 
     seasons = []
-    for number in sorted(payloads.keys() | by_number.keys()):
+    for number in sorted(payloads.keys() | by_number.keys() | watched_by_season.keys()):
         tracked_season = by_number.get(number)
         payload = payloads.get(number)
-        watched_numbers = (
-            watched_by_season.get(tracked_season.pk, set()) if tracked_season else set()
-        )
+        watched_numbers = watched_by_season.get(number, set())
         pass_numbers = (
             tracked_season.completed_episode_numbers
             if tracked_season and tracked_season.is_rewatching else watched_numbers
@@ -451,6 +451,7 @@ def build_progress_breakdown(*, tv=None, season=None):
                     pass_numbers,
                     link_for(number),
                     now,
+                    aliases=aliases.get(number, ()),
                 ),
             ),
         )

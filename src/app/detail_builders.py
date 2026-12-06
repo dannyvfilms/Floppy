@@ -1068,6 +1068,10 @@ def build_detail_link_sections(
     item=None,
     viewer=None,
     deferred_links=False,
+    *,
+    rt_metadata=None,
+    rt_item=None,
+    rt_season_number=None,
 ):
     """Return grouped source and external link chips for the media detail action row.
 
@@ -1177,7 +1181,7 @@ def build_detail_link_sections(
     # doesn't provide, and keeps the chips alive when media_metadata is the stored
     # fallback rather than a live payload (#1077). Appended last so payload links
     # keep their order; identical URLs dedupe through seen_urls.
-    if item is not None:
+    if item is not None and media_type != MediaTypes.EPISODE.value:
         from app.providers import tmdb
 
         stored_links = tmdb.get_external_links(item.provider_external_ids or {})
@@ -1217,7 +1221,7 @@ def build_detail_link_sections(
         if plex_cloud_key:
             append_entry(
                 external_entries,
-                "Plex Discover",
+                "Plex",
                 item_page_url(str(plex_cloud_key)),
                 "plexdiscover",
             )
@@ -1229,7 +1233,11 @@ def build_detail_link_sections(
     from app.providers import rottentomatoes
 
     if media_type in rottentomatoes.LINKED_MEDIA_TYPES:
-        rt_url = rottentomatoes.cached_page_url(media_metadata)
+        rt_url = rottentomatoes.cached_page_url(
+            media_metadata if rt_metadata is None else rt_metadata,
+            item=rt_item,
+            season_number=rt_season_number,
+        )
         if rt_url:
             append_entry(external_entries, "Rotten Tomatoes", rt_url, "rottentomatoes")
 
@@ -1273,7 +1281,7 @@ def build_detail_link_sections(
         from integrations.arr_library import server_link_groups
 
         for title, links in server_link_groups(
-            viewer, identity_provider, media_type, media_metadata.get("media_id")
+            viewer, identity_provider, media_type, media_metadata.get("media_id"), item=item,
         ):
             entries = []
             for label, url, brand in links:

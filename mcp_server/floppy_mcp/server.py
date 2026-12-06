@@ -12,6 +12,7 @@ import json
 import os
 from datetime import datetime
 from typing import Any, Literal
+from uuid import UUID  # noqa: TC003 - FastMCP resolves tool annotations at runtime.
 
 import httpx
 from mcp.server.fastmcp import FastMCP
@@ -106,6 +107,47 @@ def _status_code(status: str | None) -> int | None:
 # ---------------------------------------------------------------------------
 # Discovery & search
 # ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+async def get_floppy_identity(
+    kind: Literal["movie", "show", "season", "episode"], public_id: UUID,
+) -> Any:
+    """Read title details, available editions and actions by permanent Floppy ID."""
+    return await _call("get", f"floppy/{kind}/{public_id}/")
+
+
+@mcp.tool()
+async def record_floppy_watch(
+    kind: Literal["movie", "episode"],
+    public_id: UUID,
+    operation_id: UUID,
+    edition: UUID | None = None,
+    played_at: str | None = None,
+) -> Any:
+    """Record one watch for this account; reuse the operation ID on retry."""
+    body = {"operation_id": str(operation_id)}
+    if edition:
+        body["edition"] = str(edition)
+    if played_at:
+        body["played_at"] = played_at
+    return await _write("post", f"floppy/{kind}/{public_id}/watch/", json=body)
+
+
+@mcp.tool()
+async def set_floppy_relationship(
+    kind: Literal["movie", "show", "season", "episode"],
+    public_id: UUID,
+    target: UUID,
+    operation: Literal["link", "unlink"],
+    relationship: Literal["title", "edition", "version", "part"],
+    scope: Literal["personal", "shared"],
+) -> Any:
+    """Record an explicit catalog decision in the specified authorized scope."""
+    body = {"target": str(target), "relationship": relationship, "scope": scope}
+    if operation == "link":
+        return await _write("post", f"floppy/{kind}/{public_id}/link/", json=body)
+    return await _write("post", f"floppy/{kind}/{public_id}/unlink/", json=body)
 
 
 @mcp.tool()

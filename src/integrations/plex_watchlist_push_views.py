@@ -1,10 +1,9 @@
-"""The Plex watchlist panel on media detail pages.
+"""The Plex watchlist state and links on media detail pages.
 
-Renders the modal body opened by the Plex chip in the detail action row and
-toggles the title on the connected account's Plex watchlist. Resolution and
-toggling live in ``integrations.plex_watchlist_push``; this view only wires
-the request to it and keeps Plex failures inside the panel, the same way the
-Seerr request modal contains its own errors (#2087 pattern).
+``watchlist_payload`` feeds the Plex section of the Request panel (through the
+API, for web and the app); ``plex_extras`` resolves the deferred Plex link in
+the links menu. Resolution and toggling live in
+``integrations.plex_watchlist_push``.
 """
 
 from __future__ import annotations
@@ -14,9 +13,8 @@ import re
 from dataclasses import replace
 
 from django.contrib.auth.decorators import login_not_required
-from django.http import Http404
 from django.shortcuts import render
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_GET
 
 from app import helpers
 from app.detail_builders import _build_detail_link_entry
@@ -212,42 +210,28 @@ def _resolve_target(
     return target_from_metadata(media_type, media_id, metadata)
 
 
-def _panel_context(
-    media_type: str, media_id: int, state, error: str, source: str
-) -> dict:
-    # The panel re-posts to the same route, like the Seerr panel does.
-    plex_item_url = ""
-    if state is not None and state.rating_key:
-        plex_item_url = item_page_url(state.rating_key)
-    return {
-        "media_type": media_type,
-        "media_id": media_id,
-        "source": source,
-        "watchlist_state": state,
-        "error": error,
-        "plex_item_url": plex_item_url,
-    }
+def watchlist_available(user, source: str, media_type: str) -> bool:
+    """Return whether this viewer can push this route to a Plex watchlist.
 
-
-@require_http_methods(["GET", "POST"])
-def plex_watchlist(request, media_type: str, media_id: int):
-    """Render or toggle the Plex watchlist panel for one title.
-
-    Gated on the same grounds as the Seerr chip (TMDB titles the Plex
-    integration understands) plus a connected Plex account: without one
-    there is no watchlist to speak of, so the route 404s like any other
-    unknown resource and cannot be reached by curl either.
+    The account (a reverse one-to-one) is only read on routes Plex can match,
+    so other pages pay no extra query.
     """
-    user = request.user
-    plex_account = getattr(user, "plex_account", None)
-    source = request.GET.get("source") or Sources.TMDB.value
-    if (
-        not plex_account
-        or not plex_account.plex_token
-        or not _supports_plex(source, media_type)
-    ):
-        raise Http404
+    if not getattr(user, "is_authenticated", False):
+        return False
+    if not _supports_plex(source, media_type):
+        return False
+    account = getattr(user, "plex_account", None)
+    return bool(account and account.plex_token)
 
+
+def watchlist_payload(
+    user, source: str, media_type: str, media_id: int, *, toggle: bool = False
+) -> dict:
+    """Read, or toggle then re-read, one title's watchlist state.
+
+    Failures stay in the payload's ``error`` so the Request panel can show
+    them next to the title instead of failing the whole request.
+    """
     error = ""
     state = None
     target = None
@@ -255,9 +239,7 @@ def plex_watchlist(request, media_type: str, media_id: int):
         target = _resolve_target(media_type, media_id, user, source)
     except PlexWatchlistPushError as exc:
         # A definitive resolution failure (e.g. an anime with no TMDB identity)
-        # carries its own reason; show it instead of a generic metadata error.
-        # HTMX does not swap 4xx/5xx responses, so a failure here would look
-        # like a click that only dims the page. Always answer with a panel.
+        # carries its own reason.
         logger.warning(
             "Plex watchlist could not resolve media_type=%s media_id=%s source=%s: %s",
             media_type,
@@ -267,8 +249,6 @@ def plex_watchlist(request, media_type: str, media_id: int):
         )
         error = str(exc) or "Could not load this title's metadata. Try again shortly."
     except Exception as exc:
-        # A transient failure (metadata provider unreachable) gets the generic
-        # message, the same as any other render failure.
         logger.warning(
             "Plex watchlist could not resolve media_type=%s media_id=%s source=%s: %s",
             media_type,
@@ -280,11 +260,11 @@ def plex_watchlist(request, media_type: str, media_id: int):
 
     if target is not None:
         try:
-            if request.method == "POST":
+            if toggle:
                 on_watchlist = toggle_watchlist(user, target)
                 state = watchlist_state(user, target)
-                # The toggle asked Plex to remove and re-read said it is still
-                # there (or the reverse): surface it instead of lying.
+                # Plex was asked to change and the re-read disagrees: surface
+                # it instead of lying.
                 if state.on_watchlist != on_watchlist:
                     error = "Plex did not confirm the change. Try again shortly."
             else:
@@ -294,15 +274,16 @@ def plex_watchlist(request, media_type: str, media_id: int):
         except plex_api.PlexClientError as exc:
             # Plex tokens expire; the message is safe to show, the URL is not.
             error = str(exc) or "Plex could not be reached."
-        except Exception:  # pragma: no cover - defensive; never break a detail render
+        except Exception:  # pragma: no cover - defensive
             logger.exception("Unexpected Plex watchlist error")
             error = "Unexpected Plex error."
 
-    return render(
-        request,
-        "integrations/plex_watchlist_panel.html",
-        _panel_context(media_type, media_id, state, error, source),
-    )
+    return {
+        "on_watchlist": state.on_watchlist if state else None,
+        "title": state.title if state else "",
+        "url": item_page_url(state.rating_key) if state and state.rating_key else "",
+        "error": error,
+    }
 
 
 @login_not_required
@@ -339,7 +320,7 @@ def plex_extras(request, media_type: str, media_id: int):
                 remember_cached_cloud_key(source, media_type, media_id, rating_key)
             if rating_key:
                 plex_link = _build_detail_link_entry(
-                    "Plex Discover", item_page_url(rating_key), "plexdiscover"
+                    "Plex", item_page_url(rating_key), "plexdiscover"
                 )
         except PlexWatchlistPushError as exc:
             # A definitive no-match is worth remembering so the title does not

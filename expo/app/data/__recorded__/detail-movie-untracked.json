@@ -13,6 +13,7 @@
     "src": "https://example.com/movie.jpg"
   },
   "book_formats": [],
+  "canonical_url": "/floppy/movie/2aec34cb-e1d7-5748-ad59-062ff66ce56c/",
   "capabilities": {
     "can_request_seerr": false,
     "can_track": true,
@@ -84,6 +85,13 @@
       "view_all_url": null
     }
   },
+  "editions": [
+    {
+      "floppy_id": "2aec34cb-e1d7-5748-ad59-062ff66ce56c",
+      "source": "tmdb",
+      "title": "Sample Movie"
+    }
+  ],
   "facts": [
     {
       "label": "format",
@@ -94,6 +102,53 @@
       "value": "2010-01-01"
     }
   ],
+  "field_selection": {
+    "backdrop": {
+      "language": null,
+      "origin": "unavailable",
+      "provider": null,
+      "value": null
+    },
+    "description": {
+      "language": null,
+      "origin": "unknown",
+      "provider": null,
+      "value": "A sample movie."
+    },
+    "episode_thumbnail": {
+      "language": null,
+      "origin": "unavailable",
+      "provider": null,
+      "value": null
+    },
+    "logo": {
+      "language": null,
+      "origin": "unavailable",
+      "provider": null,
+      "value": null
+    },
+    "poster": {
+      "image_url": "https://example.com/movie.jpg",
+      "language": null,
+      "origin": "unknown",
+      "provider": null,
+      "value": "https://example.com/movie.jpg"
+    },
+    "release_date": {
+      "language": null,
+      "origin": "unknown",
+      "provider": null,
+      "value": "2010-01-01"
+    },
+    "title": {
+      "language": null,
+      "origin": "unknown",
+      "provider": null,
+      "value": "Sample Movie"
+    }
+  },
+  "floppy_id": "2aec34cb-e1d7-5748-ad59-062ff66ce56c",
+  "floppy_kind": "movie",
   "game_lengths": null,
   "history": [],
   "identity": {
@@ -103,6 +158,14 @@
     "parent_media_type": null,
     "season_number": null,
     "source": "tmdb"
+  },
+  "identity_actions": {
+    "personal_link": null,
+    "shared_link": null,
+    "source_link": null,
+    "source_unlink": null,
+    "unlink": null,
+    "watch": "/api/v1/floppy/movie/2aec34cb-e1d7-5748-ad59-062ff66ce56c/watch/"
   },
   "layout": {
     "family": "media",
@@ -144,6 +207,7 @@
     "format": "Movie",
     "release_date": "2010-01-01"
   },
+  "metadata_active_fields": [],
   "people": {
     "cast": [
       {
@@ -168,10 +232,13 @@
     ],
     "crew": []
   },
+  "provider_ratings": {},
   "providers": {},
   "public_view": false,
+  "rating_visibility": {},
   "read_only": false,
   "related_sections": [],
+  "relationships": [],
   "score_chips": [],
   "season_options": [],
   "season_title": "",
@@ -245,6 +312,8 @@
       "title": "Genres"
     }
   ],
+  "source_records": [],
+  "source_records_more": false,
   "subtitle": "",
   "synopsis": "A sample movie.",
   "tag_sections": [
@@ -279,6 +348,7 @@
     "scale_max": 10,
     "value": null
   },
+  "watch_operation_id": "00000000-0000-0000-0000-000000000000",
   "youtube_watch": null,
   "youtube_watch_pending": false
 }

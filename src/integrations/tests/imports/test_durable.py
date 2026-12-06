@@ -1,12 +1,16 @@
 """Crash boundaries and provenance of durable import transactions."""
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import timedelta
+from threading import Barrier
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.db import connection, connections
 from django.test import TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from app.models import (
@@ -15,13 +19,14 @@ from app.models import (
     Episode,
     Item,
     Movie,
+    MoviePlay,
     Season,
     Status,
     WatchState,
 )
-from integrations import import_progress
+from integrations import external_references, import_progress
 from integrations.import_scope import ImportOverwriteConflictError
-from integrations.imports import durable, helpers
+from integrations.imports import durable, helpers, trakt
 from integrations.models import ImportChunkReceipt, ImportRun
 
 
@@ -42,6 +47,104 @@ class DurableImportTests(TransactionTestCase):
         """Use the same ambient history attribution as the task boundary."""
         with import_progress.tracking(None, self.run.pk):
             return durable.persist(self.run, self.owner, self.user)
+
+    def test_upstream_receipt_binding_and_cursor_roll_back_together(self):
+        item = Item.objects.create(source="tmdb", media_type="movie", media_id="555", title="Source movie")
+        at = timezone.now()
+        reference = external_references.save_observation(self.user, "trakt", "viewer", "trakt", "55", "movie",
+                                                         matched_item=item, metadata={"tmdb_movie_id": "555"})
+        event = external_references.retain_playback_event(reference, account_key="viewer", server_key="trakt.tv",
+                                                         event_id="122", occurred_at=at)
+        row = Movie(item=item, user=self.user, status=Status.COMPLETED, end_date=at)
+        row._source_playback_event_id = event.pk
+        durable.stage(self.run, self.owner, {"movie": [row]}, [], {"mode": "new", "username": "Viewer"})
+        with patch.object(ImportChunkReceipt.objects, "create", side_effect=RuntimeError("lost receipt")), self.assertRaises(RuntimeError):
+            self.persist()
+        self.run.refresh_from_db()
+        event.refresh_from_db()
+        self.assertEqual(self.run.commit_cursor, 0)
+        self.assertEqual(event.status, "pending")
+        self.assertFalse(MoviePlay.objects.exists())
+        with CaptureQueriesContext(connection) as queries:
+            self.persist()
+        if connection.features.has_select_for_update_of:
+            locks = [
+                query["sql"]
+                for query in queries
+                if "FOR UPDATE" in query["sql"]
+            ]
+            ref_lock = next(
+                i for i, sql in enumerate(locks)
+                if 'FROM "integrations_externalreference"' in sql
+            )
+            event_lock = next(
+                i for i, sql in enumerate(locks)
+                if 'FOR UPDATE OF "integrations_sourceplaybackevent"' in sql
+            )
+            self.assertLess(ref_lock, event_lock)
+            self.assertIn('ORDER BY "integrations_externalreference"."id" ASC', locks[ref_lock])
+        event.refresh_from_db()
+        self.assertEqual(event.status, "played")
+        self.assertEqual(event.movie_play.end_date, at)
+        self.assertEqual(event.movie_play.movie_id, self.run.prepared_entries.get().persisted_pk)
+        self.assertEqual(self.run.commit_cursor, 1)
+
+    def test_unresolved_receipt_and_cursor_are_acknowledged_atomically(self):
+        reference = external_references.save_observation(self.user, "trakt", "viewer", "trakt", "555", "episode")
+        event = external_references.retain_playback_event(reference, account_key="viewer", server_key="trakt.tv",
+                                                         event_id="123", occurred_at=timezone.now())
+        durable.stage(self.run, self.owner, {}, [], {"mode": "new", "username": "Viewer"}, retained_events={event.pk})
+        with patch.object(ImportChunkReceipt.objects, "create", side_effect=RuntimeError("stopped")), self.assertRaises(RuntimeError):
+            self.persist()
+        self.run.refresh_from_db()
+        self.assertEqual(self.run.commit_cursor, 0)
+        self.assertIsNone(self.run.prepared_entries.get().persisted_pk)
+        self.persist()
+        self.assertEqual(self.run.commit_cursor, 1)
+        self.assertEqual(self.run.prepared_entries.get().persisted_pk, event.pk)
+        event.refresh_from_db()
+        self.assertEqual(event.status, "pending")
+        self.assertFalse(Episode.objects.exists())
+
+    def test_two_workers_retry_one_pending_trakt_event(self):
+        item = Item.objects.create(source="tmdb", media_type="movie", media_id="65", title="Two workers")
+        reference = external_references.save_observation(self.user, "trakt", "viewer", "trakt", "66", "movie",
+                                                         metadata={"tmdb_movie_id": "65"})
+        event = external_references.retain_playback_event(reference, account_key="viewer", server_key="trakt.tv",
+                                                         event_id="777", occurred_at=timezone.now())
+        ready = Barrier(2)
+
+        def retry():
+            try:
+                ready.wait(timeout=15)
+                trakt.retry_retained_playback(self.user.pk, reference.pk)
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            jobs = [workers.submit(retry) for _ in range(2)]
+            for job in jobs:
+                job.result(timeout=30)
+        event.refresh_from_db()
+        self.assertEqual(MoviePlay.objects.get().pk, event.movie_play_id)
+        self.assertEqual(event.source_item_id, item.pk)
+
+    def test_overwrite_stops_when_an_existing_play_acquires_source_attribution(self):
+        item = Item.objects.get()
+        at = timezone.now()
+        movie = Movie.objects.create(user=self.user, item=item, status=Status.COMPLETED, end_date=at)
+        play = MoviePlay.objects.create(movie=movie, end_date=at)
+        durable.snapshot_overwrite(self.run, self.owner, {"movie": {"tmdb": [item.media_id]}}, self.user)
+        reference = external_references.save_observation(self.user, "trakt", "viewer", "trakt", "67", "movie")
+        event = external_references.retain_playback_event(reference, account_key="viewer", server_key="trakt.tv",
+                                                         event_id="778", occurred_at=at)
+        external_references.bind_source_play(event, play)
+        with self.assertRaisesMessage(helpers.MediaImportError, "newly attributed source play"):
+            durable.delete_overwrite(self.run, self.owner)
+        event.refresh_from_db()
+        self.assertEqual(event.status, "played")
+        self.assertEqual(event.movie_play_id, play.pk)
+        self.assertEqual(Movie.objects.get().pk, movie.pk)
 
     def test_chunk_receipts_and_provenance(self):
         self.persist()
@@ -156,6 +259,7 @@ class DurableImportTests(TransactionTestCase):
         """A duplicate invocation reads the committed database cursor."""
         self.persist()
         self.run.commit_cursor = 0
+        self.run.chunk_rows = 1
         self.persist()
         self.assertEqual(Movie.objects.count(), 3)
         self.assertEqual(Movie.history.count(), 3)

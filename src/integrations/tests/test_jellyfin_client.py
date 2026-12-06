@@ -223,7 +223,7 @@ class JellyfinClientTests(SimpleTestCase):
 
         rows = self.client.fetch_playback_activity(0, 100)
 
-        self.assertEqual([row["rowid"] for row in rows], [999, 2000])
+        self.assertEqual([row["rowid"] for row in rows], [999, 2000, None])
 
     @patch("integrations.jellyfin_client.send_to_self_hosted_pinned")
     def test_fetch_playback_activity_parses_rows(self, mock_request):

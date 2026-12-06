@@ -104,8 +104,9 @@ The webhook URL and Plex token remain owned by the sharing user. Incoming events
 ## Watchlist push (detail page)
 
 Floppy can put a catalog title onto the connected Plex account's watchlist
-(`integrations/plex_watchlist_push.py` + the `plex_watchlist` panel route,
-opened from the Plex chip in the detail action row). This is the write
+(`integrations/plex_watchlist_push.py`, served by
+`/api/v1/media/<type>/<source>/<id>/plex-watchlist/` and shown in the Plex
+section of the detail page's Request panel, web and app). This is the write
 direction of `PlexAccount`; the inbound mirror stays in
 `integrations/plex_watchlist.py`.
 
@@ -138,7 +139,7 @@ direction of `PlexAccount`; the inbound mirror stays in
     often date a show by different episodes (e.g. a 2017 pilot vs a 2019
     series premiere); if the external ids agree, the title is the same title.
 -   **Untracked Discover titles work too.** A detail page opened from Discover
-    may have no `Item` row at all. The panel then builds the same identity from
+    may have no `Item` row at all. The lookup then builds the same identity from
     cached TMDB metadata (title, release year, `provider_external_ids`) instead
     of creating a half-populated row; strict external-id matching is identical
     for tracked and untracked titles. With no row to hold the key, the resolved
@@ -150,42 +151,34 @@ direction of `PlexAccount`; the inbound mirror stays in
     `provider_external_ids` wholesale; a missing key simply re-resolves, so
     the cache is an optimization, not a source of truth.
 -   **Season and anime routes resolve to the show row** (Plex watchlists
-    shows as a whole); only TMDB-sourced movies, shows and anime offer the
-    chip, matching the Seerr chip's ground rule. A MAL-sourced anime route
+    shows as a whole); only TMDB-sourced movies, shows and anime offer it,
+    matching Seerr's ground rule. A MAL-sourced anime route
     resolves through Floppy's MAL->TMDB anime identity (the same mapping the
     metadata overlay uses), with a strict, unique-exact TMDB title match as
     the fallback when the pinned mapping has no entry; ambiguity refuses
     rather than guesses. The MAL row keeps the resolved cloud key, so the
     chip renders inline from then on.
--   **The panel links to the title, not the watchlist.** "Open in Plex Discover"
+-   **The panel links to the title, not the watchlist.** "Open in Plex"
     uses Plex Web's Discover deep link
     (`#!/provider/tv.plex.provider.discover/details?key=%2Flibrary%2Fmetadata%2F<ratingKey>`),
     built from the same cloud key the toggle uses.
--   **The detail links popup carries a "Plex Discover" chip.** It points at the
-    catalog page and is distinct from the "Players → Plex" server link: the
-    latter only exists for a copy on the user's server, the former for any
-    title Plex can identify. Because the cloud key is not in provider metadata,
-    the chip is resolved after paint by the `plex_extras` fragment (the same
-    pattern as the Rotten Tomatoes extras) and swapped out of band; the
-    fragment is skipped once the key is cached, and the page render itself
-    only reads caches. Pages whose deferred slots are still pending carry the
-    External links section even when they have no chips yet, so the slots
-    render (a MAL anime page with no external-link chips is the case that
-    needed this).
--   **The Discover chip is public.** The chip is a catalog link, not an
-    account action: `plex_extras` is not login-gated, so a logged-out view
-    gets 200 and the chip (the fragment resolves with no token — the catalog
-    search does not need one — and reuses cached identity when a session has
-    it). When the cloud key is already cached, the chip renders inline with no
-    viewer and no fragment; the deferred fragment only runs for uncached
-    titles. Public pages (`?public_view=1` or logged out) render the External
-    links menu with the Plex Discover chip and nothing else — the track button
-    and the account-only icons stay hidden. The watchlist button itself is
-    account-only: it needs a connected Plex account with a token, and the
-    panel route 302s a logged-out visitor to login.
+-   **The links menu can show two "Plex" chips, and they are different
+    places.** "External links → Plex" is the public catalog page and exists for
+    any title Plex can identify. "Players → Plex" plays the copy on the
+    viewer's own server and exists only when that server has it. The section
+    heading is what tells them apart. Because the cloud key is not in provider
+    metadata, the catalog chip is resolved after paint by the `plex_extras`
+    fragment (the same pattern as the Rotten Tomatoes extras) and swapped out of
+    band; the fragment is skipped once the key is cached, and the page render
+    only reads caches. The app has no deferred fragment, so it shows the catalog
+    chip once the key has been cached (a web visit, or opening Request).
+-   **The catalog chip is public.** `plex_extras` is not login-gated and the
+    catalog search needs no token. Public pages (`?public_view=1` or logged out)
+    render the links menu and none of the account-only controls. The watchlist
+    needs a connected Plex account with a token; the API answers 404 without one.
 -   **404 on userState is a normal answer** meaning "not watchlisted"; the
-    panel renders state from the account on every open and re-reads it after
-    a toggle so Plex, not the click, decides what the button says next.
+    panel reads state from the account on every open and re-reads it after a
+    toggle so Plex, not the click, decides what the button says next.
 
 ## Troubleshooting & logging
 

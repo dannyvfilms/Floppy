@@ -12,6 +12,7 @@ from app.detail_builders import (
     build_plex_extras_url,
 )
 from app.models import Item, ItemProviderLink, MediaTypes, Sources
+from app.providers import tmdb
 from integrations.models import PlexAccount
 from integrations.plex_watchlist_push import (
     remember_cached_cloud_key,
@@ -254,7 +255,7 @@ class DetailLinkSectionsMalTests(TestCase):
             entry for section in sections for entry in section["entries"]
         ]
         self.assertEqual(
-            [entry["label"] for entry in external], ["Plex Discover"]
+            [entry["label"] for entry in external], ["Plex"]
         )
         self.assertIn("cloudmal", external[0]["url"])
 
@@ -689,13 +690,13 @@ class DetailLinkSectionsPlexDiscoverTests(TestCase):
             Sources.TMDB.value, MediaTypes.MOVIE.value, "603", "cloud123"
         )
         self.assertEqual(
-            self._labels()["Plex Discover"],
+            self._labels()["Plex"],
             "https://app.plex.tv/desktop/#!/provider/tv.plex.provider.discover"
             "/details?key=%2Flibrary%2Fmetadata%2Fcloud123",
         )
 
     def test_no_discover_link_without_a_cached_key(self):
-        self.assertNotIn("Plex Discover", self._labels())
+        self.assertNotIn("Plex", self._labels())
 
     def test_discover_link_renders_for_a_logged_out_view(self):
         """The catalog chip is a public link, like the Rotten Tomatoes chip."""
@@ -714,11 +715,11 @@ class DetailLinkSectionsPlexDiscoverTests(TestCase):
             for section in sections
             for entry in section["entries"]
         }
-        self.assertIn("Plex Discover", labels)
+        self.assertIn("Plex", labels)
 
     def test_a_remembered_miss_renders_nothing(self):
         remember_cloud_key_miss(Sources.TMDB.value, MediaTypes.MOVIE.value, "603")
-        self.assertNotIn("Plex Discover", self._labels())
+        self.assertNotIn("Plex", self._labels())
 
     def test_deferred_links_create_an_empty_external_links_section(self):
         """A pending slot needs the section even with no chips yet."""
@@ -749,7 +750,7 @@ class DetailLinkSectionsPlexDiscoverTests(TestCase):
     def test_discover_brand_is_distinct_from_the_server_copy(self):
         """The catalog chip must not be hidden by the Players -> Plex link."""
         discover = _build_detail_link_entry(
-            "Plex Discover", "https://app.plex.tv/x", "plexdiscover"
+            "Plex", "https://app.plex.tv/x", "plexdiscover"
         )
         server = _build_detail_link_entry("Plex", "https://app.plex.tv/y", "plex")
         self.assertEqual(discover["brand"], "plexdiscover")
@@ -835,3 +836,18 @@ class PlexExtrasUrlTests(TestCase):
                 self.user, Sources.TMDB.value, MediaTypes.GAME.value, 603
             )
         )
+
+
+class DetailLinkSectionsLetterboxdTests(TestCase):
+    def test_provider_and_builder_spell_the_link_alike_so_it_appears_once(self):
+        sections = build_detail_link_sections(
+            {
+                "media_id": "27205",
+                "external_links": tmdb.get_external_links({}, tmdb_id="27205"),
+            },
+            MediaTypes.MOVIE.value,
+            Sources.TMDB.value,
+            Sources.TMDB.value,
+        )
+        labels = [entry["label"] for s in sections for entry in s["entries"]]
+        self.assertEqual(labels.count("Letterboxd"), 1)

@@ -2774,6 +2774,8 @@ class CrossProviderDedupTests(TestCase):
         )
 
     def test_library_query_entries_returns_one_entry_for_verified_pair(self):
+        from app.services.floppy_identity import set_relationship
+
         tmdb_item, tvdb_item = self._tv_pair()
         self.user.tv_metadata_source_default = Sources.TVDB.value
         self.user.save()
@@ -2789,6 +2791,14 @@ class CrossProviderDedupTests(TestCase):
             filters={"status": [Status.IN_PROGRESS.value]},
         )
 
-        entries = home_screen._library_row_window(self.user, row, 0, 1000, seed=0)[0]
+        def displayed():
+            entries, total = home_screen._library_row_window(self.user, row, 0, 1000, seed=0)
+            self.assertEqual(total, len(entries))
+            return [entry.item.pk for entry in entries]
 
-        self.assertEqual([entry.item.pk for entry in entries], [tvdb_item.pk])
+        identities = (tmdb_item.floppy_identity, tvdb_item.floppy_identity)
+        self.assertCountEqual(displayed(), [tmdb_item.pk, tvdb_item.pk])
+        set_relationship(self.user, *identities, "link")
+        self.assertEqual(displayed(), [tmdb_item.pk])
+        set_relationship(self.user, *identities, "unlink")
+        self.assertCountEqual(displayed(), [tmdb_item.pk, tvdb_item.pk])
