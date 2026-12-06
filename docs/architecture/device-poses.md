@@ -63,7 +63,7 @@ device, which is why a phone in landscape keeps its side menu while a phone in p
 
 On an iOS device with the vertical system rail (a closed iPhone Duo), a page's controls sit in the rail as Liquid Glass
 buttons. Buttons placed next to each other share one glass background, which is how Calendar groups Filters and
-Settings (`CalendarRailControls.ios.jsx`, expo-router `Stack.Toolbar placement="bottom"`).
+Settings (`CalendarRailControls.ios.jsx`, expo-router `Stack.Toolbar placement="bottom"`). Statistics uses the same toolbar to group Range, Media type, and Refresh. Its Preferences button has a separate glass background.
 
 A sheet cannot use the page's toolbar: while a sheet is up the rail belongs to the sheet. `AdaptivePresentationSheet`
 therefore puts its own controls in the rail through the SwiftUI toolbar in `SheetHost.ios.jsx`: Close is the

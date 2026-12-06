@@ -437,6 +437,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
       await transport.updateEntry({
         mediaType: entry.mediaType,
         instanceId: entry.instanceId,
+        recordType: entry.recordType,
         date: value && value !== entry.whenValue ? value : undefined,
         score: fields.includes('score') && score !== entry.score && score !== null ? score : undefined,
         status: fields.includes('status') && status !== (entry.status || '') ? status : undefined,
@@ -452,7 +453,7 @@ export default function HistoryScreen({ navigate, onBack, params, transport: inj
     setDeletingEntry(null);
     if (!server || entry.instanceId == null) return;
     try {
-      await transport.deleteEntry({ mediaType: entry.mediaType, instanceId: entry.instanceId });
+      await transport.deleteEntry({ mediaType: entry.mediaType, instanceId: entry.instanceId, recordType: entry.recordType });
     } catch (error) {
       setTransportError(error?.message || 'The server rejected the history change.');
       return;

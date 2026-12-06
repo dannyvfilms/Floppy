@@ -1,10 +1,21 @@
 # FORK: statistics comparison, preferences, talent and featured-person
 # endpoints the native Statistics screen uses.
-from datetime import date
+from datetime import UTC, date, datetime
 from http import HTTPStatus as HTTP  # noqa: N814
 from unittest.mock import patch
 
 from django.utils import timezone
+
+from app.models import (
+    BoardGame,
+    Game,
+    Item,
+    MediaTypes,
+    Movie,
+    Podcast,
+    PodcastShow,
+    Sources,
+)
 
 from .base import FloppyApiTestCase
 
@@ -21,6 +32,12 @@ class StatisticsComparisonTests(FloppyApiTestCase):
             params=params,
             headers=self.auth_headers,
         )
+
+    @patch("app.statistics_sync.background_refreshing", return_value=True)
+    def test_overview_reports_background_refresh(self, _refreshing):
+        payload = self._overview(range_name="This Year", start_date="", end_date="").json()
+        self.assertTrue(payload["refreshing"])
+        self.assertIsInstance(payload["range_stale"], bool)
 
     def test_previous_period_comparison_has_options_and_rows(self):
         """Compare=previous_period selects it and returns the three options."""
@@ -101,6 +118,116 @@ class StatisticsComparisonTests(FloppyApiTestCase):
         payload = self._overview(range_name="This Month", start_date="", end_date="").json()
         total = payload["comparison"]["total"]
         self.assertEqual(total["periodLabel"], "last month")
+
+    def test_rolling_range_names_the_actual_comparison(self):
+        for mode, label in (("previous_period", "previous 30 days"), ("last_year", "last year")):
+            with self.subTest(mode=mode):
+                payload = self._overview(range_name="Last 30 Days", compare=mode).json()
+                self.assertEqual(payload["comparison"]["total"]["periodLabel"], label)
+
+    def test_overview_range_counts_inactive_days_and_both_endpoints(self):
+        payload = self._overview(start_date="2024-03-01", end_date="2024-03-31").json()
+        self.assertEqual(payload["range"]["days"], 31)
+
+    def test_highest_rated_uses_when_the_score_was_given(self):
+        watched_at = datetime(2024, 6, 10, 13, tzinfo=UTC)
+        for title, score, scored_at in (
+            ("Scored outside the range", 10, datetime(2025, 1, 1, tzinfo=UTC)),
+            ("Scored in the range", 8, watched_at),
+        ):
+            item = Item.objects.create(
+                media_id=title.replace(" ", "-"), title=title, source=Sources.MANUAL.value,
+                media_type=MediaTypes.MOVIE.value, runtime_minutes=90,
+            )
+            Movie.objects.create(user=self.user1, item=item, start_date=watched_at, end_date=watched_at,
+                score=score, scored_at=scored_at)
+        goals = self._overview().json()["highlightGoals"]["candidatesByType"]["movie"]
+        rated = next(card for card in goals if card["key"] == "rated")
+        self.assertEqual(rated["title"], "Scored in the range")
+
+    def test_history_moments_are_ordered_separately_from_the_ranked_goals(self):
+        played_at = datetime(2024, 6, 10, 13, tzinfo=UTC)
+        highlights = {
+            "first_play": {"title": "First title", "played_at": played_at},
+            "last_play": {"title": "Last title", "played_at": played_at},
+            "today_month": 6,
+            "today_day": 10,
+            "today_release": {"entry": {"title": "Release anniversary"}, "year": 2004},
+            "today_personal": {"entry": {"title": "Play anniversary"}, "year": 2019},
+        }
+        with patch("api.fork_views_statistics.statistics_cache.get_statistics_data", return_value={
+            "history_highlights": highlights,
+            "movie_consumption": {"top_genres": [{"name": "Mystery", "minutes": 90}]},
+        }):
+            highlights = self._overview(compare="none").json()["highlightGoals"]
+        self.assertEqual([card["key"] for card in highlights["all"]], ["genre"])
+        cards = highlights["memories"]["all"]
+        self.assertEqual([card["key"] for card in cards], [
+            "first_play", "last_play", "today_release", "today_personal",
+        ])
+        self.assertIn("history_mode=release", cards[-2]["href"])
+        self.assertNotIn("history_mode=release", cards[-1]["href"])
+        self.assertTrue(all("month=6&day=10" in card["href"] for card in cards[-2:]))
+
+    def test_board_game_highlight_ranks_by_time_with_plays_as_support(self):
+        played_at = datetime(2024, 6, 10, 13, tzinfo=UTC)
+        for title, runtime, plays in (("Quick Game", 10, 5), ("Long Game", 120, 1)):
+            item = Item.objects.create(
+                media_id=title.replace(" ", "-"), title=title, source=Sources.MANUAL.value,
+                media_type=MediaTypes.BOARDGAME.value, runtime_minutes=runtime,
+            )
+            BoardGame.objects.create(
+                user=self.user1, item=item, start_date=played_at, end_date=played_at,
+                progress=plays,
+            )
+        payload = self._overview(compare="none").json()
+        card = payload["highlightGoals"]["byType"]["boardgame"][0]
+        self.assertEqual(card["title"], "Long Game")
+        self.assertEqual(card["subtitle"], "1 play")
+        self.assertEqual(payload["statistics"]["top_played"]["boardgame"][0]["play_count"], 5)
+
+    def test_platform_cover_comes_from_a_played_game_on_the_winning_platform(self):
+        played_at = datetime(2024, 6, 10, 13, tzinfo=UTC)
+        for media_id, platform, minutes, image in (
+            ("switch-winner", "Switch", 400, "https://example.com/switch.jpg"),
+            ("pc-most-played", "PC", 270, ""),
+            ("pc-with-artwork", "PC", 200, "https://example.com/pc.jpg"),
+            ("switch-alternate", "Switch", 40, "https://example.com/switch-alternate.jpg"),
+        ):
+            item = Item.objects.create(
+                media_id=media_id, title=media_id, source=Sources.MANUAL.value,
+                media_type=MediaTypes.GAME.value, platforms=[platform], image=image,
+            )
+            Game.objects.create(
+                user=self.user1, item=item, progress=minutes, start_date=played_at, end_date=played_at,
+            )
+        goals = self._overview(compare="none").json()["highlightGoals"]
+        platform = next(card for card in goals["byType"]["game"] if card["key"] == "platform")
+        self.assertEqual(platform["title"], "PC")
+        self.assertEqual(platform["image"], "https://example.com/pc.jpg")
+        self.assertIn("/game/pc-with-artwork/", platform["href"])
+        medium = next(card for card in goals["all"] if card["key"] == "medium")
+        self.assertEqual(medium["image"], "https://example.com/switch-alternate.jpg")
+
+    def test_podcast_medium_uses_a_listened_show_with_a_cover(self):
+        played_at = datetime(2024, 6, 10, 13, tzinfo=UTC)
+        for show_id, minutes, image in (
+            ("show-without-art", 90, ""),
+            ("covered-show", 45, "https://example.com/podcast.jpg"),
+        ):
+            show = PodcastShow.objects.create(podcast_uuid=show_id, title=show_id, image=image)
+            item = Item.objects.create(
+                media_id=show_id, title=show_id, source=Sources.POCKETCASTS.value,
+                media_type=MediaTypes.PODCAST.value, runtime_minutes=minutes,
+            )
+            Podcast.objects.create(
+                user=self.user1, item=item, show=show, progress=minutes,
+                start_date=played_at, end_date=played_at,
+            )
+        goals = self._overview(compare="none").json()["highlightGoals"]
+        medium = goals["mediumByType"]["podcast"]
+        self.assertEqual(medium["image"], "https://example.com/podcast.jpg")
+        self.assertIn("/podcast/covered-show/", medium["href"])
 
     def test_media_type_gate_is_server_owned(self):
         """Available types are the enabled ones; selected is a subset."""
