@@ -39,10 +39,14 @@ from app.history_entry_builders import (
     _serialize_album,
     _serialize_item,
     _serialize_show,
+    build_anime_movie_entry,
     build_book_page_entries,
     build_listening_session_entry,
     flat_anime_episode_entries,
     flat_anime_episode_watches,
+    history_anime_rows,
+    history_bound_items,
+    history_movie_rows,
 )
 from app.models import (
     Album,
@@ -57,7 +61,6 @@ from app.models import (
     Item,
     Manga,
     MediaTypes,
-    Movie,
     Music,
     Podcast,
     PodcastPlay,
@@ -65,6 +68,7 @@ from app.models import (
     VideoPlay,
 )
 from app.play_duration import boardgame_recorded_minutes, elapsed_minutes, play_minutes
+from app.services.identity_watches import include_episode_addresses
 
 logger = logging.getLogger(__name__)
 
@@ -143,8 +147,12 @@ def history_media_types_by_day(user, day_keys, logging_style):
         point
     ).values_list("end_date", "start_date"):
         mark(MediaTypes.EPISODE.value, *row)
+    for end, start in history_movie_rows(user).filter(
+        models.Q(history_end__gte=win_start, history_end__lt=win_end)
+        | models.Q(history_end__isnull=True, history_start__gte=win_start, history_start__lt=win_end)
+    ).values_list("history_end", "history_start"):
+        mark(MediaTypes.MOVIE.value, end or start)
     for media_type, model in (
-        (MediaTypes.MOVIE.value, Movie),
         (MediaTypes.BOOK.value, Book),
         (MediaTypes.COMIC.value, Comic),
         (MediaTypes.MANGA.value, Manga),
@@ -264,9 +272,11 @@ def build_history_day(
     if prefetch:
         episodes = prefetch.episodes(day_date) if include_episode else []
         episode_title_map = prefetch.episode_titles
+        episode_bound_items = prefetch.episode_bound_items
     else:
-        episodes = list(episodes)
+        episodes = list(include_episode_addresses(episodes))
         episode_title_map = {}
+        episode_bound_items = history_bound_items(episodes)
     if episodes and not prefetch:
         episode_keys = []
         for ep in episodes:
@@ -318,7 +328,7 @@ def build_history_day(
                     episode_title_map[key] = item.title
 
     for episode in episodes:
-        entry = _build_episode_entry(episode, episode_title_map)
+        entry = _build_episode_entry(episode, episode_title_map, episode_bound_items)
         if entry:
             entries.append(entry)
     # Entries contain serialized data; release the episode model graph before
@@ -326,16 +336,9 @@ def build_history_day(
     del episodes, episode_title_map
 
     # Movies
-    movies_qs = (
-        Movie.objects.filter(user=user)
-        .filter(
-            models.Q(end_date__isnull=False) | models.Q(start_date__isnull=False),
-        )
-        .select_related("item")
-        .defer(*history_deferred_item_fields("item"))
-        if include_movie
-        else Movie.objects.none()
-    )
+    movies_qs = history_movie_rows(user, details=True)
+    if not include_movie:
+        movies_qs = movies_qs.none()
 
     if prefetch:
         movies = prefetch.movies(day_date) if include_movie else []
@@ -343,21 +346,23 @@ def build_history_day(
     else:
         movies = list(
             movies_qs.filter(
-                models.Q(end_date__gte=day_start, end_date__lt=day_end)
+                models.Q(history_end__gte=day_start, history_end__lt=day_end)
                 | (
-                    models.Q(end_date__isnull=True)
-                    & models.Q(start_date__gte=day_start, start_date__lt=day_end)
+                    models.Q(history_end__isnull=True)
+                    & models.Q(history_start__gte=day_start, history_start__lt=day_end)
                 ),
-            ).order_by("-end_date")
+            ).order_by("-history_end")
         )
         movie_play_map = {}
 
     # Play counts only for this day's titles, not the user's whole library.
-    if movies and not prefetch:
+    if not prefetch and (legacy_movies := [movie for movie in movies if not movie.history_play_id]):
         movie_play_counts = (
-            movies_qs.filter(
-                item__media_id__in={movie.item.media_id for movie in movies},
-                item__source__in={movie.item.source for movie in movies},
+            history_movie_rows(user).filter(
+                models.Q(history_end__isnull=False) | models.Q(history_start__isnull=False),
+                history_play_id__isnull=True,
+                item__media_id__in={movie.item.media_id for movie in legacy_movies},
+                item__source__in={movie.item.source for movie in legacy_movies},
             )
             .values("item__media_id", "item__source")
             .annotate(play_count=models.Count("id"))
@@ -368,14 +373,14 @@ def build_history_day(
             for row in movie_play_counts
         }
 
+    bound_items = prefetch.movie_bound_items if prefetch else history_bound_items(movies)
     for movie in movies:
-        entry = _build_movie_entry(movie)
+        entry = _build_movie_entry(movie, bound_items)
         if not entry:
             continue
-        key = (movie.item.media_id, movie.item.source)
-        annotated = movie_play_map.get(key)
-        repeat_attr = getattr(movie, "repeats", None)
-        entry["play_count"] = annotated or repeat_attr or 1
+        if not movie.history_play_id:
+            key = (movie.item.media_id, movie.item.source)
+            entry["play_count"] = movie_play_map.get(key) or getattr(movie, "repeats", None) or 1
         entries.append(entry)
 
     # Reading (books, comics, manga) and flat anime — single tracking records
@@ -415,19 +420,27 @@ def build_history_day(
                 else prefetch.reading(media_type_value, day_date)
             )
             episode_watches = prefetch.anime_watches if model is Anime else {}
+            anime_bound_items = prefetch.anime_bound_items if model is Anime else {}
         else:
-            records = list(
+            rows = (
                 model.objects.filter(user=user)
                 .filter(day_filter)
                 .select_related("item")
                 .defer(*history_deferred_item_fields("item"))
             )
+            records = list(history_anime_rows(rows) if model is Anime else rows)
+            anime_bound_items = history_bound_items(records) if model is Anime else {}
             episode_watches = (
                 flat_anime_episode_watches(records) if model is Anime else {}
             )
         for record in records:
             item = getattr(record, "item", None)
             if not item:
+                continue
+            if model is Anime and record.history_is_movie_play:
+                when = record.end_date or record.start_date
+                if when and day_start <= when < day_end:
+                    entries.append(build_anime_movie_entry(record, anime_bound_items))
                 continue
             runtime_minutes = 0
             if model is not Anime and not (model is Book and item.format == "audiobook"):

@@ -425,7 +425,13 @@ jobs:
         run: >-
           scripts/test_postgres.sh integrations.tests.test_oauth_device_flow
           api.tests.test_reliable_sync api.tests.test_reliable_sync_postgres
+          api.tests.test_episode_provider_identity
           app.tests.test_reliable_sync_migration
+          app.tests.test_provider_switch_concurrency
+          app.tests.test_episode_evidence
+          app.tests.test_floppy_identity
+          app.tests.migrations.test_0235_provider_switch
+          app.tests.migrations.test_0240_floppy_identities
           app.tests.views.test_collection_custom_field_list
           app.tests.test_statistics_custom_range_cache
           app.tests.test_check_data_invariants

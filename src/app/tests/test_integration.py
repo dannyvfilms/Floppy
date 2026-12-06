@@ -288,6 +288,7 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         try:
             page = touch_context.new_page()
             page.goto(self.live_server_url + "/")
+            page.wait_for_load_state("networkidle")
             card = page.locator(".media-card").first
             expect(card).to_be_visible()
             card.locator("img.media-card-poster").first.tap()
@@ -1474,7 +1475,7 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
             runtime_minutes=95,
         )
 
-    def _save_movie(self, modal, item):
+    def _save_movie(self, modal, item, *, addressed_watch=False):
         """Click Add and return the saved Movie once the server has answered.
 
         The test must not read app_movie while the save request is still
@@ -1487,7 +1488,12 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
             ),
         ) as save_response:
             modal.get_by_role("button", name="Add", exact=True).click()
-        self.assertEqual(save_response.value.status, 200)
+        self.assertEqual(save_response.value.status, 204 if addressed_watch else 200)
+        if addressed_watch:
+            self.assertEqual(
+                save_response.value.headers["hx-redirect"],
+                reverse("floppy_identity_detail", args=["movie", item.floppy_identity.pk]),
+            )
         expect(self.page.get_by_role("dialog")).to_have_count(0)
         return Movie.objects.filter(item=item, user=self.user).first()
 
@@ -1575,7 +1581,7 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         modal = self._open_new_movie_tracker(Status.COMPLETED.value)
         expect(modal.get_by_role("button", name="Just Finished")).to_be_visible()
         before = timezone.now()
-        movie = self._save_movie(modal, item)
+        movie = self._save_movie(modal, item, addressed_watch=True)
         self.assertIsNotNone(movie)
         self.assertIsNotNone(movie.end_date)
         self.assertGreaterEqual(movie.end_date, before - timedelta(minutes=1))
@@ -1591,6 +1597,7 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         movie = self._save_movie(modal, item)
         self.assertIsNotNone(movie)
         self.assertIsNone(movie.end_date)
+        self.assertFalse(movie.plays.exists())
 
     @patch("app.models.Item.fetch_releases")
     @patch("app.views._should_queue_game_lengths_refresh", return_value=False)
@@ -1715,8 +1722,8 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         self.assertLessEqual(page_layout["bodyWidth"], page_layout["viewportWidth"])
         self.assertEqual(page_layout["chartWidth"], 150)
 
-        self.page.get_by_role("button", name="All media", exact=True).click()
-        self.page.get_by_role("button", name="Movies", exact=True).click()
+        self.page.get_by_role("button", name="Media type: All media", exact=True).click()
+        self.page.get_by_role("checkbox", name="Movies", exact=True).click()
         # The chart's accessible summary replaces the retired subtitle.
         expect(self.page.locator('[data-testid="status-composition-chart"]')).to_have_attribute(
             "aria-label", re.compile(r"^Status Composition\. Total "),

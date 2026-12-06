@@ -22,7 +22,12 @@ from app.history_cache_utils import (
     expand_history_media_types,
     history_deferred_item_fields,
 )
-from app.history_entry_builders import flat_anime_episode_watches
+from app.history_entry_builders import (
+    flat_anime_episode_watches,
+    history_anime_rows,
+    history_bound_items,
+    history_movie_rows,
+)
 from app.models import (
     Album,
     AlbumTracker,
@@ -36,13 +41,13 @@ from app.models import (
     Item,
     Manga,
     MediaTypes,
-    Movie,
     Music,
     Podcast,
     PodcastPlay,
     Track,
     VideoPlay,
 )
+from app.services.identity_watches import include_episode_addresses
 
 READING_MODELS = {
     MediaTypes.BOOK.value: Book,
@@ -110,11 +115,14 @@ class HistoryRangePrefetch:
         on_window = _on_window(win_start, win_end)
         self.episodes_by_day = {}
         self.episode_titles = {}
+        self.episode_bound_items = {}
         self.movies_by_day = {}
+        self.movie_bound_items = {}
         self.movie_play_map = {}
         self.reading_by_day = {}
         self.anime_by_day = {}
         self.anime_watches = {}
+        self.anime_bound_items = {}
         self.music_by_day = {}
         self.podcasts_by_day = {}
         self.videos_by_day = {}
@@ -126,7 +134,7 @@ class HistoryRangePrefetch:
         if self._wants(MediaTypes.EPISODE.value):
             self._load_episodes(on_window)
         if self._wants(MediaTypes.MOVIE.value):
-            self._load_movies(on_window)
+            self._load_movies()
         for media_type, model in READING_MODELS.items():
             if self._wants(media_type):
                 rows = (
@@ -203,7 +211,7 @@ class HistoryRangePrefetch:
             )
 
     def _load_episodes(self, on_window):
-        rows = list(
+        queryset = (
             Episode.all_objects.filter(related_season__user=self.user)
             .filter(on_window)
             .select_related(
@@ -216,6 +224,8 @@ class HistoryRangePrefetch:
             )
             .order_by("-end_date", "-start_date")
         )
+        rows = list(include_episode_addresses(queryset))
+        self.episode_bound_items = history_bound_items(rows)
         self.episodes_by_day = self._bucket(rows, lambda r: r.end_date or r.start_date)
         keys = []
         for ep in rows:
@@ -260,22 +270,30 @@ class HistoryRangePrefetch:
             )
             self.episode_titles.setdefault(key, item.title)
 
-    def _load_movies(self, on_window):
-        base = (
-            Movie.objects.filter(user=self.user)
-            .filter(
-                models.Q(end_date__isnull=False) | models.Q(start_date__isnull=False),
-            )
-            .select_related("item")
-            .defer(*history_deferred_item_fields("item"))
+    def _load_movies(self):
+        base = history_movie_rows(self.user, details=True).filter(
+            models.Q(history_end__isnull=False) | models.Q(history_start__isnull=False)
         )
-        rows = list(base.filter(on_window).order_by("-end_date"))
-        self.movies_by_day = self._bucket(rows, lambda r: r.end_date or r.start_date)
-        if rows:
+        rows = list(
+            base.filter(
+                models.Q(history_end__gte=self.win_start, history_end__lt=self.win_end)
+                | models.Q(
+                    history_end__isnull=True,
+                    history_start__gte=self.win_start,
+                    history_start__lt=self.win_end,
+                )
+            ).order_by("-history_end")
+        )
+        self.movie_bound_items = history_bound_items(rows)
+        self.movies_by_day = self._bucket(
+            rows, lambda r: r.history_end or r.history_start
+        )
+        if legacy := [movie for movie in rows if not movie.history_play_id]:
             counts = (
                 base.filter(
-                    item__media_id__in={m.item.media_id for m in rows},
-                    item__source__in={m.item.source for m in rows},
+                    history_play_id__isnull=True,
+                    item__media_id__in={m.item.media_id for m in legacy},
+                    item__source__in={m.item.source for m in legacy},
                 )
                 .values("item__media_id", "item__source")
                 .annotate(play_count=models.Count("id"))
@@ -297,9 +315,8 @@ class HistoryRangePrefetch:
         )
         history_rows = list(history.values_list("id", "history_date", "end_date"))
         records = list(
-            Anime.objects.filter(user=self.user)
+            history_anime_rows(Anime.objects.filter(user=self.user))
             .filter(on_window | models.Q(id__in={row[0] for row in history_rows}))
-            .select_related("item")
             .defer(*history_deferred_item_fields("item")),
         )
         by_id = {record.id: record for record in records}
@@ -316,6 +333,7 @@ class HistoryRangePrefetch:
                         by_day[day][row_id] = by_id[row_id]
         self.anime_by_day = {day: list(rows.values()) for day, rows in by_day.items()}
         self.anime_watches = flat_anime_episode_watches(records)
+        self.anime_bound_items = history_bound_items(records)
 
     def _load_music(self):
         HistoricalMusic = apps.get_model("app", "HistoricalMusic")
