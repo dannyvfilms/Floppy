@@ -567,7 +567,6 @@ EXPECTED_SCHEMA_ERRORS: frozenset[SchemaFinding] = frozenset(
         ("api.fork_views_tracking.HistoryView", "serializer-unresolved"),
         ("api.fork_views_tracking.MediaEpisodeBulkView", "serializer-unresolved"),
         ("api.fork_views_tracking.MediaEpisodeDropView", "serializer-unresolved"),
-        ("api.fork_views_tracking.MediaEpisodeWatchView", "serializer-unresolved"),
         ("api.fork_views_tracking.MediaMovieWatchView", "serializer-unresolved"),
         ("api.fork_views_tracking.MediaTagsView", "serializer-unresolved"),
         ("api.fork_views_tracking.TagDetailView", "serializer-unresolved"),
