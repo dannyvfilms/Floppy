@@ -1119,3 +1119,5 @@ fails in this container with and without any change here: it reads real
 `/proc` PSS and finds one process without `smaps_rollup`
 (`rss_only_processes` is 1, not 0). It is environment-dependent, not a
 regression.
+
+Temporary line to try the documentation-only path.
