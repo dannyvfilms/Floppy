@@ -29,6 +29,8 @@ class SyncItemSerializer(ItemSerializer):
             "title",
             "release_datetime",
             "runtime_minutes",
+            "floppy_id",
+            "floppy_kind",
         )
 
 
@@ -73,7 +75,9 @@ class SyncCollectionEntrySerializer(serializers.Serializer):
         }
 
 
-def serialize_sync_episodes(episodes, *, source, tracked_episodes):
+def serialize_sync_episodes(
+    episodes, *, source, tracked_episodes, identities_by_episode=None,
+):
     """Serialize episode identities and metadata without UI enrichment."""
     serializer = EpisodeSerializer(
         context={
@@ -82,7 +86,19 @@ def serialize_sync_episodes(episodes, *, source, tracked_episodes):
             "sync_item_serializer": _SYNC_ITEM_SERIALIZER,
         },
     )
-    return [serializer.to_representation(episode) for episode in episodes]
+    results = [serializer.to_representation(episode) for episode in episodes]
+    identities_by_episode = identities_by_episode or {}
+    for row in results:
+        item = row.get("item")
+        if item is None:
+            continue
+        # Match the full endpoint: an identity is exposed only when the
+        # provider episode number resolves to exactly one stored Item.
+        item.pop("floppy_id", None)
+        item.pop("floppy_kind", None)
+        if public_id := identities_by_episode.get(item.get("episode_number")):
+            item.update(floppy_id=public_id, floppy_kind="episode")
+    return results
 
 
 def serialize_sync_seasons(entries):
