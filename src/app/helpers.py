@@ -7,7 +7,14 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlparse
 from django.apps import apps
 from django.conf import settings
 from django.contrib import messages
-from django.db.models import Q
+from django.db.models import (
+    BooleanField,
+    Exists,
+    ExpressionWrapper,
+    OuterRef,
+    Q,
+    QuerySet,
+)
 from django.http import HttpResponseRedirect
 from django.shortcuts import redirect
 from django.utils.dateparse import parse_date, parse_datetime
@@ -614,37 +621,53 @@ def collected_ids(user, item_ids):
 
     Prefer this when the question is about known rows. Filtering
     ``collected_items`` expands the whole collection first, which takes seconds
-    per query for a large one.
+    per query for a large one. ``item_ids`` is a list of ids, or an id queryset
+    to be used as one subquery.
     """
-    from app.models import FloppyIdentity, Item
+    from app.models import Item
     from app.services.floppy_identity import items_with_linked_peers
 
-    def owned_among(ids):
-        return list(
-            CollectionEntry.objects.filter(user=user, item_id__in=ids)
+    owned_copy = Exists(
+        CollectionEntry.objects.filter(user=user, item_id=OuterRef("pk")),
+    )
+    # Only a linked title can be owned through another row.
+    is_linked = Q(floppy_identity__has_relationships=True) | Q(
+        floppy_identity__shared_group__isnull=False,
+    )
+    found = set()
+    linked = []
+    batches = (
+        [item_ids] if isinstance(item_ids, QuerySet) else batched(item_ids, 500)
+    )
+    for batch in batches:
+        for pk, owned, link in (
+            Item.objects.filter(pk__in=batch)
+            .annotate(
+                owned=owned_copy,
+                link=ExpressionWrapper(is_linked, output_field=BooleanField()),
+            )
+            .filter(Q(owned=True) | is_linked)
+            .order_by()
+            .values_list("pk", "owned", "link")
+        ):
+            if owned:
+                found.add(pk)
+            elif link:
+                linked.append(pk)
+    for batch in batched(linked, 500):
+        peers = items_with_linked_peers(Item.objects.filter(pk__in=batch), user)
+        owned = list(
+            CollectionEntry.objects.filter(
+                user=user, item_id__in=list(peers.values_list("pk", flat=True)),
+            )
             .order_by()
             .values_list("item_id", flat=True)
             .distinct(),
         )
-
-    found = set()
-    for batch in batched(item_ids, 500):
-        found.update(owned_among(batch))
-        # Only a linked title can be owned through another row.
-        linked = list(
-            FloppyIdentity.objects.filter(
-                Q(has_relationships=True) | Q(shared_group_id__isnull=False),
-                item_id__in=batch,
-            ).values_list("item_id", flat=True),
-        )
-        if not linked:
-            continue
-        peers = items_with_linked_peers(Item.objects.filter(pk__in=linked), user)
-        owned = owned_among(list(peers.values_list("pk", flat=True)))
         if owned:
             found.update(
                 items_with_linked_peers(Item.objects.filter(pk__in=owned), user)
-                .filter(pk__in=linked)
+                .filter(pk__in=batch)
                 .values_list("pk", flat=True),
             )
     return found
