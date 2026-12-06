@@ -8,7 +8,7 @@ from unittest import mock
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from app.models import CollectionEntry, Item, MediaTypes
+from app.models import CollectionEntry, FloppyIdentity, Item, MediaTypes
 
 from .base import FloppyApiTestCase
 
@@ -21,6 +21,24 @@ class SyncProjectionTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, HTTP.OK)
         return response.json()
 
+    def create_floppy_identity(self, item, kind):
+        """Create a published address for an existing catalogue item."""
+        identity, _ = FloppyIdentity.objects.get_or_create(
+            item=item,
+            defaults={
+                "kind": kind,
+                "original_item_id": item.pk,
+                "original_title": item.title or "",
+                "source": item.source,
+                "media_id": item.media_id,
+                "media_type": item.media_type,
+                "library_media_type": item.library_media_type or item.media_type,
+                "season_number": item.season_number,
+                "episode_number": item.episode_number,
+            },
+        )
+        return identity
+
     def assert_projection(self, full, compact):
         self.assertEqual(full["pagination"]["total"], compact["pagination"]["total"])
         self.assertEqual(len(full["results"]), len(compact["results"]))
@@ -30,9 +48,12 @@ class SyncProjectionTests(FloppyApiTestCase):
             self.assertIn("watch_providers", expected["item"])
             for key, value in actual.items():
                 if key == "item":
-                    self.assertEqual(
-                        value, {field: expected[key][field] for field in value}
-                    )
+                    for field, item_value in value.items():
+                        # Season/episode compact projections may add a
+                        # preloaded permanent address absent from the full row.
+                        if field in {"floppy_id", "floppy_kind"} and field not in expected[key]:
+                            continue
+                        self.assertEqual(item_value, expected[key][field], field)
                 elif key == "next_episode" and value is not None:
                     self.assertEqual(
                         set(value),
@@ -46,6 +67,7 @@ class SyncProjectionTests(FloppyApiTestCase):
 
     def test_movie_projection(self):
         item = self.items_by_type[MediaTypes.MOVIE.value][0]
+        identity = self.create_floppy_identity(item, "movie")
         Item.objects.filter(pk=item.pk).update(watch_providers={"test": "x" * 4096})
         path = "/api/v1/media/movie/"
         full = self.get_page(path)
@@ -59,6 +81,11 @@ class SyncProjectionTests(FloppyApiTestCase):
         lists.assert_not_called()
         tags.assert_not_called()
         self.assert_projection(full, compact)
+        compact_item = next(
+            row["item"] for row in compact["results"] if row["id"] == item.pk
+        )
+        self.assertEqual(compact_item["floppy_id"], str(identity.pk))
+        self.assertEqual(compact_item["floppy_kind"], "movie")
 
     def test_tv_projection(self):
         path = "/api/v1/media/tv/"
@@ -68,6 +95,7 @@ class SyncProjectionTests(FloppyApiTestCase):
 
     def test_collection_projection(self):
         item = self.items_by_type[MediaTypes.MOVIE.value][0]
+        identity = self.create_floppy_identity(item, "movie")
         CollectionEntry.objects.create(user=self.user1, item=item)
         path = "/api/v1/collection/"
         full = self.get_page(path)
@@ -81,6 +109,9 @@ class SyncProjectionTests(FloppyApiTestCase):
         decorate.assert_not_called()
         card.assert_not_called()
         self.assert_projection(full, compact)
+        compact_item = compact["results"][0]["item"]
+        self.assertEqual(compact_item["floppy_id"], str(identity.pk))
+        self.assertEqual(compact_item["floppy_kind"], "movie")
 
 
     def get_episode_projection_fixture(self):
@@ -127,6 +158,17 @@ class SyncProjectionTests(FloppyApiTestCase):
     def test_episode_projection(self):
         """Preserve tracked metadata, release dates and pagination."""
         item, path, metadata = self.get_episode_projection_fixture()
+        tracked_identity = self.create_floppy_identity(item, "episode")
+        untracked_item, _ = Item.objects.get_or_create(
+            media_id=item.media_id,
+            source=item.source,
+            media_type=MediaTypes.EPISODE.value,
+            library_media_type=item.library_media_type or MediaTypes.EPISODE.value,
+            season_number=item.season_number,
+            episode_number=1001,
+            defaults={"title": "Released episode"},
+        )
+        untracked_identity = self.create_floppy_identity(untracked_item, "episode")
 
         expected_fields = {
             "media_id",
@@ -166,10 +208,11 @@ class SyncProjectionTests(FloppyApiTestCase):
                         [True, False, False, False],
                     )
 
-                    for row in rows:
-                        self.assertEqual(
-                            set(row["item"]), expected_fields,
-                        )
+                    for index, row in enumerate(rows):
+                        row_fields = expected_fields
+                        if index in (0, 1):
+                            row_fields = expected_fields | {"floppy_id", "floppy_kind"}
+                        self.assertEqual(set(row["item"]), row_fields)
                         self.assertNotIn("lists", row)
                         self.assertNotIn("can_rate", row)
                         self.assertNotIn("collected", row)
@@ -178,6 +221,14 @@ class SyncProjectionTests(FloppyApiTestCase):
                     self.assertEqual(
                         tracked["title"], "Provider title override",
                     )
+                    self.assertEqual(tracked["floppy_id"], str(tracked_identity.pk))
+                    self.assertEqual(tracked["floppy_kind"], "episode")
+                    self.assertEqual(
+                        rows[1]["item"]["floppy_id"], str(untracked_identity.pk),
+                    )
+                    self.assertEqual(rows[1]["item"]["floppy_kind"], "episode")
+                    self.assertNotIn("floppy_id", rows[2]["item"])
+                    self.assertNotIn("floppy_kind", rows[2]["item"])
                     self.assertTrue(
                         tracked["release_datetime"].startswith(
                             "2019-04-05" if stored_date else "2020-01-02",
@@ -260,6 +311,16 @@ class SyncProjectionTests(FloppyApiTestCase):
         """Preserve season identity and status without unnecessary queries."""
         season = self.season_medias[0]
         item = season.item
+        tracked_identity = self.create_floppy_identity(item, "season")
+        untracked_item, _ = Item.objects.get_or_create(
+            media_id=item.media_id,
+            source=item.source,
+            media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.SEASON.value,
+            season_number=1001,
+            defaults={"title": "Untracked season"},
+        )
+        untracked_identity = self.create_floppy_identity(untracked_item, "season")
 
         path = (
             f"/api/v1/media/tv/{item.source}/{item.media_id}/seasons/"
@@ -325,6 +386,14 @@ class SyncProjectionTests(FloppyApiTestCase):
             )
 
             self.assertIsNone(rows[1]["status"])
+            self.assertEqual(
+                rows[0]["item"]["floppy_id"], str(tracked_identity.pk),
+            )
+            self.assertEqual(rows[0]["item"]["floppy_kind"], "season")
+            self.assertEqual(
+                rows[1]["item"]["floppy_id"], str(untracked_identity.pk),
+            )
+            self.assertEqual(rows[1]["item"]["floppy_kind"], "season")
 
             self.assertEqual(
                 full.json()["media_type_status"],
@@ -410,6 +479,9 @@ class SyncProjectionTests(FloppyApiTestCase):
             "CollectionRepresentations": 1,
         }
         counts = dict.fromkeys(expected, 0)
+        sync_item_properties = components["SyncItemResponse"]["properties"]
+        self.assertIn("floppy_id", sync_item_properties)
+        self.assertIn("floppy_kind", sync_item_properties)
         for name in expected:
             component = components[name]
             self.assertEqual(len(component["anyOf"]), 2)
