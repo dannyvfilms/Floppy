@@ -2589,6 +2589,8 @@ class MediaSeasonsView(drf_views.APIView):
             season_items_qs = season_items_qs.exclude(
                 library_media_type=MediaTypes.ANIME.value,
             )
+        if compact:
+            season_items_qs = season_items_qs.select_related("floppy_identity")
         items_by_number = {
             item.season_number: item for item in season_items_qs.order_by("id")
         }
@@ -2603,6 +2605,10 @@ class MediaSeasonsView(drf_views.APIView):
                 library_media_type=season_bucket,
                 annotate_progress=False,
             )
+            if compact:
+                tracked_seasons = tracked_seasons.select_related(
+                    "item__floppy_identity",
+                )
             for tracked in tracked_seasons:
                 item = getattr(tracked, "item", None)
                 tracked_number = getattr(item, "season_number", None)
@@ -3340,29 +3346,29 @@ class MediaSeasonEpisodesView(drf_views.APIView):
         item_ids_by_number = {}
         identity_by_number = {}
         if episode_numbers:
+            episode_items = filter_item_bucket(
+                Item.objects.filter(
+                    media_id=media_id,
+                    source=source,
+                    media_type=MediaTypes.EPISODE.value,
+                    season_number=season_number,
+                    episode_number__in=episode_numbers,
+                ),
+                MediaTypes.EPISODE.value,
+                library_media_type=request.query_params.get("library_media_type"),
+            ).order_by("id")
+            rows_by_number = defaultdict(list)
+            for episode_number, item_id, floppy_id in episode_items.values_list(
+                "episode_number",
+                "id",
+                "floppy_identity__pk",
+            ):
+                rows_by_number[episode_number].append((item_id, floppy_id))
+            for episode_number, rows in rows_by_number.items():
+                item_ids_by_number[episode_number] = rows[0][0]
+                if len(rows) == 1 and rows[0][1]:
+                    identity_by_number[episode_number] = str(rows[0][1])
             if not compact:
-                episode_items = filter_item_bucket(
-                    Item.objects.filter(
-                        media_id=media_id,
-                        source=source,
-                        media_type=MediaTypes.EPISODE.value,
-                        season_number=season_number,
-                        episode_number__in=episode_numbers,
-                    ),
-                    MediaTypes.EPISODE.value,
-                    library_media_type=request.query_params.get("library_media_type"),
-                ).order_by("id")
-                rows_by_number = defaultdict(list)
-                for episode_number, item_id, floppy_id in episode_items.values_list(
-                    "episode_number",
-                    "id",
-                    "floppy_identity__pk",
-                ):
-                    rows_by_number[episode_number].append((item_id, floppy_id))
-                for episode_number, rows in rows_by_number.items():
-                    item_ids_by_number[episode_number] = rows[0][0]
-                    if len(rows) == 1 and rows[0][1]:
-                        identity_by_number[episode_number] = str(rows[0][1])
                 lists_by_item_id = CustomListItem.objects.get_user_item_lists_map(
                     user,
                     item_ids_by_number.values(),
@@ -3380,6 +3386,10 @@ class MediaSeasonEpisodesView(drf_views.APIView):
                 episode_numbers=episode_numbers,
                 library_media_type=request.query_params.get("library_media_type"),
             )
+            if compact:
+                tracked_episodes = tracked_episodes.select_related(
+                    "item__floppy_identity",
+                )
             for tracked in tracked_episodes:
                 item = getattr(tracked, "item", None)
                 tracked_number = getattr(item, "episode_number", None)
@@ -3395,6 +3405,7 @@ class MediaSeasonEpisodesView(drf_views.APIView):
                 paginated["results"],
                 source=source,
                 tracked_episodes=tracked_by_number,
+                identities_by_episode=identity_by_number,
             )
             paginated["media_type_status"] = get_media_type_availability(
                 user,
