@@ -1,0 +1,346 @@
+"""Bounded title rankings and interest contributions for the Statistics opening."""
+
+from collections import defaultdict
+from itertools import islice
+
+from django.conf import settings
+from django.utils.translation import gettext
+
+from app.history_artwork import attach_list_art
+from app.models import Item, ItemTag, MediaTypes
+from app.statistics_goal_cards import (
+    _item_href,
+    _music_track_href,
+    _podcast_href,
+    _rated_titles,
+)
+from app.stats_utils import _coerce_genre_list
+from app.templatetags import app_tags
+
+RANKING_LIMIT = 20
+METADATA_BATCH_SIZE = 400
+READING = {"book", "comic", "manga"}
+
+
+def _batches(values):
+    iterator = iter(values)
+    while batch := list(islice(iterator, METADATA_BATCH_SIZE)):
+        yield batch
+
+
+def _entry(kind, title, image, href, minutes, count=0, unit="", **extra):
+    return {
+        "key": href or f"{kind}:{title}",
+        "kind": kind,
+        "typeLabel": app_tags.media_type_readable(kind),
+        "title": title,
+        "image": app_tags.image_url(image)
+        if image and image != settings.IMG_NONE and not image.startswith("data:")
+        else "",
+        "href": href,
+        "minutes": minutes,
+        "count": count,
+        "unit": unit.removesuffix("s") if count == 1 else unit,
+        **extra,
+    }
+
+
+def _read_metadata(user, item_ids):
+    items, tags = {}, defaultdict(list)
+    for batch in _batches(item_ids):
+        rows = Item.objects.filter(pk__in=batch).values(
+            "id",
+            "title",
+            "source",
+            "media_id",
+            "image",
+            "genres",
+            "release_datetime",
+            "country",
+            "languages",
+            "provider_external_ids",
+        )
+        items.update((row["id"], row) for row in rows)
+        for item_id, name in ItemTag.objects.filter(
+            item_id__in=batch,
+            tag__user=user,
+        ).values_list("item_id", "tag__name"):
+            tags[item_id].append(name)
+    return items, tags
+
+
+def _ordinary_rows(acc, items, tags):
+    for kind, entries in acc.top_played_by_type.items():
+        if kind in {"music", "podcast"}:
+            continue
+        for activity in entries.values():
+            item = items.get(activity["item_id"])
+            if not item:
+                continue
+            minutes = activity["minutes"]
+            count = activity["plays"]
+            unit = "plays"
+            if kind in {"tv", "anime"}:
+                count, unit = activity["episode_count"], "episodes"
+            elif kind in READING:
+                count, minutes = round(minutes), activity.get("duration_minutes", 0)
+                unit = "chapters" if kind == "manga" else "pages"
+            elif kind == "boardgame":
+                minutes = activity.get("duration_minutes", 0)
+            elif kind == "game":
+                unit = "sessions"
+            href = app_tags.media_url({**item, "media_type": kind})
+            row = _entry(
+                kind,
+                item["title"],
+                item["image"],
+                href,
+                minutes,
+                count,
+                unit,
+                _artItem={**item, "media_type": kind},
+                channel=activity.get("channel", ""),
+            )
+            release = item["release_datetime"]
+            memberships = {
+                "genres": _coerce_genre_list(item["genres"]),
+                "tags": tags[item["id"]],
+                "years": [str(release.year)] if release else [],
+                "countries": [
+                    {"united states of america": "United States"}.get(
+                        item["country"].casefold(), item["country"]
+                    )
+                ]
+                if item["country"]
+                else [],
+                "languages": _coerce_genre_list(item["languages"]),
+            }
+            yield row, memberships
+
+
+def _listening_rows(acc):
+    for raw in acc.music_rollups["tracks"].values():
+        if not (title := raw.get("title")):
+            continue
+        row = _entry(
+            "music",
+            title,
+            raw.get("album_image"),
+            _music_track_href(raw),
+            raw["minutes"],
+            raw["plays"],
+            "plays",
+            key=f"track:{raw['id']}",
+        )
+        # Tracks remain distinct even when they link to the same album.
+        yield (
+            row,
+            {
+                "genres": raw.get("genres", []),
+                "artists": [raw["artist"]] if raw.get("artist") else [],
+                "albums": [raw["album"]] if raw.get("album") else [],
+            },
+        )
+    for show in acc.podcast_rollups["shows"].values():
+        if title := show.get("show"):
+            yield (
+                _entry(
+                    "podcast",
+                    title,
+                    show.get("image"),
+                    _podcast_href(show),
+                    show["minutes"],
+                    show["plays"],
+                    "plays",
+                ),
+                {},
+            )
+
+
+def _rank(row):
+    return (row["minutes"], row["count"], row["title"].casefold())
+
+
+def build_statistics_rankings(acc, user, platforms, start, end):
+    """Rank actual activity and keep the leading contributors for drill-down."""
+    keys = {
+        entry["item_id"]
+        for kind, rows in acc.top_played_by_type.items()
+        if kind not in {MediaTypes.MUSIC.value, MediaTypes.PODCAST.value}
+        for entry in rows.values()
+    }
+    items, tags = _read_metadata(user, keys)
+    content = defaultdict(list)
+    video_channels = {}
+    buckets = defaultdict(
+        lambda: defaultdict(lambda: {"minutes": 0, "count": 0, "rows": []})
+    )
+    for source in (_ordinary_rows(acc, items, tags), _listening_rows(acc)):
+        for row, memberships in source:
+            if not row["minutes"] and not row["count"]:
+                continue
+            kind = row["kind"]
+            channel_name = row.get("channel", "").strip()
+            if kind == "video":
+                # Top Content ranks channels. Channel-less watches cannot be
+                # attributed, and include ads imported before ad filtering.
+                if channel_name:
+                    channel_key = channel_name.casefold()
+                    channel = video_channels.get(channel_key)
+                    if channel is None:
+                        channel = {
+                            **row,
+                            "title": channel_name,
+                            "key": f"channel:{channel_key}",
+                        }
+                        video_channels[channel_key] = channel
+                    else:
+                        channel["minutes"] += row["minutes"]
+                        channel["count"] += row["count"]
+            else:
+                content[kind].append(row)
+            if not row["minutes"]:
+                continue
+            for dimension, names in memberships.items():
+                names_by_key = {
+                    str(name).strip().casefold(): str(name).strip()
+                    for name in names
+                    if name
+                }
+                for key, name in names_by_key.items():
+                    bucket = buckets[dimension][(kind, key)]
+                    bucket["title"] = name
+                    bucket["minutes"] += row["minutes"]
+                    bucket["count"] += 1
+                    bucket["rows"].append(row)
+
+    for channel in video_channels.values():
+        channel["unit"] = "play" if channel["count"] == 1 else "plays"
+        content["video"].append(channel)
+
+    for platform in platforms:
+        if not platform.get("contributors"):
+            continue
+        buckets["platforms"][("game", platform["name"].casefold())] = {
+            "title": platform["name"],
+            "minutes": platform["hours"] * 60,
+            "count": platform["games"],
+            "rows": [
+                _entry(
+                    "game",
+                    row["title"],
+                    row["image"],
+                    row["href"],
+                    row["minutes"],
+                    key=f"platform:{platform['name']}:{row['href']}",
+                    _artItem={**items[row["item_id"]], "media_type": "game"}
+                    if row.get("item_id") in items
+                    else None,
+                )
+                for row in platform["contributors"]
+            ],
+        }
+
+    interests = {}
+    contributor_rows = {}
+    for dimension, groups in buckets.items():
+        by_kind = defaultdict(list)
+        for (kind, key), group in groups.items():
+            leaders = sorted(group["rows"], key=_rank, reverse=True)[:RANKING_LIMIT]
+            contributor_rows.update((row["key"], row) for row in leaders)
+            by_kind[kind].append(
+                {
+                    "kind": kind,
+                    "group": key,
+                    **group,
+                    "rows": [row["key"] for row in leaders],
+                }
+            )
+        # Retain group totals so filters can rank a category shared by multiple
+        # types, even when it wasn't a leader in any one type.
+        interests[dimension] = dict(by_kind)
+    available = set(user.get_enabled_media_types())
+    rated = {
+        kind: [
+            _entry(
+                kind,
+                row.item.title,
+                row.item.image,
+                _item_href(row.item, kind),
+                0,
+                score=float(row.score),
+                scoreLabel=f"{app_tags.score_display(row.score, user)}/{user.rating_scale_max}",
+                _artItem={
+                    "id": row.item_id,
+                    "source": row.item.source,
+                    "media_id": row.item.media_id,
+                    "media_type": kind,
+                },
+            )
+            for row in _rated_titles(user, kind, start, end, RANKING_LIMIT)
+        ]
+        for kind in sorted(
+            available - {MediaTypes.EPISODE.value, MediaTypes.SEASON.value}
+        )
+    }
+    content = {
+        kind: sorted(rows, key=_rank, reverse=True)[:RANKING_LIMIT]
+        for kind, rows in content.items()
+        if rows
+    }
+    retained = [row for rows in content.values() for row in rows]
+    retained.extend(row for rows in rated.values() for row in rows)
+    retained.extend(contributor_rows.values())
+    art_entries = []
+    for row in retained:
+        item = row.pop("_artItem", None)
+        if item:
+            row["artItemId"] = item["id"]
+            art_entries.append((row, {"item": item, "media_type": row["kind"]}))
+    for batch in _batches(art_entries):
+        attach_list_art([{"entries": [entry for _, entry in batch]}])
+    for row, entry in art_entries:
+        if entry.get("landscape"):
+            row["landscape"] = app_tags.image_url(entry["landscape"])
+
+    return {
+        "rated": rated,
+        "content": content,
+        "interests": interests,
+        "contributorRows": contributor_rows,
+        "totals": dict(acc.minutes_by_type),
+        "available": list(user.get_enabled_media_types()),
+        "interestModes": {
+            "genres": gettext("Genres"),
+            "tags": gettext("Tags"),
+            "years": gettext("Release Years"),
+            "countries": gettext("Countries"),
+            "languages": gettext("Languages"),
+            "platforms": gettext("Platforms"),
+            "artists": gettext("Artists"),
+            "albums": gettext("Albums"),
+        },
+    }
+
+
+def refresh_ranking_artwork(data):
+    """Pick up background artwork after the statistics snapshot was built."""
+    rankings = data.get("rankings") or {}
+    if rankings.get("interestModes"):
+        rankings["interestModes"].update(
+            countries=gettext("Countries"), languages=gettext("Languages")
+        )
+    rows = list(rankings.get("contributorRows", {}).values())
+    for group in ("content", "rated"):
+        for entries in rankings.get(group, {}).values():
+            rows.extend(entries)
+    entries = [
+        (row, {"item": {"id": row["artItemId"]}, "media_type": row["kind"]})
+        for row in rows
+        if row.get("artItemId") and row.get("kind")
+    ]
+    for batch in _batches(entries):
+        attach_list_art([{"entries": [entry for _, entry in batch]}])
+    for row, entry in entries:
+        if entry.get("landscape"):
+            row["landscape"] = app_tags.image_url(entry["landscape"])

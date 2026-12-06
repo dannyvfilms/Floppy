@@ -1,3 +1,4 @@
+import { MetadataFieldPreferences } from './MetadataFields';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { Button } from '../ui/Button';
@@ -208,6 +209,8 @@ export function ProviderMetadataView({
   renderIcon,
   onSaveProxy,
   onSaveSource,
+  onLoadFieldPreferences,
+  onSaveFieldPreferences,
   onMove,
   onOpenLink,
   onOpenUrl,
@@ -265,6 +268,9 @@ export function ProviderMetadataView({
         </Text>}
       </SettingsCard></View>
     </View>
+
+    {metadata.fieldPreferencesUrl && onLoadFieldPreferences && onSaveFieldPreferences ? <MetadataFieldPreferences
+      colors={colors} buttons={buttons} load={onLoadFieldPreferences} save={onSaveFieldPreferences} /> : null}
 
     {sources.length > 0 ? <View style={styles.librarySection}>
       <Text role="heading" aria-level={3} style={[styles.heading, { color: colors.text }]}>

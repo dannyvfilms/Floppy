@@ -134,7 +134,7 @@ class CollectionView(drf_views.APIView):
 
         queryset = (
             CollectionEntry.objects.filter(user=request.user)
-            .select_related("item")
+            .select_related("item", "item__floppy_identity")
             .order_by("-collected_at", "-id")
         )
         item_media_type = request.query_params.get("item_media_type")

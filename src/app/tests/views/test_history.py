@@ -334,6 +334,43 @@ class EpisodeHistoryModalTests(TestCase):
         self.assertTrue(any(d.startswith("Finished on") for d in descriptions))
         self.assertFalse(any(d.startswith("Marked as") for d in descriptions))
 
+    def test_episode_timeline_follows_source_correction_and_ignore(self, _mock_metadata):
+        from app.services.floppy_identity import identity_for_item
+        from integrations.external_references import set_playback_source_target
+        from integrations.models import ExternalReference, SourcePlaybackEvent
+
+        other_item = Item.objects.create(
+            media_id="123", source=Sources.TMDB.value, media_type=MediaTypes.EPISODE.value,
+            title="Another episode", season_number=1, episode_number=2,
+        )
+        incoming = Episode.objects.create(
+            item=other_item, related_season=self.season, end_date=timezone.now(),
+        )
+        reference = ExternalReference.objects.create(
+            user=self.user, integration="jellyfin", external_namespace="episode",
+            external_identity="server-episode", media_type="episode", matched_item=other_item,
+        )
+        SourcePlaybackEvent.objects.create(
+            user=self.user, provider="jellyfin", account_key="profile", server_key="server",
+            event_id="play-1", reference=reference, source_item=other_item,
+            episode_play=incoming, status="materialized",
+        )
+        identity = identity_for_item(self.episode_item)
+        set_playback_source_target(
+            self.user, reference.pk, self.episode_item, addressed=identity,
+        )
+        identity.refresh_from_db()
+        self.assertFalse(identity.has_relationships)
+
+        def visible_ids():
+            return {row["instance_id"] for row in self._history_modal().context["timeline"]}
+
+        self.assertEqual(
+            visible_ids(), {self.finished_play.pk, self.in_progress_play.pk, incoming.pk},
+        )
+        set_playback_source_target(self.user, reference.pk, addressed=identity)
+        self.assertEqual(visible_ids(), {self.finished_play.pk, self.in_progress_play.pk})
+
     def test_finishing_the_play_is_recorded(self, _mock_metadata):
         """Completing the open play adds a finish entry to its timeline."""
         self.in_progress_play.status = Status.COMPLETED.value

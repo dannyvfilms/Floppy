@@ -8,8 +8,9 @@ from uuid import uuid4
 from django import forms
 from django.apps import apps
 from django.conf import settings
+from django.http import Http404
 from django.middleware.csrf import get_token
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
@@ -24,13 +25,13 @@ from app.collection_views import build_collection_modal_context
 from app.discover_views import _build_track_modal_discover_tab_context
 from app.forms import BulkEpisodeTrackForm, get_form_class
 from app.icon_specs import file_icon
+from app.identity_track_forms import add_watch_fields, track_identity
 from app.models import (
     Anime,
     BasicMedia,
     HardcoverEditionPreference,
     Item,
     MediaTypes,
-    MetadataProviderPreference,
     Sources,
     Status,
 )
@@ -1003,12 +1004,14 @@ def _render_standard_track_modal(
 
     if media_type in {MediaTypes.SEASON.value, MediaTypes.EPISODE.value} and media:
         season_number = media.item.season_number
+    modal_source, modal_media_id = source, media_id
     if media_type == MediaTypes.EPISODE.value and media:
         episode_number = media.item.episode_number
+        modal_source, modal_media_id = media.item.source, media.item.media_id
 
     initial_data = {
-        "media_id": media_id,
-        "source": source,
+        "media_id": modal_media_id,
+        "source": modal_source,
         "media_type": media_type,
         "season_number": season_number,
         "episode_number": episode_number,
@@ -1251,6 +1254,29 @@ def _render_standard_track_modal(
             user=request.user,
         )
 
+    play_id = request.GET.get("movie_play_id") or request.POST.get("movie_play_id")
+    if play_id:
+        from app.models import MoviePlay
+
+        if media_type != "movie" or not media or not play_id.isdecimal():
+            raise Http404
+        play = get_object_or_404(MoviePlay, pk=play_id, movie=media,
+                                 movie__user=request.user,movie__item__source=source,movie__item__media_id=media_id)
+        form.fields["movie_play_id"] = forms.IntegerField(widget=forms.HiddenInput())
+        form.initial.update(movie_play_id=play.pk, end_date=play.end_date)
+
+    if return_url is None:
+        return_url = (
+            request.GET.get("return_url")
+            or request.GET.get("next")
+            or request.POST.get("return_url", "")
+            or request.POST.get("next", "")
+        )
+    identity = track_identity(
+        request, return_url, source, form_media_type, media_id, season_number, episode_number
+    )
+    if identity:
+        add_watch_fields(form, identity, request.user)
     notes_value = (media.notes or "") if media and hasattr(media, "notes") else ""
     notes_count = len([line for line in notes_value.split("\n") if line.strip()])
 
@@ -1264,6 +1290,8 @@ def _render_standard_track_modal(
         "season_number",
         "episode_number",
         "watch_operation_id",
+        "floppy_watch_intent",
+        "movie_play_id",
         "start_date_cleared",
     }
     metadata_field_names = {"image_url"}
@@ -1286,8 +1314,15 @@ def _render_standard_track_modal(
     library_move_context = None
     metadata_provider_mapping_status = "identity"
     metadata_provider_options = []
+    resolve_provider = media_type in (MediaTypes.TV.value, MediaTypes.ANIME.value)
+    supports_custom = custom_metadata.supports_custom_provider(media_type)
+    preference = (
+        metadata_resolution.metadata_provider_preference(request.user, metadata_item)
+        if resolve_provider or supports_custom or source in {Sources.TMDB.value, Sources.TVDB.value}
+        else None
+    )
 
-    if media_type in (MediaTypes.TV.value, MediaTypes.ANIME.value):
+    if resolve_provider:
         if base_metadata is None:
             try:
                 base_metadata = services.get_media_metadata(
@@ -1296,8 +1331,7 @@ def _render_standard_track_modal(
                     source,
                     [season_number],
                     language=metadata_resolution.metadata_language_default(
-                        request.user,
-                        metadata_item,
+                        request.user, metadata_item, preference=preference,
                     ),
                 )
             except services.ProviderAPIError:
@@ -1317,6 +1351,7 @@ def _render_standard_track_modal(
             source=source,
             base_metadata=base_metadata,
             persist_links=False,
+            preference=preference,
         )
         display_provider = metadata_resolution_result.display_provider
         identity_provider = metadata_resolution_result.identity_provider
@@ -1337,19 +1372,13 @@ def _render_standard_track_modal(
             and grouped_preview
             and Anime.objects.filter(user=request.user, item=metadata_item).exists()
         )
-    elif metadata_item is not None and custom_metadata.supports_custom_provider(
-        media_type
-    ):
+    elif metadata_item is not None and supports_custom:
         metadata_provider_options = (
             metadata_resolution.available_metadata_provider_options(
                 media_type,
                 identity_provider=identity_provider,
             )
         )
-        preference = MetadataProviderPreference.objects.filter(
-            user=request.user,
-            item=metadata_item,
-        ).first()
         allowed_providers = {choice.value for choice in metadata_provider_options}
         if preference and preference.provider in allowed_providers:
             display_provider = preference.provider
@@ -1377,12 +1406,8 @@ def _render_standard_track_modal(
             metadata_language_options = [
                 ("", f"Server Default ({settings.TMDB_LANG})"),
             ]
-        language_preference = MetadataProviderPreference.objects.filter(
-            user=request.user,
-            item=metadata_item,
-        ).first()
-        if language_preference:
-            selected_metadata_language = language_preference.language
+        if preference:
+            selected_metadata_language = preference.language
 
     can_manage_hardcover_edition = bool(
         media_type == MediaTypes.BOOK.value and source == Sources.HARDCOVER.value
@@ -1457,13 +1482,6 @@ def _render_standard_track_modal(
         season_number=int(season_number) if is_season_modal else None,
     )
     episode_plays_tab_available = bool(episode_plays_domain)
-    if return_url is None:
-        return_url = (
-            request.GET.get("return_url")
-            or request.GET.get("next")
-            or request.POST.get("return_url", "")
-            or request.POST.get("next", "")
-        )
     home_row_id = (
         request.GET.get("home_row_id") or request.POST.get("home_row_id") or ""
     )
@@ -1501,6 +1519,11 @@ def _render_standard_track_modal(
             else None
         ),
         base_metadata,
+        (
+            episode_metadata
+            if media_type == MediaTypes.EPISODE.value and episode_number is not None
+            else None
+        ),
     )
     other_release_dates = _track_modal_other_release_dates(
         media_type,
@@ -1699,6 +1722,13 @@ def _render_standard_track_modal(
         date_suggestion=date_suggestion,
     )
     presentation["tabs"] = track_tabs_presentation(context)
+    if media_type == MediaTypes.EPISODE.value and episode_number is not None:
+        presentation["model"]["runtimeLookupUrl"] = reverse(
+            "api_media_episode_runtime",
+            kwargs={"media_type": "tv", "source": source, "media_id": media_id,
+                    "season_number": season_number, "episode_number": episode_number},
+        )
+        presentation["model"]["runtimeLibraryType"] = route_library_media_type or ""
     presentation["model"]["labels"].update(track_tab_labels(context))
     context["track_form_presentation"] = presentation
     response = render(

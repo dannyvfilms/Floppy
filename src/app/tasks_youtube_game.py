@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import uuid
 
 from celery import shared_task
 
@@ -26,6 +27,52 @@ def backfill_youtube_game_tags():
     from app.services import youtube_game
 
     return {"looked_up": youtube_game.backfill_due_items()}
+
+
+@shared_task(name="Backfill YouTube video runtimes", soft_time_limit=600, time_limit=620)
+def backfill_youtube_video_runtimes(token=None):
+    """Run one bounded batch, with a single worker across scheduled invocations."""
+    from django.core.cache import cache
+
+    from app.cache_safety import ON_ERROR_SKIP, acquire_lock, release_lock
+    from app.services import youtube_game
+
+    chain_key = "youtube:runtime-backfill:chain"
+    chain_ttl = 1800
+    new_chain = token is None
+    if new_chain:
+        token = uuid.uuid4().hex
+        if not cache.add(chain_key, token, timeout=chain_ttl):
+            return {"looked_up": 0, "status": "already_running"}
+    elif cache.get(chain_key) != token:
+        return {"looked_up": 0, "status": "superseded"}
+
+    key = "youtube:runtime-backfill"
+    if not acquire_lock(key, timeout=660, on_error=ON_ERROR_SKIP):
+        if new_chain and cache.get(chain_key) == token:
+            cache.delete(chain_key)
+        return {"looked_up": 0, "status": "already_running"}
+    logger.info("youtube_runtime_backfill start")
+    try:
+        count = youtube_game.backfill_runtime_items()
+        logger.info("youtube_runtime_backfill finish looked_up=%s", count)
+    except Exception:
+        if cache.get(chain_key) == token:
+            cache.delete(chain_key)
+        raise
+    finally:
+        release_lock(key)
+    if count == youtube_game.RUNTIME_BACKFILL_BATCH and not cache.get(youtube_game.RATE_LIMIT_KEY):
+        cache.touch(chain_key, timeout=chain_ttl)
+        try:
+            backfill_youtube_video_runtimes.apply_async(args=[token], countdown=1)
+        except Exception:
+            if cache.get(chain_key) == token:
+                cache.delete(chain_key)
+            raise
+    elif cache.get(chain_key) == token:
+        cache.delete(chain_key)
+    return {"looked_up": count}
 
 
 @shared_task(name="Backfill opened game's YouTube history", ignore_result=True,
@@ -61,3 +108,37 @@ def backfill_youtube_game_detail(user_id, game_id, token):
             cache.set(key, "", watch.SUMMARY_TTL)
         logger.info("youtube_game_detail_backfill finish game=%s batch=%s continuing=%s",
                     game_id, len(ids), continuing)
+
+
+@shared_task(name="Reconcile YouTube watch durations", ignore_result=True,
+             soft_time_limit=100, time_limit=120)
+def reconcile_youtube_watch_durations():
+    """Resume a bounded keyset sweep, revisiting old days as evidence changes."""
+    from collections import defaultdict
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from app import reconcile_state
+    from app.services.youtube_duration import _youtube_plays, reconcile_days
+
+    key = "youtube-watch-duration"
+    state = reconcile_state.should_run(key, 1)
+    if state is None or not reconcile_state.acquire(key, state):
+        return
+    logger.info("youtube_duration reconcile start cursor=%s", state.last_cursor_item_id)
+    try:
+        rows = list(_youtube_plays().filter(pk__gt=state.last_cursor_item_id)
+                    .order_by("pk").values_list(
+                        "pk", "video__user_id", "end_date", "history_day",
+                    )[:300])
+        days = defaultdict(set)
+        for _, user_id, when, original_day in rows:
+            days[user_id].add(original_day or timezone.localtime(when).date())
+        changed = sum(reconcile_days(user_id, dates) for user_id, dates in days.items())
+        state.last_cursor_item_id = rows[-1][0] if rows else 0
+        state.next_run_after = None if rows else timezone.now() + timedelta(hours=6)
+        state.save(update_fields=["last_cursor_item_id", "next_run_after"])
+        logger.info("youtube_duration reconcile finish rows=%s changed=%s", len(rows), changed)
+    finally:
+        reconcile_state.release(key)

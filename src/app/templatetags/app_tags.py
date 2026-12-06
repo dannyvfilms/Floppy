@@ -665,6 +665,48 @@ def watched_count(history):
 
 
 @register.filter
+def episode_lifetime_watches(episode):
+    """Count genuine lifetime watches in either a scoped or physical episode row."""
+    return (
+        episode["lifetime_watches"]
+        if "lifetime_watches" in episode
+        else watched_count(episode.get("all_history"))
+    )
+
+
+@register.simple_tag
+def episode_row_history(episode):
+    """Separate visible watch totals from the physical play edited by the track button."""
+    from app.models import Episode
+
+    get = (
+        episode.get
+        if isinstance(episode, dict)
+        else lambda key: getattr(episode, key, None)
+    )
+    history = get("history") or []
+    first = history[0] if history else None
+    summary = get("watch_summary")
+    if summary is None:
+        count = watched_count(history)
+        progress = get("watched_by_progress")
+    else:
+        count = summary["count"]
+        progress = False
+        if count:
+            first = summary
+        elif first and Episode.is_watch(first):
+            first = None
+    return {
+        "first": first,
+        "count": count,
+        "progress": progress,
+        "watched": bool(count or progress),
+        "active": bool(first or progress),
+    }
+
+
+@register.filter
 def rating_plays(episode):
     """Return the plays a row's rating reads, ignoring any open rewatch pass.
 
@@ -858,6 +900,8 @@ def _normalize_title_value(value):
 def _resolve_title_pair(item, preference):
     """Resolve display/alternate titles for dicts and model-like objects."""
     if isinstance(item, dict):
+        if "selected_title" in item:
+            return item["selected_title"], None
         title = item.get("title")
         original_title = item.get("original_title")
         localized_title = item.get("localized_title")
@@ -1393,15 +1437,26 @@ def event_within_days(event, days):
 
 
 @register.filter
-def media_url(media):
+def media_url(media, prefer_permanent=True):
     """Return the media URL for both metadata and model object cases."""
     is_dict = isinstance(media, dict)
 
     if is_dict:
+        if prefer_permanent and media.get("floppy_id") and media.get("floppy_kind"):
+            return reverse(
+                "floppy_identity_detail",
+                kwargs={"kind": media["floppy_kind"], "public_id": media["floppy_id"]},
+            )
         actual_media_type = media.get("media_type")
         if not actual_media_type:
             return ""
     else:
+        state = getattr(media, "_state", None)
+        if prefer_permanent and state and (identity := state.fields_cache.get("floppy_identity")):
+            return reverse(
+                "floppy_identity_detail",
+                kwargs={"kind": identity.kind, "public_id": identity.pk},
+            )
         try:
             actual_media_type = media.media_type
         except (AttributeError, KeyError, TypeError):

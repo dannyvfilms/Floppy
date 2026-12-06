@@ -10,7 +10,7 @@ from django.apps import apps
 from django.conf import settings
 from django.contrib import messages
 from django.db.models import prefetch_related_objects
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -25,6 +25,7 @@ from app.card_events import card_update_event
 from app.discover import tab_cache as discover_tab_cache
 from app.forms import EpisodeForm, get_form_class
 from app.history_processor import USER_EDIT_REASON
+from app.identity_track_forms import save_addressed_form, track_identity
 from app.models import (
     TV,
     BasicMedia,
@@ -32,6 +33,7 @@ from app.models import (
     Episode,
     Item,
     MediaTypes,
+    MoviePlay,
     RewatchAlreadyCompleteError,
     Season,
     Sources,
@@ -46,6 +48,11 @@ from app.services.episode_coordinates import (
     cleanup_episode_history_for_route,
     resolve_episode_coordinate,
 )
+from app.services.identity_watches import (
+    episode_row_addresses,
+    episode_row_watch_summaries,
+)
+from app.services.sync_lock import state_transaction
 from app.services.tracking_hydration import ensure_item_metadata
 from app.templatetags.app_tags import media_url
 from app.track_modal_views import (
@@ -74,6 +81,17 @@ def _prefetch_show_trees(shows):
         prefetch_related_objects(shows, *lookups)
 
 
+def _posted_movie_play(request):
+    value = request.POST.get("movie_play_id")
+    if not value:
+        return None
+    tracker = request.POST.get("instance_id") or ""
+    if request.POST.get("media_type") != "movie" or not value.isdecimal() or not tracker.isdecimal():
+        raise Http404
+    return get_object_or_404(MoviePlay.objects.select_related("movie__item"), pk=value, movie_id=tracker,
+        movie__user=request.user, movie__item__source=request.POST.get("source"),movie__item__media_id=request.POST.get("media_id"))
+
+
 @require_POST
 @rating_edit
 def media_save(request):
@@ -85,6 +103,7 @@ def media_save(request):
     library_media_type = request.POST.get("library_media_type") or None
     season_number = request.POST.get("season_number")
     instance_id = request.POST.get("instance_id")
+    movie_play = _posted_movie_play(request)
     tracking_media_type = metadata_resolution.get_tracking_media_type(
         media_type,
         source=source,
@@ -218,7 +237,16 @@ def media_save(request):
                 except (ValueError, TypeError):
                     pass
 
-    if instance_id:
+    addressed = None
+    if not instance_id:
+        addressed = track_identity(
+            request, request.GET.get("next") or request.POST.get("return_url"),
+            source, tracking_media_type, media_id, season_number,
+        )
+    if addressed and addressed.item_id:
+        model = apps.get_model("app", tracking_media_type)
+        instance = model(item=addressed.item, user=request.user)
+    elif instance_id:
         instance = BasicMedia.objects.get_media(
             request.user,
             media_type,
@@ -316,7 +344,14 @@ def media_save(request):
     with boundary("media_save_validate"):
         valid = form.is_valid()
     if valid:
-        if isinstance(instance, (Season, TV)):
+        if response := save_addressed_form(request, form, addressed):
+            return response
+        if movie_play is not None:
+            with state_transaction(request.user.pk):
+                movie_play = _posted_movie_play(request)
+                instance.set_play_date(movie_play, form.cleaned_data.get("end_date"))
+                media = form.save()
+        elif isinstance(instance, (Season, TV)):
             media = form.save(commit=False)
             media._pending_end_date = form.cleaned_data.get("end_date")
             # Recorded in history so an automatic change can be told apart
@@ -655,6 +690,14 @@ def media_delete(request):
     """Delete media data from the database."""
     instance_id = request.POST["instance_id"]
     media_type = request.POST["media_type"]
+    if request.POST.get("movie_play_id"):
+        with state_transaction(request.user.pk):
+            play = _posted_movie_play(request)
+            play.movie.remove_play(play)
+        redirect_response = helpers.redirect_back(request)
+        if request.headers.get("HX-Request"):
+            return HttpResponse(status=204, headers={"HX-Redirect": redirect_response.url})
+        return redirect_response
     discover_tab_cache.mark_active_from_request(
         request,
         fallback_media_type=media_type,
@@ -1083,6 +1126,9 @@ def _write_episode_save_oob(
         # Season-progress spans only exist on the season page — nothing to target here.
         return
 
+    if not related_season.rewatch_started_at:
+        items = episode_row_addresses(Item.objects.filter(pk=episode.item_id), request.user)
+        episode.watch_summary = episode_row_watch_summaries(request.user, items).get(episode.item_id)
     for target_suffix in ("", "-list"):
         response.write(
             render_to_string(
@@ -1177,6 +1223,12 @@ def episode_save(request):
         logger.warning("Episode form validation failed fields=%s", sorted(form.errors))
         return HttpResponseBadRequest("Invalid form data")
 
+    if not episode_instance:
+        addressed = track_identity(
+            request, next_path, source, "episode", media_id, season_number, episode_number
+        )
+        if response := save_addressed_form(request, form, addressed):
+            return response
     if episode_instance:
         related_season = episode_instance.related_season
         episode = form.save(commit=False)
@@ -1426,6 +1478,11 @@ def episode_history_poll(request, season_id):
     )
 
     response = HttpResponse()
+    recent_item_ids = list(recent_item_ids)
+    summaries = {}
+    if recent_item_ids and not related_season.rewatch_started_at:
+        items = episode_row_addresses(Item.objects.filter(pk__in=recent_item_ids), request.user)
+        summaries = episode_row_watch_summaries(request.user, items)
     for item_id in recent_item_ids:
         episode_history = list(
             Episode.objects.filter(related_season=related_season, item_id=item_id)
@@ -1437,6 +1494,7 @@ def episode_history_poll(request, season_id):
 
         episode = episode_history[0]
         episode.history = episode_history
+        episode.watch_summary = summaries.get(item_id)
         episode.collection_entry = (
             CollectionEntry.objects.filter(
                 item_id=item_id,

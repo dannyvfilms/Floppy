@@ -170,6 +170,63 @@ class AbsentSeasonTests(TestCase):
             cache.get(tmdb._season_cache_key("100", 0)), tmdb._ABSENT_SEASON
         )
 
+    def test_warm_primary_miss_rechecks_tvdb_and_explicit_refresh_refetches_tmdb(self):
+        self.response["id"] = 100
+        self.tv_data.update(external_links={}, genres=[], synopsis="")
+        specials = {"title": "TVDB Specials", "episodes": [], "season_number": 0}
+        with (
+            patch.object(
+                tmdb,
+                "_build_specials_season_from_tvdb",
+                side_effect=[None, None, specials],
+            ) as fallback,
+            patch.object(tmdb, "_attach_specials_to_tv_data"),
+        ):
+            for _ in range(2):
+                with self.assertRaises(services.ProviderAPIError) as raised:
+                    self.resolve(season=0)
+                self.assertFalse(raised.exception.confirmed_absent)
+            self.assertEqual(self.resolve(season=0)["title"], "TVDB Specials")
+            self.assertEqual(self.resolve(season=0)["title"], "TVDB Specials")
+            self.api.assert_called_once()
+            self.assertEqual(fallback.call_count, 3)
+            self.response["seasons"] = [
+                {"id": 300, "season_number": 0},
+                {"id": 301, "season_number": 1},
+            ]
+            self.response["season/0"] = {
+                "id": 300,
+                "season_number": 0,
+                "name": "TMDB Specials",
+                "overview": "",
+                "air_date": None,
+                "poster_path": None,
+                "vote_average": 0,
+                "episodes": [],
+            }
+            tmdb.tv_with_seasons("100", [0], refresh_evidence=True)
+            self.assertEqual(self.resolve(season=0)["provider_season_id"], "300")
+            self.assertEqual(self.api.call_count, 2)
+            self.assertEqual(fallback.call_count, 3)
+
+    def test_specials_miss_requires_the_correct_complete_tmdb_show(self):
+        with patch.object(tmdb, "_build_specials_season_from_tvdb", return_value=None):
+            for overrides in (
+                {"id": 101},
+                {"id": 100, "success": False},
+                {"id": 100, "number_of_seasons": 2},
+                {"id": 100, "seasons": [{"season_number": 0}, {"season_number": 1}]},
+            ):
+                with self.subTest(overrides=overrides):
+                    cache.clear()
+                    self.api.reset_mock()
+                    self.api.return_value = self.response | overrides
+                    for _ in range(2):
+                        with self.assertRaises(services.ProviderAPIError):
+                            self.resolve(season=0)
+                    self.assertEqual(self.api.call_count, 2)
+                    self.assertIsNone(cache.get(tmdb._missing_tmdb_specials_key("100")))
+
     def test_marker_cannot_reach_workers_using_the_previous_cache_protocol(self):
         legacy_key = "tmdb_season_v4_100_2"
         legacy_payload = {"title": "Previous season payload", "episodes": []}
