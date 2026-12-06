@@ -4,8 +4,10 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.core.cache import cache
+from django.db import connection
 from django.db.utils import OperationalError
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from app.models import (
@@ -677,10 +679,11 @@ class MetadataResolutionTests(TestCase):
             title="Frieren",
             image="https://example.com/frieren.jpg",
         )
-        MetadataProviderPreference.objects.create(
+        preference = MetadataProviderPreference.objects.create(
             user=self.user,
             item=item,
             provider=Sources.TVDB.value,
+            language="ja",
         )
         base_metadata = {
             "media_id": "52991",
@@ -721,15 +724,26 @@ class MetadataResolutionTests(TestCase):
             },
         ]
 
-        result = metadata_resolution.resolve_detail_metadata(
-            self.user,
-            item=item,
-            route_media_type=MediaTypes.ANIME.value,
-            media_id=item.media_id,
-            source=item.source,
-            base_metadata=base_metadata,
-        )
+        with CaptureQueriesContext(connection) as queries:
+            result = metadata_resolution.resolve_detail_metadata(
+                self.user,
+                item=item,
+                route_media_type=MediaTypes.ANIME.value,
+                media_id=item.media_id,
+                source=item.source,
+                base_metadata=base_metadata,
+            )
 
+        table = MetadataProviderPreference._meta.db_table
+        self.assertEqual(sum(table in query["sql"] for query in queries), 1)
+        self.assertEqual(result.preference, preference)
+        self.assertEqual(
+            [
+                call.kwargs["language"]
+                for call in mock_get_media_metadata.call_args_list
+            ],
+            ["ja", "ja"],
+        )
         self.assertEqual(result.mapping_status, "mapped")
         self.assertEqual(
             result.grouped_preview_target,

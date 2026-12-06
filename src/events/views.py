@@ -750,7 +750,7 @@ def download_calendar(request, token: str):
 
     # An entry only needs its time and its title, and reading every Item
     # column (a dozen of them JSON) for each row was most of the query time.
-    releases = releases.only(
+    releases = releases.select_related(None).select_related("item").only(
         "datetime",
         "content_number",
         "release_type",

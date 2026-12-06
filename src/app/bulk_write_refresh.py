@@ -262,6 +262,29 @@ BULK_WRITE_SITES = {
     ("integrations/imports/durable.py", "publish_pending", UNKNOWN): _not_tracking(
         "import run bookkeeping (this function is the Trakt publish step)"
     ),
+    ("integrations/imports/trakt.py", "TraktImporter._playback_event.retain", UNKNOWN): _not_tracking(
+        "the reported series on an inbound Trakt receipt"
+    ),
+    ("integrations/imports/trakt.py", "retry_retained_playback.apply_one", UNKNOWN): Refresh(
+        changes="Claims a retained Trakt receipt and records an eligible movie or episode watch.",
+        view_caches="The retry clears the owner's library views on commit after binding a watch.",
+        statistics="helpers.publish_bulk_rows refreshes the watch day or undated aggregate after commit.",
+        history="helpers.publish_bulk_rows invalidates the play's History day after commit.",
+        watch_state="helpers.bulk_create_media projects the affected Item for the owner.",
+    ),
+    ("integrations/playback_portable.py", "restore_manual", UNKNOWN): Refresh(
+        changes="Restores the original address or selected edition on the owner's archived watch.",
+        view_caches="publish_relationship_change clears the owner's Library and Home views after commit.",
+        statistics="The restore marks the affected play days and publish_relationship_change marks the owner's aggregate after commit.",
+        history="The restore invalidates the owner's dated play cards after commit when the address or edition changes.",
+        watch_state="publish_relationship_change refreshes existing physical rows in the owner's change feed.",
+    ),
+    ("integrations/tasks/_jellyfin_pull.py", "pull_jellyfin_history", UNKNOWN): _not_tracking(
+        "the connected Jellyfin account's last pull and health"
+    ),
+    ("integrations/webhooks/base.py", "BaseWebhookProcessor._save_flat_anime", UNKNOWN): _not_tracking(
+        "receipt uncertainty when a matching flat anime watch already exists"
+    ),
     ("integrations/imports/helpers.py", "bulk_resolve_items", UNKNOWN): _not_tracking(
         "catalogue items"
     ),
@@ -335,8 +358,14 @@ BULK_WRITE_SITES = {
         history="The calling bulk write invalidates the row's days.",
         watch_state=_WS_SCOPED,
     ),
-    ("app/models/tv.py", "Episode.save", SEASON): INSIDE_SHOW_SAVE,
-    ("app/models/tv.py", "Episode.save", TV): INSIDE_SHOW_SAVE,
+    ("app/models/tv.py", "Episode._sync_season_after_watch", SEASON): Refresh(
+        changes="The season and show status derived from a saved episode watch.",
+        view_caches="The Episode save signal clears Library views. Deferred status changes announce them again after the watch commits.",
+        statistics="The Episode save signal marks the play. The deferred status announcement marks the aggregate.",
+        history=_NO_HISTORY_STATUS,
+        watch_state=_WS_SCOPED,
+    ),
+    ("app/models/tv.py", "Episode._sync_season_after_watch", TV): None,
     ("app/models/tv.py", "Season._sync_status_after_episode_change", SEASON): Refresh(
         changes="A season's and show's status after its episodes changed.",
         view_caches="Every caller clears afterwards: Season.save, the save and "
@@ -415,7 +444,7 @@ BULK_WRITE_SITES = {
         history="invalidate_history_days for the plays' days.",
         watch_state="Not needed: a score is not watched state.",
     ),
-    ("app/services/episode_scores.py", "rate_episode", UNKNOWN): Refresh(
+    ("app/services/episode_scores.py", "rate_episode", EPISODE): Refresh(
         changes="The score on rating-only episode rows (not watches).",
         view_caches="Not needed: as set_episode_score.",
         statistics="Not needed: rating-only rows are not plays.",
@@ -436,6 +465,13 @@ BULK_WRITE_SITES = {
     ),
     ("app/services/item_merge.py", "_absorb_season_rows", EPISODE): CATALOGUE_RELINK,
     ("app/services/item_merge.py", "_rehome_season", EPISODE): CATALOGUE_RELINK,
+    ("app/services/tv_switch_decision.py", "migrate_tv_item_to_tvdb", SUPPRESS): Refresh(
+        changes="Tracking moves to a verified TVDB listing for all affected viewers.",
+        view_caches="On commit, _refresh_shared_switch clears each owner's library views.",
+        statistics="The same callback invalidates all statistics days for each owner.",
+        history="The same callback invalidates each owner's history.",
+        watch_state=_WS_SCOPED,
+    ),
     # --- Migrations ---------------------------------------------------------
     (
         "app/services/anime_migration.py",
@@ -450,6 +486,9 @@ BULK_WRITE_SITES = {
     ("app/services/library_migration.py", "_move_grouped", EPISODE): MIGRATION,
     ("app/services/library_migration.py", "migrate_library_item", SUPPRESS): MIGRATION,
     ("app/services/library_migration.py", "switch_tv_provider", SUPPRESS): MIGRATION,
+    ("app/services/library_migration.py", "transfer_tv_tracking", TV): MIGRATION,
+    ("app/services/library_migration.py", "transfer_tv_tracking", SEASON): MIGRATION,
+    ("app/services/library_migration.py", "transfer_tv_tracking", EPISODE): MIGRATION,
     ("integrations/match_corrections.py", "_move_tv", EPISODE): MIGRATION,
     ("integrations/match_corrections.py", "_move_tv", SEASON): MIGRATION,
     ("integrations/match_corrections.py", "_move_tv", TV): MIGRATION,
@@ -587,6 +626,20 @@ BULK_WRITE_SITES = {
         "YamtrackImporter._apply_status_overrides",
         TV,
     ): (IMPORTER),
+    ("app/services/youtube_duration.py", "reconcile_days", "VideoPlay"): Refresh(
+        changes="Persist YouTube play duration estimates and evidence.",
+        view_caches="Cleared by the batched media change handler.",
+        statistics="The batched media change handler dirties the affected days.",
+        history="The batched media change handler invalidates the affected days.",
+        watch_state="Video estimates do not change watched state.",
+    ),
+    ("integrations/imports/youtube_history.py", "YouTubeHistorySync._sync_recent", "VideoPlay"): Refresh(
+        changes="Attest a successful sync observation window.",
+        view_caches="The duration reconciler clears caches if the estimate changes.",
+        statistics="The duration reconciler dirties any changed viewing day.",
+        history="The duration reconciler invalidates any changed viewing day.",
+        watch_state="Observation windows do not change watched state.",
+    ),
     (
         "integrations/imports/youtube_takeout.py",
         "YouTubeTakeoutImporter._add_plays",

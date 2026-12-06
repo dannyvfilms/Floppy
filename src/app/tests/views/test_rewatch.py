@@ -656,6 +656,7 @@ class EpisodePageDuringRewatch(TestCase):
                     "episode_number": 1,
                 },
             ),
+            follow=True,
         )
 
         seasons_passed = [

@@ -6,7 +6,7 @@
 {# History card component - used for both 2:3 and 1:1 aspect ratio cards #}
 {# Args: entry, card_class (search-result-card or search-result-card-square), history_mode, user #}
 
-{% if entry.item and entry.item.media_type %}{% history_card_react entry card_class history_mode as react_card %}{% endif %}
+{% if entry.item.media_type or entry.tracking_item %}{% history_card_react entry card_class history_mode as react_card %}{% endif %}
 {% if react_card %}{{ react_card.props|json_script:react_card.id }}{% endif %}
 <div class="media-card bg-[var(--color-surface)] rounded-lg overflow-hidden shadow-lg relative {{ card_class }}{% if entry.media_type == MediaTypes.VIDEO.value %} video-card{% endif %}{% card_subtitle_class entry.media_type %}{% card_title_classes entry.media_type %}{% if user.clickable_media_cards %} media-card-hide-overlay{% endif %}"
      {% if react_card %}data-media-card-root data-props-id="{{ react_card.id }}"{% endif %}
@@ -74,9 +74,9 @@
             {# Edit Tracking Button #}
             <button class="p-2.5 bg-indigo-600 text-white rounded-full hover:bg-indigo-500 hover:scale-110 hover:shadow-[0_0_15px_rgba(99,102,241,0.5)] transition-all duration-200 cursor-pointer"
                     title="{% translate "Edit tracking" %}"
-                    hx-get="{% media_view_url 'track_modal' entry.item %}"
-                    hx-vals='{"return_url": "{{ request.get_full_path|urlencode }}"{% if entry.instance_id %}, "instance_id": "{{ entry.instance_id }}"{% endif %}, "standard_modal": "1"}'
-                    hx-target="#{% component_id 'track' entry.item entry.entry_key %}"
+                    hx-get="{% media_view_url 'track_modal' entry.tracking_item|default:entry.item %}"
+                    hx-vals='{"return_url": "{{ request.get_full_path|urlencode }}"{% if entry.record_type == "movie_play" %}, "instance_id": "{{ entry.tracker_id }}", "movie_play_id": "{{ entry.instance_id }}"{% elif entry.instance_id %}, "instance_id": "{{ entry.instance_id }}"{% endif %}, "standard_modal": "1"}'
+                    hx-target="#{% component_id 'track' entry.tracking_item|default:entry.item entry.entry_key %}"
                     hx-trigger="click once"
                     @click="trackOpen = true">
               {% include "app/icons/edit.svg" with classes="w-4 h-4" %}
@@ -241,7 +241,7 @@
          class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
       <div class="modal-max-height overflow-y-auto px-4 md:px-0 relative z-60 w-full"
            style="width: min(96vw, 72rem);">
-        <div id="{% component_id 'track' entry.item entry.entry_key %}"></div>
+        <div id="{% component_id 'track' entry.tracking_item|default:entry.item entry.entry_key %}"></div>
       </div>
     </div>
     </template>

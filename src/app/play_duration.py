@@ -6,6 +6,28 @@ from datetime import UTC, timedelta
 RUNTIME_UNKNOWN_AIRED = 999998
 
 
+def video_play_seconds(position, runtime, *, observed=None, estimated=None, evidence=()):
+    """Resolve per-play evidence consistently, retaining unknown versus zero."""
+    if observed is not None:
+        return observed
+    if evidence and evidence not in (["runtime"], ["position"]):
+        return estimated
+    if position and position > 0:
+        return min(position, runtime) if runtime and runtime > 0 else position
+    return runtime if runtime and runtime > 0 else None
+
+
+def tracked_video_play_seconds(play):
+    """Resolve a loaded play with video and metadata selected."""
+    video = play.video
+    tag = getattr(video.item, "video_game_tag", None)
+    return video_play_seconds(
+        play.progress, video.length_seconds or (tag.runtime_seconds if tag else None),
+        observed=play.observed_seconds, estimated=play.estimated_seconds,
+        evidence=play.duration_evidence,
+    )
+
+
 def elapsed_minutes(start, end, *, range_start=None, range_end=None):
     """Return elapsed minutes, optionally clipped to a half-open time range.
 

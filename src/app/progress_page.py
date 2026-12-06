@@ -82,7 +82,7 @@ def _episode_card(user, tracker):
     episode = next_episode_for_media(tracker)
     if not episode:
         return None
-    item = Item.objects.filter(
+    item = Item.objects.select_related("floppy_identity").filter(
         source=tracker.item.source,
         media_id=tracker.item.media_id,
         media_type=MediaTypes.EPISODE.value,
@@ -116,7 +116,7 @@ def _episode_card(user, tracker):
 
 
 def _row(user, record, tracker):
-    item = record.entry.item if record.entry else tracker.item
+    item = tracker.item
     watched = min(record.progress or 0, record.effective_max)
     return {
         "id": record.media_pk,
@@ -145,7 +145,7 @@ def _hydrate(user, records):
     queryset = TV.objects.filter(
         user=user,
         pk__in=[record.media_pk for record in records],
-    ).select_related("item")
+    ).select_related("item__floppy_identity")
     queryset = BasicMedia.objects._apply_prefetch_related(
         queryset,
         MediaTypes.TV.value,

@@ -94,4 +94,4 @@ class StaticJavascriptViewTests(TestCase):
 
         body = response.content.decode()
         self.assertIn("function dateRangePicker(options = {}) {", body)
-        self.assertIn("toggleRangeDropdown()", body)
+        self.assertIn("window.dateRangePicker = dateRangePicker", body)
