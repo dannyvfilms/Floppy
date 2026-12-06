@@ -1,11 +1,12 @@
 import datetime
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase
 from django.utils import timezone
 
-from app.models import Item, MediaTypes, Sources, Status, Video
+from app.models import Item, MediaTypes, Sources, Status, Video, VideoGameTag
 from app.statistics_cache import get_statistics_data
 
 
@@ -40,19 +41,108 @@ class VideoStatisticsTests(TestCase):
         short = self._video("short", 30 * 60)
         long = self._video("long", 90 * 60)
         short.upsert_play("youtube:short:2026-09-01", 30 * 60, end_date=day)
-        long.upsert_play("youtube:long:2026-09-02", 90 * 60, end_date=day + datetime.timedelta(days=1))
+        long.upsert_play(
+            "youtube:long:2026-09-02",
+            90 * 60,
+            end_date=day + datetime.timedelta(days=1),
+        )
 
         data = get_statistics_data(self.user, start_date=None, end_date=None)
 
         video = data["video_consumption"]
         self.assertTrue(video["has_data"])
-        self.assertEqual(data["hours_per_media_type"][MediaTypes.VIDEO.value], "2h 0min")
+        self.assertEqual(
+            data["hours_per_media_type"][MediaTypes.VIDEO.value], "2h 0min"
+        )
         self.assertEqual(data["minutes_per_media_type"][MediaTypes.VIDEO.value], 120)
+
+    def test_reported_position_takes_precedence_over_runtime(self):
+        video = self._video("partial", 4 * 60 * 60)
+        video.upsert_play("youtube:partial:2026-09-01", 45 * 60, end_date=timezone.now())
+
+        data = get_statistics_data(self.user, start_date=None, end_date=None)
+
+        self.assertEqual(data["minutes_per_media_type"][MediaTypes.VIDEO.value], 45)
 
     def test_no_videos_means_no_video_section(self):
         data = get_statistics_data(self.user, start_date=None, end_date=None)
 
         self.assertFalse(data["video_consumption"].get("has_data"))
+
+    def test_rankings_combine_videos_by_channel_and_keep_time_and_plays(self):
+        day = datetime.datetime(
+            2026, 9, 1, 12, 0, tzinfo=timezone.get_current_timezone()
+        )
+        for name, duration in (("short", 1800), ("long", 5400)):
+            video = self._video(name, duration)
+            video.channel = "Example Channel"
+            video.save(update_fields=["channel"])
+            video.upsert_play(f"youtube:{name}:2026-09-01", duration, end_date=day)
+
+        rankings = get_statistics_data(self.user, start_date=None, end_date=None)[
+            "rankings"
+        ]
+        channel = rankings["content"]["video"][0]
+        self.assertEqual(channel["title"], "Example Channel")
+        self.assertEqual(channel["minutes"], 120)
+        self.assertEqual(channel["count"], 2)
+        self.assertEqual(rankings["totals"]["video"], 120)
+
+    def test_rankings_use_fetched_runtimes_and_sort_channels_by_time(self):
+        day = datetime.datetime(2026, 9, 1, 12, tzinfo=timezone.get_current_timezone())
+        for name, channel, length, plays in (
+            ("short", "Frequent", 60, 3),
+            ("long", "Longer", 3600, 1),
+        ):
+            video = self._video(name, 0)
+            video.channel = channel
+            video.save(update_fields=["channel"])
+            VideoGameTag.objects.create(
+                item=video.item, status=VideoGameTag.Status.NOT_FOUND,
+                runtime_seconds=length, checked_at=timezone.now(),
+            )
+            for index in range(plays):
+                video.upsert_play(
+                    f"youtube:{name}:{index}", 0,
+                    end_date=day + datetime.timedelta(days=index),
+                )
+        rankings = get_statistics_data(self.user, start_date=None, end_date=None)["rankings"]
+        rows = rankings["content"]["video"]
+        self.assertEqual([(r["title"], r["minutes"], r["count"]) for r in rows],
+                         [("Longer", 60, 1), ("Frequent", 3, 3)])
+        self.assertEqual(rankings["totals"]["video"], 63)
+
+    def test_new_runtime_marks_existing_play_days_dirty(self):
+        from app.services import youtube_game
+
+        day = datetime.datetime(2026, 9, 1, 12, tzinfo=timezone.get_current_timezone())
+        video = self._video("HQp_b8VHtgI", 0)
+        video.upsert_play("youtube:runtime:2026-09-01", 0, end_date=day)
+        with patch("app.services.youtube_game.fetch_watch_page", return_value=({}, 600)), \
+             patch("app.statistics_sync.mark_days") as mark_days:
+            youtube_game.refresh_game_tag(video.item_id)
+        mark_days.assert_called_once_with(
+            self.user.pk, {day.strftime("%Y%m%d")}, reason="youtube_runtime"
+        )
+
+    def test_top_content_omits_unattributed_videos(self):
+        day = datetime.datetime(
+            2026, 9, 1, 12, 0, tzinfo=timezone.get_current_timezone()
+        )
+        ad = self._video("ad", 7200)
+        ad.upsert_play("youtube:ad:2026-09-01", 7200, end_date=day)
+        channel_video = self._video("channel", 1800)
+        channel_video.channel = "Example Channel"
+        channel_video.save(update_fields=["channel"])
+        channel_video.upsert_play("youtube:channel:2026-09-01", 1800, end_date=day)
+
+        rankings = get_statistics_data(self.user, start_date=None, end_date=None)[
+            "rankings"
+        ]
+        self.assertEqual(
+            [row["title"] for row in rankings["content"]["video"]], ["Example Channel"]
+        )
+        self.assertEqual(rankings["totals"]["video"], 150)
 
     def test_a_sub_minute_video_still_counts_as_a_play(self):
         tz = timezone.get_current_timezone()

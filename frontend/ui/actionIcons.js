@@ -4,6 +4,7 @@ const root = { fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'strok
 const icon = children => ({ viewBox: '0 0 24 24', root, children });
 
 export const actionIcons = {
+  gamepad: icon([{ tag: 'path', attrs: { d: 'M6 11h4m-2-2v4m7-1h.01M18 10h.01M17.32 5H6.68A4 4 0 0 0 2.7 8.59C2.65 9.42 2 14.46 2 16a3 3 0 0 0 5.12 2.12l1.3-1.3A2 2 0 0 1 9.83 16h4.34a2 2 0 0 1 1.41.59l1.3 1.3A3 3 0 0 0 22 16c0-1.54-.65-6.58-.7-7.41A4 4 0 0 0 17.32 5Z' }, children: [] }]),
   trophy: icon([{ tag: 'path', attrs: { d: 'M8 21h8M12 17v4M7 3h10v8a5 5 0 0 1-10 0V3Zm0 2H3v3a4 4 0 0 0 4 4m10-7h4v3a4 4 0 0 1-4 4' }, children: [] }]),
   disc: icon([{ tag: 'circle', attrs: { cx: '12', cy: '12', r: '10' }, children: [] }, { tag: 'circle', attrs: { cx: '12', cy: '12', r: '2' }, children: [] }]),
   monitor: icon([{ tag: 'rect', attrs: { width: '20', height: '14', x: '2', y: '3', rx: '2' }, children: [] }, { tag: 'path', attrs: { d: 'M8 21h8M12 17v4' }, children: [] }]),

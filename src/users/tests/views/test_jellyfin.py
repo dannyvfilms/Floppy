@@ -129,3 +129,16 @@ class JellyfinTemplateFieldsTests(TestCase):
         from users.provider_guides import JELLYFIN_TEMPLATE
 
         self.assertIn('"SeriesId": "{{SeriesId}}"', JELLYFIN_TEMPLATE)
+
+    def test_shared_and_fallback_templates_send_the_registered_source_scope(self):
+        from pathlib import Path
+
+        from django.conf import settings
+
+        from users.provider_guides import JELLYFIN_TEMPLATE
+
+        fallback = (Path(settings.BASE_DIR) / "templates/users/providers/integrations/jellyfin.html").read_text()
+        for name in ("ServerId", "UserId", "MediaSourceId"):
+            field = f'"{name}": "{{{{{name}}}}}"'
+            self.assertIn(field, JELLYFIN_TEMPLATE)
+            self.assertIn(field, fallback)

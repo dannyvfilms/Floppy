@@ -292,6 +292,10 @@ class StatisticsOverviewView(drf_views.APIView):
             range_name=range_name,
         )
         building = bool(data.pop("statistics_building", False))
+        from app import statistics_sync
+
+        entry = statistics_sync.load_snapshot_meta(request.user.id, range_name) if range_name else None
+        range_stale = bool(range_name and statistics_sync.entry_is_stale(entry, user_id=request.user.id))
         compare = _comparison_block(
             request,
             data,
@@ -333,6 +337,8 @@ class StatisticsOverviewView(drf_views.APIView):
                     ),
                 },
                 "building": building,
+                "refreshing": statistics_sync.background_refreshing(request.user.id),
+                "range_stale": range_stale,
                 "comparison": compare,
                 "media_types": _media_type_gate(request.user),
                 "highlightGoals": goals,
@@ -345,6 +351,25 @@ class StatisticsOverviewView(drf_views.APIView):
 # /api/v1/statistics/refresh/
 class StatisticsRefreshView(drf_views.APIView):
     """Force a statistics-cache refresh (mirrors web refresh_statistics)."""
+
+    @extend_schema(
+        operation_id="getStatisticsRefreshStatus",
+        parameters=[OpenApiParameter("range_name", str, required=False)],
+        responses={200: OpenApiTypes.OBJECT},
+        extensions={"x-required-scope": "statistics:read"},
+    )
+    def get(self, request):
+        """Report background work and whether a named range is ready."""
+        from app import statistics_sync
+
+        range_name = request.query_params.get("range_name")
+        if range_name and range_name not in statistics_cache.PREDEFINED_RANGES:
+            return Response({"detail": "Invalid range_name."}, status=HTTP.BAD_REQUEST)
+        entry = statistics_sync.load_snapshot_meta(request.user.id, range_name) if range_name else None
+        return Response({
+            "refreshing": statistics_sync.background_refreshing(request.user.id),
+            "range_stale": bool(range_name and statistics_sync.entry_is_stale(entry, user_id=request.user.id)),
+        })
 
     def post(self, request):
         """Invalidate and rebuild the given predefined range."""

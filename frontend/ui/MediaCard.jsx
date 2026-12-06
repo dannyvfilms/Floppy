@@ -1,6 +1,6 @@
 import { Modal } from './Modal';
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ArtworkImage } from './ArtworkImage';
 import { CardScrim } from './CardScrim';
 import { Icon } from './Icon';
@@ -66,13 +66,17 @@ function Star({ size = 12, color }) {
 
 function Artwork({ model, palette, selection, onPress, onLongPress }) {
   const image = model.image || {};
+  const squareFill = model.mediaType === 'podcast' && model.shape === 'poster' && image.src;
   const aspectRatio = Number(model.aspectRatio) || ASPECT[model.shape] || ASPECT.poster;
   const frame = <View style={[styles.artworkFrame, { aspectRatio }]}
     accessible={!onPress} accessibilityLabel={onPress ? undefined : model.title}>
+    {squareFill ? <Image source={{ uri: image.src }} resizeMode="cover" blurRadius={40}
+      accessible={false} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.4 }] }]} /> : null}
     <ArtworkImage src={image.src} fallback={image.fallback} title={model.title}
       source={image.source} variant="media-card" loading="lazy" decoding="sync"
       fallbackOnSmall={Boolean(model.video)} stale={Boolean(image.stale)}
-      style={StyleSheet.absoluteFill} palette={palette}>
+      resizeMode={squareFill ? 'contain' : 'cover'}
+      style={StyleSheet.absoluteFill} palette={squareFill ? { ...palette, placeholder: 'transparent' } : palette}>
       {selection?.active ? <Pressable accessibilityRole="checkbox"
         accessibilityLabel={selection.label || model.title}
         accessibilityState={{ checked: !!selection.selected }}

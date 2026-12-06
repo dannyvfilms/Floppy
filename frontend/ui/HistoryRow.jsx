@@ -43,7 +43,7 @@ export function historyRowText(entry) {
 function RowArtwork({ entry, title, palette }) {
   const poster = entry.image?.src || '';
   const wide = entry.landscape || (entry.mediaType === 'video' ? poster : '');
-  const wash = !wide && /^https?:/.test(poster);
+  const wash = !wide && Boolean(poster) && !poster.startsWith('data:');
   return <>
     {wash ? <Image source={{ uri: poster }} blurRadius={40} resizeMode="cover" accessible={false}
       style={[StyleSheet.absoluteFill, styles.wash]} /> : null}

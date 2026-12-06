@@ -78,6 +78,54 @@ class EpisodeWatchIdentityTests(TestCase):
             status=Status.IN_PROGRESS.value,
         )
 
+    def test_only_new_episode_items_bind_to_their_corroborated_native_listing(self):
+        from app.services.episode_coordinates import InvalidEpisodeCoordinateError
+        from app.services.episode_evidence import replace_provider_observations
+
+        tv = self._create_tv(self.user, "1396")
+        season = self._create_season(self.user, tv, "1396")
+        replace_provider_observations(
+            "tmdb",
+            "1396",
+            1,
+            issuer="tmdb_season_listing",
+            subject="season:1",
+            order_key="default",
+            edition="default",
+            observations=[
+                {"episode_number": 1, "native_id": "62085"},
+                {"episode_number": 2, "native_id": "62086"},
+            ],
+        )
+        metadata = {
+            "episodes": [
+                {"episode_number": 1, "id": 62085},
+                {"episode_number": 2, "id": 62086},
+            ],
+            "_tvdb_episode_image_map": {},
+        }
+        original = Item.objects.create(
+            source="tmdb",
+            media_type="episode",
+            media_id="1396",
+            season_number=1,
+            episode_number=2,
+            title="An earlier watch",
+        )
+        pilot = season.get_episode_item(1, metadata)
+        self.assertEqual(pilot.provider_episode_id, "62085")
+        self.assertEqual(season.get_episode_item(2, metadata).pk, original.pk)
+        original.refresh_from_db()
+        self.assertEqual(original.provider_episode_id, "")
+        with self.assertRaises(InvalidEpisodeCoordinateError):
+            season.get_episode_item(
+                1,
+                {
+                    "episodes": [{"episode_number": 1, "id": 62086}],
+                    "_tvdb_episode_image_map": {},
+                },
+            )
+
     def test_legacy_no_token_repeat_behavior_is_unchanged(self):
         first = self.season.watch(1, datetime.datetime.now(datetime.UTC))
         second = self.season.watch(1, datetime.datetime.now(datetime.UTC))

@@ -131,13 +131,14 @@ function formatChartHours(hours) {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}min`;
 }
 
-function niceStep(max) {
-  // Keep at most five intervals, using readable whole-number steps.
-  const roughStep = Math.max(1, max / 5);
-  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
-  const normalized = roughStep / magnitude;
-  const rounded = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
-  return rounded * magnitude;
+export function niceStep(max) {
+  if (max <= 5) return 1;
+  if (max <= 10) return 2;
+  if (max <= 40) return 5;
+  const raw = max / 5;
+  const magnitude = 10 ** Math.floor(Math.log10(raw));
+  const normalized = raw / magnitude;
+  return (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10) * magnitude;
 }
 
 function ChartCard({ title, copy, palette, children, headerRight, padding, flat }) {
@@ -414,9 +415,9 @@ function BarChart({
   const step = niceStep(max);
   const top = Math.max(step, Math.ceil(max / step) * step);
   const tickCount = Math.round(top / step);
+  const axisWidth = Math.max(32, String(top).length * 8 + 12);
   const ticks = [];
   for (let index = 0; index <= tickCount; index += 1) ticks.push(index * step);
-  const axisWidth = Math.max(32, String(top).length * 8 + 6);
   const labelHeight = rotateLabels ? 44 : 24;
   const labelStep = rotateLabels && labels.length > 12 ? 2 : 1;
   const chartHeight = height - labelHeight;
@@ -443,9 +444,9 @@ function BarChart({
               {showValues && value > 0 ? <Text style={[styles.barValue, { color: palette.textSecondary }]}>
                 {valueFormatter ? valueFormatter(value, total) : value}
               </Text> : null}
-              {value > 0 ? <View style={[styles.barFill, {
+              {value > 0 ? <View testID="statistics-bar" style={[styles.barFill, {
                 height: fillHeight,
-                width: barWidth,
+                maxWidth: barWidth,
                 backgroundColor: color || palette.accent,
                 borderColor: 'rgba(255,255,255,0.1)',
               }]} /> : null}
@@ -850,8 +851,8 @@ const styles = StyleSheet.create({
   barPlot: { flex: 1, minWidth: 0, justifyContent: 'flex-end' },
   barGridLine: { position: 'absolute', left: 0, right: 0, height: 1 },
   barRow: { flexDirection: 'row', alignItems: 'flex-end', height: '100%' },
-  barSlot: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', minWidth: 0 },
-  barFill: { borderRadius: 6, borderWidth: 1 },
+  barSlot: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', minWidth: 0, paddingHorizontal: 1 },
+  barFill: { width: '100%', borderRadius: 6, borderWidth: 1 },
   barValue: { fontSize: 10, lineHeight: 12, textAlign: 'center', marginBottom: 2 },
   barLabels: { flexDirection: 'row' },
   barLabelSlot: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 0, overflow: 'visible' },

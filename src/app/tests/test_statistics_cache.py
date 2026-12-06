@@ -205,6 +205,8 @@ class StatisticsStaleResultTests(TestCase):
         with self.captureOnCommitCallbacks(execute=False):
             statistics_cache.invalidate_statistics_cache(self.user.id, range_name)
         cache.delete(statistics_sync._gate_key(self.user.id))
+        # Each subtest models a new request after the mocked prior task starts.
+        cache.delete(statistics_sync._pending_key(self.user.id))
 
     @patch("app.tasks_interactive.statistics_sync_task.apply_async")
     def test_invalidation_serves_previous_result_and_queues_a_sync(self, enqueue):
@@ -250,6 +252,20 @@ class StatisticsStaleResultTests(TestCase):
 
         self.assertEqual(result, updated)
         enqueue.assert_not_called()
+
+    @patch("app.statistics_sync.entry_is_stale", return_value=False)
+    def test_status_reports_full_refresh_after_current_range_is_ready(self, _stale):
+        from app.models import StatisticsSyncState
+
+        self.client.force_login(self.user)
+        StatisticsSyncState.objects.update_or_create(
+            user=self.user, defaults={"full_sweep_requested_at": timezone.now()},
+        )
+        response = self.client.get(reverse("cache_status"), {
+            "cache_type": "statistics", "range_name": "This Month",
+        })
+        self.assertFalse(response.json()["is_refreshing"])
+        self.assertTrue(response.json()["background_refreshing"])
 
     @patch("app.tasks_interactive.statistics_sync_task.apply_async")
     def test_previous_day_result_refreshes_even_without_new_activity(self, enqueue):

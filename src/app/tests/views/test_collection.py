@@ -4,6 +4,7 @@ from django.test import Client, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from app.helpers import get_season_collection_stats
 from app.models import (
     TV,
     CollectionEntry,
@@ -19,6 +20,7 @@ from app.models import (
     Status,
     Video,
 )
+from app.services.floppy_identity import set_relationship
 from app.templatetags.app_tags import item_slot_id
 from app.tests.card_props import card_models
 from integrations.models import CollectionSourceState
@@ -532,6 +534,48 @@ class CollectionAddViewTest(TestCase):
             title="Test Movie",
             image="http://example.com/image.jpg",
         )
+
+    def test_quick_add_and_status_reuse_the_viewers_linked_collection_copy(self):
+        peer = Item.objects.create(
+            source="tvdb", media_type="movie", media_id="1660", title="Alternate catalog",
+        )
+        copy = CollectionEntry.objects.create(user=self.user, item=self.item)
+        editor = get_user_model().objects.create_superuser("collection-catalog-editor")
+        set_relationship(editor, self.item.floppy_identity, peer.floppy_identity, "link", shared=True)
+
+        self.client.force_login(self.user)
+        status = reverse("collection_status_api", args=[peer.pk])
+        self.assertTrue(self.client.get(status).json()["has_collection_data"])
+        reply = self.client.post(
+            reverse("collection_quick_add", args=["tvdb", "movie", peer.media_id]),
+            headers={"HX-Request": "true"},
+        )
+        self.assertEqual(reply.json(), {"success": True, "created": False, "entry_id": copy.pk})
+        self.client.force_login(editor)
+        self.assertFalse(self.client.get(status).json()["has_collection_data"])
+
+    def test_collection_counts_linked_episode_across_provider_numbering(self):
+        season = Item.objects.create(
+            source="tmdb", media_id="555", media_type="season", season_number=1,
+        )
+        episode = Item.objects.create(
+            source="tmdb", media_id=season.media_id, media_type="episode",
+            season_number=1, episode_number=1,
+        )
+        peer = Item.objects.create(
+            source="tvdb", media_id="666", media_type="episode",
+            season_number=2, episode_number=3,
+        )
+        admin = get_user_model().objects.create_superuser("collection-episode-editor")
+        set_relationship(admin, episode.floppy_identity, peer.floppy_identity, "link", shared=True)
+        CollectionEntry.objects.create(user=self.user, item=peer, resolution="1080p")
+        CollectionEntry.objects.create(user=self.user, item=peer, resolution="2160p")
+
+        self.assertEqual(
+            get_season_collection_stats(self.user, season),
+            {"collected_episodes": 1, "total_episodes": 1},
+        )
+        self.assertEqual(get_season_collection_stats(admin, season)["collected_episodes"], 0)
 
     def test_collecting_a_video_lists_it_without_tracking_it(self):
         """A downloaded video can be collected; collecting never tracks it."""

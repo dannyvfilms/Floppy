@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Floppy record" %} - Floppy{% endblock title %}
+{% block content %}
+  {% include "app/components/floppy_identity_controls.html" %}
+{% endblock content %}

@@ -1,6 +1,25 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { loadDetailHeader } from './loadDetailHeader.mjs';
+import { episodeTrackingForDetail, loadDetailHeader } from './loadDetailHeader.mjs';
+
+test('a permanent episode uses its full watch count and the original address of each play', () => {
+  const physical = { catalogItemId: 123, plays: 2, tracked: true, notes: [], history: [] };
+  const identity = { mediaType: 'episode', mediaId: '7', source: 'tvdb', seasonNumber: 1, episodeNumber: 2 };
+  const latest = { id: '3', identity, finishedLabel: 'Jan 3', notes: 'Latest', statusLabel: 'Completed', editable: true };
+  const model = { floppy: { floppy_kind: 'episode', watch_count: 3 }, trackingEntries: { entries: [latest] } };
+  const linked = episodeTrackingForDetail(model, physical);
+  assert.equal(linked.plays, 3);
+  assert.equal(linked.catalogItemId, 123);
+  assert.deepEqual(linked.noteTarget, { id: '3', identity, text: 'Latest' });
+  assert.deepEqual(linked.notes[0], { id: '3', identity, text: 'Latest', date: 'Jan 3', editable: true });
+  assert.equal(linked.history[0].identity, identity);
+  assert.equal(linked.history[0].date, 'Jan 3');
+
+  model.floppy.watch_count = 0;
+  model.trackingEntries.entries = [];
+  assert.deepEqual(episodeTrackingForDetail(model, physical), { ...physical, plays: 0, noteTarget: null });
+  assert.equal(episodeTrackingForDetail({}, physical), physical);
+});
 
 test('starts all header reads together and reveals their results together', async () => {
   const pending = new Map();

@@ -9,6 +9,10 @@ class CollectionEntrySerializer(serializers.Serializer):
 
     def to_representation(self, instance):
         """Transform a CollectionEntry into the API payload."""
+        media = getattr(instance, "media", None)
+        score = getattr(media, "aggregated_score", None)
+        if score is None:
+            score = getattr(media, "score", None)
         return {
             "id": instance.id,
             "item": ItemSerializer().to_representation(instance.item),
@@ -26,10 +30,7 @@ class CollectionEntrySerializer(serializers.Serializer):
             "custom_field_values": instance.custom_field_values or {},
             # Set only when the list view decorated the entry (the viewer's
             # rating of the item, and the TV collection completeness).
-            "score": float(media.score)
-            if (media := getattr(instance, "media", None)) is not None
-            and getattr(media, "score", None) is not None
-            else None,
+            "score": float(score) if score is not None else None,
             "completeness": getattr(instance, "completeness", None),
             # The web grid's own card model (status, year and plays line,
             # rating), set by the list view so clients draw the same card.

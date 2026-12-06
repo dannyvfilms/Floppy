@@ -21,6 +21,8 @@
         "creators": [],
         "episode_number": null,
         "episode_order": null,
+        "floppy_id": "2aec34cb-e1d7-5748-ad59-062ff66ce56c",
+        "floppy_kind": "movie",
         "format": "",
         "genres": [
           "Drama"
@@ -134,6 +136,8 @@
         "creators": [],
         "episode_number": null,
         "episode_order": null,
+        "floppy_id": "964c904c-6370-582e-9e1f-c48ffaca3d06",
+        "floppy_kind": "movie",
         "format": "",
         "genres": [],
         "ids": {},
@@ -240,6 +244,8 @@
         "creators": [],
         "episode_number": null,
         "episode_order": null,
+        "floppy_id": "7a79a184-820f-56ec-9cae-c62a4f001f7c",
+        "floppy_kind": "movie",
         "format": "",
         "genres": [
           "Drama",

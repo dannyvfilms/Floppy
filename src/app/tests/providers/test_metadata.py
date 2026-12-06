@@ -1139,6 +1139,30 @@ class Metadata(TestCase):
             1,
         )
 
+    @patch("app.providers.tmdb.services.api_request")
+    def test_verified_series_id_uses_the_addressed_series_assertion(self, request):
+        tmdb.set_tvdb_id_override("1396", "9999")
+        self.addCleanup(cache.clear)
+        request.return_value = {"id": 1396, "tvdb_id": 81189}
+        self.assertEqual(tmdb.verified_tvdb_series_id("1396"), "81189")
+        self.assertEqual(request.call_args.args, (
+            Sources.TMDB.value, "GET", f"{tmdb.base_url}/tv/1396/external_ids",
+        ))
+        for payload in (
+            None, [], {}, {"tvdb_id": 81189}, {"id": 1, "tvdb_id": 81189},
+            {"id": "1396", "tvdb_id": 81189}, {"id": 1396, "tvdb_id": None},
+            {"id": 1396, "tvdb_id": -1}, {"id": 1396, "tvdb_id": True},
+            {"id": 1396, "tvdb_id": "81189/episodes/3"},
+        ):
+            with self.subTest(payload=payload):
+                request.return_value = payload
+                self.assertIsNone(tmdb.verified_tvdb_series_id("1396"))
+        request.reset_mock()
+        for invalid in (None, "", "0", "01", "12/season/1", "\N{FULLWIDTH DIGIT ONE}"):
+            with self.subTest(invalid=invalid):
+                self.assertIsNone(tmdb.verified_tvdb_series_id(invalid))
+        request.assert_not_called()
+
     @patch("app.providers.tvdb.search")
     @override_settings(TVDB_API_KEY="test-tvdb-key")
     def test_resolve_tvdb_id_for_tmdb_show_uses_existing_tvdb_id_without_search(
@@ -1451,6 +1475,7 @@ class Metadata(TestCase):
                 return {
                     "name": "Pilot",
                     "still_path": "/path/to/still1.jpg",
+                    "runtime": 58,
                     "credits": {"cast": [], "crew": []},
                     "guest_stars": [],
                     "crew": [],
@@ -1475,7 +1500,13 @@ class Metadata(TestCase):
         self.assertEqual(result["title"], "Breaking Bad")
         self.assertEqual(result["season_title"], "Season 1")
         self.assertEqual(result["episode_title"], "Pilot")
+        self.assertEqual(result["runtime_minutes"], 58)
         self.assertEqual(result["image"], tmdb.get_image_url("/path/to/still1.jpg"))
+
+        # Entries cached before runtime was retained must be fetched again.
+        tmdb.cache.set(tmdb._episode_cache_key("1396", "1", "1"), {"title": "old"})
+        refreshed = tmdb.episode("1396", "1", "1", require_runtime=True)
+        self.assertEqual(refreshed["runtime_minutes"], 58)
 
         with self.assertRaises(services.ProviderAPIError) as cm:
             tmdb.episode("1396", "1", "3")
