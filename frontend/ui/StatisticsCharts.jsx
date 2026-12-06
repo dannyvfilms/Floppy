@@ -444,12 +444,14 @@ function BarChart({
               {showValues && value > 0 ? <Text style={[styles.barValue, { color: palette.textSecondary }]}>
                 {valueFormatter ? valueFormatter(value, total) : value}
               </Text> : null}
-              {value > 0 ? <View testID="statistics-bar" style={[styles.barFill, {
-                height: fillHeight,
-                maxWidth: barWidth,
-                backgroundColor: color || palette.accent,
-                borderColor: 'rgba(255,255,255,0.1)',
-              }]} /> : null}
+              {value > 0 ? <View style={styles.barTrack}>
+                <View testID="statistics-bar" style={[styles.barFill, {
+                  height: fillHeight,
+                  maxWidth: barWidth,
+                  backgroundColor: color || palette.accent,
+                  borderColor: 'rgba(255,255,255,0.1)',
+                }]} />
+              </View> : null}
             </View>;
           })}
         </View>
@@ -851,7 +853,8 @@ const styles = StyleSheet.create({
   barPlot: { flex: 1, minWidth: 0, justifyContent: 'flex-end' },
   barGridLine: { position: 'absolute', left: 0, right: 0, height: 1 },
   barRow: { flexDirection: 'row', alignItems: 'flex-end', height: '100%' },
-  barSlot: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', minWidth: 0, paddingHorizontal: 1 },
+  barSlot: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', minWidth: 0 },
+  barTrack: { width: '100%', alignItems: 'center', paddingHorizontal: 1 },
   barFill: { width: '100%', borderRadius: 6, borderWidth: 1 },
   barValue: { fontSize: 10, lineHeight: 12, textAlign: 'center', marginBottom: 2 },
   barLabels: { flexDirection: 'row' },
