@@ -6,7 +6,11 @@ from typing import Any, NamedTuple
 
 from floppy_mcp.http_manifest import MCP_HTTP_MANIFEST
 
-from api.contract_serializers import DetailErrorSerializer, InfoResponseSerializer
+from api.contract_serializers import (
+    DetailErrorSerializer,
+    EpisodeWatchRequestSerializer,
+    InfoResponseSerializer,
+)
 
 SCHEMA_REGENERATION_COMMAND = (
     "SECRET=test-only uv run --no-sync python src/manage.py spectacular "
@@ -57,6 +61,7 @@ VERIFIED_OPERATIONS = frozenset(
         ("/api/v1/media/{media_type}/{source}/{media_id}/history/{consumption_id}/", "DELETE"),
         ("/api/v1/media/{media_type}/{source}/{media_id}/detail/", "GET"),
         ("/api/v1/media/{media_type}/{source}/{media_id}/detail/gallery/", "GET"),
+        ("/api/v1/statistics/refresh/", "GET"),
     }
 )
 
@@ -389,6 +394,18 @@ _STATIC_OPERATION_OVERRIDES = {
             }
         }
     },
+    ("/api/v1/statistics/refresh/", "GET"): {
+        "responses": {
+            200: {
+                "type": "object",
+                "required": ["refreshing", "range_stale"],
+                "properties": {
+                    "refreshing": {"type": "boolean"},
+                    "range_stale": {"type": "boolean"},
+                },
+            }
+        }
+    },
     (
         "/api/v1/media/{media_type}/{source}/{media_id}/progress/",
         "POST",
@@ -402,6 +419,7 @@ _STATIC_OPERATION_OVERRIDES = {
         "episodes/{episode_number}/watch/",
         "POST",
     ): {
+        "request": EpisodeWatchRequestSerializer,
         "responses": {
             201: _TRACKED_MEDIA_REF,
             404: DetailErrorSerializer,
@@ -569,7 +587,6 @@ EXPECTED_SCHEMA_ERRORS: frozenset[SchemaFinding] = frozenset(
         ("api.fork_views_tracking.HistoryView", "serializer-unresolved"),
         ("api.fork_views_tracking.MediaEpisodeBulkView", "serializer-unresolved"),
         ("api.fork_views_tracking.MediaEpisodeDropView", "serializer-unresolved"),
-        ("api.fork_views_tracking.MediaEpisodeWatchView", "serializer-unresolved"),
         ("api.fork_views_tracking.MediaMovieWatchView", "serializer-unresolved"),
         ("api.fork_views_tracking.MediaTagsView", "serializer-unresolved"),
         ("api.fork_views_tracking.TagDetailView", "serializer-unresolved"),

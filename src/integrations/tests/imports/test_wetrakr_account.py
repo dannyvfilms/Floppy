@@ -386,12 +386,12 @@ class FailureTests(AccountImportTestCase):
             headers={"X-Quota-Remaining": "0"},
         )
         with (
-            patch("integrations.imports.wetrakr_account.time.sleep") as sleep,
+            patch("integrations.imports.wetrakr_account.time") as clock,
             self.assertRaisesMessage(MediaImportError, "rate limit"),
         ):
             self.run_import()
 
-        sleep.assert_not_called()
+        clock.sleep.assert_not_called()
 
     def test_a_short_rate_limit_is_waited_out(self):
         replies = [
@@ -401,10 +401,12 @@ class FailureTests(AccountImportTestCase):
         self.wetrakr.data["/sync/tracking/watched/history/movies"] = (
             lambda _params: replies.pop(0)
         )
-        with patch("integrations.imports.wetrakr_account.time.sleep") as sleep:
+        # The module's own ``time``: patching ``time.sleep`` is process-wide, so a
+        # background thread's naps were counted as the importer's.
+        with patch("integrations.imports.wetrakr_account.time") as clock:
             self.run_import()
 
-        sleep.assert_called_once_with(3)
+        clock.sleep.assert_called_once_with(3)
         self.assertEqual(Movie.objects.filter(user=self.user).count(), 1)
 
 

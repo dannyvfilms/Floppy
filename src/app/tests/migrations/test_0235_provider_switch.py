@@ -12,7 +12,7 @@ class ProviderSwitchUpgradeTests(TransactionTestCase):
     def test_sqlite_install_replaces_an_existing_trigger(self):
         if connection.vendor != "sqlite":
             self.skipTest("SQLite trigger replacement")
-        migration = import_module("app.migrations.0236_identity_database_triggers")
+        migration = import_module("app.migrations.0238_identity_database_triggers")
         with connection.schema_editor() as editor:
             editor.execute("DROP TRIGGER floppy_identity_detach")
             editor.execute(
@@ -30,7 +30,7 @@ class ProviderSwitchUpgradeTests(TransactionTestCase):
     def test_existing_library_and_guard_survive_reinstallation(self):
         executor = MigrationExecutor(connection)
         latest = executor.loader.graph.leaf_nodes()
-        before = [("app", "0234_videoplay_sources")]
+        before = [("app", "0236_add_vndb_source")]
         self.addCleanup(lambda: MigrationExecutor(connection).migrate(latest))
         old = executor.migrate(before).apps
         owner = old.get_model("users", "User").objects.create(username="switch-upgrade")

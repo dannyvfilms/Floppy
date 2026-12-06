@@ -5,6 +5,27 @@ had in production. This records what the cost actually was, what removed it,
 which history paths are still proportional to the history rather than to the
 response, and how index invalidation stays correct under concurrency.
 
+## History genre filters
+
+`GET /api/v1/history/genres/` includes `genre_groups`, a map from media type to
+the explicit and implied genre names associated with the viewer’s tracked
+items. The endpoint still returns the flat `genres` and `implied_genres` lists
+used by older clients.
+
+Django web and Expo send combined selections in `genre_any`. Any comma-separated name can
+match either genre field, case-insensitively. The activity feed, day overflow,
+release-date feed and saved History views use the same filter key. Existing
+`genre` and `implied_genre` parameters keep their field-specific semantics.
+
+## Django History refresh
+
+The mounted web feed requests the same History route with `format=json` after a
+filter is applied. The response preserves the server's pagination and long-day row
+limits. Only List requests and resolves wide artwork for its visible entries and
+subsequent day pages. Grid uses the existing responsive card markup. Browser
+navigation URLs omit the transport parameter, and the server still renders the
+grid and filter when the React feed cannot mount.
+
 ## Index invalidation and the era token
 
 Typed indexes (history narrowed to media types) used to be tracked in a

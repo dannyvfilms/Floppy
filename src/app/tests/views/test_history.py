@@ -1113,6 +1113,36 @@ class HistoryMonthViewTests(TestCase):
         self.client.login(**self.credentials)
         cache.clear()
 
+    def test_json_history_has_month_layout_and_canonical_actions(self):
+        item = Item.objects.get(media_id="month-movie")
+        released = timezone.now().replace(day=12)
+        Item.objects.filter(pk=item.pk).update(release_datetime=released)
+        response = self.client.get(reverse("history"), {
+            "year": released.year, "m": released.month, "layout": "list", "format": "json",
+        })
+        self.assertEqual(response.status_code, 200)
+        model = response.json()["model"]
+        self.assertEqual(model["layout"], "list")
+        entry = next(
+            entry for day in model["days"] for entry in day["entries"]
+            if entry["title"] == item.title
+        )
+        self.assertEqual(entry["releaseYear"], released.year)
+        self.assertNotIn("format=", entry["editVals"]["return_url"])
+        self.assertNotIn("format=", model["nav"]["previousMonth"]["url"])
+
+    def test_releases_with_no_date_range_are_bounded_to_selected_month(self):
+        released = timezone.now().replace(day=12)
+        item = Item.objects.get(media_id="month-movie")
+        Item.objects.filter(pk=item.pk).update(release_datetime=released)
+        query = {"format": "json", "history_mode": "release", "year": released.year, "m": released.month}
+        current = self.client.get(reverse("history"), query).json()["model"]
+        self.assertTrue(current["nav"]["monthLabel"])
+        self.assertTrue(any(day["entries"] for day in current["days"]))
+        query["year"] -= 1
+        previous = self.client.get(reverse("history"), query).json()["model"]
+        self.assertEqual(previous["days"], [])
+
     @classmethod
     def _build_fixture(cls):
         cls.user = get_user_model().objects.create_user(**cls.credentials)
@@ -1447,7 +1477,7 @@ class HistoryMonthViewTests(TestCase):
         self.assertEqual(model["filters"]["mediaTypes"], ["movie"])
         self.assertEqual(model["filters"]["genres"], ["drama", "comedy"])
         self.assertEqual(model["filters"]["impliedGenres"], ["mystery"])
-        self.assertEqual(model["filters"]["activeCount"], 3)
+        self.assertEqual(model["filters"]["activeCount"], 2)
         self.assertEqual(
             [option["value"] for option in model["options"]["mediaTypes"]],
             [

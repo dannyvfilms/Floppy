@@ -117,6 +117,26 @@ def _tautulli_guide(request, account):
     return [guide], copy
 
 
+def _youtube_guide(account):
+    guide, copy = _guide(
+        _("Get your sign-in"),
+        _("Floppy needs one copied request from YouTube."), [
+            [_t("In a private window, sign in to"), _b("youtube.com"), _t(".")],
+            [_t("Right-click the page, choose"), _b("Inspect"), _t("and open"), _b("Network"), _t(".")],
+            [_t("With it open, type"), _code("youtube.com/feed/history"), _t("in the address bar.")],
+            [_t("Find the"), _b("Document"), _t("request called"), _b("history"), _t(".")],
+            [_t("Right-click it, choose"), _b("Copy as cURL"), _t("and paste it below.")],
+            [_t("Close the private window.")],
+        ], {},
+        notes=[
+            _("No history request? Under XHR/Fetch, search youtubei and copy any request."),
+            _("In Safari, first turn on Settings > Advanced > Show features for web developers."),
+        ],
+    )
+    guide["collapsed"] = bool(account and account.is_connected)
+    return [guide], copy
+
+
 def setup_guide(request, slug):
     """Return (guide model, {copy key: value}) for a provider, or (None, {})."""
     absolute = lambda path: app_helpers.build_absolute_app_url(request, path)  # noqa: E731
@@ -194,6 +214,8 @@ def _plex_webhook_badge(user, context):
 
 def setup_guides(request, slug, context):
     """Return ([guide models], {copy key: value}); a provider can show several guides."""
+    if slug == "youtube":
+        return _youtube_guide(context.get("youtube_account"))
     if slug == "tautulli":
         account = context.get("tautulli_account")
         return _tautulli_guide(request, account) if account else ([], {})

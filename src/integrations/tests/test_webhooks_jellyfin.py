@@ -1295,6 +1295,64 @@ class JellyfinWebhookTests(TestCase):
         )
 
     @override_settings(TVDB_API_KEY="")
+    @patch("app.services.grouped_anime.classify_tv_metadata")
+    @patch("integrations.webhooks.anime_mappings.fetch_mapping_data", return_value={})
+    @patch("app.providers.tmdb.tv_with_seasons")
+    @patch("app.providers.tmdb.find")
+    def test_later_play_stays_in_moved_tv_library(
+        self, mock_find, mock_seasons, _mock_mappings, mock_classify,
+    ):
+        mock_find.return_value = {"tv_episode_results": [], "tv_results": [{"id": 12345}]}
+        mock_seasons.return_value = {
+            "media_id": "12345", "title": "Moved Show", "tvdb_id": "402474",
+            "image": "https://example.com/show.jpg",
+            "season/1": {"image": "https://example.com/season.jpg", "episodes": [
+                {"episode_number": 1}, {"episode_number": 2}, {"episode_number": 3},
+                {"episode_number": 4},
+            ]},
+        }
+        mock_classify.return_value = GroupedAnimeMatch(
+            decision="move", reason="test", tmdb_id="12345", tvdb_id="402474",
+        )
+        item = Item.objects.create(
+            media_id="12345", source=Sources.TMDB.value, media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.TV.value, title="Moved Show",
+        )
+        tv = TV(item=item, user=self.user, status=Status.IN_PROGRESS.value)
+        tv.save_base()
+        season_item = Item.objects.create(
+            media_id="12345", source=Sources.TMDB.value, media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.TV.value, season_number=1, title="Season",
+        )
+        season = Season(item=season_item, user=self.user, related_tv=tv)
+        season.save_base()
+        episode_item, _ = Item.objects.get_or_create(
+            media_id="12345", source=Sources.TMDB.value, media_type=MediaTypes.EPISODE.value,
+            library_media_type=MediaTypes.TV.value, season_number=1, episode_number=1,
+            defaults={"title": "Episode 1"},
+        )
+        Episode(item=episode_item, related_season=season).save_base()
+        payload = {"Event": "Stop", "Item": {
+            "Type": "Episode", "Name": "Episode 2",
+            "ProviderIds": {"Tmdb": "12345", "Tvdb": "402474"},
+            "UserData": {"Played": True}, "SeriesName": "Moved Show",
+            "ParentIndexNumber": 1, "IndexNumber": 2,
+        }}
+        for episode_number, enabled in enumerate((True, False), start=2):
+            with self.subTest(anime_enabled=enabled):
+                payload["Item"]["IndexNumber"] = episode_number
+                self.user.anime_enabled = enabled
+                self.user.anime_metadata_source_default = Sources.TMDB.value
+                self.user.save(update_fields=["anime_enabled", "anime_metadata_source_default"])
+                before = Episode.objects.filter(related_season__related_tv=tv).count()
+                response = self.client.post(self.url, data=json.dumps(payload), content_type="application/json")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(TV.objects.filter(user=self.user).count(), 1)
+                self.assertEqual(TV.objects.get(user=self.user).item_id, item.pk)
+                self.assertTrue(Episode.objects.filter(related_season__related_tv=tv, item__episode_number=episode_number).exists())
+                self.assertGreater(Episode.objects.filter(related_season__related_tv=tv).count(), before)
+
+    @override_settings(TVDB_API_KEY="")
     @patch("integrations.webhooks.anime_mappings.fetch_mapping_data")
     @patch("app.providers.mal.anime")
     @patch("app.providers.tmdb.tv_with_seasons")

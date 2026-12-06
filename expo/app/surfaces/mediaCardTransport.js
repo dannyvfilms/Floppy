@@ -25,6 +25,7 @@ const DATE_TYPES = new Set(['movie', 'anime', 'manga', 'book', 'comic', 'comicis
 const EPISODIC_TYPES = new Set(['tv', 'season', 'episode', 'anime']);
 
 export function configureMediaCardTransport(next = {}) {
+  episodeRuntimeRequests.clear();
   config = { ...config, ...next };
   if (next.fetchImpl === null) config.fetchImpl = null;
   return { ...config };
@@ -36,6 +37,7 @@ function activeAuth() {
 
 export function resetMediaCardTransport() {
   config = { ...DEFAULT_CONFIG };
+  episodeRuntimeRequests.clear();
 }
 
 export function hasMediaCardTransport() {
@@ -346,12 +348,28 @@ function todayText(withTime = false) {
 
 function variantFields(identity, consumption, withTime = false) {
   const podcast = identity.mediaType === 'podcast';
-  return [field(
+  return [
+    ...(mediaCardVariant(identity) === 'episode' ? [field('start_date', 'Start date', 'date', dateText(consumption?.start_date, withTime))] : []),
+    field(
     'end_date',
     mediaCardVariant(identity) === 'episode' ? 'Watch date' : (podcast ? 'Play date' : 'Listen date'),
     'date',
     dateText(consumption && consumption.end_date, withTime) || todayText(withTime),
   )];
+}
+
+const episodeRuntimeRequests = new Map();
+export function loadEpisodeRuntime(identity) {
+  const path = `${mediaPath(identity)}/runtime/`;
+  const libraryType = identity.libraryMediaType || '';
+  const key = `${path}|${libraryType}`;
+  if (!episodeRuntimeRequests.has(key)) {
+    episodeRuntimeRequests.set(key, request(path, {
+      method: 'POST', body: { library_media_type: libraryType },
+    }).then(data => data?.runtime_minutes || null).catch(() => null)
+      .then(minutes => { if (!minutes) episodeRuntimeRequests.delete(key); return minutes; }));
+  }
+  return episodeRuntimeRequests.get(key);
 }
 
 function variantModel(identity, detail, consumption, withTime = false) {
@@ -568,7 +586,7 @@ export async function saveTrack(identity, model, values, tracked) {
   if (model && model.variant === 'episode') {
     await request(episodeActionPath(identity, 'watch'), {
       method: 'POST',
-      body: { end_date: trackDate(values.end_date) },
+      body: { start_date: values.start_date ? trackDate(values.start_date) : null, end_date: trackDate(values.end_date), library_media_type: identity.libraryMediaType || '', ...(values.status ? { status: values.status } : {}) },
     });
     return { tracked: true };
   }

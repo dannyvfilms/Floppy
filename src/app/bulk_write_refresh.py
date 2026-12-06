@@ -444,7 +444,7 @@ BULK_WRITE_SITES = {
         history="invalidate_history_days for the plays' days.",
         watch_state="Not needed: a score is not watched state.",
     ),
-    ("app/services/episode_scores.py", "rate_episode", UNKNOWN): Refresh(
+    ("app/services/episode_scores.py", "rate_episode", EPISODE): Refresh(
         changes="The score on rating-only episode rows (not watches).",
         view_caches="Not needed: as set_episode_score.",
         statistics="Not needed: rating-only rows are not plays.",

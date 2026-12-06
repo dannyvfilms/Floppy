@@ -9,9 +9,9 @@ from django.db import IntegrityError
 from django.utils import timezone
 
 from app.mixins import disable_fetch_releases
-from app.models import TV, Item, ItemTag, MediaTypes, Movie, Sources, Status
+from app.models import TV, Anime, Item, ItemTag, MediaTypes, Movie, Sources, Status
 from app.providers import services, tmdb
-from app.services import metadata_resolution
+from app.services import grouped_anime, metadata_resolution
 from integrations import external_references
 from integrations import plex as plex_api
 from integrations.imports.helpers import MediaImportError
@@ -182,6 +182,7 @@ class PlexWatchlistSyncService:
                     self.user, tmdb_id=tmdb_id,
                 )
 
+        requested_anime = None
         if anime_home:
             _, item = anime_home
         else:
@@ -194,16 +195,33 @@ class PlexWatchlistSyncService:
             metadata = self._fetch_tmdb_metadata(media_type, tmdb_id, entry)
             if not metadata:
                 return None
-            item = self._get_or_create_item(
-                media_type, tmdb_id, metadata, entry,
-                library_media_type=target.library_media_type if corrected else media_type,
-            )
+            if not corrected:
+                requested_anime = grouped_anime.route_requested_title(
+                    self.user, media_type, tmdb_id, metadata,
+                )
+            if requested_anime and requested_anime.item:
+                item = requested_anime.item
+                if item.media_type == MediaTypes.ANIME.value:
+                    model_class = Anime
+            else:
+                library_media_type = media_type
+                if corrected:
+                    library_media_type = target.library_media_type
+                elif requested_anime:
+                    library_media_type = MediaTypes.ANIME.value
+                item = self._get_or_create_item(
+                    media_type, tmdb_id, metadata, entry,
+                    library_media_type=library_media_type,
+                )
         if item.id in seen_item_ids:
             return item.id
 
         # The anime resolver only returns entries this user already tracks.
         created_media = False
-        if not anime_home:
+        already_tracked = anime_home or (
+            requested_anime and requested_anime.kind == "existing"
+        )
+        if not already_tracked:
             _media_obj, created_media = self._get_or_create_user_media(model_class, item)
         if self.watchlist_tag:
             ItemTag.objects.get_or_create(tag=self.watchlist_tag, item=item)
@@ -530,6 +548,8 @@ class PlexWatchlistSyncService:
             )
         if item.media_type == MediaTypes.TV.value:
             return TV.objects.filter(user=self.user, item=item).first()
+        if item.media_type == MediaTypes.ANIME.value:
+            return Anime.objects.filter(user=self.user, item=item).first()
         return None
 
     def _can_remove_synced_media(self, item: Item, media_obj) -> bool:
@@ -539,6 +559,9 @@ class PlexWatchlistSyncService:
                 return False
         elif item.media_type == MediaTypes.TV.value:
             if TV.objects.filter(user=self.user, item=item).count() != 1:
+                return False
+        elif item.media_type == MediaTypes.ANIME.value:
+            if Anime.objects.filter(user=self.user, item=item).count() != 1:
                 return False
         else:
             return False

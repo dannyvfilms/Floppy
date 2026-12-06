@@ -28,6 +28,7 @@ from django.core.cache import cache
 from django.db import IntegrityError, OperationalError, connection, transaction
 from django.db.models import F, Model, Q
 from django.db.models.functions import Coalesce, Greatest
+from django.urls import get_urlconf, set_urlconf
 from django.utils import timezone
 
 from app.db_retry import is_lock_error
@@ -46,7 +47,7 @@ logger = logging.getLogger(__name__)
 
 # Bump when the shape of a published payload changes; older snapshots are
 # served until the next sync replaces them.
-SNAPSHOT_SCHEMA_VERSION = 23
+SNAPSHOT_SCHEMA_VERSION = 32
 
 # Cheap ranges rebuilt on every sync, in this order.
 HOT_RANGES = (
@@ -393,25 +394,23 @@ def ensure_sync(user_id: int, *, urgent: bool = False, scheduled=False) -> bool:
     Losing this message is harmless: the reconciler finds unfinished work. The
     eager/test path skips it and the read path syncs inline instead.
 
-    ``scheduled`` is for the reconciler and its self-follow-up: it queues at
-    most one message per user until the task starts, instead of one per tick
-    while the message waits behind a busy worker. The pending marker expires
-    after the lease window so a message lost before delivery is still recovered.
+    Non-urgent marks and reconciler follow-ups share a pending marker, so a
+    stream of updates does not queue duplicate syncs behind a busy worker. The
+    marker expires after the lease window to recover a lost message. Urgent
+    requests still use their dedicated interactive lane immediately.
     """
     if not user_id or _eager_mode():
         return False
     if _bulk_import_active(user_id) or (not urgent and interactive_request_active()):
         return False
     pending_seconds = _lease_seconds()
-    if scheduled:
-        # The shorter interactive gate would expire between reconciler ticks
-        # and cannot show a message still waiting in the queue.
+    if not urgent:
+        if not scheduled and not cache.add(
+            _gate_key(user_id), True, _enqueue_gate_seconds()
+        ):
+            return False
         if not cache.add(_pending_key(user_id), True, pending_seconds):
             return False
-    elif not urgent and not cache.add(
-        _gate_key(user_id), True, _enqueue_gate_seconds()
-    ):
-        return False
     try:
         from app.tasks_interactive import statistics_sync_task
 
@@ -427,13 +426,14 @@ def ensure_sync(user_id: int, *, urgent: bool = False, scheduled=False) -> bool:
         statistics_sync_task.apply_async(args=[user_id], priority=priority, queue=queue)
     except Exception as exc:  # pragma: no cover - broker unavailable
         cache.delete(_gate_key(user_id))
-        if scheduled:
+        if not urgent:
             cache.delete(_pending_key(user_id))
         logger.warning("stats_sync_enqueue_failed user_id=%s error=%s", user_id, exc)
         return False
     # Any successful publication counts as pending, so a mark that queued a
     # message debounces the next reconciler tick too.
-    cache.set(_pending_key(user_id), True, pending_seconds)
+    if urgent:
+        cache.set(_pending_key(user_id), True, pending_seconds)
     return True
 
 
@@ -482,6 +482,13 @@ def sync_is_running(user_id: int) -> bool:
     """Whether a sync holds the user's lease right now."""
     return StatisticsSyncState.objects.filter(
         user_id=user_id, lease_expires_at__gt=timezone.now()
+    ).exists()
+
+
+def background_refreshing(user_id: int) -> bool:
+    """Report a full refresh between its budgeted worker slices."""
+    return StatisticsSyncState.objects.filter(user_id=user_id).filter(
+        Q(full_sweep_requested_at__isnull=False) | Q(lease_expires_at__gt=timezone.now())
     ).exists()
 
 
@@ -1111,17 +1118,23 @@ def _aggregate_range(
         finally:
             timings["days_ms"] += (time.monotonic() - build_started) * 1000
 
-    data = _aggregate_statistics_from_days(
-        user,
-        day_list,
-        start_date,
-        end_date,
-        build_missing=True,
-        credit_backfill_hints=credit_hints,
-        timings=timings,
-        pass_memo=pass_memo,
-        build_days=build_missing,
-    )
+    previous_urlconf = get_urlconf()
+    if settings.ROOT_URLCONF == "config.celery_urls":
+        set_urlconf("app.statistics_urls")
+    try:
+        data = _aggregate_statistics_from_days(
+            user,
+            day_list,
+            start_date,
+            end_date,
+            build_missing=True,
+            credit_backfill_hints=credit_hints,
+            timings=timings,
+            pass_memo=pass_memo,
+            build_days=build_missing,
+        )
+    finally:
+        set_urlconf(previous_urlconf)
     # Cache-only: artwork the cache lacks is fetched by the background worker.
     images_started = time.monotonic()
     normalize_highlight_images(data)
@@ -1287,6 +1300,45 @@ def run_sync(
             work - set(dirty_tokens), reverse=True
         )
 
+        snapshots = {
+            snapshot.range_name: snapshot
+            for snapshot in StatisticsSnapshot.objects.filter(user_id=user_id).only(
+                "range_name", "generation", "built_day", "schema_version"
+            )
+        }
+
+        def needs_rebuild(range_name):
+            snapshot = snapshots.get(range_name)
+            return (
+                snapshot is None
+                or snapshot.generation < generation
+                or snapshot.built_day != today
+                or snapshot.schema_version != SNAPSHOT_SCHEMA_VERSION
+            )
+
+        # During a full sweep, publish finite ranges as soon as their own days
+        # are ready instead of waiting for older history needed only by All Time.
+        prioritizing = False
+        deferred_days = set()
+        if full and not only_ranges and deadline is not None:
+            from app.statistics_refresh import _get_predefined_range_dates
+
+            finite_ranges = [
+                _get_predefined_range_dates(name)
+                for name in (*HOT_RANGES, *HEAVY_RANGES)
+                if name != "All Time" and needs_rebuild(name)
+            ]
+            if finite_ranges:
+                prioritizing = True
+                ready = any(
+                    not any(start.date() <= day <= end.date() for day in work_days)
+                    for start, end in finite_ranges
+                )
+                earliest = min(start.date() for start, _end in finite_ranges)
+                selected_days = [] if ready else [day for day in work_days if day >= earliest]
+                deferred_days = set(work_days) - set(selected_days)
+                work_days = selected_days
+
         days_built = len(work_days)
         days_started = time.monotonic()
         try:
@@ -1300,7 +1352,7 @@ def run_sync(
             )
         finally:
             days_seconds = time.monotonic() - days_started
-        if full:
+        if full and (state.full_sweep_requested_at is not None or not deferred_days):
             with transaction.atomic():
                 _check_lease(user_id, lease_token)
                 cache.set(
@@ -1311,12 +1363,9 @@ def run_sync(
                     timeout=None,
                 )
 
-        snapshots = {
-            snapshot.range_name: snapshot
-            for snapshot in StatisticsSnapshot.objects.filter(user_id=user_id).only(
-                "range_name", "generation", "built_day", "schema_version"
-            )
-        }
+        remaining_dirty = deferred_days | set(
+            StatisticsDirtyDay.objects.filter(user_id=user_id).values_list("day", flat=True)
+        ) if prioritizing else set()
         # A schema bump must reach the heavy ranges too, even when the
         # generation and day markers say they were synced already.
         heavy_due = _heavy_due(state, now, full=full, today=today) or any(
@@ -1328,70 +1377,89 @@ def run_sync(
         # only: never cached, never published.
         pass_memo: dict = {}
 
-        def needs_rebuild(range_name):
-            snapshot = snapshots.get(range_name)
-            return (
-                snapshot is None
-                or snapshot.generation < generation
-                or snapshot.built_day != today
-                or snapshot.schema_version != SNAPSHOT_SCHEMA_VERSION
-            )
+        def publish_ready_ranges(remaining_dirty):
+            for range_name in _ordered_ranges(user, heavy_due, only_ranges):
+                if range_name in published or (not only_ranges and not needs_rebuild(range_name)):
+                    continue
+                if prioritizing and remaining_dirty:
+                    start, end = _get_predefined_range_dates(range_name)
+                    if start is None or any(start.date() <= day <= end.date() for day in remaining_dirty):
+                        continue
+                _yield_if_interactive(yield_to_interactive, user.id)
+                _check_deadline(deadline)
+                if not only_ranges:
+                    _check_range_fits(user_id, range_name, deadline, bool(published))
+                range_started = time.monotonic()
+                range_timings: dict[str, float] = {}
+                data = _aggregate_range(
+                    user,
+                    range_name,
+                    credit_hints,
+                    deadline,
+                    lease_token=lease_token,
+                    timings=range_timings,
+                    pass_memo=pass_memo,
+                )
+                publish_snapshot(
+                    user_id, range_name, data, generation, lease_token=lease_token
+                )
+                published[range_name] = data
+                _check_lease(user_id, lease_token)
+                range_seconds = time.monotonic() - range_started
+                range_seconds_by_name[range_name] = range_seconds
+                cache.set(
+                    _range_cost_key(user_id, range_name),
+                    range_seconds,
+                    timeout=RANGE_COST_TIMEOUT,
+                )
+                logger.info(
+                    "stats_range_summary user_id=%s range=%s generation=%s elapsed_ms=%.2f "
+                    "missing_days=%s days_ms=%.2f days_decoded=%s phases_ms=%s",
+                    user_id,
+                    range_name,
+                    generation,
+                    range_seconds * 1000,
+                    range_timings.get("missing_days", 0),
+                    range_timings.get("days_ms", 0.0),
+                    range_timings.get("days_decoded", 0),
+                    _phase_summary(range_timings),
+                )
 
-        for range_name in _ordered_ranges(user, heavy_due, only_ranges):
-            if not only_ranges and not needs_rebuild(range_name):
-                continue
-            _yield_if_interactive(yield_to_interactive, user.id)
-            _check_deadline(deadline)
-            if not only_ranges:
-                _check_range_fits(user_id, range_name, deadline, bool(published))
-            range_started = time.monotonic()
-            range_timings: dict[str, float] = {}
-            data = _aggregate_range(
+        publish_ready_ranges(remaining_dirty)
+        if prioritizing and remaining_dirty:
+            days_built += len(remaining_dirty)
+            credit_hints += _build_days(
                 user,
-                range_name,
-                credit_hints,
+                sorted(remaining_dirty, reverse=True),
                 deadline,
+                dirty_tokens,
+                yield_to_interactive=yield_to_interactive,
                 lease_token=lease_token,
-                timings=range_timings,
-                pass_memo=pass_memo,
             )
-            publish_snapshot(
-                user_id, range_name, data, generation, lease_token=lease_token
+            remaining_dirty = set(
+                StatisticsDirtyDay.objects.filter(user_id=user_id).values_list("day", flat=True)
             )
-            published[range_name] = data
-            _check_lease(user_id, lease_token)
-            range_seconds = time.monotonic() - range_started
-            range_seconds_by_name[range_name] = range_seconds
-            cache.set(
-                _range_cost_key(user_id, range_name),
-                range_seconds,
-                timeout=RANGE_COST_TIMEOUT,
-            )
-            logger.info(
-                "stats_range_summary user_id=%s range=%s generation=%s elapsed_ms=%.2f "
-                "missing_days=%s days_ms=%.2f days_decoded=%s phases_ms=%s",
-                user_id,
-                range_name,
-                generation,
-                range_seconds * 1000,
-                range_timings.get("missing_days", 0),
-                range_timings.get("days_ms", 0.0),
-                range_timings.get("days_decoded", 0),
-                _phase_summary(range_timings),
-            )
+            if remaining_dirty:
+                status = "continued"
+            else:
+                if full and state.full_sweep_requested_at is None and deferred_days:
+                    with transaction.atomic():
+                        _check_lease(user_id, lease_token)
+                        cache.set(_day_epoch_key(user_id), now.isoformat(), timeout=None)
+                publish_ready_ranges(remaining_dirty)
 
         # Cleared only once the pass completes: a continuation must still see
         # the full sweep, or the heavy ranges it made due would be skipped.
         # Fenced on the lease and bounded by this pass's start so a worker
         # that lost its lease cannot clear a newer request, and a request
         # raised after this pass started is left for the successor.
-        if full and not only_ranges:
+        if full and not only_ranges and status != "continued":
             StatisticsSyncState.objects.filter(
                 user_id=user_id,
                 lease_token=lease_token,
                 full_sweep_requested_at__lte=now,
             ).update(full_sweep_requested_at=None)
-        if not only_ranges:
+        if not only_ranges and status != "continued":
             # Monotone: a stale pass (or an equal-generation predecessor)
             # cannot pull the synced markers back below what a successor
             # already recorded.
@@ -1519,6 +1587,9 @@ def users_needing_sync(limit: int | None = None) -> list[int]:
     cap_cutoff = now - timedelta(seconds=_heavy_max_delay_seconds())
     heavy_behind = Q(heavy_synced_generation__lt=F("generation"))
     dirty_users = StatisticsDirtyDay.objects.values("user_id")
+    outdated_users = StatisticsSnapshot.objects.exclude(
+        schema_version=SNAPSHOT_SCHEMA_VERSION
+    ).values("user_id")
     queryset = (
         StatisticsSyncState.objects.filter(
             Q(lease_expires_at__isnull=True) | Q(lease_expires_at__lt=now)
@@ -1529,6 +1600,7 @@ def users_needing_sync(limit: int | None = None) -> list[int]:
             | Q(synced_day__isnull=True)
             | Q(synced_day__lt=today)
             | Q(user_id__in=dirty_users)
+            | Q(user_id__in=outdated_users)
             | (heavy_behind & Q(last_marked_at__lte=settle_cutoff))
             | (heavy_behind & Q(heavy_synced_at__isnull=True))
             | (heavy_behind & Q(heavy_synced_at__lte=cap_cutoff))

@@ -146,12 +146,24 @@ def tautulli_forms(request, tab, account):
     return forms
 
 
+def youtube_forms(request, tab, account):
+    """Build the YouTube sync actions the Source card submits."""
+    if account is None or tab != "import":
+        return {}
+    return {
+        "youtube_sync": _form(request, "youtube-sync", "import_youtube_history", [], submit="Sync now"),
+        "youtube_full": _form(request, "youtube-full", "import_youtube_history", [], {"full": "on"}, submit="Import all history"),
+    }
+
+
 def build(request, slug, tab, context):
     """Return {form key: model} for the integration forms a provider tab shows."""
     user = request.user
     forms = {}
     if slug == "tautulli":
         forms.update(tautulli_forms(request, tab, context.get("tautulli_account")))
+    if slug == "youtube":
+        forms.update(youtube_forms(request, tab, context.get("youtube_account")))
     if slug == "jellyfin":
         forms.update(jellyfin_connection_forms(
             request, tab, context.get("jellyfin_accounts") or [], context.get("jellyfin_pull_interval_minutes", 15)))
@@ -189,6 +201,15 @@ def build(request, slug, tab, context):
         forms["hardcover_sync"]["blockedLabel"] = _("This import mode is not supported by this provider.")
     elif slug == "wetrakr" and tab == "import" and context.get("wetrakr_import_ready"):
         forms["wetrakr_import"] = _form(request, "wetrakr-import", "import_wetrakr_account", [
+            {"name": "frequency", "type": "select", "label": _("Import Frequency"), "value": "once",
+             "options": [{"value": "once", "label": _("One Time Import")}, {"value": "daily", "label": _("Every Day")},
+                         {"value": "2days", "label": _("Every 2 Days")}]},
+            {"name": "time", "type": "time", "label": _("Import Time"), "value": str(user.import_time)[:5], "required": True,
+             "showWhen": {"name": "frequency", "not": "once"}},
+        ], {"mode": user.import_mode}, submit="Import")
+    elif slug == "mangabaka" and tab == "import" and context.get("mangabaka_account"):
+        # Rebuilt from this form when the native client submits the account source.
+        forms["mangabaka_import"] = _form(request, "mangabaka-import", "import_mangabaka", [
             {"name": "frequency", "type": "select", "label": _("Import Frequency"), "value": "once",
              "options": [{"value": "once", "label": _("One Time Import")}, {"value": "daily", "label": _("Every Day")},
                          {"value": "2days", "label": _("Every 2 Days")}]},

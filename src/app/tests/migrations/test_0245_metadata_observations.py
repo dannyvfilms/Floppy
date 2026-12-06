@@ -11,11 +11,11 @@ from django.test import TransactionTestCase
 class MetadataObservationUpgradeTests(TransactionTestCase):
     def test_existing_address_and_owner_survive_upgrade_and_rollback(self):
         before = [
-            ("app", "0234_videoplay_sources"),
+            ("app", "0236_add_vndb_source"),
             ("users", "0159_custom_rating_scales"),
         ]
         after = [
-            ("app", "0237_backfill_floppy_identities"),
+            ("app", "0239_backfill_floppy_identities"),
             ("users", "0160_metadata_field_preferences"),
         ]
         executor = MigrationExecutor(connection)

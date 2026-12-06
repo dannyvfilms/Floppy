@@ -44,6 +44,7 @@ import {
   hasMediaCardTransport,
   loadLists,
   loadTrack,
+  loadEpisodeRuntime,
   saveTrack,
   deleteTrack,
   resetMediaCardTransport,
@@ -226,6 +227,23 @@ test('track datetime-local values round trip in the viewer timezone without shif
     else process.env.TZ = originalTimezone;
     resetMediaCardTransport();
   }
+});
+
+test('episode runtime lookup is shared and the native watch sends both dates', async () => {
+  const identity = { mediaType: 'episode', source: 'tmdb', mediaId: '16395', seasonNumber: 9, episodeNumber: 11 };
+  const { calls, session } = authFixture(path => path.endsWith('/runtime/')
+    ? { runtime_minutes: 42 } : { tracked: false, consumptions: [] });
+  configureMediaCardTransport({ auth: session });
+  try {
+    assert.deepEqual(await Promise.all([loadEpisodeRuntime(identity), loadEpisodeRuntime(identity)]), [42, 42]);
+    assert.equal(calls.filter(call => call.path.endsWith('/runtime/')).length, 1);
+    const loaded = await loadTrack(identity, { trackTime: true });
+    assert.ok(loaded.model.fields.some(field => field.name === 'start_date'));
+    await saveTrack(identity, loaded.model, { start_date: '2026-12-05T10:00', end_date: '2026-12-05T10:42', status: 'In progress' }, false);
+    const saved = calls.find(call => call.path.endsWith('/watch/'));
+    assert.equal(new Date(saved.options.body.end_date) - new Date(saved.options.body.start_date), 42 * 60000);
+    assert.equal(saved.options.body.status, 'In progress');
+  } finally { resetMediaCardTransport(); }
 });
 
 

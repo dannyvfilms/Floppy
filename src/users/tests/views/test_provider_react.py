@@ -13,7 +13,7 @@ from django_celery_beat.models import CrontabSchedule, PeriodicTask
 from django_celery_results.models import TaskResult
 
 from app.providers import credentials
-from integrations.models import ImportRun
+from integrations.models import ImportRun, MangaBakaAccount
 from users.provider_catalog import PUBLIC_ACCESS, catalog
 from users.provider_ui import ACTIVITY_PAGE_SIZE, anilist_overview
 
@@ -220,7 +220,8 @@ class SharedProviderPageTests(TestCase):
     def test_file_only_providers_explain_unavailable_automatic_imports(self):
         from users.provider_catalog import FILE_ONLY_IMPORTS
 
-        for slug in FILE_ONLY_IMPORTS:
+        # YouTube also syncs a connected account; test_youtube_history covers it.
+        for slug in FILE_ONLY_IMPORTS - {"youtube"}:
             with self.subTest(slug=slug):
                 response = self.client.get(reverse("provider_detail", args=[slug]))
                 card = next(card for card in response.context["provider_page"]["overviewCards"] if card["key"] == "import")
@@ -237,14 +238,23 @@ class SharedProviderPageTests(TestCase):
         preferences = self.client.get(url, {"tab": "import"}).context["import_preferences"]
         self.assertFalse(preferences["fixedFrequency"])
 
-    def test_one_time_token_import_is_not_described_as_file_upload(self):
+    def test_mangabaka_token_lives_on_connection_not_import(self):
         url = reverse("provider_detail", args=["mangabaka"])
-        card = next(card for card in self.client.get(url).context["provider_page"]["overviewCards"] if card["key"] == "import")
-        self.assertEqual(card["badge"], "One-time")
-        preferences = self.client.get(url, {"tab": "import"}).context["import_preferences"]
-        self.assertTrue(preferences["fixedFrequency"])
-        self.assertIn("personal token", preferences["fixedFrequencyHelp"])
-        self.assertNotIn("uploaded", preferences["fixedFrequencyHelp"])
+        self.assertEqual(self.client.get(url).context["provider"]["tabs"][1], "connection")
+        connection = self.client.get(url, {"tab": "connection"}).context["account_connection"]
+        self.assertEqual([field["name"] for field in connection["fields"]], ["api_token"])
+        context = self.client.get(url, {"tab": "import"}).context
+        self.assertFalse(context["import_preferences"]["fixedFrequency"])
+        source = context["file_import"]["sources"][0]["model"]
+        self.assertEqual(source["native"], {"type": "tab", "tab": "connection"})
+        self.assertNotIn("mangabaka_import", context.get("provider_forms") or {})
+
+        MangaBakaAccount.objects.create(user=self.user, api_token="x")
+        context = self.client.get(url, {"tab": "import"}).context
+        source = context["file_import"]["sources"][0]["model"]
+        self.assertEqual(source["action"], reverse("import_mangabaka"))
+        self.assertEqual(source["textFields"], [])
+        self.assertEqual([field["name"] for field in context["provider_forms"]["mangabaka_import"]["fields"]], ["frequency", "time"])
 
     def test_retained_tab_has_shared_react_header_and_separate_server_body(self):
         response = self.client.get(reverse("provider_detail", args=["hardcover"]), {"tab": "connection"})

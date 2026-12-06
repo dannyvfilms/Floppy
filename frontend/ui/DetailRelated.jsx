@@ -163,9 +163,9 @@ export function DetailRelated({
   const columns = webColumns(width);
   const gap = width <= 768 ? 12 : 16;
   const computedWidth = Math.max(96, Math.floor((width - gap * (columns - 1)) / columns));
-  // The release grid caps phone cards at 6.75rem (108px) and lets the spare
-  // width sit at the end of the row.
-  const cardWidth = viewportWidth <= 600 ? Math.min(computedWidth, 108) : computedWidth;
+  // Cards fill the row up to 480px (ordinary phones). Between 481px and 600px (an unfolded
+  // Duo) the release grid caps cards at 6.75rem (108px) so extra width adds cards instead.
+  const cardWidth = viewportWidth > 480 && viewportWidth <= 600 ? Math.min(computedWidth, 108) : computedWidth;
   const sections = (model?.sections || []).filter(section => section?.items?.length);
   const steamDlcs = model?.steamDlcs || [];
 

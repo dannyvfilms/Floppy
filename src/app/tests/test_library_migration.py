@@ -182,10 +182,14 @@ class LibraryMigrationTests(TestCase):
             episode_number=1,
             title="Destination Episode",
         )
-        Episode.objects.create(item=source_episode_item, related_season=source_season)
+        Episode.objects.create(
+            item=source_episode_item, related_season=source_season,
+            external_id="imported-play",
+        )
         Episode.objects.create(
             item=destination_episode_item,
             related_season=destination_season,
+            external_id="imported-play",
         )
         destination_tv.status = Status.PAUSED.value
         destination_tv.save_base(update_fields=["status"])
@@ -215,6 +219,90 @@ class LibraryMigrationTests(TestCase):
             2,
         )
         self.assertFalse(TV.objects.filter(user=self.user, item=source_item).exists())
+        self.assertEqual(
+            Episode.objects.filter(related_season=destination_season, external_id="imported-play").count(),
+            1,
+        )
+
+    @patch("app.services.library_migration.services.get_media_metadata")
+    def test_same_identity_move_with_disabled_anime_preserves_all_episode_rows(
+        self, mock_get_metadata,
+    ):
+        self.user.anime_enabled = False
+        self.user.save(update_fields=["anime_enabled"])
+        source_item, source_tv = self._grouped_source(bucket=MediaTypes.ANIME.value)
+        season_item = Item.objects.create(
+            media_id="100", source=Sources.TMDB.value, media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.ANIME.value, season_number=1, title="Season",
+        )
+        season = Season.all_objects.create(
+            item=season_item, user=self.user, related_tv=source_tv, order_archived=True,
+        )
+        episode_item = Item.objects.create(
+            media_id="100", source=Sources.TMDB.value, media_type=MediaTypes.EPISODE.value,
+            library_media_type=MediaTypes.ANIME.value, season_number=1,
+            episode_number=1, title="Episode",
+        )
+        archived = Episode.ratings.create(
+            item=episode_item, related_season=season, order_archived=True,
+        )
+        rating = Episode.ratings.create(
+            item=episode_item, related_season=season, rating_only=True, score=8,
+        )
+        mock_get_metadata.side_effect = [
+            _show_metadata("100", "Source Show"),
+            {"season/1": {"season_number": 1, "title": "Season", "episodes": [
+                {"episode_number": 1, "title": "Episode"},
+            ]}},
+        ]
+        self.assertIsNotNone(get_move_context(self.user, source_item))
+        self.client.force_login(self.user)
+        response = self.client.post(
+            reverse("move_library_item", kwargs={"item_id": source_item.pk}),
+            {"target_media_type": "tv", "target_source": "tmdb", "target_media_id": "100"},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response.status_code, 204)
+        for episode in (archived, rating):
+            episode.refresh_from_db()
+            self.assertEqual(episode.item.library_media_type, MediaTypes.TV.value)
+            self.assertEqual(episode.related_season.item.library_media_type, MediaTypes.TV.value)
+        self.assertEqual(rating.score, 8)
+
+    @patch("app.services.library_migration._episode_item")
+    @patch("app.services.library_migration.services.get_media_metadata")
+    def test_failure_during_move_rolls_back_all_tracking_changes(
+        self, mock_get_metadata, mock_episode_item,
+    ):
+        source, tv = self._grouped_source(bucket=MediaTypes.ANIME.value)
+        season_item = Item.objects.create(
+            media_id="100", source=Sources.TMDB.value, media_type=MediaTypes.SEASON.value,
+            library_media_type="anime", season_number=1, title="Season",
+        )
+        season = Season(user=self.user, item=season_item, related_tv=tv)
+        season.save_base()
+        episode_item = Item.objects.create(
+            media_id="100", source=Sources.TMDB.value, media_type=MediaTypes.EPISODE.value,
+            library_media_type="anime", season_number=1, episode_number=1, title="Episode",
+        )
+        episode = Episode(item=episode_item, related_season=season)
+        episode.save_base()
+        mock_get_metadata.side_effect = [
+            _show_metadata("100", "Source Show"),
+            {"season/1": {"season_number": 1, "title": "Season", "episodes": [
+                {"episode_number": 1, "title": "Episode"},
+            ]}},
+        ]
+        mock_episode_item.side_effect = LibraryMigrationError("Move failed")
+        with self.assertRaisesMessage(LibraryMigrationError, "Move failed"):
+            migrate_library_item(self.user, source, "tv", "tmdb", "100")
+        tv.refresh_from_db()
+        season.refresh_from_db()
+        episode.refresh_from_db()
+        self.assertEqual(tv.item_id, source.pk)
+        self.assertEqual(season.item_id, season_item.pk)
+        self.assertEqual(episode.item_id, episode_item.pk)
+        self.assertEqual(episode.related_season_id, season.pk)
 
     @patch("app.services.library_migration.services.get_media_metadata")
     def test_grouped_to_flat_rejects_episode_state_atomically(self, mock_get_metadata):

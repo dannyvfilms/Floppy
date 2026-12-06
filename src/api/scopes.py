@@ -236,7 +236,7 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_podcast.PodcastEpisodeScoreView": {"PATCH": "podcasts:write"},
     "api.fork_views_scrobble.ScrobbleView": {"POST": "scrobble:write"},
     "api.fork_views_statistics.StatisticsOverviewView": {"GET": "statistics:read"},
-    "api.fork_views_statistics.StatisticsRefreshView": {"POST": "statistics:write"},
+    "api.fork_views_statistics.StatisticsRefreshView": {"GET": "statistics:read", "POST": "statistics:write"},
     "api.fork_views_statistics.StatisticsPreferencesView": {
         "GET": "statistics:read",
         "PATCH": "statistics:write",
@@ -290,6 +290,7 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_metadata.FloppyMetadataFieldView": {"PUT": "metadata:write", "DELETE": "metadata:write"},
     "api.fork_views_metadata.MediaSeasonMetadataView": {"GET": "metadata:read"},
     "api.fork_views_metadata.MediaEpisodeMetadataView": {"GET": "metadata:read"},
+    "api.fork_views_metadata.MediaEpisodeRuntimeView": {"POST": _W},
     "api.fork_views_detail.MediaCollectionEntriesView": {"GET": _R},
     "api.fork_views_detail.MediaSeasonCollectionEntriesView": {"GET": _R},
     "api.fork_views_detail.MediaEpisodeCollectionEntriesView": {"GET": _R},

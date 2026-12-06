@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useContext } from 'react';
+import { ShellLayoutContext } from '../surfaces/shellContext';
 import { useDevicePose } from '../data/useDevicePose';
 import { useVerticalBarEdgeIOS } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,12 +12,15 @@ export { Section } from './Screen.jsx';
 // With a side rail the scroll view reaches under it (the shell pads the screen by the rail's width, and
 // the negative margin takes that back), so a drag that starts on the rail scrolls the page like it does
 // in other iPhone Duo apps. The content padding gives the rail's width back, so nothing moves.
+// `artworkBleed` pages (Media Details) place their own content under a floating search bar.
 export function Screen({ contentStyle, ...props }) {
+  const headerHeight = useContext(ShellLayoutContext)?.headerHeight || 0;
   const insets = useSafeAreaInsets();
   const pose = useDevicePose();
   const railEdge = useVerticalBarEdgeIOS();
   const underRail = Boolean(pose.hasHinge || railEdge);
   return <SharedScreen {...props}
+    topInset={props.artworkBleed ? 0 : headerHeight}
     scrollStyle={underRail ? { marginLeft: -insets.left, marginRight: -insets.right } : undefined}
     contentStyle={[underRail
       ? { paddingLeft: Math.max(insets.left, 22), paddingRight: Math.max(insets.right, 22) }

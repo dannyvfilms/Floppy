@@ -12,7 +12,8 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Q
 from django.http import QueryDict
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
+from rest_framework import serializers
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
@@ -24,6 +25,7 @@ from app.fork_services_history import (
     delete_history_record_core,
     delete_instance_without_history,
 )
+from app.history_artwork import attach_list_art
 from app.history_entry_builders import _serialize_item, _serialize_show
 from app.models import Anime, BasicMedia, MediaTypes, Movie, MoviePlay, Status
 from app.services.sync_lock import state_transaction
@@ -63,6 +65,7 @@ _FEED_PARAMS = [
     OpenApiParameter("podcast_show", int),
     OpenApiParameter("genre", str),
     OpenApiParameter("implied_genre", str),
+    OpenApiParameter("genre_any", str),
     OpenApiParameter("logging_style", str),
 ]
 _ENTRY_ID_DESCRIPTION = (
@@ -81,7 +84,7 @@ def history_entry_for_api(entry):
     """Encode movie plays separately from tracker IDs on the wire."""
     if entry.get("record_type") == "movie_play":
         return {**entry, "instance_id": -entry["instance_id"]}
-    return entry
+    return entry.copy()
 
 
 def history_day_for_api(day):
@@ -90,6 +93,13 @@ def history_day_for_api(day):
         **day,
         "entries": [history_entry_for_api(entry) for entry in day["entries"]],
     }
+
+
+_ARTWORK_PARAM = OpenApiParameter(
+    "artwork",
+    str,
+    description="`list` adds `landscape`, `landscape_pending` and `release_year` to every entry.",
+)
 
 
 def django_request(request, **updates):
@@ -109,9 +119,21 @@ def django_request(request, **updates):
 class HistoryGenresView(drf_views.APIView):
     """Genre and implied-genre options for the History filter panel."""
 
-    @extend_schema(operation_id="listHistoryGenres", responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(
+        operation_id="listHistoryGenres",
+        responses={200: inline_serializer(
+            name="HistoryGenreOptions",
+            fields={
+                "genres": serializers.ListField(child=serializers.CharField()),
+                "implied_genres": serializers.ListField(child=serializers.CharField()),
+                "genre_groups": serializers.DictField(
+                    child=serializers.ListField(child=serializers.CharField()),
+                ),
+            },
+        )},
+    )
     def get(self, request):
-        """Return the user's sorted genres and implied genres."""
+        """Return legacy genre lists and the combined genre_groups by media type."""
         response = web_history.history_genres(django_request(request))
         return Response(_json(response), status=HTTP.OK)
 
@@ -162,6 +184,7 @@ class HistoryDayView(drf_views.APIView):
                 description="Calendar day in YYYYMMDD form.",
             ),
             OpenApiParameter("entry_offset", int),
+            _ARTWORK_PARAM,
             *_FEED_PARAMS,
         ],
         responses={
@@ -234,7 +257,10 @@ class HistoryDayView(drf_views.APIView):
         )
         if day is None:
             return Response({"detail": "History day not found."}, status=HTTP.NOT_FOUND)
-        return Response({"day": history_day_for_api(day)}, status=HTTP.OK)
+        day = history_day_for_api(day)
+        if request.GET.get("artwork") == "list":
+            attach_list_art([day])
+        return Response({"day": day}, status=HTTP.OK)
 
 
 # /api/v1/history/release/
@@ -249,8 +275,10 @@ class HistoryReleaseDaysView(drf_views.APIView):
             OpenApiParameter("media_type", str),
             OpenApiParameter("genre", str),
             OpenApiParameter("implied_genre", str),
+            OpenApiParameter("genre_any", str),
             OpenApiParameter("limit", int, description="Days per page."),
             OpenApiParameter("offset", int, description="Days to skip."),
+            _ARTWORK_PARAM,
         ],
     responses={200: OpenApiTypes.OBJECT},
     )
@@ -281,6 +309,8 @@ class HistoryReleaseDaysView(drf_views.APIView):
                 entry["item"] = _serialize_item(entry.get("item"))
                 if entry.get("show") is not None:
                     entry["show"] = _serialize_show(entry["show"])
+        if request.GET.get("artwork") == "list":
+            attach_list_art(page["results"])
         return Response(page, status=HTTP.OK)
 
 

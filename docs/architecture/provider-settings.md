@@ -82,7 +82,7 @@ SQLite and PostgreSQL enforce parent and episode ownership when a writer uses
 an address that changed during a switch, as well as immutable published
 identities and manual watch addresses. A migration that rebuilds an Item, TV,
 Season, Episode, MoviePlay, Anime, FloppyIdentity or EpisodeOrder table on
-SQLite must remove the `0236_identity_database_triggers` triggers before the
+SQLite must remove the `0238_identity_database_triggers` triggers before the
 rebuild and reinstall them afterward. Verify that a stale or immutable write
 still fails on the upgraded database.
 

@@ -172,6 +172,7 @@ ACCOUNT_CONNECTIONS = {
                                               ("password", "Password", "password", "Your Pocket Casts password", True))),
     "tautulli": ("Connect Tautulli", (("base_url", "Tautulli URL", "url", "http://tautulli:8181", True),
                                       ("api_key", "API Key", "password", "Tautulli API key", True))),
+    "youtube": ("Connect YouTube", (("cookie", "cURL", "password", "curl 'https://www.youtube.com/feed/history' ...", True),)),
     "koito": ("Connect Koito", (("base_url", "Koito Server URL", "url", "https://koito.example.com", True),
                                 ("api_key", "API Key", "password", "Koito API key", True))),
     "lastfm": ("Connect Last.fm", (("lastfm_username", "Last.fm Username", "text", "Your Last.fm username", True),)),
@@ -187,6 +188,7 @@ ACCOUNT_CONNECTIONS = {
                                 ("api_key", "API Key", "password", "Komga API key", True),
                                 ("sync_interval_minutes", "Sync every", "select", "", True, SYNC_INTERVALS))),
     "xbox": ("Connect Xbox", (("api_key", "OpenXBL API key", "password", "OpenXBL API key", False),)),
+    "mangabaka": ("Connect MangaBaka", (("api_token", "MangaBaka API Token", "password", "mb-...", True),)),
     "stremio": ("Connect Stremio", (("email", "Email", "email", "Stremio email", False),
                                     ("password", "Password", "password", "Stremio password", False),
                                     ("auth_key", "Auth key (optional)", "password", "Stremio auth key", False))),
@@ -195,6 +197,11 @@ ACCOUNT_CONNECTIONS = {
 
 # Setup steps that replace the generic connection card text.
 CONNECTION_HELP = {
+    "mangabaka": {
+        "disconnected": "MangaBaka has no public profile API, so a personal access token is required. Create one under Settings → API and apps on MangaBaka, then paste it below.",
+        "connected": "Your account is connected. Choose how often to import on the Import tab.",
+        "attention": "MangaBaka rejected the token. Enter a current one.",
+    },
     "bookorbit": {
         "disconnected": "In BookOrbit 3.8 or newer, open Settings, You, API keys. Create a Read key and set Expires to Never.",
         "attention": "BookOrbit rejected the key. It may have expired. Enter a new key to reconnect.",
@@ -321,6 +328,24 @@ def provider_detail(request, slug):
             connect_url=reverse(f"{slug}_connect"), disconnect_url=reverse(f"{slug}_disconnect"),
         )
         context["account_connection"]["submitLabel"] = _(button)
+        if slug == "youtube":
+            context["account_connection"]["messages"] = {
+                "disconnected": _(
+                    "Paste the copied request here. Unofficial, at your own risk. Treat it like a password."),
+                "connected": _("Your history syncs every 15 minutes. Paste a new cURL to replace the sign-in."),
+                "attention": _("YouTube signed this session out. Paste a new cURL."),
+            }
+            context["account_connection"]["followUp"] = {
+                "title": _("Older history"),
+                "description": _("Import the rest from the Import tab."),
+                "label": _("Open Import"), "url": reverse("provider_detail", args=["youtube"]) + "?tab=import",
+            } if account else None
+        if slug == "mangabaka":
+            context["account_connection"]["followUp"] = {
+                "title": _("Automatic import"),
+                "description": _("Choose how often to import on the Import tab."),
+                "label": _("Open Import"), "url": reverse("provider_detail", args=["mangabaka"]) + "?tab=import",
+            } if account else None
         if slug == "tautulli":
             context["account_connection"]["messages"] = {
                 "disconnected": _("Use the address Floppy can reach, and the API key from Tautulli under Settings > Web Interface."),
@@ -415,13 +440,13 @@ def provider_detail(request, slug):
         context["account_connection"]["submitLabel"] = _("Connect GPodder")
     if tab in {"connection", "tracking"} and slug in {"emby", "kodi", "navidrome", "nuvio"}:
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
-    if (tab == "tracking" and slug == "tautulli") or (tab == "connection" and slug in {"jellyfin", "seerr", "plex"}) or (tab in {"connection", "import", "tracking"} and slug == "stremio"):
+    if (tab == "tracking" and slug == "tautulli") or (tab == "connection" and slug in {"jellyfin", "seerr", "plex", "youtube"}) or (tab in {"connection", "import", "tracking"} and slug == "stremio"):
         context["setup_guides"], context["guide_copy"] = provider_guides.setup_guides(request, slug, context)
     if slug == "wetrakr" and tab == "import":
         # Rebuilt from this form when the native client submits the account source.
         account = getattr(request.user, "wetrakr_account", None)
         context["wetrakr_import_ready"] = bool(account and account.is_connected)
-    if slug in {"plex", "jellyfin", "seerr", "koreader", "hardcover", "wetrakr", "tautulli"}:
+    if slug in {"plex", "jellyfin", "seerr", "koreader", "hardcover", "wetrakr", "tautulli", "youtube", "mangabaka"}:
         context["provider_forms"] = provider_forms.build(request, slug, tab, context)
     if slug == "jellyfin" and tab in {"sync", "import"}:
         # One set of cards per connection; the web template and the native client both read these.

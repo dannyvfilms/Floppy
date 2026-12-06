@@ -80,13 +80,15 @@ class MovieHistoryTimelineTests(FloppyApiTestCase):
         for flat in (False, True):
             response = self.client.get(
                 reverse("api_history"),
-                {**filters, "flat": int(flat)},
+                {**filters, "flat": int(flat), "artwork": "list"},
                 **self.auth_headers,
             )
             self.assertEqual(response.status_code, 200, response.data)
             rows = response.data["results"]
             if not flat:
                 rows = [row for day in rows for row in day["entries"]]
+                for row in rows:
+                    self.assertIn("landscape", row)
             self.assertCountEqual([row["instance_id"] for row in rows], expected)
 
         response = self.client.get(

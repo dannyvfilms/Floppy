@@ -1425,6 +1425,10 @@ MU_NSFW = config("MU_NSFW", default=False, cast=bool)
 
 MANGABAKA_NSFW = config("MANGABAKA_NSFW", default=False, cast=bool)
 
+# VNDB needs no credentials. This only controls explicit and unrated artwork and
+# sexual-content tags; adult titles are always searchable.
+VNDB_NSFW = config("VNDB_NSFW", default=False, cast=bool)
+
 IGDB_ID = config(
     "IGDB_ID",
     default=secret(
@@ -2028,6 +2032,9 @@ CELERY_TASK_ROUTES = {
     "Import from Hardcover Account": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Pocket Casts (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from GPodder (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Import from YouTube History (Recurring)": {
+        "priority": CELERY_TASK_PRIORITY_FOLLOWUP,
+    },
     "Migrate TV shows to preferred metadata provider": {
         "priority": CELERY_TASK_PRIORITY_BACKGROUND,
     },
@@ -2313,6 +2320,11 @@ CELERY_BEAT_SCHEDULE = {
     "backfill_youtube_game_tags": {
         "task": "Backfill YouTube game tags",
         "schedule": 60 * 30,  # 20 videos per run keeps requests to YouTube slow
+    },
+    "backfill_youtube_video_runtimes": {
+        "task": "Backfill YouTube video runtimes",
+        # The task chains batches itself; Beat only recovers a lost chain.
+        "schedule": 300,
     },
     "sync_mal_ratings": {
         "task": "Sync MAL ratings from API",

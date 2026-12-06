@@ -506,6 +506,29 @@ def _localize_datetime(value):
 # ── Genre helpers ─────────────────────────────────────────────────────────────
 
 
+def history_genre_names(values):
+    """Normalize the History genre query once for a batch of entries."""
+    return {name.strip().casefold() for name in values.split(",") if name.strip()}
+
+
+def history_genre_matches(names, *values):
+    """Check for any selected name across the supplied genre fields."""
+    return any(
+        genre.strip().casefold() in names
+        for field in values
+        for genre in _coerce_genre_list(field)
+    )
+
+
+def history_entry_matches_genres(entry, names):
+    """Match combined genres from the serialized entry and its item."""
+    item = entry.get("item") or {}
+    return history_genre_matches(
+        names, entry.get("genres"), entry.get("implied_genres"),
+        item.get("genres"), item.get("implied_genres"),
+    )
+
+
 def _resolve_genres(*items):
     """Pick the first usable genres value from the provided items."""
     for item in items:

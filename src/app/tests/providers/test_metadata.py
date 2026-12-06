@@ -1475,6 +1475,7 @@ class Metadata(TestCase):
                 return {
                     "name": "Pilot",
                     "still_path": "/path/to/still1.jpg",
+                    "runtime": 58,
                     "credits": {"cast": [], "crew": []},
                     "guest_stars": [],
                     "crew": [],
@@ -1499,7 +1500,13 @@ class Metadata(TestCase):
         self.assertEqual(result["title"], "Breaking Bad")
         self.assertEqual(result["season_title"], "Season 1")
         self.assertEqual(result["episode_title"], "Pilot")
+        self.assertEqual(result["runtime_minutes"], 58)
         self.assertEqual(result["image"], tmdb.get_image_url("/path/to/still1.jpg"))
+
+        # Entries cached before runtime was retained must be fetched again.
+        tmdb.cache.set(tmdb._episode_cache_key("1396", "1", "1"), {"title": "old"})
+        refreshed = tmdb.episode("1396", "1", "1", require_runtime=True)
+        self.assertEqual(refreshed["runtime_minutes"], 58)
 
         with self.assertRaises(services.ProviderAPIError) as cm:
             tmdb.episode("1396", "1", "3")

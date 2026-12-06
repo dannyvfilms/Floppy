@@ -17,7 +17,7 @@ class IdentityUpgradeTests(TransactionTestCase):
         executor = MigrationExecutor(connection)
         latest = executor.loader.graph.leaf_nodes()
         self.addCleanup(lambda: MigrationExecutor(connection).migrate(latest))
-        before = [("app", "0235_provider_independent_identity_schema")]
+        before = [("app", "0237_provider_independent_identity_schema")]
         executor.migrate(before)
         old = executor.loader.project_state(before).apps
         items = old.get_model("app", "Item").objects
@@ -43,7 +43,7 @@ class IdentityUpgradeTests(TransactionTestCase):
             addresses.filter(item_id__in=[i.pk for i in existing]).exists()
         )
         MigrationExecutor(connection).migrate(
-            [("app", "0236_identity_database_triggers")]
+            [("app", "0238_identity_database_triggers")]
         )
         current = items.create(
             media_type="episode",
@@ -55,7 +55,7 @@ class IdentityUpgradeTests(TransactionTestCase):
             title="New special",
         )
         current_id = addresses.get(item_id=current.pk).pk
-        migration = import_module("app.migrations.0237_backfill_floppy_identities")
+        migration = import_module("app.migrations.0239_backfill_floppy_identities")
         blocks = []
 
         def interrupt(execute, sql, params, many, context):

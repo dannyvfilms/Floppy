@@ -1916,6 +1916,7 @@ def cache_status(request):
                 "is_refreshing": is_stale,
                 "recently_built": recently_built,
                 "any_range_refreshing": sync_running,
+                "background_refreshing": statistics_sync.background_refreshing(request.user.id),
                 "refresh_scheduled": False,
             }
         )

@@ -882,6 +882,12 @@ paths:
           type: integer
         description: Restrict music entries to one artist's album id.
       - in: query
+        name: artwork
+        schema:
+          type: string
+        description: '`list` adds `landscape`, `landscape_pending` and `release_year`
+          to every grouped entry.'
+      - in: query
         name: end_date
         schema:
           type: string
@@ -897,6 +903,11 @@ paths:
         schema:
           type: string
         description: Filter by genre name.
+      - in: query
+        name: genre_any
+        schema:
+          type: string
+        description: Match any comma-separated name across genres and implied genres.
       - in: query
         name: implied_genre
         schema:
@@ -1046,6 +1057,12 @@ paths:
         name: album
         schema:
           type: integer
+      - in: query
+        name: artwork
+        schema:
+          type: string
+        description: '`list` adds `landscape`, `landscape_pending` and `release_year`
+          to every entry.'
       - in: path
         name: day_key
         schema:
@@ -1058,6 +1075,10 @@ paths:
           type: integer
       - in: query
         name: genre
+        schema:
+          type: string
+      - in: query
+        name: genre_any
         schema:
           type: string
       - in: query
@@ -1257,6 +1278,10 @@ paths:
           - episode
       - in: query
         name: genre
+        schema:
+          type: string
+      - in: query
+        name: genre_any
         schema:
           type: string
       - in: query
@@ -3543,8 +3568,13 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: true
+              $ref: '#/components/schemas/EpisodeWatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EpisodeWatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EpisodeWatchRequest'
       security:
       - bearerAuth: []
       - ApiKeyAuth: []
@@ -5864,6 +5894,37 @@ paths:
                     type: object
                     additionalProperties: true
           description: ''
+  /api/v1/statistics/refresh/:
+    get:
+      operationId: getStatisticsRefreshStatus
+      description: Report background work and whether a named range is ready.
+      parameters:
+      - in: query
+        name: range_name
+        schema:
+          type: string
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - refreshing
+                - range_stale
+                properties:
+                  refreshing:
+                    type: boolean
+                  range_stale:
+                    type: boolean
+          description: ''
+      x-required-scope: statistics:read
   /api/v1/sync/bootstrap/:
     post:
       operationId: api_v1_sync_bootstrap_create
@@ -8040,6 +8101,32 @@ components:
       - guest_stars
       - runtime
       - season_number
+    EpisodeWatchRequest:
+      type: object
+      description: Optional values when recording an episode watch.
+      properties:
+        start_date:
+          type: string
+          description: ISO 8601 date or date-time accepted by this deployment.
+          nullable: true
+        end_date:
+          type: string
+          description: ISO 8601 date or date-time accepted by this deployment.
+          nullable: true
+        status:
+          oneOf:
+          - type: integer
+          - type: string
+        score:
+          type: number
+          format: double
+          maximum: 10
+          minimum: 0
+          nullable: true
+        external_id:
+          type: string
+        library_media_type:
+          type: string
     FloppyPlayDate:
       type: object
       properties:

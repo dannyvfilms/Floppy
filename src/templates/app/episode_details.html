@@ -10,6 +10,9 @@
 {% block title %}{{ episode_title }} - {{ show_title }} - Floppy{% endblock title %}
 
 {% block content %}
+{% if not public_view %}
+<span hidden data-episode-runtime-url="{% url 'api_media_episode_runtime' media_type='tv' source=source media_id=media_id season_number=season_number episode_number=episode_number %}" data-episode-runtime-library="{% if parent_media_type == 'anime' %}anime{% endif %}"></span>
+{% endif %}
 {# Top section — mirrors media_details.html layout exactly #}
 <div class="flex flex-col md:flex-row gap-8 md:gap-10 mb-2 md:mb-8">
   <div class="w-full md:w-1/4 max-w-[250px] mx-auto md:mx-0">

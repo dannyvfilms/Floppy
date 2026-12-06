@@ -104,6 +104,7 @@ class ListedSitesGuardTests(TestCase):
             "    Movie.objects.filter(user=request.user).update(status='Completed')\n"
             "    qs = Episode.objects.filter(pk=1)\n"
             "    qs.update(score=3)\n"
+            "    Episode.ratings.filter(pk=1).update(score=3)\n"
             "    seasons = Season.objects.filter(pk=1)\n"
             "    seasons.bulk_update([], ['status'])\n"
             "    settings = {}\n"
@@ -117,7 +118,7 @@ class ListedSitesGuardTests(TestCase):
         scanner.visit(ast.parse(source))
         self.assertEqual(
             sorted((site.function, site.model) for site in scanner.sites),
-            [("view", "Episode"), ("view", "Movie"), ("view", "Season")],
+            [("view", "Episode"), ("view", "Episode"), ("view", "Movie"), ("view", "Season")],
         )
 
 

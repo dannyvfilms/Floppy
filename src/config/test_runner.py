@@ -591,7 +591,7 @@ class ResilientDiscoverRunner(DiscoverRunner):
                 # syncdb has created the tables. Install the real triggers before
                 # Django clones the test database for its parallel workers.
                 registry = import_module(
-                    "app.migrations.0236_identity_database_triggers"
+                    "app.migrations.0238_identity_database_triggers"
                 )
                 with connections[using].schema_editor() as editor:
                     registry.uninstall(None, editor)

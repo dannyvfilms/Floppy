@@ -6,6 +6,7 @@ from integrations import (
     tmdb_views,
     views,
     wetrakr_views,
+    youtube_views,
 )
 
 urlpatterns = [
@@ -107,6 +108,12 @@ urlpatterns = [
     ),
     path("import/kitsu", views.import_kitsu, name="import_kitsu"),
     path("import/mangabaka", views.import_mangabaka, name="import_mangabaka"),
+    path("import/mangabaka/connect", views.mangabaka_connect, name="mangabaka_connect"),
+    path(
+        "import/mangabaka/disconnect",
+        views.mangabaka_disconnect,
+        name="mangabaka_disconnect",
+    ),
     path("import/yamtrack", views.import_yamtrack, name="import_yamtrack"),
     path("import/clz", views.import_clz, name="import_clz"),
     path("import/hltb", views.import_hltb, name="import_hltb"),
@@ -409,6 +416,17 @@ urlpatterns = [
         name="tautulli_webhook_reset",
     ),
     path("import/tautulli", tautulli_views.import_tautulli, name="import_tautulli"),
+    path("youtube/connect", youtube_views.youtube_connect, name="youtube_connect"),
+    path(
+        "youtube/disconnect",
+        youtube_views.youtube_disconnect,
+        name="youtube_disconnect",
+    ),
+    path(
+        "import/youtube-history",
+        youtube_views.import_youtube_history,
+        name="import_youtube_history",
+    ),
     path(
         "webhook/tautulli/<str:token>",
         tautulli_views.tautulli_webhook,

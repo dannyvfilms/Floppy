@@ -24,7 +24,8 @@ from app.models import (
     Sources,
     Status,
 )
-from app.providers import tmdb
+from app.models.episode_runtimes import usable_runtime_minutes
+from app.providers import services, tmdb
 from app.services import metadata_fields, metadata_resolution
 from app.services.floppy_identity import (
     PUBLIC_DETAIL_SOURCES,
@@ -36,7 +37,11 @@ from app.services.metadata_projection import project_item_metadata
 from integrations.state.ratings import rating_edit
 
 from .authentication import HasScope
-from .contract_serializers import DetailErrorSerializer
+from .contract_serializers import (
+    DetailErrorSerializer,
+    EpisodeRuntimeRequestSerializer,
+    EpisodeRuntimeResponseSerializer,
+)
 from .errors import failure_response
 from .fork_views_settings import _demo_denied
 from .helpers import (
@@ -279,6 +284,78 @@ class FloppyMetadataFieldView(drf_views.APIView):
             return Response(metadata_fields.selection_controls(selection, identity, can_edit=True), headers=PRIVATE_METADATA_HEADERS)
         selection = metadata_fields.archived_metadata_fields(identity, request.user)
         return Response(metadata_fields.selection_controls(selection, identity, can_edit=bool(selection["active_fields"])), headers=PRIVATE_METADATA_HEADERS)
+
+
+class MediaEpisodeRuntimeView(drf_views.APIView):
+    """Resolve an episode runtime without delaying its detail page."""
+
+    @extend_schema(
+        parameters=[MEDIA_TYPE_TV_ONLY_PARAM],
+        request=EpisodeRuntimeRequestSerializer,
+        responses={200: EpisodeRuntimeResponseSerializer},
+    )
+    def post(self, request, media_type, source, media_id, season_number, episode_number):
+        """Fetch and cache a missing runtime for one episode."""
+        if media_type != MediaTypes.TV.value or not check_valid_type(media_type):
+            return Response({"detail": "Episodes are supported only for 'tv'."}, status=HTTP.BAD_REQUEST)
+        from .helpers import check_source_type, resolve_item_queryset
+
+        if not check_source_type(media_type, source):
+            return Response({"detail": "Unsupported source."}, status=HTTP.BAD_REQUEST)
+        library_type = request.data.get("library_media_type") or None
+        item = resolve_item_queryset(
+            media_id, source, MediaTypes.EPISODE.value,
+            season_number=season_number, episode_number=episode_number,
+            library_media_type=library_type,
+        ).first()
+        runtime = usable_runtime_minutes(item.runtime_minutes) if item else None
+        if runtime is None:
+            try:
+                from app.services.order_resolution import (
+                    active_order,
+                    order_from_media_id,
+                )
+
+                with services.interactive_request_scope():
+                    language = metadata_resolution.metadata_language_default(request.user)
+                    order = order_from_media_id(media_id, source) or active_order(request.user, media_id, source)
+                    try:
+                        if source == Sources.TMDB.value and order is None:
+                            metadata = tmdb.episode(media_id, season_number, episode_number,
+                                                    language=language, require_runtime=True)
+                        else:
+                            metadata = services.get_media_metadata(
+                                MediaTypes.EPISODE.value, media_id, source, [int(season_number)],
+                                episode_number=int(episode_number), user=request.user, language=language,
+                            )
+                    except services.ProviderAPIError:
+                        metadata = {}
+                runtime = usable_runtime_minutes(metadata.get("runtime_minutes"))
+                if runtime is None:
+                    with services.interactive_request_scope():
+                        seasons = services.get_media_metadata(
+                            "tv_with_seasons", media_id, source, [int(season_number)],
+                            user=request.user, language=language,
+                        )
+                    rows = seasons.get(f"season/{season_number}", {}).get("episodes", [])
+                    row = next((row for row in rows if str(row.get("episode_number")) == str(episode_number)), {})
+                    runtime = usable_runtime_minutes(row.get("runtime"))
+            except (services.ProviderAPIError, ValueError):
+                logger.warning("Could not resolve episode runtime for %s S%sE%s", media_id, season_number, episode_number)
+        if runtime is not None and item is not None:
+            item.refresh_from_db(fields=["runtime_minutes"])
+            if usable_runtime_minutes(item.runtime_minutes) is None:
+                item.runtime_minutes = runtime
+                item.save(update_fields=["runtime_minutes"])
+                from app.models import MetadataBackfillField
+                from app.tasks_backfill_state import (
+                    _schedule_metadata_statistics_refresh,
+                )
+
+                _schedule_metadata_statistics_refresh([item], MetadataBackfillField.RUNTIME, "episode_runtime_lookup")
+            else:
+                runtime = usable_runtime_minutes(item.runtime_minutes)
+        return Response({"runtime_minutes": runtime})
 
 
 # /api/v1/metadata/items/[item_id]/image/

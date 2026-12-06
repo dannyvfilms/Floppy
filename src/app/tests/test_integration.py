@@ -32,7 +32,9 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         super().setUpClass()
         cls.playwright = sync_playwright().start()
         # use headless=False, slow_mo=200 to see the browser
-        cls.browser = cls.playwright.chromium.launch()
+        cls.browser = cls.playwright.chromium.launch(
+            executable_path=os.environ.get("FLOPPY_TEST_CHROMIUM") or None,
+        )
         # CI runners for this repo's full test suite (~2900 tests including
         # heavy benchmarks) get slow enough under load that the default 5s
         # expect() timeout occasionally races a real HTMX swap/navigation
@@ -427,6 +429,60 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
                     expect(modal).to_be_visible()
                     self.page.keyboard.press("Escape")
                     expect(modal).to_have_count(0)
+
+    def test_episode_start_now_receives_delayed_runtime(self):
+        """A late runtime updates the preset without changing the start time."""
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.page.add_init_script("""(() => {
+            const fetchOriginal = window.fetch.bind(window);
+            window.fetch = (url, options) => String(url).includes('/runtime')
+                ? new Promise(resolve => { window.resolveEpisodeRuntime = minutes => resolve(new Response(JSON.stringify({runtime_minutes: minutes}), {status: 200, headers: {'Content-Type': 'application/json'}})); })
+                : fetchOriginal(url, options);
+        })()""")
+        self.page.goto(self.live_server_url + reverse("episode_details", kwargs={
+            "source": "tmdb", "media_id": "1396", "title": "breaking-bad",
+            "season_number": 1, "episode_number": 1,
+        }))
+        self.assertEqual(self.page.locator("[data-episode-runtime-url]").count(), 1)
+        self.page.wait_for_function("() => window.floppyEpisodeRuntime")
+        self.page.wait_for_function("() => window.resolveEpisodeRuntime", timeout=5000)
+        self.page.get_by_role("button", name="Mark Watched").click()
+        modal = self.page.get_by_role("dialog", name="Episode 1")
+        expect(modal).to_be_visible()
+        modal.get_by_role("button", name=re.compile(r"^Presets:")).click()
+        self.page.get_by_role("radio", name="Start Now", exact=True).click()
+        starts = modal.get_by_role("button", name=re.compile(r"^Start:"))
+        ends = modal.get_by_role("button", name=re.compile(r"^End:"))
+        output = os.environ.get("FLOPPY_RUNTIME_SHOTS")
+        expect(starts).to_have_count(2)
+        expect(ends).to_have_count(2)
+        start = starts.nth(1).get_attribute("aria-label").split(": ", 1)[1]
+        initial_end = ends.nth(1).get_attribute("aria-label").split(": ", 1)[1]
+        self.assertEqual(start, initial_end)
+        if output:
+            self.page.screenshot(path=f"{output}/before.png")
+        self.page.evaluate("() => window.resolveEpisodeRuntime(42)")
+        expect(ends.nth(1)).not_to_have_attribute("aria-label", re.compile(re.escape(initial_end)))
+        self.assertTrue(starts.nth(1).get_attribute("aria-label").endswith(start))
+        end = ends.nth(1).get_attribute("aria-label").split(": ", 1)[1]
+        start_dt = datetime.strptime(start, "%I:%M %p")
+        end_dt = datetime.strptime(end, "%I:%M %p")
+        self.assertEqual((end_dt - start_dt).total_seconds() % 86400, 42 * 60)
+        if output:
+            self.page.screenshot(path=f"{output}/after.png")
+
+        modal.get_by_role("button", name="Close", exact=True).click()
+        self.page.reload()
+        self.page.wait_for_function("() => window.resolveEpisodeRuntime")
+        self.page.get_by_role("button", name="Mark Watched").click()
+        modal = self.page.get_by_role("dialog", name="Episode 1")
+        expect(modal).to_be_visible()
+        modal.get_by_role("button", name=re.compile(r"^Presets:")).click()
+        self.page.get_by_role("radio", name="Start Now", exact=True).click()
+        modal.get_by_role("button", name=re.compile(r"^End:")).first.click()
+        modal.get_by_role("button", name="End: Clear").click()
+        self.page.evaluate("() => window.resolveEpisodeRuntime(42)")
+        expect(modal.get_by_role("button", name="End: Not set")).to_be_visible()
 
     SHARED_MONTHS = (
         "Jan", "Feb", "Mar", "Apr", "May", "Jun",
