@@ -90,6 +90,11 @@ Django apps live under `src/`. Paths below are repository-relative.
   (plays, backfill and back-off) and `src/integrations/youtube_views.py`
   (connect). It writes the same `VideoPlay` rows as the plays API and Takeout,
   flagged `from_history_sync`. See `docs/integrations/youtube-history.md`.
+- **YouTube watch duration.** `src/app/play_duration.py` resolves per-play watch
+  time for readers. `src/app/services/youtube_duration.py` estimates and reconciles
+  complete viewing dates from provider evidence. The bounded background sweep is
+  registered in `src/app/tasks_youtube_game.py`. See
+  [YouTube history](../integrations/youtube-history.md#watch-time-and-evidence).
 - **YouTube game watch time.** `src/app/services/youtube_game.py` reads and
   backfills the tag and published runtime from the watch page.
   `src/app/services/youtube_game_watch.py` matches that tag to a game and

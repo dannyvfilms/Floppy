@@ -334,6 +334,7 @@ from app.tasks_youtube_game import (  # noqa: E402,F401
     backfill_youtube_game_tags,
     backfill_youtube_video_runtimes,
     lookup_youtube_game_tag,
+    reconcile_youtube_watch_durations,
 )
 
 RELEASE_BACKFILL_SOURCES = (

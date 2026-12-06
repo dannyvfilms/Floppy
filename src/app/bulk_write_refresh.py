@@ -626,6 +626,20 @@ BULK_WRITE_SITES = {
         "YamtrackImporter._apply_status_overrides",
         TV,
     ): (IMPORTER),
+    ("app/services/youtube_duration.py", "reconcile_days", "VideoPlay"): Refresh(
+        changes="Persist YouTube play duration estimates and evidence.",
+        view_caches="Cleared by the batched media change handler.",
+        statistics="The batched media change handler dirties the affected days.",
+        history="The batched media change handler invalidates the affected days.",
+        watch_state="Video estimates do not change watched state.",
+    ),
+    ("integrations/imports/youtube_history.py", "YouTubeHistorySync._sync_recent", "VideoPlay"): Refresh(
+        changes="Attest a successful sync observation window.",
+        view_caches="The duration reconciler clears caches if the estimate changes.",
+        statistics="The duration reconciler dirties any changed viewing day.",
+        history="The duration reconciler invalidates any changed viewing day.",
+        watch_state="Observation windows do not change watched state.",
+    ),
     (
         "integrations/imports/youtube_takeout.py",
         "YouTubeTakeoutImporter._add_plays",

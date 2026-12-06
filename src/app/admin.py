@@ -154,6 +154,7 @@ SpecialModels = [
     "DiscoverRowCache",
     "DeletedMedia",
     "DeletedEntry",
+    "DeletedYouTubePlay",
     "ConsumptionBatchItem",
     "PlaybackProgress",
     "ApplicationSettings",

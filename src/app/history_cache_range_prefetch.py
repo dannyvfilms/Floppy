@@ -159,7 +159,7 @@ class HistoryRangePrefetch:
                 VideoPlay.objects.filter(
                     video__user=user, end_date__gte=win_start, end_date__lt=win_end,
                 )
-                .select_related("video__item")
+                .select_related("video__item__video_game_tag")
                 .defer(*history_deferred_item_fields("video__item"))
             )
             self.videos_by_day = self._bucket(rows, lambda r: r.end_date)

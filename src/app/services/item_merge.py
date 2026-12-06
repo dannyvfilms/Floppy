@@ -174,12 +174,30 @@ def _move_children(row, twin) -> None:
                     play = twin.plays.select_for_update().get(external_id=child.external_id)
                     play.progress = max(play.progress, child.progress)
                     play.end_date = max(play.end_date, child.end_date)
+                    if child.observed_seconds is not None:
+                        play.observed_seconds = max(play.observed_seconds or 0, child.observed_seconds)
+                    if child.observed_started_at:
+                        play.observed_started_at = min(
+                            play.observed_started_at or child.observed_started_at,
+                            child.observed_started_at,
+                        )
+                    play.takeout_times = sorted(set(play.takeout_times) | set(child.takeout_times))
+                    if play.history_day is None:
+                        play.history_day = child.history_day
+                        play.history_order = child.history_order
+                        play.history_observed_at = child.history_observed_at
+                        play.window_start = child.window_start
+                        play.window_end = child.window_end
+                    play.estimated_seconds = None
+                    play.duration_evidence = []
                     play.from_takeout |= child.from_takeout
                     play.from_progress_report |= child.from_progress_report
                     play.from_history_sync |= child.from_history_sync
                     play.save(update_fields=[
                         "progress", "end_date", "from_takeout", "from_progress_report",
-                        "from_history_sync",
+                        "from_history_sync", "observed_seconds", "observed_started_at", "takeout_times",
+                        "history_day", "history_order", "history_observed_at",
+                        "window_start", "window_end", "estimated_seconds", "duration_evidence",
                     ])
                 child.delete()
 

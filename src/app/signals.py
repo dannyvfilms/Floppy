@@ -67,6 +67,7 @@ from app.models import (
     VideoGameTag,
     VideoPlay,
 )
+from app.models.video import DeletedYouTubePlay
 from app.services import podcast_plays, youtube_game_watch
 from lists.models import CustomList, CustomListItem
 
@@ -1559,6 +1560,22 @@ def refresh_history_cache_on_book_listening_session_change(
         history_specs=_history_specs([day_key] if day_key else []),
         statistics_day_values=[day_key] if day_key else [],
     )
+
+
+@receiver(pre_delete, sender=VideoPlay)
+def remember_deleted_youtube_play(sender, instance, using, origin, **kwargs):
+    """Suppress reimport of an explicitly removed YouTube video-day."""
+    if (
+        getattr(origin, "model", type(origin)) in (Video, VideoPlay)
+        and instance.external_id.startswith("youtube:")
+        and not _ACCOUNT_BEING_DELETED.get()
+        and not _IMPORTER_REPLACING_ROWS.get()
+        and not _MERGING_ITEMS.get()
+        and instance.video.item.source == Sources.YOUTUBE.value
+    ):
+        DeletedYouTubePlay.objects.using(using).get_or_create(
+            user_id=instance.video.user_id, external_id=instance.external_id,
+        )
 
 
 @receiver([post_save, post_delete], sender=VideoPlay)

@@ -468,3 +468,9 @@ above has no message whose loss matters, and polling never touches it.
 | `stats_sync_enqueue_failed` | the broker refused a sync; the reconciler will retry |
 
 `StatisticsSyncState.last_error` holds the last exception a sync raised.
+
+
+The [YouTube duration sweep](../integrations/youtube-history.md#watch-time-and-evidence)
+updates per-play watch estimates on the default worker. It dirties the days
+whose estimates changed, so Statistics, goals and top content use the same
+duration even when a filter hides the surrounding evidence.

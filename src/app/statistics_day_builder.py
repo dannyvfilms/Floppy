@@ -20,6 +20,7 @@ from app.play_duration import (
     elapsed_minutes,
     elapsed_minutes_by_hour,
     play_minutes,
+    video_play_seconds,
 )
 from app.services.identity_watches import effective_play_item
 from app.statistics_day_cache import (
@@ -590,6 +591,9 @@ def _build_prefetch_for_range(user, day_list):
                     "video__score",
                     "video__length_seconds",
                     "video__item__video_game_tag__runtime_seconds",
+                    "observed_seconds",
+                    "estimated_seconds",
+                    "duration_evidence",
                     "video__channel",
                 )
                 .iterator(chunk_size=2000),
@@ -1849,8 +1853,7 @@ def build_stats_for_day(
         missing_runtime += podcast_missing_runtime
 
     if MediaTypes.VIDEO.value in active_media_types:
-        # One play per watched day. Like History, a play counts the video's
-        # length; the position reached stands in when the length is unknown.
+        # One play per watched day, preferring reported position to runtime.
         if prefetch is not None:
             video_plays = prefetch.get("video_plays", {}).get(day, [])
         else:
@@ -1871,17 +1874,20 @@ def build_stats_for_day(
                     "video__score",
                     "video__length_seconds",
                     "video__item__video_game_tag__runtime_seconds",
+                    "observed_seconds",
+                    "estimated_seconds",
+                    "duration_evidence",
                     "video__channel",
                 )
                 .iterator(chunk_size=1000)
             )
         for play in video_plays:
-            seconds = (
-                play.get("video__length_seconds")
-                or play.get("video__item__video_game_tag__runtime_seconds")
-                or play.get("progress")
-                or 0
-            )
+            seconds = video_play_seconds(
+                play["progress"],
+                play["video__length_seconds"] or play["video__item__video_game_tag__runtime_seconds"],
+                observed=play["observed_seconds"], estimated=play["estimated_seconds"],
+                evidence=play["duration_evidence"],
+            ) or 0
             # Fractional minutes, so a 45 second video still counts and long
             # ones do not lose up to a minute per play.
             runtime_minutes = seconds / 60

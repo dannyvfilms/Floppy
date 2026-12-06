@@ -19,6 +19,7 @@ from app.history_cache_utils import (
     history_deferred_item_fields,
 )
 from app.models import Item, MediaTypes, Movie, MoviePlay
+from app.play_duration import tracked_video_play_seconds
 
 logger = logging.getLogger(__name__)
 
@@ -544,7 +545,8 @@ def _build_video_play_entry(play):
     played_at_local = _localize_datetime(play.end_date or video.created_at)
     if not played_at_local:
         return None
-    runtime_minutes = video.length_seconds // 60 if video.length_seconds else None
+    seconds = tracked_video_play_seconds(play)
+    runtime_minutes = seconds / 60 if seconds is not None else None
     return {
         "media_type": MediaTypes.VIDEO.value,
         "item": _serialize_item(video.item),

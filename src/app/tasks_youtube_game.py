@@ -108,3 +108,37 @@ def backfill_youtube_game_detail(user_id, game_id, token):
             cache.set(key, "", watch.SUMMARY_TTL)
         logger.info("youtube_game_detail_backfill finish game=%s batch=%s continuing=%s",
                     game_id, len(ids), continuing)
+
+
+@shared_task(name="Reconcile YouTube watch durations", ignore_result=True,
+             soft_time_limit=100, time_limit=120)
+def reconcile_youtube_watch_durations():
+    """Resume a bounded keyset sweep, revisiting old days as evidence changes."""
+    from collections import defaultdict
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from app import reconcile_state
+    from app.services.youtube_duration import _youtube_plays, reconcile_days
+
+    key = "youtube-watch-duration"
+    state = reconcile_state.should_run(key, 1)
+    if state is None or not reconcile_state.acquire(key, state):
+        return
+    logger.info("youtube_duration reconcile start cursor=%s", state.last_cursor_item_id)
+    try:
+        rows = list(_youtube_plays().filter(pk__gt=state.last_cursor_item_id)
+                    .order_by("pk").values_list(
+                        "pk", "video__user_id", "end_date", "history_day",
+                    )[:300])
+        days = defaultdict(set)
+        for _, user_id, when, original_day in rows:
+            days[user_id].add(original_day or timezone.localtime(when).date())
+        changed = sum(reconcile_days(user_id, dates) for user_id, dates in days.items())
+        state.last_cursor_item_id = rows[-1][0] if rows else 0
+        state.next_run_after = None if rows else timezone.now() + timedelta(hours=6)
+        state.save(update_fields=["last_cursor_item_id", "next_run_after"])
+        logger.info("youtube_duration reconcile finish rows=%s changed=%s", len(rows), changed)
+    finally:
+        reconcile_state.release(key)

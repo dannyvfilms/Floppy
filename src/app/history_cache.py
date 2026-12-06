@@ -1624,7 +1624,7 @@ def build_history_days(
 
         plays = (
             VideoPlay.objects.filter(video__user=user)
-            .select_related("video__item")
+            .select_related("video__item__video_game_tag")
             .defer(*history_deferred_item_fields("video__item"))
         )
         if start_date:

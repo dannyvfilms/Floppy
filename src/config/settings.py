@@ -2317,6 +2317,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "Sync IMDB ratings from datasets",
         "schedule": crontab(hour=5, minute=0),  # every day at 5 AM
     },
+    "reconcile_youtube_watch_durations": {
+        "task": "Reconcile YouTube watch durations",
+        "schedule": 60 * 2,
+    },
     "backfill_youtube_game_tags": {
         "task": "Backfill YouTube game tags",
         "schedule": 60 * 30,  # 20 videos per run keeps requests to YouTube slow

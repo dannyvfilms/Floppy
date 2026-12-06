@@ -1145,7 +1145,7 @@ def build_history_day(
                 end_date__gte=day_start,
                 end_date__lt=day_end,
             )
-            .select_related("video__item")
+            .select_related("video__item__video_game_tag")
             .defer(*history_deferred_item_fields("video__item"))
         )
         for play in plays:
