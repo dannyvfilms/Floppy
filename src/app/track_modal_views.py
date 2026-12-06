@@ -1501,6 +1501,11 @@ def _render_standard_track_modal(
             else None
         ),
         base_metadata,
+        (
+            episode_metadata
+            if media_type == MediaTypes.EPISODE.value and episode_number is not None
+            else None
+        ),
     )
     other_release_dates = _track_modal_other_release_dates(
         media_type,
@@ -1699,6 +1704,13 @@ def _render_standard_track_modal(
         date_suggestion=date_suggestion,
     )
     presentation["tabs"] = track_tabs_presentation(context)
+    if media_type == MediaTypes.EPISODE.value and episode_number is not None:
+        presentation["model"]["runtimeLookupUrl"] = reverse(
+            "api_media_episode_runtime",
+            kwargs={"media_type": "tv", "source": source, "media_id": media_id,
+                    "season_number": season_number, "episode_number": episode_number},
+        )
+        presentation["model"]["runtimeLibraryType"] = route_library_media_type or ""
     presentation["model"]["labels"].update(track_tab_labels(context))
     context["track_form_presentation"] = presentation
     response = render(

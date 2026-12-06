@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Button } from './Button';
 import { Icon } from './Icon';
@@ -219,6 +219,21 @@ export function TrackForm({
   const fieldErrors = { ...errors, ...localErrors };
   const selectedTab = activeTab === undefined ? localTab : activeTab;
 
+  const presetRuntime = Number((model?.fields || []).find(field => field.name === 'start_date')?.runtimeMinutes || 0);
+  useEffect(() => {
+    if (!presetRuntime || !appliedPreset || appliedPreset.id !== 'start-now'
+      || appliedPreset.start !== (values.start_date ?? '')
+      || appliedPreset.end !== (values.end_date ?? '')
+      || appliedPreset.start !== appliedPreset.end) return;
+    const start = new Date(appliedPreset.start.includes('T') ? appliedPreset.start : `${appliedPreset.start}T00:00:00`);
+    if (Number.isNaN(start.getTime())) return;
+    const end = valueFromDate(new Date(start.getTime() + presetRuntime * 60000), Boolean(model.trackTime));
+    if (end !== appliedPreset.end) {
+      onChange?.('end_date', end);
+      setAppliedPreset(current => current === appliedPreset ? { ...current, end } : current);
+    }
+  }, [presetRuntime, appliedPreset, values.start_date, values.end_date, model?.trackTime]);
+
   function selectTab(id) {
     if (activeTab === undefined) setLocalTab(id);
     onTabChange?.(id);
@@ -325,6 +340,7 @@ export function TrackForm({
   }
 
   function change(name, value) {
+    if (name === 'start_date' || name === 'end_date') setAppliedPreset(null);
     if (localErrors[name]) setLocalErrors(current => ({ ...current, [name]: '' }));
     onChange?.(name, value);
   }

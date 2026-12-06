@@ -1534,6 +1534,7 @@ def episode(
         or series_payload.get("localized_title"),
         "season_title": season_payload.get("season_title") or f"Season {season_number}",
         "episode_title": matched_episode.get("name") or f"Episode {episode_number}",
+        "runtime_minutes": matched_episode.get("runtime"),
         "image": matched_episode.get("image") or settings.IMG_NONE,
         "cast": [],
         "crew": [],

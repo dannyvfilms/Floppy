@@ -215,6 +215,11 @@ urlpatterns = [
         name="api_media_episode_metadata",
     ),
     re_path(
+        r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/(?P<season_number>\d+)/(?P<episode_number>\d+)/runtime/?$",
+        fork_views_metadata.MediaEpisodeRuntimeView.as_view(),
+        name="api_media_episode_runtime",
+    ),
+    re_path(
         r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/collection/entries/?$",
         fork_views_detail.MediaCollectionEntriesView.as_view(),
         name="api_media_collection_entries",

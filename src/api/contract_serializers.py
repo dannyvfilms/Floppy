@@ -3,6 +3,19 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+
+class EpisodeRuntimeRequestSerializer(serializers.Serializer):
+    """Optional library bucket for an episode runtime lookup."""
+
+    library_media_type = serializers.CharField(required=False, allow_blank=True)
+
+
+class EpisodeRuntimeResponseSerializer(serializers.Serializer):
+    """Resolved episode duration in minutes, or null when unavailable."""
+
+    runtime_minutes = serializers.IntegerField(allow_null=True)
+
+
 SCORED_AT_HELP = (
     "When the score was last set, changed or cleared; null when never scored "
     "or when the rating predates this field."
@@ -35,6 +48,17 @@ class StatusInputField(serializers.Field):
 )
 class DateOrDateTimeField(serializers.Field):
     """TRACK_TIME determines whether dates retain a time component."""
+
+
+class EpisodeWatchRequestSerializer(serializers.Serializer):
+    """Optional values when recording an episode watch."""
+
+    start_date = DateOrDateTimeField(required=False, allow_null=True)
+    end_date = DateOrDateTimeField(required=False, allow_null=True)
+    status = StatusInputField(required=False)
+    score = serializers.FloatField(min_value=0, max_value=10, required=False, allow_null=True)
+    external_id = serializers.CharField(required=False, allow_blank=True)
+    library_media_type = serializers.CharField(required=False, allow_blank=True)
 
 
 class HltbGameLengthSummarySerializer(serializers.Serializer):

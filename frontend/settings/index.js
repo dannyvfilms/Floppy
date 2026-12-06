@@ -19,6 +19,24 @@ import { Icon as WebIcon } from '../ui/IconRenderer.web.jsx';
 setIconRenderer((spec, options) => React.createElement(WebIcon, { spec, ...options }));
 watchDevicePose();
 
+// Share an in-flight request between the detail page and any dialog opened on it.
+const episodeRuntimeRequests = new Map();
+window.floppyEpisodeRuntime = (url, libraryType = '') => {
+  const key = `${url}|${libraryType}`;
+  if (!episodeRuntimeRequests.has(key)) {
+    const csrf = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)?.[1] || '';
+    const pending = fetch(url, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+      body: JSON.stringify({ library_media_type: libraryType }),
+    }).then(response => response.ok ? response.json() : null)
+      .then(data => data?.runtime_minutes || null).catch(() => null)
+      .then(minutes => { if (!minutes) episodeRuntimeRequests.delete(key); return minutes; });
+    episodeRuntimeRequests.set(key, pending);
+  }
+  return episodeRuntimeRequests.get(key);
+};
+
 // One small loader on every page; React/RNW are fetched only when a card appears.
 const roots = new Map();
 const renderers = {};
@@ -59,6 +77,11 @@ const hostsWithin = (element) => [
   (host.matches('[data-advanced-settings-root], [data-server-port-root], [data-about-card-root]') || !host.closest('[data-advanced-settings-root], [data-server-port-root], [data-about-card-root]')));
 
 async function mountWithin(element) {
+  const runtimeHosts = [
+    ...(element.matches?.('[data-episode-runtime-url]') ? [element] : []),
+    ...element.querySelectorAll?.('[data-episode-runtime-url]') || [],
+  ];
+  runtimeHosts.forEach(host => window.floppyEpisodeRuntime(host.dataset.episodeRuntimeUrl, host.dataset.episodeRuntimeLibrary));
   const hosts = hostsWithin(element);
   if (!hosts.length) return;
   // Islands mount side by side so one slow chunk never holds up the others.

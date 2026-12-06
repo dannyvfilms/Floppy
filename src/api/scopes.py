@@ -288,6 +288,7 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_metadata.MediaMetadataView": {"GET": "metadata:read"},
     "api.fork_views_metadata.MediaSeasonMetadataView": {"GET": "metadata:read"},
     "api.fork_views_metadata.MediaEpisodeMetadataView": {"GET": "metadata:read"},
+    "api.fork_views_metadata.MediaEpisodeRuntimeView": {"POST": _W},
     "api.fork_views_detail.MediaCollectionEntriesView": {"GET": _R},
     "api.fork_views_detail.MediaSeasonCollectionEntriesView": {"GET": _R},
     "api.fork_views_detail.MediaEpisodeCollectionEntriesView": {"GET": _R},

@@ -6,7 +6,11 @@ from typing import Any, NamedTuple
 
 from floppy_mcp.http_manifest import MCP_HTTP_MANIFEST
 
-from api.contract_serializers import DetailErrorSerializer, InfoResponseSerializer
+from api.contract_serializers import (
+    DetailErrorSerializer,
+    EpisodeWatchRequestSerializer,
+    InfoResponseSerializer,
+)
 
 SCHEMA_REGENERATION_COMMAND = (
     "SECRET=test-only uv run --no-sync python src/manage.py spectacular "
@@ -395,6 +399,7 @@ _STATIC_OPERATION_OVERRIDES = {
         "episodes/{episode_number}/watch/",
         "POST",
     ): {
+        "request": EpisodeWatchRequestSerializer,
         "responses": {
             201: _TRACKED_MEDIA_REF,
             404: DetailErrorSerializer,

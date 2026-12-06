@@ -82,6 +82,7 @@ import {
   loadLists,
   loadTags,
   loadTrack,
+  loadEpisodeRuntime,
   loadTrackTabs,
   saveArtwork,
   saveCriteria,
@@ -439,6 +440,20 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
   const historyStale = useRef(false);
 
   const isEpisode = identity?.mediaType === 'episode';
+  useEffect(() => {
+    if (!enabled || !isEpisode) return undefined;
+    let active = true;
+    loadEpisodeRuntime(identity).then(minutes => {
+      if (!active || !minutes) return;
+      setTrack(current => {
+        if (!current.open || !sameIdentity(current.identity, identity)
+          || (current.identity.libraryMediaType || '') !== (identity.libraryMediaType || '') || !current.model) return current;
+        return { ...current, model: { ...current.model, fields: current.model.fields.map(field =>
+          ['start_date', 'end_date'].includes(field.name) ? { ...field, runtimeMinutes: String(minutes) } : field) } };
+      });
+    });
+    return () => { active = false; };
+  }, [enabled, identity, isEpisode]);
   const isSeason = identity?.mediaType === 'season';
   const isAnime = identity?.mediaType === 'anime';
   const isComic = identity?.mediaType === 'comic';
@@ -604,6 +619,16 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
         tracked: loaded.tracked,
         values: initialTrackValues(trackModel),
       });
+      if (target.mediaType === 'episode') {
+        loadEpisodeRuntime(target).then(minutes => {
+          if (!minutes) return;
+          setTrack(current => !current.open || !sameIdentity(current.identity, target)
+            || (current.identity.libraryMediaType || '') !== (target.libraryMediaType || '') || !current.model ? current : {
+            ...current, model: { ...current.model, fields: current.model.fields.map(field =>
+              ['start_date', 'end_date'].includes(field.name) ? { ...field, runtimeMinutes: String(minutes) } : field) },
+          });
+        });
+      }
     } catch {
       setTrack({ ...EMPTY_TRACK, identity: target, open: true, status: 'error' });
     }

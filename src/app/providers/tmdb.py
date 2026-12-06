@@ -2563,13 +2563,17 @@ def _raise_cached_episode_error(status_code):
     )
 
 
-def episode(media_id, season_number, episode_number, language=None):
+def episode(media_id, season_number, episode_number, language=None, *, require_runtime=False):
     """Return the metadata for the selected episode from The Movie Database."""
     cache_key = _episode_cache_key(media_id, season_number, episode_number, language)
     data = cache.get(cache_key)
 
     if isinstance(data, dict) and EPISODE_ERROR_CACHE_KEY in data:
         _raise_cached_episode_error(data[EPISODE_ERROR_CACHE_KEY])
+
+    # Older cached episode payloads discarded the provider's runtime entirely.
+    if require_runtime and isinstance(data, dict) and "runtime_minutes" not in data:
+        data = None
 
     if data is None:
         url = (
@@ -2636,6 +2640,7 @@ def episode(media_id, season_number, episode_number, language=None):
             "season_title": season_metadata.get("season_title")
             or f"Season {season_number}",
             "episode_title": response.get("name") or f"Episode {episode_number}",
+            "runtime_minutes": response.get("runtime"),
             "synopsis": get_synopsis(response.get("overview")),
             "score": round(vote_average, 1) if vote_average else None,
             "score_count": vote_count or None,

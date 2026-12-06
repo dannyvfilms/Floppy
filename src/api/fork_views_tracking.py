@@ -19,7 +19,16 @@ from app.history_cache_utils import (
     UnsupportedHistoryMediaTypeError,
     normalize_history_media_type_tokens,
 )
-from app.models import BasicMedia, Episode, ItemTag, MediaTypes, Movie, Sources, Tag
+from app.models import (
+    BasicMedia,
+    Episode,
+    ItemTag,
+    MediaTypes,
+    Movie,
+    Sources,
+    Status,
+    Tag,
+)
 from app.providers import services
 from app.services import metadata_resolution
 from app.tag_views import tag_type_counts
@@ -28,13 +37,14 @@ from app.templatetags.app_tags import media_url
 from integrations.state.ratings import rating_edit
 
 from . import fork_helpers
-from .contract_serializers import DetailErrorSerializer
+from .contract_serializers import DetailErrorSerializer, EpisodeWatchRequestSerializer
 from .errors import failure_response
 from .helpers import (
     MEDIA_TYPE_MODEL_MAP,
     apply_episode_score,
     check_source_type,
     check_valid_type,
+    get_media_status,
     get_tracked_season,
     paginate_data,
     parse_limit_offset,
@@ -78,6 +88,7 @@ class MediaEpisodeWatchView(drf_views.APIView):
 
     @extend_schema(
         parameters=[MEDIA_TYPE_TV_ONLY_PARAM],
+        request=EpisodeWatchRequestSerializer,
         responses={404: DetailErrorSerializer},
     )
     @rating_edit
@@ -116,6 +127,24 @@ class MediaEpisodeWatchView(drf_views.APIView):
                     {"detail": "Invalid end_date format."},
                     status=HTTP.BAD_REQUEST,
                 )
+
+        raw_start_date = request.data.get("start_date")
+        try:
+            start_date = try_parse_datetime_input(raw_start_date) if raw_start_date else None
+        except (TypeError, ValueError):
+            return Response({"detail": "Invalid start_date format."}, status=HTTP.BAD_REQUEST)
+        if start_date and end_date and start_date > end_date:
+            return Response({"detail": "start_date must not be after end_date."}, status=HTTP.BAD_REQUEST)
+
+        raw_status = request.data.get("status")
+        if raw_status in (None, ""):
+            episode_status = Status.COMPLETED.value
+        elif isinstance(raw_status, (str, int)) and not isinstance(raw_status, bool):
+            episode_status = get_media_status(raw_status, reverse=True)
+        else:
+            episode_status = None
+        if episode_status is None:
+            return Response({"detail": "Invalid status."}, status=HTTP.BAD_REQUEST)
 
         external_id = (request.data.get("external_id") or "").strip() or None
 
@@ -156,6 +185,8 @@ class MediaEpisodeWatchView(drf_views.APIView):
             int(episode_number),
             end_date,
             external_id=external_id,
+            start_date=start_date,
+            status=episode_status,
         )
         if score_provided:
             apply_episode_score(related_season, episode_number, score)

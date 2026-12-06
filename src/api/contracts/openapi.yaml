@@ -2344,8 +2344,13 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: true
+              $ref: '#/components/schemas/EpisodeWatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EpisodeWatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EpisodeWatchRequest'
       security:
       - bearerAuth: []
       - ApiKeyAuth: []
@@ -4988,6 +4993,32 @@ components:
       - guest_stars
       - runtime
       - season_number
+    EpisodeWatchRequest:
+      type: object
+      description: Optional values when recording an episode watch.
+      properties:
+        start_date:
+          type: string
+          description: ISO 8601 date or date-time accepted by this deployment.
+          nullable: true
+        end_date:
+          type: string
+          description: ISO 8601 date or date-time accepted by this deployment.
+          nullable: true
+        status:
+          oneOf:
+          - type: integer
+          - type: string
+        score:
+          type: number
+          format: double
+          maximum: 10
+          minimum: 0
+          nullable: true
+        external_id:
+          type: string
+        library_media_type:
+          type: string
     GameDetails:
       type: object
       description: Game detail fields plus the provider-owned game-lengths record.

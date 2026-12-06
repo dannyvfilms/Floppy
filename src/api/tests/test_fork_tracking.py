@@ -104,6 +104,22 @@ class EpisodeWatchTests(FloppyApiTestCase):
         response = self._watch(1, payload={"end_date": "not-a-date"})
         self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
 
+    @patch("app.models.providers.services.get_media_metadata", side_effect=_season_metadata_side_effect)
+    def test_watch_saves_start_and_end(self, _mock):
+        response = self._watch(2, payload={"start_date": "2024-03-05T12:00:00Z", "end_date": "2024-03-05T12:42:00Z", "status": "In progress"})
+        self.assertEqual(response.status_code, HTTP.CREATED)
+        self.assertTrue(response.json()["start_date"].startswith("2024-03-05T12:00"))
+        self.assertEqual(response.json()["status"], 1)
+        self.assertTrue(Episode.objects.filter(related_season=self.season_medias[0], item__episode_number=2, status="In progress").exists())
+
+    def test_watch_rejects_inverted_dates(self):
+        response = self._watch(2, payload={"start_date": "2024-03-06", "end_date": "2024-03-05"})
+        self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
+
+    def test_watch_rejects_invalid_status(self):
+        response = self._watch(2, payload={"status": ["In progress"]})
+        self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
+
     @patch(
         "app.models.providers.services.get_media_metadata",
         side_effect=_season_metadata_side_effect,
