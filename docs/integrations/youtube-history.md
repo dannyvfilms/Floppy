@@ -158,7 +158,10 @@ than proof of time watched. Videos without any timing add plays but no minutes;
 rankings and percentages become more complete as metadata is found. The lookup
 continues in a single chain of bounded batches across all watched videos and
 pauses when YouTube rate-limits requests or repeated lookups fail. The scheduler
-recovers a lost chain after a pause or worker restart; unavailable items are retried later. Deleted, private,
+recovers a lost chain after a pause or worker restart. Videos are processed by
+their latest play, newest first; unavailable items are retried later. Each
+resolved runtime marks affected Statistics days for the existing snapshot sync,
+so shorter date ranges can update before the full history is processed. Deleted, private,
 live or otherwise unavailable videos may never provide a runtime.
 
 ## Sources considered

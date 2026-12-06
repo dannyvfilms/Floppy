@@ -264,23 +264,29 @@ def backfill_runtime_items(limit=RUNTIME_BACKFILL_BATCH):
     if cache.get(RATE_LIMIT_KEY):
         return 0
     now = timezone.now()
-    watched = VideoPlay.objects.filter(
-        video__item_id=OuterRef("pk"), video__length_seconds=0,
-    )
     due = (
-        Q(video_game_tag__isnull=True)
-        | Q(video_game_tag__runtime_seconds__isnull=True,
-            video_game_tag__checked_at__lte=now - UNAVAILABLE_BACKOFF,
-            video_game_tag__failures__lt=MAX_FAILURES)
-        | Q(video_game_tag__runtime_seconds__isnull=True,
-            video_game_tag__checked_at__lte=now - NOT_FOUND_RECHECK)
-        | Q(video_game_tag__runtime_seconds=0,
-            video_game_tag__checked_at__lte=now - NOT_FOUND_RECHECK)
+        Q(video__item__video_game_tag__isnull=True)
+        | Q(video__item__video_game_tag__runtime_seconds__isnull=True,
+            video__item__video_game_tag__checked_at__lte=now - UNAVAILABLE_BACKOFF,
+            video__item__video_game_tag__failures__lt=MAX_FAILURES)
+        | Q(video__item__video_game_tag__runtime_seconds__isnull=True,
+            video__item__video_game_tag__checked_at__lte=now - NOT_FOUND_RECHECK)
+        | Q(video__item__video_game_tag__runtime_seconds=0,
+            video__item__video_game_tag__checked_at__lte=now - NOT_FOUND_RECHECK)
     )
-    ids = list(Item.objects.filter(
-        Exists(watched), due, source=Sources.YOUTUBE.value,
-        media_type=MediaTypes.VIDEO.value,
-    ).order_by("-pk").values_list("pk", flat=True)[:limit])
+    plays = VideoPlay.objects.filter(
+        due, video__length_seconds=0, video__item__source=Sources.YOUTUBE.value,
+        video__item__media_type=MediaTypes.VIDEO.value,
+    ).order_by("-end_date", "-pk").values_list("video__item_id", flat=True)
+    ids, seen = [], set()
+    # One shared video may have many plays and viewers. Its newest play decides
+    # its place, but only one lookup is needed for the shared runtime.
+    for item_id in plays.iterator(chunk_size=100):
+        if item_id not in seen:
+            seen.add(item_id)
+            ids.append(item_id)
+        if len(ids) >= limit:
+            break
     completed = 0
     failures = 0
     for item_id in ids:

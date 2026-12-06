@@ -166,6 +166,31 @@ class LookupDueTests(TestCase):
             self.assertEqual(youtube_game.backfill_runtime_items(), 1)
         self.assertEqual(VideoGameTag.objects.get(item=self.item).runtime_seconds, 142)
 
+    def test_runtime_backfill_prioritizes_newest_play_not_item_creation(self):
+        from app.models import Video
+
+        self._play(timedelta(days=1))
+        video = Video.objects.get(item=self.item)
+        video.channel = "Channel"
+        video.save(update_fields=["channel"])
+        old = Item.objects.create(
+            media_id="old-video", source=Sources.YOUTUBE.value,
+            media_type=MediaTypes.VIDEO.value, title="Older video",
+        )
+        older_video = Video.objects.create(user=video.user, item=old, channel="Channel")
+        VideoPlay.objects.create(video=older_video, end_date=timezone.now() - timedelta(days=500), external_id="old")
+        with patch.object(youtube_game, "refresh_due_item", return_value="not_found") as refresh:
+            self.assertEqual(youtube_game.backfill_runtime_items(limit=1), 1)
+        refresh.assert_called_once_with(self.item.pk)
+
+    def test_runtime_backfill_looks_up_repeated_video_once_per_batch(self):
+        self._play(timedelta(days=1))
+        video = VideoPlay.objects.get(video__item=self.item).video
+        VideoPlay.objects.create(video=video, end_date=timezone.now(), external_id="replay")
+        with patch.object(youtube_game, "refresh_due_item", return_value="not_found") as refresh:
+            self.assertEqual(youtube_game.backfill_runtime_items(limit=2), 1)
+        refresh.assert_called_once_with(self.item.pk)
+
     def test_runtime_backfill_skips_recent_failures_and_known_runtime(self):
         self._play(timedelta(days=400))
         self._tag("unavailable", timedelta(minutes=5), failures=1)
