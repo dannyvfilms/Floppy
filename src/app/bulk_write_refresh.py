@@ -488,7 +488,7 @@ BULK_WRITE_SITES = {
     ("app/services/library_migration.py", "switch_tv_provider", SUPPRESS): MIGRATION,
     ("app/services/library_migration.py", "transfer_tv_tracking", TV): MIGRATION,
     ("app/services/library_migration.py", "transfer_tv_tracking", SEASON): MIGRATION,
-    ("app/services/library_migration.py", "transfer_tv_tracking", UNKNOWN): MIGRATION,
+    ("app/services/library_migration.py", "transfer_tv_tracking", EPISODE): MIGRATION,
     ("integrations/match_corrections.py", "_move_tv", EPISODE): MIGRATION,
     ("integrations/match_corrections.py", "_move_tv", SEASON): MIGRATION,
     ("integrations/match_corrections.py", "_move_tv", TV): MIGRATION,

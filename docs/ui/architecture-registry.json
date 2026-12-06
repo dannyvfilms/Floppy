@@ -1271,15 +1271,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium verified Compact and Comfortable Highlights widths and the compact desktop summary. The browser podcast poster was also rendered with its blur fill."
+          "evidence": "At a 360 px viewport, the daily hours and Wednesday values fit the compact cards with DejaVu Sans Bold. Chromium verified Compact and Comfortable Highlights widths and the compact desktop summary. The browser podcast poster was also rendered with its blur fill."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "The compact summary and podcast poster rendered in an iOS Expo preview, and the tablet toolbar rendered beside the hero on an iPad simulator. The account Mobile Grid preference has not been inspected in an iOS runtime."
+          "evidence": "Expo Go on an iPhone 18 Pro simulator rendered the compact summary cards at the shared minimum width. The compact summary and podcast poster rendered in an iOS Expo preview, and the tablet toolbar rendered beside the hero on an iPad simulator. The account Mobile Grid preference has not been inspected in an iOS runtime."
         },
         "android": {
           "status": "verified",
-          "evidence": "Android Expo Go rendered the shared Highlights rail in Compact and Comfortable preview states, plus the podcast poster and compact summary; account preference loading is covered structurally."
+          "evidence": "The compact summary cards rendered in Expo Go on an Android API 35 emulator. Android Expo Go rendered the shared Highlights rail in Compact and Comfortable preview states, plus the podcast poster and compact summary; account preference loading is covered structurally."
         }
       }
     },

@@ -253,7 +253,7 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
   const { width } = useWindowDimensions();
   const desktop = width >= 1024;
   const [rowWidth, setRowWidth] = useState(0);
-  const cardWidth = Math.max(114, Math.min(152, ((rowWidth || width) - 16) / 3));
+  const cardWidth = Math.max(124, Math.min(152, ((rowWidth || width) - 16) / 3));
   const gap = 8;
   const layout = {
     card: {
