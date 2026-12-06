@@ -1,4 +1,6 @@
 # FORK: serializers for fork-only endpoints (see fork_views.py).
+from functools import cached_property
+
 from rest_framework import serializers
 
 from .serializers import ItemSerializer
@@ -6,6 +8,12 @@ from .serializers import ItemSerializer
 
 class CollectionEntrySerializer(serializers.Serializer):
     """Serializer for owned-media collection entries."""
+
+    @cached_property
+    def _item_serializer(self):
+        # One per list: building ItemSerializer's fields for every row cost
+        # about a second on a 200-entry page.
+        return ItemSerializer()
 
     def to_representation(self, instance):
         """Transform a CollectionEntry into the API payload."""
@@ -15,7 +23,7 @@ class CollectionEntrySerializer(serializers.Serializer):
             score = getattr(media, "score", None)
         return {
             "id": instance.id,
-            "item": ItemSerializer().to_representation(instance.item),
+            "item": self._item_serializer.to_representation(instance.item),
             "media_type": instance.media_type,
             "resolution": instance.resolution,
             "hdr": instance.hdr,
