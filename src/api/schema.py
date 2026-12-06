@@ -189,6 +189,17 @@ MEDIA_TYPE_TV_ONLY_PARAM = OpenApiParameter(
 
 MEDIA_LIST_FILTER_PARAMS = [
     OpenApiParameter(
+        name="representation",
+        type=str,
+        location=OpenApiParameter.QUERY,
+        enum=["full", "sync"],
+        description=(
+            "Defaults to full. For movie and tv, sync returns only item identity, "
+            "basic metadata, status, dates, progress, notes and next-episode coordinates. "
+            "The pagination envelope is unchanged."
+        ),
+    ),
+    OpenApiParameter(
         name="updated_since",
         type=str,
         location=OpenApiParameter.QUERY,

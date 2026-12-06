@@ -738,15 +738,22 @@ class EpisodeSerializer(serializers.ModelSerializer):
                     ),
                 )
 
-        if hasattr(episode, "lists"):
-            lists = episode.lists
-        else:
-            lists = context.get("lists_by_number", {}).get(episode_number, [])
-            if not lists and item is not None:
-                lists_by_item_id = context.get("lists_by_item_id", {})
-                lists = lists_by_item_id.get(item.id, [])
+        sync_item_serializer = context.get("sync_item_serializer")
+        if sync_item_serializer is None:
+            if hasattr(episode, "lists"):
+                lists = episode.lists
+            else:
+                lists = context.get("lists_by_number", {}).get(episode_number, [])
+                if not lists and item is not None:
+                    lists_by_item_id = context.get("lists_by_item_id", {})
+                    lists = lists_by_item_id.get(item.id, [])
 
-        serialized_item = _ITEM_SERIALIZER.to_representation(item) if item else None
+        item_serializer = (
+            sync_item_serializer
+            if sync_item_serializer is not None
+            else _ITEM_SERIALIZER
+        )
+        serialized_item = item_serializer.to_representation(item) if item else None
         if serialized_item is not None:
             serialized_item["title"] = instance.get("name") or serialized_item["title"]
             if not serialized_item.get("release_datetime") and instance.get(
@@ -757,6 +764,16 @@ class EpisodeSerializer(serializers.ModelSerializer):
                         {"release_date": instance.get("air_date")},
                     )
                 )
+
+        if sync_item_serializer is not None:
+            return {
+                "id": item.id if item is not None else None,
+                "consumption_id": episode.id if episode is not None else None,
+                "item": serialized_item,
+                "tracked": tracked,
+                "status": 3 if tracked else None,
+                "progress": 1 if tracked else None,
+            }
 
         return {
             "id": item.id if item is not None else None,

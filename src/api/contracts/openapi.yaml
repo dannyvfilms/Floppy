@@ -2174,6 +2174,16 @@ paths:
           - weeks
           - years
       - in: query
+        name: representation
+        schema:
+          type: string
+          enum:
+          - full
+          - sync
+        description: Defaults to full. For movie and tv, sync returns only item identity,
+          basic metadata, status, dates, progress, notes and next-episode coordinates.
+          The pagination envelope is unchanged.
+      - in: query
         name: search
         schema:
           type: string
@@ -2290,7 +2300,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TrackedMediaEnvelope'
+                $ref: '#/components/schemas/MediaListRepresentations'
           description: ''
       x-required-scope: watchlist:read
   /api/v1/media/{media_type}/:
@@ -2535,6 +2545,16 @@ paths:
           - weeks
           - years
       - in: query
+        name: representation
+        schema:
+          type: string
+          enum:
+          - full
+          - sync
+        description: Defaults to full. For movie and tv, sync returns only item identity,
+          basic metadata, status, dates, progress, notes and next-episode coordinates.
+          The pagination envelope is unchanged.
+      - in: query
         name: search
         schema:
           type: string
@@ -2651,7 +2671,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TrackedMediaEnvelope'
+                $ref: '#/components/schemas/MediaListRepresentations'
           description: ''
       x-required-scope: watchlist:read
     post:
@@ -3029,6 +3049,15 @@ paths:
         description: Media type. Does not include `season`/`episode` — those are addressed
           via separate path segments under `tv`.
         required: true
+      - in: query
+        name: representation
+        schema:
+          type: string
+          enum:
+          - full
+          - sync
+        description: Defaults to full. Sync returns only max_progress, with the same
+          provider count and default as the full season detail.
       - in: path
         name: season_number
         schema:
@@ -3052,7 +3081,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CompleteMediaResponse'
+                $ref: '#/components/schemas/SeasonDetailRepresentations'
           description: ''
         '400':
           content:
@@ -8757,6 +8786,10 @@ components:
       - to_ts
       - total_release_group_count
       - user_id
+    MediaListRepresentations:
+      anyOf:
+      - $ref: '#/components/schemas/TrackedMediaEnvelope'
+      - $ref: '#/components/schemas/SyncMediaEnvelope'
     MediaTypeStatus:
       type: object
       description: Whether the media type of this item is enabled for the user.
@@ -8968,6 +9001,10 @@ components:
       - media_type
       - source
       - title
+    SeasonDetailRepresentations:
+      anyOf:
+      - $ref: '#/components/schemas/CompleteMediaResponse'
+      - $ref: '#/components/schemas/SyncSeasonDetailResponse'
     Show:
       type: object
       description: The parent show/podcast for an episode-like tracked media entry.
@@ -9003,6 +9040,152 @@ components:
         * `ready` - ready
         * `pending` - pending
         * `unavailable` - unavailable
+    SyncItemResponse:
+      type: object
+      description: Item metadata shared by compact responses.
+      properties:
+        media_id:
+          type: string
+          nullable: true
+        source:
+          type: string
+          nullable: true
+        media_type:
+          type: string
+        ids:
+          type: object
+          additionalProperties: {}
+        season_number:
+          type: integer
+          nullable: true
+        episode_number:
+          type: integer
+          nullable: true
+        title:
+          type: string
+          nullable: true
+        release_datetime:
+          type: string
+          format: date-time
+          nullable: true
+        runtime_minutes:
+          type: number
+          format: double
+          nullable: true
+        floppy_id:
+          type: string
+          format: uuid
+        floppy_kind:
+          type: string
+      required:
+      - episode_number
+      - ids
+      - media_id
+      - media_type
+      - release_datetime
+      - runtime_minutes
+      - season_number
+      - source
+      - title
+    SyncMediaEnvelope:
+      type: object
+      description: Paginated compact movie or TV list.
+      properties:
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncMediaResponse'
+      required:
+      - pagination
+      - results
+    SyncMediaResponse:
+      type: object
+      description: Movie or TV list row for synchronisation.
+      properties:
+        id:
+          type: integer
+          nullable: true
+        consumption_id:
+          type: integer
+          nullable: true
+        item:
+          allOf:
+          - $ref: '#/components/schemas/SyncItemResponse'
+          nullable: true
+        tracked:
+          type: boolean
+        status:
+          type: integer
+          nullable: true
+        progress:
+          type: number
+          format: double
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+        progressed_at:
+          type: string
+          format: date-time
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        episodes_left:
+          type: integer
+          nullable: true
+        next_episode:
+          allOf:
+          - $ref: '#/components/schemas/SyncNextEpisodeResponse'
+          nullable: true
+        entry_id:
+          type: integer
+      required:
+      - consumption_id
+      - created_at
+      - episodes_left
+      - id
+      - item
+      - next_episode
+      - notes
+      - progress
+      - progressed_at
+      - status
+      - tracked
+      - updated_at
+    SyncNextEpisodeResponse:
+      type: object
+      description: Coordinates of the next episode, without artwork or other UI metadata.
+      properties:
+        season_number:
+          type: integer
+        episode_number:
+          type: integer
+        air_date:
+          type: string
+          nullable: true
+        is_rewatch:
+          type: boolean
+      required:
+      - air_date
+      - episode_number
+      - is_rewatch
+      - season_number
+    SyncSeasonDetailResponse:
+      type: object
+      description: Provider season episode count, with the same default as full details.
+      properties:
+        max_progress:
+          type: integer
+      required:
+      - max_progress
     TrackMediaRequest:
       type: object
       description: Accepted provider, manual-item, and tracking fields.
