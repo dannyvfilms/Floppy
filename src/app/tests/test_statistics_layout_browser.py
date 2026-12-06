@@ -370,6 +370,7 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                 item=item,
                 user=user,
                 status=Status.COMPLETED.value,
+                score=hour % 10 + 1,
                 start_date=played,
                 end_date=played,
             )
@@ -389,6 +390,32 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                     for left, right in pairwise(boxes)
                 ]
                 self.assertGreaterEqual(min(gaps), 1, boxes)
+                for label in hours.get_by_role("img").all():
+                    shown = label.get_by_test_id("statistics-bar-label").evaluate_all(
+                        """els => els.map(el => ({
+                          centre: (el.getBoundingClientRect().left + el.getBoundingClientRect().right) / 2,
+                          cut: el.scrollWidth > el.clientWidth,
+                        }))""",
+                    )
+                    self.assertFalse(any(entry["cut"] for entry in shown), shown)
+                    spacing = [b["centre"] - a["centre"] for a, b in pairwise(shown)]
+                    self.assertGreaterEqual(min(spacing), 17, shown)
+                values = page.get_by_test_id("statistics-bar-value")
+                expect(values.first).to_be_visible()
+                ink = values.evaluate_all(
+                    """els => els.map(el => {
+                      const range = document.createRange();
+                      range.selectNodeContents(el);
+                      const box = range.getBoundingClientRect();
+                      return [box.left, box.right, box.top, box.bottom];
+                    })""",
+                )
+                clashes = [
+                    (a, b)
+                    for a, b in pairwise(ink)
+                    if b[0] < a[1] - 0.5 and b[2] < a[3] and a[2] < b[3]
+                ]
+                self.assertFalse(clashes, clashes)
 
     def test_populated_overview_panels_stay_inside_the_page(self):
         for width in (320, 360, 1280):
