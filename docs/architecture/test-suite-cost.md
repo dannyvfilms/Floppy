@@ -103,6 +103,24 @@ the cache in `setUp`. Regrouping also surfaced a real bug in
 the serving thread.
 
 
+## Documentation-only pull requests
+
+`test (3.12)` is a required check, so `app-tests.yml` starts for every pull
+request. It used to ignore `**/*.md` and `docs/**`, which left those pull
+requests blocked: a workflow that never starts never reports its check.
+
+The `Documentation only?` job now reads the pull request's test merge commit.
+If every changed path is Markdown or under `docs/` (a rename counts as both
+paths), the test, migration, OAuth and upgrade jobs are skipped, and
+`Documentation checks` runs the tests that read documents. None needs a
+database. `test (3.12)` passes only if that job passed and the suite was
+skipped for that reason. Pushes, publication and manual runs are never
+documentation-only, and a failed decision runs everything.
+
+Such a run proves nothing about the code, so `scripts/reuse_pr_tests.py` also
+requires the run's test shards to have succeeded. The publish gate after a
+documentation merge therefore runs in full, as it did before.
+
 ## Test mode and eager Celery: the paths the suite skips
 
 `config.test_settings` sets `TESTING` and runs Celery eagerly so that a save
