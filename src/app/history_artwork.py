@@ -60,7 +60,7 @@ def attach_list_art(days):
         row["id"]: row
         for row in Item.objects.filter(
             id__in={_item_id(entry) for entry in entries} - {None},
-        ).values("id", "image", "release_datetime", "source", "media_id")
+        ).values("id", "image", "release_datetime", "source", "media_id", "provider_external_ids")
     }
     posters = _poster_images(
         [
@@ -103,17 +103,18 @@ def attach_list_art(days):
         if media_type == MediaTypes.GAME.value and resolved:
             entry["landscape"] = resolved
             continue
-        key = backdrops.backdrop_cache_key(entry.get("item"))
+        identity = {**row, **(entry.get("item") or {}), "media_type": media_type}
+        key = backdrops.backdrop_cache_key(identity)
         if key:
-            wanted.append((entry, key))
+            wanted.append((entry, key, identity))
 
-    cached = cache.get_many({key for _, key in wanted})
+    cached = cache.get_many({key for _, key, _ in wanted})
     missing = []
-    for entry, key in wanted:
+    for entry, key, identity in wanted:
         backdrop = cached.get(key)
         if backdrop is None:
             entry["landscape_pending"] = True
-            missing.append(entry["item"])
+            missing.append(identity)
         elif backdrop != settings.IMG_NONE:
             entry["landscape"] = backdrop
     if missing:

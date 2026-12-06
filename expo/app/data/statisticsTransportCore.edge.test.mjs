@@ -149,6 +149,7 @@ test('statisticsModelFromPayload answers with the empty model', () => {
   assert.equal(model.summary.total, 0);
   assert.equal(model.summary.typeLabel, 'titles');
   assert.deepEqual(model.highlights, []);
+  assert.deepEqual(model.highlightGoals, {});
   assert.equal(model.scaleMax, 10);
   assert.equal(model.rangeName, '');
   assert.deepEqual(model.mediaTypeOptions, []);
@@ -167,10 +168,12 @@ test('statisticsModelFromPayload selects the single type and its colors', () => 
       score_distribution: { datasets: [{ label: 'Movie', background_color: '#123456' }] },
       history_highlights: { first_play: { title: 'A', media_type: 'movie' } },
     },
+    highlightGoals: { all: [], byType: { movie: [{ key: 'rated', title: 'A' }] } },
   }, ['movie']);
   assert.equal(model.summary.total, 4);
   assert.equal(model.summary.typeLabel, 'films');
   assert.equal(model.highlights[0].key, 'first');
+  assert.deepEqual(model.highlightGoals.byType.movie, [{ key: 'rated', title: 'A' }]);
   assert.deepEqual(model.mediaTypeOptions, [{ value: 'movie', label: 'Movie' }]);
   assert.deepEqual(model.charts.completion.rows, [{ label: 'Movie', color: '#123456', completed: 0, total: 4 }]);
   assert.deepEqual(model.overviews, []);

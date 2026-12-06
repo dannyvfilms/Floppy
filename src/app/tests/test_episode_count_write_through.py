@@ -6,7 +6,7 @@ from django.core.cache import cache
 from django.db.models.signals import post_save
 from django.test import TestCase
 
-from app.metadata_utils import store_provider_episode_count
+from app.metadata_utils import read_only_provider_counts, store_provider_episode_count
 from app.models import Item, MediaTypes, Sources
 from app.providers import tmdb, tvdb
 
@@ -179,6 +179,18 @@ class TmdbFetchWriteThroughTests(TestCase):
         self.assertEqual(self.season.provider_episode_count, 2)
         self.assertEqual(self.show.provider_episode_count, 20)
 
+    def test_cold_preview_preserves_stored_tmdb_counts(self):
+        Item.objects.update(provider_episode_count=8)
+        with read_only_provider_counts():
+            payload = tmdb.tv_with_seasons("900", [1])
+
+        self.assertEqual(len(payload["season/1"]["episodes"]), 2)
+        self.assertEqual(set(Item.objects.values_list("provider_episode_count", flat=True)), {8})
+        cache.clear()
+        tmdb.tv_with_seasons("900", [1])
+        self.season.refresh_from_db()
+        self.assertEqual(self.season.provider_episode_count, 2)
+
     def test_cached_read_touches_no_row(self):
         tmdb.tv_with_seasons("900", [1])
 
@@ -249,3 +261,12 @@ class TvdbFetchWriteThroughTests(TestCase):
                 "81797", [1], routed_media_type=MediaTypes.ANIME.value,
             )
         self.assertEqual(self.request.call_count, 1)
+
+    def test_cold_preview_preserves_stored_tvdb_count(self):
+        Item.objects.filter(pk=self.season.pk).update(provider_episode_count=8)
+        with read_only_provider_counts():
+            payload = tvdb.tv_with_seasons("81797", [1], routed_media_type=MediaTypes.ANIME.value)
+
+        self.assertEqual(len(payload["season/1"]["episodes"]), 2)
+        self.season.refresh_from_db()
+        self.assertEqual(self.season.provider_episode_count, 8)

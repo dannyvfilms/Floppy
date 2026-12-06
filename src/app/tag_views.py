@@ -586,6 +586,10 @@ def tag_bulk_toggle(request):
             [ItemTag(tag=tag, item_id=item_id) for item_id in item_ids],
             ignore_conflicts=True,
         )
+        # Bulk creation skips the ItemTag ranking invalidation signal.
+        from app.statistics_cache import invalidate_statistics_cache
+
+        invalidate_statistics_cache(request.user.id)
     else:
         ItemTag.objects.filter(tag=tag, item_id__in=item_ids).delete()
     cache_utils.clear_library_view_caches(request.user.id, cache_utils.TAGS)

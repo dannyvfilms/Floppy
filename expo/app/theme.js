@@ -290,6 +290,7 @@ const makeRailPalette = () => ({
 export const railPalette = liveObject(makeRailPalette);
 
 const makeStatisticsPalette = () => ({
+  light: getTheme().scheme === 'light',
   background: palette.background,
   surface: palette.surface,
   surfaceStrong: palette.surfaceStrong,

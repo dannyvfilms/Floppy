@@ -479,11 +479,29 @@ class CLZMediaTypeTests(TestCase):
     def test_overwrite_deletes_the_emptied_placeholder(self):
         """The old Movie placeholder goes once nothing references it."""
         old_item, _, wishlist = self.legacy_movie_import()
+        address = old_item.floppy_identity
         wishlist.customlistitem_set.all().delete()
 
         self.run_import(CLZ_COMICS_EXPORT_CSV, mode="overwrite")
 
         self.assertFalse(Item.objects.filter(id=old_item.id).exists())
+        address.refresh_from_db()
+        self.assertIsNone(address.item_id)
+        self.assertEqual(address.original_item_id, old_item.pk)
+        self.assertEqual(address.original_title, "Death Note [GER]")
+
+    def test_overwrite_keeps_an_explicitly_linked_old_movie(self):
+        from app.services.floppy_identity import set_relationship
+
+        old, _, wishlist = self.legacy_movie_import()
+        alternate = Item.objects.create(source="tmdb", media_type="movie", media_id="810", title="Alternate")
+        CustomListItem.objects.create(custom_list=wishlist, item=alternate)
+        set_relationship(self.user, old.floppy_identity, alternate.floppy_identity, "link")
+        wishlist.customlistitem_set.filter(item=old).delete()
+
+        self.run_import(CLZ_COMICS_EXPORT_CSV, mode="overwrite")
+
+        self.assertTrue(Item.objects.filter(pk=old.pk).exists())
 
     def test_overwrite_reports_old_wishlist_rows_without_deleting(self):
         """A same-titled Movie wishlist entry is reported, never removed.

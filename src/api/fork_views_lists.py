@@ -23,7 +23,11 @@ from lists.models import (
 )
 from lists.tiers import TierError, clean_tiers, resolve_tiers
 from lists.views_add_reorder import apply_full_order, apply_reorder_action
-from lists.views_helpers import list_has_item_identity
+from lists.views_helpers import (
+    add_list_item_once,
+    list_has_item_identity,
+    new_manual_list_items,
+)
 from lists.views_recommendations import get_or_create_recommendation_item
 from lists.views_tiers import apply_fill, apply_undo
 
@@ -241,9 +245,8 @@ class ListItemsBulkAddView(drf_views.APIView):
             return Response({"detail": "'item_ids' must contain at most 500 item ids."}, status=HTTP.BAD_REQUEST)
         with transaction.atomic():
             CustomListItem.objects.lock_custom_lists([custom_list.id])
-            items = Item.objects.in_bulk({int(value) for value in item_ids})
-            existing = set(CustomListItem.objects.filter(custom_list=custom_list, item_id__in=items).values_list("item_id", flat=True))
-            new_items = [item for item_id, item in items.items() if item_id not in existing]
+            items = Item.objects.select_related("floppy_identity").in_bulk({int(value) for value in item_ids})
+            new_items = new_manual_list_items(custom_list, items.values(), request.user)
             created = CustomListItem.objects.bulk_create([
                 CustomListItem(custom_list=custom_list, item=item, added_by=request.user)
                 for item in new_items
@@ -727,7 +730,7 @@ class ListRecommendationsView(drf_views.APIView):
                 "Could not resolve item.", e, status=HTTP.BAD_GATEWAY
             )
 
-        if list_has_item_identity(custom_list, item):
+        if list_has_item_identity(custom_list, item, viewer=request.user):
             return Response(
                 {"detail": f'"{item.title}" is already in this list.'},
                 status=HTTP.CONFLICT,
@@ -776,13 +779,8 @@ class ListRecommendationDecisionView(drf_views.APIView):
         recommender_name = recommendation.recommender_display_name
 
         if decision == "approve":
-            added = False
-            if not custom_list.items.filter(id=item.id).exists():
-                CustomListItem.objects.create(
-                    custom_list=custom_list,
-                    item=item,
-                    added_by=request.user,
-                )
+            added = add_list_item_once(custom_list, item, request.user, added_by=request.user)
+            if added:
                 ListActivity.objects.create(
                     custom_list=custom_list,
                     user=request.user,
@@ -790,7 +788,6 @@ class ListRecommendationDecisionView(drf_views.APIView):
                     item=item,
                     details=f"Recommended by {recommender_name}",
                 )
-                added = True
             recommendation.delete()
             return Response(
                 {"approved": True, "added": added},

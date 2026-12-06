@@ -119,6 +119,195 @@ class BackfillImdbGamePersonProfilesTaskTests(TestCase):
 
 
 class SyncImdbRatingsTaskTests(TestCase):
+    def test_exact_episode_rating_does_not_require_or_replace_a_parent_mapping(self):
+        from app.services.episode_evidence import replace_provider_observations
+        from app.services.imdb_ratings import sync_episode_ratings
+
+        item = Item.objects.create(
+            media_id="1396",
+            source="tmdb",
+            media_type="episode",
+            title="Pilot",
+            season_number=1,
+            episode_number=1,
+            provider_episode_id="62085",
+            provider_external_ids={"imdb_id": "tt0903747"},
+        )
+        observation = replace_provider_observations(
+            "tmdb",
+            "1396",
+            1,
+            issuer="tmdb_episode_details",
+            subject="episode:1",
+            order_key="default",
+            edition="default",
+            observations=[
+                {
+                    "native_id": "62085",
+                    "episode_number": 1,
+                    "cross_ids": {"imdb": "tt0959621"},
+                },
+            ],
+        )
+        seen_revision = observation.revision
+        with (
+            patch("app.providers.imdb_datasets.download_episode_map") as positions,
+            patch(
+                "app.providers.imdb_datasets.download_ratings",
+                return_value={"tt0959621": (8.5, 200)},
+            ) as ratings,
+        ):
+            self.assertEqual(sync_episode_ratings(), 1)
+        positions.assert_not_called()
+        ratings.assert_called_once_with({"tt0959621"})
+        item.refresh_from_db()
+        observation.refresh_from_db()
+        self.assertEqual(observation.revision, seen_revision)
+        self.assertTrue(observation.current)
+        self.assertEqual(item.provider_external_ids, {"imdb_id": "tt0903747"})
+        self.assertEqual(
+            (item.imdb_rating_tconst, item.imdb_rating_match), ("tt0959621", "provider")
+        )
+        self.assertEqual((item.imdb_rating, item.imdb_rating_count), (8.5, 200))
+
+    def test_conflicting_episode_evidence_removes_a_rating_for_the_old_title(self):
+        from app.services.episode_evidence import replace_provider_observations
+        from app.services.imdb_ratings import sync_episode_ratings
+
+        item = Item.objects.create(
+            media_id="1396",
+            source="tmdb",
+            media_type="episode",
+            title="Pilot",
+            season_number=1,
+            episode_number=1,
+            provider_episode_id="62085",
+            imdb_rating=8.5,
+            imdb_rating_count=200,
+            imdb_rating_tconst="tt0959621",
+            imdb_rating_match="position",
+        )
+        for issuer, subject, imdb_id in (
+            ("tmdb_season_listing", "season:1", "tt0959621"),
+            ("tmdb_episode_details", "episode:1", "tt1054724"),
+        ):
+            replace_provider_observations(
+                "tmdb",
+                "1396",
+                1,
+                issuer=issuer,
+                subject=subject,
+                order_key="default",
+                edition="default",
+                observations=[
+                    {
+                        "native_id": "62085",
+                        "episode_number": 1,
+                        "cross_ids": {"imdb": imdb_id},
+                    },
+                ],
+            )
+        with patch("app.providers.imdb_datasets.download_ratings") as ratings:
+            self.assertEqual(sync_episode_ratings(), 1)
+        ratings.assert_not_called()
+        item.refresh_from_db()
+        self.assertIsNone(item.imdb_rating)
+        self.assertIsNone(item.imdb_rating_count)
+        self.assertIsNone(item.imdb_rating_tconst)
+        self.assertEqual(item.provider_episode_id, "62085")
+
+    def test_withdrawn_official_imdb_reference_clears_the_previous_rating(self):
+        from app.services.episode_evidence import replace_provider_observations
+        from app.services.imdb_ratings import sync_episode_ratings
+
+        item = Item.objects.create(
+            source="tmdb",
+            media_id="1396",
+            media_type="episode",
+            title="Pilot",
+            season_number=1,
+            episode_number=1,
+            provider_episode_id="62085",
+        )
+        address = {"native_id": "62085", "episode_number": 1}
+        detail = {
+            "issuer": "tmdb_episode_details",
+            "subject": "episode:1",
+            "order_key": "default",
+            "edition": "default",
+        }
+        replace_provider_observations(
+            "tmdb",
+            "1396",
+            1,
+            **detail,
+            observations=[{**address, "cross_ids": {"imdb": "tt0959621"}}],
+        )
+        with patch(
+            "app.providers.imdb_datasets.download_ratings",
+            return_value={"tt0959621": (8.5, 200)},
+        ):
+            self.assertEqual(sync_episode_ratings(), 1)
+        replace_provider_observations(
+            "tmdb",
+            "1396",
+            1,
+            **detail,
+            observations=[address],
+        )
+        with patch("app.providers.imdb_datasets.download_ratings") as ratings:
+            self.assertEqual(sync_episode_ratings(), 1)
+        ratings.assert_not_called()
+        item.refresh_from_db()
+        self.assertEqual(
+            (
+                item.imdb_rating,
+                item.imdb_rating_count,
+                item.imdb_rating_tconst,
+                item.imdb_rating_match,
+            ),
+            (None, None, None, None),
+        )
+        self.assertEqual(item.provider_episode_id, "62085")
+
+    def test_ratings_outage_keeps_a_score_only_for_the_same_known_subject(self):
+        from app.services.imdb_ratings import sync_episode_ratings
+
+        Item.objects.create(
+            source="tmdb",
+            media_id="1396",
+            media_type="tv",
+            title="Breaking Bad",
+            provider_external_ids={"imdb_id": "tt0903747"},
+        )
+        item = Item.objects.create(
+            source="tmdb",
+            media_id="1396",
+            media_type="episode",
+            title="Pilot",
+            season_number=1,
+            episode_number=1,
+            imdb_rating=8.5,
+            imdb_rating_count=200,
+            imdb_rating_tconst="tt0959621",
+            imdb_rating_match="position",
+        )
+        for subject, expected_count, expected_score in (
+            ("tt0959621", 0, 8.5),
+            ("tt1054724", 1, None),
+        ):
+            with (
+                self.subTest(subject=subject),
+                patch(
+                    "app.providers.imdb_datasets.download_episode_map",
+                    return_value={"tt0903747": {(1, 1): subject}},
+                ),
+                patch("app.providers.imdb_datasets.download_ratings", return_value={}),
+            ):
+                self.assertEqual(sync_episode_ratings(), expected_count)
+                item.refresh_from_db()
+                self.assertEqual(item.imdb_rating, expected_score)
+
     def test_syncs_movie_show_and_episode_ratings(self):
         movie = Item.objects.create(
             media_id="tmdb-1",
@@ -175,10 +364,9 @@ class SyncImdbRatingsTaskTests(TestCase):
         self.assertEqual(show.imdb_rating_count, 2000)
         self.assertEqual(episode.imdb_rating, 9.0)
         self.assertEqual(episode.imdb_rating_count, 500)
-        self.assertEqual(
-            episode.provider_external_ids["imdb_id"],
-            "tt0000003",
-        )
+        self.assertEqual(episode.imdb_rating_tconst, "tt0000003")
+        self.assertEqual(episode.imdb_rating_match, "position")
+        self.assertNotIn("imdb_id", episode.provider_external_ids)
         self.assertEqual(season.imdb_rating, 9.0)
         self.assertEqual(season.imdb_rating_count, 500)
         self.assertEqual(
@@ -225,7 +413,8 @@ class SyncImdbRatingsTaskTests(TestCase):
             result = sync_imdb_ratings_from_datasets()
 
         episode.refresh_from_db()
-        self.assertEqual(episode.provider_external_ids["imdb_id"], "tt0000011")
+        self.assertEqual(episode.imdb_rating_tconst, "tt0000011")
+        self.assertNotIn("imdb_id", episode.provider_external_ids)
         # The rating itself did not move, so it is not counted as updated.
         self.assertEqual(result["episodes_updated"], 0)
 

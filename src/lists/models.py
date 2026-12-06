@@ -30,6 +30,23 @@ MAX_ARTWORK_ASPECT_RATIO = 1.778
 LINK_VISIBLE_VISIBILITIES = ("public", "unlisted")
 
 
+def list_membership_item_ids(item, viewer):
+    """Return the item's viewer-scoped manual-list membership addresses."""
+    from app.services.floppy_identity import identity_for_item, member_item_ids
+
+    identity = identity_for_item(item)
+    if identity and (identity.has_relationships or identity.shared_group_id):
+        return member_item_ids(identity, viewer)
+    return (item.pk,)
+
+
+def _list_membership_query(item, viewer):
+    return Q(item=item) | Q(
+        custom_list__is_smart=False,
+        item_id__in=list_membership_item_ids(item, viewer),
+    )
+
+
 class CustomListManager(models.Manager):
     """Manager for custom lists."""
 
@@ -96,8 +113,8 @@ class CustomListManager(models.Manager):
             .annotate(
                 has_item=models.Exists(
                     CustomListItem.objects.filter(
+                        _list_membership_query(item, user),
                         custom_list_id=models.OuterRef("id"),
-                        item=item,
                     ),
                 ),
             )
@@ -113,8 +130,8 @@ class CustomListManager(models.Manager):
             .annotate(
                 has_item=models.Exists(
                     CustomListItem.objects.filter(
+                        _list_membership_query(item, user),
                         custom_list_id=models.OuterRef("id"),
-                        item=item,
                     ),
                 ),
             )
@@ -330,12 +347,13 @@ class CustomList(models.Model):
         season_number=None,
         episode_number=None,
         library_media_type=None,
+        *,
+        viewer=None,
     ):
         """Return a list item for this custom list matched by media identifiers.
 
-        Raises ``MultipleObjectsReturned`` when the same identity is in the list
-        under several library buckets and ``library_media_type`` does not pick
-        one.
+        Raises ``MultipleObjectsReturned`` for multiple exact matches and
+        ``AmbiguousLinkedListItems`` for multiple linked matches.
         """
         filters = {
             "custom_list": self,
@@ -352,7 +370,23 @@ class CustomList(models.Model):
         if episode_number is not None:
             filters["item__episode_number"] = episode_number
 
-        return CustomListItem.objects.select_related("item").get(**filters)
+        matching = CustomListItem.objects.filter(custom_list=self).select_related("item")
+        try:
+            return matching.get(**filters)
+        except CustomListItem.DoesNotExist:
+            if viewer is None or self.is_smart:
+                raise
+        from app.services.floppy_identity import items_with_linked_peers
+
+        addressed = Item.objects.filter(**{
+            key.removeprefix("item__"): value
+            for key, value in filters.items()
+            if key.startswith("item__")
+        })
+        try:
+            return matching.get(item__in=items_with_linked_peers(addressed, viewer))
+        except CustomListItem.MultipleObjectsReturned as error:
+            raise AmbiguousLinkedListItems from error
 
     @property
     def is_public(self):
@@ -1238,33 +1272,47 @@ class CustomListItemManager(models.Manager):
         if user is None:
             return {}
 
-        item_ids = [item_id for item_id in item_ids if item_id is not None]
+        item_ids = list(dict.fromkeys(item_id for item_id in item_ids if item_id is not None))
         if not item_ids:
             return {}
 
+        from app.services.floppy_identity import linked_item_groups
+
+        related = Item.objects.filter(pk__in=item_ids).filter(
+            Q(floppy_identity__has_relationships=True)
+            | Q(floppy_identity__shared_group_id__isnull=False),
+        ).select_related("floppy_identity").only("floppy_identity")
+        groups = linked_item_groups(related, user)
+        candidate_ids = set(item_ids).union(*(groups.values()))
         list_items = (
-            self.filter(item_id__in=item_ids)
+            self.filter(item_id__in=candidate_ids)
             .filter(
                 Q(custom_list__owner=user) | Q(custom_list__collaborators=user),
             )
             .order_by("item_id", "custom_list_id", "list_item_id")
+            .values_list("item_id", "custom_list_id", "list_item_id", "custom_list__is_smart")
             .distinct()
         )
 
-        lists_by_item_id = {}
-        for list_item in list_items:
-            item_id = list_item.item_id
-            if item_id not in lists_by_item_id:
-                lists_by_item_id[item_id] = []
-
-            lists_by_item_id[item_id].append(
-                {
-                    "list_id": list_item.custom_list_id,
-                    "list_item_id": list_item.list_item_id,
-                },
-            )
-
-        return lists_by_item_id
+        memberships = {}
+        for item_id, list_id, list_item_id, is_smart in list_items:
+            memberships.setdefault(item_id, []).append((list_id, list_item_id, is_smart))
+        results = {}
+        for item_id in item_ids:
+            by_list = {
+                list_id: list_item_id
+                for list_id, list_item_id, _is_smart in memberships.get(item_id, ())
+            }
+            for peer_id in sorted(set(groups.get(item_id, ())) - {item_id}):
+                for list_id, list_item_id, is_smart in memberships.get(peer_id, ()):
+                    if not is_smart:
+                        by_list.setdefault(list_id, list_item_id)
+            if by_list:
+                results[item_id] = [
+                    {"list_id": list_id, "list_item_id": by_list[list_id]}
+                    for list_id in sorted(by_list)
+                ]
+        return results
 
     def get_next_list_item_id(self, custom_list_id):
         """Return the next sequential id for an item within a custom list."""
@@ -1405,6 +1453,10 @@ class CustomListItem(models.Model):
                     )
 
         return result
+
+
+class AmbiguousLinkedListItems(CustomListItem.MultipleObjectsReturned):
+    """Several linked list entries match the requested media address."""
 
 
 class CustomListPerson(models.Model):

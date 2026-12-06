@@ -1,3 +1,5 @@
+import { mediaPath } from './detailTransportCore.js';
+
 const STATUS_LABELS = {
   0: 'Planning',
   1: 'In progress',
@@ -115,7 +117,8 @@ export function mediaRowFromPayload(row) {
   const progress = progressText(row, row.progress_unit);
   const release = item.release_datetime;
   const genres = Array.isArray(item.genres) ? item.genres : [];
-  const id = row.item_id || String(row.id || '');
+  const itemKey = row.item_id || String(row.id || '');
+  const id = row.entry_id == null ? itemKey : `${itemKey}:${row.entry_id}`;
   const title = item.title || '';
   return {
     id,
@@ -126,6 +129,11 @@ export function mediaRowFromPayload(row) {
       mediaId: item.media_id,
       libraryMediaType: item.library_media_type,
       itemId: row.id,
+      ...(row.entry_id == null ? {} : {
+        instanceId: row.entry_id,
+        trackerItemId: row.id,
+        mediaType: item.media_type,
+      }),
       title,
       image: item.image || null,
     },
@@ -244,7 +252,7 @@ export function libraryQuery({
     'country', 'platform', 'platform_mode', 'platforms', 'origin', 'format',
     'author', 'provider', 'provider_region', 'pinned_providers', 'tags', 'tag_mode',
     'exclude', 'media_type', 'group_by', 'group', 'subview', 'initial',
-    'layout',
+    'layout', 'separate_entries',
   ];
   simpleFilters.forEach(key => {
     if (filters[key] !== undefined && filters[key] !== '' && filters[key] !== null) {
@@ -445,6 +453,13 @@ export function libraryPath(mediaType, subview) {
     : '/api/v1/media/';
 }
 
+export function libraryTrackingPath(identity) {
+  const base = `${mediaPath(identity)}/`;
+  if (identity.trackerItemId == null) return base;
+  const bucket = identity.libraryMediaType ? `&library_media_type=${encodeURIComponent(identity.libraryMediaType)}` : '';
+  return `${base}history/${encodeURIComponent(identity.instanceId)}/?tracker_item_id=${encodeURIComponent(identity.trackerItemId)}${bucket}`;
+}
+
 export function createRemoteLibraryActions(request) {
   return {
     mode: 'server',
@@ -507,7 +522,7 @@ export function createRemoteLibraryActions(request) {
     },
     startBulkPlays({ rows, options, dryRun }) {
       return request('/api/v1/library/bulk/plays/', {
-        method: 'POST', json: { item_ids: rows.map(row => row.identity.itemId), options, dry_run: dryRun },
+        method: 'POST', json: { item_ids: [...new Set(rows.map(row => row.identity.itemId))], options, dry_run: dryRun },
       });
     },
     bulkPlaysStatus({ operationId }) {
@@ -532,17 +547,17 @@ export function createRemoteLibraryActions(request) {
     },
     bulkCollection({ rows }) {
       return request('/api/v1/library/bulk/collection/', {
-        method: 'POST', json: { item_ids: rows.map(row => row.identity.itemId) },
+        method: 'POST', json: { item_ids: [...new Set(rows.map(row => row.identity.itemId))] },
       });
     },
     bulkAddToList({ listId, rows }) {
       return request(`/api/v1/lists/${encodeURIComponent(listId)}/items/bulk/`, {
-        method: 'POST', json: { item_ids: rows.map(row => row.identity.itemId) },
+        method: 'POST', json: { item_ids: [...new Set(rows.map(row => row.identity.itemId))] },
       });
     },
     async bulkTag({ rows, tagId, mode }) {
       await Promise.all(rows.map(async row => {
-        const path = `/api/v1/media/${encodeURIComponent(row.identity.mediaType)}/${encodeURIComponent(row.identity.source)}/${encodeURIComponent(row.identity.mediaId)}/tags/`;
+        const path = `${mediaPath(row.identity)}/tags/`;
         const current = await request(path);
         const ids = new Set((current?.results || []).map(tag => tag.id));
         if (mode === 'remove') ids.delete(tagId);
@@ -569,10 +584,7 @@ export function createRemoteLibraryActions(request) {
       if (values.progress !== undefined) body.progress = values.progress === '' ? null : values.progress;
       if (values.start_date !== undefined) body.start_date = values.start_date || null;
       if (values.end_date !== undefined) body.end_date = values.end_date || null;
-      return request(
-        `/api/v1/media/${encodeURIComponent(mediaType)}/${encodeURIComponent(source)}/${encodeURIComponent(mediaId)}/`,
-        { method: 'PATCH', body },
-      );
+      return request(libraryTrackingPath(identity), { method: 'PATCH', body });
     },
     remove({ identity } = {}) {
       const mediaType = identity?.mediaType;
@@ -581,10 +593,7 @@ export function createRemoteLibraryActions(request) {
       if (!mediaType || !source || !mediaId) {
         return Promise.reject(new Error('This row has no provider identity to delete.'));
       }
-      return request(
-        `/api/v1/media/${encodeURIComponent(mediaType)}/${encodeURIComponent(source)}/${encodeURIComponent(mediaId)}/`,
-        { method: 'DELETE' },
-      );
+      return request(libraryTrackingPath(identity), { method: 'DELETE' });
     },
   };
 }
