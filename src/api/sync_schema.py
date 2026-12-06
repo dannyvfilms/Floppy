@@ -25,6 +25,8 @@ class SyncItemResponseSerializer(serializers.Serializer):
     title = serializers.CharField(allow_blank=True, allow_null=True)
     release_datetime = serializers.DateTimeField(allow_null=True)
     runtime_minutes = serializers.FloatField(allow_null=True)
+    floppy_id = serializers.UUIDField(required=False)
+    floppy_kind = serializers.CharField(required=False)
 
 
 class SyncSeasonResponseSerializer(serializers.Serializer):
