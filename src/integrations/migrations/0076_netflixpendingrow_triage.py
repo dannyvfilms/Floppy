@@ -7,7 +7,7 @@ from app.migration_operations import AddFieldIfNotExists
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("integrations", "0074_netflixpendingrow_import_run"),
+        ("integrations", "0075_netflixpendingrow_import_run"),
     ]
 
     operations = [

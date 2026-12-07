@@ -9,7 +9,7 @@ from app.migration_operations import AddFieldIfNotExists
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("integrations", "0073_netflix_pending_rows"),
+        ("integrations", "0074_netflix_pending_rows"),
     ]
 
     operations = [

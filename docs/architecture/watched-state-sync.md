@@ -239,9 +239,15 @@ operations.
 - With an identifiable play (`MoviePlay.external_id`,
   `Episode.external_id`, `Episode.watch_operation_id`) exactly that play is
   removed.
-- Without one, an episode retraction drops the latest play and keeps the rest;
-  a movie retraction keeps every play and reverts the row's status. A provider
-  saying "unwatched" is at most evidence about the most recent viewing.
+- Without one, an episode retraction drops the latest play and keeps the rest.
+  A movie retraction can revert an unambiguous tracking row. If the movie has
+  multiple viewing rows or any `MoviePlay` records, a Jellyfin unplayed toggle
+  leaves those viewings and their dates in History.
+- An opted-in Jellyfin movie unplayed toggle is stored for the sending
+  connection when the webhook identifies it. The full-library push and the
+  watched-state outbox honor that decision while the local watch state is
+  unchanged. A later local watch-state change or a Jellyfin played toggle
+  allows push again. Other connections continue their own sync.
 - Episode retraction is scoped to `library_media_type`, so retracting a
   grouped-anime watch cannot touch the TV-bucket row for the same episode.
 
