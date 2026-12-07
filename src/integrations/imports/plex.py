@@ -12,6 +12,7 @@ from django.utils import timezone
 
 import app
 from app import fork_services_play_dedupe as play_dedupe
+from app import live_playback
 from app.log_safety import exception_summary, presence_map
 from app.models import MediaTypes, Sources, Status
 from app.progress_log import progress
@@ -105,6 +106,8 @@ def mark_watched_importer(library, user, mode):
         since=previous,
     )
     result = plex_importer.import_data()
+    # After the finished plays, so a rewatch left partway follows its play.
+    plex_importer.record_unfinished()
     if plex_importer.warnings:
         logger.info("Plex watched-mark poll warnings: %s", plex_importer.warnings[:5])
 
@@ -167,6 +170,24 @@ def set_mark_watched_sync(account, enabled):
     account.save(update_fields=update_fields)
 
 
+class _PolledStopProcessor(PlexWebhookProcessor):
+    """The webhook's stop handling, for a stop the watched-mark poll found."""
+
+    def _update_live_playback_state(
+        self, payload, user, ids, playback_media_type, **_kwargs
+    ):
+        # The poll learns of a stop after the fact, so unlike a webhook it
+        # leaves Now Playing alone and only reports where playback stopped.
+        return {
+            "event_type": payload["event"],
+            "playback_media_type": playback_media_type,
+            "view_offset_seconds": live_playback._extract_offset_seconds(payload),
+            "duration_seconds": live_playback._extract_duration_seconds(payload),
+            "provider_completed": None,
+            "event_at": self._event_ts,
+        }
+
+
 class PlexHistoryImporter:
     """Importer that replays Plex history through TMDB-backed bulk creation."""
 
@@ -180,6 +201,8 @@ class PlexHistoryImporter:
         self.incomplete_read = False
         # What each Plex endpoint returned, for the watched-mark poll's log line.
         self.read_counts = Counter()
+        # (library item, section) pairs left partway, for record_unfinished().
+        self._unfinished: list[tuple[dict, dict]] = []
         self.account = account
         self.mode = mode
         # Accept a bare string for backward compatibility with already-scheduled
@@ -756,8 +779,8 @@ class PlexHistoryImporter:
         history already covers (same ratingKey) are dropped, so a normal play
         is never counted twice.
 
-        ``lastViewedAt`` also moves when playback stops partway, so only items
-        Plex counts as watched, with no resume point, qualify.
+        ``lastViewedAt`` also moves when playback stops partway. An item with a
+        resume point is not a watch: it is kept for ``record_unfinished()``.
         """
         item_type = RECENTLY_VIEWED_ITEM_TYPES.get(section_type)
         section_key = section.get("key") or section.get("id")
@@ -789,13 +812,18 @@ class PlexHistoryImporter:
                     if viewed_at <= self.since_ts:
                         reached_checkpoint = True
                         break
+                    if int(item.get("viewOffset") or 0):
+                        # Checked before history: a rewatch left partway has
+                        # both a finished play and a resume point.
+                        self.read_counts["unfinished"] += 1
+                        self._unfinished.append(
+                            ({**item, "lastViewedAt": viewed_at}, section)
+                        )
+                        continue
                     if str(item.get("ratingKey")) in covered:
                         self.read_counts["in_history"] += 1
                         continue
-                    if not int(item.get("viewCount") or 0) or int(
-                        item.get("viewOffset") or 0
-                    ):
-                        self.read_counts["unfinished"] += 1
+                    if not int(item.get("viewCount") or 0):
                         continue
                     self.read_counts["recently_viewed"] += 1
                     entries.append(
@@ -824,6 +852,64 @@ class PlexHistoryImporter:
             self._record_failed_read()
             self.warnings.append(f"Could not read recently viewed Plex items: {exc}")
         return entries
+
+    def record_unfinished(self):
+        """Treat each item left partway as a stop webhook would.
+
+        The webhook processor decides everything, from the minimum position to
+        the statuses it may change, so the two routes cannot drift apart.
+        """
+        for item, section in self._unfinished:
+            if self._stop_already_known(item):
+                continue
+            processor = _PolledStopProcessor()
+            processor._event_ts = item["lastViewedAt"]
+            payload = {
+                "event": "media.stop",
+                "Account": {
+                    "id": self._account_id,
+                    "title": self.account.plex_username or "",
+                },
+                "Server": {"uuid": section.get("machine_identifier")},
+                "Metadata": {
+                    **item,
+                    "Guid": self._normalize_guid_list(
+                        item.get("Guid") or item.get("guid")
+                    ),
+                    "librarySectionID": section.get("id"),
+                },
+            }
+            try:
+                processor.process_payload(payload, self.user)
+            except Exception as exc:  # pragma: no cover - defensive
+                logger.warning(
+                    "Failed to record a part-watched Plex item: %s",
+                    exception_summary(exc),
+                )
+                self.warnings.append(f"Failed to record a part-watched item: {exc}")
+                self._record_failed_entry({"viewedAt": item["lastViewedAt"]})
+
+    def _stop_already_known(self, item: dict) -> bool:
+        """Whether this stop is playing now, or was already recorded.
+
+        A webhook may have saved it, or an earlier poll: the checkpoint overlap
+        reads items twice, and a second write would undo a change made since.
+        """
+        card = live_playback.peek_user_playback_state(self.user.id) or {}
+        if (
+            str(card.get("rating_key")) == str(item.get("ratingKey"))
+            and card.get("status") != live_playback.PLAYBACK_STATUS_STOPPED
+        ):
+            return True
+        payload = {"Metadata": item}
+        offset = live_playback._extract_offset_seconds(payload)
+        stopped_at = datetime.fromtimestamp(item["lastViewedAt"], tz=UTC)
+        return app.models.PlaybackProgress.objects.filter(
+            user=self.user,
+            duration_seconds=live_playback._extract_duration_seconds(payload),
+            position_seconds__range=(offset - 30, offset + 30),
+            last_event_at__gte=stopped_at - MARK_WATCHED_OVERLAP,
+        ).exists()
 
     def _is_own_history_row(self, entry: dict) -> bool:
         """Whether a history row can stand for the connected account's view."""

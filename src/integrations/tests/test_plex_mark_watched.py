@@ -10,13 +10,24 @@ from django.urls import reverse
 from django.utils import timezone
 from django_celery_beat.models import PeriodicTask
 
-from app.models import Episode, Item, Movie, Status
+from app import live_playback
+from app.models import (
+    TV,
+    DeletedMedia,
+    Episode,
+    Item,
+    Movie,
+    PlaybackProgress,
+    Season,
+    Status,
+)
 from integrations import tasks
 from integrations.imports import plex
 from integrations.imports.helpers import MediaImportError
 from integrations.imports.plex import PlexHistoryImporter
 from integrations.models import PlexAccount
 from integrations.plex import PlexAuthError, PlexClientError
+from integrations.webhooks.plex import PlexWebhookProcessor
 
 CHECKPOINT_TS = 1700000000
 
@@ -248,6 +259,35 @@ class PlexMarkWatchedImporterTests(TestCase):
         self.assertEqual(movie.status, Status.COMPLETED.value)
         self.assertIsNotNone(movie.end_date)
 
+    def test_part_watched_movie_is_in_progress(self, _res, mock_history, *_):
+        """A movie stopped partway starts, with a resume point and no end date."""
+        mock_history.return_value = ([], 0)
+        entry = _movie_entry("200", None)
+        entry.update(
+            lastViewedAt=self.checkpoint_ts + 60,
+            viewOffset=1200000,
+            duration=5400000,
+        )
+        self.account.sections = self.account.sections[:1]
+        self.account.save(update_fields=["sections"])
+
+        entry["Guid"] = [{"id": entry["guid"]}]
+        with (
+            patch(
+                "integrations.imports.plex.plex_api.fetch_section_all_items",
+                return_value=([entry], 1),
+            ),
+            patch("app.providers.tmdb.movie", return_value=_movie_metadata("movie", "200")),
+        ):
+            self._poll()
+
+        movie = Movie.objects.get(user=self.user)
+        self.assertEqual(movie.status, Status.IN_PROGRESS.value)
+        self.assertIsNone(movie.end_date)
+        self.assertEqual(
+            PlaybackProgress.objects.get(user=self.user).position_seconds, 1200
+        )
+
 
 def _episode_entry(viewed_at, key="rk-ep", **extra):
     return {
@@ -279,6 +319,7 @@ _SHOW_METADATA = {
 }
 
 
+@patch("app.providers.tmdb.tv_with_seasons", return_value=_SHOW_METADATA)
 @patch("integrations.imports.plex.plex_api.fetch_account", return_value={"id": "1"})
 @patch("integrations.imports.plex.plex_api.fetch_metadata", return_value=None)
 @patch("integrations.imports.plex.plex_api.list_users", return_value=[])
@@ -387,24 +428,108 @@ class PlexMarkWatchedEpisodeTests(TestCase):
     def _marked(self):
         return _episode_entry(None, lastViewedAt=self.ts + 60, viewCount=1)
 
-    def test_part_watched_episode_is_not_a_watch(
+    def _stopped(self, seconds=600, **extra):
+        """A library item left part-watched ``seconds`` into a 50 minute episode."""
+        return _episode_entry(
+            None,
+            lastViewedAt=self.ts + 60,
+            viewOffset=seconds * 1000,
+            duration=3000000,
+            **extra,
+        )
+
+    def _tracked(self):
+        """Every row a stop can write, as plain values."""
+        return (
+            list(TV.objects.filter(user=self.user).values_list("status", flat=True)),
+            list(
+                Season.objects.filter(user=self.user).values_list("status", flat=True)
+            ),
+            self._episodes().count(),
+            list(
+                PlaybackProgress.objects.filter(user=self.user).values_list(
+                    "position_seconds", "duration_seconds", "completed"
+                )
+            ),
+        )
+
+    def _poll_library(self, mock_history, mock_items, item):
+        mock_history.return_value = ([], 0)
+        mock_items.return_value = ([item], 1)
+        self._poll()
+
+    def test_part_watched_episode_matches_a_stop_webhook(
         self, _res, mock_history, mock_items, *_
     ):
-        """Stopping halfway also updates lastViewedAt; it is not a play."""
-        mock_history.return_value = ([], 0)
-        for state in (
-            {"viewOffset": 600000},
-            # A rewatch in progress keeps the earlier viewCount.
-            {"viewCount": 1, "viewOffset": 600000},
-        ):
-            mock_items.return_value = (
-                [_episode_entry(None, lastViewedAt=self.ts + 60, **state)],
-                1,
-            )
+        """In Progress and the resume point, exactly as a webhook stop writes them."""
+        item = self._stopped()
+        self._poll_library(mock_history, mock_items, item)
+        from_poll = self._tracked()
 
+        TV.objects.filter(user=self.user).delete()
+        DeletedMedia.objects.filter(user=self.user).delete()
+        PlaybackProgress.objects.filter(user=self.user).delete()
+        PlexWebhookProcessor().process_payload(
+            {
+                "event": "media.stop",
+                "Account": {"id": 1, "title": "plexuser"},
+                "Metadata": {**item, "Guid": [{"id": item["guid"]}]},
+            },
+            get_user_model().objects.get(pk=self.user.pk),
+        )
+
+        in_progress = Status.IN_PROGRESS.value
+        self.assertEqual(
+            from_poll, ([in_progress], [in_progress], 0, [(600, 3000, False)])
+        )
+        self.assertEqual(self._tracked(), from_poll)
+
+    def test_briefly_sampled_episode_is_left_alone(
+        self, _res, mock_history, mock_items, *_
+    ):
+        """The webhook's minimum stop position applies."""
+        self._poll_library(mock_history, mock_items, self._stopped(seconds=90))
+
+        self.assertEqual(self._tracked(), ([], [], 0, []))
+
+    def test_a_stop_is_applied_once(self, _res, mock_history, mock_items, *_):
+        """The overlap re-reads items; an already saved stop is not written again."""
+        self._poll_library(mock_history, mock_items, self._stopped())
+        PlexAccount.objects.filter(user=self.user).update(
+            mark_watched_checkpoint=self.checkpoint
+        )
+
+        with patch.object(PlexWebhookProcessor, "process_payload") as process:
             self._poll()
 
-            self.assertEqual(self._episodes().count(), 0, state)
+        process.assert_not_called()
+
+    def test_item_still_playing_is_left_to_the_webhook(
+        self, _res, mock_history, mock_items, *_
+    ):
+        """Nothing is written, and Now Playing is untouched, during playback."""
+        card = {"rating_key": "rk-ep", "status": "playing"}
+        live_playback.set_user_playback_state(self.user.id, card)
+        self.addCleanup(live_playback.clear_user_playback_state, self.user.id)
+        before = live_playback.peek_user_playback_state(self.user.id)
+
+        self._poll_library(mock_history, mock_items, self._stopped())
+
+        self.assertEqual(self._tracked(), ([], [], 0, []))
+        self.assertEqual(
+            live_playback.peek_user_playback_state(self.user.id), before
+        )
+
+    def test_failed_stop_is_retried(self, _res, mock_history, mock_items, *_):
+        """A stop that could not be saved holds the checkpoint."""
+        with patch.object(
+            PlexWebhookProcessor, "process_payload", side_effect=RuntimeError("boom")
+        ):
+            self._poll_library(mock_history, mock_items, self._stopped())
+
+        self.assertEqual(
+            self._checkpoint(), datetime.fromtimestamp(self.ts + 59, tz=UTC)
+        )
 
     def test_another_users_play_does_not_hide_my_mark(
         self, _res, mock_history, mock_items, *_

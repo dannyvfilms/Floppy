@@ -34,6 +34,12 @@ playing, so a one-sitting watch keeps both dates (#1482). With no cached
 session (restart, expiry, or a scrobble that arrives cold) a new In Progress
 row starts at the stop time and a Completed one has no start date.
 
+The Plex watched-mark poll reads library items, not events. One left with a
+resume point is handed to the Plex processor as a `media.stop`, so everything
+above applies to it. The poll differs in three ways: it leaves Now Playing
+alone, it skips an item that is playing now, and it skips a stop whose resume
+point is already saved.
+
 ## Why
 
 - **Bunny Ears TV** (`82e424f2`): pseudo-live-TV apps in activity-only mode
