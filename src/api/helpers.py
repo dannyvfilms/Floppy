@@ -230,7 +230,7 @@ VALID_SOURCES = {
     MediaTypes.MOVIE.value: ["tmdb", "manual"],
     MediaTypes.ANIME.value: ["mal", "manual"],
     MediaTypes.MANGA.value: ["mal", "mangaupdates", "mangabaka", "manual"],
-    MediaTypes.GAME.value: ["igdb", "manual"],
+    MediaTypes.GAME.value: ["igdb", "vndb", "manual"],
     MediaTypes.BOOK.value: ["openlibrary", "hardcover", "googlebooks", "manual"],
     MediaTypes.COMIC.value: ["comicvine", "gcd", "manual"],
     MediaTypes.BOARDGAME.value: ["bgg", "manual"],
@@ -265,7 +265,10 @@ def build_lists_by_item_id(user, objects):
     item_ids = []
     seen_item_ids = set()
     for obj in objects:
-        item = obj if isinstance(obj, Item) else getattr(obj, "item", None)
+        item = (
+            obj if isinstance(obj, Item)
+            else getattr(obj, "list_display_item", None) or getattr(obj, "item", None)
+        )
         if item is None or item.id in seen_item_ids:
             continue
         seen_item_ids.add(item.id)
@@ -631,15 +634,25 @@ def paginate_list_items(request, user, user_list):
         )
         items = items[offset : offset + limit]
 
-    items = list(items)
+    items = list(items.select_related("floppy_identity"))
+    from app.services.floppy_identity import linked_item_groups
     from app.services.music import album_trackers_for_list_items
     from app.services.podcast_list_tracking import podcast_show_trackers_for_items
+    from lists.views_helpers import _attach_media_with_aggregation
 
     show_trackers = podcast_show_trackers_for_items(user, items)
     album_trackers = album_trackers_for_list_items(user, items)
+    linked = linked_item_groups(items, user)
+    if linked:
+        _attach_media_with_aggregation(
+            [item for item in items if item.pk in linked], user, linked_groups=linked,
+        )
     media_objects = []
     prefetch_groups = {}
     for item in items:
+        if item.pk in linked and item.media is not None:
+            media_objects.append(item.media)
+            continue
         if item.pk in album_trackers:
             media_objects.append(album_trackers[item.pk])
             continue
@@ -956,7 +969,7 @@ def parse_sort_filter(sort_filter):
 
 def itemid_key_compare(media):
     """Key function for sorting by item_id."""
-    item = getattr(media, "item", media)
+    item = _item_from_result(media)
     media_type = getattr(item, "media_type", "")
     source = getattr(item, "source", "")
     media_id_raw = getattr(item, "media_id", "")
@@ -966,7 +979,7 @@ def itemid_key_compare(media):
 
 def _item_from_result(media):
     """Return Item object from a media result or the result itself if it already is."""
-    return getattr(media, "item", media)
+    return getattr(media, "list_display_item", None) or getattr(media, "item", media)
 
 
 def _sort_nullable(value):

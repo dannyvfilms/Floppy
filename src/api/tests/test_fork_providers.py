@@ -3,12 +3,15 @@ from http import HTTPStatus as HTTP  # noqa: N814
 from unittest.mock import patch
 
 from django.utils import timezone
+from django_celery_beat.models import PeriodicTask
 
+from integrations.imports import helpers
 from integrations.models import (
     ExternalReference,
     ExternalReferenceReviewStatus,
     IntegrationToken,
     JellyfinAccount,
+    MangaBakaAccount,
     SyncBinding,
 )
 
@@ -345,7 +348,8 @@ class ProvidersTests(FloppyApiTestCase):
 
     def test_sync_now_reaches_each_web_sync_route_without_an_account(self):
         """Every sync-now provider resolves its web view; with no account it says so (400), never 500/404."""
-        for slug in ("stremio", "storyteller", "koreader", "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito"):
+        for slug in ("stremio", "storyteller", "koreader", "pocketcasts", "gpodder", "xbox", "psn", "lastfm", "koito",
+                     "kavita", "komga", "bookorbit"):
             with self.subTest(slug=slug):
                 response = self.call_api(
                     "post", "api_provider_sync", headers=self.auth_headers, args=(slug,), payload={},
@@ -570,6 +574,25 @@ class ProviderFormActionTests(FloppyApiTestCase):
                 payload={"tab": "tracking", "values": {"plex_usernames": "ann"}},
             )
         self.assertEqual(response.status_code, HTTP.OK, response.content)
+
+
+class MangaBakaScheduleTests(FloppyApiTestCase):
+    """The native import form schedules a MangaBaka sync."""
+
+    def test_form_creates_a_listed_schedule(self):
+        MangaBakaAccount.objects.create(user=self.user1, api_token=helpers.encrypt("mb-secret"))
+        response = self.call_api(
+            "post", "api_provider_form", headers=self.auth_headers, args=("mangabaka", "mangabaka_import"),
+            payload={"tab": "import", "values": {"frequency": "daily", "time": "04:30"}},
+        )
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        task = PeriodicTask.objects.get(task="Import from MangaBaka")
+        self.assertNotIn("mb-secret", task.kwargs)
+        detail = self.call_api(
+            "get", "api_provider_detail", headers=self.auth_headers, args=("mangabaka",), params={"tab": "import"},
+        )
+        self.assertEqual([row["source"] for row in detail.json()["schedules"]], ["mangabaka"])
+        self.assertNotIn("mb-secret", detail.content.decode())
 
 
 class DemoAccountGuardTests(FloppyApiTestCase):

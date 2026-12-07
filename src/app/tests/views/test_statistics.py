@@ -29,6 +29,7 @@ from app.models import (
     Item,
     ItemPersonCredit,
     ItemStudioCredit,
+    ItemTag,
     Manga,
     MediaTypes,
     MetadataBackfillField,
@@ -42,6 +43,7 @@ from app.models import (
     Sources,
     Status,
     Studio,
+    Tag,
 )
 from app.templatetags.app_tags import media_url
 from users.templatetags.user_tags import user_date_format
@@ -266,7 +268,8 @@ class StatisticsViewTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        sections = response.context["statistics_react_props"]["sections"]
+        props = response.context["statistics_react_props"]
+        sections = props["sections"]
         self.assertEqual(sections["comparison"]["selected"], "previous_period")
         self.assertIn("previous_period", [
             option["value"] for option in sections["comparison"]["options"]
@@ -277,8 +280,8 @@ class StatisticsViewTests(TestCase):
         ))
         movie = sections["overviews"]["movie"]
         self.assertEqual(movie["typeLabel"], "Movies")
-        self.assertEqual(movie["panels"][0]["title"], "Most Played")
-        self.assertEqual(movie["panels"][0]["items"][0]["title"], "React Sections Movie")
+        self.assertFalse(any(panel["key"] == "movie-most-played" for panel in movie["panels"]))
+        self.assertEqual(props["summary"]["rankings"]["content"]["movie"][0]["title"], "React Sections Movie")
 
     def test_statistics_json_model_matches_the_shared_props(self):
         """The native/browser transport can read the same server-shaped model."""
@@ -296,7 +299,7 @@ class StatisticsViewTests(TestCase):
         self.assertIn("overview", model["charts"])
         self.assertIn("comparison", model["sections"])
         self.assertEqual(
-            model["sections"]["overviews"]["movie"]["panels"][0]["items"][0]["title"],
+            model["summary"]["rankings"]["content"]["movie"][0]["title"],
             "React JSON Movie",
         )
 
@@ -349,9 +352,7 @@ class StatisticsViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.context["tvdb_enabled"])
-        self.assertContains(
-            response, "Choose how TV shows tagged as Anime via TVDB appear."
-        )
+        self.assertContains(response, 'data-anime-split="false"')
 
     @patch("app.statistics_views.tvdb.enabled", return_value=False)
     def test_statistics_view_hides_anime_genre_preference_without_tvdb(
@@ -365,9 +366,7 @@ class StatisticsViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.context["tvdb_enabled"])
-        self.assertNotContains(
-            response, "Choose how TV shows tagged as Anime via TVDB appear."
-        )
+        self.assertNotContains(response, "data-anime-split=")
 
     def test_statistics_view_uses_canonical_music_detail_links(self):
         """Music statistics cards should link through shared artist/album details routes."""
@@ -417,18 +416,52 @@ class StatisticsViewTests(TestCase):
                 },
             ),
         )
-        self.assertContains(
-            response,
-            reverse(
-                "music_album_details",
-                kwargs={
-                    "artist_id": artist.id,
-                    "artist_slug": "stats-artist",
-                    "album_id": album.id,
-                    "album_slug": "stats-album",
-                },
-            ),
-            count=4,
+        album_url = reverse(
+            "music_album_details",
+            kwargs={
+                "artist_id": artist.id,
+                "artist_slug": "stats-artist",
+                "album_id": album.id,
+                "album_slug": "stats-album",
+            },
+        )
+        self.assertContains(response, album_url)
+        rankings = response.context["statistics_react_props"]["summary"]["rankings"]
+        self.assertEqual(rankings["content"]["music"][0]["href"], album_url)
+        album_row = rankings["interests"]["albums"]["music"][0]["rows"][0]
+        self.assertEqual(rankings["contributorRows"][album_row]["href"], album_url)
+
+    def test_rankings_use_activity_and_rating_from_the_selected_range(self):
+        today = timezone.localdate()
+        fast = self._create_movie_play("short-visit", "Short Visit", today, 35)
+        long = self._create_movie_play("long-visit", "Long Visit", today, 110)
+        old = self._create_movie_play("old-visit", "Old Visit", today - timedelta(days=120), 300)
+        for movie in (fast, long, old):
+            movie.item.genres = ["Drama"]
+            movie.item.save(update_fields=["genres"])
+        other_user = get_user_model().objects.create_user(username="other")
+        own_tag = Tag.objects.create(user=self.user, name="Favorites")
+        foreign_tag = Tag.objects.create(user=other_user, name="Private")
+        ItemTag.objects.create(item=long.item, tag=own_tag)
+        ItemTag.objects.create(item=long.item, tag=foreign_tag)
+        Movie.objects.filter(pk=fast.pk).update(score=9, scored_at=fast.end_date)
+        Movie.objects.filter(pk=old.pk).update(score=10, scored_at=old.end_date)
+
+        response = self.client.get(
+            reverse("statistics"),
+            {"start-date": (today - timedelta(days=29)).isoformat(), "end-date": today.isoformat()},
+        )
+        self.assertEqual(response.status_code, 200)
+        summary = response.context["statistics_react_props"]["summary"]
+        rankings = summary["rankings"]
+        self.assertEqual([row["title"] for row in rankings["content"]["movie"]], ["Long Visit", "Short Visit"])
+        self.assertEqual([row["title"] for row in rankings["rated"]["movie"]], ["Short Visit"])
+        drama = rankings["interests"]["genres"]["movie"][0]
+        self.assertEqual((drama["title"], drama["minutes"], drama["count"]), ("Drama", 145, 2))
+        self.assertEqual([row["title"] for row in rankings["interests"]["tags"]["movie"]], ["Favorites"])
+        self.assertEqual(
+            [rankings["contributorRows"][key]["href"] for key in drama["rows"]],
+            [media_url(long.item), media_url(fast.item)],
         )
 
     def test_statistics_view_invalid_date_format(self):
@@ -3563,3 +3596,47 @@ class StatisticsTalentFragmentTests(TestCase):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         mock_featured.assert_called_once()
+
+
+class StatisticsOverlappingRangeNameTests(TestCase):
+    """Ranges sharing dates keep the name the user chose."""
+
+    # 30 November: This Month and Last 30 Days are the same dates.
+    NOW = datetime(2026, 11, 30, 12, tzinfo=UTC)
+
+    def setUp(self):
+        """Create a user whose saved range is Last 30 Days."""
+        credentials = {"username": "test", "password": "12345"}
+        self.user = get_user_model().objects.create_user(**credentials)
+        self.user.statistics_default_range = "Last 30 Days"
+        self.user.save(update_fields=["statistics_default_range"])
+        self.client.login(**credentials)
+
+    def _assert_range(self, params, expected):
+        with patch("django.utils.timezone.now", return_value=self.NOW):
+            response = self.client.get(reverse("statistics"), params)
+        self.assertEqual(response.context["selected_range_name"], expected)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.statistics_default_range, expected)
+
+    def test_saved_default_is_not_renamed(self):
+        """Opening the page must not rewrite the saved range."""
+        self._assert_range({}, "Last 30 Days")
+
+    def test_chosen_name_is_kept(self):
+        """The picker's name wins over the first date match."""
+        dates = {"start-date": "2026-11-01", "end-date": "2026-11-30"}
+        for name in ("Last 30 Days", "This Month"):
+            with self.subTest(name=name):
+                self._assert_range({**dates, "range-name": name}, name)
+
+    def test_name_is_ignored_when_dates_do_not_match_it(self):
+        """A stale or edited link is named by its dates."""
+        self._assert_range(
+            {
+                "start-date": "2026-11-24",
+                "end-date": "2026-11-30",
+                "range-name": "Last 30 Days",
+            },
+            "Last 7 Days",
+        )

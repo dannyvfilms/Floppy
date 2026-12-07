@@ -45,7 +45,17 @@ import { DetailEpisodeHeader } from '../../../frontend/ui/DetailEpisode';
 import { ArtworkPicker, EditionPicker } from '../../../frontend/ui/ArtworkPicker';
 import { createListTransport } from '../data/listTransport';
 import { pickCoverImage } from '../data/imagePicker';
-import { mergeScoreChips } from '../data/detailTransportCore';
+import { formatUserDate } from '../data/userDate';
+import { floppyEditionOptions } from '../../../frontend/ui/floppyIdentity';
+import { listLabels } from './MediaCardSlot';
+import {
+  identityKey as detailIdentityKey,
+  mediaPath,
+  mergeScoreChips,
+  normalizeApiIdentity,
+  selectedDetailField,
+  visibleProviderChips,
+} from '../data/detailTransportCore';
 import {
   collectionAddressFor,
   copyFieldsFor,
@@ -82,6 +92,7 @@ import {
   loadLists,
   loadTags,
   loadTrack,
+  loadEpisodeRuntime,
   loadTrackTabs,
   saveArtwork,
   saveCriteria,
@@ -93,7 +104,7 @@ import {
   unwatchEpisode,
 } from './mediaCardTransport';
 import { badgePalette, mediaCardPalette, palette as themePalette, progressDetailPalette, ratingPalette, spacing } from '../theme';
-import { loadDetailHeader } from '../data/loadDetailHeader.mjs';
+import { episodeTrackingForDetail, loadDetailHeader } from '../data/loadDetailHeader.mjs';
 import {
   RELOAD_SCOPES,
   applyEpisodeScore,
@@ -126,6 +137,8 @@ export const detailPagePalette = {
     imdb: { fill: 'rgba(251, 191, 36, 0.10)', border: 'rgba(251, 191, 36, 0.26)' },
     mal: { fill: 'rgba(129, 140, 248, 0.10)', border: 'rgba(129, 140, 248, 0.26)' },
     opencritic: { fill: 'rgba(251, 146, 60, 0.10)', border: 'rgba(251, 146, 60, 0.26)' },
+    tomatometer: { fill: 'rgba(248, 113, 113, 0.10)', border: 'rgba(248, 113, 113, 0.26)' },
+    popcornmeter: { fill: 'rgba(251, 146, 60, 0.10)', border: 'rgba(251, 146, 60, 0.26)' },
   },
   surfaceBorder: themePalette.border,
   placeholder: themePalette.surfaceStrong,
@@ -145,33 +158,9 @@ const formPalette = { ...palette, ...palette.mediaCard, radius: 8, focusStyle: {
 formPalette.accentBright = brightAccent(formPalette.accent);
 
 const EMPTY_TRACK = { open: false, status: 'ready', model: null, tabs: [], values: {}, tracked: false, busy: false, serverError: '' };
+const EMPTY_EPISODES = { rows: [], status: 'idle', error: '', order: 'asc' };
 const NO_DIALOG = { kind: '', busy: false, error: '', data: null };
 const NO_TRACKING = { catalogItemId: null, tracked: false, tracking: null, score: null, plays: 0, notes: [], history: [], sourceUrl: '', sourceName: '' };
-
-const listLabels = {
-  title: 'Lists',
-  close: 'Close',
-  loading: 'Loading',
-  loadFailed: "Couldn't load your lists.",
-  retry: 'Try again',
-  filterByTag: 'Filter by tag',
-  allLists: 'All lists',
-  countOne: 'On %s list',
-  countMany: 'On %s lists',
-  add: 'Add',
-  remove: 'Remove',
-  addTo: 'Add item to %s',
-  removeFrom: 'Remove item from %s',
-  emptyTag: 'No lists with this tag.',
-  emptyLists: "You haven't created any lists yet.",
-  toggleFailed: "Couldn't update this list. Please try again.",
-  create: 'Create list',
-  createName: 'Name',
-  createPlaceholder: 'Movie night',
-  createSubmit: 'Create',
-  createFailed: "Couldn't create this list. Please try again.",
-  cancel: 'Cancel',
-};
 
 // Web: "Add new entry" is offered once a finished entry exists for these types,
 // and always for games (app/track_actions.py).
@@ -185,36 +174,21 @@ function renderRating({ value, label, scaleMax, palette: ratingColors, onSelect 
 
 /** Whether two transport identities name the same item. */
 function sameIdentity(left, right) {
-  if (!left || !right) return false;
-  return left.mediaType === right.mediaType && left.source === right.source
-    && String(left.mediaId) === String(right.mediaId)
-    && Number(left.seasonNumber ?? -1) === Number(right.seasonNumber ?? -1)
-    && Number(left.episodeNumber ?? -1) === Number(right.episodeNumber ?? -1);
+  return Boolean(left && right) && detailIdentityKey(left) === detailIdentityKey(right);
 }
 
 /** The transports' identity from the page payload's identity. */
 export function featureIdentity(model) {
-  const key = model?.identity;
-  const mediaType = key?.media_type || key?.mediaType;
-  const mediaId = key?.media_id ?? key?.mediaId;
-  if (!mediaType || !key?.source || mediaId == null) return null;
-  const season = key.season_number ?? key.seasonNumber;
-  const episode = key.episode_number ?? key.episodeNumber;
-  return {
-    mediaType,
-    source: key.source,
-    mediaId: String(mediaId),
-    ...(season != null ? { seasonNumber: Number(season) } : {}),
-    ...(episode != null ? { episodeNumber: Number(episode) } : {}),
-    ...(key.library_media_type || key.libraryMediaType || key.parent_media_type === 'anime' ? { libraryMediaType: key.library_media_type || key.libraryMediaType || 'anime' } : {}),
-  };
+  return normalizeApiIdentity(model?.identity, {
+    ...(model?.publicView ? { publicView: true } : {}),
+    ...(model?.publicList ? { publicList: model.publicList } : {}),
+  });
 }
 
 function collectionAddressForIdentity(target) {
   // A show or season collects every one of its episodes (PUT .../collect/).
   if (target.mediaType === 'tv' || target.mediaType === 'season') {
-    const base = `/api/v1/media/tv/${encodeURIComponent(target.source)}/${encodeURIComponent(target.mediaId)}`;
-    return { path: `${base}${target.mediaType === 'season' ? `/${target.seasonNumber}` : ''}/collect/` };
+    return { path: `${mediaPath(target)}/collect/` };
   }
   return collectionAddressFor({
     media_type: target.mediaType,
@@ -286,7 +260,7 @@ function PlaysDialog({ open, identity, entries, onRemove, onClose }) {
           <Text style={[styles.dialogText, { color: palette.text }]}>{entry.title}</Text>
           <Text style={styles.playMeta}>{[entry.date, entry.detail].filter(Boolean).join(' · ')}</Text>
         </View>
-        <Button label="Remove" tone="ghost-danger" palette={palette.button} onPress={() => onRemove(entry)} />
+        {entry.editable !== false ? <Button label="Remove" tone="ghost-danger" palette={palette.button} onPress={() => onRemove(entry)} /> : null}
       </View>)}
     </ScrollView>
   </MediaCardActionHost>;
@@ -393,11 +367,10 @@ function SeerrDialog({ open, state, busy, error, onRequest, onClose }) {
 /**
  * @param model the page model the screen loaded (its `identity` names the item)
  * @param ready false while the page payload is loading or failed
- * @param version bumps when the screen reloaded the page model
  * @param refresh reloads the page model after a write
  * @param optimistic shows an action's result on the page model before the server answers
  */
-export function useDetailFeatures({ model, ready, dataReady, version, refresh, optimistic, navigate, onOpenItem, onOpenExternal, shelfWidth }) {
+export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic, navigate, onOpenItem, onOpenExternal, shelfWidth }) {
   const { width } = useWindowDimensions();
   const [ratingOpen, setRatingOpen] = useState(false);
   // A custom rating scale: criterion values are edited here and saved together (chip lines or the sheet).
@@ -412,7 +385,8 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
   const identity = useMemo(() => JSON.parse(identityKey), [identityKey]);
   const enabled = Boolean(identity && ready && !model?.publicView);
   const title = model?.title || '';
-  const [tracking, setTracking] = useState(NO_TRACKING);
+  const [physicalTracking, setTracking] = useState(NO_TRACKING);
+  const tracking = useMemo(() => episodeTrackingForDetail(model, physicalTracking), [model, physicalTracking]);
   const [track, setTrack] = useState(EMPTY_TRACK);
   const [trackTab, setTrackTab] = useState('general');
   useEffect(() => { if (!track.open) setTrackTab('general'); }, [track.open]);
@@ -423,9 +397,12 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
   const [progress, setProgress] = useState({ data: null, open: false });
   const [scores, setScores] = useState({ chips: [], graphs: {}, gameLengths: null });
   const [checkin, setCheckin] = useState([]);
+  const [checkinBusy, setCheckinBusy] = useState(false);
+  const checkinRunning = useRef(false);
   const [headerReadyKey, setHeaderReadyKey] = useState(null);
   const [seerr, setSeerr] = useState({ available: false, state: null });
-  const [episodes, setEpisodes] = useState({ rows: [], status: 'idle', error: '', order: 'asc' });
+  const [loadedEpisodes, setEpisodes] = useState(EMPTY_EPISODES);
+  const episodes = loadedEpisodes.identityKey === identityKey ? loadedEpisodes : EMPTY_EPISODES;
   const [issues, setIssues] = useState({ rows: [], total: 0, status: 'idle', error: '', layout: 'grid' });
   const [siblings, setSiblings] = useState([]);
   // Each part of the page reloads on its own; an action reloads only the parts it changes.
@@ -437,8 +414,22 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
   const historyStale = useRef(false);
 
   const isEpisode = identity?.mediaType === 'episode';
+  useEffect(() => {
+    if (!enabled || !isEpisode) return undefined;
+    let active = true;
+    loadEpisodeRuntime(identity).then(minutes => {
+      if (!active || !minutes) return;
+      setTrack(current => {
+        if (!current.open || !sameIdentity(current.identity, identity)
+          || (current.identity.libraryMediaType || '') !== (identity.libraryMediaType || '') || !current.model) return current;
+        return { ...current, model: { ...current.model, fields: current.model.fields.map(field =>
+          ['start_date', 'end_date'].includes(field.name) ? { ...field, runtimeMinutes: String(minutes) } : field) } };
+      });
+    });
+    return () => { active = false; };
+  }, [enabled, identity, isEpisode]);
   const isSeason = identity?.mediaType === 'season';
-  const isAnime = identity?.mediaType === 'anime';
+  const isFlatAnime = dataReady && identity?.mediaType === 'anime' && !model.usesSeasons;
   const isComic = identity?.mediaType === 'comic';
   const canRequest = identity?.source === 'tmdb' && (identity.mediaType === 'movie' || identity.mediaType === 'tv');
   /** Reloads the named parts once (all of them by default). */
@@ -451,9 +442,9 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
     }));
     if (parts.has('page')) refresh?.(options);
   }, [refresh]);
-  const headerStamp = `${version}:${stamps.header}`;
-  const collectionStamp = `${version}:${stamps.collection}`;
-  const episodesStamp = `${version}:${stamps.episodes}`;
+  const headerStamp = stamps.header;
+  const collectionStamp = stamps.collection;
+  const episodesStamp = stamps.episodes;
 
   /**
    * Runs a write whose result is already on screen. A failure puts the
@@ -525,15 +516,16 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
     historyStale.current = false;
     reload(['header']);
   }, [reload]);
-  // Anime episodes come from their own preview endpoint; the page payload lists none.
   const episodesRef = useRef(episodes);
   episodesRef.current = episodes;
   const loadEpisodes = useCallback(async (more = false) => {
-    if (!enabled || (!isAnime && !isSeason)) return;
+    if (!enabled || (!isFlatAnime && !isSeason)) return;
     if (more && episodesRef.current.status === 'loading') return;
     // A newer load or episode tap makes this answer stale.
     const token = episodesGate.current.begin();
-    setEpisodes(current => ({ ...current, status: more || !current.rows.length ? 'loading' : 'ready', error: '' }));
+    setEpisodes(current => current.identityKey === identityKey
+      ? { ...current, status: more || !current.rows.length ? 'loading' : 'ready', error: '' }
+      : { ...EMPTY_EPISODES, identityKey, status: 'loading' });
     try {
       const next = isSeason ? await loadSeasonEpisodes(identity, identity.seasonNumber, { withPage: true, offset: more ? episodesRef.current.loadMore?.offset || 0 : 0 })
         : await loadAnimeEpisodes(identity, more ? episodesRef.current.loadMore?.querystring : '');
@@ -543,7 +535,7 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
       if (!episodesGate.current.isLatest(token)) return;
       setEpisodes(current => ({ ...current, status: 'error', error: cause?.message || 'Episodes could not be loaded.' }));
     }
-  }, [enabled, identity, isAnime, isSeason, episodesStamp]);
+  }, [enabled, identity, identityKey, isFlatAnime, isSeason, episodesStamp]);
 
   /** Changes episode rows on screen now; returns a revert that applies while still the latest change. */
   const patchEpisodes = useCallback((change, undo) => {
@@ -591,7 +583,16 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
     setTrack({ ...EMPTY_TRACK, identity: target, open: true, status: 'loading' });
     try {
       const loaded = await loadTrack(target, { trackTime: true, fresh });
+      const floppy = sameIdentity(target, identity) ? model?.floppy : null;
       const trackModel = normalizeTrackForm(loaded.model);
+      if (floppy && ['movie', 'episode'].includes(floppy.floppy_kind)) {
+        trackModel.floppy = floppy;
+        trackModel.isNew = !loaded.tracked;
+        if (floppy.editions?.length > 1) trackModel.fields.push({
+          name: 'floppy_edition', label: 'Edition for a new watch', type: 'select', value: '',
+          options: floppyEditionOptions(floppy.editions),
+        });
+      }
       setTrack({
         ...EMPTY_TRACK,
         identity: target,
@@ -602,49 +603,50 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
         tracked: loaded.tracked,
         values: initialTrackValues(trackModel),
       });
+      if (target.mediaType === 'episode') {
+        loadEpisodeRuntime(target).then(minutes => {
+          if (!minutes) return;
+          setTrack(current => !current.open || !sameIdentity(current.identity, target)
+            || (current.identity.libraryMediaType || '') !== (target.libraryMediaType || '') || !current.model ? current : {
+            ...current, model: { ...current.model, fields: current.model.fields.map(field =>
+              ['start_date', 'end_date'].includes(field.name) ? { ...field, runtimeMinutes: String(minutes) } : field) },
+          });
+        });
+      }
     } catch {
       setTrack({ ...EMPTY_TRACK, identity: target, open: true, status: 'error' });
     }
-  }, [identity]);
+  }, [identity, model?.floppy]);
 
-  const submitTrack = useCallback(async values => {
+  const runTrackMutation = useCallback(async (action, fallbackError, after) => {
     if (!track.identity || !track.model) return;
     setTrack(current => ({ ...current, busy: true, serverError: '' }));
     try {
-      await saveTrack(track.identity, track.model, values, track.tracked);
-      // The saved status shows at once; the rest of the page reloads behind it.
-      if (sameIdentity(track.identity, identity)) setTracking(current => applyTrackingStatus(current, values?.status));
+      await action(track.identity, track.model);
+      after?.();
       setTrack(EMPTY_TRACK);
       reload();
     } catch (cause) {
-      setTrack(current => ({ ...current, busy: false, serverError: cause?.message || 'The change could not be saved.' }));
+      setTrack(current => ({ ...current, busy: false, serverError: cause?.message || fallbackError }));
     }
-  }, [identity, reload, track.identity, track.model, track.tracked]);
+  }, [reload, track.identity, track.model]);
+
+  const submitTrack = useCallback(values => runTrackMutation(
+    (target, formModel) => saveTrack(target, formModel, values, track.tracked),
+    'The change could not be saved.',
+    () => { if (sameIdentity(track.identity, identity)) setTracking(current => applyTrackingStatus(current, values?.status)); },
+  ), [identity, runTrackMutation, track.identity, track.tracked]);
 
   // Saves the form as a new entry beside the one being edited, as the web's "Save as new entry" does.
-  const saveAsNewTrack = useCallback(async values => {
-    if (!track.identity || !track.model) return;
-    setTrack(current => ({ ...current, busy: true, serverError: '' }));
-    try {
-      await saveTrack(track.identity, track.model, values, false);
-      setTrack(EMPTY_TRACK);
-      reload();
-    } catch (cause) {
-      setTrack(current => ({ ...current, busy: false, serverError: cause?.message || 'The entry could not be added.' }));
-    }
-  }, [reload, track.identity, track.model]);
+  const saveAsNewTrack = useCallback(values => runTrackMutation(
+    (target, formModel) => saveTrack(target, formModel, values, false),
+    'The entry could not be added.',
+  ), [runTrackMutation]);
 
-  const removeTrack = useCallback(async () => {
-    if (!track.identity || !track.model) return;
-    setTrack(current => ({ ...current, busy: true, serverError: '' }));
-    try {
-      await deleteTrack(track.identity, track.model);
-      setTrack(EMPTY_TRACK);
-      reload();
-    } catch (cause) {
-      setTrack(current => ({ ...current, busy: false, serverError: cause?.message || 'The entry could not be removed.' }));
-    }
-  }, [reload, track.identity, track.model]);
+  const removeTrack = useCallback(() => runTrackMutation(
+    (target, formModel) => deleteTrack(target, formModel),
+    'The entry could not be removed.',
+  ), [runTrackMutation]);
 
   const retryTabs = useCallback(async () => {
     if (!track.identity) return;
@@ -686,24 +688,29 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
     }
   }, [applyTags, track.tabs, track.identity]);
 
+  const createAndApplyTag = useCallback(async (target, existingTags, name) => {
+    const created = await createTag(name);
+    const applied = (existingTags || []).filter(row => row.hasTag).map(row => row.id);
+    await setTags(target, [...applied, String(created.id)]);
+    return { id: String(created.id), name, hasTag: true, pending: false, error: '' };
+  }, []);
+
   const createTrackTag = useCallback(async name => {
     try {
-      const created = await createTag(name);
       const tab = track.tabs.find(entry => entry.kind === 'tags');
-      const applied = (tab?.tags || []).filter(row => row.hasTag).map(row => row.id);
-      await setTags(track.identity, [...applied, String(created.id)]);
+      const added = await createAndApplyTag(track.identity, tab?.tags, name);
       setTrack(current => ({
         ...current,
         tabs: current.tabs.map(entry => (entry.kind !== 'tags' ? entry : {
           ...entry,
-          tags: [...(entry.tags || []), { id: String(created.id), name, hasTag: true, pending: false, error: '' }],
+          tags: [...(entry.tags || []), added],
         })),
       }));
       return true;
     } catch {
       return false;
     }
-  }, [track.identity, track.tabs]);
+  }, [createAndApplyTag, track.identity, track.tabs]);
 
   const openTags = useCallback(async () => {
     setDialog({ kind: 'tags', busy: true, error: '', data: [] });
@@ -726,18 +733,13 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
 
   const createDialogTag = useCallback(async name => {
     try {
-      const created = await createTag(name);
-      const applied = (dialog.data || []).filter(row => row.hasTag).map(row => row.id);
-      await setTags(identity, [...applied, String(created.id)]);
-      setDialog(current => ({
-        ...current,
-        data: [...(current.data || []), { id: String(created.id), name, hasTag: true, pending: false, error: '' }],
-      }));
+      const added = await createAndApplyTag(identity, dialog.data, name);
+      setDialog(current => ({ ...current, data: [...(current.data || []), added] }));
       return true;
     } catch {
       return false;
     }
-  }, [dialog.data, identity]);
+  }, [createAndApplyTag, dialog.data, identity]);
 
   // Lists for the page item, or for an issue's own identity.
   const openLists = useCallback(async (target = identity, itemTitle = title) => {
@@ -765,16 +767,18 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
   }, [dialog.data, dialog.target, identity]);
 
   const openNotes = useCallback(note => {
-    const target = note || (tracking.tracking ? { id: String(tracking.tracking.id), text: tracking.tracking.notes } : null);
+    const target = note || ('noteTarget' in tracking ? tracking.noteTarget : tracking.tracking && {
+      id: String(tracking.tracking.id), text: tracking.tracking.notes,
+    });
     // Notes belong to an entry: an untracked item opens the track dialog instead.
     if (!target || target.id === 'null') { openTrack(); return; }
     setDialog({ kind: 'notes', busy: false, error: '', data: target });
-  }, [tracking.tracking, openTrack]);
+  }, [tracking, openTrack]);
 
   const saveNotes = useCallback(async text => {
     setDialog(current => ({ ...current, busy: true, error: '' }));
     try {
-      await saveEntryNotes(identity, dialog.data.id, text);
+      await saveEntryNotes(dialog.data.identity || identity, dialog.data.id, text);
       closeDialog();
       reload();
     } catch (cause) {
@@ -784,7 +788,7 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
 
   const removePlay = useCallback(async entry => {
     try {
-      await deleteHistoryEntry(dialog.target || identity, entry.id);
+      await deleteHistoryEntry(entry.identity || dialog.target || identity, entry.id);
       reload();
     } catch (cause) {
       setNotice(cause?.message || 'The play could not be removed.');
@@ -917,6 +921,10 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
     ADD_ENTRY_ALWAYS.has(identity.mediaType)
     || (ADD_ENTRY_WHEN_COMPLETED.has(identity.mediaType) && status === 'Completed'));
   const runCheckinAction = async action => {
+    // A second tap while the first is still saving must not send another.
+    if (checkinRunning.current) return;
+    checkinRunning.current = true;
+    setCheckinBusy(true);
     try {
       const next = await runCheckIn(identity, action.key);
       setCheckin(next?.actions || []);
@@ -924,6 +932,9 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
       else reload();
     } catch (cause) {
       setNotice(cause?.message || 'The check-in could not be updated.');
+    } finally {
+      checkinRunning.current = false;
+      setCheckinBusy(false);
     }
   };
   const trackActions = checkin.map(action => ({
@@ -996,6 +1007,7 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
       label: trackActions[0].label,
       icon: trackActions[0].icon,
       onPress: trackActions[0].onPress,
+      busy: checkinBusy,
     } : {
       label: tracking.unavailable ? 'Tracking unavailable' : !tracking.tracked ? 'Add to tracker' : (offersNewEntry ? 'Add new entry' : (statusText || 'Edit')),
       disabled: Boolean(tracking.unavailable),
@@ -1015,14 +1027,11 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
     ].filter(Boolean),
   };
 
-  const chips = mergeScoreChips((scores.chips || []).filter(row => row.key === 'provider').map(row => ({
-    key: 'provider',
-    label: String(row.label || '').toUpperCase(),
-    value: row.rating == null ? '-' : Number(row.rating).toFixed(1),
-    count: row.count == null ? '' : `${Number(row.count).toLocaleString('en-US')} ${Number(row.count) === 1 ? 'vote' : 'votes'}`,
-    graph: 'provider',
-    logo: row.logo_src || row.logo || model?.scoreChips?.find(chip => chip.key === 'provider')?.logo_src || '',
-  })), scores);
+  const providerLogo = model?.scoreChips?.find(chip => chip.key === 'provider')?.logo_src || '';
+  const chips = visibleProviderChips(mergeScoreChips([], scores, providerLogo), model?.floppy?.rating_visibility, identity.source);
+  const visibleGraphs = Object.fromEntries(Object.entries(scores.graphs || {}).filter(
+    ([key]) => chips.some(chip => chip.graph === key),
+  ));
   const viewerRating = model?.viewerRating;
   const saveCriteriaForm = () => {
     const summary = overallSummary(customScale, criteriaForm);
@@ -1095,14 +1104,15 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
       title,
       seasonTitle: `Season ${identity.seasonNumber}`,
       numberLabel: `Ep ${identity.episodeNumber}`,
-      airDate: currentEpisode?.dateLabel || '',
+      airDate: model?.floppy?.metadata_active_fields?.includes('release_date')
+        ? formatUserDate(selectedDetailField(model.floppy, 'release_date', '')) : (currentEpisode?.airDate || ''),
       runtime: currentEpisode?.runtime || '',
       watchedText: tracking.plays ? (tracking.plays === 1 ? 'Watched once' : `Watched ${tracking.plays} times`) : '',
     }}
     selector={siblings.length ? {
       items: siblings.map(row => ({
         key: row.key,
-        label: `${row.number}. ${row.title}`,
+        label: `${row.number}. ${Number(row.number) === Number(identity.episodeNumber) ? selectedDetailField(model.floppy, 'title', row.title) : row.title}`,
         current: Number(row.number) === Number(identity.episodeNumber),
         identity: row.identity,
       })),
@@ -1126,8 +1136,16 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
         actionRow={addAsRow ? collectionAction : null} /> : null}
     </DetailBlock>;
   const notesSlot = tracking.notes.length ? <DetailNotesBlock title="Your Notes" notes={tracking.notes} editLabel="Edit notes"
-    onEdit={openNotes} palette={palette} /> : null;
-  const noticeSlot = notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null;
+    onEdit={tracking.notes.some(note => note.editable !== false) ? openNotes : undefined} palette={palette} /> : null;
+  const savedEpisodes = isSeason && !episodes.rows.length && model.children?.episodes?.length > 0;
+  const episodeError = episodes.error ? <View style={styles.errorRow}>
+    <Text style={[styles.dialogText, { color: palette.danger }]}>{episodes.error}</Text>
+    <Button label="Try again" tone="surface" palette={palette.button} onPress={() => loadEpisodes()} />
+  </View> : null;
+  const noticeSlot = <>
+    {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
+    {savedEpisodes ? episodeError : null}
+  </>;
   const historySlot = ['tv', 'season'].includes(identity.mediaType) && model.trackingEntries?.count > 1
     ? <DetailTrackingHistory entries={model.trackingEntries.entries.slice(1)} count={model.trackingEntries.count}
       hasMore={model.trackingEntries.hasMore} title="History" repeatsLabel="Repeats"
@@ -1138,14 +1156,14 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
 
   const sortedEpisodes = [...episodes.rows]
     .sort((left, right) => (episodes.order === 'desc' ? -1 : 1) * ((Number(left.number) || 0) - (Number(right.number) || 0)))
-    .map(row => ({ ...row, actions: isAnime ? [{ key: 'track', label: 'Track Episode' }] : [
+    .map(row => ({ ...row, actions: isFlatAnime ? [{ key: 'track', label: 'Track Episode' }] : [
       row.canWatch ? { key: row.watched ? 'unwatch' : 'watch', label: row.watched ? 'Mark unwatched' : 'Mark watched' } : null,
       row.canCollect ? { key: 'collection', label: row.collected ? 'Collected' : 'Uncollected' } : null,
       row.canList ? { key: 'lists', label: 'Add to list' } : null,
       { key: 'history', label: 'View history' },
     ].filter(Boolean) }));
   // The web show page lists its seasons as titled poster cards, like its related grids.
-  const seasonCards = identity.mediaType === 'tv' ? (model?.children?.seasons || []).map(season => ({
+  const seasonCards = model.usesSeasons ? (model.children?.seasons || []).map(season => ({
     key: season.key,
     title: season.number === 0 ? 'Specials' : `Season ${season.number}`,
     image: season.image?.src || '',
@@ -1166,13 +1184,10 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
     onLists={issue => openLists(issue.identity, issue.title)}
     onMore={() => loadMoreIssues(false)} palette={palette} />
     : null;
-  const episodesSlot = (isAnime || isSeason) && (episodes.rows.length || episodes.error) ? <View style={styles.children}>
-      {episodes.error ? <View style={styles.errorRow}>
-        <Text style={[styles.dialogText, { color: palette.danger }]}>{episodes.error}</Text>
-        <Button label="Try again" tone="surface" palette={palette.button} onPress={() => loadEpisodes()} />
-      </View> : null}
+  const episodesSlot = (isFlatAnime || isSeason) && !savedEpisodes && (episodes.rows.length || episodes.error) ? <View style={styles.children}>
+      {episodeError}
       <DetailEpisodeCards
-        nativeAnime={isAnime}
+        nativeAnime={isFlatAnime}
         loadMore={episodes.loadMore}
         onMore={() => loadEpisodes(true)}
         loadingMore={episodes.status === 'loading'}
@@ -1381,7 +1396,7 @@ export function useDetailFeatures({ model, ready, dataReady, version, refresh, o
     actionsSlot: <DetailActionBar primary={actions.primary} edit={actions.edit} quick={actions.quick} palette={palette} inlineAt={isEpisode ? 640 : 768} />,
     ratingInScoreRow: Boolean(ratingSlot),
     scoreSlot: chips.length || progressSlot || ratingSlot
-      ? <DetailScoreRow chips={chips} graphs={scores.graphs} onOpenLink={onOpenExternal}
+      ? <DetailScoreRow chips={chips} graphs={visibleGraphs} onOpenLink={onOpenExternal}
         progressSlot={progressSlot} palette={palette} compact={isEpisode}>{ratingSlot}</DetailScoreRow> : null,
     sectionSlots,
     // A game's collected platform leads the Platforms row on the Details card.

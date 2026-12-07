@@ -38,6 +38,7 @@ import users
 from app.models.choices import MediaTypes, Sources, Status
 from app.models.discovery import ItemTag
 from app.models.item import Item
+from app.query_hints import off_index_int
 from app.title_sort import title_sort_expr
 from integrations.import_scope import ImportScopedQuerySet
 
@@ -1004,12 +1005,12 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                 .filter(row_count__gt=1)
                 .values_list("item_id", flat=True),
             )
+            columns = _aggregation_projection(model)
             all_media = (
                 model.objects.filter(
                     user=user.id,
                     item_id__in=duplicate_item_ids,
                 )
-                .only(*_aggregation_projection(model))
                 # Media's default ordering is ["user", "item", "-created_at"],
                 # which makes the database join users_user and app_item purely
                 # to sort a result set that is about to be grouped into a dict
@@ -1021,6 +1022,17 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                 # identical grouping, without the joins or the sort.
                 .order_by("-created_at")
             )
+            if len(columns) == len(_AGGREGATION_FIELDS):
+                # Plain rows when every field is a column: building a model per
+                # entry (field tracker, deferred-field checks) was 8 of the 10
+                # CPU seconds of a "Last Watched" shelf over 35,000 plays.
+                all_media = all_media.values_list(
+                    *("item_id" if name == "item" else name for name in columns),
+                    named=True,
+                )
+            else:
+                # TV and Season derive progress and dates from episodes.
+                all_media = all_media.only(*columns)
 
             # Group media by item_id
             media_by_item = {}
@@ -3144,6 +3156,22 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                 **other_params,
             )
 
+        # The other user-scoped types had the same planner mistake (50 MB read
+        # to find one game among 1,600). Adding 0 to user_id keeps SQLite off
+        # the user index, so the item subquery drives. One query, because list
+        # pages call this once per row. Episodes are scoped through their season.
+        if "user" in params:
+            item_queryset = apps.get_model("app", "Item").objects.filter(
+                **{
+                    key.removeprefix("item__"): value
+                    for key, value in params.items()
+                    if key.startswith("item__")
+                },
+            )
+            return model.objects.alias(
+                seek_user=off_index_int("user_id"),
+            ).filter(seek_user=user.id, item_id__in=item_queryset.values("id"))
+
         queryset = model.objects.filter(**params)
 
         # FORK: bucket-aware scoping, mirrors api.helpers.resolve_item_queryset —
@@ -3176,6 +3204,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         episode_number=None,
         library_media_type=None,
         annotate_progress=True,
+        item_id=None,
     ):
         """Filter user media object with prefetch_related applied."""
         queryset = self.filter_media(
@@ -3187,6 +3216,8 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             episode_number,
             library_media_type,
         )
+        if item_id is not None:
+            queryset = queryset.filter(item_id=item_id)
         queryset = self._apply_prefetch_related(queryset, media_type)
         queryset = queryset.select_related("item")
         if annotate_progress:

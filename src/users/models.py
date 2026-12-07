@@ -905,6 +905,7 @@ class User(AbstractUser):
             "Falls back to the server default when unset."
         ),
     )
+    metadata_field_preferences = models.JSONField(default=dict, blank=True)
     tv_metadata_source_default = models.CharField(
         max_length=20,
         default=MetadataSourceDefaultChoices.TMDB,
@@ -2124,6 +2125,10 @@ class User(AbstractUser):
             ],
             "kavita": ["Import from Kavita", "Import from Kavita (Recurring)"],
             "komga": ["Import from Komga", "Import from Komga (Recurring)"],
+            "bookorbit": [
+                "Import from BookOrbit",
+                "Import from BookOrbit (Recurring)",
+            ],
             "storyteller": [
                 "Import from Storyteller",
                 "Import from Storyteller (Recurring)",
@@ -2145,7 +2150,11 @@ class User(AbstractUser):
             ],
             "storygraph": ["Import from StoryGraph"],
             "listenbrainz": ["Import from ListenBrainz"],
-            "youtube": ["Import from YouTube Takeout"],
+            "youtube": [
+                "Import from YouTube Takeout",
+                "Import from YouTube History",
+                "Import from YouTube History (Recurring)",
+            ],
             "koito": ["Import from Koito History"],
             "tautulli": ["Import from Tautulli", "Import from Tautulli (Recurring)"],
         }
@@ -2158,6 +2167,7 @@ class User(AbstractUser):
             "audiobookshelf": ["Import from Audiobookshelf (Recurring)"],
             "kavita": ["Import from Kavita (Recurring)"],
             "komga": ["Import from Komga (Recurring)"],
+            "bookorbit": ["Import from BookOrbit (Recurring)"],
             "hardcover": ["Import from Hardcover Account"],
             "storyteller": ["Import from Storyteller (Recurring)"],
             "pocketcasts": ["Import from Pocket Casts (Recurring)"],
@@ -2169,6 +2179,7 @@ class User(AbstractUser):
             "lastfm": ["Poll Last.fm for all users"],
             "koito": ["Poll Koito for user"],
             "tautulli": ["Import from Tautulli (Recurring)"],
+            "youtube": ["Import from YouTube History (Recurring)"],
         }
 
         if sources is not None:

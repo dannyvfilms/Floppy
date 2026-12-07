@@ -437,7 +437,7 @@ class AudiobookshelfAccount(models.Model):
 
 
 class ReadingServerAccount(models.Model):
-    """Connection settings and sync state shared by Komga and Kavita."""
+    """Connection settings and sync state shared by the self-hosted readers."""
 
     SYNC_INTERVAL_CHOICES = (5, 15, 30, 60)
 
@@ -519,6 +519,63 @@ class KomgaBookLink(models.Model):
     def __str__(self):
         """Readable representation."""
         return f"KomgaBookLink({self.user.username}, {self.komga_book_id})"
+
+
+class BookOrbitAccount(ReadingServerAccount):
+    """Store BookOrbit connection settings and sync state for a user."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="bookorbit_account",
+    )
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "BookOrbit account"
+        verbose_name_plural = "BookOrbit accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"BookOrbitAccount({self.user.username})"
+
+
+class BookOrbitBookLink(models.Model):
+    """Remember a BookOrbit book's Floppy item and what was last imported."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="bookorbit_book_links",
+    )
+    bookorbit_book_id = models.CharField(
+        max_length=255,
+        help_text="Server URL and the book's id on that server",
+    )
+    item = models.ForeignKey(
+        "app.Item",
+        on_delete=models.CASCADE,
+        related_name="bookorbit_book_links",
+    )
+    remote_state = models.TextField(blank=True, default="")
+    linked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "BookOrbit book link"
+        verbose_name_plural = "BookOrbit book links"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "bookorbit_book_id"],
+                name="integrations_bookorbitbooklink_unique_user_book",
+            ),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"BookOrbitBookLink({self.user.username}, {self.bookorbit_book_id})"
 
 
 class KavitaAccount(ReadingServerAccount):
@@ -2653,6 +2710,110 @@ class ExternalReference(models.Model):
         return f"ExternalReference({self.integration}:{self.external_identity})"
 
 
+class SourcePlaybackEvent(models.Model):
+    """One owner's retained upstream event, including its unresolved or deleted play."""
+
+    IMMUTABLE_ITEM_FIELDS = frozenset({"source_item"})
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, db_index=False
+    )
+    provider = models.CharField(max_length=32)
+    account_key = models.CharField(max_length=255)
+    server_key = models.CharField(max_length=255)
+    event_id = models.CharField(max_length=255, blank=True)
+    delivery_id = models.CharField(max_length=64, blank=True)
+    reference = models.ForeignKey(ExternalReference, on_delete=models.RESTRICT)
+    occurred_at = models.DateTimeField(null=True)
+    duration_seconds = models.PositiveIntegerField(null=True)
+    candidate_provider = models.CharField(max_length=20, blank=True)
+    candidate_series = models.CharField(max_length=500, blank=True)
+    status = models.CharField(max_length=12, default="pending")
+    source_item = models.ForeignKey("app.Item", null=True, on_delete=models.PROTECT)
+    episode_play = models.OneToOneField(
+        "app.Episode", null=True, on_delete=models.SET_NULL, related_name="source_event"
+    )
+    movie_play = models.OneToOneField(
+        "app.MoviePlay",
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="source_event",
+    )
+    anime_play = models.OneToOneField(
+        "app.Anime", null=True, on_delete=models.SET_NULL, related_name="source_event"
+    )
+    original_play_id = models.BigIntegerField(null=True)
+    deleted_at = models.DateTimeField(null=True)
+
+    class Meta:
+        """Upstream IDs have meaning only within their original issuing account."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "provider", "account_key", "server_key", "event_id"],
+                condition=~models.Q(event_id=""),
+                name="source_playback_event_once",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "provider", "account_key", "server_key", "delivery_id"],
+                condition=~models.Q(delivery_id=""),
+                name="source_playback_delivery_once",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["user", "provider", "account_key", "server_key", "status"],
+                name="source_playback_pending_idx",
+            ),
+            models.Index(
+                fields=["candidate_provider", "candidate_series", "status"],
+                name="source_playback_candidate_idx",
+            ),
+        ]
+
+    def __str__(self):
+        """Describe one retained delivery without displaying server identifiers."""
+        return f"{self.provider} playback event {self.pk} ({self.status})"
+
+
+class PlaybackReferenceDecision(models.Model):
+    """Preserve a viewer's explicit change to a server record's destination."""
+
+    IMMUTABLE_ITEM_FIELDS = frozenset({"target_item"})
+
+    reference = models.ForeignKey(ExternalReference, on_delete=models.CASCADE)
+    status = models.CharField(max_length=20)
+    target_item = models.ForeignKey("app.Item", null=True, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        """Describe the owner's decision without exposing their source data."""
+        return f"Playback binding {self.reference_id} ({self.status})"
+
+
+class RestoredPlaybackObservation(models.Model):
+    """A private archive receipt, never used to claim an authenticated delivery."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, db_index=False
+    )
+    media_type = models.CharField(max_length=10)
+    digest = models.CharField(max_length=64)
+    data = models.JSONField()
+    source_identity = models.ForeignKey("app.FloppyIdentity", null=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        """Import an identical archive receipt at most once per viewer."""
+
+        constraints = [
+            models.UniqueConstraint(fields=["user", "digest"], name="restored_user_playback_observation")
+        ]
+
+    def __str__(self):
+        """Describe the archived receipt without exposing an external identifier."""
+        return f"Restored {self.media_type} observation {self.pk}"
+
+
 class UnresolvedExternalReference(models.Model):
     """An external id that could not be resolved, deduplicated by occurrence.
 
@@ -3118,3 +3279,123 @@ class TautulliImportedPlay(models.Model):
         """Readable representation."""
         return f"TautulliImportedPlay({self.account_id}, {self.key})"
 
+
+class YouTubeAccount(models.Model):
+    """Store one user's signed-in YouTube session for history sync."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="youtube_account",
+    )
+    cookies = models.TextField(help_text="Encrypted YouTube session cookies")
+    account_key = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        help_text="Digest of the YouTube account, to notice a different one",
+    )
+    connection_broken = models.BooleanField(default=False)
+    last_error_message = models.TextField(blank=True, default="")
+    failure_count = models.PositiveIntegerField(default=0)
+    last_failed_at = models.DateTimeField(null=True, blank=True)
+    retry_after = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Scheduled syncs wait until then after a failure",
+    )
+    last_sync_at = models.DateTimeField(null=True, blank=True)
+    synced_through = models.DateField(
+        null=True,
+        blank=True,
+        help_text="Day of the last complete sync of the recent history",
+    )
+    backfill_active = models.BooleanField(default=False)
+    backfill_until = models.DateField(
+        null=True,
+        blank=True,
+        help_text="Stop the backfill here; empty means all of the history",
+    )
+    backfill_cursor = models.TextField(
+        blank=True,
+        default="",
+        help_text="YouTube's token for the next older page",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "YouTube account"
+        verbose_name_plural = "YouTube accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"YouTubeAccount({self.user.username})"
+
+    @property
+    def is_connected(self):
+        """Return True when the saved session is believed to work."""
+        return bool(self.cookies) and not self.connection_broken
+
+
+class YouTubeSeenPlay(models.Model):
+    """Remember a video day the history sync has delivered.
+
+    Outlives the play, so a play the user deletes is not brought back.
+    Disconnecting removes these.
+    """
+
+    account = models.ForeignKey(
+        YouTubeAccount,
+        on_delete=models.CASCADE,
+        related_name="seen_plays",
+    )
+    key = models.CharField(max_length=64, help_text="'<video id>:<day>'")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Model options."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account", "key"],
+                name="integrations_youtubeseenplay_unique_account_key",
+            ),
+        ]
+
+    def __str__(self):
+        """Readable representation."""
+        return f"YouTubeSeenPlay({self.account_id}, {self.key})"
+
+
+class MangaBakaAccount(models.Model):
+    """Store a user's MangaBaka token and sync state."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="mangabaka_account",
+    )
+    api_token = models.TextField(help_text="Encrypted MangaBaka Personal Access Token")
+    last_sync_at = models.DateTimeField(null=True, blank=True)
+    connection_broken = models.BooleanField(default=False)
+    last_error_message = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """Model options."""
+
+        verbose_name = "MangaBaka account"
+        verbose_name_plural = "MangaBaka accounts"
+
+    def __str__(self):
+        """Readable representation."""
+        return f"MangaBakaAccount({self.user.username})"
+
+    @property
+    def is_connected(self):
+        """Return True when the account appears connected."""
+        return bool(self.api_token) and not self.connection_broken

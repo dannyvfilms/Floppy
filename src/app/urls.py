@@ -5,6 +5,7 @@ from app import (
     converters,
     cover_views,
     episode_order_views,
+    floppy_identity_views,
     history_views,
     media_details_views,
     progress_views,
@@ -17,6 +18,8 @@ register_converter(converters.SourceChecker, "source")
 
 
 urlpatterns = [
+    path("floppy/<str:kind>/<uuid:public_id>/", floppy_identity_views.detail, name="floppy_identity_detail"),
+    path("floppy/<str:kind>/<uuid:public_id>/action/", floppy_identity_views.action, name="floppy_identity_action"),
     path("youtube-player", media_details_views.youtube_player, name="youtube_player"),
     path("progress/", progress_views.progress_page, name="progress"),
     path("progress/cancel-rewatch/", progress_views.cancel_progress_rewatch, name="cancel_progress_rewatch"),
@@ -115,23 +118,23 @@ urlpatterns = [
     ),
     path(
         "details/<source:source>/tv/<str:media_id>/<str:title>/season/<int:season_number>/episode/<int:episode_number>",
-        views.episode_details,
+        floppy_identity_views.legacy_episode_detail,
         name="episode_details",
     ),
     path(
         "details/<source:source>/anime/<str:media_id>/<str:title>/season/<int:season_number>/episode/<int:episode_number>",
-        views.episode_details,
+        floppy_identity_views.legacy_episode_detail,
         kwargs={"parent_media_type": "anime"},
         name="anime_episode_details",
     ),
     path(
         "details/<source:source>/tv/<str:media_id>/<str:title>/season/<int:season_number>",
-        views.season_details,
+        floppy_identity_views.legacy_season_detail,
         name="season_details",
     ),
     path(
         "details/<source:source>/anime/<str:media_id>/<str:title>/season/<int:season_number>",
-        views.season_details,
+        floppy_identity_views.legacy_season_detail,
         kwargs={"parent_media_type": "anime"},
         name="anime_season_details",
     ),
@@ -142,7 +145,7 @@ urlpatterns = [
     ),
     path(
         "details/<source:source>/<media_type:media_type>/<path:media_id>/<str:title>",
-        views.media_details,
+        floppy_identity_views.legacy_media_detail,
         name="media_details",
     ),
     path(

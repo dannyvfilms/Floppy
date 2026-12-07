@@ -26,6 +26,8 @@ const comparison = {
 const overview = {
   range: { range_name: 'Last 30 Days', start_date: '2026-10-11T00:00:00-05:00', end_date: '2026-11-09T23:59:59-06:00', label: 'Oct 11 - Nov 9' },
   building: true,
+  refreshing: true,
+  range_stale: true,
   comparison,
   media_types: { available: ['movie', 'tv'], selected: ['movie'] },
   statistics: { summary_stats_by_type: { all: { total: 5 }, movie: { total: 3 }, game: { total: 2 } } },
@@ -37,6 +39,8 @@ test('overview reads the server range, gate, comparison and building flag', () =
   assert.deepEqual(model.mediaTypeOptions.map(item => item.value), ['movie', 'tv']);
   assert.deepEqual(model.selectedMediaTypes, ['movie']);
   assert.equal(model.building, true);
+  assert.equal(model.refreshing, true);
+  assert.equal(model.rangeStale, true);
   assert.equal(model.comparison.selected, 'previous_period');
   assert.equal(model.comparison.rows[0].deltaLabel, '+33%');
   assert.equal(model.summary.comparison.label, '+20%');

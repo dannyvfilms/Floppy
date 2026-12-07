@@ -28,6 +28,7 @@ from django.utils import timezone
 
 from app.helpers import has_real_image
 from app.models import Item, MediaTypes, Sources, Status, Video, VideoPlay
+from app.models.video import DeletedYouTubePlay
 from app.services.youtube_game_watch import invalidate_watch_summaries
 from app.video_helpers import approved_thumbnail_url, set_channel_as_author
 from integrations import import_progress
@@ -202,7 +203,10 @@ def entry_from_record(record):
     channel = ""
     if subtitles and isinstance(subtitles[0], dict):
         channel = str(subtitles[0].get("name") or "")[:MAX_CHANNEL_LENGTH]
-    return {"id": video_id, "title": title, "channel": channel, "time": when}
+    return {
+        "id": video_id, "title": title, "channel": channel, "time": when,
+        "is_short": urlparse(record["titleUrl"]).path.startswith("/shorts/"),
+    }
 
 
 def load_records(file):
@@ -511,7 +515,9 @@ class YouTubeTakeoutImporter:
                 continue
             watches[entry["id"]].append(entry["time"])
             # Entries run newest first, so the first title seen is the latest.
-            titles.setdefault(entry["id"], entry)
+            newest = titles.setdefault(entry["id"], entry)
+            if entry["is_short"]:
+                newest["is_short"] = True
 
         total = len(watches)
         logger.info("YouTube Takeout: importing %s videos", total)
@@ -544,6 +550,16 @@ class YouTubeTakeoutImporter:
         """Create the video if needed and add its missing daily plays."""
         video_id = entry["id"]
         with transaction.atomic():
+            keys = {f"youtube:{video_id}:{timezone.localtime(when).date()}" for when in times}
+            removed = set(DeletedYouTubePlay.objects.filter(
+                user=self.user, external_id__in=keys,
+            ).values_list("external_id", flat=True))
+            times = [
+                when for when in times
+                if f"youtube:{video_id}:{timezone.localtime(when).date()}" not in removed
+            ]
+            if not times:
+                return 0, 0
             item, _ = Item.objects.get_or_create(
                 media_id=video_id,
                 source=Sources.YOUTUBE.value,
@@ -561,7 +577,10 @@ class YouTubeTakeoutImporter:
 
             set_channel_as_author(item, entry["channel"])
 
-            watch_url = f"https://www.youtube.com/watch?v={video_id}"
+            if entry.get("is_short"):
+                watch_url = f"https://www.youtube.com/shorts/{video_id}"
+            else:
+                watch_url = f"https://www.youtube.com/watch?v={video_id}"
             video, video_created = Video.objects.get_or_create(
                 item=item,
                 user=self.user,
@@ -578,7 +597,7 @@ class YouTubeTakeoutImporter:
                 if entry["channel"] and not video.channel:
                     video.channel = entry["channel"]
                     changed.append("channel")
-                if not video.watch_url:
+                if not video.watch_url or (entry.get("is_short") and "/shorts/" not in video.watch_url):
                     video.watch_url = watch_url
                     changed.append("watch_url")
                 if changed:
@@ -590,28 +609,48 @@ class YouTubeTakeoutImporter:
             if (plays_created or provenance_updated) and not video_created:
                 invalidate_watch_summaries(self.user.pk)
             latest = max(times)
-            if not video.end_date or latest > video.end_date:
+            synced = video.plays.filter(from_history_sync=True, from_progress_report=False)
+            if synced.exists():
+                # An estimate may have just been moved earlier.
+                latest = video.plays.order_by("-end_date").values_list("end_date", flat=True)[0]
+                if video.end_date != latest:
+                    video.end_date = latest
+                    video.save(update_fields=["end_date"])
+            elif not video.end_date or latest > video.end_date:
                 video.end_date = latest
                 video.save(update_fields=["end_date"])
         return int(video_created), plays_created
 
     def _add_plays(self, video, video_id, times):
         """Record Takeout evidence and return counts of new and newly attested plays."""
-        by_day = {}
-        for when in sorted(times):
+        by_day = defaultdict(set)
+        for when in times:
             day = timezone.localtime(when).date().isoformat()
-            by_day[f"youtube:{video_id}:{day}"] = when
-        existing = dict(
-            VideoPlay.objects.filter(video=video, external_id__in=list(by_day))
-            .values_list("external_id", "from_takeout")
-        )
-        new_plays = [
-            VideoPlay(video=video, external_id=external_id, end_date=when, from_takeout=True)
-            for external_id, when in by_day.items()
-            if external_id not in existing
-        ]
-        unattested = [external_id for external_id, from_takeout in existing.items() if not from_takeout]
-        if unattested:
-            VideoPlay.objects.filter(video=video, external_id__in=unattested).update(from_takeout=True)
+            by_day[f"youtube:{video_id}:{day}"].add(when)
+        found = {
+            play.external_id: play
+            for play in VideoPlay.objects.filter(video=video, external_id__in=by_day)
+        }
+        new_plays = []
+        updated = 0
+        for external_id, events in by_day.items():
+            play = found.get(external_id)
+            when = max(events)
+            if play is None:
+                new_plays.append(VideoPlay(
+                    video=video, external_id=external_id, end_date=when,
+                    from_takeout=True, takeout_times=sorted(x.isoformat() for x in events),
+                ))
+                continue
+            times = sorted(set(play.takeout_times) | {x.isoformat() for x in events})
+            if times != play.takeout_times or not play.from_takeout:
+                fields = ["takeout_times", "from_takeout"]
+                if play.from_history_sync and not (play.from_takeout or play.from_progress_report):
+                    play.end_date = when
+                    fields.append("end_date")
+                play.takeout_times = times
+                play.from_takeout = True
+                play.save(update_fields=fields)
+                updated += 1
         VideoPlay.objects.bulk_create(new_plays, batch_size=PLAY_BATCH_SIZE)
-        return len(new_plays), len(unattested)
+        return len(new_plays), updated

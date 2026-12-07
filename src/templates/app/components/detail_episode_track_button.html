@@ -2,10 +2,11 @@
 {% load i18n %}
 {% load app_tags %}
 
+{% episode_row_history episode as visible %}
 {# djlint:off #}
-<div id="episode-track-button-{{ episode.item.id }}{{ target_suffix }}" data-episode-has-data="{% if episode.history or episode.collection_entry or episode.watched_by_progress %}true{% else %}false{% endif %}"{% if track_button_oob %} hx-swap-oob="true"{% endif %}>
+<div id="episode-track-button-{{ episode.item.id }}{{ target_suffix }}" data-episode-has-data="{% if visible.active or episode.collection_entry %}true{% else %}false{% endif %}"{% if track_button_oob %} hx-swap-oob="true"{% endif %}>
 {# djlint:on #}
-{% with watched=episode.history|watched_count item_release_date=episode.item.release_datetime %}
+{% with item_release_date=episode.item.release_datetime %}
   {% with air_date=episode.air_date|default:item_release_date %}
   {% with unreleased=air_date|is_future_date %}
   <button hx-get="{% media_view_url 'track_modal' episode %}"
@@ -16,10 +17,10 @@
     hx-trigger="click"
     @click="trackOpen = true"
     title="{% translate "Track Episode" %}"
-    class="{% if not episode.history and not episode.collection_entry and not episode.watched_by_progress %}rounded-full bg-[var(--color-surface-muted)] hover:bg-[var(--color-border)] px-3 py-1.5 text-xs font-medium text-[var(--color-text)]{% else %}p-2 {% if watched > 0 or episode.watched_by_progress and not episode.history %}bg-indigo-600 hover:bg-indigo-700{% elif episode.history %}bg-amber-600 hover:bg-amber-700{% else %}bg-gray-600 hover:bg-gray-500{% endif %} text-white rounded-full{% endif %} transition duration-300 cursor-pointer">
-    {% if not episode.history and not episode.collection_entry and not episode.watched_by_progress %}
+    class="{% if not visible.active and not episode.collection_entry %}rounded-full bg-[var(--color-surface-muted)] hover:bg-[var(--color-border)] px-3 py-1.5 text-xs font-medium text-[var(--color-text)]{% else %}p-2 {% if visible.watched %}bg-indigo-600 hover:bg-indigo-700{% elif visible.first %}bg-amber-600 hover:bg-amber-700{% else %}bg-gray-600 hover:bg-gray-500{% endif %} text-white rounded-full{% endif %} transition duration-300 cursor-pointer">
+    {% if not visible.active and not episode.collection_entry %}
       {% if unreleased %}{% translate "Unreleased" %}{% else %}{% translate "Unwatched" %}{% endif %}
-    {% elif episode.history or episode.watched_by_progress %}
+    {% elif visible.active %}
       {% include "app/icons/eye.svg" with classes="w-4 h-4" %}
     {% else %}
       {% include "app/icons/eye-closed.svg" with classes="w-4 h-4" %}

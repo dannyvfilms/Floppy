@@ -10,7 +10,7 @@ from django.utils.translation import gettext as _
 
 from app import helpers as app_helpers
 
-JELLYFIN_TEMPLATE = '{\n  "Event": "{{#if_equals NotificationType \'PlaybackStart\'}}Play{{/if_equals}}{{#if_equals NotificationType \'PlaybackStop\'}}Stop{{/if_equals}}{{#if_equals NotificationType \'PlaybackProgress\'}}{{#if IsPaused}}Pause{{else}}Play{{/if}}{{/if_equals}}{{#if_equals NotificationType \'UserDataSaved\'}}UserDataSaved{{/if_equals}}{{#if_equals NotificationType \'ItemAdded\'}}ItemAdded{{/if_equals}}{{#if_equals NotificationType \'ItemDeleted\'}}ItemDeleted{{/if_equals}}",\n  "PlaybackPositionTicks": "{{PlaybackPositionTicks}}",{{#if_equals NotificationType \'UserDataSaved\'}}\n  "SaveReason": "{{SaveReason}}",{{/if_equals}}\n  "Item": {\n    "Id": "{{ItemId}}",\n    "Type": "{{ItemType}}",\n    "Name": "{{Name}}",\n    "ProductionYear": "{{Year}}",\n    "ProviderIds": {\n      "Tmdb": "{{Provider_tmdb}}",\n      "Imdb": "{{Provider_imdb}}",\n      "Tvdb": "{{Provider_tvdb}}"\n    },\n    "UserData": {\n      "Played": {{#if_equals NotificationType \'UserDataSaved\'}}{{#if_equals Played \'True\'}}true{{else}}false{{/if_equals}}{{else}}{{#if_equals PlayedToCompletion \'True\'}}true{{else}}false{{/if_equals}}{{/if_equals}},\n      "LastPlayedDate": "{{LastPlayedDate}}"{{#if_equals NotificationType \'UserDataSaved\'}}{{#if Rating}},\n      "Rating": {{Rating}}{{/if}}{{/if_equals}}\n    }{{#if_equals ItemType \'Episode\'}},\n    "SeriesName": "{{SeriesName}}",\n    "SeriesId": "{{SeriesId}}",\n    "ParentIndexNumber": {{SeasonNumber}},\n    "IndexNumber": {{EpisodeNumber}}\n    {{/if_equals}}\n  }\n}'
+JELLYFIN_TEMPLATE = '{\n  "ServerId": "{{ServerId}}",\n  "UserId": "{{UserId}}",\n  "MediaSourceId": "{{MediaSourceId}}",\n  "Event": "{{#if_equals NotificationType \'PlaybackStart\'}}Play{{/if_equals}}{{#if_equals NotificationType \'PlaybackStop\'}}Stop{{/if_equals}}{{#if_equals NotificationType \'PlaybackProgress\'}}{{#if IsPaused}}Pause{{else}}Play{{/if}}{{/if_equals}}{{#if_equals NotificationType \'UserDataSaved\'}}UserDataSaved{{/if_equals}}{{#if_equals NotificationType \'ItemAdded\'}}ItemAdded{{/if_equals}}{{#if_equals NotificationType \'ItemDeleted\'}}ItemDeleted{{/if_equals}}",\n  "PlaybackPositionTicks": "{{PlaybackPositionTicks}}",{{#if_equals NotificationType \'UserDataSaved\'}}\n  "SaveReason": "{{SaveReason}}",{{/if_equals}}\n  "Item": {\n    "Id": "{{ItemId}}",\n    "Type": "{{ItemType}}",\n    "Name": "{{Name}}",\n    "ProductionYear": "{{Year}}",\n    "ProviderIds": {\n      "Tmdb": "{{Provider_tmdb}}",\n      "Imdb": "{{Provider_imdb}}",\n      "Tvdb": "{{Provider_tvdb}}"\n    },\n    "UserData": {\n      "Played": {{#if_equals NotificationType \'UserDataSaved\'}}{{#if_equals Played \'True\'}}true{{else}}false{{/if_equals}}{{else}}{{#if_equals PlayedToCompletion \'True\'}}true{{else}}false{{/if_equals}}{{/if_equals}},\n      "LastPlayedDate": "{{LastPlayedDate}}"{{#if_equals NotificationType \'UserDataSaved\'}}{{#if Rating}},\n      "Rating": {{Rating}}{{/if}}{{/if_equals}}\n    }{{#if_equals ItemType \'Episode\'}},\n    "SeriesName": "{{SeriesName}}",\n    "SeriesId": "{{SeriesId}}",\n    "ParentIndexNumber": {{SeasonNumber}},\n    "IndexNumber": {{EpisodeNumber}}\n    {{/if_equals}}\n  }\n}'
 
 SEERR_TEMPLATE = """{
   "media_type": "{{media_type}}",
@@ -117,6 +117,26 @@ def _tautulli_guide(request, account):
     return [guide], copy
 
 
+def _youtube_guide(account):
+    guide, copy = _guide(
+        _("Get your sign-in"),
+        _("Floppy needs one copied request from YouTube."), [
+            [_t("In a private window, sign in to"), _b("youtube.com"), _t(".")],
+            [_t("Right-click the page, choose"), _b("Inspect"), _t("and open"), _b("Network"), _t(".")],
+            [_t("With it open, type"), _code("youtube.com/feed/history"), _t("in the address bar.")],
+            [_t("Find the"), _b("Document"), _t("request called"), _b("history"), _t(".")],
+            [_t("Right-click it, choose"), _b("Copy as cURL"), _t("and paste it below.")],
+            [_t("Close the private window.")],
+        ], {},
+        notes=[
+            _("No history request? Under XHR/Fetch, search youtubei and copy any request."),
+            _("In Safari, first turn on Settings > Advanced > Show features for web developers."),
+        ],
+    )
+    guide["collapsed"] = bool(account and account.is_connected)
+    return [guide], copy
+
+
 def setup_guide(request, slug):
     """Return (guide model, {copy key: value}) for a provider, or (None, {})."""
     absolute = lambda path: app_helpers.build_absolute_app_url(request, path)  # noqa: E731
@@ -194,6 +214,8 @@ def _plex_webhook_badge(user, context):
 
 def setup_guides(request, slug, context):
     """Return ([guide models], {copy key: value}); a provider can show several guides."""
+    if slug == "youtube":
+        return _youtube_guide(context.get("youtube_account"))
     if slug == "tautulli":
         account = context.get("tautulli_account")
         return _tautulli_guide(request, account) if account else ([], {})

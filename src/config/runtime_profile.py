@@ -402,6 +402,11 @@ def web_concurrency_default(profile: ResourceProfile | None = None) -> int:
     return 1
 
 
+# Threads a worker holds beyond its working budget so that requests waiting for a
+# lane (app.request_lanes) never leave a write without a thread.
+GUNICORN_WAITING_THREADS = 8
+
+
 def gunicorn_threads_default(profile: ResourceProfile | None = None) -> int:
     """Return the thread count this host's profile implies, ignoring the env."""
     return by_tier(2, 4, 4, profile)

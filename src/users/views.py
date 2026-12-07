@@ -327,6 +327,7 @@ def _get_import_data_user(user):
             "lastfm_account",
             "koito_account",
             "tautulli_account",
+            "youtube_account",
             "mal_account",
         )
         .prefetch_related(
@@ -2322,6 +2323,7 @@ def integrations_context(
         "plex_connected": bool(plex_account and plex_account.plex_token),
         "jellyfin_accounts": jellyfin_accounts,
         "tautulli_account": getattr(user, "tautulli_account", None),
+        "youtube_account": getattr(user, "youtube_account", None),
         "jellyfin_any_connected": any(row.is_connected for row in jellyfin_accounts),
         "jellyfin_playback_reporting_import": jellyfin_playback_reporting_import,
         "jellyfin_pull_interval_minutes": tasks.JELLYFIN_PULL_INTERVAL_MINUTES,
@@ -2437,6 +2439,7 @@ def import_data_context(request):
     # Get Audiobookshelf account
     audiobookshelf_account = getattr(user, "audiobookshelf_account", None)
 
+    bookorbit_account = getattr(user, "bookorbit_account", None)
     komga_account = getattr(user, "komga_account", None)
     kavita_account = getattr(user, "kavita_account", None)
 
@@ -2481,6 +2484,7 @@ def import_data_context(request):
     kapowarr_instances = list(user.kapowarr_instances.order_by("created_at"))
     stremio_account = getattr(user, "stremio_account", None)
     xbox_account = getattr(user, "xbox_account", None)
+    mangabaka_account = getattr(user, "mangabaka_account", None)
     psn_account = getattr(user, "psn_account", None)
 
     audiobookshelf_poll_interval = getattr(
@@ -2554,6 +2558,7 @@ def import_data_context(request):
             ),
         },
         "audiobookshelf_account": audiobookshelf_account,
+        "bookorbit_account": bookorbit_account,
         "komga_account": komga_account,
         "kavita_account": kavita_account,
         "audiobookshelf_poll_interval": audiobookshelf_poll_interval,
@@ -2568,6 +2573,7 @@ def import_data_context(request):
         "mal_sync_configured": mal_sync.is_sync_configured(user),
         "koito_account": koito_account,
         "tautulli_account": tautulli_account,
+        "youtube_account": getattr(request.user, "youtube_account", None),
         "radarr_instances": radarr_instances,
         "sonarr_instances": sonarr_instances,
         "mylar_instances": mylar_instances,
@@ -2578,6 +2584,7 @@ def import_data_context(request):
         "kapowarr_connected": any(i.is_connected() for i in kapowarr_instances),
         "stremio_account": stremio_account,
         "xbox_account": xbox_account,
+        "mangabaka_account": mangabaka_account,
         "psn_account": psn_account,
         "psn_sync_hours": psn_import.SYNC_EVERY_HOURS,
         "lastfm_periodic_task": lastfm_periodic_task,
@@ -5176,6 +5183,7 @@ _HISTORY_VIEW_PARAMS = (
     "history_mode",
     "genre",
     "implied_genre",
+    "genre_any",
 )
 
 

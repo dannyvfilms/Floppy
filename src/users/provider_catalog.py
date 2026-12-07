@@ -14,6 +14,7 @@ IMPORTS = {
     "stremio": ("Stremio", "screen"),
     "audiobookshelf": ("Audiobookshelf", "books podcasts"),
     "kavita": ("Kavita", "reading"),
+    "bookorbit": ("BookOrbit", "reading"),
     "komga": ("Komga", "reading"),
     "storyteller": ("Storyteller", "reading"),
     "koreader": ("KOReader", "reading"),
@@ -71,7 +72,7 @@ FILE_ONLY_IMPORTS = frozenset({
     "clz", "yamtrack_native", "hltb", "playnite", "grouvee", "imdb", "goodreads",
     "storygraph", "youtube", "tvtime", "listenbrainz", "netflix",
 })
-ONE_TIME_IMPORTS = FILE_ONLY_IMPORTS | {"mangabaka"}
+ONE_TIME_IMPORTS = FILE_ONLY_IMPORTS
 
 
 # Persisted setup is distinct from file input and from an enabled operation.
@@ -84,6 +85,7 @@ ACCOUNT_IMPORTS = frozenset(
         "audiobookshelf",
         "kavita",
         "komga",
+        "bookorbit",
         "storyteller",
         "koreader",
         "mylar",
@@ -95,8 +97,10 @@ ACCOUNT_IMPORTS = frozenset(
         "mdblist",
         "tautulli",
         "mal",
+        "mangabaka",
         "xbox",
         "psn",
+        "youtube",
     }
 )
 TAB_ORDER = (
@@ -138,6 +142,7 @@ IMPORT_MEDIA = {
     "audiobookshelf": "book podcast",
     "kavita": "book comic manga",
     "komga": "book comic",
+    "bookorbit": "book comic",
     "storyteller": "book",
     "koreader": "book",
     "mylar": "comic",
@@ -222,9 +227,10 @@ IMPORT_DESCRIPTIONS = {
     "goodreads": "Import a backup from Goodreads.",
     "hardcover": "Import an export from Hardcover.",
     "storygraph": "Import an export from StoryGraph.",
-    "youtube": "Import watch history from Google Takeout.",
+    "youtube": "Sync your watch history, or import it from Google Takeout.",
     "kavita": "Sync book, comic and manga reading progress from Kavita.",
     "komga": "Sync book and comic reading progress from Komga.",
+    "bookorbit": "Sync reading status, progress and ratings from BookOrbit.",
 }
 
 DESCRIPTIONS = {
@@ -241,7 +247,7 @@ DESCRIPTIONS = {
     "musicbrainz": "Primary artist, album and track metadata for music.",
     "openlibrary": "Book search, editions and cover metadata.",
     "mangaupdates": "Manga catalog metadata from MangaUpdates.",
-    "youtube": "Video metadata and watch-history file imports.",
+    "youtube": "Video metadata, watch history sync and Takeout imports.",
 }
 
 # Short, action-oriented summaries for the provider directory cards.
@@ -269,6 +275,7 @@ CARD_DESCRIPTIONS = {
     "koito": "Import music listening history.",
     "listenbrainz": "Import listening history from a file.",
     "komga": "Import your reading progress.",
+    "bookorbit": "Import your reading progress.",
     "koreader": "Import your reading progress.",
     "lastfm": "Import listens and music data.",
     "libretro": "Find artwork for retro games.",
@@ -306,7 +313,7 @@ CARD_DESCRIPTIONS = {
     "wetrakr": "Import and sync your activity.",
     "xbox": "Import your games and played hours.",
     "yamtrack_native": "Import a library from CSV.",
-    "youtube": "Find videos and import history.",
+    "youtube": "Sync and import watch history.",
 }
 
 
@@ -418,6 +425,7 @@ def activity_sources(slug):
         "mal": {"myanimelist", "mal"},
         "jellyfin": {"jellyfin", "jellyfin_playback_reporting"},
         "yamtrack_native": {"yamtrack", "yamtrack_native"},
+        "youtube": {"youtube", "youtube_history", "youtube_takeout"},
     }.get(slug, {slug})
 
 
@@ -431,6 +439,7 @@ _ACCOUNT_PROVIDERS = frozenset(
         "audiobookshelf",
         "kavita",
         "komga",
+        "bookorbit",
         "storyteller",
         "koreader",
         "pocketcasts",
@@ -439,11 +448,13 @@ _ACCOUNT_PROVIDERS = frozenset(
         "koito",
         "mdblist",
         "mal",
+        "mangabaka",
         "tautulli",
         "xbox",
         "psn",
         "tmdb",
         "wetrakr",
+        "youtube",
     }
 )
 _SERVER_PROVIDERS = frozenset({"radarr", "sonarr", "mylar", "kapowarr"})

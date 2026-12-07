@@ -194,7 +194,7 @@ class CanonicalEpisodeWritePathTests(FloppyApiTestCase):
 
     @patch("app.providers.tmdb.tv_with_seasons")
     @patch("app.providers.tmdb.find")
-    def test_completed_scrobble_records_requested_episode(self, find, seasons):
+    def test_completed_scrobble_holds_conflicting_typed_results(self, find, seasons):
         find.return_value = {
             "tv_results": [{"id": 1001}],
             "tv_episode_results": [
@@ -228,8 +228,9 @@ class CanonicalEpisodeWritePathTests(FloppyApiTestCase):
                 "completed": True,
             },
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(plays.count(), before + 1)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.data["code"], "ambiguous_episode")
+        self.assertEqual(plays.count(), before)
         self.assertFalse(Episode.objects.filter(item__media_id="1622").exists())
 
     @patch("app.providers.tmdb.find")

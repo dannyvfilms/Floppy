@@ -1,8 +1,11 @@
 # FORK: tests for the native detail-page endpoints.
+from datetime import UTC, datetime
 from http import HTTPStatus as HTTP  # noqa: N814
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from django.core.cache import cache
+from django.test import override_settings
 from django.urls import reverse
 
 from app.models import (
@@ -11,6 +14,8 @@ from app.models import (
     Episode,
     Item,
     MediaTypes,
+    MetadataFieldOverride,
+    MetadataObservation,
     Season,
     Sources,
     Status,
@@ -306,6 +311,144 @@ class SeerrRequestTests(FloppyApiTestCase):
 
 class CollectionEntriesTests(FloppyApiTestCase):
     """GET /media/{type}/{source}/{id}/collection/entries/ finds one title's copies."""
+
+    def test_flat_anime_keeps_legacy_child_copies_before_and_after_root_is_saved(self):
+        from app.models import CollectionEntry
+
+        series = {"media_id": "flat-collection", "source": Sources.MAL.value}
+        episode = Item.objects.create(
+            **series,
+            media_type="episode",
+            season_number=1,
+            episode_number=1,
+            title="Cour",
+        )
+        CollectionEntry.objects.create(item=episode, user=self.user1, resolution="720p")
+        self.client.force_login(self.user1)
+        url = "/api/v1/media/anime/mal/flat-collection/collection/entries/"
+        for saved in (False, True):
+            if saved:
+                Item.objects.create(**series, media_type="anime", title="Show")
+            self.assertEqual(
+                [
+                    row["item_id"]
+                    for row in self.client.get(url).json()["context_copies"]
+                ],
+                [episode.pk],
+            )
+
+    def test_grouped_show_lists_only_copies_in_its_library_and_order(self):
+        from app.models import CollectionEntry, EpisodeOrder
+
+        catalog = {"source": "tmdb", "media_id": "paired-collection"}
+        families = {}
+        for bucket, quality in (("anime", "720p"), ("tv", "2160p")):
+            common = {**catalog, "library_media_type": bucket}
+            show = Item.objects.create(media_type="tv", title=bucket, **common)
+            season = Item.objects.create(
+                media_type="season", title=bucket, season_number=1, **common
+            )
+            episode = Item.objects.create(
+                media_type="episode",
+                title=bucket,
+                season_number=1,
+                episode_number=1,
+                **common,
+            )
+            CollectionEntry.objects.create(
+                item=episode, user=self.user1, resolution=quality
+            )
+            families[bucket] = (show, season, episode, quality)
+        grouped_show = families["anime"][0]
+        other_order = EpisodeOrder.objects.create(
+            show=grouped_show,
+            provider="tmdb",
+            series_id=grouped_show.media_id,
+            key="dvd",
+            revision="1",
+        )
+        other_episode = Item.objects.create(
+            **catalog,
+            library_media_type="anime",
+            media_type="episode",
+            title="DVD order",
+            season_number=1,
+            episode_number=2,
+            episode_order=other_order,
+        )
+        CollectionEntry.objects.create(
+            item=other_episode, user=self.user1, resolution="1080p"
+        )
+        self.client.force_login(self.user1)
+        for path_type, params, bucket in (
+            ("anime", {}, "anime"),
+            ("tv", {}, "tv"),
+            ("tv", {"library_media_type": "anime"}, "anime"),
+        ):
+            with self.subTest(path=path_type, params=params):
+                _, season, episode, quality = families[bucket]
+                url = f"/api/v1/media/{path_type}/tmdb/{grouped_show.media_id}/collection/entries/"
+                response = self.client.get(url, params)
+                self.assertEqual(response.status_code, HTTP.OK)
+                data = response.json()
+                self.assertEqual(
+                    data["stats"],
+                    {
+                        "total_seasons": 1,
+                        "collected_seasons": 1,
+                        "total_episodes": 1,
+                        "collected_episodes": 1,
+                    },
+                )
+                self.assertEqual(
+                    [copy["item_id"] for copy in data["context_copies"]], [episode.pk]
+                )
+                self.assertEqual(
+                    data["resolution_counts"], [{"resolution": quality, "count": 1}]
+                )
+                (audit,) = data["audit_entries"]
+                self.assertEqual(audit["id"], season.pk)
+                self.assertEqual(audit["metadata"]["resolution"], quality)
+                self.assertEqual([row["id"] for row in audit["episodes"]], [episode.pk])
+        for bucket, (show, season, _episode, quality) in families.items():
+            modal = self.client.get(
+                reverse("collection_modal", args=[show.source, bucket, show.media_id])
+            )
+            self.assertEqual(modal.context["item"].pk, show.pk)
+            (row,) = modal.context["season_audit_entries"]
+            self.assertEqual(row["season_item_id"], season.pk)
+            self.assertEqual(row["collection_entry"]["resolution"], quality)
+        season, episode = families["anime"][1:3]
+        api_audit = reverse("api_collection_season_audit", args=[season.pk])
+        web_edit = reverse("collection_update_season", args=[season.pk])
+        web_remove = reverse("collection_remove_season", args=[season.pk])
+        for web in (True, False):
+            if web:
+                edit = self.client.post(
+                    web_edit, {"resolution": "1080p"}, HTTP_HX_REQUEST="true"
+                )
+            else:
+                edit = self.client.patch(
+                    api_audit, {"resolution": "1080p"}, content_type="application/json"
+                )
+            self.assertEqual(edit.status_code, HTTP.OK)
+            copies = CollectionEntry.objects.filter(user=self.user1)
+            self.assertEqual(copies.get(item=episode).resolution, "1080p")
+            self.assertEqual(copies.get(item=families["tv"][2]).resolution, "2160p")
+            if web:
+                removed = self.client.post(web_remove, HTTP_HX_REQUEST="true")
+                self.assertEqual(removed.status_code, HTTP.OK)
+            else:
+                self.assertEqual(
+                    self.client.delete(api_audit).status_code, HTTP.NO_CONTENT
+                )
+            self.assertFalse(copies.filter(item=episode).exists())
+            self.assertTrue(copies.filter(item=other_episode).exists())
+            self.assertTrue(copies.filter(item=families["tv"][2]).exists())
+            if web:
+                CollectionEntry.objects.create(
+                    item=episode, user=self.user1, resolution="720p"
+                )
 
     def test_season_disclosure_includes_missing_episodes_for_current_user(self):
         from app.models import CollectionEntry
@@ -623,6 +766,168 @@ class ArtworkAndScoresTests(FloppyApiTestCase):
         logos = response.json()["logos"]
         self.assertTrue(logos["provider"].endswith("myanimelist-logo.svg"))
         self.assertTrue(logos["imdb"].startswith("http"))
+
+    def test_scores_replace_the_legacy_mal_chip_without_duplication(self):
+        MetadataObservation.objects.create(
+            item=self.item,
+            provider="mal",
+            ratings={"mal": {"score": 8.6, "scale": 10, "vote_count": 61}},
+        )
+        path = "/api/v1/media/tv/mal/9200/scores/"
+        chips = {row["key"]: row for row in self.client.get(path).json()["chips"]}
+        self.assertNotIn("provider", chips)
+        self.assertEqual((chips["mal"]["rating"], chips["mal"]["count"]), (8.6, 61))
+        self.assertTrue(
+            self.client.get(path)
+            .json()["logos"]["mal"]
+            .endswith("myanimelist-logo.svg")
+        )
+
+        Item.objects.filter(pk=self.item.pk).update(
+            provider_rating=7.9, provider_rating_count=50
+        )
+        chips = {row["key"]: row for row in self.client.get(path).json()["chips"]}
+        self.assertNotIn("mal", chips)
+        self.assertEqual(
+            (chips["provider"]["rating"], chips["provider"]["count"]), (8.6, 61)
+        )
+
+    @override_settings(ROTTEN_TOMATOES=True)
+    def test_stored_mal_scores_use_the_localized_title(self):
+        Item.objects.filter(pk=self.item.pk).update(
+            localized_title="English Title",
+            original_title="Romanized Title",
+            release_datetime=datetime(2019, 1, 1, tzinfo=UTC),
+            format="TV",
+        )
+        rt = {
+            "url": "https://www.rottentomatoes.com/tv/english_title",
+            "popcornmeter": {"value": "90"},
+        }
+        cache.set("rt_scores_tvSeries_english title_2019", rt)
+        response = self.client.get("/api/v1/media/tv/mal/9200/scores/")
+        self.assertEqual(response.status_code, HTTP.OK)
+        chips = {row["key"]: row for row in response.json()["chips"]}
+        self.assertIn("popcornmeter", chips)
+        self.assertEqual(chips["popcornmeter"]["value"], "90%")
+
+    @override_settings(ROTTEN_TOMATOES=True)
+    def test_season_scores_use_the_first_air_date_and_title_of_the_show(self):
+        show = Item.objects.create(
+            source="tmdb",
+            media_type="tv",
+            media_id="9102",
+            title="Original Series",
+            release_datetime=datetime(2012, 1, 1, tzinfo=UTC),
+        )
+        season = Item.objects.create(
+            source=show.source,
+            media_type="season",
+            media_id=show.media_id,
+            season_number=2,
+            title="Second Season",
+            release_datetime=datetime(2013, 1, 1, tzinfo=UTC),
+        )
+        self._metadata_mock.return_value = {
+            "media_type": "tv",
+            "title": show.title,
+            "details": {"first_air_date": "2012-01-01"},
+            "season/2": {
+                "media_type": "season",
+                "title": season.title,
+                "details": {"first_air_date": "2013-01-01"},
+            },
+        }
+        url = "https://www.rottentomatoes.com/tv/original_series"
+        cache.set("rt_match_tvSeries_original series_2012", {"url": url})
+        cache.set(
+            f"rt_season_scores_{url}_2",
+            {
+                "url": f"{url}/s02",
+                "tomatometer": {"value": "87"},
+            },
+        )
+        canonical = reverse(
+            "api_floppy_identity", args=("season", season.floppy_identity.pk)
+        )
+        supplemental = reverse(
+            "api_media_season_scores", args=("tv", "tmdb", show.media_id, 2)
+        )
+        for path, field in ((canonical, "score_chips"), (supplemental, "chips")):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, HTTP.OK, response.data)
+            chips = {row["key"]: row for row in response.json()[field] if "key" in row}
+            self.assertIn("tomatometer", chips)
+            self.assertEqual(chips["tomatometer"]["url"], f"{url}/s02")
+            self.assertEqual(chips["tomatometer"]["value"], "87%")
+
+    def test_warm_detail_cache_keeps_the_primary_observed_rating(self):
+        item = self.items_by_type["movie"][0]
+        MetadataObservation.objects.create(
+            item=item,
+            provider="tmdb",
+            ratings={"tmdb": {"score": 8.2, "scale": 10, "vote_count": 14}},
+        )
+        self._metadata_mock.return_value.update(
+            source="tmdb", media_type="movie", score=8.2, score_count=14
+        )
+        response = self.client.get(
+            reverse("api_floppy_identity", args=("movie", item.floppy_identity.pk))
+        )
+        self.assertEqual(response.status_code, HTTP.OK, response.data)
+        sources = [
+            row
+            for row in response.json()["score_chips"]
+            if row.get("provider") == "tmdb"
+        ]
+        self.assertEqual(
+            [(row["rating"], row["count"]) for row in sources], [(8.2, 14)]
+        )
+
+    @override_settings(ROTTEN_TOMATOES=True)
+    def test_title_and_date_overrides_leave_ratings_on_the_source_title(self):
+        item = self.items_by_type["movie"][0]
+        identity = item.floppy_identity
+        for field, value in (("title", "Viewer title"), ("release_date", "2020-01-02")):
+            MetadataFieldOverride.objects.create(
+                user=self.user1, identity=identity, field=field, value=value
+            )
+        self._metadata_mock.return_value = {
+            "source": "tmdb",
+            "media_type": "movie",
+            "media_id": item.media_id,
+            "title": "Original Film",
+            "details": {"release_date": "2010-01-01"},
+            "image": item.image,
+            "related": {},
+            "max_progress": None,
+            "score_count": 14,
+        }
+        url = "https://www.rottentomatoes.com/m/original_film"
+        cache.set("rt_match_movie_original film_2010", {"url": url})
+        cache.set(
+            "rt_scores_movie_original film_2010",
+            {
+                "url": url,
+                "tomatometer": {"value": "93"},
+            },
+        )
+        response = self.client.get(
+            reverse("api_floppy_identity", args=("movie", identity.pk))
+        )
+        self.assertEqual(response.status_code, HTTP.OK, response.data)
+        body = response.json()
+        self.assertEqual(body["title"], "Viewer title")
+        self.assertIn({"label": "release_date", "value": "2020-01-02"}, body["facts"])
+        chips = {row["key"]: row for row in body["score_chips"] if "key" in row}
+        self.assertIn("tomatometer", chips)
+        self.assertEqual(chips["tomatometer"]["value"], "93%")
+        web = self.client.get(
+            reverse("floppy_identity_detail", args=("movie", identity.pk))
+        )
+        self.assertContains(web, "Viewer title")
+        self.assertContains(web, "Rotten Tomatoes Tomatometer")
+        self.assertContains(web, url)
 
     def test_issues_page_a_comic_volume(self):
         """A comic volume lists its provider issues with the viewer's read state."""

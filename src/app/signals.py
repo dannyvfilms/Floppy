@@ -53,6 +53,7 @@ from app.models import (
     MetadataBackfillField,
     MetadataBackfillState,
     Movie,
+    MoviePlay,
     Music,
     Podcast,
     PodcastPlay,
@@ -60,11 +61,13 @@ from app.models import (
     Season,
     Sources,
     Status,
+    Tag,
     Video,
     VideoGameLink,
     VideoGameTag,
     VideoPlay,
 )
+from app.models.video import DeletedYouTubePlay
 from app.services import podcast_plays, youtube_game_watch
 from lists.models import CustomList, CustomListItem
 
@@ -1017,6 +1020,23 @@ def refresh_discover_cache_on_item_tag_change(sender, instance, **kwargs):
     _invalidate_discover_from_item_tag(instance)
 
 
+@receiver([post_save, post_delete], sender=ItemTag)
+def refresh_statistics_on_item_tag_change(sender, instance, **kwargs):
+    """Refresh range rankings after a personal tag membership changes."""
+    if kwargs.get("raw") or media_change_side_effects_suppressed():
+        return
+    tag = getattr(instance, "tag", None)
+    if tag:
+        transaction.on_commit(lambda: statistics_cache.invalidate_statistics_cache(tag.user_id))
+
+
+@receiver(post_save, sender=Tag)
+def refresh_statistics_on_tag_change(sender, instance, **kwargs):
+    """Refresh ranking names after a tag is renamed."""
+    if not kwargs.get("raw") and not kwargs.get("created") and not media_change_side_effects_suppressed():
+        statistics_cache.invalidate_statistics_cache(instance.user_id)
+
+
 @receiver([post_save, post_delete], sender=ItemPersonCredit)
 def refresh_discover_cache_on_item_person_credit_change(sender, instance, **kwargs):
     """Refresh Discover when credited people change on tracked movie/TV items."""
@@ -1445,14 +1465,48 @@ def keep_podcast_plays_in_step(sender, instance, created, **kwargs):
     podcast_plays.apply_tracker_edit(instance, previous_end_date)
 
 
+@receiver(pre_save, sender=MoviePlay)
 @receiver(pre_save, sender=PodcastPlay)
-def remember_podcast_play_end_date(sender, instance, **kwargs):
+def remember_play_end_date(sender, instance, **kwargs):
     """Keep the persisted end date so a moved play also refreshes its old day."""
     if kwargs.get("raw") or not instance.pk:
         return
     instance._previous_end_date = (
         sender.objects.filter(pk=instance.pk).values_list("end_date", flat=True).first()
     )
+
+
+@receiver([post_save, post_delete], sender=MoviePlay)
+def refresh_movie_play_history(sender, instance, **kwargs):
+    """Invalidate the changed play's real days, even when the tracker date did not move."""
+    if (
+        kwargs.get("raw")
+        or media_cache_change_signals_suppressed()
+        or media_change_side_effects_suppressed()
+    ):
+        return
+    keys = sorted(
+        {
+            key
+            for when in (
+                instance.end_date,
+                getattr(instance, "_previous_end_date", None),
+            )
+            if when and (key := history_cache.history_day_key(when))
+        }
+    )
+    if keys:
+        owner = instance.movie.user_id
+        transaction.on_commit(
+            lambda: _handle_media_cache_change(
+                owner,
+                MediaTypes.MOVIE.value,
+                reason="movie_play_change",
+                history_specs=_history_specs(keys),
+                statistics_day_values=keys,
+                force_history_days=True,
+            )
+        )
 
 
 @receiver([post_save, post_delete], sender=PodcastPlay)
@@ -1507,6 +1561,22 @@ def refresh_history_cache_on_book_listening_session_change(
         history_specs=_history_specs([day_key] if day_key else []),
         statistics_day_values=[day_key] if day_key else [],
     )
+
+
+@receiver(pre_delete, sender=VideoPlay)
+def remember_deleted_youtube_play(sender, instance, using, origin, **kwargs):
+    """Suppress reimport of an explicitly removed YouTube video-day."""
+    if (
+        getattr(origin, "model", type(origin)) in (Video, VideoPlay)
+        and instance.external_id.startswith("youtube:")
+        and not _ACCOUNT_BEING_DELETED.get()
+        and not _IMPORTER_REPLACING_ROWS.get()
+        and not _MERGING_ITEMS.get()
+        and instance.video.item.source == Sources.YOUTUBE.value
+    ):
+        DeletedYouTubePlay.objects.using(using).get_or_create(
+            user_id=instance.video.user_id, external_id=instance.external_id,
+        )
 
 
 @receiver([post_save, post_delete], sender=VideoPlay)

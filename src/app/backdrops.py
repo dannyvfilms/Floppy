@@ -86,9 +86,9 @@ def get_tmdb_backdrop(media_type, media_id):
     if cached_backdrop is not None:
         return cached_backdrop
 
-    try:
-        from app.providers import services, tmdb
+    from app.providers import services, tmdb
 
+    try:
         if media_type == MediaTypes.MOVIE.value:
             url = f"{tmdb.base_url}/movie/{media_id}"
         else:
@@ -108,6 +108,8 @@ def get_tmdb_backdrop(media_type, media_id):
             # Cache for 7 days (same as TMDB metadata cache)
             cache.set(cache_key, backdrop_url, TMDB_BACKDROP_TTL)
             return backdrop_url
+    except services.ProviderCacheMissError:
+        return settings.IMG_NONE
     except Exception:  # noqa: S110  # deliberate best-effort; failure is non-fatal here
         pass
 
@@ -116,7 +118,7 @@ def get_tmdb_backdrop(media_type, media_id):
     return settings.IMG_NONE
 
 
-def _backdrop_cache_key(item) -> str | None:
+def backdrop_cache_key(item) -> str | None:
     """Return the Redis key holding an item's backdrop, or None if it has none.
 
     This is also the eligibility rule: an item without a key can never have a
@@ -147,7 +149,7 @@ def _backdrop_cache_key(item) -> str | None:
 
 def cached_backdrop(item) -> str | None:
     """Return an already-cached backdrop without triggering provider lookups."""
-    key = _backdrop_cache_key(item)
+    key = backdrop_cache_key(item)
     return _usable(cache.get(key)) if key else None
 
 
@@ -227,7 +229,7 @@ def _fetch(getter, *args) -> str | None:
 
 def warm_identity(item) -> dict | None:
     """Return a JSON-safe identity to warm, or None if no backdrop can exist."""
-    if _backdrop_cache_key(item) is None:
+    if backdrop_cache_key(item) is None:
         return None
     source, media_type, media_id = _identity(item)
     identity = {"source": source, "media_type": media_type, "media_id": str(media_id)}
@@ -255,7 +257,7 @@ def schedule_backdrop_warm(items) -> int:
         identity = warm_identity(item)
         if identity is None:
             continue
-        if cache.get(_backdrop_cache_key(item)) is not None:
+        if cache.get(backdrop_cache_key(item)) is not None:
             # Already known, including a cached "no backdrop" answer.
             continue
         key = _warm_guard_key(identity)

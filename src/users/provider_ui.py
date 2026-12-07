@@ -19,6 +19,7 @@ from app.log_safety import redact_secrets
 from app.models import Status
 from app.providers import credentials
 from app.services import metadata_resolution
+from app.services.metadata_fields import CATALOG_PROVIDERS
 from app.templatetags.app_tags import media_type_readable, media_type_readable_plural
 from integrations.models import ImportRun
 from users import helpers, views
@@ -234,13 +235,53 @@ def _tautulli_sources(request, preferences, context):
     ])
 
 
-# Providers with more than one way to import share one card and a Source dropdown.
+def _youtube_sources(request, preferences, context):
+    account = context.get("youtube_account")
+    upload = ("file", _("Takeout file"), file_import(request, "youtube", preferences, context))
+    if account is None:
+        waiting = _needs_connection(request, preferences, "youtube", _("Connect YouTube to sync your history automatically."))
+        return _sourced_import(preferences, [("new", _("YouTube account"), waiting), upload], default="file")
+
+    def source(description, submit, form_key, **extra):
+        return _import_source(
+            request, preferences, action="import_youtube_history", description=description, submit=submit,
+            postFields=[], anyMode=True, native={"type": "form", "key": form_key}, **extra,
+        )
+
+    older = _("Older history is importing in batches. It continues on its own.") if account.backfill_active else _(
+        "Read everything YouTube still lists, in batches. Nothing is duplicated, and plays you deleted stay deleted.")
+    return _sourced_import(preferences, [
+        ("new", _("New history"), source(
+            _("Bring in what you watched since the last sync."), _("Sync now"), "youtube_sync")),
+        ("all", _("All history"), source(
+            older, _("Import all history"), "youtube_full", hidden={"full": "on"})),
+        upload,
+    ], default="new")
+
+
+def _mangabaka_sources(request, preferences, context):
+    account = context.get("mangabaka_account")
+    if account:
+        source = _import_source(
+            request, preferences, action="import_mangabaka",
+            description=_("Import manga from a MangaBaka library."),
+            blockedLabel=_("This import mode is not supported by this provider."),
+            native={"type": "form", "key": "mangabaka_import"},
+        )
+    else:
+        source = _needs_connection(request, preferences, "mangabaka", _("Connect MangaBaka to import automatically."))
+    return _sourced_import(preferences, [("account", _("MangaBaka account"), source)])
+
+
+# Providers share this card; those with more than one way to import get a Source dropdown.
 IMPORT_SOURCES = {
     "anilist": _anilist_sources,
     "wetrakr": _wetrakr_sources,
     "hardcover": _hardcover_sources,
+    "mangabaka": _mangabaka_sources,
     "trakt": _trakt_sources,
     "tautulli": _tautulli_sources,
+    "youtube": _youtube_sources,
 }
 
 
@@ -323,11 +364,14 @@ def jellyfin_file_imports(request, accounts, preferences, interval=15, statuses=
 def import_preferences(request, slug, context=None):
     """Shared import controls and saved preferences, with no provider secrets."""
     context = context or {}
-    fixed = {"radarr", "sonarr", "mylar", "kapowarr", "stremio", "audiobookshelf", "kavita", "komga",
+    fixed = {"radarr", "sonarr", "mylar", "kapowarr", "stremio", "audiobookshelf", "kavita", "komga", "bookorbit",
              "storyteller", "pocketcasts", "gpodder", "lastfm", "koito", "psn", "tautulli"}
+    youtube = context.get("youtube_account")
+    if slug == "youtube" and youtube:
+        fixed = fixed | {"youtube"}
     fixed_values = None
     if slug in fixed:
-        if slug in {"kavita", "komga"}:
+        if slug in {"kavita", "komga", "bookorbit"}:
             account = context.get(f"{slug}_account")
             frequency = _("Every %(minutes)s minutes") % {"minutes": account.sync_interval_minutes} if account else _("Choose when connecting")
         elif slug in {"audiobookshelf", "lastfm"}:
@@ -336,18 +380,25 @@ def import_preferences(request, slug, context=None):
             frequency = _("Every 15 minutes")
         elif slug == "tautulli":
             frequency = _("Every hour")
+        elif slug == "youtube":
+            frequency = _("Every 15 minutes")
         elif slug == "psn":
             frequency = _("Every 3 hours")
         else:
             frequency = _("Every 2 hours")
-        mode = _("Sync reading progress") if slug in {"kavita", "komga", "audiobookshelf"} else (
+        mode = _("Sync reading progress") if slug in {"kavita", "komga", "bookorbit", "audiobookshelf"} else (
             _("Sync owned collection") if slug in {"radarr", "sonarr", "mylar", "kapowarr"} else _("Only sync new items")
         )
         explanation = _("Pocket Casts uses a fixed schedule to estimate podcast completion time and imports new items automatically.") if slug == "pocketcasts" else (
-            _("The interval is chosen in Connection. This integration manages its own reading progress sync.") if slug in {"kavita", "komga"} else
+            _("The interval is chosen in Connection. This integration manages its own reading progress sync.") if slug in {"kavita", "komga", "bookorbit"} else
             _("This integration manages its own schedule and import behavior.")
         )
         fixed_values = {"mode": mode, "frequency": frequency, "explanation": explanation}
+        if slug == "youtube":
+            if youtube.last_sync_at:
+                fixed_values["status"] = _("Last sync: %(when)s") % {"when": user_datetime_format(youtube.last_sync_at, request.user)}
+            if youtube.last_error_message:
+                fixed_values["status"] = _("Error: %(message)s") % {"message": youtube.last_error_message}
         if slug == "tautulli":
             account = context.get("tautulli_account")
             if account and account.last_sync_at:
@@ -374,8 +425,7 @@ def import_preferences(request, slug, context=None):
         "tagNames": [tag["name"] for tag in tags],
         "tags": [{"value": "", "label": _("No tag")}] + [{"value": str(tag["id"]), "label": tag["name"]} for tag in tags],
         "fixed": fixed_values, "profile": "clz" if slug == "clz" else "", "fixedFrequency": slug in ONE_TIME_IMPORTS,
-        "fixedFrequencyHelp": _("Files are imported once when uploaded; automatic imports are unavailable.") if slug in FILE_ONLY_IMPORTS else
-            _("MangaBaka imports require a personal token and cannot run automatically.") if slug == "mangabaka" else "",
+        "fixedFrequencyHelp": _("Files are imported once when uploaded; automatic imports are unavailable.") if slug in FILE_ONLY_IMPORTS else "",
         "editable": not user.is_demo, "saveUrl": reverse("save_import_settings"), "csrf": get_token(request), "labels": labels,
     }
 
@@ -577,11 +627,13 @@ def overview_cards(user, provider, overview=None):
                 latest = {"status": _status(run.status), "date": user_datetime_format(run.started_at, user)}
             if not count and provider["state"]["capabilities"].get("import") == "Scheduled import enabled":
                 count, summary = 1, _("Scheduled import enabled")
-        one_time = slug in ONE_TIME_IMPORTS
+        # YouTube's file import runs once, but the provider itself can sync.
+        one_time = slug in ONE_TIME_IMPORTS and slug != "youtube"
+        file_only = slug in FILE_ONLY_IMPORTS and slug != "youtube"
         cards.append({"key": "import", "title": _("Automatic import"), "url": f"{base}?tab=import",
                       "tone": "info" if count and not one_time else "neutral",
-                      "badge": _("File only") if slug in FILE_ONLY_IMPORTS else _("One-time") if one_time else _("Active") if count else _("Inactive"),
-                      "subtitle": _("Automatic imports are unavailable for file uploads") if slug in FILE_ONLY_IMPORTS else
+                      "badge": _("File only") if file_only else _("One-time") if one_time else _("Active") if count else _("Inactive"),
+                      "subtitle": _("Automatic imports are unavailable for file uploads") if file_only else
                           _("Automatic imports are unavailable for this provider") if one_time else summary if count else _("No automatic imports configured"),
                       "detail": _("Next import") + ": " + next_run if next_run and not one_time else "", "tooltip": ""})
     if provider.get("activity") and provider.get("import"):
@@ -690,6 +742,7 @@ def metadata_page(user, provider, context):
     status = metadata_status(user, provider)
     return {
         "status": status, "sources": entries, "contributions": metadata_contributions(provider, status, entries),
+        "fieldPreferencesUrl": reverse("api_metadata_preferences") if provider["slug"] in CATALOG_PROVIDERS and not user.is_demo else "",
         "editable": any(entry["editable"] for entry in entries),
         "supplemental": provider.get("metadata_role") == "supplemental",
         "imported": provider.get("metadata_role") == "imported",

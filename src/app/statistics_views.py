@@ -1,7 +1,7 @@
 import calendar as _calendar
 import logging
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from urllib.parse import quote
 
 from dateutil.relativedelta import relativedelta
@@ -14,7 +14,6 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.utils.timesince import timesince
-from django.utils.timezone import datetime
 from django.utils.translation import gettext, gettext_noop, ngettext
 from django.views.decorators.http import require_GET, require_POST
 
@@ -23,6 +22,8 @@ from app import statistics as stats
 from app.log_safety import exception_summary
 from app.models import MediaTypes, Status
 from app.providers import tvdb
+from app.statistics_goal_cards import build_goal_cards, highlight_scope
+from app.statistics_rankings import RANKING_LIMIT
 from app.statistics_talent import (
     TALENT_MEDIA_TYPES,
     _aggregate_top_talent,
@@ -222,6 +223,31 @@ def _get_statistics_card_tooltip_labels(selected_range_name, compare_mode):
         comparison_label = STATISTICS_COMPARE_LABELS.get(compare_mode, "")
 
     return current_label, comparison_label.title()
+
+
+def _statistics_activity_period_label(range_name, compare_mode):
+    if compare_mode != STATISTICS_COMPARE_PREVIOUS_PERIOD:
+        return gettext(STATISTICS_COMPARE_LABELS[compare_mode]).lower()
+    if range_name and range_name.lower().startswith("last "):
+        return gettext("previous %(period)s") % {"period": range_name[5:].lower()}
+    return {
+        "Today": gettext("yesterday"),
+        "Yesterday": gettext("previous day"),
+        "This Week": gettext("last week"),
+        "This Month": gettext("last month"),
+        "This Year": gettext("last year"),
+    }.get(range_name, gettext("Previous period").lower())
+
+
+def _statistics_range_days(start_date, end_date, all_summary):
+    """Count elapsed calendar days, including inactive days and both endpoints."""
+    today = timezone.localdate()
+    if start_date and end_date:
+        start = timezone.localdate(start_date) if isinstance(start_date, datetime) else start_date
+        end = timezone.localdate(end_date) if isinstance(end_date, datetime) else end_date
+        return max(0, (min(end, today) - start).days + 1)
+    runs = all_summary.get("active_runs") or []
+    return max(0, (today - date(1970, 1, 1)).days - runs[0][0] + 1) if runs else 0
 
 
 def _normalize_statistics_compare_mode(compare_mode, *, finite_range: bool):
@@ -477,11 +503,17 @@ def _statistics_comparison(badge_data, period_label):
     if not badge_data:
         return {}
     state = badge_data.get("badge_state") or "none"
+    details = badge_data.get("details") or ""
+    if tooltip := badge_data.get("tooltip"):
+        details = (
+            f"{tooltip['current_label']}: {tooltip['current_total']}\n"
+            f"{tooltip['comparison_label']}: {tooltip['comparison_total']}\n{details}"
+        ).strip()
     return {
         "label": badge_data.get("badge_short") or badge_data.get("badge") or "",
         "state": state,
         "periodLabel": period_label or "",
-        "details": badge_data.get("details") or "",
+        "details": details,
     }
 
 
@@ -751,6 +783,9 @@ def _build_statistics_react_props(user, context, statistics_data):
         )
 
     summary_all = summary_for("all", total_comparison)
+    range_days = _statistics_range_days(
+        context.get("start_date"), context.get("end_date"), summary_stats_by_type.get("all") or {},
+    )
     summary_types = {
         media_type: summary_for(media_type, comparisons.get(media_type))
         for media_type in types
@@ -838,10 +873,24 @@ def _build_statistics_react_props(user, context, statistics_data):
     }
 
     built_at = context.get("statistics_built_at")
+    goals = {"all": [], "byType": {}}
+    if not context.get("database_error"):
+        goals = build_goal_cards(
+            statistics_data, user, context.get("start_date"), context.get("end_date"),
+        )
+    selected_types = _normalize_statistics_media_types(context.get("selected_media_types"))
+    initial_goals, initial_memories = highlight_scope(goals, selected_types)
     return {
         "summary": {
             "all": summary_all,
+            "rangeDays": range_days,
+            "avgDailyHours": summary_all["totalMinutes"] / (60 * range_days) if range_days else None,
             "types": summary_types,
+            "selectedMediaTypes": selected_types,
+            "highlightGoals": goals,
+            "rankings": statistics_data.get("rankings") or {},
+            "rankingRange": context.get("selected_range_dates_label") or "",
+            "initialHighlightGoals": [*initial_goals, *initial_memories],
             "highlights": {
                 "all": _statistics_highlights_model(history_highlights, user),
                 "types": {
@@ -1319,6 +1368,21 @@ def _statistics_media_overview_models(context, statistics_data, user, range_labe
 
     def add(media_type, model):
         model["rangeLabel"] = range_label
+        rankings = statistics_data.get("rankings") or {}
+        ranked_urls = {row["href"] for row in rankings.get("content", {}).get(media_type, [])}
+        platform_groups = rankings.get("interests", {}).get("platforms", {}).get(media_type, [])
+        platform_names = {group["title"] for group in platform_groups}
+        model["panels"] = [
+            panel for panel in model.get("panels", [])
+            if not (
+                panel["key"] == f"{media_type}-most-played"
+                and all(item.get("href") in ranked_urls for item in panel["items"])
+            ) and not (
+                panel["key"] == "game-platforms"
+                and 0 < len(platform_groups) <= RANKING_LIMIT
+                and all(item.get("title") in platform_names for item in panel["items"])
+            )
+        ]
         models[media_type] = model
 
     for media_type in (MediaTypes.TV.value, MediaTypes.ANIME.value,
@@ -1396,7 +1460,7 @@ def _statistics_comparison_section(user, context, statistics_data):
         entry = comparisons.get(media_type) or {}
         tooltip = entry.get("tooltip") or {}
         state = entry.get("badge_state") or "none"
-        if state not in ("up", "down"):
+        if state not in ("up", "down", "new"):
             state = "neutral"
         rows.append({
             "key": media_type,
@@ -1566,11 +1630,13 @@ def statistics(request):
 
         start_date_param = request.GET.get("start-date")
         end_date_param = request.GET.get("end-date")
+        requested_range = request.GET.get("range-name")
 
         if not start_date_param and not end_date_param:
             preferred_range = getattr(request.user, "statistics_default_range", None)
             if preferred_range not in statistics_cache.PREDEFINED_RANGES:
                 preferred_range = "Last 12 Months"
+            requested_range = preferred_range
             preferred_start, preferred_end = _get_predefined_range_date_strings(
                 preferred_range,
                 today,
@@ -1603,7 +1669,15 @@ def statistics(request):
                     timezone.get_current_timezone(),
                 )
 
-        selected_range_name = _identify_predefined_range(start_date, end_date)
+        # Two names can cover the same dates, so the chosen one wins as long
+        # as it still matches; this also stops the saved range being renamed.
+        if requested_range in statistics_cache.PREDEFINED_RANGES and (
+            _get_predefined_range_date_strings(requested_range, today, timeformat)
+            == (start_date_str, end_date_str)
+        ):
+            selected_range_name = requested_range
+        else:
+            selected_range_name = _identify_predefined_range(start_date, end_date)
 
         if selected_range_name in statistics_cache.PREDEFINED_RANGES:
             request.user.update_preference(
@@ -1612,7 +1686,7 @@ def statistics(request):
 
         selected_media_types = ",".join(
             _normalize_statistics_media_types(
-                getattr(request.user, "statistics_default_media_types", ""),
+                request.GET.get("media-type", getattr(request.user, "statistics_default_media_types", "")),
                 allowed=set(request.user.get_enabled_media_types())
                 | {
                     MediaTypes.TV.value,
@@ -1744,22 +1818,9 @@ def statistics(request):
         start_date_str_for_url = start_date_str or ""
         end_date_str_for_url = end_date_str or ""
 
-        _compare_label = STATISTICS_COMPARE_LABELS[selected_compare_mode]
-        _range_to_comparison_label = {
-            "Today": gettext_noop("yesterday"),
-            "Yesterday": gettext_noop("previous day"),
-            "This Week": gettext_noop("last week"),
-            "This Month": gettext_noop("last month"),
-            "This Year": gettext_noop("last year"),
-        }
-        if selected_range_name and selected_range_name.lower().startswith("last"):
-            activity_comparison_period_label = selected_range_name.lower()
-        elif selected_range_name in _range_to_comparison_label:
-            activity_comparison_period_label = _range_to_comparison_label[
-                selected_range_name
-            ]
-        else:
-            activity_comparison_period_label = _compare_label.lower()
+        activity_comparison_period_label = _statistics_activity_period_label(
+            selected_range_name, selected_compare_mode,
+        )
 
         context = {
             "user": request.user,
@@ -1774,7 +1835,7 @@ def statistics(request):
             "statistics_built_at": statistics_built_at,
             "selected_range_dates_label": selected_range_dates_label,
             "selected_compare_mode": selected_compare_mode,
-            "selected_compare_label": _compare_label,
+            "selected_compare_label": STATISTICS_COMPARE_LABELS[selected_compare_mode],
             "activity_comparison_period_label": activity_comparison_period_label,
             "comparison_range_dates_label": comparison_range_dates_label,
             "hours_per_media_type_comparison": hours_per_media_type_comparison,
