@@ -379,12 +379,11 @@ During complex work, keep updates very short:
 - what changed
 - what risk remains
 
-After work, summarize:
+After work, summarize in plain language, following "Writing for the maintainer":
 
-- what changed
-- files touched
-- validation run, or why skipped
-- remaining risk
+- what is different now
+- what was verified, or why not
+- what remains: risk, limits or a decision for the user
 
 Only issue a final response after the mandatory completion audit. Link or display
 the actual required review artifacts and report platform evidence independently.
@@ -577,6 +576,25 @@ Notes:
 - A PR that touches a migration must contain every migration already on `latest` (`.github/workflows/migration-order.yml`, checked by `scripts/check_migration_order.py`). When it fails, merge `latest` into the branch and point your migration at the new leaf; never add your own merge migration.
 - Media type changes follow `docs/agents/media_type_integration.md` (`app.models.choices.MediaTypes` vocabulary + `app.config.MEDIA_TYPE_CONFIG` wiring).
 
+## Writing for the maintainer
+
+A PR description is a demonstration of the improvement to Floppy, not a receipt for the work performed. The maintainer is not reading the diff: they should be able to understand the change, judge the evidence and decide whether to merge. Use `.github/PULL_REQUEST_TEMPLATE.md`.
+
+- **Outcome first.** Say what Floppy does today, then what changes, who benefits and what stays the same. Use product words, not module, function or file names. For a bug: what someone saw, why, and how it is prevented.
+- **Show it, with evidence that fits the change.** Prefer recognizable titles, real workflows and measured results.
+  - UI: before and after of the running app, including the phone.
+  - Behavior and bugs: the same action before and after.
+  - Performance: time and size before and after under the same conditions, and whether results are identical.
+  - API: a real reply, what it includes and omits, and what existing callers see.
+  - Integrations: what goes in or out, how often, how duplicates are prevented, provider limits.
+  - Data and migrations: what happens to existing installations and their data, and what if it fails.
+  - Refactors: what gets easier, what class of bug is prevented, whether behavior is unchanged.
+- **Report outcomes, not activities.** Say what a test established, not that it was added. Commands and implementation detail go in the folded block. Keep synthetic benchmarks, library-copy runs, simulator runs, production checks and automated tests distinct.
+- **Help the decision.** Name limitations, trade-offs, upkeep and open choices, and say whether the change is opt-in or automatic. Separate new problems from existing ones, and untested from broken. Claim review or readiness only with evidence.
+- **Keep it proportional.** Short paragraphs, no checklists or file lists, delete empty sections. Never include private library data or machine details.
+
+This changes how work is reported, not what is required: every other rule in this file still applies.
+
 ## Filing GitHub Issues
 - When creating issues through an agent, script or API, follow the exact form headings and dropdown values in [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md). For bug reports, actively retrieve the affected installation's version and commit from the UI, existing logs or the read-only host command in the bug form. If access is unavailable, ask the reporter; do not guess or substitute the current checkout. Include whichever verified fragment is available.
 
@@ -586,7 +604,7 @@ Notes:
 - **Never amend a commit the user has not seen.** If a hook fails after a commit attempt, fix the issue and create a new commit — do not amend.
 - Workflow changes run normal PR checks. Image publication also requires the reusable application, lint/dependency and SQLite/PostgreSQL upgrade gates (see `.github/workflows/app-tests.yml` and `docker-image.yml`).
 - Large changes should be split into reviewable PRs or clearly justified if they cannot be.
-- Review summaries should call out behavior changes, files touched, validation run, and remaining risk.
+- PR descriptions, review pages and completion summaries follow "Writing for the maintainer" below.
 - Commit messages should use a short imperative title, then 1–3 bullet clarifications in the body. Optional issue lines: `Fixes #123` / `Refs #456`.
 
 ## Security / Safety Notes

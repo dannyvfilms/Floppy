@@ -45,6 +45,8 @@ durations take precedence, and audiobook listening sessions remain separate.
 
 Statistics Highlights uses the same day payloads for engaged titles. Range snapshots cache eligible genre, medium, decade, and platform artwork using recorded engagement among matching titles that have covers. Each candidate group keeps a small ranked set of matching posters. The Highlights model reserves the title cards’ covers and prefers unused illustrations for aggregate cards. Platform artwork follows the same collection selection and unambiguous platform metadata as the ranking. Range snapshots keep the release and personal anniversaries separately so both can appear when available. The web and API adapters use the same goal model and restrict Highest Rated by the date the score was given.
 
+Top Content groups video watches by their stored channel and totals their plays and minutes. Watches without a channel cannot be attributed and are omitted from that ranking, though their time still contributes to the overall total. Ranking artwork uses the same cached and asynchronously warmed backdrops as History, with the cover as a fallback. Country interests use the stored production-country metadata, and spoken-language interests use the title's listed languages; neither records where a viewing occurred or which audio track was played. Takeout entries explicitly marked as Google ads are excluded during import, but older stored video plays do not carry an ad marker.
+
 ## Durable state (`app/models/statistics.py`)
 
 * `StatisticsDirtyDay(user, day, token)` — one row per dirty day. Marking is an
@@ -312,15 +314,14 @@ It does not detect duplicate Beat producers or remove legacy periodic schedules.
 Routing changes also affect new publications only: previously queued messages
 retain their original queue and expiry, and remain registered for consumption.
 
-The reconciler does not publish a second per-user sync message while the last one
-is still waiting. A successful enqueue writes `stats:sync:pending:{uid}`; the task
+Non-urgent marks and the reconciler do not publish a second per-user sync message
+while the last one is still waiting. An enqueue reserves `stats:sync:pending:{uid}`; the task
 deletes it when it starts, and the marker expires after the lease window
 (`STATISTICS_SYNC_LEASE_SECONDS`) if delivery was lost before that. So a busy
 worker sees one queued sync per user instead of one per 60 s tick. A lost
 publication becomes eligible for recovery when its marker expires and a fresh
-tick can run. The 5-second
-interactive gate still coalesces rapid marks; the scheduled path uses the
-pending marker because a tick interval outlives the gate.
+tick can run. The 5-second gate also coalesces rapid marks. Urgent viewer
+requests bypass the pending marker and use the interactive queue.
 
 ## The read path
 
@@ -467,3 +468,9 @@ above has no message whose loss matters, and polling never touches it.
 | `stats_sync_enqueue_failed` | the broker refused a sync; the reconciler will retry |
 
 `StatisticsSyncState.last_error` holds the last exception a sync raised.
+
+
+The [YouTube duration sweep](../integrations/youtube-history.md#watch-time-and-evidence)
+updates per-play watch estimates on the default worker. It dirties the days
+whose estimates changed, so Statistics, goals and top content use the same
+duration even when a filter hides the surrounding evidence.

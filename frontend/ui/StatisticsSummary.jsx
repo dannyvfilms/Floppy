@@ -214,6 +214,7 @@ export function HighlightCard({ item, palette, onSelectHighlight, width }) {
   const subtitle = [item.metric, item.subtitle].filter(Boolean);
   const card = {
     shape: 'poster',
+    mediaType: item.mediaType,
     image: { src: item.image, source: 'primary' },
     href: item.href,
     title: item.title,
@@ -263,38 +264,34 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
   const summary = model.summary || {};
   const scaleMax = numberValue(model.scaleMax) || 10;
   const { width } = useWindowDimensions();
-  const compact = width >= 1024 && width < 1536;
   const desktop = width >= 1024;
   const [rowWidth, setRowWidth] = useState(0);
-  const cardWidth = Math.max(114, Math.min(152, ((rowWidth || width) - 16) / 3));
-  const gap = desktop ? 16 : 8;
+  const cardWidth = Math.max(124, Math.min(152, ((rowWidth || width) - 16) / 3));
+  const gap = 8;
   const layout = {
     card: {
-      padding: width >= 1536 ? 20 : desktop ? 12 : 6,
-      ...(!desktop && { paddingStart: 10 }),
-      flexDirection: compact ? 'column' : 'row',
-      alignItems: compact ? 'flex-start' : 'center',
+      padding: 6,
+      paddingStart: 10,
+      flexDirection: 'row',
+      alignItems: 'center',
       gap: 8,
       flexGrow: desktop ? 0 : 1,
     },
-    iconBox: !desktop ? 28 : compact ? 30 : 44,
-    iconPad: !desktop ? 5 : compact ? 4 : 12,
-    iconSize: !desktop ? 17 : compact ? 20 : 24,
-    labelSize: desktop ? 14 : 10,
-    labelLine: desktop ? 20 : 13,
-    valueSize: !desktop ? 15 : compact ? 17 : 20,
-    suffixSize: desktop ? 18 : 11,
-    minHeight: desktop ? 88 : 52,
+    iconBox: 28,
+    iconPad: 5,
+    iconSize: 17,
+    labelSize: 10,
+    labelLine: 13,
+    valueSize: 15,
+    suffixSize: 11,
+    minHeight: 52,
   };
 
-  // Room for one card's text: the card minus its padding, plus the icon when it sits beside the text.
-  const cardPad = desktop ? (width >= 1536 ? 40 : 24) : 16;
+  // Room for one card's text: the card minus its padding and the icon beside the text.
   const cellWidth = !desktop
     ? cardWidth
     : rowWidth ? (rowWidth - gap * 4) / 5 : 0;
-  const textWidth = cellWidth
-    ? cellWidth - cardPad - (compact ? 0 : layout.iconBox + 8)
-    : 0;
+  const textWidth = cellWidth ? cellWidth - 16 - layout.iconBox - 8 : 0;
 
   const hasTotal = numberValue(summary.total) > 0;
   const dailyHours = model.rangeDays > 0 ? numberValue(summary.totalMinutes) / (60 * model.rangeDays) : null;
@@ -325,7 +322,7 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
       value={completion} textWidth={textWidth} palette={colors} layout={layout} />,
     <SummaryCard key="active" icon="calendar" color={colors.activeDay}
       iconBackground="rgba(5, 150, 105, 0.2)" label={copy.mostActiveDay}
-      value={mostActiveValue} valueSize={desktop ? undefined : 10} textWidth={textWidth} palette={colors} layout={layout} />,
+      value={mostActiveValue} valueSize={10} textWidth={textWidth} palette={colors} layout={layout} />,
     <SummaryCard key="streak" icon="flame" color={colors.streak}
       iconBackground="rgba(220, 38, 38, 0.2)" label={copy.currentStreak}
       value={streakValue} textWidth={textWidth} palette={colors} layout={layout} />,
@@ -349,10 +346,13 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
   </View>;
 }
 
-export function StatisticsActivityOverview({ model, labels, palette, onSelectHighlight, Menu, renderRankingSheet }) {
+export function StatisticsActivityOverview({ model, labels, palette, onSelectHighlight, Menu, renderRankingSheet, toolbar }) {
   const colors = mergePalette(palette);
   return <View style={styles.activityOverview}>
-    <StatisticsHero model={model} labels={labels} palette={colors} />
+    <View style={toolbar ? styles.heroToolbarRow : undefined}>
+      <View style={toolbar ? styles.heroToolbarTitle : undefined}><StatisticsHero model={model} labels={labels} palette={colors} /></View>
+      {toolbar ? <View style={styles.heroToolbarControls}>{toolbar}</View> : null}
+    </View>
     <StatisticsSummaryCards model={model} labels={labels} palette={colors} />
     <StatisticsHighlights model={model} labels={labels} palette={colors} onSelectHighlight={onSelectHighlight} />
     <StatisticsRankings model={model} palette={colors} Menu={Menu} renderSheet={renderRankingSheet}
@@ -397,18 +397,19 @@ export function StatisticsSummary({
   const loading = Boolean(model.loading);
   const error = Boolean(model.error);
   const empty = Boolean(model.empty);
+  const { width } = useWindowDimensions();
+  const inlineToolbar = width >= 768 && !renderToolbarControls && !loading && !error && !empty;
+  const toolbar = <StatisticsToolbar Menu={ToolbarMenu} renderControls={renderToolbarControls} model={model} labels={labels} palette={colors}
+    onChangeRange={onChangeRange} onChangeMediaTypes={onChangeMediaTypes} comparison={comparison}
+    onCompareMode={onCompareMode} onRefresh={onRefresh} />;
   return <View style={[styles.root, renderToolbarControls && styles.rootWithRail]}>
-    <StatisticsToolbar Menu={ToolbarMenu} renderControls={renderToolbarControls} model={model} labels={labels} palette={colors}
-      onChangeRange={onChangeRange}
-      onChangeMediaTypes={onChangeMediaTypes}
-      comparison={comparison}
-      onCompareMode={onCompareMode}
-      onRefresh={onRefresh} />
+    {!inlineToolbar ? toolbar : null}
     {error ? <StatisticsState kind="error" labels={labels} palette={colors} onRetry={onRetry} />
       : loading ? <StatisticsState kind="loading" labels={labels} palette={colors} />
         : empty ? <StatisticsState kind="empty" labels={labels} palette={colors} />
           : <StatisticsActivityOverview model={model} labels={labels} palette={colors}
-            onSelectHighlight={onSelectHighlight} Menu={ToolbarMenu} renderRankingSheet={renderRankingSheet} />}
+            onSelectHighlight={onSelectHighlight} Menu={ToolbarMenu} renderRankingSheet={renderRankingSheet}
+            toolbar={inlineToolbar ? toolbar : null} />}
   </View>;
 }
 
@@ -416,6 +417,9 @@ const styles = StyleSheet.create({
   root: { gap: 16, width: '100%' },
   rootWithRail: { gap: 0 },
   hero: { gap: 0, justifyContent: 'center' },
+  heroToolbarRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
+  heroToolbarTitle: { flex: 1, minWidth: 0 },
+  heroToolbarControls: { width: 360 },
   heroLine: { fontWeight: '700' },
   heroCaptionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, paddingBottom: 12 },
   heroCaptionCompact: { marginTop: 10, paddingBottom: 0 },

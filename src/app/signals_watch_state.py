@@ -32,7 +32,11 @@ from app.models import (
     Season,
     WatchStateChange,
 )
-from app.services.sync_lock import invalidate_item_contexts, lock_sequence
+from app.services.sync_lock import (
+    invalidate_item_contexts,
+    lock_sequence,
+    tracker_owner_id,
+)
 from app.services.watch_state import project_watch_state_for_change
 
 
@@ -56,15 +60,14 @@ def serialize_tracking_delete(sender, instance, **kwargs):
     """Django's deletion collector already supplies the enclosing transaction."""
     if _user_is_being_deleted(kwargs.get("origin")):
         return
-    if sender in {Movie, Anime, Manga, Book, Comic, ComicIssue, Game, BoardGame,
-                  Music, Podcast, TV, Season, PlaybackProgress}:
-        lock_sequence(instance.user_id)
-    elif sender is Episode:
-        lock_sequence(instance.related_season.user_id)
-    elif sender is MoviePlay:
-        lock_sequence(instance.movie.user_id)
-    elif sender is Item:
+    if sender is Item:
+        if instance.media_type in {"tv", "anime"} and instance.provider_external_ids:
+            from app.services.sync_lock import fence_show_aliases
+
+            fence_show_aliases(lambda: [(instance, instance.provider_external_ids, {})])
         invalidate_item_contexts([instance.pk])
+    else:
+        lock_sequence(tracker_owner_id(instance))
 
 
 @receiver(pre_save, sender=PlaybackProgress)

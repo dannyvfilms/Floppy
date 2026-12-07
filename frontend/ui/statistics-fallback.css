@@ -183,11 +183,28 @@
   body[data-mobile-grid="comfortable"] .stats-highlight-fallback { grid-auto-columns: min(168px, calc((100% - 12px) / 2)); }
 }
 
-@media (max-width: 1023px) {
+@media (min-width: 768px) {
+  .statistics-page .stats-toolbar-spacing {
+    position: relative;
+    height: 0;
+    margin-bottom: 0;
+    z-index: 10;
+  }
+
+  .statistics-page [data-statistics-toolbar-root] {
+    position: absolute;
+    inset-inline-end: 0;
+    width: 360px;
+  }
+}
+
+@media (max-width: 767px) {
   .statistics-page .stats-toolbar-spacing {
     margin-bottom: 10px;
   }
+}
 
+@media (max-width: 1023px) {
   [data-statistics-summary-root] .stats-hero-title {
     font-size: 22px;
     line-height: 1.1;

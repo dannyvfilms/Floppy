@@ -2,12 +2,12 @@
 
 import importlib
 
-from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from app.models import TV, Episode, Item, MediaTypes, Season, Sources, Status
+from app.models import Item, MediaTypes, Season, Sources, Status
 from app.services.episode_coordinates import InvalidEpisodeCoordinateError
+from app.tests.migrations import HistoricalSchemaTestCase
 
 SEASON_METADATA = {
     "episodes": [{"episode_number": 1, "still_path": None}],
@@ -72,11 +72,14 @@ class GetEpisodeItemBucketTests(TestCase):
         )
 
 
-class EpisodeSeasonBucketMigrationTests(TestCase):
+class EpisodeSeasonBucketMigrationTests(HistoricalSchemaTestCase):
     """The 0125 data migration re-buckets or merges stray rows."""
 
+    migrate_from = [("app", "0124_podcastshow_source")]
+
     def setUp(self):
-        self.user = get_user_model().objects.create_user(
+        self.Item = self.apps.get_model("app", "Item")
+        self.user = self.apps.get_model("users", "User").objects.create(
             username="test",
             password="12345",
         )
@@ -85,7 +88,7 @@ class EpisodeSeasonBucketMigrationTests(TestCase):
         )
 
     def _stray(self, episode_number):
-        return Item.objects.create(
+        return self.Item.objects.create(
             media_id="63404",
             source=Sources.TMDB.value,
             media_type=MediaTypes.EPISODE.value,
@@ -99,13 +102,13 @@ class EpisodeSeasonBucketMigrationTests(TestCase):
     def test_rebuckets_stray_without_canonical(self):
         """No canonical sibling -> stray is re-bucketed in place to 'episode'."""
         stray = self._stray(1)
-        self.migration.fix_episode_season_buckets(apps, None)
+        self.migration.fix_episode_season_buckets(self.apps, None)
         stray.refresh_from_db()
         self.assertEqual(stray.library_media_type, MediaTypes.EPISODE.value)
 
     def test_merges_stray_into_canonical(self):
         """Canonical sibling exists -> dependents move to it and stray is gone."""
-        canonical = Item.objects.create(
+        canonical = self.Item.objects.create(
             media_id="63404",
             source=Sources.TMDB.value,
             media_type=MediaTypes.EPISODE.value,
@@ -117,7 +120,7 @@ class EpisodeSeasonBucketMigrationTests(TestCase):
         )
         stray = self._stray(2)
 
-        season_item = Item.objects.create(
+        season_item = self.Item.objects.create(
             media_id="63404",
             source=Sources.TMDB.value,
             media_type=MediaTypes.SEASON.value,
@@ -126,22 +129,34 @@ class EpisodeSeasonBucketMigrationTests(TestCase):
             image="http://example.com/i.jpg",
             season_number=21,
         )
-        season = Season.objects.create(
+        season = self.apps.get_model("app", "Season").objects.create(
+            related_tv=self.apps.get_model("app", "TV").objects.create(
+                user=self.user,
+                item=self.Item.objects.create(
+                    media_id="63404",
+                    source="tmdb",
+                    media_type="tv",
+                    library_media_type="tv",
+                    title="Taskmaster",
+                ),
+            ),
             item=season_item,
             user=self.user,
             status=Status.IN_PROGRESS.value,
         )
-        episode = Episode.objects.create(item=stray, related_season=season)
+        episode = self.apps.get_model("app", "Episode").objects.create(
+            item=stray, related_season=season
+        )
 
-        self.migration.fix_episode_season_buckets(apps, None)
+        self.migration.fix_episode_season_buckets(self.apps, None)
 
-        self.assertFalse(Item.objects.filter(pk=stray.pk).exists())
+        self.assertFalse(self.Item.objects.filter(pk=stray.pk).exists())
         episode.refresh_from_db()
         self.assertEqual(episode.item_id, canonical.pk)
 
     def test_orphan_stray_with_canonical_is_deleted(self):
         """An orphan stray with a canonical sibling is simply removed."""
-        Item.objects.create(
+        self.Item.objects.create(
             media_id="63404",
             source=Sources.TMDB.value,
             media_type=MediaTypes.EPISODE.value,
@@ -153,6 +168,6 @@ class EpisodeSeasonBucketMigrationTests(TestCase):
         )
         stray = self._stray(9)
 
-        self.migration.fix_episode_season_buckets(apps, None)
+        self.migration.fix_episode_season_buckets(self.apps, None)
 
-        self.assertFalse(Item.objects.filter(pk=stray.pk).exists())
+        self.assertFalse(self.Item.objects.filter(pk=stray.pk).exists())
