@@ -7,6 +7,7 @@ from django.http import JsonResponse
 from django.template.response import ContentNotRenderedError, TemplateResponse
 
 from api.errors import database_busy_response
+from app.services.sync_lock import is_stale_switch_address
 
 logger = logging.getLogger(__name__)
 
@@ -176,6 +177,9 @@ class ApiJsonErrorMiddleware:
         path = self._get_request_path(request)
 
         if not path.startswith("/api/"):
+            return None
+
+        if is_stale_switch_address(exception):
             return None
 
         busy = database_busy_response(exception, request=request)

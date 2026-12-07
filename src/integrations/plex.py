@@ -319,6 +319,129 @@ def fetch_watchlist_metadata(token: str, rating_key: str) -> dict[str, Any]:
     return metadata[0]
 
 
+def fetch_cloud_metadata(token: str, rating_key: str) -> dict[str, Any]:
+    """Fetch a catalog title's full metadata, including its external GUIDs.
+
+    Catalog *search* results carry only a ``plex://`` guid, so the external
+    ids needed to identify a title without guessing live here. This is the
+    same endpoint the watchlist importer already uses, under a name that does
+    not imply the item is watchlisted.
+    """
+    return fetch_watchlist_metadata(token, rating_key)
+
+
+WATCHLIST_ACTIONS_URL = "https://discover.provider.plex.tv/actions"
+METADATA_PROVIDER_URL = "https://metadata.provider.plex.tv"
+
+
+CLOUD_SEARCH_URL = "https://discover.provider.plex.tv/library/search"
+CLOUD_SEARCH_TYPES = {"movie": "movies", "show": "tv"}
+
+
+def search_cloud_items(
+    token: str, query: str, *, kind: str = "", limit: int = 10
+) -> list[dict[str, Any]]:
+    """Search the Plex catalog (Discover) by title.
+
+    ``kind`` is a Plex push type (``movie``/``show``) mapped to the required
+    ``searchTypes`` param; without it Plex rejects the request. Rows arrive
+    nested as ``SearchResults[].SearchResult[].Metadata``. A title the user's
+    servers do not own still resolves here, because this is Plex's cloud
+    catalog, not a library section. Plex will happily answer a query with
+    loosely related titles, so callers must match candidates themselves.
+    """
+    params: dict[str, Any] = {
+        "query": query,
+        "limit": limit,
+        "searchProviders": "discover",
+        "includeMetadata": 1,
+    }
+    if kind:
+        params["searchTypes"] = CLOUD_SEARCH_TYPES.get(kind, kind)
+    try:
+        response = requests.get(
+            CLOUD_SEARCH_URL,
+            params=params,
+            headers=_headers(token),
+            timeout=10,
+            verify=settings.PLEX_SSL_VERIFY,
+        )
+    except RequestException as exc:
+        raise PlexClientError(str(exc)) from exc
+    _raise_for_auth(response)
+
+    if response.status_code != HTTPStatus.OK:
+        msg = f"Plex catalog search failed with HTTP {response.status_code}"
+        raise PlexClientError(msg)
+
+    container = _parse_response(response).get("MediaContainer") or {}
+    entries: list[dict[str, Any]] = []
+    for group in container.get("SearchResults") or []:
+        if not isinstance(group, dict):
+            continue
+        for result in group.get("SearchResult") or []:
+            if not isinstance(result, dict):
+                continue
+            metadata = result.get("Metadata")
+            if isinstance(metadata, dict):
+                entries.append(metadata)
+            elif isinstance(metadata, list):
+                entries.extend(m for m in metadata if isinstance(m, dict))
+    return entries
+
+
+WATCHLIST_PAGE_SIZE = 100
+WATCHLIST_MAX_PAGES = 20
+
+
+def watchlisted_at(token: str, rating_key: str) -> str | None:
+    """Return when the account watchlisted the cloud item, or None if not on it.
+
+    Membership is read from Plex's cloud watchlist section itself, the same
+    endpoint Floppy's watchlist import uses; a rating key present there is
+    the account's own watchlist state.
+    """
+    for page in range(WATCHLIST_MAX_PAGES):
+        entries, total = fetch_watchlist(
+            token, start=page * WATCHLIST_PAGE_SIZE, size=WATCHLIST_PAGE_SIZE
+        )
+        for entry in entries:
+            if str(entry.get("ratingKey") or "") == rating_key:
+                stamp = entry.get("watchlistedAt") or entry.get("addedAt")
+                return str(stamp) if stamp else "yes"
+        if not entries or (page + 1) * WATCHLIST_PAGE_SIZE >= total:
+            return None
+    return None
+
+
+def _watchlist_action(token: str, action: str, rating_key: str) -> None:
+    try:
+        response = requests.put(
+            f"{WATCHLIST_ACTIONS_URL}/{action}",
+            params={"ratingKey": rating_key},
+            headers=_headers(token),
+            timeout=10,
+            verify=settings.PLEX_SSL_VERIFY,
+        )
+    except RequestException as exc:
+        raise PlexClientError(str(exc)) from exc
+    _raise_for_auth(response)
+
+    if response.status_code not in (200, 201, 204):
+        msg = f"Plex watchlist '{action}' failed with HTTP {response.status_code}"
+        raise PlexClientError(msg)
+
+
+def add_to_watchlist(token: str, rating_key: str) -> None:
+    """Add the cloud item to the connected account's Plex watchlist."""
+    _watchlist_action(token, "addToWatchlist", rating_key)
+
+
+def remove_from_watchlist(token: str, rating_key: str) -> None:
+    """Remove the cloud item from the connected account's Plex watchlist."""
+    _watchlist_action(token, "removeFromWatchlist", rating_key)
+
+
 def fetch_history(
     token: str,
     uri: str,

@@ -1,6 +1,6 @@
 import NativeStatusBar from './app/components/NativeStatusBar';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Animated, Image, SafeAreaView, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, BackHandler, Image, SafeAreaView, ScrollView, StyleSheet, View } from 'react-native';
 import { getActiveAuthSession, subscribeAuthSession } from './app/data/authSession';
 import { restoreAuthSession } from './app/data/authTransport';
 import { useSafeAreaKeyboardOverlap } from './app/data/useKeyboardOverlap';
@@ -111,6 +111,22 @@ export default function App() {
     if (previous) setLibraryType(previous.libraryType);
   };
   const active = stack[stack.length - 1];
+  const canGoBack = Boolean(active) || tab !== 'home' || tabHistory.length > 0;
+
+  // Android's back button and back gesture walk the same in-app history as the
+  // header's back arrow; only on Home with nothing behind it does the system
+  // take over and leave the app. Open modals (drawer, pickers) close first
+  // through their own onRequestClose.
+  const backState = useRef({ canGoBack, back });
+  backState.current = { canGoBack, back };
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!backState.current.canGoBack) return false;
+      backState.current.back();
+      return true;
+    });
+    return () => subscription.remove();
+  }, []);
 
   // Web requires a session before it renders any app page; native does the
   // same instead of showing a demo library that looks like real data.
@@ -192,7 +208,8 @@ export default function App() {
 
   return <NativeRoot style={[styles.root, { paddingTop: statusBarInset }]}>
     <NativeStatusBar backgroundColor={palette.background} />
-    <ShellSlot standalone={active?.screen === 'Onboarding'} overlaySearch={active?.screen === 'Detail'} active={tab} activeHref={activeHref} canGoBack={Boolean(active) || tab !== 'home'} onBack={back} onNavigate={openTab} onOpenHref={openHref}
+    <ShellSlot standalone={active?.screen === 'Onboarding'} overlaySearch={active?.screen === 'Detail'}
+      softScrollEdge={active?.screen === 'Statistics'} active={tab} activeHref={activeHref} canGoBack={Boolean(active) || tab !== 'home'} onBack={back} onNavigate={openTab} onOpenHref={openHref}
       onOpenSearch={params => navigate('Search', params)}
       onOpenSuggestion={item => navigate('Detail', { item })}>
       <View style={styles.body}>

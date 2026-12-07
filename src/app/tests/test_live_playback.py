@@ -1,6 +1,7 @@
 """Tests for cache-backed live playback state and request-path purity."""
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from threading import Barrier
 from unittest import skipUnless
 from unittest.mock import patch
@@ -10,6 +11,7 @@ from django.core.cache import cache
 from django.db import close_old_connections, connection
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse, set_script_prefix
+from django.utils import timezone
 
 from app import live_playback
 from app.models import Item, MediaTypes, PlaybackProgress, Sources
@@ -324,6 +326,83 @@ class FetchEpisodeStillCacheTests(TestCase):
         self.assertEqual(first, ("http://img.example/ep.jpg", "primary"))
         self.assertEqual(second, first)
         mock_episode.assert_called_once()
+
+
+class PlaybackExpiryTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="playbackexpiry")
+        self.client.force_login(self.user)
+        self.started_at = timezone.now().replace(microsecond=0)
+        self.addCleanup(live_playback.clear_user_playback_state, self.user.id)
+
+    def _event(self, event_type="media.play", *, duration=3480, offset=0, **kwargs):
+        with patch("app.live_playback.timezone.now", return_value=self.started_at):
+            live_playback.apply_playback_event(
+                user_id=self.user.id,
+                event_type=event_type,
+                playback_media_type=MediaTypes.EPISODE.value,
+                media_id="87012",
+                rating_key="bread-week",
+                series_title="The Great British Baking Show",
+                episode_title="Bread Week",
+                season_number=9,
+                episode_number=3,
+                view_offset_seconds=offset,
+                duration_seconds=duration,
+                image="https://example.test/bread-week.jpg",
+                **kwargs,
+            )
+
+    def test_play_without_a_follow_up_expires_on_web_and_native_home(self):
+        # Seed the last event and clock from the shape of an existing Plex card.
+        self._event()
+        for elapsed, expected in ((3509, True), (3510, False)):
+            with (
+                self.subTest(elapsed=elapsed),
+                patch(
+                    "app.live_playback.timezone.now",
+                    return_value=self.started_at + timedelta(seconds=elapsed),
+                ),
+            ):
+                web = self.client.get(reverse("active_playback_fragment"))
+                native = self.client.get("/api/v1/playback/home-cards/")
+                self.assertEqual(web.status_code, 200)
+                self.assertEqual(native.status_code, 200)
+                self.assertEqual(
+                    (b"Bread Week" in web.content, bool(native.json()["cards"])),
+                    (expected, expected),
+                    "Bread Week visible on Web and included in native Home cards",
+                )
+
+    def test_play_uses_the_remaining_runtime_after_a_seek(self):
+        self._event(offset=3000)
+        self.assertIsNotNone(self._state_at(509))
+        self.assertIsNone(self._state_at(510))
+
+    def test_play_without_runtime_keeps_the_hard_expiry(self):
+        self._event(duration=0)
+        self.assertIsNotNone(self._state_at(14399))
+        self.assertIsNone(self._state_at(14400))
+
+    def test_paused_card_uses_pause_expiry_even_at_the_end(self):
+        self._event("media.pause", offset=3470)
+        self.assertIsNotNone(self._state_at(40))
+        self.assertIsNone(self._state_at(2700))
+
+    def test_checkin_keeps_its_explicit_end(self):
+        self._event(
+            duration=60,
+            checkin_token="manual",
+            ends_at_ts=int(self.started_at.timestamp()) + 120,
+        )
+        self.assertIsNotNone(self._state_at(119))
+        self.assertIsNone(self._state_at(120))
+
+    def _state_at(self, elapsed):
+        return live_playback.get_user_playback_state(
+            self.user.id,
+            now=self.started_at + timedelta(seconds=elapsed),
+        )
 
 
 class RequestPathPurityTests(TestCase):
@@ -849,6 +928,31 @@ class UnknownRuntimeCardTests(TestCase):
         live_playback.clear_user_playback_state(self.user.id)
         cache.clear()
         super().tearDown()
+
+    def test_mapped_item_supplies_the_card_and_api_without_a_provider_id(self):
+        from api.fork_views_playback import build_now_playing_payload
+
+        item = Item.objects.create(
+            media_id="5",
+            source="tmdb",
+            media_type="movie",
+            title="Mapped film",
+            image="https://example.com/cover.jpg",
+            runtime_minutes=45,
+        )
+        live_playback.set_user_playback_state(self.user.pk, {
+            "mapped_item_id": item.pk,
+            "media_type": "movie",
+            "image": item.image,
+        })
+
+        card = live_playback.build_home_playback_card(self.user)
+        payload = build_now_playing_payload(self.user)
+
+        self.assertEqual(card["details_url"], f"/floppy/movie/{item.floppy_identity.pk}/")
+        self.assertEqual(card["duration_seconds"], 2700)
+        self.assertEqual(payload["floppy_id"], str(item.floppy_identity.pk))
+        self.assertEqual(payload["url"], card["details_url"])
 
     def _play(self, *, runtime_minutes, duration_seconds=None, offset=479):
         Item.objects.create(

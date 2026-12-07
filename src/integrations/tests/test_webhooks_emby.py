@@ -12,6 +12,7 @@ from app.models import (
     TV,
     Anime,
     Episode,
+    EpisodeEvidenceManifest,
     Item,
     MediaTypes,
     Movie,
@@ -20,6 +21,7 @@ from app.models import (
     Status,
 )
 from integrations import tasks
+from integrations.models import EmbyAccount
 from integrations.webhooks.emby import EmbyWebhookProcessor
 
 
@@ -121,6 +123,70 @@ class EmbyWebhookTests(TestCase):
         for value in ("private-account", "private-media", "/private/library/file"):
             self.assertNotIn(value, output)
         self.assertIn("item_keys", output)
+
+    @patch("app.providers.tmdb.tv_with_seasons")
+    @patch("app.providers.tmdb.find")
+    def test_episode_report_requires_the_registered_server_and_profile(
+        self, find, tv_with_seasons
+    ):
+        find.return_value = {
+            "tv_episode_results": [
+                {"show_id": 1668, "season_number": 1, "episode_number": 1}
+            ],
+            "tv_results": [],
+        }
+        tv_with_seasons.return_value = {
+            "media_id": "1668",
+            "title": "Friends",
+            "image": "",
+            "related": {"seasons": [{"season_number": 1}]},
+            "season/1": {"episodes": [{"episode_number": 1}]},
+        }
+        EmbyAccount.objects.create(
+            user=self.user,
+            server_id="emby-a",
+            emby_user_id="viewer-a",
+            base_url="https://emby.invalid",
+            api_key="test-only",
+        )
+        payload = {
+            "Event": "playback.stop",
+            "Item": {
+                "Type": "Episode",
+                "Name": "Pilot",
+                "SeriesName": "Friends",
+                "ParentIndexNumber": 1,
+                "IndexNumber": 1,
+                "ServerId": "emby-a",
+                "ProviderIds": {"Tvdb": "303821", "Imdb": "tt0583459"},
+            },
+            "PlaybackInfo": {"PlayedToCompletion": True},
+        }
+        reports = EpisodeEvidenceManifest.objects.filter(issuer="emby")
+        for server, viewer in (
+            ("emby-a", ""),
+            ("emby-b", "viewer-a"),
+            ("emby-a", "viewer-b"),
+        ):
+            with self.subTest(server=server, viewer=viewer):
+                event = dict(payload, Server={"Id": server}, User={"Id": viewer})
+                tasks.process_webhook("emby", event, self.user.pk)
+                self.assertFalse(reports.exists())
+        event = dict(payload, Server={"Id": "emby-a"}, User={"Id": "viewer-a"})
+        tasks.process_webhook("emby", event, self.user.pk)
+        self.assertTrue(
+            Episode.ratings.filter(
+                related_season__user=self.user, item__media_id="1668"
+            ).exists()
+        )
+        report = reports.get()
+        self.assertEqual(
+            (report.kind, report.owner_id, report.valid),
+            ("server", self.user.pk, False),
+        )
+        self.assertEqual(
+            report.observations.get().cross_ids, {"tvdb": "303821", "imdb": "tt0583459"}
+        )
 
     @tag("network")
     def test_tv_episode_mark_played(self):

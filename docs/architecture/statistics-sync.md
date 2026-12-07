@@ -5,10 +5,10 @@ when it looks wrong. Replaces the chunked "refresh run" design (#1272).
 
 ## The promise
 
-The user never waits for Statistics and never sees a refresh banner. Every
-change marks what it touched; a background sync rebuilds that and republishes
-the ranges before the page is next opened. The page always serves the last
-published numbers. Only two things show progress:
+The page serves the last published numbers while background work runs. The
+Refresh control indicates a pending sweep, including between worker slices.
+When the visible range is rebuilt, the page can show it while older history
+continues in the background. Two things show progress:
 
 * the **Refresh** button, and
 * a range that has **never** been built (fresh install, new user), which shows
@@ -22,17 +22,53 @@ indicator.
 | Layer | Unit | Where | Rebuilt when |
 | --- | --- | --- | --- |
 | Day payload | one user, one local day | versioned `stats:day` cache key | the day is dirty, missing, or today/yesterday |
-| Range snapshot | one user, one predefined range | database (`StatisticsSnapshot`) + cache copy | its generation trails the user's, or it was built on an earlier local day |
+| Range snapshot | one user, one predefined range | database (`StatisticsSnapshot`) + cache copy | its generation trails the user's (see "Which ranges a change reaches"), or it was built on an earlier local day |
 
 Day payloads are derived and rebuildable, so they stay in the cache. A range
 payload also reads live database state (undated items, current status and
-score, reading completions, talent), which is why *any* change makes every
-range stale while only the days it touched need rebuilding.
+score, reading completions, talent), which is why a change makes every range
+stale by default while only the days it touched need rebuilding.
+
+## Which ranges a change reaches
+
+A mark whose reason is in `statistics_sync.DAY_ONLY_REASONS` (YouTube watch-time
+estimates and video runtimes) changes only how long existing plays lasted. In
+the same transaction as the generation bump, `mark_days` moves each snapshot
+that was current and holds none of the marked days to the new generation, so
+the sync skips it. All Time holds every day and is always rebuilt. A marked day
+with today's month and day, in any year, rebuilds every range, because the "On
+this day" card reads those dates whatever the range. A skipped range keeps its
+"Updated" time.
+
+Every preset except Yesterday ends today, so this saves most for changes to old
+days. Measured for a one-day watch-time change made on Monday 2026-12-07, out of
+11 ranges: today 11, yesterday 9, 10 days ago 6, 40 days ago 5, 120 days ago 4,
+400 days ago 1 (All Time). Before, every case rebuilt all 11.
+
+Other reasons stay unscoped on purpose. A save, delete or import can change
+things a range reads from the database outside its own days: the Highest Rated
+list goes by the date a score was given, not the date of the play; status,
+score, tags and library membership are read live; and "On this day" release
+cards scan the whole library. Add a reason to the set only if none of those can
+move.
+
+The reconciler also selects users with snapshots from an older schema. This
+recovers upgrades when the first queued sync is deferred or lost, even if the
+user's generation and day markers are otherwise current.
+
+Workers reverse the media, album, podcast and image-cache links in Statistics
+snapshots through the lightweight `app.statistics_urls` routes during aggregation. A parity test
+compares those paths to the web URL configuration without importing the web
+configuration in a worker.
 
 Daily reading units remain separate from minutes. When an entry lacks a
 recorded duration, its elapsed start-to-end interval supplies minutes, split
 at local day boundaries; it does not replace pages or play counts. Recorded
 durations take precedence, and audiobook listening sessions remain separate.
+
+Statistics Highlights uses the same day payloads for engaged titles. Range snapshots cache eligible genre, medium, decade, and platform artwork using recorded engagement among matching titles that have covers. Each candidate group keeps a small ranked set of matching posters. The Highlights model reserves the title cards’ covers and prefers unused illustrations for aggregate cards. Platform artwork follows the same collection selection and unambiguous platform metadata as the ranking. Range snapshots keep the release and personal anniversaries separately so both can appear when available. The web and API adapters use the same goal model and restrict Highest Rated by the date the score was given.
+
+Top Content groups video watches by their stored channel and totals their plays and minutes. Watches without a channel cannot be attributed and are omitted from that ranking, though their time still contributes to the overall total. Ranking artwork uses the same cached and asynchronously warmed backdrops as History, with the cover as a fallback. Country interests use the stored production-country metadata, and spoken-language interests use the title's listed languages; neither records where a viewing occurred or which audio track was played. Takeout entries explicitly marked as Google ads are excluded during import, but older stored video plays do not carry an ad marker.
 
 ## Durable state (`app/models/statistics.py`)
 
@@ -114,6 +150,10 @@ database upsert per range to avoid a read-then-write lock upgrade.
    full sweep or a manual refresh makes them due at once. On a large library
    one All Time aggregate takes ~15 s and cannot be split, which is why it is
    not rebuilt on every pass while changes keep arriving.
+   Under constant change only a range or two fit after the hot ones, so heavy
+   ranges overdue past the max delay take turns, longest waiting first.
+   During a full sweep, a finite range whose own days are ready can publish
+   before unrelated older dirty days; an incomplete range is never published.
    Each range builds any calendar day it has never built with one prefetch per
    slice first.
 5. Record progress, release the lease, and queue another pass if changes landed
@@ -299,15 +339,14 @@ It does not detect duplicate Beat producers or remove legacy periodic schedules.
 Routing changes also affect new publications only: previously queued messages
 retain their original queue and expiry, and remain registered for consumption.
 
-The reconciler does not publish a second per-user sync message while the last one
-is still waiting. A successful enqueue writes `stats:sync:pending:{uid}`; the task
+Non-urgent marks and the reconciler do not publish a second per-user sync message
+while the last one is still waiting. An enqueue reserves `stats:sync:pending:{uid}`; the task
 deletes it when it starts, and the marker expires after the lease window
 (`STATISTICS_SYNC_LEASE_SECONDS`) if delivery was lost before that. So a busy
 worker sees one queued sync per user instead of one per 60 s tick. A lost
 publication becomes eligible for recovery when its marker expires and a fresh
-tick can run. The 5-second
-interactive gate still coalesces rapid marks; the scheduled path uses the
-pending marker because a tick interval outlives the gate.
+tick can run. The 5-second gate also coalesces rapid marks. Urgent viewer
+requests bypass the pending marker and use the interactive queue.
 
 ## The read path
 
@@ -371,6 +410,13 @@ sync on the interactive lane, since the user is waiting on it. It no longer
 throws away every day payload the user has.
 
 ## What marks changes
+
+The range snapshot contains the Top Content and Top Interests rankings. Content
+uses the same merged activity totals as the charts and applies the range to
+rating dates. Interest totals retain per-type membership for media filters,
+with up to 20 ranked contributors per group referenced through a shared row
+table. Personal tag assignments, renames and removals mark the range aggregates
+without rebuilding day rows.
 
 Signals (`app/signals.py`, `_handle_media_cache_change`) mark the days a media
 row touched; a change with no day marks the aggregate. A `pre_save`/`post_save`
@@ -447,3 +493,9 @@ above has no message whose loss matters, and polling never touches it.
 | `stats_sync_enqueue_failed` | the broker refused a sync; the reconciler will retry |
 
 `StatisticsSyncState.last_error` holds the last exception a sync raised.
+
+
+The [YouTube duration sweep](../integrations/youtube-history.md#watch-time-and-evidence)
+updates per-play watch estimates on the default worker. It dirties the days
+whose estimates changed, so Statistics, goals and top content use the same
+duration even when a filter hides the surrounding evidence.

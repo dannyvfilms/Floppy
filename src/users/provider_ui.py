@@ -19,6 +19,7 @@ from app.log_safety import redact_secrets
 from app.models import Status
 from app.providers import credentials
 from app.services import metadata_resolution
+from app.services.metadata_fields import CATALOG_PROVIDERS
 from app.templatetags.app_tags import media_type_readable, media_type_readable_plural
 from integrations.models import ImportRun
 from users import helpers, views
@@ -257,11 +258,26 @@ def _youtube_sources(request, preferences, context):
     ], default="new")
 
 
-# Providers with more than one way to import share one card and a Source dropdown.
+def _mangabaka_sources(request, preferences, context):
+    account = context.get("mangabaka_account")
+    if account:
+        source = _import_source(
+            request, preferences, action="import_mangabaka",
+            description=_("Import manga from a MangaBaka library."),
+            blockedLabel=_("This import mode is not supported by this provider."),
+            native={"type": "form", "key": "mangabaka_import"},
+        )
+    else:
+        source = _needs_connection(request, preferences, "mangabaka", _("Connect MangaBaka to import automatically."))
+    return _sourced_import(preferences, [("account", _("MangaBaka account"), source)])
+
+
+# Providers share this card; those with more than one way to import get a Source dropdown.
 IMPORT_SOURCES = {
     "anilist": _anilist_sources,
     "wetrakr": _wetrakr_sources,
     "hardcover": _hardcover_sources,
+    "mangabaka": _mangabaka_sources,
     "trakt": _trakt_sources,
     "tautulli": _tautulli_sources,
     "youtube": _youtube_sources,
@@ -408,8 +424,7 @@ def import_preferences(request, slug, context=None):
         "tagNames": [tag["name"] for tag in tags],
         "tags": [{"value": "", "label": _("No tag")}] + [{"value": str(tag["id"]), "label": tag["name"]} for tag in tags],
         "fixed": fixed_values, "profile": "clz" if slug == "clz" else "", "fixedFrequency": slug in ONE_TIME_IMPORTS,
-        "fixedFrequencyHelp": _("Files are imported once when uploaded; automatic imports are unavailable.") if slug in FILE_ONLY_IMPORTS else
-            _("MangaBaka imports require a personal token and cannot run automatically.") if slug == "mangabaka" else "",
+        "fixedFrequencyHelp": _("Files are imported once when uploaded; automatic imports are unavailable.") if slug in FILE_ONLY_IMPORTS else "",
         "editable": not user.is_demo, "saveUrl": reverse("save_import_settings"), "csrf": get_token(request), "labels": labels,
     }
 
@@ -726,6 +741,7 @@ def metadata_page(user, provider, context):
     status = metadata_status(user, provider)
     return {
         "status": status, "sources": entries, "contributions": metadata_contributions(provider, status, entries),
+        "fieldPreferencesUrl": reverse("api_metadata_preferences") if provider["slug"] in CATALOG_PROVIDERS and not user.is_demo else "",
         "editable": any(entry["editable"] for entry in entries),
         "supplemental": provider.get("metadata_role") == "supplemental",
         "imported": provider.get("metadata_role") == "imported",

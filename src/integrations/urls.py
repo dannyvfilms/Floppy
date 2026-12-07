@@ -1,6 +1,7 @@
 from django.urls import path, re_path
 
 from integrations import (
+    plex_watchlist_push_views,
     simkl_views,
     tautulli_views,
     tmdb_views,
@@ -108,6 +109,12 @@ urlpatterns = [
     ),
     path("import/kitsu", views.import_kitsu, name="import_kitsu"),
     path("import/mangabaka", views.import_mangabaka, name="import_mangabaka"),
+    path("import/mangabaka/connect", views.mangabaka_connect, name="mangabaka_connect"),
+    path(
+        "import/mangabaka/disconnect",
+        views.mangabaka_disconnect,
+        name="mangabaka_disconnect",
+    ),
     path("import/yamtrack", views.import_yamtrack, name="import_yamtrack"),
     path("import/clz", views.import_clz, name="import_clz"),
     path("import/hltb", views.import_hltb, name="import_hltb"),
@@ -453,9 +460,9 @@ urlpatterns = [
         name="library_panel",
     ),
     path(
-        "seerr/<str:media_type>/<int:media_id>/",
-        views.seerr_request,
-        name="seerr_request",
+        "plex/extras/<str:media_type>/<int:media_id>/",
+        plex_watchlist_push_views.plex_extras,
+        name="plex_extras",
     ),
     path(
         "webhook/seerr/global/",
