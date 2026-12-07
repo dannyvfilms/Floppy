@@ -3045,9 +3045,9 @@ def detail_action_row(context, media, media_type):
         and media_type in (MediaTypes.MOVIE.value, MediaTypes.TV.value)
     )
     show = {
+        "request": plex or seerr,
         "link": bool(context.get("detail_link_sections")),
         "tags": True,
-        "request": plex or seerr,
         "lists": True,
         "history": True,
         "sync": source != Sources.MANUAL.value,
@@ -3068,6 +3068,8 @@ def detail_action_row(context, media, media_type):
         row["request_props"] = {
             "plexUrl": reverse("api_media_plex_watchlist", args=identity) if plex else "",
             "seerrUrl": reverse("api_media_seerr_request", args=identity) if seerr else "",
+            "plexLogo": static("img/plex-logo.svg"),
+            "seerrLogo": static("img/seerr-logo.svg"),
             "csrfToken": get_token(request),
         }
     return row

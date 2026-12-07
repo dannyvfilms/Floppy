@@ -57,6 +57,52 @@
 
           {% detail_action_row media media_type as row %}
           <div class="flex w-full flex-wrap items-center gap-2 md:w-auto">
+            {% if row.request %}
+              <div x-data="{ requestOpen: false, requestLoaded: false }" class="flex-1 md:flex-none">
+                <button type="button"
+                        id="detail-action-request"
+                        class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
+                        title="{% translate "Save for later" %}"
+                        aria-label="{% translate "Save for later" %}"
+                        aria-haspopup="dialog"
+                        @click="requestOpen = true; requestLoaded = true">{% include "app/icons/bookmark.svg" with classes="w-4 h-4" %}</button>
+
+                {% component_id 'request-props' media as request_props_id %}
+                <template x-teleport="body">
+                <div x-show="requestOpen"
+                @mousedown.self="requestOpen = false"
+                     x-cloak
+                     @keydown.escape.window="requestOpen = false"
+                     class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+                  <div class="w-96 max-h-[90dvh] px-4 md:px-0 relative z-60">
+                    <div class="bg-[var(--color-surface)] p-6 rounded-lg max-h-[70svh] overflow-y-auto"
+                         role="dialog"
+                         aria-modal="true"
+                         aria-label="{% translate "Save for later" %}">
+                      <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-2xl font-bold text-[var(--color-text)]">{% translate "Save for later" %}</h2>
+                        <button type="button"
+                                class="text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer"
+                                aria-label="{% translate "Close" %}"
+                                @click="requestOpen = false">{% include "app/icons/x.svg" with classes="w-6 h-6" %}</button>
+                      </div>
+                      {# The island reads its props from a sibling script. #}
+                      <div>
+                        {{ row.request_props|json_script:request_props_id }}
+                        {# Mounted on first open; each later open asks it to read the state again. #}
+                        <template x-if="requestLoaded">
+                          <div data-request-panel-root
+                               data-props-id="{{ request_props_id }}"
+                               x-init="$watch('requestOpen', open => open && $el.dispatchEvent(new CustomEvent('request-panel-refresh')))"></div>
+                        </template>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                </template>
+              </div>
+            {% endif %}
+
             {% if row.link %}
               {% include "app/components/detail_link_menu.html" %}
             {% endif %}
@@ -113,52 +159,6 @@
               </div>
               </template>
             </div>
-
-            {% if row.request %}
-              <div x-data="{ requestOpen: false, requestLoaded: false }" class="flex-1 md:flex-none">
-                <button type="button"
-                        id="detail-action-request"
-                        class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
-                        title="{% translate "Request" %}"
-                        aria-label="{% translate "Request" %}"
-                        aria-haspopup="dialog"
-                        @click="requestOpen = true; requestLoaded = true">{% include "app/icons/bookmark.svg" with classes="w-4 h-4" %}</button>
-
-                {% component_id 'request-props' media as request_props_id %}
-                <template x-teleport="body">
-                <div x-show="requestOpen"
-                @mousedown.self="requestOpen = false"
-                     x-cloak
-                     @keydown.escape.window="requestOpen = false"
-                     class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-                  <div class="w-96 max-h-[90dvh] px-4 md:px-0 relative z-60">
-                    <div class="bg-[var(--color-surface)] p-6 rounded-lg max-h-[70svh] overflow-y-auto"
-                         role="dialog"
-                         aria-modal="true"
-                         aria-label="{% translate "Request" %}">
-                      <div class="flex items-center justify-between mb-4">
-                        <h2 class="text-2xl font-bold text-[var(--color-text)]">{% translate "Request" %}</h2>
-                        <button type="button"
-                                class="text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer"
-                                aria-label="{% translate "Close" %}"
-                                @click="requestOpen = false">{% include "app/icons/x.svg" with classes="w-6 h-6" %}</button>
-                      </div>
-                      {# The island reads its props from a sibling script. #}
-                      <div>
-                        {{ row.request_props|json_script:request_props_id }}
-                        {# Mounted on first open; each later open asks it to read the state again. #}
-                        <template x-if="requestLoaded">
-                          <div data-request-panel-root
-                               data-props-id="{{ request_props_id }}"
-                               x-init="$watch('requestOpen', open => open && $el.dispatchEvent(new CustomEvent('request-panel-refresh')))"></div>
-                        </template>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                </template>
-              </div>
-            {% endif %}
 
             <div class="flex-1 md:flex-none">
               <button class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"

@@ -12,7 +12,7 @@ function createCall(csrfToken) {
   });
 }
 
-function WebRequestPanel({ host, plexUrl, seerrUrl, csrfToken }) {
+function WebRequestPanel({ host, plexUrl, plexLogo, seerrUrl, seerrLogo, csrfToken }) {
   const [refreshKey, setRefreshKey] = useState(0);
   useEffect(() => {
     const refresh = () => setRefreshKey(key => key + 1);
@@ -20,9 +20,10 @@ function WebRequestPanel({ host, plexUrl, seerrUrl, csrfToken }) {
     return () => host.removeEventListener('request-panel-refresh', refresh);
   }, [host]);
   const call = useMemo(() => createCall(csrfToken), [csrfToken]);
-  return <RequestPanel refreshKey={refreshKey} palette={palette} linkProps={linkProps}
-    plex={plexUrl ? { load: () => call(plexUrl), toggle: () => call(plexUrl, {}) } : null}
+  return <RequestPanel refreshKey={refreshKey} variant="web" palette={palette} linkProps={linkProps}
+    plex={plexUrl ? { logo: plexLogo, load: () => call(plexUrl), toggle: () => call(plexUrl, {}) } : null}
     seerr={seerrUrl ? {
+      logo: seerrLogo,
       load: () => call(seerrUrl),
       request: seasons => call(seerrUrl, seasons.length ? { seasons } : {}),
     } : null} />;

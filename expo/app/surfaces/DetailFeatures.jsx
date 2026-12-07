@@ -13,6 +13,7 @@ import { renderSelectRowPicker } from './SelectRowPicker';
 import { brightAccent } from './brightAccent';
 import { renderMonthYearWheels, renderNumberWheel, renderTimeWheels } from './TrackDatePanels';
 import { ListsForm } from '../../../frontend/ui/ListsFormView';
+import { getActiveAuthSession } from '../data/authSession';
 import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
 import { TrackPresentation } from './TrackPresentation';
 import { RatingStarIcon } from '../../../frontend/ui/RatingStarIcon.native';
@@ -349,13 +350,17 @@ function EditionDialog({ open, itemId, onSaved, onClose }) {
   </MediaCardActionHost>;
 }
 
-// The web's Request panel in a native sheet. Mounting it on open reads each
-// platform's state fresh.
+// The web's "Save for later" list in a native sheet. Mounting it on open reads
+// each platform's state fresh.
 function RequestDialog({ open, identity, plex, seerr, onOpenUrl, onClose }) {
-  return <MediaCardActionHost open={open} action={{ title: 'Request' }} palette={palette} onClose={onClose}>
-    {open ? <RequestPanel palette={palette} onOpenUrl={onOpenUrl}
-      plex={plex ? { load: () => loadPlexWatchlist(identity), toggle: () => togglePlexWatchlist(identity) } : null}
+  // Joined by hand so a server installed under a sub-path keeps it.
+  const server = String(getActiveAuthSession()?.serverUrl || '').replace(/\/+$/, '');
+  const logo = name => `${server}/static/img/${name}-logo.svg`;
+  return <MediaCardActionHost open={open} action={{ title: 'Save for later' }} palette={formPalette} onClose={onClose}>
+    {open ? <RequestPanel palette={formPalette} onOpenUrl={onOpenUrl}
+      plex={plex ? { logo: logo('plex'), load: () => loadPlexWatchlist(identity), toggle: () => togglePlexWatchlist(identity) } : null}
       seerr={seerr ? {
+        logo: logo('seerr'),
         load: () => loadSeerr(identity),
         request: seasons => requestSeerr(identity, seasons),
       } : null} /> : null}
@@ -960,9 +965,9 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   const canSeerr = Boolean(model?.seerrConfigured ?? seerrFound);
   const canPlex = Boolean(model?.plexWatchlist);
   const quickItems = [
+    canSeerr || canPlex ? { key: 'request', label: 'Save for later', icon: 'bookmark', onPress: openKind('request') } : null,
     sourceItem,
     { key: 'tags', label: 'Tags', icon: 'tag', onPress: () => openTags() },
-    canSeerr || canPlex ? { key: 'request', label: 'Request', icon: 'bookmark', onPress: openKind('request') } : null,
     { key: 'lists', label: 'Add to list', icon: 'listAdd', onPress: () => openLists() },
     historyItem,
     identity.source !== 'manual' ? { key: 'sync', label: 'Sync metadata', icon: 'sync', onPress: runSync } : null,
