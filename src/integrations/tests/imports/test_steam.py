@@ -1,8 +1,10 @@
 from pathlib import Path
 from unittest.mock import patch
 
+from billiard.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase
 from requests import Response
 from requests.exceptions import HTTPError
@@ -24,6 +26,31 @@ app_mock_path = (
 )
 
 
+def _match(media_id, title=None):
+    return {
+        "media_id": str(media_id),
+        "title": title or f"Game {media_id}",
+        "image": "http://example.com/cover.jpg",
+    }
+
+
+def _library(*entries):
+    """Build a GetOwnedGames response from (appid, minutes) pairs."""
+    return {
+        "response": {
+            "games": [
+                {"appid": appid, "name": f"App {appid}", "playtime_forever": minutes}
+                for appid, minutes in entries
+            ],
+        },
+    }
+
+
+def _lookup(batch, _source):
+    """Match every App ID to the IGDB game with the same number."""
+    return {app_id: [_match(app_id)] for app_id in batch}
+
+
 class ImportSteam(TestCase):
     """Test importing media from Steam."""
 
@@ -33,12 +60,10 @@ class ImportSteam(TestCase):
         self.user = get_user_model().objects.create_user(**self.credentials)
 
     @patch("integrations.imports.steam.services.api_request")
-    @patch("integrations.imports.steam.external_game")
-    @patch("integrations.imports.steam.services.get_media_metadata")
+    @patch("integrations.imports.steam.external_games")
     def test_import_steam_games(
         self,
-        mock_get_metadata,
-        mock_external_game,
+        mock_external_games,
         mock_api_request,
     ):
         """Test importing games from Steam."""
@@ -69,13 +94,11 @@ class ImportSteam(TestCase):
             },
         }
 
-        mock_external_game.side_effect = [1, 2, 3]  # IGDB game IDs for each Steam app
-
-        mock_get_metadata.side_effect = [
-            {"title": "Counter-Strike 2", "image": "http://example.com/cs2.jpg"},
-            {"title": "Dota 2", "image": "http://example.com/dota2.jpg"},
-            {"title": "Team Fortress 2", "image": "http://example.com/tf2.jpg"},
-        ]
+        mock_external_games.return_value = {
+            "730": [_match(1, "Counter-Strike 2")],
+            "570": [_match(2, "Dota 2")],
+            "440": [_match(3, "Team Fortress 2")],
+        }
 
         imported_counts, _ = steam.importer(
             "76561198000000000",
@@ -113,10 +136,10 @@ class ImportSteam(TestCase):
         self.assertIn("private or invalid", str(context.exception))
 
     @patch("integrations.imports.steam.services.api_request")
-    @patch("integrations.imports.steam.external_game")
+    @patch("integrations.imports.steam.external_games")
     def test_import_steam_game_not_found_in_igdb(
         self,
-        mock_external_game,
+        mock_external_games,
         mock_api_request,
     ):
         """Test handling of games not found in IGDB."""
@@ -133,7 +156,7 @@ class ImportSteam(TestCase):
             },
         }
 
-        mock_external_game.return_value = None
+        mock_external_games.return_value = {}
 
         imported_counts, warnings = steam.importer(
             "76561198000000000",
@@ -167,6 +190,8 @@ class ImportSteam(TestCase):
     @patch("integrations.imports.steam.services.api_request")
     def test_import_steam_no_api_key(self, _mock_api_request):
         """Test handling when Steam API key is not configured."""
+        # A key another test stored would still be cached.
+        cache.clear()
         with patch.object(settings, "STEAM_API_KEY", ""):
             with self.assertRaises(helpers.MediaImportError) as context:
                 steam.importer("76561198000000000", self.user, "new")
@@ -174,20 +199,14 @@ class ImportSteam(TestCase):
             self.assertIn("Steam API key not configured", str(context.exception))
 
     @patch("integrations.imports.steam.services.api_request")
-    @patch("integrations.imports.steam.external_game")
-    @patch("integrations.imports.steam.services.get_media_metadata")
+    @patch("integrations.imports.steam.external_games")
     def test_overwrite_reports_the_games_it_updates(
         self,
-        mock_get_metadata,
-        mock_external_game,
+        mock_external_games,
         mock_api_request,
     ):
         """bulk_update sends no signal, so the import must name the rows it changed."""
-        mock_external_game.return_value = 1
-        mock_get_metadata.return_value = {
-            "title": "Counter-Strike 2",
-            "image": "http://example.com/cs2.jpg",
-        }
+        mock_external_games.return_value = {"730": [_match(1, "Counter-Strike 2")]}
         for playtime in (100, 250):
             mock_api_request.return_value = {
                 "response": {
@@ -207,3 +226,126 @@ class ImportSteam(TestCase):
         game = Game.objects.get(user=self.user)
         self.assertEqual(game.progress, 250)
         self.assertEqual([row.pk for row in recorded], [game.pk])
+
+    @patch("integrations.imports.steam.external_games", side_effect=_lookup)
+    @patch("integrations.imports.steam.services.api_request")
+    def test_large_library_is_matched_in_batches(
+        self,
+        mock_api_request,
+        mock_external_games,
+    ):
+        """#2216: a 3,095-game library took thousands of requests and timed out."""
+        mock_api_request.return_value = _library(
+            *((appid, 0) for appid in range(1, 3096)),
+        )
+
+        counts, warnings = steam.importer("1", self.user, "new")
+
+        self.assertEqual(counts["created"], 3095)
+        self.assertEqual(warnings, "")
+        self.assertEqual(mock_external_games.call_count, 31)
+        self.assertEqual(Game.objects.filter(user=self.user).count(), 3095)
+
+        counts, _ = steam.importer("1", self.user, "new")
+
+        self.assertEqual(counts["created"], 0)
+        self.assertEqual(Game.objects.filter(user=self.user).count(), 3095)
+
+    @patch("integrations.imports.steam.external_games", side_effect=_lookup)
+    @patch("integrations.imports.steam.services.api_request")
+    def test_cut_off_run_keeps_saved_games_and_the_next_one_finishes(
+        self,
+        mock_api_request,
+        _mock_external_games,
+    ):
+        """Batches already saved survive a time limit, and a rerun adds the rest."""
+        mock_api_request.return_value = _library(
+            *((appid, 10) for appid in range(1, 251)),
+        )
+        save_batch = steam.SteamImporter._save_batch
+        calls = []
+
+        def stop_on_second_batch(importer, games):
+            calls.append(games)
+            if len(calls) == 2:
+                raise SoftTimeLimitExceeded
+            return save_batch(importer, games)
+
+        with patch.object(
+            steam.SteamImporter,
+            "_save_batch",
+            stop_on_second_batch,
+        ):
+            counts, warnings = steam.importer("1", self.user, "new")
+
+        self.assertEqual(counts["created"], 100)
+        self.assertIn("stopped partway through", warnings)
+        self.assertEqual(Game.objects.filter(user=self.user).count(), 100)
+
+        counts, warnings = steam.importer("1", self.user, "new")
+
+        self.assertEqual(counts["created"], 150)
+        self.assertEqual(warnings, "")
+        self.assertEqual(Game.objects.filter(user=self.user).count(), 250)
+
+    @patch("integrations.imports.steam.external_games")
+    @patch("integrations.imports.steam.services.api_request")
+    def test_app_ids_sharing_a_game_make_one_entry(
+        self,
+        mock_api_request,
+        mock_external_games,
+    ):
+        """Two App IDs for one IGDB game add up instead of duplicating it."""
+        mock_external_games.return_value = {"10": [_match(1)], "11": [_match(1)]}
+        mock_api_request.return_value = _library((10, 60), (11, 30))
+
+        for mode in ("new", "overwrite"):
+            steam.importer("1", self.user, mode)
+
+            self.assertEqual(Game.objects.get(user=self.user).progress, 90)
+
+    @patch("integrations.imports.steam.external_games")
+    @patch("integrations.imports.steam.services.api_request")
+    def test_overwrite_does_not_double_count_older_duplicates(
+        self,
+        mock_api_request,
+        mock_external_games,
+    ):
+        """Earlier imports could leave two entries; their total must stay right."""
+        mock_external_games.return_value = {"10": [_match(1)], "11": [_match(1)]}
+        mock_api_request.return_value = _library((10, 60))
+        steam.importer("1", self.user, "new")
+        first = Game.objects.get(user=self.user)
+        Game.objects.filter(pk=first.pk).update(entry_source="steam")
+        Game.objects.create(
+            user=self.user,
+            item=first.item,
+            progress=30,
+            status=Status.PAUSED.value,
+            entry_source="steam",
+        )
+
+        mock_api_request.return_value = _library((10, 60), (11, 30))
+        steam.importer("1", self.user, "overwrite")
+
+        self.assertEqual(
+            sum(Game.objects.filter(user=self.user).values_list("progress", flat=True)),
+            90,
+        )
+
+    @patch("integrations.imports.steam.external_games")
+    @patch("integrations.imports.steam.services.api_request")
+    def test_app_id_with_two_games_keeps_the_tracked_one(
+        self,
+        mock_api_request,
+        mock_external_games,
+    ):
+        """A conflicting IGDB mapping never adds a second copy of a game."""
+        mock_api_request.return_value = _library((10, 60))
+        mock_external_games.return_value = {"10": [_match(9)]}
+        steam.importer("1", self.user, "new")
+
+        mock_external_games.return_value = {"10": [_match(2), _match(9)]}
+        steam.importer("1", self.user, "new")
+
+        self.assertEqual(Game.objects.get(user=self.user).item.media_id, "9")
