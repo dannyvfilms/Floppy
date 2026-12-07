@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from django import template
 from django.conf import settings
+from django.middleware.csrf import get_token
 from django.templatetags.static import static
 from django.urls import get_script_prefix
 from django.urls import reverse as _django_reverse
@@ -3021,8 +3022,8 @@ def detail_action_row(context, media, media_type):
     """Say which icons the detail action row shows, and which fold into More on phones.
 
     Icons that cannot do anything for the item are left out: manual items have no
-    provider to sync with, Seerr needs a configured server and a TMDB movie or
-    show, and podcast shows keep their notes in their own tracker form.
+    provider to sync with, and the Request button needs either a Seerr server
+    (TMDB movies and shows) or a connected Plex account (TMDB and MAL anime).
     """
     request = context.get("request")
     user = getattr(request, "user", None)
@@ -3031,19 +3032,23 @@ def detail_action_row(context, media, media_type):
         if isinstance(media, dict)
         else getattr(media, "source", None)
     )
+    # Imported here: the views import detail_builders, which imports this module.
+    from integrations.plex_watchlist_push_views import watchlist_available
+
+    plex = bool(user) and watchlist_available(user, source, media_type)
+    seerr = bool(
+        user
+        and getattr(user, "seerr_url", None)
+        and getattr(user, "seerr_api_key", None)
+        and getattr(user, "seerr_user_id", None)
+        and source == Sources.TMDB.value
+        and media_type in (MediaTypes.MOVIE.value, MediaTypes.TV.value)
+    )
     show = {
+        "request": plex or seerr,
         "link": bool(context.get("detail_link_sections")),
         "tags": True,
-        "notes": not context.get("podcast_show"),
         "lists": True,
-        "seerr": bool(
-            user
-            and user.seerr_url
-            and user.seerr_api_key
-            and user.seerr_user_id
-            and source == Sources.TMDB.value
-            and media_type in (MediaTypes.MOVIE.value, MediaTypes.TV.value),
-        ),
         "history": True,
         "sync": source != Sources.MANUAL.value,
     }
@@ -3052,7 +3057,22 @@ def detail_action_row(context, media, media_type):
     overflow = (
         shown[DETAIL_ROW_PHONE_CAP - 1 :] if len(shown) > DETAIL_ROW_PHONE_CAP else []
     )
-    return {**show, "overflow": overflow}
+    row = {**show, "overflow": overflow}
+    if show["request"]:
+        media_id = (
+            media.get("media_id")
+            if isinstance(media, dict)
+            else getattr(media, "media_id", None)
+        )
+        identity = [media_type, source, media_id]
+        row["request_props"] = {
+            "plexUrl": reverse("api_media_plex_watchlist", args=identity) if plex else "",
+            "seerrUrl": reverse("api_media_seerr_request", args=identity) if seerr else "",
+            "plexLogo": static("img/plex-logo.svg"),
+            "seerrLogo": static("img/seerr-logo.svg"),
+            "csrfToken": get_token(request),
+        }
+    return row
 
 
 @register.simple_tag(takes_context=True)

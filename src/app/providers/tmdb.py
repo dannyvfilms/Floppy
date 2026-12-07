@@ -215,7 +215,7 @@ def get_external_links(external_ids, tmdb_id=None):
         # https://letterboxd.com/about/film-data/
         # Letterboxd will redirect to the correct movie
         # as they source their data from TMDB
-        links["Letterboxd"] = f"https://www.letterboxd.com/tmdb/{tmdb_id}"
+        links["Letterboxd"] = f"https://letterboxd.com/tmdb/{tmdb_id}"
 
     return links
 

@@ -312,6 +312,10 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_detail.MediaCheckInView": {"GET": _R, "POST": _W},
     "api.fork_views_detail.MediaShowCollectView": {"PUT": _W},
     "api.fork_views_detail.MediaSeasonCollectView": {"PUT": _W},
+    "api.fork_views_detail.MediaPlexWatchlistView": {
+        "GET": "catalog:read",
+        "POST": "catalog:write",
+    },
     "api.fork_views_detail.MediaSeerrRequestView": {
         "GET": "catalog:read",
         "POST": "catalog:write",

@@ -1864,21 +1864,21 @@
         "ArrLibraryPanels",
         "SeerrRequestsCard",
         "SeerrStatusBadge",
-        "SeerrRequestDialog"
+        "RequestPanel"
       ],
       "register": "INTEGRATION-PANELS",
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Built-in browser and Chrome (Playwright) against local Radarr/Sonarr/Seerr stubs: ArrLibraryPanels mounts in the track modal Collection tab through mountIntegrationPanels; movie, show and not-in-Radarr states compared with the server fallback in dark and light at 1100px and 390px (heights within 1px); Open in Radarr/Sonarr/Seerr anchors open in a new tab; Search now posts and the swapped panel remounts. SeerrRequestDialog and SeerrStatusBadge are still not mounted on the web (seerr_request.html and seerr_status.html remain server-rendered)."
+          "evidence": "Built-in browser and Chrome (Playwright) against local Radarr/Sonarr/Seerr stubs: ArrLibraryPanels mounts in the track modal Collection tab through mountIntegrationPanels; movie, show and not-in-Radarr states compared with the server fallback in dark and light at 1100px and 390px (heights within 1px); Open in Radarr/Sonarr/Seerr anchors open in a new tab; Search now posts and the swapped panel remounts. RequestPanel: see the INTEGRATION-PANELS register entry for the Request modal evidence."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "No native screen imports these components yet and there is no API endpoint for the panel data; the shared file compiles in the UI build only. No simulator run, VoiceOver or link-opening pass."
+          "evidence": "RequestPanel is used by the Expo detail screen; see the INTEGRATION-PANELS register entry. ArrLibraryPanels has no native consumer."
         },
         "android": {
           "status": "unverified",
-          "evidence": "No native screen imports these components yet and there is no API endpoint for the panel data; the shared file compiles in the UI build only. No emulator run, TalkBack or link-opening pass."
+          "evidence": "RequestPanel is used by the Expo detail screen but was not run on an emulator. ArrLibraryPanels has no native consumer."
         }
       }
     },
@@ -6890,6 +6890,10 @@
     "frontend/ui/webRequest.web.js": {
       "register": "HOME",
       "purpose": "Web-only request for adapters that drive a shared transport core: same-origin JSON over Django's cookie session with the CSRF token on unsafe methods, query encoding identical to the native transport, errors carrying the HTTP status, optional AbortSignal pass-through, in-flight sharing of identical GETs (no cache, no retry) and an optional onTiming hook. Web-only because the browser signs in with the session cookie; native supplies its own request from authTransportCore.js."
+    },
+    "frontend/ui/mountRequestPanel.jsx": {
+      "register": "INTEGRATION-PANELS",
+      "purpose": "Mount the shared RequestPanel in the detail page's Request modal: session-authenticated fetches of the Seerr and Plex watchlist API, real anchors for Open links, and a refresh each time the modal reopens."
     },
     "frontend/ui/mountIntegrationPanels.jsx": {
       "register": "INTEGRATION-PANELS",

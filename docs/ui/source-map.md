@@ -1452,8 +1452,9 @@ Status: `Partial / coexisting` (library panel React-owned on the web; Seerr requ
 - `frontend/ui/IntegrationPanels.jsx`
 - `frontend/ui/mountIntegrationPanels.jsx`
 - `src/templates/integrations/library_panel.html` (server fallback + props)
-- `src/templates/integrations/seerr_request.html`
-- `src/templates/integrations/seerr_status.html`
+- `frontend/ui/mountRequestPanel.jsx` (web adapter for the shared `RequestPanel`, whose list is drawn by the collection rows; the expand arrow sits left of a row's button)
+- `src/templates/integrations/plex_extras.html` (HTMX fragment: the public catalog "Plex" chip for the links menu)
+- `src/integrations/plex_watchlist_push_views.py` (Plex watchlist payload and link fragment)
 
 ## DEVICE-CONNECT
 

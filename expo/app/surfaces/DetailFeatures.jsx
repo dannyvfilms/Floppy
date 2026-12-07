@@ -13,6 +13,7 @@ import { renderSelectRowPicker } from './SelectRowPicker';
 import { brightAccent } from './brightAccent';
 import { renderMonthYearWheels, renderNumberWheel, renderTimeWheels } from './TrackDatePanels';
 import { ListsForm } from '../../../frontend/ui/ListsFormView';
+import { getActiveAuthSession } from '../data/authSession';
 import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
 import { TrackPresentation } from './TrackPresentation';
 import { RatingStarIcon } from '../../../frontend/ui/RatingStarIcon.native';
@@ -22,6 +23,7 @@ import { criteriaBody, overallSummary, ratingFormValues } from '../../../fronten
 import { RatingStars } from '../../../frontend/ui/RatingStars';
 import { TagAssignmentDialog } from '../../../frontend/ui/TagManagement';
 import { TrackDialog } from '../../../frontend/ui/TrackDialog';
+import { RequestPanel } from '../../../frontend/ui/IntegrationPanels';
 import {
   applyListToggle,
   initialTrackValues,
@@ -77,8 +79,10 @@ import {
   loadProgressCard,
   loadScores,
   loadSeasonEpisodes,
+  loadPlexWatchlist,
   loadSeerr,
   requestSeerr,
+  togglePlexWatchlist,
   runCheckIn,
   saveCover,
   saveEdition,
@@ -118,7 +122,7 @@ import {
 // The detail page's own controls on top of the server page payload: the track
 // dialog and check-in, tags, notes, lists, activity history, the progress card,
 // collection copies, cover and edition pickers, provider scores with their
-// series graphs, comic issues, anime episodes, Seerr and metadata sync. The
+// series graphs, comic issues, anime episodes, requests and metadata sync. The
 // screen owns the page model; this hook owns only what those controls read and
 // write, and hands the screen the pieces to place in the shared detail view.
 
@@ -346,21 +350,20 @@ function EditionDialog({ open, itemId, onSaved, onClose }) {
   </MediaCardActionHost>;
 }
 
-function SeerrDialog({ open, state, busy, error, onRequest, onClose }) {
-  const seasons = state?.seasons || [];
-  return <MediaCardActionHost open={open} action={{ title: 'Request in Seerr' }} palette={palette} onClose={onClose}>
-    {error ? <Text style={[styles.dialogText, { color: palette.danger }]}>{error}</Text> : null}
-    {!state && !error ? <ActivityIndicator color={palette.accent} /> : null}
-    {state && seasons.length ? seasons.map(season => <View key={season.number} style={styles.playRow}>
-      <Text style={[styles.dialogText, styles.playBody, { color: palette.text }]}>{season.name}</Text>
-      {season.requestable
-        ? <Button label="Request" disabled={busy} palette={palette.button} onPress={() => onRequest([season.number])} />
-        : <Text style={styles.playMeta}>{season.status}</Text>}
-    </View>) : null}
-    {state && !seasons.length ? <Text style={[styles.dialogText, { color: palette.text }]}>{`Status: ${state.status}`}</Text> : null}
-    {state?.requestable ? <Button
-      label={seasons.length ? 'Request all missing seasons' : 'Request'} width="full" disabled={busy}
-      palette={palette.button} onPress={() => onRequest([])} /> : null}
+// The web's "Save for later" list in a native sheet. Mounting it on open reads
+// each platform's state fresh.
+function RequestDialog({ open, identity, plex, seerr, onOpenUrl, onClose }) {
+  // Joined by hand so a server installed under a sub-path keeps it.
+  const server = String(getActiveAuthSession()?.serverUrl || '').replace(/\/+$/, '');
+  const logo = name => `${server}/static/img/${name}-logo.svg`;
+  return <MediaCardActionHost open={open} action={{ title: 'Save for later' }} palette={formPalette} onClose={onClose}>
+    {open ? <RequestPanel palette={formPalette} onOpenUrl={onOpenUrl}
+      plex={plex ? { logo: logo('plex'), load: () => loadPlexWatchlist(identity), toggle: () => togglePlexWatchlist(identity) } : null}
+      seerr={seerr ? {
+        logo: logo('seerr'),
+        load: () => loadSeerr(identity),
+        request: seasons => requestSeerr(identity, seasons),
+      } : null} /> : null}
   </MediaCardActionHost>;
 }
 
@@ -400,7 +403,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   const [checkinBusy, setCheckinBusy] = useState(false);
   const checkinRunning = useRef(false);
   const [headerReadyKey, setHeaderReadyKey] = useState(null);
-  const [seerr, setSeerr] = useState({ available: false, state: null });
+  const [seerrFound, setSeerrFound] = useState(false);
   const [loadedEpisodes, setEpisodes] = useState(EMPTY_EPISODES);
   const episodes = loadedEpisodes.identityKey === identityKey ? loadedEpisodes : EMPTY_EPISODES;
   const [issues, setIssues] = useState({ rows: [], total: 0, status: 'idle', error: '', layout: 'grid' });
@@ -495,8 +498,8 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   useEffect(() => {
     if (!enabled || !dataReady || !canRequest || model?.seerrConfigured !== undefined) return undefined;
     let cancelled = false;
-    loadSeerr(identity).then(state => { if (!cancelled) setSeerr({ available: Boolean(state), state }); })
-      .catch(() => { if (!cancelled) setSeerr({ available: false, state: null }); });
+    loadSeerr(identity).then(state => { if (!cancelled) setSeerrFound(Boolean(state)); })
+      .catch(() => { if (!cancelled) setSeerrFound(false); });
     return () => { cancelled = true; };
   }, [enabled, identity, canRequest, dataReady, model?.seerrConfigured]);
 
@@ -795,17 +798,6 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     }
   }, [dialog.target, identity, reload]);
 
-  const sendSeerr = useCallback(async seasons => {
-    setDialog(current => ({ ...current, busy: true, error: '' }));
-    try {
-      const state = await requestSeerr(identity, seasons);
-      setSeerr({ available: true, state });
-      setDialog({ kind: 'seerr', busy: false, error: '', data: state });
-    } catch (cause) {
-      setDialog(current => ({ ...current, busy: false, error: cause?.message || 'The request could not be sent.' }));
-    }
-  }, [identity]);
-
   const runSync = useCallback(async () => {
     setNotice('Syncing metadata…');
     try {
@@ -970,19 +962,13 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     icon: 'link',
     onPress: openKind('links'),
   } : null;
+  const canSeerr = Boolean(model?.seerrConfigured ?? seerrFound);
+  const canPlex = Boolean(model?.plexWatchlist);
   const quickItems = [
+    canSeerr || canPlex ? { key: 'request', label: 'Save for later', icon: 'bookmark', onPress: openKind('request') } : null,
     sourceItem,
     { key: 'tags', label: 'Tags', icon: 'tag', onPress: () => openTags() },
-    { key: 'notes', label: 'Notes', icon: 'page', onPress: () => openNotes() },
     { key: 'lists', label: 'Add to list', icon: 'listAdd', onPress: () => openLists() },
-    (model?.seerrConfigured ?? seerr.available) ? { key: 'seerr', label: 'Request in Seerr', icon: 'download', onPress: () => {
-      setDialog({ ...NO_DIALOG, kind: 'seerr', data: seerr.state });
-      if (!seerr.state) loadSeerr(identity).then(state => {
-        setSeerr({ available: Boolean(state), state });
-        setDialog(current => current.kind === 'seerr' ? { ...current, data: state } : current);
-      }).catch(cause => setDialog(current => current.kind === 'seerr'
-        ? { ...current, error: cause?.message || 'Seerr could not be loaded.' } : current));
-    } } : null,
     historyItem,
     identity.source !== 'manual' ? { key: 'sync', label: 'Sync metadata', icon: 'sync', onPress: runSync } : null,
   ].filter(Boolean);
@@ -1383,9 +1369,8 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       error={dialog.kind === 'notes' ? dialog.error : ''} onSave={saveNotes} onClose={closeDialog} />
     <PlaysDialog open={dialog.kind === 'history'} identity={dialog.target || identity} entries={dialog.target ? [] : tracking.history}
       onRemove={removePlay} onClose={closeDialog} />
-    <SeerrDialog open={dialog.kind === 'seerr'} state={dialog.kind === 'seerr' ? dialog.data : null}
-      busy={dialog.busy} error={dialog.kind === 'seerr' ? dialog.error : ''}
-      onRequest={sendSeerr} onClose={closeDialog} />
+    <RequestDialog open={dialog.kind === 'request'} identity={identity} plex={canPlex} seerr={canSeerr}
+      onOpenUrl={url => { closeDialog(); onOpenExternal?.(url); }} onClose={closeDialog} />
   </>;
 
   return {

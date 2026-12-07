@@ -53,6 +53,7 @@ from app.detail_builders import (
     _build_trakt_popularity_context,
     build_book_formats,
     build_detail_link_sections,
+    build_plex_extras_url,
 )
 from app.detail_related import (
     drop_recommendations_if_hidden,
@@ -2182,6 +2183,26 @@ def media_details(
     book_formats = (
         [] if public_view else build_book_formats(request.user, detail_item)
     )
+    rt_extras_url = (
+        reverse(
+            "rt_extras",
+            kwargs={
+                "source": source,
+                "media_type": media_type,
+                "media_id": media_id,
+            },
+        )
+        if media_type in rottentomatoes.LINKED_MEDIA_TYPES
+        and rt_visible and not (field_selection and field_selection["stored_only"])
+        else None
+    )
+    plex_extras_url = build_plex_extras_url(
+        request.user,
+        source,
+        media_type,
+        media_id,
+        secondary=render_secondary_only,
+    )
     context = {
         "user": request.user,
         "media": media_metadata,
@@ -2256,22 +2277,12 @@ def media_details(
             item=detail_item,
             # The secondary fragment has no links menu, so it skips the lookups.
             viewer=None if public_view or render_secondary_only else request.user,
+            deferred_links=bool(rt_extras_url or plex_extras_url),
             rt_metadata=rt_metadata,
             rt_item=detail_item,
         ),
-        "rt_extras_url": (
-            reverse(
-                "rt_extras",
-                kwargs={
-                    "source": source,
-                    "media_type": media_type,
-                    "media_id": media_id,
-                },
-            )
-            if media_type in rottentomatoes.LINKED_MEDIA_TYPES
-            and rt_visible and not (field_selection and field_selection["stored_only"])
-            else None
-        ),
+        "rt_extras_url": rt_extras_url,
+        "plex_extras_url": plex_extras_url,
         "detail_tag_sections": build_detail_tag_sections(
             media_metadata,
             detail_item,

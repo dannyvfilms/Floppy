@@ -36,6 +36,8 @@ export function createWebRequest({ csrfToken = '', fetchImpl, onTiming, basePath
     if (!response.ok) {
       const error = new Error(`Request failed: ${response.status}`);
       error.status = response.status;
+      // The server's own explanation, for callers that show it.
+      try { error.detail = JSON.parse(text).detail; } catch { /* not JSON */ }
       throw error;
     }
     return JSON.parse(text);

@@ -41,6 +41,9 @@ info:
     The `can_request_seerr` capability reports whether a private TMDB movie or TV
     detail has a configured Seerr connection; it does not contact Seerr or expose
     connection credentials. Clients fetch the current request state on demand.
+    `can_watchlist_plex` likewise reports a connected Plex account on a route Plex
+    can match; `/api/v1/media/{media_type}/{source}/{media_id}/plex-watchlist/`
+    reads the watchlist state and a POST toggles it.
     The companion `GET /api/v1/media/{media_type}/{source}/{media_id}/detail/gallery/`
     resolves the deferred title logo, backdrop, gallery photos and trailer.
 

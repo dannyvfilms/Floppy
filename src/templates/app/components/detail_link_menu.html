@@ -49,6 +49,14 @@
           {% if detail_link_section.title == "External links" and rt_extras_url and not detail_link_sections|detail_link_url:"rottentomatoes" %}
             <span id="detail-link-rt"></span>
           {% endif %}
+          {# Plex chip target: the cloud key needs a catalog search, so it is #}
+          {# resolved after load and swapped in out-of-band. #}
+          {% if detail_link_section.title == "External links" and plex_extras_url and not detail_link_sections|detail_link_url:"plexdiscover" %}
+            <span id="detail-link-plex"
+                  hx-get="{{ plex_extras_url }}"
+                  hx-trigger="load"
+                  hx-swap="none"></span>
+          {% endif %}
         </div>
       </div>
     {% endfor %}

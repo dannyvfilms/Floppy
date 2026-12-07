@@ -311,6 +311,11 @@ urlpatterns = [
         name="api_media_seerr_request",
     ),
     re_path(
+        r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/plex-watchlist/?$",
+        fork_views_detail.MediaPlexWatchlistView.as_view(),
+        name="api_media_plex_watchlist",
+    ),
+    re_path(
         r"^metadata/items/(?P<item_id>\d+)/image/?$",
         fork_views_metadata.ItemImageView.as_view(),
         name="api_item_image",

@@ -175,6 +175,7 @@ function detailFromProviderPayload(payload, item, identity) {
     publicList: identity.publicList,
     readOnly: Boolean(payload?.read_only),
     seerrConfigured: capabilities.can_request_seerr,
+    plexWatchlist: Boolean(capabilities.can_watchlist_plex),
     trackingEntries: trackingEntriesFromPayload(payload),
     viewerRating: viewerRatingFromPayload(payload, publicView),
     artwork: {
