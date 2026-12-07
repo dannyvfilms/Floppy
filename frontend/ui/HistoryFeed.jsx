@@ -492,7 +492,8 @@ export function HistoryDayGroup({
         <DayGrid entries={entries.filter(entry => !SQUARE_TYPES.has(entry.mediaType) && entry.mediaType !== 'video')}
           {...gridProps} />
         <DayGrid entries={entries.filter(entry => SQUARE_TYPES.has(entry.mediaType))} {...gridProps} />
-        <DayGrid entries={entries.filter(entry => entry.mediaType === 'video')} {...gridProps} />
+        <DayGrid entries={entries.filter(entry => entry.mediaType === 'video')} {...gridProps}
+          layout={libraryGridLayout(viewportWidth, 'comfortable')} />
       </>}
       {day.hasMore ? <MoreOfDay day={day} copy={copy} colors={colors} watchDay={watchDay}
         onLoadMore={onLoadMore} /> : null}
