@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -91,6 +91,8 @@ const DEFAULT_LABELS = {
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MAX_TICK_COLOR = '#D1D5DB';
 const AXIS_MUTED = '#6b7280';
+// Closest two slanted labels can sit and still read apart.
+const SLANTED_LABEL_SPACING = 18;
 
 function mergeLabels(labels) {
   return { ...DEFAULT_LABELS, ...(labels || {}) };
@@ -131,11 +133,14 @@ function formatChartHours(hours) {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}min`;
 }
 
-function niceStep(max) {
+export function niceStep(max) {
   if (max <= 5) return 1;
   if (max <= 10) return 2;
   if (max <= 40) return 5;
-  return 10;
+  const raw = max / 5;
+  const magnitude = 10 ** Math.floor(Math.log10(raw));
+  const normalized = raw / magnitude;
+  return (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10) * magnitude;
 }
 
 function ChartCard({ title, copy, palette, children, headerRight, padding, flat }) {
@@ -404,6 +409,7 @@ function BarChart({
   labels, values, color, palette, accessibilityLabel, emptyText, height,
   showValues, valueFormatter, rotateLabels,
 }) {
+  const [rowWidth, setRowWidth] = useState(0);
   const total = values.reduce((sum, value) => sum + numberValue(value), 0);
   if (!labels.length || total <= 0) {
     return <EmptyCopy text={emptyText} palette={palette} />;
@@ -412,16 +418,38 @@ function BarChart({
   const step = niceStep(max);
   const top = Math.max(step, Math.ceil(max / step) * step);
   const tickCount = Math.round(top / step);
+  const axisWidth = Math.max(32, String(top).length * 8 + 12);
   const ticks = [];
   for (let index = 0; index <= tickCount; index += 1) ticks.push(index * step);
-  const labelHeight = rotateLabels ? 44 : 24;
-  const labelStep = rotateLabels && labels.length > 12 ? 2 : 1;
+  // Narrow cards slant labels that no longer fit flat, then skip some of them.
+  const slot = rowWidth > 0 ? (rowWidth - axisWidth) / labels.length : 0;
+  const longest = Math.max(...labels.map(label => String(label).length));
+  const slanted = rotateLabels || (slot > 0 && slot < longest * 7 + 4);
+  const labelHeight = slanted ? 44 : 24;
+  const labelStep = Math.max(
+    slanted && labels.length > 12 ? 2 : 1,
+    slanted && slot > 0 ? Math.ceil(SLANTED_LABEL_SPACING / slot) : 1,
+  );
   const chartHeight = height - labelHeight;
   const barWidth = Math.max(8, Math.min(20, Math.round(340 / labels.length)));
-  return <View accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
+  // Room above the plot for the value on a bar that nearly reaches the top.
+  const headroom = showValues ? Math.max(0, 26 - (1 - max / top) * chartHeight) : 0;
+  // "18 (45%)" stacks in narrow columns, and drops the brackets in the narrowest.
+  const tight = slot > 0 && slot < 30;
+  const valueText = (value) => {
+    const text = String(valueFormatter ? valueFormatter(value, total) : value);
+    if (!slot || slot >= 48) return text;
+    return tight ? text.replace(/ \((.*)\)$/, '\n$1') : text.replace(' (', '\n(');
+  };
+  return <View accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}
+    onLayout={event => setRowWidth(event.nativeEvent.layout.width)} style={{ paddingTop: headroom }}>
     <View style={[styles.barChart, { height: chartHeight }]}>
-      <View style={styles.barAxis}>
-        {ticks.slice().reverse().map(tick => <Text key={tick} style={[styles.barTick, { color: MAX_TICK_COLOR }]}>{tick}</Text>)}
+      <View testID="statistics-bar-axis" style={[styles.barAxis, { width: axisWidth }]}>
+        {ticks.slice().reverse().map((tick, index) => <Text key={tick}
+          testID="statistics-bar-tick" numberOfLines={1} style={[styles.barTick, {
+            color: MAX_TICK_COLOR,
+            top: `${(index / Math.max(1, ticks.length - 1)) * 100}%`,
+          }]}>{tick}</Text>)}
       </View>
       <View style={styles.barPlot}>
         {ticks.slice().reverse().map((tick, index) => <View key={tick} style={[styles.barGridLine, {
@@ -433,27 +461,30 @@ function BarChart({
             const value = numberValue(values[index]);
             const fillHeight = value > 0 ? Math.max(2, (value / top) * chartHeight) : 0;
             return <View key={`${label}-${index}`} style={styles.barSlot}>
-              {showValues && value > 0 ? <Text style={[styles.barValue, { color: palette.textSecondary }]}>
-                {valueFormatter ? valueFormatter(value, total) : value}
+              {showValues && value > 0 ? <Text testID="statistics-bar-value"
+                style={[styles.barValue, tight && styles.barValueTight, { color: palette.textSecondary }]}>
+                {valueText(value)}
               </Text> : null}
-              {value > 0 ? <View style={[styles.barFill, {
-                height: fillHeight,
-                width: barWidth,
-                backgroundColor: color || palette.accent,
-                borderColor: 'rgba(255,255,255,0.1)',
-              }]} /> : null}
+              {value > 0 ? <View style={styles.barTrack}>
+                <View testID="statistics-bar" style={[styles.barFill, {
+                  height: fillHeight,
+                  maxWidth: barWidth,
+                  backgroundColor: color || palette.accent,
+                  borderColor: 'rgba(255,255,255,0.1)',
+                }]} />
+              </View> : null}
             </View>;
           })}
         </View>
       </View>
     </View>
     <View style={[styles.barLabels, { height: labelHeight }]}>
-      <View style={styles.barLabelSpacer} />
+      <View style={{ width: axisWidth }} />
       {labels.map((label, index) => <View key={`${label}-label-${index}`} style={styles.barLabelSlot}>
-        {index % labelStep === 0 ? <Text numberOfLines={rotateLabels ? undefined : 1} style={[styles.barLabel, {
+        {index % labelStep === 0 ? <Text testID="statistics-bar-label" numberOfLines={slanted ? undefined : 1} style={[styles.barLabel, {
           color: MAX_TICK_COLOR,
-          width: rotateLabels ? 64 : undefined,
-          transform: rotateLabels ? [{ rotate: '-45deg' }] : undefined,
+          width: slanted ? 64 : undefined,
+          transform: slanted ? [{ rotate: '-45deg' }] : undefined,
         }]}>{label}</Text> : null}
       </View>)}
     </View>
@@ -838,16 +869,17 @@ const styles = StyleSheet.create({
   heatmapDay: { fontSize: 14, lineHeight: 16, textAlign: 'right' },
   heatmapWeeks: { flexDirection: 'row' },
   barChart: { flexDirection: 'row' },
-  barAxis: { width: 32, justifyContent: 'space-between', paddingRight: 6 },
-  barTick: { fontSize: 12, lineHeight: 14, textAlign: 'right', marginTop: -7 },
+  barAxis: { position: 'relative', flexShrink: 0 },
+  barTick: { position: 'absolute', left: 0, right: 6, fontSize: 12, lineHeight: 14, textAlign: 'right', marginTop: -7 },
   barPlot: { flex: 1, minWidth: 0, justifyContent: 'flex-end' },
   barGridLine: { position: 'absolute', left: 0, right: 0, height: 1 },
   barRow: { flexDirection: 'row', alignItems: 'flex-end', height: '100%' },
   barSlot: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', minWidth: 0 },
-  barFill: { borderRadius: 6, borderWidth: 1 },
-  barValue: { fontSize: 10, lineHeight: 12, textAlign: 'center', marginBottom: 2 },
+  barTrack: { width: '100%', alignItems: 'center', paddingHorizontal: 1 },
+  barFill: { width: '100%', borderRadius: 6, borderWidth: 1 },
+  barValue: { fontSize: 10, lineHeight: 12, textAlign: 'center', marginBottom: 2, marginHorizontal: -4 },
+  barValueTight: { fontSize: 9, lineHeight: 11 },
   barLabels: { flexDirection: 'row' },
-  barLabelSpacer: { width: 32 },
   barLabelSlot: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 0, overflow: 'visible' },
   barLabel: { fontSize: 12, lineHeight: 14, textAlign: 'center' },
   ratingEmpty: { alignItems: 'center', justifyContent: 'center' },

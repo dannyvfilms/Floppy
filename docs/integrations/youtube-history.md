@@ -70,9 +70,10 @@ The channel id and view count are in the response but are not stored.
 
 The history gives a day, never a time, so play times are estimates:
 
-- What is new since the last sync was watched between then and now. Those plays
+- Plays newly observed since the last sync can guide rough display placement. They
   are placed back to back, newest first, using their lengths, and never before
-  that sync. With a 15 minute schedule this is usually within a few minutes.
+  that sync. Delayed reports and videos spanning syncs can fall outside this
+  observation window.
 - A watch first seen just after midnight keeps a time late on the day before.
 - The first sync, a backfill and older days have no such window: today's plays
   are dated when seen and older days at noon.
@@ -151,6 +152,19 @@ The Activity tab lists every run. No browser and no new dependency is involved.
   credentials, manual.
 - **A client on each device:** `POST /api/v1/videos/youtube/<video id>/plays/`.
 
+Statistics uses a known video length, then the published runtime found by the
+background YouTube metadata lookup, then a reported position. Takeout does not
+include watch duration, so a published runtime is an estimate per play rather
+than proof of time watched. Videos without any timing add plays but no minutes;
+rankings and percentages become more complete as metadata is found. The lookup
+continues in a single chain of bounded batches across all watched videos and
+pauses when YouTube rate-limits requests or repeated lookups fail. The scheduler
+recovers a lost chain after a pause or worker restart. Videos are processed by
+their latest play, newest first; unavailable items are retried later. Each
+resolved runtime marks affected Statistics days for the existing snapshot sync,
+so shorter date ranges can update before the full history is processed. Deleted, private,
+live or otherwise unavailable videos may never provide a runtime.
+
 ## Sources considered
 
 | Source | Why it was or was not chosen |
@@ -160,3 +174,86 @@ The Activity tab lists every run. No browser and no new dependency is involved.
 | A managed headless browser | Large image and memory cost for the same data |
 | [Data Portability API](https://developers.google.com/data-portability) | Official and timestamped, but only for the EEA, UK and Switzerland, daily at best, 30 or 180 day consent, restricted scope needing Google verification, and no progress. A possible second provider |
 | YouTube Data API v3 | Cannot read watch history |
+
+
+## Watch time and evidence
+
+Statistics, History, game watch summaries and the video plays API use the same
+per-play duration. The API accepts optional `observedSeconds` (elapsed playback
+for this play, cumulative across retries) and `observedStartedAt` (an explicit
+playback start with a time zone). It returns `observed_seconds`,
+`observed_started_at`, `watch_seconds` and `duration_evidence`. An unknown duration is null. A measured
+zero is zero. Reported progress remains the position reached and retains its
+existing update semantics. The published runtime remains on the video.
+
+Takeout reimports retain distinct source times alongside the canonical video-day.
+Google's [watch history help](https://support.google.com/youtube/answer/95725)
+documents a record of watched videos without defining its timestamps as playback
+starts or stops. The estimator treats consecutive observations as approximate
+sequential bounds. A gap can include idle time. History Sync records the provider
+day and order, and a successful sync attests the observation window for newly
+discovered plays. Synthetic display timestamps never train the profile.
+Importers skip video-days recorded as deleted. A new direct playback report can
+track that day again.
+
+Elapsed playback takes priority over a reported position. A plausible published
+runtime counts when no later start cut it short and stronger evidence is absent. For extreme, active live or
+uncertain archived runtimes, use nearby evidence or leave time unknown when the
+evidence is insufficient. Shorts routes, player broadcast flags and an explicit
+broadcast end distinguish known content formats without an additional request.
+When the source does not identify the format, it stays unknown.
+
+The model keeps elapsed playback, intervals between source events, completion
+ratios, transitions and session and daily summaries distinct. It uses the 80th
+percentile for a typical upper duration and the median for eligible event gaps.
+Mean plus standard deviation and median absolute deviation are computed for
+comparison. The initial minimum is eight observations. The 30-minute limits
+select potentially continuous intervals and useful sync windows, and the
+three-minute limit selects consecutive Short intervals. These are provisional
+until measured viewing and attested intervals can validate them on representative
+data. Elapsed observations and plausible extended watches can exceed them.
+The sync window and the estimated daily capacity are shared across uncertain
+plays. Measured playback and ordinary viewing are reserved first. Credible
+Movie and Episode playback intervals can provide a probable interruption for
+uncertain YouTube viewing. Audio and other media do not train the profile.
+
+A play's own interval to the next event beats what is typical of other plays.
+When another video started before this one could have finished, it counts only
+up to that start, whatever its length. A video started more than once on a day
+is bounded by its roomiest start, and the newest start has no bound. A video of
+24 hours or more, or a live one, takes the interval only when the next start
+came within one of the viewer's sittings (the 80th percentile of session
+length, at least 30 minutes).
+
+Takeout plays imported before plays recorded their source are marked as Takeout
+once, by migration, from their video-day key and watch time.
+
+The default worker sweeps viewing dates newest first in bounded batches and
+stores its cursor in the database. Newly added plays are taken without waiting
+for the next sweep. It revisits dates to pick up new import, metadata and video
+playback evidence, and invalidates History and Statistics only where the
+counted time changed. Each batch logs totals of what it examined and changed.
+Readers do not train or recalculate estimates on requests or when a filter
+changes. Upgrading the schema preserves all existing plays. The initial
+background sweep fills estimates as evidence allows.
+
+To see why a play counts what it does, without writing anything:
+
+```bash
+python manage.py diagnose_youtube_durations --user-id 1 --channel "Channel name"
+```
+
+The output includes titles and watch times, so treat it as private.
+
+## Ads in Takeout
+
+Takeout lists ads in the watch history, marked "From Google Ads". They are not
+imported. Imports made before that rule did write them, where each one looked
+like a video and cut short the video it interrupted.
+
+Uploading the same export again removes them. A play is removed only when every
+time it holds belongs to an ad in that file and neither a client nor the history
+sync has seen it. A video left with no plays goes too, unless it has a rating or
+a note. No deletion marker is left, so a later real watch is recorded, and the
+watch time of the affected dates is estimated again. The import result says how
+many were removed.

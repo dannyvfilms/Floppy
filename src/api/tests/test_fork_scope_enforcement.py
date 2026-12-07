@@ -139,6 +139,18 @@ class ScopeEnforcementTests(FloppyApiTestCase):
         )
         self.assertEqual(response.status_code, HTTP.OK)
 
+    def test_statistics_refresh_status_does_not_grant_refresh_writes(self):
+        _, raw = IntegrationToken.generate(
+            user=self.user1, name="statistics reader", scopes=["statistics:read"],
+        )
+        response = self.client.get("/api/v1/statistics/refresh/", **self.headers(raw))
+        self.assertEqual(response.status_code, HTTP.OK)
+        response = self.client.post(
+            "/api/v1/statistics/refresh/", {"range_name": "This Year"},
+            format="json", **self.headers(raw),
+        )
+        self.assertEqual(response.status_code, HTTP.FORBIDDEN)
+
     def test_missing_scope_is_denied(self):
         """The same token may not write, because it lacks watchlist:write."""
         response = self.client.post(

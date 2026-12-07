@@ -12,7 +12,7 @@ import { HistoryFeed as SharedHistoryFeed } from './HistoryFeed.jsx';
 export function HistoryFeed(props) {
   void View;
   // The phone sheet uses the web's dropdowns instead of chip lists.
-  return <SharedHistoryFeed filterVariant="select" webActions {...props} />;
+  return <SharedHistoryFeed webActions {...props} />;
 }
 
 export {
@@ -21,4 +21,5 @@ export {
   HistoryEditDialog,
   HistoryDeleteDialog,
   HistoryFilterFab,
+  HistoryFilterPanel,
 } from './HistoryFeed.jsx';

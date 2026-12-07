@@ -16,6 +16,7 @@ from integrations.jellyfin_sync import (
 )
 from integrations.models import (
     CAPABILITY_WATCHED_PUSH_PLAYED,
+    ExternalReference,
     JellyfinAccount,
     OutboundDeliveryStatus,
     OutboundStateDelivery,
@@ -274,6 +275,46 @@ class JellyfinPushSyncServiceTests(TestCase):
             [earlier, latest],
         )
         self.assertEqual(Movie.objects.filter(user=self.user, item=self.item).count(), 1)
+
+    @patch("app.providers.tmdb.movie", return_value={"title": "The Matrix", "image": ""})
+    def test_toggles_on_a_remembered_movie_keep_the_unplayed_mark_current(
+        self, _metadata,
+    ):
+        self._enable_manual_unplay()
+        self.user.jellyfin_mark_played_enabled = True
+        self.user.save(update_fields=["jellyfin_mark_played_enabled"])
+        self.account.server_id = "server-1"
+        self.account.save(update_fields=["server_id"])
+        self.movie.watch(timezone.now() - timedelta(days=2))
+        self.movie.watch(timezone.now() - timedelta(days=1))
+        remote = _jellyfin_movie("jf-1", "603", played=True)
+        sender = {
+            "ServerId": self.account.server_id,
+            "UserId": self.account.jellyfin_user_id,
+        }
+        mark_played = {**sender, "Event": "MarkPlayed", "Item": remote}
+        # The first delivery remembers which item "jf-1" is, so later events
+        # take the stored-target route instead of matching provider IDs.
+        JellyfinWebhookProcessor().process_payload(mark_played, self.user)
+        self.assertTrue(
+            ExternalReference.objects.filter(
+                user=self.user, external_identity="jf-1", matched_item=self.item,
+            ).exists()
+        )
+
+        JellyfinWebhookProcessor().process_payload(
+            {
+                **sender,
+                "Event": "UserDataSaved",
+                "SaveReason": "TogglePlayed",
+                "Item": _jellyfin_movie("jf-1", "603"),
+            },
+            self.user,
+        )
+        self.assertTrue(self.account.current_movie_unplayed_marks().exists())
+
+        JellyfinWebhookProcessor().process_payload(mark_played, self.user)
+        self.assertFalse(self.account.movie_unplayed_marks.exists())
 
     @patch("integrations.jellyfin_sync.JellyfinClient.mark_played")
     @patch("integrations.jellyfin_sync.JellyfinClient.iter_library_items")

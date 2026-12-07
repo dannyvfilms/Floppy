@@ -29,6 +29,7 @@ class MigrationOrderTests(TestCase):
         self._git("init", "-q", "-b", "latest")
         self._git("config", "user.email", "test@example.com")
         self._git("config", "user.name", "Test")
+        self._git("config", "commit.gpgsign", "false")
         self._commit("src/users/migrations/0001_initial.py")
 
     def _git(self, *args):

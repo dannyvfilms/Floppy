@@ -5,7 +5,7 @@ per-user sync rebuilds them and republishes the ranges, and a reconciler finds
 any work a lost message left behind. These tests pin those promises.
 """
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -14,22 +14,33 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import OperationalError
 from django.test import TestCase, TransactionTestCase, override_settings
-from django.urls import reverse
+from django.urls import get_urlconf, reverse, set_urlconf
 from django.utils import timezone
 
-from app import statistics_cache, statistics_day_builder, statistics_sync
+from app import (
+    statistics_cache,
+    statistics_day_builder,
+    statistics_day_cache,
+    statistics_sync,
+)
 from app.models import (
     Anime,
     Item,
     MediaTypes,
     Movie,
+    MoviePlay,
     Sources,
     StatisticsDirtyDay,
     StatisticsSnapshot,
     StatisticsSyncState,
     Status,
+    Video,
+    VideoPlay,
 )
+from app.services.youtube_duration import reconcile_days
 from app.statistics_day_cache import _day_cache_key
+from app.statistics_goal_cards import _music_track_href, _podcast_href
+from app.templatetags import app_tags
 from integrations.models import ImportRun
 
 NON_EAGER = override_settings(CELERY_TASK_ALWAYS_EAGER=False, TESTING=False)
@@ -94,7 +105,209 @@ class StatisticsSyncTestCase(TestCase):
         ).generation
 
 
+class HeavyRangeFairnessTests(StatisticsSyncTestCase):
+    def test_longest_waiting_heavy_range_takes_the_first_heavy_slot(self):
+        self.full_sync()
+        old = timezone.now() - timedelta(hours=1)
+        snapshots = StatisticsSnapshot.objects.filter(user=self.user)
+        snapshots.filter(range_name__in=statistics_sync.HEAVY_RANGES).update(built_at=old)
+        snapshots.filter(range_name="All Time").update(built_at=old - timedelta(hours=1))
+        StatisticsSyncState.objects.filter(user=self.user).update(heavy_synced_at=old)
+        self.mark([self.day(400)])
+        result = statistics_sync.run_sync(self.user.pk, budget_seconds=60)
+        heavy = [n for n in result["published"] if n in statistics_sync.HEAVY_RANGES]
+        self.assertEqual(heavy[0], "All Time")
+        self.assertNotIn(next(iter(result["published"])), statistics_sync.HEAVY_RANGES)
+
+
+@override_settings(STATISTICS_SYNC_HEAVY_SETTLE_SECONDS=0)
+class RangeScopingTests(StatisticsSyncTestCase):
+    # A fixed Wednesday, so which ranges hold a day does not depend on the run.
+    NOW = datetime(2026, 6, 17, 12, tzinfo=UTC)
+    EVERY_RANGE = {*statistics_sync.HOT_RANGES, *statistics_sync.HEAVY_RANGES}
+
+    def setUp(self):
+        self.enterContext(patch("django.utils.timezone.now", return_value=self.NOW))
+        super().setUp()
+        self.full_sync()
+
+    def rebuilt(self, day, reason="youtube_duration_change"):
+        with self.captureOnCommitCallbacks(execute=False):
+            statistics_sync.mark_days(self.user.id, [day], reason=reason)
+        result = statistics_sync.run_sync(self.user.id, budget_seconds=600)
+        self.assertEqual(result["status"], "done")
+        return set(result["published"])
+
+    def test_watch_time_change_rebuilds_only_ranges_holding_the_day(self):
+        self.assertEqual(
+            self.rebuilt(self.day(10)),
+            self.EVERY_RANGE - {"Today", "Yesterday", "This Week", "Last 7 Days"},
+        )
+        self.assertEqual(self.rebuilt(self.day(400)), {"All Time"})
+        generation = self.state().generation
+        for range_name in self.EVERY_RANGE:
+            self.assertEqual(self.snapshot_generation(range_name), generation)
+            entry = statistics_sync.load_snapshot(self.user.id, range_name)
+            self.assertFalse(statistics_sync.entry_is_stale(entry, generation))
+
+    def test_youtube_estimate_sweep_of_old_plays_rebuilds_only_all_time(self):
+        watched = timezone.now() - timedelta(days=400)
+        # An 800 hour stream interrupted 35 s in: its estimate has to shrink.
+        for name, runtime, offset in (("stream", 800 * 3600, 0), ("next", 45, 35)):
+            item = Item.objects.create(
+                media_id=name,
+                title=name,
+                source=Sources.YOUTUBE.value,
+                media_type=MediaTypes.VIDEO.value,
+            )
+            VideoPlay.objects.create(
+                video=Video.objects.create(
+                    user=self.user, item=item, length_seconds=runtime
+                ),
+                external_id=name,
+                end_date=watched + timedelta(seconds=offset),
+                from_takeout=True,
+            )
+        self.full_sync()
+        with self.captureOnCommitCallbacks(execute=False):
+            self.assertTrue(
+                reconcile_days(self.user.id, {timezone.localtime(watched).date()})
+            )
+        result = statistics_sync.run_sync(self.user.id, budget_seconds=600)
+        self.assertEqual(set(result["published"]), {"All Time"})
+
+    def test_yesterday_is_rebuilt_only_for_its_own_day(self):
+        self.assertIn("Yesterday", self.rebuilt(self.day(1)))
+        self.assertNotIn("Yesterday", self.rebuilt(self.day(2)))
+
+    def test_other_changes_rebuild_every_range(self):
+        # A save can move a status or score that any range reads live.
+        self.assertEqual(
+            self.rebuilt(self.day(400), reason="media_change"), self.EVERY_RANGE
+        )
+
+    def test_on_this_day_in_an_old_year_rebuilds_every_range(self):
+        self.assertEqual(
+            self.rebuilt(self.today.replace(year=self.today.year - 3)),
+            self.EVERY_RANGE,
+        )
+
+    def test_an_already_stale_range_is_not_carried_forward(self):
+        with self.captureOnCommitCallbacks(execute=False):
+            statistics_sync.mark_aggregate(self.user.id, reason="test")
+        self.assertEqual(self.rebuilt(self.day(400)), self.EVERY_RANGE)
+
+
 class SchemaUpgradeTests(StatisticsSyncTestCase):
+    def test_all_time_counts_movie_plays_before_the_tracker_end(self):
+        movie = self.movies[-1]
+        earlier = movie.end_date - timedelta(days=2)
+        MoviePlay.objects.bulk_create(
+            [
+                MoviePlay(movie=movie, end_date=earlier),
+                MoviePlay(movie=movie, end_date=movie.end_date),
+            ]
+        )
+
+        result = self.full_sync()["published"]["All Time"]
+
+        self.assertEqual(result["movie_consumption"]["plays"]["total"], 5)
+        day_key = _day_cache_key(self.user.pk, timezone.localdate(earlier))
+        self.assertIsNotNone(cache.get(day_key))
+        statistics_cache.invalidate_all_statistics_days(self.user.pk)
+        self.assertIsNone(cache.get(day_key))
+
+    def test_movie_rewatches_replace_legacy_day_cache_and_snapshot(self):
+        with (
+            patch.object(
+                statistics_day_cache, "STATISTICS_DAY_PREFIX", "stats:day:v11"
+            ),
+            patch.object(statistics_sync, "SNAPSHOT_SCHEMA_VERSION", 22),
+        ):
+            old = self.full_sync()["published"]["All Time"]
+            old_day_key = _day_cache_key(self.user.pk, self.day(self.offsets[-1]))
+        self.assertEqual(old["movie_consumption"]["plays"]["total"], 4)
+        self.assertIsNotNone(cache.get(old_day_key))
+
+        movie = self.movies[-1]
+        MoviePlay.objects.bulk_create(
+            [MoviePlay(movie=movie, end_date=movie.end_date) for _ in range(2)]
+        )
+        entry = statistics_sync.load_snapshot(self.user.pk, "All Time")
+        self.assertTrue(statistics_sync.entry_is_stale(entry, user_id=self.user.pk))
+
+        self.full_sync()
+
+        fresh = statistics_sync.load_snapshot(self.user.pk, "All Time")
+        self.assertEqual(fresh["data"]["movie_consumption"]["plays"]["total"], 5)
+        self.assertFalse(statistics_sync.entry_is_stale(fresh, user_id=self.user.pk))
+
+    @override_settings(ROOT_URLCONF="config.celery_urls")
+    def test_worker_publishes_rankings_and_highlight_artwork(self):
+        self.movies[0].item.image = "https://example.com/poster.jpg"
+        self.movies[0].item.genres = ["Drama"]
+        self.movies[0].item.save(update_fields=["image", "genres"])
+        app_tags._reverse_cached.cache_clear()
+        self.addCleanup(app_tags._reverse_cached.cache_clear)
+
+        result = self.full_sync()["published"]["All Time"]
+
+        self.assertTrue(result["rankings"]["content"]["movie"][0]["href"].startswith("/details/"))
+        self.assertTrue(result["highlight_artwork"]["movie"]["medium"]["href"].startswith("/details/"))
+        self.assertIsNone(get_urlconf())
+
+    @override_settings(ROOT_URLCONF="config.celery_urls")
+    @patch("app.statistics_aggregator._aggregate_statistics_from_days", side_effect=RuntimeError("failed"))
+    def test_worker_restores_urlconf_after_aggregation_fails(self, _aggregate):
+        previous_urlconf = get_urlconf()
+        with self.assertRaisesMessage(RuntimeError, "failed"):
+            statistics_sync._aggregate_range(self.user, "Today", 0)
+        self.assertEqual(get_urlconf(), previous_urlconf)
+
+    def test_worker_reverse_routes_match_web(self):
+        routes = {
+            "media_details": {"source": "manual", "media_type": "movie", "media_id": "123", "title": "title"},
+            "music_album_details": {"artist_id": 1, "artist_slug": "artist", "album_id": 2, "album_slug": "album"},
+            "podcast_show_detail": {"show_id": 3},
+            "image_cache": {"token": "token"},
+        }
+        for name, kwargs in routes.items():
+            with self.subTest(name=name):
+                self.assertEqual(
+                    reverse(name, urlconf="app.statistics_urls", kwargs=kwargs),
+                    reverse(name, urlconf="config.urls", kwargs=kwargs),
+                )
+
+    @override_settings(ROOT_URLCONF="config.celery_urls")
+    @patch("app.image_cache.is_enabled", return_value=True)
+    def test_worker_builds_music_podcast_and_cached_artwork_links(self, _enabled):
+        app_tags._reverse_cached.cache_clear()
+        self.addCleanup(app_tags._reverse_cached.cache_clear)
+        previous_urlconf = get_urlconf()
+        set_urlconf("app.statistics_urls")
+        self.addCleanup(set_urlconf, previous_urlconf)
+        self.assertIn("/album/2/", _music_track_href({
+            "album_id": 2, "album": "Album", "album_artist_id": 1,
+            "album_artist_name": "Artist",
+        }))
+        self.assertEqual(_podcast_href({"show_id": 3}), "/podcast/show/3/")
+        self.assertTrue(app_tags.image_url("https://image.tmdb.org/a.jpg").startswith("/image-cache/"))
+
+    @NON_EAGER
+    @patch(SYNC_TASK)
+    def test_reconciler_recovers_a_lost_schema_upgrade(self, enqueue):
+        self.full_sync()
+        self.assertNotIn(self.user.id, statistics_sync.users_needing_sync())
+        StatisticsSnapshot.objects.filter(user_id=self.user.id).update(
+            schema_version=statistics_sync.SNAPSHOT_SCHEMA_VERSION - 1
+        )
+
+        self.assertIn(self.user.id, statistics_sync.users_needing_sync())
+        self.assertEqual(statistics_sync.reconcile(), 1)
+        enqueue.assert_called_once()
+        self.full_sync()
+        self.assertNotIn(self.user.id, statistics_sync.users_needing_sync())
+
     def test_a_schema_bump_rebuilds_every_range_of_a_synced_user(self):
         """Heavy ranges such as All Time must not wait for the next full sync."""
         self.full_sync()
@@ -715,6 +928,32 @@ class SlowHostContinuationTests(StatisticsSyncTestCase):
 class SliceBoundTests(StatisticsSyncTestCase):
     """A sync gives way to webhooks and stops starting ranges it cannot finish."""
 
+    def test_full_sweep_publishes_ready_ranges_before_old_dirty_days(self):
+        self.user.statistics_default_range = "This Year"
+        self.user.save(update_fields=["statistics_default_range"])
+        self.full_sync()
+        self.mark([self.day(400)])
+        with self.captureOnCommitCallbacks(execute=False):
+            statistics_sync.mark_aggregate(self.user.id, full_sweep=True)
+        state = self.state()
+        cache.set(statistics_sync._day_epoch_key(self.user.id), state.full_sweep_requested_at.isoformat())
+
+        build_days = statistics_sync._build_days
+
+        def stop_before_old_days(user, days, *args, **kwargs):
+            if self.day(400) in days:
+                raise statistics_sync._OutOfTimeError
+            return build_days(user, days, *args, **kwargs)
+
+        with patch("app.statistics_sync._build_days", side_effect=stop_before_old_days):
+            result = statistics_sync.run_sync(self.user.id, budget_seconds=60)
+
+        self.assertEqual(result["status"], "continued")
+        self.assertIn("This Year", result["published"])
+        self.assertNotIn("All Time", result["published"])
+        self.assertTrue(StatisticsDirtyDay.objects.filter(user=self.user, day=self.day(400)).exists())
+        self.assertIsNotNone(self.state().full_sweep_requested_at)
+
     def cost_all_ranges(self, seconds):
         for range_name in (*statistics_sync.HOT_RANGES, *statistics_sync.HEAVY_RANGES):
             cache.set(statistics_sync._range_cost_key(self.user.id, range_name), seconds)
@@ -802,6 +1041,24 @@ class HighlightHistoryDayTests(StatisticsSyncTestCase):
 
 
 class ReconcilerTests(StatisticsSyncTestCase):
+    @NON_EAGER
+    @patch(SYNC_TASK)
+    def test_repeated_marks_do_not_queue_more_syncs_while_one_is_pending(self, enqueue):
+        self.assertTrue(statistics_sync.ensure_sync(self.user.id))
+        cache.delete(statistics_sync._gate_key(self.user.id))
+        self.assertFalse(statistics_sync.ensure_sync(self.user.id))
+        self.assertEqual(enqueue.call_count, 1)
+        self.assertTrue(statistics_sync.ensure_sync(self.user.id, urgent=True))
+        self.assertEqual(enqueue.call_count, 2)
+
+    @NON_EAGER
+    @patch(SYNC_TASK, side_effect=RuntimeError("broker unavailable"))
+    def test_failed_background_publish_releases_the_pending_marker(self, enqueue):
+        self.assertFalse(statistics_sync.ensure_sync(self.user.id))
+        self.assertIsNone(cache.get(statistics_sync._pending_key(self.user.id)))
+        self.assertFalse(statistics_sync.ensure_sync(self.user.id))
+        self.assertEqual(enqueue.call_count, 2)
+
     @NON_EAGER
     # The recovered sync must finish in one task; the default 10s budget
     # leaves it "continued" on a slower machine.

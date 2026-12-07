@@ -1,6 +1,6 @@
 # FORK: URL routes for fork-only endpoints, appended to urls.py's
 # urlpatterns with a single line to keep the upstream file mergeable.
-from django.urls import re_path
+from django.urls import path, re_path
 
 from . import (
     fork_views,
@@ -10,6 +10,7 @@ from . import (
     fork_views_detail,
     fork_views_discover,
     fork_views_history,
+    fork_views_identity,
     fork_views_integrations,
     fork_views_library,
     fork_views_library_changes,
@@ -77,6 +78,15 @@ priority_urlpatterns = [
 ]
 
 urlpatterns = [
+    path("floppy/<str:kind>/<uuid:public_id>/", fork_views_identity.FloppyIdentityView.as_view(), name="api_floppy_identity"),
+    path("floppy/<str:kind>/<uuid:public_id>/fields/<str:field>/", fork_views_metadata.FloppyMetadataFieldView.as_view(), name="api_floppy_metadata_field"),
+    path("floppy/<str:kind>/<uuid:public_id>/link/", fork_views_identity.FloppyRelationshipView.as_view(),
+         {"operation":"link"}, name="api_floppy_link"),
+    path("floppy/<str:kind>/<uuid:public_id>/unlink/", fork_views_identity.FloppyRelationshipView.as_view(),
+         {"operation":"unlink"}, name="api_floppy_unlink"),
+    path("floppy/<str:kind>/<uuid:public_id>/watch/<str:play_type>/<int:play_id>/", fork_views_identity.FloppyPlayView.as_view(), name="api_floppy_play"),
+    path("floppy/<str:kind>/<uuid:public_id>/watch/", fork_views_identity.FloppyWatchView.as_view(), name="api_floppy_watch"),
+
     re_path(
         r"^media/(?P<media_type>[^/]+)/filter-options/?$",
         fork_views_library.LibraryFilterOptionsView.as_view(),
@@ -215,6 +225,11 @@ urlpatterns = [
         name="api_media_episode_metadata",
     ),
     re_path(
+        r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/(?P<season_number>\d+)/(?P<episode_number>\d+)/runtime/?$",
+        fork_views_metadata.MediaEpisodeRuntimeView.as_view(),
+        name="api_media_episode_runtime",
+    ),
+    re_path(
         r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/collection/entries/?$",
         fork_views_detail.MediaCollectionEntriesView.as_view(),
         name="api_media_collection_entries",
@@ -295,6 +310,11 @@ urlpatterns = [
         name="api_media_seerr_request",
     ),
     re_path(
+        r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/plex-watchlist/?$",
+        fork_views_detail.MediaPlexWatchlistView.as_view(),
+        name="api_media_plex_watchlist",
+    ),
+    re_path(
         r"^metadata/items/(?P<item_id>\d+)/image/?$",
         fork_views_metadata.ItemImageView.as_view(),
         name="api_item_image",
@@ -350,7 +370,7 @@ urlpatterns = [
         name="api_history_day",
     ),
     re_path(
-        r"^history/entries/(?P<media_type>[^/]+)/(?P<instance_id>\d+)/?$",
+        r"^history/entries/(?P<media_type>[^/]+)/(?P<instance_id>-?\d+)/?$",
         fork_views_history.HistoryEntryView.as_view(),
         name="api_history_entry",
     ),
@@ -789,6 +809,7 @@ urlpatterns = [
         fork_views_discover.HomeArtworkView.as_view(),
         name="api_home_artwork",
     ),
+    path("user/metadata-preferences/", fork_views_metadata.MetadataPreferencesView.as_view(), name="api_metadata_preferences"),
     re_path(
         r"^user/preferences/?$",
         fork_views_users.UserPreferencesView.as_view(),

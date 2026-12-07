@@ -2484,6 +2484,7 @@ def import_data_context(request):
     kapowarr_instances = list(user.kapowarr_instances.order_by("created_at"))
     stremio_account = getattr(user, "stremio_account", None)
     xbox_account = getattr(user, "xbox_account", None)
+    mangabaka_account = getattr(user, "mangabaka_account", None)
     psn_account = getattr(user, "psn_account", None)
 
     audiobookshelf_poll_interval = getattr(
@@ -2583,6 +2584,7 @@ def import_data_context(request):
         "kapowarr_connected": any(i.is_connected() for i in kapowarr_instances),
         "stremio_account": stremio_account,
         "xbox_account": xbox_account,
+        "mangabaka_account": mangabaka_account,
         "psn_account": psn_account,
         "psn_sync_hours": psn_import.SYNC_EVERY_HOURS,
         "lastfm_periodic_task": lastfm_periodic_task,
@@ -5152,6 +5154,7 @@ _HISTORY_VIEW_PARAMS = (
     "history_mode",
     "genre",
     "implied_genre",
+    "genre_any",
 )
 
 

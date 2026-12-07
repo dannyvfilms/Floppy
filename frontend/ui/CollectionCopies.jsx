@@ -8,6 +8,7 @@ import { Icon } from './Icon';
 import { sectionSpacing } from './sectionSpacing';
 import { cardTypography } from './cardTypography';
 import { CardRow } from './CardRow';
+import { ProviderLogo } from './ProviderLogo';
 import { DateTimePicker } from './DateTimePicker';
 import { SelectField } from './SelectField';
 import { systemSeparatorColor } from './separatorColor';
@@ -161,25 +162,36 @@ export function separatorStyle(palette) {
   return { height: StyleSheet.hairlineWidth, backgroundColor: dark ? 'rgba(84, 84, 88, 0.65)' : 'rgba(60, 60, 67, 0.29)' };
 }
 
-function RowLabel({ icon, image, label, palette, tone, after }) {
+function RowLabel({ icon, image, label, palette, tone, after, link }) {
   const color = tone === 'accent' ? palette.accent : tone === 'danger' ? palette.danger : palette.text;
-  return <View style={styles.rowLabel}>
-    {image ? <Image source={{ uri: image }} resizeMode="contain" accessibilityLabel="" style={styles.rowImage} />
+  const content = hovered => <>
+    {image ? <ProviderLogo source={image} style={styles.rowImage} />
       : icon ? <Icon spec={icon} color={tone === 'accent' ? palette.accent : tone === 'danger' ? palette.danger : palette.textMuted} size={20} /> : null}
-    <Text style={[styles.rowLabelText, { color }]}>{label}</Text>
+    <Text style={[styles.rowLabelText, { color }, hovered && styles.rowLabelHovered]}>{label}</Text>
     {after}
-  </View>;
+  </>;
+  // `link` ({ label, onPress, ...anchor props }) makes the logo and title open something else.
+  if (!link) return <View style={styles.rowLabel}>{content(false)}</View>;
+  const { label: linkLabel, ...props } = link;
+  return <Pressable accessibilityRole="link" accessibilityLabel={linkLabel || label} hitSlop={8} {...props}>
+    {({ hovered }) => <View style={styles.rowLabel}>{content(hovered)}</View>}
+  </Pressable>;
 }
 
 // Label on the left, any control or value on the right; a value + onPress makes the row a
 // button, and chevron marks a row that opens something. `multiline` lets long values wrap.
-export function CollectionRow({ icon, image, tone, after, label, value, onPress, chevron = false, multiline = false, palette: suppliedPalette, children, accessibilityLabel }) {
+export function CollectionRow({ icon, image, link, tone, after, label, value, onPress, chevron = false, multiline = false, palette: suppliedPalette, children, accessibilityLabel }) {
   const palette = mergePalette(suppliedPalette);
+  const valueText = value !== undefined
+    ? <Text style={[styles.rowValue, { color: palette.textSecondary }]}>{value}</Text>
+    : null;
   const content = <>
-    <RowLabel icon={icon} image={image} tone={tone} after={after} label={label} palette={palette} />
-    {value !== undefined ? <Text style={[styles.rowValue, { color: palette.textSecondary }]}>{value}</Text> : null}
-    {children}
-    {chevron ? <Icon spec={actionIcons.chevronRight} color={palette.textMuted} size={16} /> : null}
+    <RowLabel icon={icon} image={image} link={link} tone={tone} after={after} label={label} palette={palette} />
+    {chevron ? <View style={styles.expandEnd}>
+      {valueText}
+      {children}
+      <Icon spec={actionIcons.chevronRight} color={palette.textMuted} size={16} />
+    </View> : <>{valueText}{children}</>}
   </>;
   const rowStyle = [styles.groupRow, multiline && styles.groupRowMultiline];
   if (!onPress) return <View style={rowStyle}>{content}</View>;
@@ -193,29 +205,40 @@ export function CollectionRow({ icon, image, tone, after, label, value, onPress,
 // `value` is free text in the same place (a duration, a percentage); `onPress` makes a link. Rows that carry values
 // A row with no items is a plain row.
 // `info` ({ label, onPress }) adds a small i button right after the label that opens a link.
-export function CollectionExpandRow({ icon, label, summary, items = [], info, busyLabel, palette: suppliedPalette }) {
+// A row with its own controls (`action`, or a `link` title) cannot be one big button, so only the
+// arrow opens it; `children` then replaces the breakdown (for example one row per season).
+export function CollectionExpandRow({ icon, image, link, action, label, summary, items = [], info, busyLabel, palette: suppliedPalette, children }) {
   const [expanded, setExpanded] = useState(false);
   const palette = mergePalette(suppliedPalette);
-  if (!items.length) return <CollectionRow icon={icon} label={label} palette={palette} />;
+  const expandable = items.length > 0 || React.Children.count(children) > 0;
+  const separate = Boolean(action || link);
+  if (!expandable) return <CollectionRow icon={icon} image={image} link={link} label={label} palette={palette}>{action}</CollectionRow>;
+  const toggle = () => setExpanded(value => !value);
+  const toggleLabel = [label, summary, busyLabel, expanded ? 'collapse' : 'expand'].filter(Boolean).join(', ');
+  const arrow = <View style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined}>
+    <Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} />
+  </View>;
   return <View>
-    <CollectionRow icon={icon} label={label} palette={palette}
+    <CollectionRow icon={icon} image={image} link={link} label={label} palette={palette}
       after={info ? <Pressable accessibilityRole="link" accessibilityLabel={info.label} onPress={info.onPress} hitSlop={10}>
         <Icon spec={actionIcons.info} size={18} color={palette.textMuted} />
       </Pressable> : undefined}
-      accessibilityLabel={[label, summary, busyLabel, expanded ? 'collapse' : 'expand'].filter(Boolean).join(', ')}
-      onPress={() => setExpanded(value => !value)}>
+      accessibilityLabel={separate ? undefined : toggleLabel}
+      onPress={separate ? undefined : toggle}>
       <View style={styles.expandEnd}>
         {busyLabel ? <ActivityIndicator size="small" color={palette.textMuted} accessible={false} /> : null}
         {summary ? <Text style={[styles.rowValue, { color: palette.textSecondary }]}>{summary}</Text> : null}
-        <View style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined}>
-          <Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} />
-        </View>
+        {/* The arrow sits left of a row's own button, so buttons line up with plain rows. */}
+        {separate ? <Pressable accessibilityRole="button" accessibilityLabel={toggleLabel}
+          accessibilityState={{ expanded }} aria-expanded={expanded} onPress={toggle} hitSlop={12}>{arrow}</Pressable> : arrow}
+        {action}
       </View>
     </CollectionRow>
-    {expanded ? <View style={[styles.contextBreakdown, styles.expandBreakdown, { borderColor: palette.border }]}>
-      {items.map((item, index) => <CollectionBreakdownRow key={item.key} label={item.label} count={item.count} value={item.value}
-        swatch={item.swatch === false ? undefined : SWATCHES[index % SWATCHES.length]} onPress={item.onPress} palette={palette} />)}
-    </View> : null}
+    {expanded ? children ? <View style={styles.expandRows}>{children}</View>
+      : <View style={[styles.contextBreakdown, styles.expandBreakdown, { borderColor: palette.border }]}>
+        {items.map((item, index) => <CollectionBreakdownRow key={item.key} label={item.label} count={item.count} value={item.value}
+          swatch={item.swatch === false ? undefined : SWATCHES[index % SWATCHES.length]} onPress={item.onPress} palette={palette} />)}
+      </View> : null}
   </View>;
 }
 
@@ -688,7 +711,9 @@ const styles = StyleSheet.create({
   groupRows: { paddingHorizontal: 16 },
   groupRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 50 },
   expandBreakdown: { marginTop: 0, paddingBottom: 14 },
+  expandRows: { paddingLeft: 28 },
   rowImage: { width: 20, height: 20, borderRadius: 4 },
+  rowLabelHovered: { textDecorationLine: 'underline' },
   expandEnd: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   groupRowMultiline: { paddingVertical: 8 },
   rowLabel: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },

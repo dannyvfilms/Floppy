@@ -926,6 +926,25 @@ class TrackModalViewTests(TestCase):
         self.assertEqual(response.context["title"], "Titled Show S01E02")
         self.assertEqual(response.context["title_subtitle"], "")
 
+    @patch("app.providers.services.get_media_metadata")
+    def test_tracked_episode_uses_provider_runtime_for_date_presets(self, mock_get_metadata):
+        """An episode with no stored runtime can use its own provider metadata."""
+        mock_get_metadata.return_value = {**self._episode_metadata_payload(), "runtime_minutes": 42}
+        episode = self._create_tracked_episode()
+        response = self.client.get(
+            reverse(
+                "track_modal",
+                kwargs={
+                    "source": Sources.TMDB.value,
+                    "media_type": MediaTypes.EPISODE.value,
+                    "media_id": "titled-show-1",
+                    "season_number": 1,
+                },
+            ) + f"?instance_id={episode.id}&episode_number=2",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["date_suggestion"]["runtime_minutes"], "42")
+
     def test_track_modal_view_renders_release_date_shortcuts_for_existing_media(self):
         """Existing item-backed trackers should expose release-date shortcuts."""
         self.item.release_datetime = datetime(2024, 1, 15, tzinfo=UTC)

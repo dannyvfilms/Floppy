@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, Keyboard, LayoutAnimation, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const ios = Platform.OS === 'ios';
 
@@ -47,4 +48,15 @@ export function useKeyboardOverlap(animated = false) {
     return () => { shown.remove(); hidden.remove(); };
   }, [animated, animatedHeight]);
   return animated ? animatedHeight : height;
+}
+
+// The React Native SafeAreaView already reserves the bottom inset on iOS.
+export function useSafeAreaKeyboardOverlap() {
+  const keyboard = useKeyboardOverlap(true);
+  const insets = useSafeAreaInsets();
+  const bottom = ios ? insets.bottom : 0;
+  const paddingBottom = keyboard.interpolate({
+    inputRange: [bottom, bottom + 1], outputRange: [0, 1], extrapolateLeft: 'clamp',
+  });
+  return { keyboard, paddingBottom };
 }

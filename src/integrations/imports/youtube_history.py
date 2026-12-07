@@ -5,10 +5,10 @@ video and day, keyed ``youtube:<id>:<day>``.
 
 What the history can and cannot say:
 
-* A day, not a time. What is new since the last sync was watched between then
-  and now, so those plays are placed back to back, newest first, using their
-  lengths. Without a previous sync that day, today's plays are dated when seen
-  and older days noon, as the plays API does.
+* The provider supplies a day. Newly discovered plays are provisionally placed
+  back to back, newest first, for display. The window between successful syncs
+  describes observation, and reporting can arrive late. Without a previous sync
+  that day, today's plays display the time seen and older plays display noon.
 * A resume position (percent of the video), not time spent watching, and only
   the video's current one. It is applied to the newest day only, and never over
   a position a scrobbler reported.
@@ -36,7 +36,7 @@ from app.models import (
     Video,
     VideoPlay,
 )
-from app.models.video import COMPLETED_RATIO
+from app.models.video import COMPLETED_RATIO, DeletedYouTubePlay
 from app.video_helpers import approved_thumbnail_url, set_channel_as_author
 from integrations import connection_health, import_progress, youtube_history_api
 from integrations.imports import helpers
@@ -108,6 +108,8 @@ class YouTubeHistorySync:
         self.recent = True
         self.next_end = {}
         self.unreadable = 0
+        self.provider_order = 0
+        self.window_play_ids = []
 
     def run(self):
         """Sync and record the connection's health either way."""
@@ -190,6 +192,10 @@ class YouTubeHistorySync:
                     "backfill_cursor",
                 ],
             )
+            if self.previous_sync and self.window_play_ids:
+                VideoPlay.objects.filter(pk__in=self.window_play_ids).update(
+                    window_start=self.previous_sync, window_end=self.observed_at,
+                )
 
     def _sync_backfill(self):
         """Bring in the next few pages of older history, keeping the place."""
@@ -255,9 +261,12 @@ class YouTubeHistorySync:
             ).values_list("key", flat=True),
         )
         for entry, day in dated:
+            self.provider_order += 1
             key = f"{entry.video_id}:{day}"
             video = videos.get(entry.video_id)
-            if key in seen and not self._may_have_moved(video, entry, day):
+            existing_play = _play_for_day(video, entry.video_id, day) if video else None
+            needs_order = existing_play is not None and existing_play.history_day is None
+            if key in seen and not needs_order and not self._may_have_moved(video, entry, day):
                 continue
             videos[entry.video_id] = self._store_view(entry, day, key in seen)
             if key not in seen:
@@ -284,6 +293,9 @@ class YouTubeHistorySync:
         """
         video_id = entry.video_id
         with transaction.atomic():
+            external_id = f"youtube:{video_id}:{day}"
+            if DeletedYouTubePlay.objects.filter(user=self.user, external_id=external_id).exists():
+                return None
             video = (
                 Video.objects.filter(
                     user=self.user,
@@ -336,23 +348,37 @@ class YouTubeHistorySync:
             if play is None:
                 # Normally dated above; not if the play vanished meanwhile.
                 when = when or self._viewed_at(day, 0)
-                VideoPlay.objects.create(
+                play = VideoPlay.objects.create(
                     video=video,
-                    external_id=f"youtube:{video_id}:{day}",
+                    external_id=external_id,
+                    history_order=self.provider_order,
+                    history_day=day,
+                    history_observed_at=self.observed_at,
                     progress=position,
                     end_date=when,
                     from_history_sync=True,
                 )
+                if self.recent and not already_seen:
+                    self.window_play_ids.append(play.pk)
                 self.new_plays += 1
                 if not video.end_date or when > video.end_date:
                     video.end_date = when
                     changed.add("end_date")
-            elif position > play.progress or not play.from_history_sync:
+            elif position > play.progress or not play.from_history_sync or play.history_day is None:
                 if position > play.progress:
+                    play.estimated_seconds = None
+                    play.duration_evidence = []
                     play.progress = position
                     self.changed_videos.add(video.pk)
                 play.from_history_sync = True
-                play.save(update_fields=["progress", "from_history_sync"])
+                if play.history_day is None:
+                    play.history_day = day
+                    play.history_order = self.provider_order
+                    play.history_observed_at = self.observed_at
+                play.save(update_fields=[
+                    "progress", "from_history_sync", "history_day",
+                    "history_order", "history_observed_at", "estimated_seconds", "duration_evidence",
+                ])
 
             if position > video.progress:
                 video.progress = position
@@ -399,12 +425,12 @@ class YouTubeHistorySync:
         return video
 
     def _fill_video(self, video, entry):
-        """Add what is missing; never replace what is there."""
+        """Fill missing metadata and retain explicit Shorts routes."""
         changed = set()
         if entry.channel and not video.channel:
             video.channel = entry.channel[:MAX_CHANNEL_LENGTH]
             changed.add("channel")
-        if not video.watch_url:
+        if not video.watch_url or (entry.is_short and "/shorts/" not in video.watch_url):
             video.watch_url = _watch_url(entry.video_id, short=entry.is_short)
             changed.add("watch_url")
         if entry.length_seconds and not video.length_seconds:
@@ -460,6 +486,7 @@ class YouTubeHistorySync:
         if self.account.account_key:
             YouTubeSeenPlay.objects.filter(account=self.account).delete()
             self.account.synced_through = None
+            self.previous_sync = None
             self.account.backfill_active = False
             self.account.backfill_cursor = ""
         self.account.account_key = key

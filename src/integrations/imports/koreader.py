@@ -26,6 +26,7 @@ from app.providers import services
 from app.services.synced_status import keep_held_status
 from integrations import connection_health, import_progress
 from integrations.imports.helpers import (
+    SELF_HOSTED_SYNC_TIMEOUT,
     MediaImportError,
     decrypt_or_raise,
     stamp_entry_source,
@@ -123,7 +124,11 @@ class KoreaderClient:
         """Fetch progress for one document hash."""
         if not DOCUMENT_HASH_RE.fullmatch(document_hash):
             return None
-        response = self._request("GET", f"/syncs/progress/{document_hash}")
+        response = self._request(
+            "GET",
+            f"/syncs/progress/{document_hash}",
+            timeout=SELF_HOSTED_SYNC_TIMEOUT,
+        )
         if response.status_code == HTTP_NOT_FOUND:
             return None
         if response.status_code >= HTTP_BAD_REQUEST:
@@ -141,7 +146,7 @@ class KoreaderClient:
     def list_documents(self) -> list[dict[str, Any]]:
         """Return all synced documents when the server supports listing."""
         for path in ("/syncs/documents", "/books"):
-            response = self._request("GET", path)
+            response = self._request("GET", path, timeout=SELF_HOSTED_SYNC_TIMEOUT)
             if response.status_code in (HTTP_NOT_FOUND, 405):
                 continue
             if response.status_code >= HTTP_BAD_REQUEST:

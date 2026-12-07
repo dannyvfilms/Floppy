@@ -1,6 +1,7 @@
 import React from 'react';
+import { View } from 'react-native';
 import { BottomSheet } from '@expo/ui';
-import { Button, NavigationStack, RNHostView, Toggle, Toolbar, ToolbarItem } from '@expo/ui/swift-ui';
+import { Button, Host, NavigationStack, RNHostView, ScrollView, Toggle, Toolbar, ToolbarItem } from '@expo/ui/swift-ui';
 import { ignoreSafeArea, toggleStyle } from '@expo/ui/swift-ui/modifiers';
 import { useVerticalBarEdgeIOS } from 'expo-status-bar';
 import { useDevicePose } from '../data/useDevicePose';
@@ -12,6 +13,17 @@ const bottom = ignoreSafeArea({ regions: 'container', edges: 'bottom' });
 export function SheetContainer({ modifiers = [], ...props }) {
   return <BottomSheet {...props} modifiers={[horizontal, ...modifiers]} />;
 }
+// A SwiftUI scroll view keeps its offset when the sheet changes detents on iOS.
+export function SheetBodyScrollView({ children, contentContainerStyle, testID }) {
+  return <Host style={{ flex: 1 }}>
+    <ScrollView testID={testID}>
+      <RNHostView matchContents={{ vertical: true }}>
+        <View style={contentContainerStyle}>{children}</View>
+      </RNHostView>
+    </ScrollView>
+  </Host>;
+}
+
 export function useNativeSheetClose(insets) {
   const pose = useDevicePose();
   const railEdge = useVerticalBarEdgeIOS();

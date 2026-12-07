@@ -34,7 +34,7 @@ from lists import smart_rules
 from lists.forms import CustomListForm
 from lists.views_helpers import (
     _adapt_list_items_for_table,
-    _attach_kometa_episode_urls,
+    _attach_kometa_detail_urls,
     _build_collection_platforms_by_item_id,
     _build_list_count_trigger,
     _build_list_url_template,
@@ -227,7 +227,7 @@ def _smart_list_detail_response(
     total_items_count = filtered_items_count
     collection_platforms_by_item_id = {}
 
-    _attach_kometa_episode_urls(items_page)
+    _attach_kometa_detail_urls(items_page)
     prefill_display_release_years(items_page)
 
     if layout == "table":
