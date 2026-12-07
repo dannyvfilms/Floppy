@@ -297,7 +297,8 @@ class SkippingIsReachableOnlyThroughTheDecisionTests(unittest.TestCase):
     def test_shards_skip_only_on_a_successful_reuse_decision(self):
         self.assertEqual(
             squash(shard_job()["if"]),
-            "${{ !cancelled() && !(needs.reuse_decision.result == 'success' && "
+            "${{ !cancelled() && needs.docs_scope.outputs.docs_only != 'true' && "
+            "!(needs.reuse_decision.result == 'success' && "
             "needs.reuse_decision.outputs.decision == 'reuse') }}",
         )
 
@@ -323,6 +324,7 @@ class SkippingIsReachableOnlyThroughTheDecisionTests(unittest.TestCase):
         self.assertEqual(len(steps), 1, "one roll-up step reads the shard result")
         step = steps[0]
         other_inputs = set(step["env"]) - {
+            "DOCS_ONLY",
             "DECISION_RESULT",
             "DECISION",
             "SHARD_RESULT",
@@ -340,6 +342,7 @@ class SkippingIsReachableOnlyThroughTheDecisionTests(unittest.TestCase):
                             env = dict.fromkeys(other_inputs, "success")
                             env.update(
                                 PATH="/usr/bin:/bin",
+                                DOCS_ONLY="false",
                                 GITHUB_OUTPUT=str(output),
                                 DECISION_RESULT=decision_result,
                                 DECISION=decision,
