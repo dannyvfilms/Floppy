@@ -93,9 +93,22 @@ function plural(count, one, many) {
   return count === 1 ? one : many;
 }
 
+// A wide system font can make a long value (a date, "12.5 h") wider than the room a
+// narrow card leaves it. Shrink only when the estimated width would not fit, so a
+// card that fits keeps its size. 0.72em per bold character covers the widest common fallbacks (Verdana).
+const VALUE_CHAR_EM = 0.72;
+const MIN_VALUE_SIZE = 9;
+function fitValueSize(size, text, textWidth) {
+  if (!textWidth || !text) return size;
+  const fit = Math.floor(textWidth / (text.length * VALUE_CHAR_EM));
+  return Math.max(MIN_VALUE_SIZE, Math.min(size, fit));
+}
+
 function SummaryCard({
-  icon, color, iconBackground, label, value, valueSuffix, valueSize, palette, layout,
+  icon, color, iconBackground, label, value, valueSuffix, valueSize, textWidth, palette, layout,
 }) {
+  const baseSize = valueSize || layout.valueSize;
+  const fittedSize = fitValueSize(baseSize, `${value}${valueSuffix || ''}`, textWidth);
   return <View testID="stats-summary-card" style={[styles.summaryCard, layout.card, layout.minHeight && {
     minHeight: layout.minHeight,
   }, {
@@ -118,7 +131,7 @@ function SummaryCard({
       }]}
         numberOfLines={1}>{label}</Text>
       <Text testID="stats-summary-value" style={[styles.summaryValue, {
-        fontSize: valueSize || layout.valueSize,
+        fontSize: fittedSize,
         lineHeight: Math.round(layout.valueSize * 1.33),
         color: palette.text,
       }]}
@@ -274,6 +287,12 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
     minHeight: 52,
   };
 
+  // Room for one card's text: the card minus its padding and the icon beside the text.
+  const cellWidth = !desktop
+    ? cardWidth
+    : rowWidth ? (rowWidth - gap * 4) / 5 : 0;
+  const textWidth = cellWidth ? cellWidth - 16 - layout.iconBox - 8 : 0;
+
   const hasTotal = numberValue(summary.total) > 0;
   const dailyHours = model.rangeDays > 0 ? numberValue(summary.totalMinutes) / (60 * model.rangeDays) : null;
   const averageDaily = dailyHours !== null
@@ -295,18 +314,18 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
   const cards = [
     <SummaryCard key="daily" icon="clock" color={colors.link} iconBackground="rgba(99, 102, 241, 0.28)" label={copy.averageDaily}
       value={averageDaily === null ? copy.notAvailable : `${averageDaily} ${copy.hoursShort}`}
-      palette={colors} layout={layout} />,
+      textWidth={textWidth} palette={colors} layout={layout} />,
     <SummaryCard key="rating" icon="star" color={colors.ratingStar}
       iconBackground="rgba(202, 138, 4, 0.25)" label={copy.averageRating}
-      value={ratingValue} valueSuffix={ratingSuffix} palette={colors} layout={layout} />,
+      value={ratingValue} valueSuffix={ratingSuffix} textWidth={textWidth} palette={colors} layout={layout} />,
     <SummaryCard key="completed" icon="layers" color={colors.link} iconBackground="rgba(99, 102, 241, 0.28)" label={copy.completion}
-      value={completion} palette={colors} layout={layout} />,
+      value={completion} textWidth={textWidth} palette={colors} layout={layout} />,
     <SummaryCard key="active" icon="calendar" color={colors.activeDay}
       iconBackground="rgba(5, 150, 105, 0.2)" label={copy.mostActiveDay}
-      value={mostActiveValue} valueSize={10} palette={colors} layout={layout} />,
+      value={mostActiveValue} valueSize={10} textWidth={textWidth} palette={colors} layout={layout} />,
     <SummaryCard key="streak" icon="flame" color={colors.streak}
       iconBackground="rgba(220, 38, 38, 0.2)" label={copy.currentStreak}
-      value={streakValue} palette={colors} layout={layout} />,
+      value={streakValue} textWidth={textWidth} palette={colors} layout={layout} />,
   ];
   if (!desktop) return <ScrollView testID="stats-summary-cards" horizontal tabIndex={0}
     onLayout={event => setRowWidth(event.nativeEvent.layout.width)}
@@ -318,7 +337,8 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
   </ScrollView>;
 
   return <View testID="stats-summary-cards" style={styles.summaryColumn}>
-    <View testID="stats-summary-row" style={[styles.summaryRow, { gap }]}>
+    <View testID="stats-summary-row" style={[styles.summaryRow, { gap }]}
+      onLayout={event => setRowWidth(event.nativeEvent.layout.width)}>
       {cards.map(card => <View key={card.key} testID="stats-summary-cell" style={styles.summaryCell}>
         {card}
       </View>)}
