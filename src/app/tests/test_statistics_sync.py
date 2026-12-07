@@ -5,7 +5,7 @@ per-user sync rebuilds them and republishes the ranges, and a reconciler finds
 any work a lost message left behind. These tests pin those promises.
 """
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -34,7 +34,10 @@ from app.models import (
     StatisticsSnapshot,
     StatisticsSyncState,
     Status,
+    Video,
+    VideoPlay,
 )
+from app.services.youtube_duration import reconcile_days
 from app.statistics_day_cache import _day_cache_key
 from app.statistics_goal_cards import _music_track_href, _podcast_href
 from app.templatetags import app_tags
@@ -100,6 +103,99 @@ class StatisticsSyncTestCase(TestCase):
         return StatisticsSnapshot.objects.get(
             user_id=self.user.id, range_name=range_name
         ).generation
+
+
+class HeavyRangeFairnessTests(StatisticsSyncTestCase):
+    def test_longest_waiting_heavy_range_takes_the_first_heavy_slot(self):
+        self.full_sync()
+        old = timezone.now() - timedelta(hours=1)
+        snapshots = StatisticsSnapshot.objects.filter(user=self.user)
+        snapshots.filter(range_name__in=statistics_sync.HEAVY_RANGES).update(built_at=old)
+        snapshots.filter(range_name="All Time").update(built_at=old - timedelta(hours=1))
+        StatisticsSyncState.objects.filter(user=self.user).update(heavy_synced_at=old)
+        self.mark([self.day(400)])
+        result = statistics_sync.run_sync(self.user.pk, budget_seconds=60)
+        heavy = [n for n in result["published"] if n in statistics_sync.HEAVY_RANGES]
+        self.assertEqual(heavy[0], "All Time")
+        self.assertNotIn(next(iter(result["published"])), statistics_sync.HEAVY_RANGES)
+
+
+@override_settings(STATISTICS_SYNC_HEAVY_SETTLE_SECONDS=0)
+class RangeScopingTests(StatisticsSyncTestCase):
+    # A fixed Wednesday, so which ranges hold a day does not depend on the run.
+    NOW = datetime(2026, 6, 17, 12, tzinfo=UTC)
+    EVERY_RANGE = {*statistics_sync.HOT_RANGES, *statistics_sync.HEAVY_RANGES}
+
+    def setUp(self):
+        self.enterContext(patch("django.utils.timezone.now", return_value=self.NOW))
+        super().setUp()
+        self.full_sync()
+
+    def rebuilt(self, day, reason="youtube_duration_change"):
+        with self.captureOnCommitCallbacks(execute=False):
+            statistics_sync.mark_days(self.user.id, [day], reason=reason)
+        result = statistics_sync.run_sync(self.user.id, budget_seconds=600)
+        self.assertEqual(result["status"], "done")
+        return set(result["published"])
+
+    def test_watch_time_change_rebuilds_only_ranges_holding_the_day(self):
+        self.assertEqual(
+            self.rebuilt(self.day(10)),
+            self.EVERY_RANGE - {"Today", "Yesterday", "This Week", "Last 7 Days"},
+        )
+        self.assertEqual(self.rebuilt(self.day(400)), {"All Time"})
+        generation = self.state().generation
+        for range_name in self.EVERY_RANGE:
+            self.assertEqual(self.snapshot_generation(range_name), generation)
+            entry = statistics_sync.load_snapshot(self.user.id, range_name)
+            self.assertFalse(statistics_sync.entry_is_stale(entry, generation))
+
+    def test_youtube_estimate_sweep_of_old_plays_rebuilds_only_all_time(self):
+        watched = timezone.now() - timedelta(days=400)
+        # An 800 hour stream interrupted 35 s in: its estimate has to shrink.
+        for name, runtime, offset in (("stream", 800 * 3600, 0), ("next", 45, 35)):
+            item = Item.objects.create(
+                media_id=name,
+                title=name,
+                source=Sources.YOUTUBE.value,
+                media_type=MediaTypes.VIDEO.value,
+            )
+            VideoPlay.objects.create(
+                video=Video.objects.create(
+                    user=self.user, item=item, length_seconds=runtime
+                ),
+                external_id=name,
+                end_date=watched + timedelta(seconds=offset),
+                from_takeout=True,
+            )
+        self.full_sync()
+        with self.captureOnCommitCallbacks(execute=False):
+            self.assertTrue(
+                reconcile_days(self.user.id, {timezone.localtime(watched).date()})
+            )
+        result = statistics_sync.run_sync(self.user.id, budget_seconds=600)
+        self.assertEqual(set(result["published"]), {"All Time"})
+
+    def test_yesterday_is_rebuilt_only_for_its_own_day(self):
+        self.assertIn("Yesterday", self.rebuilt(self.day(1)))
+        self.assertNotIn("Yesterday", self.rebuilt(self.day(2)))
+
+    def test_other_changes_rebuild_every_range(self):
+        # A save can move a status or score that any range reads live.
+        self.assertEqual(
+            self.rebuilt(self.day(400), reason="media_change"), self.EVERY_RANGE
+        )
+
+    def test_on_this_day_in_an_old_year_rebuilds_every_range(self):
+        self.assertEqual(
+            self.rebuilt(self.today.replace(year=self.today.year - 3)),
+            self.EVERY_RANGE,
+        )
+
+    def test_an_already_stale_range_is_not_carried_forward(self):
+        with self.captureOnCommitCallbacks(execute=False):
+            statistics_sync.mark_aggregate(self.user.id, reason="test")
+        self.assertEqual(self.rebuilt(self.day(400)), self.EVERY_RANGE)
 
 
 class SchemaUpgradeTests(StatisticsSyncTestCase):

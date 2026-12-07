@@ -197,7 +197,7 @@ Importers skip video-days recorded as deleted. A new direct playback report can
 track that day again.
 
 Elapsed playback takes priority over a reported position. A plausible published
-runtime counts when stronger evidence is absent. For extreme, active live or
+runtime counts when no later start cut it short and stronger evidence is absent. For extreme, active live or
 uncertain archived runtimes, use nearby evidence or leave time unknown when the
 evidence is insufficient. Shorts routes, player broadcast flags and an explicit
 broadcast end distinguish known content formats without an additional request.
@@ -217,9 +217,30 @@ plays. Measured playback and ordinary viewing are reserved first. Credible
 Movie and Episode playback intervals can provide a probable interruption for
 uncertain YouTube viewing. Audio and other media do not train the profile.
 
-The default worker processes bounded keyset batches and stores its cursor in
-the database. It revisits dates to pick up new import, metadata and video
-playback evidence, and invalidates only changed History and Statistics dates.
+A play's own interval to the next event beats what is typical of other plays.
+When another video started before this one could have finished, it counts only
+up to that start, whatever its length. A video started more than once on a day
+is bounded by its roomiest start, and the newest start has no bound. A video of
+24 hours or more, or a live one, takes the interval only when the next start
+came within one of the viewer's sittings (the 80th percentile of session
+length, at least 30 minutes).
+
+Takeout plays imported before plays recorded their source are marked as Takeout
+once, by migration, from their video-day key and watch time.
+
+The default worker sweeps viewing dates newest first in bounded batches and
+stores its cursor in the database. Newly added plays are taken without waiting
+for the next sweep. It revisits dates to pick up new import, metadata and video
+playback evidence, and invalidates History and Statistics only where the
+counted time changed. Each batch logs totals of what it examined and changed.
 Readers do not train or recalculate estimates on requests or when a filter
 changes. Upgrading the schema preserves all existing plays. The initial
 background sweep fills estimates as evidence allows.
+
+To see why a play counts what it does, without writing anything:
+
+```bash
+python manage.py diagnose_youtube_durations --user-id 1 --channel "Channel name"
+```
+
+The output includes titles and watch times, so treat it as private.

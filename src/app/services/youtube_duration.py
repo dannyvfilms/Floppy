@@ -1,7 +1,7 @@
 """Estimate YouTube watch time from source evidence outside the request path."""
 
 from bisect import bisect_right
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, time, timedelta
 from itertools import pairwise
 from statistics import mean, median, stdev
@@ -194,8 +194,8 @@ def _typical(profile, play, formats, context, runtime, *, allow_gap):
     return None, None
 
 
-def estimate_day(plays, neighbors, interruptions, profile):
-    """Estimate a complete viewing date, regardless of page or channel filters."""
+def _prepare_context(neighbors):
+    """Derive all timeline facts once for a loaded block of viewing dates."""
     formats = {p.pk: _format(p) for p in neighbors}
     events = _events(neighbors)
     contexts = _contexts(neighbors, events, formats)
@@ -204,18 +204,33 @@ def estimate_day(plays, neighbors, interruptions, profile):
     direct = {p.pk: p.observed_started_at for p in neighbors if p.observed_started_at}
     playback_boundaries = set()
     for (a, pk), (b, next_pk) in pairwise(events):
-        if pk != next_pk and a < b:
+        gap = int((b - a).total_seconds())
+        # A video started more than once is bounded by its roomiest start.
+        if pk != next_pk and a < b and gap >= boundaries.get(pk, 0):
             starts[pk] = a
-            boundaries[pk] = int((b - a).total_seconds())
+            boundaries[pk] = gap
             if direct.get(pk) == a or direct.get(next_pk) == b:
                 playback_boundaries.add(pk)
             else:
                 playback_boundaries.discard(pk)
     for when, pk in events:
         starts.setdefault(pk, when)
+    if events:
+        # Nothing followed the newest start, so it was not cut off.
+        boundaries.pop(events[-1][1], None)
 
+    return formats, contexts, boundaries, starts, playback_boundaries
+
+
+def estimate_day(plays, neighbors, interruptions, profile, *, prepared=None):
+    """Estimate a complete viewing date, regardless of page or channel filters."""
+    formats, contexts, boundaries, starts, playback_boundaries = (
+        _prepare_context(neighbors) if prepared is None else prepared
+    )
     results = {}
     uncertain = set()
+    # How long this viewer's sittings run, never less than the session limit.
+    sitting = max(MAX_SESSION_GAP, profile.get(("session_span", "youtube"), {}).get("p80", 0))
     for p in plays:
         runtime = _runtime(p)
         kind = formats[p.pk]
@@ -234,30 +249,39 @@ def estimate_day(plays, neighbors, interruptions, profile):
         # A runtime which closely fits a real interval can support an extended
         # watch. A long silence or a synthetic history date cannot do so.
         fits = runtime and gap and runtime <= gap <= runtime + MAX_SESSION_GAP
-        extreme = (
-            (runtime or 0) >= DAY_SECONDS or kind == "live"
-            or bool(runtime and gap and 0 < gap <= MAX_SESSION_GAP and runtime >= 4 * gap
-                    and runtime > MAX_SESSION_GAP)
+        extreme = (runtime or 0) >= DAY_SECONDS or kind == "live"
+        # The next video started first, so this one cannot have finished. For
+        # a day-long or live video a long silence is not a measure of watching.
+        overrun = bool(
+            runtime and gap is not None and gap < runtime
+            and (not extreme or gap <= sitting)
         )
         archive = kind == "archive" and not fits
-        if runtime and not position_conflict and (fits or not (extreme or archive)):
+        if runtime and not position_conflict and not overrun and (
+            fits or not (extreme or archive)
+        ):
             results[p.pk] = (runtime, ["runtime"])
             continue
         context = contexts.get(p.pk)
-        seconds, reason = None, None
-        if runtime or context or kind != "unknown":
-            seconds, reason = _typical(profile, p, formats, context, runtime, allow_gap=True)
-        evidence = [reason] if reason else []
         plausible_gap = MAX_SHORT_GAP if kind == "short" else MAX_SESSION_GAP
-        if gap is not None and (gap <= plausible_gap or seconds is not None):
-            seconds = gap if seconds is None else min(seconds, gap)
-            evidence.append("playback_interval" if p.pk in playback_boundaries else "takeout_interval")
+        interval = "playback_interval" if p.pk in playback_boundaries else "takeout_interval"
+        seconds, reason = None, None
+        if gap is not None and (gap <= plausible_gap or overrun):
+            # This play's own interval beats what is typical of other plays.
+            seconds, evidence = gap, [interval]
+        else:
+            if runtime or context or kind != "unknown":
+                seconds, reason = _typical(profile, p, formats, context, runtime, allow_gap=True)
+            evidence = [reason] if reason else []
+            if gap is not None and seconds is not None:
+                seconds = min(seconds, gap)
+                evidence.append(interval)
         if runtime:
             if seconds is not None:
                 seconds = min(seconds, runtime)
             elif archive and not extreme and runtime <= MAX_SESSION_GAP:
                 seconds, evidence = runtime, ["runtime"]
-        if start and (extreme or archive or not runtime):
+        if start and (extreme or archive or overrun or not runtime):
             index = bisect_right(interruptions, start)
             if index < len(interruptions):
                 available = int((interruptions[index] - start).total_seconds())
@@ -270,7 +294,10 @@ def estimate_day(plays, neighbors, interruptions, profile):
                     seconds = min(available, runtime) if runtime else available
                     evidence.append("other_video")
         results[p.pk] = (seconds, evidence or ["unknown"])
-        if results[p.pk][1] != ["runtime"]:
+        # A video left within one sitting is measured by its own start times,
+        # so a daily or sync budget must not scale it down further.
+        measured = overrun and gap <= MAX_SESSION_GAP
+        if results[p.pk][1] != ["runtime"] and not measured:
             uncertain.add(p.pk)
 
     windows = defaultdict(list)
@@ -326,8 +353,8 @@ def _interruptions(user_id, lower, upper):
     return sorted(set(movies) | set(episodes))
 
 
-def reconcile_days(user_id, days):
-    """Load nearby context in date blocks, and invalidate only changed dates."""
+def reconcile_days(user_id, days, *, metrics=None):
+    """Persist estimates in date blocks, and invalidate effective duration changes."""
     from app.history_cache import history_day_key
     from app.services.youtube_game_watch import invalidate_watch_summaries
     from app.signals import _handle_media_cache_change, _history_specs
@@ -337,6 +364,7 @@ def reconcile_days(user_id, days):
     if profile is None:
         profile = build_profile(user_id)
         cache.set(key, profile, PROFILE_TTL)
+    metrics = Counter() if metrics is None else metrics
     changed_days = set()
     changed_count = 0
     # Coalesce nearby dates, without loading an entire sparse history at once.
@@ -357,26 +385,63 @@ def reconcile_days(user_id, days):
             by_day = defaultdict(list)
             for p in neighbors:
                 by_day[_day(p)].append(p)
-            interruptions = _interruptions(user_id, lower, upper)
+            prepared = None
             changed = []
             for day in block:
                 plays = by_day[day]
                 if not plays:
                     continue
-                results = estimate_day(plays, neighbors, interruptions, profile)
+                if prepared is None:
+                    interruptions = _interruptions(user_id, lower, upper)
+                    prepared = _prepare_context(neighbors)
+                metrics["dates_examined"] += 1
+                results = estimate_day(plays, neighbors, interruptions, profile, prepared=prepared)
                 for p in plays:
                     seconds, evidence = results[p.pk]
+                    metrics["plays_examined"] += 1
+                    metrics["previously_unreconciled"] += int(not p.duration_evidence)
                     if (p.estimated_seconds, p.duration_evidence) == (seconds, evidence):
                         continue
+                    runtime = _runtime(p)
+                    before = video_play_seconds(
+                        p.progress, runtime, observed=p.observed_seconds,
+                        estimated=p.estimated_seconds, evidence=p.duration_evidence,
+                    )
+                    after = video_play_seconds(
+                        p.progress, runtime, observed=p.observed_seconds,
+                        estimated=seconds, evidence=evidence,
+                    )
                     p.estimated_seconds, p.duration_evidence = seconds, evidence
                     changed.append(p)
+                    metrics.update(f"evidence_{reason}" for reason in evidence)
+                    if before == after:
+                        metrics["evidence_only"] += 1
+                        continue
+                    metrics["effective_changed"] += 1
+                    metrics["from_unknown"] += int(before is None)
+                    metrics["to_unknown"] += int(after is None)
+                    delta = (after or 0) - (before or 0)
+                    if delta > 0:
+                        metrics["increased"] += 1
+                        metrics["seconds_added"] += delta
+                    elif delta < 0:
+                        metrics["decreased"] += 1
+                        metrics["seconds_removed"] -= delta
+                    metrics["extreme_reduced"] += int(
+                        before is not None and before >= DAY_SECONDS and delta < 0
+                    )
                     changed_days.add(history_day_key(p.end_date))
             if changed:
                 VideoPlay.objects.bulk_update(changed, ["estimated_seconds", "duration_evidence"])
                 changed_count += len(changed)
-    if changed_days:
+    days = sorted(changed_days - {None})
+    if days:
+        metrics["dates_invalidated"] += len(days)
+        for name, value, compare in (
+            ("oldest_date", days[0], min), ("newest_date", days[-1], max),
+        ):
+            metrics[name] = compare(metrics.get(name, value), value)
         invalidate_watch_summaries(user_id)
-        days = sorted(changed_days - {None})
         _handle_media_cache_change(
             user_id, "video", reason="youtube_duration_change",
             history_specs=_history_specs(days), statistics_day_values=days,
