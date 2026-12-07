@@ -454,14 +454,19 @@ export function RequestPanel({ plex, seerr, refreshKey = 0, labels, palette, var
   return <CollectionGroup palette={colors} variant={variant}>
     {plex ? <RequestRow key="plex" error={watch.error} colors={colors}>
       <CollectionRow image={plex.logo} label="Plex" palette={colors}
-        link={platformLink(watch.data?.url, 'Plex', copy, linkProps, onOpenUrl)}>{plexAction}</CollectionRow>
+        link={platformLink(watch.data?.url, 'Plex', copy, linkProps, onOpenUrl)}>
+        {/* The button sets its own cross-axis position, so a row view keeps it centred. */}
+        <View style={styles.requestEnd}>{plexAction}</View>
+      </CollectionRow>
     </RequestRow> : null}
     {seerr ? <RequestRow key="seerr" error={media.error} colors={colors}>
       <CollectionExpandRow image={seerr.logo} label="Seerr" palette={colors} action={seerrAction}
         link={platformLink(summary?.seerr_url, 'Seerr', copy, linkProps, onOpenUrl)}>
         {(summary?.seasons || []).map(season => <CollectionRow key={season.number} label={season.name} palette={colors}>
-          {season.requestable ? requestButton([season.number], season.name)
-            : <SeerrStatusBadge status={season.status} labels={copy} palette={colors} />}
+          <View style={styles.requestEnd}>
+            {season.requestable ? requestButton([season.number], season.name)
+              : <SeerrStatusBadge status={season.status} labels={copy} palette={colors} />}
+          </View>
         </CollectionRow>)}
       </CollectionExpandRow>
     </RequestRow> : null}

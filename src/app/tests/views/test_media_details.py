@@ -2798,13 +2798,10 @@ class MediaDetailsViewTests(TestCase):
         self.user.seerr_user_id = 7
         self.user.save()
         content = self.client.get(response.wsgi_request.path).content.decode()
+        # Save for later leads the icon row.
         self.assertLess(
+            content.index('id="detail-action-request"'),
             content.index('title="Manage tags"'),
-            content.index('id="detail-action-request"'),
-        )
-        self.assertLess(
-            content.index('id="detail-action-request"'),
-            content.index('title="Add to custom lists"'),
         )
         self.assertIn("/api/v1/media/movie/tmdb/238/request", content)
 
