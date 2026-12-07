@@ -18,6 +18,7 @@ from app.models import (
     Sources,
     Status,
 )
+from app.providers.tmdb import _tv_cache_key
 
 
 class DetailForcedRefetchTests(TestCase):
@@ -39,6 +40,29 @@ class DetailForcedRefetchTests(TestCase):
         cache.clear()
         self.client.force_login(self.user)
 
+    def test_permanent_secondary_keeps_cached_show_without_credits(self):
+        show = Item.objects.create(
+            source="tmdb", media_type="tv", media_id="321", title="No Credits"
+        )
+        payload = {
+            "source": show.source,
+            "media_type": show.media_type,
+            "media_id": show.media_id,
+            "title": show.title,
+            "original_title": show.title,
+            "details": {},
+            "related": {},
+            "cast": [],
+            "crew": [],
+        }
+        key = _tv_cache_key(show.media_id, settings.TMDB_LANG)
+        cache.set(key, payload)
+        url = reverse("floppy_identity_detail", args=["show", show.floppy_identity.pk])
+
+        response = self.client.get(url, {"fragment": "secondary"})
+
+        self.assertEqual((response.status_code, cache.get(key)), (200, payload))
+
     @patch("app.providers.services.get_media_metadata")
     def test_return_to_server_default_uses_provider_while_repair_is_pending(self, metadata):
         self.item.metadata_fetched_at = timezone.now()
@@ -56,7 +80,7 @@ class DetailForcedRefetchTests(TestCase):
         response = self.client.get(reverse("media_details", kwargs={
             "source": "tmdb", "media_type": "movie", "media_id": "238",
             "title": "the-godfather",
-        }))
+        }), follow=True)
         self.assertContains(response, "An English overview.")
         self.assertEqual(metadata.call_args.kwargs["language"], settings.TMDB_LANG)
 
@@ -77,7 +101,7 @@ class DetailForcedRefetchTests(TestCase):
         response = self.client.get(reverse("media_details", kwargs={
             "source": "tmdb", "media_type": "movie", "media_id": "238",
             "title": "the-godfather",
-        }))
+        }), follow=True)
         self.assertContains(response, "La historia de una familia.")
         self.assertEqual(metadata.call_args.kwargs["language"], "es-ES")
 
@@ -110,11 +134,11 @@ class DetailForcedRefetchTests(TestCase):
             "media_id": self.item.media_id, "title": "the-godfather",
         })
 
-        response = self.client.get(url)
+        response = self.client.get(url, follow=True)
         self.assertContains(response, "La historia de una familia.")
         self.assertEqual(mock_metadata.call_args.kwargs["language"], "es-ES")
 
-        self.client.get(url, {"fragment": "secondary"})
+        self.client.get(url, {"fragment": "secondary"}, follow=True)
         self.item.refresh_from_db()
         self.assertEqual(self.item.localized_title, "El padrino")
         self.assertEqual(self.item.synopsis, "La historia de una familia.")
@@ -125,7 +149,7 @@ class DetailForcedRefetchTests(TestCase):
     @patch("app.providers.services.get_media_metadata")
     def test_missing_original_title_refetches_once(self, mock_metadata, *_mocks):
         mock_metadata.return_value = {
-            "media_id": "238",
+            "media_id": "239",
             "title": "No Original Title",
             "media_type": MediaTypes.MOVIE.value,
             "source": Sources.TMDB.value,
@@ -141,7 +165,7 @@ class DetailForcedRefetchTests(TestCase):
             kwargs={
                 "source": Sources.TMDB.value,
                 "media_type": MediaTypes.MOVIE.value,
-                "media_id": "238",
+                "media_id": "239",
                 "title": "no-original-title",
             },
         )

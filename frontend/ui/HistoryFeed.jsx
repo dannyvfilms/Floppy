@@ -330,7 +330,7 @@ export function HistoryEntryCard({
     labels={copy}
     palette={colors.mediaCard}
     width={width}
-    onOpen={onOpen ? () => onOpen(entry) : undefined}
+    onOpen={onOpen && !entry.unlinked ? () => onOpen(entry) : undefined}
     onAction={act}
     renderActionIcon={action => (action.icon
       ? <Icon spec={action.icon} color={colors.accentContrast} size={16} /> : null)} />;
@@ -492,7 +492,8 @@ export function HistoryDayGroup({
         <DayGrid entries={entries.filter(entry => !SQUARE_TYPES.has(entry.mediaType) && entry.mediaType !== 'video')}
           {...gridProps} />
         <DayGrid entries={entries.filter(entry => SQUARE_TYPES.has(entry.mediaType))} {...gridProps} />
-        <DayGrid entries={entries.filter(entry => entry.mediaType === 'video')} {...gridProps} />
+        <DayGrid entries={entries.filter(entry => entry.mediaType === 'video')} {...gridProps}
+          layout={libraryGridLayout(viewportWidth, 'comfortable')} />
       </>}
       {day.hasMore ? <MoreOfDay day={day} copy={copy} colors={colors} watchDay={watchDay}
         onLoadMore={onLoadMore} /> : null}

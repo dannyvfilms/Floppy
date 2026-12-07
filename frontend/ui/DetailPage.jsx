@@ -9,6 +9,7 @@ import { Modal } from './Modal';
 import { actionIcons } from './actionIcons';
 import { CollectionGroup, CollectionRow, CollectionSectionHeading } from './CollectionCopies';
 import { DetailTrackSplit } from './DetailTrackSplit';
+import { DetailActivitySubtitle } from './DetailActivitySubtitle';
 
 // Shared presentation for the detail page's own controls: the track action bar,
 // provider score chips and series graph, the collection and notes blocks, the
@@ -60,6 +61,7 @@ function ScoreChip({ chip, palette, onPress, compact }) {
         : <Text style={[styles.scoreBrand, { color: palette.text }]}>{String(chip.label).slice(0, 4).toUpperCase()}</Text>}
     </View>
     <View style={styles.scoreText}>
+      {chip.visibleLabel ? <Text numberOfLines={1} style={[styles.scoreLabel, { color: palette.text }]}>{chip.visibleLabel}</Text> : null}
       <Text style={[styles.scoreValue, { color: palette.text }]}>{chip.value}</Text>
       {count ? <Text numberOfLines={1} style={[styles.scoreLabel, { color: palette.textSecondary }]}>{count}</Text> : null}
     </View>
@@ -196,6 +198,7 @@ function EpisodeCard({ episode, palette, labels, renderRating, onOpen, onAction,
   const actions = episode.actions || [];
   const byKey = key => actions.find(action => action.key === key);
   const toggle = byKey('watch') || byKey('unwatch');
+  const watchedLabel = episode.watched ? (episode.playsLabel || 'Watched') : 'Unwatched';
   const collection = byKey('collection');
   const pill = [styles.episodePill, { backgroundColor: palette.surfaceStrong }];
   const circle = (key, color) => {
@@ -214,7 +217,7 @@ function EpisodeCard({ episode, palette, labels, renderRating, onOpen, onAction,
       <Text numberOfLines={1} style={[styles.activity, { color: palette.textMuted }]}>{episode.subtitle}</Text>
     </Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel="Track Episode" onPress={() => onAction?.('track', episode)} style={pill}>
-      <Text style={[styles.linkText, { color: palette.text }]}>{episode.watched ? 'Watched' : 'Unwatched'}</Text>
+      <DetailActivitySubtitle text={watchedLabel} style={styles.linkText} color={palette.text} />
     </Pressable>
   </View>;
   return <View style={[styles.episodeCard, { backgroundColor: palette.surface }]}>
@@ -271,10 +274,13 @@ function EpisodeCard({ episode, palette, labels, renderRating, onOpen, onAction,
           <Text style={{ color: palette.accent, fontSize: 13, fontWeight: '600' }}>{expanded ? 'Show less' : 'Read more'}</Text>
         </Pressable> : null}
       </View> : <Text style={[styles.noteText, { color: palette.textSecondary }]}>{episode.overview}</Text>}
+      {episode.watched && episode.endedLabel ? <Text style={[styles.activity, { color: palette.textMuted }]}>
+        {episode.endedLabel}
+      </Text> : null}
       <View style={styles.episodeFooter}>
         {nativeAnime ? <Pressable accessibilityRole="button" accessibilityLabel="Track Episode" onPress={() => onAction?.('track', episode)} style={pill}>
-          <Text style={[styles.linkText, { color: palette.text }]}>{episode.watched ? 'Watched' : 'Unwatched'}</Text>
-        </Pressable> : <View style={pill}><Text style={[styles.linkText, { color: palette.text }]}>{episode.watched ? 'Watched' : 'Unwatched'}</Text></View>}
+          <DetailActivitySubtitle text={watchedLabel} style={styles.linkText} color={palette.text} />
+        </Pressable> : <View style={pill}><DetailActivitySubtitle text={watchedLabel} style={styles.linkText} color={palette.text} /></View>}
         {collection ? <Pressable accessibilityRole="button" accessibilityLabel={collection.label} onPress={() => onAction?.('collection', episode)}
           style={pill}><Text style={[styles.linkText, { color: palette.text }]}>{episode.collected ? 'Collected' : 'Uncollected'}</Text></Pressable> : null}
         {circle('lists', palette.success)}

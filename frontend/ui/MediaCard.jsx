@@ -76,6 +76,7 @@ function Artwork({ model, palette, selection, onPress, onLongPress }) {
       source={image.source} variant="media-card" loading="lazy" decoding="sync"
       fallbackOnSmall={Boolean(model.video)} stale={Boolean(image.stale)}
       resizeMode={squareFill ? 'contain' : 'cover'}
+      missingFit={model.video ? 'contain' : 'cover'}
       style={StyleSheet.absoluteFill} palette={squareFill ? { ...palette, placeholder: 'transparent' } : palette}>
       {selection?.active ? <Pressable accessibilityRole="checkbox"
         accessibilityLabel={selection.label || model.title}
@@ -141,11 +142,15 @@ const CORNERS = { 'top-left': 'topLeft', 'top-right': 'topRight', 'bottom-left':
 
 // `chip.position` places any chip in a corner; `chip.icon` draws an icon beside or instead of its
 // text; `chip.action` makes it a button that runs that action (a watch toggle, for instance).
-function CornerChip({ chip, palette, labels, onOpenLink, onAction, compact }) {
-  const local = chip.kind === 'local-only' || chip.kind === 'collected';
-  const position = styles[CORNERS[chip.position]] || (chip.kind === 'local-only'
+function cornerPosition(chip) {
+  return styles[CORNERS[chip.position]] || (chip.kind === 'local-only'
     ? styles.bottomLeft
     : chip.kind === 'runtime' || chip.kind === 'collected' ? styles.bottomRight : styles.topRight);
+}
+
+function CornerChip({ chip, palette, labels, onOpenLink, onAction, compact }) {
+  const local = chip.kind === 'local-only' || chip.kind === 'collected';
+  const position = cornerPosition(chip);
   const text = chip.kind === 'next-episode'
     ? `› ${compact ? (chip.compactText || labels.nextEpisodeCompact || 'Next') : chip.text}`
     : chip.kind === 'queue' ? `${chip.text} ›` : chip.text;
@@ -242,7 +247,7 @@ export function RatingDialog({ visible, onClose, title, closeLabel, palette, val
   </Modal>;
 }
 
-function Rating({ model, palette, labels, renderRating, onRate, readOnly }) {
+function Rating({ model, palette, dialogPalette = palette, labels, renderRating, onRate, readOnly }) {
   const rating = model.rating;
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(rating?.value ?? null);
@@ -274,7 +279,7 @@ function Rating({ model, palette, labels, renderRating, onRate, readOnly }) {
       <Text style={[styles.ratingValue, { color: palette.star }]}>{value}</Text>
     </Pressable>
     <RatingDialog visible={open} onClose={() => setOpen(false)} title={rating.rateLabel || labels.rate}
-      closeLabel={labels.close} palette={palette} value={value} scaleMax={rating.scaleMax || 10}
+      closeLabel={labels.close} palette={dialogPalette} value={value} scaleMax={rating.scaleMax || 10}
       renderRating={renderRating} onSelect={select} />
   </View>;
 }
@@ -286,7 +291,7 @@ function AltTitle({ label, open, onPress, palette }) {
   </Pressable>;
 }
 
-function CardMetadata({ model, palette, labels, onOpen, onOpenLink, onLongPress, onRate, renderRating, readOnly, altOpen, setAltOpen, revealed = true }) {
+function CardMetadata({ model, palette, labels, onOpen, onOpenLink, onLongPress, onRate, renderRating, readOnly, altOpen, setAltOpen, revealed = true, dialogPalette }) {
   const lines = model.lines?.map((line, index) => shouldShowMediaCardLine(model, line, revealed)
     ? <Line key={index} line={line} palette={palette} /> : null);
   // Artwork-only cards (a calendar cell) carry the title as an accessible label instead.
@@ -301,7 +306,7 @@ function CardMetadata({ model, palette, labels, onOpen, onOpenLink, onLongPress,
         <Star color={palette.star} />
         <Text style={[styles.ratingValue, { color: palette.star }]}>{model.scoreText}</Text>
       </View> : null}
-      <Rating model={model} palette={palette} labels={labels} renderRating={renderRating} onRate={onRate} readOnly={readOnly} />
+      <Rating model={model} palette={palette} dialogPalette={dialogPalette} labels={labels} renderRating={renderRating} onRate={onRate} readOnly={readOnly} />
     </View>
     {altOpen && model.altTitle ? <Text style={[styles.altText, { color: palette.textMuted }]}>{model.altTitle}</Text> : null}
     {model.subtitleAbove ? null : lines}
@@ -425,6 +430,19 @@ const MediaCardBody = React.memo(function MediaCardBody({
     </View>;
   }
 
+  // A grid card's text sits on the dark scrim in every theme, as on the web, so
+  // it keeps the dark palette's text colours. Dialogs still follow the theme.
+  const onScrim = { ...colors, text: DEFAULT_PALETTE.text,
+    textSecondary: DEFAULT_PALETTE.textSecondary, textMuted: DEFAULT_PALETTE.textMuted };
+
+  function cornerChips(top) {
+    return model.cornerChips?.filter(chip => shouldShowMediaCardCorner(model, chip, isRevealed)
+      && [styles.topLeft, styles.topRight].includes(cornerPosition(chip)) === top)
+      .map((chip, index) => <CornerChip key={`${chip.kind}-${index}`}
+        chip={chip} palette={colors} labels={copy} onOpenLink={gatedOpenLink} onAction={onAction}
+        compact={typeof width === 'number' && width <= 120} />);
+  }
+
   return <View ref={cardRef} style={[styles.card, {
     width,
     backgroundColor: colors.card,
@@ -441,18 +459,21 @@ const MediaCardBody = React.memo(function MediaCardBody({
       <View style={styles.artworkStage}>
         <Artwork model={model} palette={colors} selection={activeSelection} onPress={open}
           onLongPress={onLongPress ? longPress : undefined} />
+        {cornerChips(false)}
+        <ProgressBar bar={model.progressBar} palette={colors} />
+      </View>
+      {/* Top chips sit above the scrim, as on the web: on a short card it reaches the top.
+          Bottom chips stay under the title block. */}
+      <View pointerEvents="box-none" style={styles.chipLayer}>
         {model.statusChip?.kind === 'media-type'
           ? <MediaTypeChip chip={model.statusChip} palette={colors} />
           : <StatusChip chip={model.statusChip} palette={colors} labels={copy} />}
-        {model.cornerChips?.filter(chip => shouldShowMediaCardCorner(model, chip, isRevealed)).map((chip, index) => <CornerChip key={`${chip.kind}-${index}`}
-          chip={chip} palette={colors} labels={copy} onOpenLink={gatedOpenLink} onAction={onAction}
-          compact={typeof width === 'number' && width <= 120} />)}
-        <ProgressBar bar={model.progressBar} palette={colors} />
+        {cornerChips(true)}
       </View>
       {model.density === 'compact' ? null : <View style={styles.bodyStack}>
         <CardScrim style={styles.scrim} />
         <View style={styles.body}>
-          <CardMetadata model={model} palette={colors} labels={copy} onOpen={gatedOpen}
+          <CardMetadata model={model} palette={onScrim} dialogPalette={colors} labels={copy} onOpen={gatedOpen}
             onOpenLink={gatedOpenLink} onLongPress={onLongPress ? longPress : undefined} onRate={onRate} renderRating={renderRating} readOnly={readOnly}
             altOpen={altOpen} setAltOpen={setAltOpen} revealed={isRevealed} />
         </View>
@@ -509,6 +530,7 @@ const styles = StyleSheet.create({
   card: { position: 'relative', borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
   artworkWrap: { position: 'relative' },
   artworkStage: { position: 'relative' },
+  chipLayer: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 12 },
   artworkFrame: {
     width: '100%',
     overflow: 'hidden',

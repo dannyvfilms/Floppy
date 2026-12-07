@@ -56,6 +56,14 @@ class VideoStatisticsTests(TestCase):
         )
         self.assertEqual(data["minutes_per_media_type"][MediaTypes.VIDEO.value], 120)
 
+    def test_reported_position_takes_precedence_over_runtime(self):
+        video = self._video("partial", 4 * 60 * 60)
+        video.upsert_play("youtube:partial:2026-09-01", 45 * 60, end_date=timezone.now())
+
+        data = get_statistics_data(self.user, start_date=None, end_date=None)
+
+        self.assertEqual(data["minutes_per_media_type"][MediaTypes.VIDEO.value], 45)
+
     def test_no_videos_means_no_video_section(self):
         data = get_statistics_data(self.user, start_date=None, end_date=None)
 

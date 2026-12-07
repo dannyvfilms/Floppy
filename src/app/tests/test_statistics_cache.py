@@ -205,6 +205,8 @@ class StatisticsStaleResultTests(TestCase):
         with self.captureOnCommitCallbacks(execute=False):
             statistics_cache.invalidate_statistics_cache(self.user.id, range_name)
         cache.delete(statistics_sync._gate_key(self.user.id))
+        # Each subtest models a new request after the mocked prior task starts.
+        cache.delete(statistics_sync._pending_key(self.user.id))
 
     @patch("app.tasks_interactive.statistics_sync_task.apply_async")
     def test_invalidation_serves_previous_result_and_queues_a_sync(self, enqueue):

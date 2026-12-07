@@ -1,0 +1,255 @@
+from collections import Counter
+from datetime import UTC, datetime, timedelta
+from importlib import import_module
+from io import BytesIO
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from django.apps import apps
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.db import connection
+from django.test import TestCase
+from django.utils import timezone
+
+from app.models import (
+    BackfillReconcileState,
+    Item,
+    MediaTypes,
+    Movie,
+    Sources,
+    Video,
+    VideoGameTag,
+    VideoPlay,
+)
+from app.play_duration import tracked_video_play_seconds
+from app.services.youtube_duration import _day, build_profile, reconcile_days
+from app.tasks_youtube_game import reconcile_youtube_watch_durations
+from integrations.imports.youtube_takeout import YouTubeTakeoutImporter
+
+
+class YouTubeDurationTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = get_user_model().objects.create_user(username="youtube-viewer")
+        self.start = timezone.make_aware(datetime(2026, 9, 10, 10))
+
+    def play(self, name, runtime, offset=0, *, kind="", takeout=False, **fields):
+        item = Item.objects.create(media_id=name, title=name, source=Sources.YOUTUBE,
+                                  media_type=MediaTypes.VIDEO)
+        video = Video.objects.create(user=self.user, item=item, length_seconds=runtime)
+        if kind:
+            VideoGameTag.objects.create(item=item, status="not_found", content_format=kind,
+                                        checked_at=self.start)
+        when = self.start + timedelta(seconds=offset)
+        return VideoPlay.objects.create(
+            video=video, external_id=f"youtube:{name}:{timezone.localtime(when).date()}",
+            end_date=when, from_takeout=takeout, **fields,
+        )
+
+    def reconcile(self, *plays):
+        return reconcile_days(self.user.pk, {timezone.localtime(p.end_date).date() for p in plays})
+
+    def duration(self, play):
+        play.refresh_from_db()
+        return tracked_video_play_seconds(play)
+
+    def test_precise_events_bound_livestream_and_keep_extended_documentary(self):
+        first = self.play("short", 30, takeout=True, kind="short")
+        stream = self.play("stream", 800 * 3600, 35, takeout=True, kind="live")
+        regular = self.play("documentary", 6 * 3600, 125, takeout=True)
+        last = self.play("next", 45, 125 + 6 * 3600 + 900, takeout=True)
+        self.assertEqual(self.reconcile(first, stream, regular, last), 4)
+        self.assertEqual([self.duration(p) for p in (first, stream, regular, last)],
+                         [30, 90, 21600, 45])
+        self.assertEqual(stream.duration_evidence, ["takeout_interval"])
+        self.assertEqual(self.reconcile(first, stream, regular, last), 0)
+
+    def test_reported_playback_start_bounds_an_earlier_uncertain_play(self):
+        stream = self.play("live", 48 * 3600, takeout=True, kind="live")
+        next_play = self.play(
+            "next", 60, 3600, observed_started_at=self.start + timedelta(seconds=90),
+        )
+        self.reconcile(stream, next_play)
+        self.assertEqual(self.duration(stream), 90)
+        self.assertEqual(stream.duration_evidence, ["playback_interval"])
+
+    def test_conflicting_sync_resume_position_is_preserved_but_does_not_define_watch_time(self):
+        video = self.play("resume", 900, takeout=True, from_history_sync=True, progress=750)
+        following = self.play("next", 120, 120, takeout=True)
+        self.reconcile(video, following)
+        self.assertEqual(self.duration(video), 120)
+        self.assertEqual(video.progress, 750)
+        self.assertEqual(video.duration_evidence, ["takeout_interval"])
+
+    def test_observed_zero_and_overlap_have_priority_over_runtime(self):
+        first = self.play("overlap", 1800, observed_seconds=3100, progress=99, takeout=True)
+        zero = self.play("zero", 60, 30, observed_seconds=0, takeout=True)
+        unknown = self.play("unknown", 0, 70)
+        self.reconcile(first, zero, unknown)
+        self.assertEqual([self.duration(p) for p in (first, zero, unknown)], [3100, 0, None])
+
+    def test_date_only_can_learn_from_measured_durations_without_self_training(self):
+        for number in range(8):
+            self.play(f"measured-{number}", 24 * 3600, offset=-86400 * (number + 1),
+                      observed_seconds=420, kind="live")
+        stream = self.play("live", 48 * 3600, kind="live", from_history_sync=True)
+        next_play = self.play("fake-timestamp", 0, offset=5, from_history_sync=True)
+        original = build_profile(self.user.pk)
+        self.reconcile(stream, next_play)
+        self.assertEqual(self.duration(stream), 420)
+        self.assertEqual(stream.duration_evidence, ["profile_duration"])
+        self.assertEqual(build_profile(self.user.pk), original)
+
+    def test_narrow_window_reserves_ordinary_plays(self):
+        window = {"window_start": self.start, "window_end": self.start + timedelta(minutes=15)}
+        regular = self.play("ordinary", 600, from_history_sync=True, **window)
+        stream = self.play("stream", 24 * 3600, kind="live", from_history_sync=True, **window)
+        self.reconcile(regular, stream)
+        self.assertEqual([self.duration(p) for p in (regular, stream)], [600, 300])
+
+    def test_large_gap_is_not_elapsed_time(self):
+        stream = self.play("stream", 24 * 3600, takeout=True, kind="live")
+        next_play = self.play("next", 30, 12 * 3600, takeout=True)
+        self.reconcile(stream, next_play)
+        self.assertIsNone(self.duration(stream))
+
+    def test_takeout_preserves_repeated_source_events_without_restoring_deleted_plays(self):
+        importer = YouTubeTakeoutImporter(BytesIO(), self.user)
+        entry = {"id": "Zx32aBcDe11", "title": "Example", "channel": "Example"}
+        times = [self.start, self.start + timedelta(minutes=5)]
+        importer._import_video(entry, times)
+        importer._import_video(entry, times)
+        play = VideoPlay.objects.get()
+        self.assertEqual(len(play.takeout_times), 2)
+        play.delete()
+        self.assertEqual(importer._import_video(entry, times), (0, 0))
+        self.assertFalse(VideoPlay.objects.exists())
+
+    def test_dated_tv_or_movie_start_can_reduce_an_uncertain_duration(self):
+        stream = self.play("live", 48 * 3600, takeout=True, kind="live")
+        next_video = self.play("next", 60, 4 * 3600, takeout=True)
+        self.reconcile(stream, next_video)
+        self.assertIsNone(self.duration(stream))
+        item = Item.objects.create(source="tmdb", media_type="movie", media_id="5", title="Film")
+        Movie.objects.bulk_create([Movie(
+            user=self.user, item=item, start_date=self.start + timedelta(minutes=45),
+            end_date=self.start + timedelta(hours=2), entry_source="jellyfin",
+        )])
+        self.reconcile(stream, next_video)
+        self.assertEqual(self.duration(stream), 2700)
+        self.assertEqual(stream.duration_evidence, ["other_video"])
+
+    def test_outliers_share_daily_capacity_and_observed_plays_are_reserved(self):
+        for number in range(8):
+            self.play(f"past-{number}", 24 * 3600, offset=-86400 * (number + 1),
+                      observed_seconds=1200, kind="live")
+        known = self.play("confirmed", 600, observed_seconds=600)
+        first = self.play("first", 48 * 3600, offset=10, kind="live")
+        second = self.play("second", 24 * 3600, offset=20, kind="live")
+        self.reconcile(known, first, second)
+        self.assertEqual([self.duration(p) for p in (known, first, second)], [600, 300, 300])
+        self.assertEqual(first.duration_evidence, ["profile_duration", "daily_profile"])
+
+
+    @patch("app.signals._handle_media_cache_change")
+    def test_provenance_only_update_does_not_dirty_statistics(self, invalidate):
+        play = self.play("known-runtime", 900)
+        invalidate.reset_mock()
+        metrics = Counter()
+        self.assertEqual(reconcile_days(self.user.pk, {_day(play)}, metrics=metrics), 1)
+        self.assertEqual(metrics["evidence_only"], 1)
+        self.assertEqual(metrics["effective_changed"], 0)
+        invalidate.assert_not_called()
+        self.assertEqual(self.duration(play), 900)
+
+    def sessions(self):
+        """Nine earlier sessions of 20 minutes each, with 10 minute gaps."""
+        for day in range(1, 10):
+            for step in range(3):
+                self.play(f"past-{day}-{step}", 600, step * 600 - 86400 * day, takeout=True)
+
+    def test_long_video_cut_off_by_the_next_one_counts_only_the_interval(self):
+        cut_off = self.play("long", 7200, takeout=True)
+        finished = self.play("film", 7200, 3000, takeout=True)
+        self.play("next", 60, 3000 + 7300, takeout=True)
+        self.reconcile(cut_off, finished)
+        self.assertEqual([self.duration(p) for p in (cut_off, finished)], [3000, 7200])
+        self.assertEqual(cut_off.duration_evidence, ["takeout_interval"])
+
+    def test_short_video_left_early_counts_only_the_interval(self):
+        left = self.play("left", 600, takeout=True)
+        watched = self.play("watched", 600, 20, takeout=True)
+        last = self.play("last", 600, 20 + 900, takeout=True)
+        self.reconcile(left, watched, last)
+        self.assertEqual([self.duration(p) for p in (left, watched, last)], [20, 600, 600])
+
+    def test_a_later_quick_restart_does_not_erase_an_earlier_full_watch(self):
+        replayed = self.play(
+            "replayed", 600, takeout=True,
+            takeout_times=[
+                self.start.isoformat(), (self.start + timedelta(seconds=3000)).isoformat(),
+            ],
+        )
+        self.play("between", 60, 900, takeout=True)
+        self.play("after", 60, 3010, takeout=True)
+        self.reconcile(replayed)
+        self.assertEqual(self.duration(replayed), 600)
+
+    def test_cut_off_plays_are_not_scaled_by_the_daily_budget(self):
+        for number in range(8):
+            self.play(f"past-{number}", 600, offset=-86400 * (number + 1), observed_seconds=60)
+        finished = self.play("finished", 600, takeout=True)
+        left = self.play("left", 600, 700, takeout=True)
+        self.play("next", 60, 1000, takeout=True)
+        self.reconcile(finished, left)
+        self.assertEqual(self.duration(left), 300)
+
+    def test_day_long_video_takes_an_interval_within_a_longer_sitting(self):
+        for day in range(1, 10):
+            for step in range(7):
+                self.play(f"past-{day}-{step}", 600, step * 600 - 86400 * day, takeout=True)
+        stream = self.play("stream", 48 * 3600, takeout=True)
+        self.play("next", 60, 2700, takeout=True)
+        self.reconcile(stream)
+        self.assertEqual(self.duration(stream), 2700)
+
+    def test_own_interval_beats_the_typical_interval(self):
+        self.sessions()
+        stream = self.play("stream", 48 * 3600, takeout=True, kind="live")
+        self.play("next", 60, 1500, takeout=True)
+        self.reconcile(stream)
+        self.assertEqual(self.duration(stream), 1500)
+
+    def test_migration_restores_only_takeout_times(self):
+        takeout = self.play("takeout", 600)
+        noon = self.play("api", 600)
+        VideoPlay.objects.filter(pk=noon.pk).update(end_date=datetime(2026, 9, 10, 12, tzinfo=UTC))
+        synced = self.play("synced", 600, from_history_sync=True)
+        reported = self.play("reported", 600, progress=30)
+        other_key = self.play("keyed", 600)
+        VideoPlay.objects.filter(pk=other_key.pk).update(external_id="client-1")
+        migration = import_module("app.migrations.0241_restore_youtube_takeout_times")
+        migration.restore_takeout_source(apps, SimpleNamespace(connection=connection))
+        self.assertEqual(
+            list(VideoPlay.objects.filter(from_takeout=True).values_list("pk", flat=True)),
+            [takeout.pk],
+        )
+        self.assertEqual(
+            {p.pk for p in (noon, synced, reported, other_key)} & {takeout.pk}, set(),
+        )
+
+    def test_sweep_runs_newest_date_first_and_takes_late_arrivals(self):
+        old = self.play("old", 90, -86400 * 30, takeout=True)
+        recent = self.play("recent", 90, takeout=True)
+        reconcile_youtube_watch_durations.run()
+        state = BackfillReconcileState.objects.get(key="youtube-watch-duration")
+        self.assertEqual(state.last_cursor_item_id, _day(old).toordinal())
+        self.assertEqual(self.duration(recent), 90)
+        late = self.play("late", 90, 60, takeout=True)
+        reconcile_youtube_watch_durations.run()
+        late.refresh_from_db()
+        self.assertEqual(late.duration_evidence, ["runtime"])
+        state.refresh_from_db()
+        self.assertEqual(state.last_cursor_item_id, 0)
+        self.assertIsNotNone(state.next_run_after)
