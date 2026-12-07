@@ -113,9 +113,13 @@ def backfill_youtube_game_detail(user_id, game_id, token):
 @shared_task(name="Reconcile YouTube watch durations", ignore_result=True,
              soft_time_limit=100, time_limit=120)
 def reconcile_youtube_watch_durations():
-    """Resume a bounded keyset sweep, revisiting old days as evidence changes."""
-    from collections import defaultdict
-    from datetime import timedelta
+    """Resume a bounded sweep of viewing dates, newest first.
+
+    Recent and annual Statistics are what people look at, so they are mended
+    first. The cursor is the oldest date done, so a sweep visits each date once.
+    """
+    from collections import Counter, defaultdict
+    from datetime import date, datetime, time, timedelta
 
     from django.utils import timezone
 
@@ -123,22 +127,40 @@ def reconcile_youtube_watch_durations():
     from app.services.youtube_duration import _youtube_plays, reconcile_days
 
     key = "youtube-watch-duration"
-    state = reconcile_state.should_run(key, 1)
-    if state is None or not reconcile_state.acquire(key, state):
+    state = reconcile_state.should_run(key, 2)
+    if state is None:
         return
-    logger.info("youtube_duration reconcile start cursor=%s", state.last_cursor_item_id)
     try:
-        rows = list(_youtube_plays().filter(pk__gt=state.last_cursor_item_id)
-                    .order_by("pk").values_list(
-                        "pk", "video__user_id", "end_date", "history_day",
-                    )[:300])
+        logger.info("youtube_duration reconcile start cursor=%s", state.last_cursor_item_id)
+        fields = ("video__user_id", "end_date", "history_day")
+        sweep = _youtube_plays()
+        if state.last_cursor_item_id:
+            oldest_done = date.fromordinal(state.last_cursor_item_id)
+            sweep = sweep.filter(
+                end_date__lt=timezone.make_aware(datetime.combine(oldest_done, time.min)),
+            )
+        rows = list(sweep.order_by("-end_date", "-pk").values_list(*fields)[:300])
+        # Plays which arrived behind the cursor do not wait for the next sweep.
+        arrivals = _youtube_plays().filter(
+            duration_evidence=[], created_at__gte=timezone.now() - timedelta(days=1),
+        ).order_by("-end_date", "-pk").values_list(*fields)[:100]
         days = defaultdict(set)
-        for _, user_id, when, original_day in rows:
+        for user_id, when, original_day in [*rows, *arrivals]:
             days[user_id].add(original_day or timezone.localtime(when).date())
-        changed = sum(reconcile_days(user_id, dates) for user_id, dates in days.items())
-        state.last_cursor_item_id = rows[-1][0] if rows else 0
+        metrics = Counter()
+        changed = sum(
+            reconcile_days(user_id, dates, metrics=metrics)
+            for user_id, dates in days.items()
+        )
+        metrics["net_seconds"] = metrics["seconds_added"] - metrics["seconds_removed"]
+        state.last_cursor_item_id = (
+            timezone.localtime(rows[-1][1]).date().toordinal() if rows else 0
+        )
         state.next_run_after = None if rows else timezone.now() + timedelta(hours=6)
         state.save(update_fields=["last_cursor_item_id", "next_run_after"])
-        logger.info("youtube_duration reconcile finish rows=%s changed=%s", len(rows), changed)
+        logger.info(
+            "youtube_duration reconcile finish rows=%s changed=%s metrics=%s",
+            len(rows), changed, dict(sorted(metrics.items())),
+        )
     finally:
         reconcile_state.release(key)
