@@ -119,6 +119,18 @@ class AnimeRequestRoutingTests(TestCase):
         self.assertEqual(TV.objects.get(user=self.user).item, item)
         self.assertFalse(Anime.objects.filter(user=self.user).exists())
 
+    def test_request_still_files_when_classification_is_unavailable(self, *_mocks):
+        with patch(
+            "app.services.grouped_anime.AnimeRouteResolver.route_for_show",
+            side_effect=ValueError("no snapshot"),
+        ):
+            self._request()
+
+        self.assertEqual(
+            TV.objects.get(user=self.user).item.library_media_type,
+            MediaTypes.TV.value,
+        )
+
     def test_movie_request_creates_mal_title(self, *_mocks):
         self._request("movie", "555")
 

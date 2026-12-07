@@ -39,6 +39,7 @@ from integrations.state.ratings import rating_edit
 from . import fork_helpers
 from .contract_serializers import DetailErrorSerializer, EpisodeWatchRequestSerializer
 from .errors import failure_response
+from .fork_views_history import history_day_for_api, history_entry_for_api
 from .helpers import (
     MEDIA_TYPE_MODEL_MAP,
     apply_episode_score,
@@ -607,7 +608,7 @@ def _entry_url(entry):
     if not item:
         return None
     try:
-        return media_url(item) or None
+        return media_url(item, prefer_permanent=False) or None
     except Exception:
         return None
 
@@ -626,7 +627,10 @@ class HistoryView(drf_views.APIView):
         operation_id="listHistory",
     )
     def get(self, request):
-        """Return the user's history grouped by day, newest first."""
+        """Return the user's history grouped by day, newest first.
+
+        Concrete movie plays have negative instance IDs for History writes.
+        """
         limit, offset, err = parse_limit_offset(request)
         if err:
             return err
@@ -686,7 +690,7 @@ class HistoryView(drf_views.APIView):
                 cap_entries_per_day=False,
             )
             flat_entries = [
-                {**entry, "url": _entry_url(entry)}
+                {**history_entry_for_api(entry), "url": _entry_url(entry)}
                 for day in history_days
                 for entry in day.get("entries", [])
             ]
@@ -727,6 +731,9 @@ class HistoryView(drf_views.APIView):
             paginated["results"] = history_days
         else:
             paginated = paginate_data(request, history_days, limit, offset)
+        paginated["results"] = [
+            history_day_for_api(day) for day in paginated["results"]
+        ]
         if request.GET.get("artwork") == "list":
             attach_list_art(paginated["results"])
         return Response(paginated, status=HTTP.OK)

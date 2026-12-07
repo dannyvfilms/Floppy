@@ -20,6 +20,7 @@ from django.utils import timezone
 
 from app.cache_safety import ON_ERROR_PROCEED, acquire_lock, cache_add, release_lock
 from app.models import Item, MediaTypes, Sources, VideoGameLink, VideoGameTag, VideoPlay
+from app.services.youtube_duration import MAX_SESSION_GAP
 
 logger = logging.getLogger(__name__)
 
@@ -140,18 +141,43 @@ def fetch_watch_page(video_id):
         data, _end = json.JSONDecoder().raw_decode(html[start + len(MARKER) :])
     except ValueError as exc:
         raise WatchPageUnavailableError(UNPARSEABLE) from exc
-    return data, _runtime_seconds(html, video_id)
+    player = _player_response(html, video_id)
+    return data, _runtime_seconds(html, video_id, player=player), _content_format(player)
 
 
-def _runtime_seconds(html, video_id):
+def _player_response(html, video_id):
     start = html.find(PLAYER_MARKER)
     if start < 0:
-        return 0
+        return {}
     try:
         player, _end = json.JSONDecoder().raw_decode(html[start + len(PLAYER_MARKER) :])
-        details = player.get("videoDetails") or {}
-        if details.get("videoId") != video_id or details.get("isLive"):
-            return 0
+        if (player.get("videoDetails") or {}).get("videoId") == video_id:
+            return player
+    except (AttributeError, ValueError):
+        pass
+    return {}
+
+
+def _content_format(player):
+    details = player.get("videoDetails") or {}
+    microformat = (player.get("microformat") or {}).get("playerMicroformatRenderer") or {}
+    broadcast = microformat.get("liveBroadcastDetails") or {}
+    if broadcast.get("endTimestamp"):
+        return "archive"
+    if details.get("isLive") is True or broadcast.get("isLiveNow") is True:
+        return "live"
+    if details.get("isLiveContent") is False and details.get("isShortsEligible") is False:
+        return "regular"
+    return ""
+
+
+def _runtime_seconds(html, video_id, *, player=None):
+    if player is None:
+        player = _player_response(html, video_id)
+    details = player.get("videoDetails") or {}
+    if _content_format(player) == "live":
+        return 0
+    try:
         runtime = int(details.get("lengthSeconds") or 0)
     except (AttributeError, TypeError, ValueError):
         return 0
@@ -167,7 +193,7 @@ def refresh_game_tag(item_id):
     failures = existing.failures if existing else 0
     already_found = existing and existing.status == VideoGameTag.Status.FOUND
     try:
-        data, runtime = fetch_watch_page(item.media_id)
+        data, runtime, *formats = fetch_watch_page(item.media_id)
         games = extract_games(data)
     except WatchPageRateLimitedError as exc:
         cooldown = exc.args[0]
@@ -198,6 +224,9 @@ def refresh_game_tag(item_id):
             "game_title": game["title"][:255] if game else "",
             "game_id": game["game_id"][:64] if game else "",
             "release_year": game["year"][:8] if game else "",
+            "content_format": (formats[0] if formats else "") or (
+                existing.content_format if existing else ""
+            ) or "unknown",
             "runtime_seconds": runtime or (existing.runtime_seconds if existing else None) or 0,
             "checked_at": timezone.now(),
             "failures": 0,
@@ -224,6 +253,8 @@ def lookup_due(item):
     if tag is None:
         return True
     age = timezone.now() - tag.checked_at
+    if tag.content_format == "live" and age >= NOT_FOUND_RECHECK:
+        return _watched_recently(item.pk)
     if tag.status == VideoGameTag.Status.FOUND:
         return tag.runtime_seconds is None and tag.failures < MAX_FAILURES and age >= UNAVAILABLE_BACKOFF
     if tag.status == VideoGameTag.Status.NOT_FOUND:
@@ -325,14 +356,27 @@ def backfill_due_items(limit=20):
     ) & (Q(video_game_tag__status=VideoGameTag.Status.FOUND) | Q(Exists(linked)))
     ids = list(base.filter(runtime_due).order_by("pk").values_list("pk", flat=True)[:limit])
     if len(ids) < limit:
+        # Old runtime enrichment predates classification. Spend a share of
+        # this batch on the longest of those. Only past a session's length can
+        # live or archive change an estimate, so shorter videos are not fetched.
+        format_limit = min(limit - len(ids), max(1, limit // 4))
+        ids += list(base.filter(
+            video_game_tag__content_format="",
+            video_game_tag__runtime_seconds__gt=MAX_SESSION_GAP,
+            video_game_tag__failures__lt=MAX_FAILURES,
+            video_game_tag__checked_at__lte=now - UNAVAILABLE_BACKOFF,
+        ).order_by("-video_game_tag__runtime_seconds", "pk").values_list("pk", flat=True)[:format_limit])
+    if len(ids) < limit:
         ids += list(
             base.filter(video_game_tag__isnull=True).values_list("pk", flat=True)[: limit - len(ids)]
         )
     if len(ids) < limit:
         due = Q(
             Exists(_recent_play(OuterRef("pk"))),
-            video_game_tag__status=VideoGameTag.Status.NOT_FOUND,
             video_game_tag__checked_at__lte=now - NOT_FOUND_RECHECK,
+        ) & (
+            Q(video_game_tag__status=VideoGameTag.Status.NOT_FOUND)
+            | Q(video_game_tag__content_format="live")
         ) | Q(
             video_game_tag__status=VideoGameTag.Status.UNAVAILABLE,
             video_game_tag__failures__lt=MAX_FAILURES,

@@ -47,7 +47,7 @@ logger = logging.getLogger(__name__)
 
 # Bump when the shape of a published payload changes; older snapshots are
 # served until the next sync replaces them.
-SNAPSHOT_SCHEMA_VERSION = 31
+SNAPSHOT_SCHEMA_VERSION = 32
 
 # Cheap ranges rebuilt on every sync, in this order.
 HOT_RANGES = (
@@ -67,6 +67,11 @@ HEAVY_RANGES = (
     "All Time",
 )
 WARM_DAY_COUNT = 2
+# Marks that only change how long existing plays on the marked days lasted. No
+# row's status, score, dates or library membership moves, which ranges read live
+# from the database, so a range holding none of those days is unaffected. Add a
+# reason only after checking that (docs/architecture/statistics-sync.md).
+DAY_ONLY_REASONS = frozenset({"youtube_duration_change", "youtube_runtime"})
 # Ordinary syncs are bulk derived work and run on the background worker, so a
 # webhook or a manual refresh never shares the interactive worker's only slot
 # with a range aggregate. The sync still yields at each boundary when webhook
@@ -254,6 +259,33 @@ def _after_mark(user_id: int, reason: str | None, days: int) -> None:
     transaction.on_commit(lambda: ensure_sync(user_id))
 
 
+def _carry_unaffected_ranges(user_id: int, days) -> None:
+    """Move up-to-date snapshots that hold none of ``days`` to the new generation.
+
+    Call in the transaction that bumped the generation: only a snapshot current
+    just before that bump moves, so one already stale stays stale.
+    """
+    from app.statistics_refresh import _get_predefined_range_dates
+
+    today = timezone.localdate()
+    # Every range's "On this day" card draws on today's date in any year.
+    if any((day.month, day.day) == (today.month, today.day) for day in days):
+        return
+    unaffected = []
+    for range_name in (*HOT_RANGES, *HEAVY_RANGES):
+        start, end = _get_predefined_range_dates(range_name)
+        # All Time has no bounds and holds every day.
+        if start and not any(start.date() <= day <= end.date() for day in days):
+            unaffected.append(range_name)
+    StatisticsSnapshot.objects.filter(
+        user_id=user_id,
+        range_name__in=unaffected,
+        generation=current_generation(user_id) - 1,
+        built_day=today,
+        schema_version=SNAPSHOT_SCHEMA_VERSION,
+    ).update(generation=F("generation") + 1)
+
+
 def mark_days(user_id: int, day_values, reason: str | None = None) -> int:
     """Mark days dirty, drop their payloads, and make sure a sync follows."""
     if not user_id:
@@ -283,8 +315,11 @@ def mark_days(user_id: int, day_values, reason: str | None = None) -> int:
     if user_id in _import_changes.get():
         _import_changes.get()[user_id]["marked"] = True
         return len(days)
-    if not _bump_generation(user_id, now):
-        return 0
+    with transaction.atomic():
+        if not _bump_generation(user_id, now):
+            return 0
+        if days and reason in DAY_ONLY_REASONS:
+            _carry_unaffected_ranges(user_id, days)
     _after_mark(user_id, reason, len(days))
     return len(days)
 
@@ -951,6 +986,25 @@ def _ordered_ranges(user, heavy_due: bool, only_ranges=None) -> list[str]:
     return ordered
 
 
+def _oldest_overdue_first(ranges: list[str], snapshots: dict, now) -> None:
+    """Share heavy slots fairly while changes keep arriving.
+
+    Each new generation restarts the list, and only a range or two fit after
+    the cheap ones, so a fixed order never reaches the last range. Overdue
+    heavy ranges take turns, the longest waiting first.
+    """
+    cutoff = now - timedelta(seconds=_heavy_max_delay_seconds())
+
+    def waiting(name):
+        snapshot = snapshots.get(name)
+        if name not in HEAVY_RANGES or snapshot is None or snapshot.built_at > cutoff:
+            return (1, now)
+        return (0, snapshot.built_at)
+
+    heavy = sorted((name for name in ranges if name in HEAVY_RANGES), key=waiting)
+    ranges[:] = [name for name in ranges if name not in HEAVY_RANGES] + heavy
+
+
 def _heavy_due(state, now, *, full: bool, today) -> bool:
     if full or state.synced_day != today:
         return True
@@ -1303,7 +1357,7 @@ def run_sync(
         snapshots = {
             snapshot.range_name: snapshot
             for snapshot in StatisticsSnapshot.objects.filter(user_id=user_id).only(
-                "range_name", "generation", "built_day", "schema_version"
+                "range_name", "generation", "built_day", "built_at", "schema_version"
             )
         }
 
@@ -1377,8 +1431,12 @@ def run_sync(
         # only: never cached, never published.
         pass_memo: dict = {}
 
+        ranges = _ordered_ranges(user, heavy_due, only_ranges)
+        if not only_ranges:
+            _oldest_overdue_first(ranges, snapshots, now)
+
         def publish_ready_ranges(remaining_dirty):
-            for range_name in _ordered_ranges(user, heavy_due, only_ranges):
+            for range_name in ranges:
                 if range_name in published or (not only_ranges and not needs_rebuild(range_name)):
                     continue
                 if prioritizing and remaining_dirty:

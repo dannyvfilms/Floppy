@@ -136,7 +136,7 @@ test('episodesFromPayload tolerates empty payloads and missing artwork', () => {
   });
   assert.equal(episodes[1].watched, true);
   assert.equal(episodes[1].endedLabel, 'Ended: Feb. 1, 2026');
-  assert.equal(episodes[1].playsLabel, '1\u00d7 watched');
+  assert.equal(episodes[1].playsLabel, 'Watched');
   assert.equal(episodes[1].score, null);
 });
 

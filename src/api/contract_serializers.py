@@ -285,6 +285,20 @@ class ConsumptionResponseSerializer(serializers.Serializer):
     external_id = serializers.CharField(allow_blank=True, allow_null=True)
 
 
+class ConsumptionHistoryRowSerializer(ConsumptionResponseSerializer):
+    """Movie history distinguishes each movie tracker from each real play."""
+
+    record_type = serializers.ChoiceField(choices=("movie_play", "movie_tracker"), required=False)
+    edit_url = serializers.CharField(required=False)
+
+
+class ConsumptionHistoryPageSerializer(serializers.Serializer):
+    """Bounded timeline of one viewer's physical entries."""
+
+    pagination = PaginationSerializer()
+    results = ConsumptionHistoryRowSerializer(many=True)
+
+
 class MediaTypeStatusSerializer(serializers.Serializer):
     """Whether the media type of this item is enabled for the user."""
 
@@ -475,6 +489,10 @@ class ListItemResponseSerializer(TrackedMediaResponseSerializer):
             "/api/v1/lists/{list_id}/items/ranks/; null when it has none. "
             "The order of the entries is the list's custom order."
         ),
+    )
+    tracking_address = serializers.CharField(
+        required=False,
+        help_text="Relative API path for rating the viewer's tracker when it belongs to a linked listing.",
     )
 
 

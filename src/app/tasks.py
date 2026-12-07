@@ -334,6 +334,7 @@ from app.tasks_youtube_game import (  # noqa: E402,F401
     backfill_youtube_game_tags,
     backfill_youtube_video_runtimes,
     lookup_youtube_game_tag,
+    reconcile_youtube_watch_durations,
 )
 
 RELEASE_BACKFILL_SOURCES = (
@@ -1014,6 +1015,10 @@ def backfill_item_metadata_task(
     else:
         game_length_batch_size = max(int(game_length_batch_size), 0)
 
+    from app.services.metadata_observations import (
+        backfill_secondary_provider_observations,
+        capture_provider_observations,
+    )
     from app.tasks_metadata_language import repair_metadata_language_batch
 
     language_repair = repair_metadata_language_batch(batch_size=min(batch_size, 25))
@@ -1155,7 +1160,8 @@ def backfill_item_metadata_task(
             if item.release_datetime is None:
                 _clear_item_metadata_cache(item)
 
-            metadata = _fetch_item_metadata(item)
+            with capture_provider_observations():
+                metadata = _fetch_item_metadata(item)
             # Shared background fetches use the instance language, not the
             # language chosen by the user who last synced this item (#1579).
             # Fill missing synopses without replacing an existing translation.
@@ -1192,6 +1198,7 @@ def backfill_item_metadata_task(
             update_fields.append("metadata_fetched_at")
 
             item.save(update_fields=update_fields)
+            backfill_secondary_provider_observations(item)
 
             if (
                 item.source == Sources.IGDB.value

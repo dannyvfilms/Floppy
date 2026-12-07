@@ -22,12 +22,35 @@ indicator.
 | Layer | Unit | Where | Rebuilt when |
 | --- | --- | --- | --- |
 | Day payload | one user, one local day | versioned `stats:day` cache key | the day is dirty, missing, or today/yesterday |
-| Range snapshot | one user, one predefined range | database (`StatisticsSnapshot`) + cache copy | its generation trails the user's, or it was built on an earlier local day |
+| Range snapshot | one user, one predefined range | database (`StatisticsSnapshot`) + cache copy | its generation trails the user's (see "Which ranges a change reaches"), or it was built on an earlier local day |
 
 Day payloads are derived and rebuildable, so they stay in the cache. A range
 payload also reads live database state (undated items, current status and
-score, reading completions, talent), which is why *any* change makes every
-range stale while only the days it touched need rebuilding.
+score, reading completions, talent), which is why a change makes every range
+stale by default while only the days it touched need rebuilding.
+
+## Which ranges a change reaches
+
+A mark whose reason is in `statistics_sync.DAY_ONLY_REASONS` (YouTube watch-time
+estimates and video runtimes) changes only how long existing plays lasted. In
+the same transaction as the generation bump, `mark_days` moves each snapshot
+that was current and holds none of the marked days to the new generation, so
+the sync skips it. All Time holds every day and is always rebuilt. A marked day
+with today's month and day, in any year, rebuilds every range, because the "On
+this day" card reads those dates whatever the range. A skipped range keeps its
+"Updated" time.
+
+Every preset except Yesterday ends today, so this saves most for changes to old
+days. Measured for a one-day watch-time change made on Monday 2026-12-07, out of
+11 ranges: today 11, yesterday 9, 10 days ago 6, 40 days ago 5, 120 days ago 4,
+400 days ago 1 (All Time). Before, every case rebuilt all 11.
+
+Other reasons stay unscoped on purpose. A save, delete or import can change
+things a range reads from the database outside its own days: the Highest Rated
+list goes by the date a score was given, not the date of the play; status,
+score, tags and library membership are read live; and "On this day" release
+cards scan the whole library. Add a reason to the set only if none of those can
+move.
 
 The reconciler also selects users with snapshots from an older schema. This
 recovers upgrades when the first queued sync is deferred or lost, even if the
@@ -127,6 +150,8 @@ database upsert per range to avoid a read-then-write lock upgrade.
    full sweep or a manual refresh makes them due at once. On a large library
    one All Time aggregate takes ~15 s and cannot be split, which is why it is
    not rebuilt on every pass while changes keep arriving.
+   Under constant change only a range or two fit after the hot ones, so heavy
+   ranges overdue past the max delay take turns, longest waiting first.
    During a full sweep, a finite range whose own days are ready can publish
    before unrelated older dirty days; an incomplete range is never published.
    Each range builds any calendar day it has never built with one prefetch per
@@ -468,3 +493,9 @@ above has no message whose loss matters, and polling never touches it.
 | `stats_sync_enqueue_failed` | the broker refused a sync; the reconciler will retry |
 
 `StatisticsSyncState.last_error` holds the last exception a sync raised.
+
+
+The [YouTube duration sweep](../integrations/youtube-history.md#watch-time-and-evidence)
+updates per-play watch estimates on the default worker. It dirties the days
+whose estimates changed, so Statistics, goals and top content use the same
+duration even when a filter hides the surrounding evidence.

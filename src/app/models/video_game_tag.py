@@ -30,6 +30,7 @@ class VideoGameTag(models.Model):
     release_year = models.CharField(max_length=8, blank=True, default="")
     # Null predates runtime collection. Zero means YouTube supplied no runtime.
     runtime_seconds = models.PositiveIntegerField(null=True, blank=True)
+    content_format = models.CharField(max_length=16, blank=True, default="")
     checked_at = models.DateTimeField()
     failures = models.PositiveSmallIntegerField(default=0)
 

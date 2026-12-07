@@ -9,8 +9,9 @@ name: Sync auto-merge label
 # hourly schedule remains a safety net for missed events.
 # This workflow runs trusted default-branch code and never checks out PR code.
 on:
-  pull_request_target:
-    types: [opened, reopened, closed, auto_merge_enabled, auto_merge_disabled]
+  workflow_run:
+    workflows: ["PR Signal"]
+    types: [completed]
   schedule:
     - cron: "23 * * * *"
   workflow_dispatch:
