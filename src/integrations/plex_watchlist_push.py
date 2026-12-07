@@ -210,7 +210,16 @@ MAX_YEAR_HINTED_ALIASES = 5
 
 
 class PlexWatchlistPushError(Exception):
-    """Raised when a title cannot be pushed to the Plex watchlist."""
+    """Raised when a title cannot be pushed to the Plex watchlist.
+
+    ``reason`` is a sentence written here, safe to show the viewer. Callers show
+    that, never the exception's string, which for other errors can hold URLs.
+    """
+
+    def __init__(self, reason: str):
+        """Keep the user-facing reason apart from the exception chain."""
+        super().__init__(reason)
+        self.reason = reason
 
 
 @dataclass(frozen=True)

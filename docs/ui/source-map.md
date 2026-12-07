@@ -1439,7 +1439,7 @@ Status: `Partial / coexisting` (library panel React-owned on the web; Seerr requ
 - `frontend/ui/mountIntegrationPanels.jsx`
 - `src/templates/integrations/library_panel.html` (server fallback + props)
 - `frontend/ui/mountRequestPanel.jsx` (web adapter for the shared `RequestPanel`)
-- `frontend/ui/CollectionCopies.jsx` (`CollectionGroup`, `CollectionRow`, `CollectionExpandRow` draw the `RequestPanel` list)
+- `frontend/ui/CollectionCopies.jsx` (`CollectionGroup`, `CollectionRow`, `CollectionExpandRow` draw the `RequestPanel` list; the expand arrow sits left of a row's button)
 - `src/templates/integrations/plex_extras.html` (HTMX fragment: the public catalog "Plex" chip for the links menu)
 - `src/integrations/plex_watchlist_push_views.py` (Plex watchlist payload and link fragment)
 

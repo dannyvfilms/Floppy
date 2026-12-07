@@ -247,7 +247,7 @@ def watchlist_payload(
             source,
             exception_summary(exc),
         )
-        error = str(exc) or "Could not load this title's metadata. Try again shortly."
+        error = exc.reason or "Could not load this title's metadata. Try again shortly."
     except Exception as exc:
         logger.warning(
             "Plex watchlist could not resolve media_type=%s media_id=%s source=%s: %s",
@@ -270,10 +270,13 @@ def watchlist_payload(
             else:
                 state = watchlist_state(user, target)
         except PlexWatchlistPushError as exc:
-            error = str(exc)
+            error = exc.reason
+        except plex_api.PlexAuthError:
+            error = "Reconnect Plex in Settings."
         except plex_api.PlexClientError as exc:
-            # Plex tokens expire; the message is safe to show, the URL is not.
-            error = str(exc) or "Plex could not be reached."
+            # The message can carry a request URL, so it is logged, not shown.
+            logger.warning("Plex watchlist failed: %s", exception_summary(exc))
+            error = "Could not reach Plex."
         except Exception:  # pragma: no cover - defensive
             logger.exception("Unexpected Plex watchlist error")
             error = "Unexpected Plex error."

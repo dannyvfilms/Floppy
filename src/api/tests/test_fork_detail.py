@@ -296,7 +296,7 @@ class SeerrRequestTests(FloppyApiTestCase):
         with patch.object(seerr_api.SeerrClient, "for_user", return_value=client):
             response = self.client.post(self.URL, {}, content_type="application/json")
         self.assertEqual(response.status_code, HTTP.OK)
-        client.request.assert_called_once_with("movie", "701", 4, seasons=None)
+        client.request.assert_called_once_with("movie", 701, 4, seasons=None)
 
     def test_seerr_failure_is_a_bad_gateway(self):
         """A Seerr error surfaces with its message."""

@@ -552,10 +552,10 @@ class PlexWatchlistPanelViewTests(TestCase):
         ):
             response = self.client.get(reverse("api_media_plex_watchlist", args=["anime", "tmdb", "61990"]))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(
-            response, "Plex could not identify this anime: no exact TMDB match."
+        self.assertEqual(
+            response.json()["error"],
+            "Plex could not identify this anime: no exact TMDB match.",
         )
-        self.assertNotIn("Could not load this title", response.json()["error"])
 
     @patch("integrations.plex.requests.get")
     def test_get_offers_add_when_absent(self, mock_get):

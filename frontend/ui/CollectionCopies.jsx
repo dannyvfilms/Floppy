@@ -228,9 +228,10 @@ export function CollectionExpandRow({ icon, image, link, action, label, summary,
       <View style={styles.expandEnd}>
         {busyLabel ? <ActivityIndicator size="small" color={palette.textMuted} accessible={false} /> : null}
         {summary ? <Text style={[styles.rowValue, { color: palette.textSecondary }]}>{summary}</Text> : null}
-        {action}
+        {/* The arrow sits left of a row's own button, so buttons line up with plain rows. */}
         {separate ? <Pressable accessibilityRole="button" accessibilityLabel={toggleLabel}
           accessibilityState={{ expanded }} aria-expanded={expanded} onPress={toggle} hitSlop={12}>{arrow}</Pressable> : arrow}
+        {action}
       </View>
     </CollectionRow>
     {expanded ? children ? <View style={styles.expandRows}>{children}</View>
