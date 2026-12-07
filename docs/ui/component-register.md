@@ -1404,6 +1404,8 @@ templates are compatibility/composition sources, not equally active parallel pag
 
 ### AUTH — Authentication and account security
 
+- Connect conflict message (`src/templates/socialaccount/messages/account_connected_other.txt`): says how to move a sign-in that another account owns. Consumers: browser Account Connections, which the Expo account screen opens in the browser, so no native change. Server-owned copy in the existing toast; status stays `Partial / coexisting`. Browser: verified at desktop and 390px. iOS: verified in Safari on the Simulator. Android: Not verified.
+
 - Shared `PasswordCard`, `AuthenticatorCard` and `RecoveryCodesCard` accept a session-required state from `AuthScreen`. Bearer account payloads retain profile/username access but withhold authenticator bootstrap and password/recovery actions; the cards display password sign-in guidance. Defaults preserve session and browser consumers. Server-rendering checks cover both states; browser appearance and actual iOS/Android runtime for this state are not verified. Ownership remains partial/coexisting, with existing server consumers retained until full parity.
 
 - Native Settings embeds `AuthScreen` in account mode through `SettingsScreen`, using shared `SettingsAccountView` / `AccountSecurityView`. `AuthenticatorCard` accepts shared `RecoveryCodesCard` content so recovery stays in the same card; native Settings hides the separate sign-out and connection actions. Browser account remains server-owned until full parity. Browser: account route verified at 375x812; empty password/authenticator/recovery submissions rejected without credential changes. Exact visual parity remains partial. iOS: Not verified. Android: Not verified. Native readiness: Primitives.

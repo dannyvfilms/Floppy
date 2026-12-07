@@ -1361,6 +1361,7 @@ Native device sign-in uses the first-party Floppy app client and a full-access t
 - `src/templates/allauth/layouts/entrance.html`
 - `src/templates/allauth/layouts/manage.html`
 - `src/templates/socialaccount/connections.html`
+- `src/templates/socialaccount/messages/account_connected_other.txt`
 - `src/templates/socialaccount/signup.html`
 - `src/templates/socialaccount/snippets/login.html`
 - `src/templates/socialaccount/snippets/provider_list.html`
