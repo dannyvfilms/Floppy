@@ -238,6 +238,17 @@ class LookupDueTests(TestCase):
             self.assertEqual(backfill_youtube_video_runtimes.run()["status"], "already_running")
         backfill.assert_not_called()
 
+    def test_backfill_revisits_old_known_runtime_for_classification_once(self):
+        self._tag("found", timedelta(days=8), runtime_seconds=36000)
+        with patch.object(youtube_game, "fetch_watch_page", return_value=({}, 36000, "archive")) as fetch:
+            self.assertEqual(youtube_game.backfill_due_items(), 1)
+        self.assertEqual(VideoGameTag.objects.get(item=self.item).content_format, "archive")
+        VideoGameTag.objects.update(checked_at=timezone.now() - timedelta(days=8))
+        with patch.object(youtube_game, "fetch_watch_page") as subsequent:
+            self.assertEqual(youtube_game.backfill_due_items(), 0)
+        fetch.assert_called_once()
+        subsequent.assert_not_called()
+
     def test_runtime_backfill_pauses_on_repeated_provider_failures(self):
         from django.core.cache import cache
 
