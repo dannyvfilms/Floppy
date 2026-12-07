@@ -635,7 +635,7 @@ class OpenAPIArtifactTests(SimpleTestCase):
                 "get",
             ): (
                 "retrieveMediaSeason",
-                "CompleteMediaResponse",
+                "SeasonDetailRepresentations",
                 {"200", "400", "403", "404", "500"},
                 None,
             ),
@@ -676,6 +676,34 @@ class OpenAPIArtifactTests(SimpleTestCase):
                 self.assertEqual(
                     operation["security"],
                     [{"bearerAuth": []}, {"ApiKeyAuth": []}, {"cookieAuth": []}],
+                )
+
+    def test_compact_response_contracts_preserve_full_representations(self):
+        components = generate_static_schema_contract().schema["components"]["schemas"]
+        expected = {
+            "MediaListRepresentations": {
+                "TrackedMediaEnvelope",
+                "SyncMediaEnvelope",
+            },
+            "SeasonDetailRepresentations": {
+                "CompleteMediaResponse",
+                "SyncSeasonDetailResponse",
+            },
+        }
+
+        for name, alternatives in expected.items():
+            with self.subTest(component=name):
+                self.assertEqual(
+                    components[name],
+                    {
+                        "anyOf": [
+                            {"$ref": f"#/components/schemas/{alternative}"}
+                            for alternative in sorted(
+                                alternatives,
+                                key=lambda value: value.startswith("Sync"),
+                            )
+                        ],
+                    },
                 )
 
     def test_search_media_type_enum_matches_supported_provider_types(self):
@@ -1019,7 +1047,7 @@ class SchemaFindingContractTests(SimpleTestCase):
         self.assertIn(SCHEMA_REGENERATION_COMMAND, message)
 
     def test_reviewed_baseline_has_expected_unique_counts(self):
-        self.assertEqual(len(EXPECTED_SCHEMA_ERRORS), 83)
+        self.assertEqual(len(EXPECTED_SCHEMA_ERRORS), 82)
         self.assertEqual(len(EXPECTED_SCHEMA_WARNINGS), 18)
 
     def test_generated_schema_findings_match_reviewed_baseline(self):

@@ -623,7 +623,6 @@ EXPECTED_SCHEMA_ERRORS: frozenset[SchemaFinding] = frozenset(
         ("api.views.MediaSeasonListDetailView", "serializer-unresolved"),
         ("api.views.MediaSeasonListsView", "serializer-unresolved"),
         ("api.views.MediaSeasonSyncView", "serializer-unresolved"),
-        ("api.views.MediaSeasonsView", "serializer-unresolved"),
         ("api.views.MediaSyncView", "serializer-unresolved"),
         (
             "api.views.MediaTypeChangesHistoryDetailView",

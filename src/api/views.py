@@ -1,3 +1,4 @@
+
 import logging
 from collections import defaultdict
 from http import HTTPStatus as HTTP  # noqa: N814
@@ -25,6 +26,7 @@ from health_check.mixins import CheckMixin
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
+from api.sync_projection import serialize_sync_episodes
 from app import history_cache, local_covers, metadata_utils
 from app.activity_builders import (
     _get_game_lengths_refresh_lock,
@@ -105,7 +107,6 @@ from .contract_serializers import (
     ListItemsEnvelopeSerializer,
     MediaUpdateRequestSerializer,
     SearchEnvelopeSerializer,
-    TrackedMediaEnvelopeSerializer,
     TrackedMediaResponseSerializer,
     TrackedMediaUpdateRequestSerializer,
     TrackMediaRequestSerializer,
@@ -157,6 +158,12 @@ from .serializers import (
     TimelineItemSerializer,
     UntrackedMediaSerializer,
     serialize_data,
+)
+from .sync_schema import (
+    EPISODE_LIST_REPRESENTATIONS,
+    MEDIA_LIST_REPRESENTATIONS,
+    SEASON_DETAIL_REPRESENTATIONS,
+    SEASON_LIST_REPRESENTATIONS,
 )
 
 logger = logging.getLogger(__name__)
@@ -1014,7 +1021,7 @@ class ListItemView(drf_views.APIView):
         )
 
 
-def _rehydrate_deferred_items(page_entries):
+def _rehydrate_deferred_items(page_entries, *, include_watch_providers=True):
     """Refetch full Item rows for one page of entries.
 
     `get_media_list`/`get_media_list_entries` defer several rarely-used Item
@@ -1028,7 +1035,10 @@ def _rehydrate_deferred_items(page_entries):
     item_ids = {entry.item.id for entry in page_entries if entry.item is not None}
     if not item_ids:
         return
-    fresh_items_by_id = Item.objects.select_related("floppy_identity").in_bulk(item_ids)
+    queryset = Item.objects.select_related("floppy_identity")
+    if not include_watch_providers:
+        queryset = queryset.defer("watch_providers")
+    fresh_items_by_id = queryset.in_bulk(item_ids)
     for entry in page_entries:
         fresh_item = fresh_items_by_id.get(entry.item.id if entry.item else None)
         if fresh_item is None:
@@ -1051,6 +1061,14 @@ def _media_list_response(request, media_type=None):
             status=HTTP.BAD_REQUEST,
         )
 
+    if request.query_params.get("representation") == "sync" and media_type not in (
+        "movie", "tv",
+    ):
+        return Response(
+            {"detail": "Sync representation requires movie or tv media type."},
+            status=HTTP.BAD_REQUEST,
+        )
+
     try:
         filters = parse_media_list_filters(request)
         entries, total = get_media_list_entries(
@@ -1059,6 +1077,7 @@ def _media_list_response(request, media_type=None):
             filters,
             limit=limit,
             offset=offset,
+            defer=("watch_providers",) if request.query_params.get("representation") == "sync" else (),
         )
     except MediaListFilterError as error:
         return Response(
@@ -1075,7 +1094,26 @@ def _media_list_response(request, media_type=None):
         already_sliced=total is not None,
     )
     page_entries = paginated_data["results"]
-    _rehydrate_deferred_items(page_entries)
+    compact = request.query_params.get("representation") == "sync"
+    _rehydrate_deferred_items(page_entries, include_watch_providers=not compact)
+    if compact:
+        from .sync_projection import serialize_sync_media
+
+        next_episode_by_item_id = get_next_episode_map(page_entries, enrich=False)
+        BasicMedia.objects.annotate_episode_progress(
+            [entry.media for entry in page_entries if entry.media is not None],
+            media_type,
+        )
+        paginated_data["results"] = [
+            serialize_sync_media(
+                entry,
+                next_episode_by_item_id,
+                separate_entries=filters.separate_entries,
+            )
+            for entry in page_entries
+        ]
+        return Response(paginated_data, status=HTTP.OK)
+
     lists_by_item_id = build_lists_by_item_id(request.user, page_entries)
     next_episode_by_item_id = get_next_episode_map(page_entries)
     BasicMedia.objects.annotate_episode_progress(
@@ -1108,7 +1146,7 @@ class MediaListView(drf_views.APIView):
     @extend_schema(
         parameters=MEDIA_LIST_ROOT_PARAMS,
         operation_id="listTrackedMedia",
-        responses={200: TrackedMediaEnvelopeSerializer},
+        responses={200: MEDIA_LIST_REPRESENTATIONS},
     )
     def get(self, request):
         """Retrieve the filtered media list for the authenticated user."""
@@ -1124,7 +1162,7 @@ class MediaTypeListView(drf_views.APIView):
     @extend_schema(
         parameters=[MEDIA_TYPE_COMPLETE_PARAM, *MEDIA_LIST_FILTER_PARAMS],
         operation_id="listTrackedMediaByType",
-        responses={200: TrackedMediaEnvelopeSerializer},
+        responses={200: MEDIA_LIST_REPRESENTATIONS},
     )
     def get(self, request, media_type):
         """Retrieve the filtered media list of a specific media type."""
@@ -2443,7 +2481,20 @@ class MediaRecommendationsView(drf_views.APIView):
 class MediaSeasonsView(drf_views.APIView):
     """Media seasons view."""
 
-    @extend_schema(parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM])
+    @extend_schema(
+        parameters=[
+            MEDIA_TYPE_PARAM,
+            LIBRARY_MEDIA_TYPE_PARAM,
+            OpenApiParameter(
+                name="representation",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                enum=["full", "sync"],
+                description="Defaults to full. Sync returns season identity, basic item metadata, tracked state and status; pagination is unchanged.",
+            ),
+        ],
+        responses={200: SEASON_LIST_REPRESENTATIONS},
+    )
     def get(self, request, media_type, source, media_id):
         """Retrieve the history timeline for a specific media."""
         user = request.user
@@ -2498,20 +2549,22 @@ class MediaSeasonsView(drf_views.APIView):
             seasons = media_metadata["related"]["seasons"]
 
         paginated_data = paginate_data(request, seasons, limit, offset)
+        compact = request.query_params.get("representation") == "sync"
         lists_by_number = {}
-        for season in paginated_data["results"]:
-            season_number = season.get("season_number")
-            if season_number is None:
-                continue
+        if not compact:
+            for season in paginated_data["results"]:
+                season_number = season.get("season_number")
+                if season_number is None:
+                    continue
 
-            lists_by_number[season_number] = get_item_lists(
-                user,
-                media_id,
-                source,
-                MediaTypes.SEASON.value,
-                season_number=season_number,
-                library_media_type=request.query_params.get("library_media_type"),
-            )
+                lists_by_number[season_number] = get_item_lists(
+                    user,
+                    media_id,
+                    source,
+                    MediaTypes.SEASON.value,
+                    season_number=season_number,
+                    library_media_type=request.query_params.get("library_media_type"),
+                )
 
         season_numbers = [
             season.get("season_number")
@@ -2536,6 +2589,8 @@ class MediaSeasonsView(drf_views.APIView):
             season_items_qs = season_items_qs.exclude(
                 library_media_type=MediaTypes.ANIME.value,
             )
+        if compact:
+            season_items_qs = season_items_qs.select_related("floppy_identity")
         items_by_number = {
             item.season_number: item for item in season_items_qs.order_by("id")
         }
@@ -2550,6 +2605,10 @@ class MediaSeasonsView(drf_views.APIView):
                 library_media_type=season_bucket,
                 annotate_progress=False,
             )
+            if compact:
+                tracked_seasons = tracked_seasons.select_related(
+                    "item__floppy_identity",
+                )
             for tracked in tracked_seasons:
                 item = getattr(tracked, "item", None)
                 tracked_number = getattr(item, "season_number", None)
@@ -2604,6 +2663,18 @@ class MediaSeasonsView(drf_views.APIView):
                     },
                 )(),
             )
+
+        if compact:
+            from .sync_projection import serialize_sync_seasons
+
+            paginated_data["results"] = serialize_sync_seasons(
+                season_media_entries,
+            )
+            paginated_data["media_type_status"] = get_media_type_availability(
+                user,
+                season_bucket or media_type,
+            )
+            return Response(paginated_data, status=HTTP.OK)
 
         BasicMedia.objects.annotate_episode_progress(
             [entry for entry in season_media_entries if getattr(entry, "id", None)],
@@ -2818,10 +2889,20 @@ class MediaSeasonDetailView(drf_views.APIView):
         )
 
     @extend_schema(
-        parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM],
+        parameters=[
+            MEDIA_TYPE_PARAM,
+            LIBRARY_MEDIA_TYPE_PARAM,
+            OpenApiParameter(
+                name="representation",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                enum=["full", "sync"],
+                description="Defaults to full. Sync returns only max_progress, with the same provider count and default as the full season detail.",
+            ),
+        ],
         operation_id="retrieveMediaSeason",
         responses={
-            200: CompleteMediaResponseSerializer,
+            200: SEASON_DETAIL_REPRESENTATIONS,
             400: DetailErrorSerializer,
             403: DetailErrorSerializer,
             404: DetailErrorSerializer,
@@ -2875,6 +2956,14 @@ class MediaSeasonDetailView(drf_views.APIView):
             return Response(
                 {"detail": "Season not found.", "code": "MEDIA_NOT_FOUND"},
                 status=HTTP.NOT_FOUND,
+            )
+
+        if request.query_params.get("representation") == "sync":
+            # Preserve CompleteMediaSerializer's provider count and default.
+            count = media_metadata.get("max_progress")
+            return Response(
+                {"max_progress": int(count) if count is not None else 1},
+                status=HTTP.OK,
             )
 
         library_media_type = request.query_params.get("library_media_type")
@@ -3161,8 +3250,19 @@ class MediaSeasonEpisodesView(drf_views.APIView):
     """Season episodes view."""
 
     @extend_schema(
-        parameters=[MEDIA_TYPE_PARAM, LIBRARY_MEDIA_TYPE_PARAM],
+        parameters=[
+            MEDIA_TYPE_PARAM,
+            LIBRARY_MEDIA_TYPE_PARAM,
+            OpenApiParameter(
+                name="representation",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                enum=["full", "sync"],
+                description="Defaults to full. Sync returns episode identity, basic item metadata, tracked state, status and progress; pagination is unchanged.",
+            ),
+        ],
         responses={
+            200: EPISODE_LIST_REPRESENTATIONS,
             400: DetailErrorSerializer,
             404: DetailErrorSerializer,
             500: DetailErrorSerializer,
@@ -3232,6 +3332,7 @@ class MediaSeasonEpisodesView(drf_views.APIView):
             episodes = media_metadata["episodes"]
 
         paginated = paginate_data(request, episodes, limit, offset)
+        compact = request.query_params.get("representation") == "sync"
 
         # TODO: see if lists infos can be saved in the `episodes` object to avoid using `context` to pass additional parameters
         episode_numbers = [
@@ -3267,14 +3368,15 @@ class MediaSeasonEpisodesView(drf_views.APIView):
                 item_ids_by_number[episode_number] = rows[0][0]
                 if len(rows) == 1 and rows[0][1]:
                     identity_by_number[episode_number] = str(rows[0][1])
-            lists_by_item_id = CustomListItem.objects.get_user_item_lists_map(
-                user,
-                item_ids_by_number.values(),
-            )
-            lists_by_number = {
-                episode_number: lists_by_item_id.get(item_id, [])
-                for episode_number, item_id in item_ids_by_number.items()
-            }
+            if not compact:
+                lists_by_item_id = CustomListItem.objects.get_user_item_lists_map(
+                    user,
+                    item_ids_by_number.values(),
+                )
+                lists_by_number = {
+                    episode_number: lists_by_item_id.get(item_id, [])
+                    for episode_number, item_id in item_ids_by_number.items()
+                }
 
             tracked_episodes = BasicMedia.objects.get_season_episodes(
                 user,
@@ -3284,6 +3386,10 @@ class MediaSeasonEpisodesView(drf_views.APIView):
                 episode_numbers=episode_numbers,
                 library_media_type=request.query_params.get("library_media_type"),
             )
+            if compact:
+                tracked_episodes = tracked_episodes.select_related(
+                    "item__floppy_identity",
+                )
             for tracked in tracked_episodes:
                 item = getattr(tracked, "item", None)
                 tracked_number = getattr(item, "episode_number", None)
@@ -3293,6 +3399,19 @@ class MediaSeasonEpisodesView(drf_views.APIView):
                     and tracked_number not in tracked_by_number
                 ):
                     tracked_by_number[tracked_number] = tracked
+
+        if compact:
+            paginated["results"] = serialize_sync_episodes(
+                paginated["results"],
+                source=source,
+                tracked_episodes=tracked_by_number,
+                identities_by_episode=identity_by_number,
+            )
+            paginated["media_type_status"] = get_media_type_availability(
+                user,
+                request.query_params.get("library_media_type") or media_type,
+            )
+            return Response(paginated, status=HTTP.OK)
 
         provider_rows = {
             episode.get("episode_number"): episode for episode in paginated["results"]

@@ -236,7 +236,17 @@ def _completeness_matching_keys(user, show_keys, completeness_filter):
         return set()
     media_ids = {media_id for media_id, _source in show_keys}
     sources = {source for _media_id, source in show_keys}
-    owned = Q(pk__in=helpers.collected_items(user))
+    # Not helpers.collected_items: expanding links across the whole collection
+    # takes seconds per query. Only linked rows can be owned through another.
+    linked = Item.objects.filter(
+        Q(floppy_identity__has_relationships=True)
+        | Q(floppy_identity__shared_group__isnull=False),
+        media_id__in=media_ids,
+        source__in=sources,
+    ).values_list("pk", flat=True)
+    owned = Q(
+        pk__in=CollectionEntry.objects.filter(user=user).values("item_id"),
+    ) | Q(pk__in=helpers.collected_ids(user, linked))
 
     episodes = defaultdict(list)  # key -> [(season_number, total, collected)]
     for media_id, source, season_number, total, collected in (

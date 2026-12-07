@@ -490,7 +490,7 @@ class LibraryQueryExecutor:
         by_id = Item.objects.select_related("floppy_identity").defer(*defer).in_bulk(selected_ids)
         return Page([by_id[i] for i in selected_ids if i in by_id], len(ranked), False)
 
-    def entry_page(self, offset: int, limit: int | None):
+    def entry_page(self, offset: int, limit: int | None, *, defer: tuple[str, ...] = ()):
         """Page individual tracker rows, retaining compact ranks between batches.
 
         Item predicates use the same registry as grouped lists. Status, rating
@@ -507,9 +507,11 @@ class LibraryQueryExecutor:
         for index, source in enumerate(sources):
             ids = [row[-1] for row in window if row[-2] == index]
             rows = source.rows(self.user).filter(pk__in=ids).select_related("item__floppy_identity")
+            if defer:
+                rows = rows.defer(*(f"item__{column}" for column in defer))
             rows = BasicMedia.objects._apply_prefetch_related(rows, source.model._meta.model_name, list_mode=True, compact_episodes=True, light_rows=True)
             hydrated.update({(index, row.pk): row for row in rows})
-        untracked_items = Item.objects.select_related("floppy_identity").in_bulk(
+        untracked_items = Item.objects.select_related("floppy_identity").defer(*defer).in_bulk(
             row[-1] for row in window if row[-2] == -1
         )
         return [

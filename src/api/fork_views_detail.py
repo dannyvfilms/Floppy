@@ -1338,7 +1338,7 @@ def _collection_episode_resolution_counts(user, item, stats):
     A recorded episode uses its latest copy; broader entries cover episodes
     according to the existing show/season collection fallback rules.
     """
-    from app.helpers import collected_items, is_item_collected, latest_collection_copies
+    from app.helpers import collected_ids, is_item_collected, latest_collection_copies
 
     series = Item.objects.in_series(item)
     episodes = series.filter(media_type=MediaTypes.EPISODE.value)
@@ -1361,7 +1361,7 @@ def _collection_episode_resolution_counts(user, item, stats):
     granular_items = series.filter(media_type__in=[MediaTypes.SEASON.value, MediaTypes.EPISODE.value])
     if item.media_type != MediaTypes.SEASON.value:
         granular_items = granular_items.exclude(season_number=0)
-    granular = collected_items(user).filter(pk__in=granular_items).exists()
+    granular = bool(collected_ids(user, granular_items.values_list("pk", flat=True)))
     parent = item if item.media_type != MediaTypes.SEASON.value else None
     if parent is None:
         from app.helpers import _resolve_show_item_for_season
