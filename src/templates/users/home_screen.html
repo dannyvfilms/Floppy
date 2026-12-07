@@ -13,7 +13,8 @@
          filterFieldsUrl: '{{ home_screen_filter_fields_url|escapejs }}',
          directionChoices: JSON.parse('{{ direction_choices_json|escapejs }}')
        })"
-       x-init="init()">
+       x-init="init()"
+       @keydown.escape="closeMenuOnEscape($event)">
     <form method="post" @submit="prepareSubmit">
       {% csrf_token %}
       <input type="hidden" name="home_screen_sections" x-ref="payloadInput">
@@ -28,8 +29,7 @@
             <div class="section-drag-row flex w-full cursor-grab items-center gap-3 rounded-md border border-gray-600 bg-[var(--color-panel)] px-3 py-2 text-[var(--color-text-secondary)] text-sm transition-colors hover:bg-[var(--color-surface-muted)] active:cursor-grabbing">
               <button type="button"
                       class="section-drag-handle inline-flex shrink-0 touch-none items-center justify-center text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)] cursor-grab active:cursor-grabbing"
-                      aria-label="{% translate "Reorder section" %}"
-                      @click.stop>
+                      aria-label="{% translate "Reorder section" %}">
                 {% include "app/icons/drag-handle.svg" with classes="h-4 w-4" %}
               </button>
               <button type="button"
@@ -49,8 +49,7 @@
               <template x-if="section.media_type_chip_color">
                 <label class="flex shrink-0 items-center justify-center rounded-md border border-[var(--color-surface-hover)] bg-[var(--color-page-bg)] cursor-pointer"
                        style="height: 2.75rem; width: 2.75rem"
-                       :title="section.label + ' ' + gettext('label color')"
-                       @click.stop>
+                       :title="section.label + ' ' + gettext('label color')">
                   <span class="sr-only" x-text="section.label + ' ' + gettext('label color')"></span>
                   <input type="color"
                          :name="'home_media_type_chip_color_' + section.media_type"
@@ -88,16 +87,13 @@
                    :data-home-row-list="section.media_type">
                 <template x-for="row in section.rows" :key="row.client_id">
                   <article class="home-settings-row relative border-t border-[var(--color-surface-strong)] first:rounded-t-md first:border-t-0 last:rounded-b-md"
-                           x-data="{ openMenu: null, filterView: 'root', filterSearch: '' }"
-                           :class="{ 'z-50': openMenu !== null || row.editorOpen }"
-                           @keydown.escape="if (openMenu !== null) { $event.stopPropagation(); $event.preventDefault(); if (openMenu === 'filter' && filterView !== 'root') { const previousView = filterView; filterView = filterView.startsWith('media_subview:') ? 'media_types' : 'root'; filterSearch = ''; $nextTick(() => { const selector = previousView.startsWith('media_subview:') ? `[data-display-level-family='${previousView.split(':')[1]}']` : `[data-filter-field='${previousView}']`; $el.querySelector(selector)?.focus(); }); } else { $event.target.closest('.filter-control')?.querySelector('button')?.focus(); openMenu = null; filterView = 'root'; filterSearch = ''; } }"
+                           :class="{ 'z-50': openMenu?.startsWith(`${row.client_id}:`) }"
                            :data-row-client-id="row.client_id">
                     <div class="home-settings-row-body rounded-[inherit] bg-[var(--color-hover-dim)] px-3 transition-colors hover:bg-[var(--color-surface)]">
                       <div class="flex h-full min-w-0 items-center gap-2">
                         <button type="button"
                                 class="row-drag-handle inline-flex h-8 w-8 shrink-0 touch-none items-center justify-center rounded-md border border-[var(--color-surface-hover)] bg-[var(--color-page-bg)] text-slate-400 transition-colors hover:text-[var(--color-text)] cursor-grab active:cursor-grabbing"
-                                aria-label="{% translate "Reorder row" %}"
-                                @click.stop>
+                                aria-label="{% translate "Reorder row" %}">
                           {% include "app/icons/drag-handle.svg" with classes="h-4 w-4" %}
                         </button>
 
@@ -108,7 +104,6 @@
                                  :placeholder="rowPlaceholder(section, row)"
                                  aria-label="{% translate "Row name" %}"
                                  title="{% translate "Rename this row" %}"
-                                 @click.stop
                                  @keydown.enter.prevent="$el.blur()"
                                  class="w-full truncate whitespace-nowrap rounded border border-[var(--color-surface-hover)] bg-transparent px-1 -mx-1 text-sm font-medium text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:border-indigo-500 focus:outline-none">
                           <div x-show="row.row_type === 'library_query'"
@@ -127,11 +122,12 @@
                         <div class="home-settings-row-controls flex shrink-0 items-center gap-1 whitespace-nowrap">
                           <template x-if="row.row_type === 'library_query'">
                             <div class="relative filter-control"
-                                 @click.outside="if (openMenu === 'filter') { openMenu = null; filterView = 'root'; filterSearch = ''; }">
+                                 @click.outside="closeMenu(`${row.client_id}:filter`)">
                               <button type="button"
                                       class="home-settings-chip flex items-center px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
-                                      :aria-expanded="openMenu === 'filter'"
-                                      @click.stop="if (openMenu === 'filter') { openMenu = null; filterView = 'root'; filterSearch = ''; } else { openMenu = 'filter'; filterView = 'root'; filterSearch = ''; }">
+                                      :aria-expanded="openMenu === `${row.client_id}:filter`"
+                                      :data-menu-trigger="`${row.client_id}:filter`"
+                                      @click.stop="toggleMenu(`${row.client_id}:filter`)">
                                 <span>{% translate "Filter" %}</span>
                                 <svg xmlns="http://www.w3.org/2000/svg"
                                      viewBox="0 0 20 20"
@@ -140,12 +136,12 @@
                                   <path d="M10 14 L4.5 7 H15.5 Z" fill="currentColor"></path>
                                 </svg>
                               </button>
-                              <template x-if="openMenu === 'filter'">
+                              <template x-if="openMenu === `${row.client_id}:filter`">
                                 <div class="absolute z-40 mt-2 w-60 bg-[var(--color-surface-strong)] rounded-md shadow-lg overflow-hidden border border-gray-700">
                                   <div x-show="filterView === 'root'">
                                     <button type="button"
                                             class="flex items-center w-full px-4 py-2 text-left text-sm transition-colors cursor-pointer text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]"
-                                            @click.stop="clearLibraryFilters(section, row); openMenu = null; filterView = 'root'; filterSearch = ''">
+                                            @click.stop="clearLibraryFilters(section, row); closeMenu()">
                                       <span>{% translate "All" %}</span>
                                       <span class="ml-auto text-xs text-[var(--color-text-muted)]" x-show="!hasLibraryFilters(section, row)">{% translate "Active" %}</span>
                                     </button>
@@ -224,11 +220,12 @@
                           </template>
 
                           <template x-if="row.row_type === 'library_query'">
-                            <div class="relative filter-control" @click.outside="if (openMenu === 'status') openMenu = null">
+                            <div class="relative filter-control" @click.outside="closeMenu(`${row.client_id}:status`)">
                               <button type="button"
                                       class="home-settings-chip flex items-center px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
-                                      :aria-expanded="openMenu === 'status'"
-                                      @click.stop="openMenu = openMenu === 'status' ? null : 'status'">
+                                      :aria-expanded="openMenu === `${row.client_id}:status`"
+                                      :data-menu-trigger="`${row.client_id}:status`"
+                                      @click.stop="toggleMenu(`${row.client_id}:status`)">
                                 <span>{% translate "Status" %}</span>
                                 <svg xmlns="http://www.w3.org/2000/svg"
                                      viewBox="0 0 20 20"
@@ -237,7 +234,7 @@
                                   <path d="M10 14 L4.5 7 H15.5 Z" fill="currentColor"></path>
                                 </svg>
                               </button>
-                              <template x-if="openMenu === 'status'">
+                              <template x-if="openMenu === `${row.client_id}:status`">
                                 <div class="absolute z-40 mt-2 py-1 w-48 bg-[var(--color-surface-strong)] rounded-md shadow-lg overflow-hidden border border-[var(--color-surface-border)]">
                                   <template x-for="option in statusFilterOptions(section)" :key="option.value">
                                     <button type="button"
@@ -252,11 +249,12 @@
                           </template>
 
                           <template x-if="row.row_type !== 'recently_unrated'">
-                            <div class="relative filter-control" @click.outside="if (openMenu === 'sort') openMenu = null">
+                            <div class="relative filter-control" @click.outside="closeMenu(`${row.client_id}:sort`)">
                               <button type="button"
                                       class="home-settings-chip flex items-center px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
-                                      :aria-expanded="openMenu === 'sort'"
-                                      @click.stop="openMenu = openMenu === 'sort' ? null : 'sort'">
+                                      :aria-expanded="openMenu === `${row.client_id}:sort`"
+                                      :data-menu-trigger="`${row.client_id}:sort`"
+                                      @click.stop="toggleMenu(`${row.client_id}:sort`)">
                                 <span x-text="sortButtonLabel(section, row)"></span>
                                 <svg xmlns="http://www.w3.org/2000/svg"
                                      viewBox="0 0 20 20"
@@ -273,13 +271,13 @@
                                   <path d="M10 15 L4 5 H16 Z" fill="currentColor"></path>
                                 </svg>
                               </button>
-                              <template x-if="openMenu === 'sort'">
+                              <template x-if="openMenu === `${row.client_id}:sort`">
                                 <div class="absolute z-40 mt-2 py-1 w-48 bg-[var(--color-surface-strong)] rounded-md shadow-lg overflow-hidden border border-gray-700">
                                   <template x-for="choice in sortChoices(section, row)" :key="choice.value">
                                     <button type="button"
                                             class="block w-full px-4 py-2 text-left text-sm transition-colors cursor-pointer"
                                             :class="row.sort_by === choice.value ? 'bg-indigo-600 text-white font-medium' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]'"
-                                            @click.stop="toggleRowSort(row, choice.value); openMenu = null"
+                                            @click.stop="toggleRowSort(row, choice.value); closeMenu()"
                                             x-text="choice.label"></button>
                                   </template>
                                 </div>
@@ -292,7 +290,7 @@
                                     class="home-settings-chip flex items-center px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
                                     :aria-pressed="row.hide_caught_up === true ? 'true' : 'false'"
                                     title="{% translate "Leave out shows you have watched up to the latest episode until the next one airs." %}"
-                                    @click.stop="openMenu = null; row.hide_caught_up = row.hide_caught_up !== true">
+                                    @click="row.hide_caught_up = row.hide_caught_up !== true">
                               <span x-show="row.hide_caught_up !== true">{% translate "Show Caught Up" %}</span>
                               <span x-show="row.hide_caught_up === true">{% translate "Hide Caught Up" %}</span>
                             </button>
@@ -301,7 +299,7 @@
                           <template x-if="row.row_type === 'custom_list'">
                             <button type="button"
                                     class="home-settings-chip flex items-center px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
-                                    @click.stop="openMenu = null; row.editorOpen = !row.editorOpen">
+                                    @click="row.editorOpen = !row.editorOpen">
                               <span x-text="row.custom_list_name || gettext('Choose List')"></span>
                               <svg xmlns="http://www.w3.org/2000/svg"
                                    viewBox="0 0 20 20"
@@ -313,11 +311,12 @@
                           </template>
 
                           <template x-if="row.row_type === 'recently_unrated' && section.media_type === 'music'">
-                            <div class="relative filter-control" @click.outside="if (openMenu === 'recent') openMenu = null">
+                            <div class="relative filter-control" @click.outside="closeMenu(`${row.client_id}:recent`)">
                               <button type="button"
                                       class="flex items-center px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
-                                      :aria-expanded="openMenu === 'recent'"
-                                      @click.stop="openMenu = openMenu === 'recent' ? null : 'recent'">
+                                      :aria-expanded="openMenu === `${row.client_id}:recent`"
+                                      :data-menu-trigger="`${row.client_id}:recent`"
+                                      @click.stop="toggleMenu(`${row.client_id}:recent`)">
                                 <span x-text="recentShowLabel(row)"></span>
                                 <svg xmlns="http://www.w3.org/2000/svg"
                                      viewBox="0 0 20 20"
@@ -326,13 +325,13 @@
                                   <path d="M10 14 L4.5 7 H15.5 Z" fill="currentColor"></path>
                                 </svg>
                               </button>
-                              <template x-if="openMenu === 'recent'">
+                              <template x-if="openMenu === `${row.client_id}:recent`">
                                 <div class="absolute z-40 mt-2 py-1 w-56 bg-[var(--color-surface-strong)] rounded-md shadow-lg overflow-hidden border border-[var(--color-surface-border)]">
                                   <template x-for="choice in recentShowChoices" :key="choice.value">
                                     <button type="button"
                                             class="block w-full px-4 py-2 text-left text-sm transition-colors cursor-pointer"
                                             :class="(row.recent_show || 'album') === choice.value ? 'bg-indigo-600 text-white font-medium' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]'"
-                                            @click.stop="row.recent_show = choice.value; openMenu = null"
+                                            @click.stop="row.recent_show = choice.value; closeMenu()"
                                             x-text="choice.label"></button>
                                   </template>
                                 </div>
@@ -349,7 +348,7 @@
                           <button type="button"
                                   class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-gray-400 hover:text-red-400 hover:bg-red-400/10 transition-opacity duration-200 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-opacity-50 cursor-pointer"
                                   aria-label="{% translate "Delete row" %}"
-                                  @click.stop="removeRow(section, row.client_id)">
+                                  @click="removeRow(section, row.client_id)">
                             {% include "app/icons/trashcan.svg" with classes="w-5 h-5" %}
                           </button>
                         </div>
@@ -362,13 +361,17 @@
                           <h5 class="text-sm font-semibold text-[var(--color-text)]">{% translate "List Selection" %}</h5>
                           <p class="mt-1 text-sm text-slate-400">{% translate "Search your owned and collaborator lists. Smart lists are included here too." %}</p>
                         </div>
-                        <div class="relative">
+                        <div class="relative" @click.outside="closeMenu(`${row.client_id}:list`)">
                           <input type="text"
                                  x-model="row.listQuery"
+                                 :data-menu-trigger="`${row.client_id}:list`"
+                                 @focus="showMenu(`${row.client_id}:list`)"
+                                 @click="showMenu(`${row.client_id}:list`)"
+                                 @input="showMenu(`${row.client_id}:list`)"
                                  @input.debounce.250ms="searchLists(section, row)"
                                  class="w-full rounded-md border border-[var(--color-surface-hover)] bg-[var(--color-panel)] px-3 py-2 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:border-indigo-500 focus:outline-none"
                                  placeholder="{% translate "Search lists and smart lists" %}">
-                          <div x-show="row.listResults.length"
+                          <div x-show="openMenu === `${row.client_id}:list` && row.listResults.length"
                                class="absolute z-20 mt-2 w-full overflow-hidden rounded-md border border-[var(--color-surface-hover)] bg-[var(--color-panel)] shadow-lg">
                             <template x-for="result in row.listResults" :key="result.id">
                               <button type="button"
@@ -393,43 +396,43 @@
 
               <div class="mt-4 flex flex-wrap items-center gap-2">
                 <div class="relative"
-                     :class="{ 'z-50': section.addRowMenuOpen }"
-                     @keydown.escape="if (section.addRowMenuOpen) { $event.stopPropagation(); $event.preventDefault(); section.addRowMenuOpen = false; $el.querySelector('button').focus(); }"
-                     @click.outside="section.addRowMenuOpen = false">
+                     :class="{ 'z-50': openMenu === `add:${section.media_type}` }"
+                     @click.outside="closeMenu(`add:${section.media_type}`)">
                   <button type="button"
                           class="inline-flex items-center rounded-md border border-[var(--color-surface-border)] bg-[var(--color-panel)] px-3 py-2 text-sm font-medium text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-muted)] cursor-pointer"
-                          :aria-expanded="section.addRowMenuOpen"
-                          @click="section.addRowMenuOpen = !section.addRowMenuOpen">
+                          :aria-expanded="openMenu === `add:${section.media_type}`"
+                          :data-menu-trigger="`add:${section.media_type}`"
+                          @click="toggleMenu(`add:${section.media_type}`)">
                     {% include "app/icons/plus.svg" with classes="mr-2 h-4 w-4" %}
                     {% translate "Add Row" %}
                   </button>
-                  <div x-show="section.addRowMenuOpen"
+                  <div x-show="openMenu === `add:${section.media_type}`"
                        x-cloak
                        class="absolute left-0 z-20 mt-2 w-52 overflow-hidden rounded-md border border-[var(--color-surface-hover)] bg-[var(--color-panel)] shadow-lg">
                     <button type="button"
                             class="flex w-full items-center px-3 py-2 text-left text-sm text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-strong)] hover:text-[var(--color-text)] cursor-pointer"
-                            @click="addRow(section, 'library_query'); section.addRowMenuOpen = false">
+                            @click="addRow(section, 'library_query'); closeMenu()">
                       {% include "app/icons/plus.svg" with classes="mr-2 h-4 w-4" %}
                       {% translate "Library Row" %}
                     </button>
                     <button type="button"
                             x-show="section.media_type === 'all' && (section.available_media_types.includes('movie') || section.available_media_types.includes('tv'))"
                             class="flex w-full items-center border-t border-[var(--color-surface-alt)] px-3 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-strong)] cursor-pointer"
-                            @click="addRow(section, 'last_watched'); section.addRowMenuOpen = false">
+                            @click="addRow(section, 'last_watched'); closeMenu()">
                       {% include "app/icons/history.svg" with classes="mr-2 h-4 w-4" %}
                       {% translate "Last Watched" %}
                     </button>
                     <button type="button"
                             x-show="section.media_type === 'tv' || (section.media_type === 'all' && section.available_media_types.includes('tv'))"
                             class="flex w-full items-center border-t border-[var(--color-surface-alt)] px-3 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-strong)] cursor-pointer"
-                            @click="addRow(section, 'up_next'); section.addRowMenuOpen = false">
+                            @click="addRow(section, 'up_next'); closeMenu()">
                       {% include "app/icons/play.svg" with classes="mr-2 h-4 w-4" %}
                       {% translate "Up Next" %}
                     </button>
                     <button type="button"
                             x-show="section.media_type !== 'all'"
                             class="flex w-full items-center border-t border-[var(--color-surface-alt)] px-3 py-2 text-left text-sm text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-strong)] hover:text-[var(--color-text)] cursor-pointer"
-                            @click="addRow(section, 'recently_unrated'); section.addRowMenuOpen = false"
+                            @click="addRow(section, 'recently_unrated'); closeMenu()"
                             :disabled="section.rows.some(row => row.row_type === 'recently_unrated')"
                             :class="{ 'opacity-50 cursor-not-allowed': section.rows.some(row => row.row_type === 'recently_unrated') }">
                       {% include "app/icons/history.svg" with classes="mr-2 h-4 w-4" %}
@@ -522,7 +525,6 @@
       return {
         sections: (sections || []).map(section => ({
           ...section,
-          addRowMenuOpen: false,
           expanded: false,
           filterFieldsLoaded: false,
           filterFieldsLoading: false,
@@ -547,6 +549,9 @@
           { value: 'track', label: gettext('Track') },
           { value: 'all', label: gettext('Album, artist, and track') }
         ],
+        openMenu: null,
+        filterView: 'root',
+        filterSearch: '',
         sortables: [],
         lastDragAt: 0,
         nextRowId: 0,
@@ -569,6 +574,39 @@
           if (typeof Sortable !== 'undefined') return true;
           console.warn('Home screen drag-and-drop is unavailable because SortableJS could not be loaded.');
           return false;
+        },
+        // Only one menu or suggestion popup is open on the page at a time.
+        showMenu(key) {
+          if (this.openMenu === key) return;
+          this.closeMenu();
+          this.openMenu = key;
+        },
+        toggleMenu(key) {
+          if (this.openMenu === key) this.closeMenu();
+          else this.showMenu(key);
+        },
+        closeMenu(key) {
+          if (key && this.openMenu !== key) return;
+          this.openMenu = null;
+          this.filterView = 'root';
+          this.filterSearch = '';
+        },
+        closeMenuOnEscape(event) {
+          if (this.openMenu === null) return;
+          event.stopPropagation();
+          event.preventDefault();
+          const trigger = this.$root.querySelector(`[data-menu-trigger="${this.openMenu}"]`);
+          const view = this.filterView;
+          if (this.openMenu.endsWith(':filter') && view !== 'root') {
+            const isSubview = view.startsWith('media_subview:');
+            this.filterView = isSubview ? 'media_types' : 'root';
+            this.filterSearch = '';
+            const selector = isSubview ? `[data-display-level-family='${view.split(':')[1]}']` : `[data-filter-field='${view}']`;
+            this.$nextTick(() => trigger?.closest('.filter-control').querySelector(selector)?.focus());
+            return;
+          }
+          trigger?.focus();
+          this.closeMenu();
         },
         recentShowLabel(row) {
           const value = row.recent_show || 'album';
@@ -861,9 +899,7 @@
             return;
           }
           this.setRowFilter(row, key, value);
-          this.openMenu = null;
-          this.filterView = 'root';
-          this.filterSearch = '';
+          this.closeMenu();
         },
         clearLibraryFilters(section, row) {
           const defaults = this.defaultFilters(section, 'library_query');
@@ -947,6 +983,7 @@
           return defaults;
         },
         removeRow(section, clientId) {
+          this.closeMenu();
           section.rows = section.rows.filter(row => row.client_id !== clientId);
           this.$nextTick(async () => {
             if (await this.ensureSortable()) {
@@ -1011,7 +1048,7 @@
           if (typeof Sortable === 'undefined') return;
           const sectionList = document.querySelector('[data-home-section-list]');
           if (!sectionList) return;
-          const sortableOptions = { animation: 150, delay: 100, delayOnTouchOnly: true };
+          const sortableOptions = { animation: 150, delay: 100, delayOnTouchOnly: true, onStart: () => this.closeMenu() };
           const restoreDraggedNode = event => {
             if (event.oldIndex === event.newIndex) return;
             const parent = event.from;

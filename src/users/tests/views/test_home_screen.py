@@ -540,12 +540,14 @@ class HomeScreenViewTests(TestCase):
     def test_home_dropdowns_expose_open_state_and_escape_controls(self):
         response = self.client.get(reverse("home_screen"))
 
-        self.assertContains(response, ":aria-expanded=\"openMenu === 'filter'\"")
-        self.assertContains(response, ":aria-expanded=\"openMenu === 'status'\"")
-        self.assertContains(response, ":aria-expanded=\"openMenu === 'sort'\"")
-        self.assertContains(response, ':aria-expanded="section.addRowMenuOpen"')
-        self.assertContains(response, '@keydown.escape="if (openMenu !== null)')
-        self.assertContains(response, '@keydown.escape="if (section.addRowMenuOpen)')
+        for name in ("filter", "status", "sort"):
+            self.assertContains(
+                response, f':aria-expanded="openMenu === `${{row.client_id}}:{name}`"'
+            )
+        self.assertContains(
+            response, ':aria-expanded="openMenu === `add:${section.media_type}`"'
+        )
+        self.assertContains(response, '@keydown.escape="closeMenuOnEscape($event)"')
 
     def test_home_rows_progress_filter_ignores_dropped_tv_seasons(self):
         """Home not-caught-up rows should ignore dropped TV seasons."""

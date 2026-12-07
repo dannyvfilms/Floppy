@@ -252,3 +252,77 @@ class HomeScreenMenuTests(SerialStaticLiveServerTestCase):
                     ),
                     "Home row menus must fit the viewport",
                 )
+
+    def test_only_one_menu_stays_open_across_rows_and_sections(self):
+        def trigger(row, index):
+            return row.locator(".filter-control").nth(index).locator("button").first
+
+        for width in (1280, 768, 390):
+            with self.subTest(width=width):
+                self.page.set_viewport_size({"width": width, "height": 900})
+                self.page.reload()
+                self.section.locator("h3").click()
+                first, second = (self.section.locator("article").nth(i) for i in (0, 1))
+                open_menus = self.page.locator('[data-menu-trigger][aria-expanded="true"]')
+
+                # The lower row first, so its menu cannot cover the next trigger.
+                trigger(second, 0).click()
+                expect(open_menus).to_have_count(1)
+                trigger(first, 2).click()
+                expect(open_menus).to_have_count(1)
+                expect(trigger(second, 0)).to_have_attribute("aria-expanded", "false")
+                # A normal click fails if another row or menu covers the option.
+                first.get_by_role("button", name="Date Added", exact=True).last.click()
+
+                trigger(first, 1).focus()
+                self.page.keyboard.press("Enter")
+                trigger(second, 1).focus()
+                self.page.keyboard.press("Enter")
+                expect(open_menus).to_have_count(1)
+                self.page.keyboard.press("Escape")
+                expect(open_menus).to_have_count(0)
+                expect(trigger(second, 1)).to_be_focused()
+
+                add_row = self.section.get_by_role("button", name="Add Row", exact=True)
+                trigger(first, 1).click()
+                add_row.click()
+                expect(open_menus).to_have_count(1)
+                expect(add_row).to_have_attribute("aria-expanded", "true")
+                trigger(second, 2).click()
+                expect(open_menus).to_have_count(1)
+                expect(add_row).to_have_attribute("aria-expanded", "false")
+
+                first.get_by_label("Row name").click()
+                expect(open_menus).to_have_count(0)
+
+    def test_list_suggestions_share_the_open_menu_and_expanded_editor_stays_below(self):
+        self.page.route(
+            "**/*media_type=movie&q=*",
+            lambda route: route.fulfill(
+                json={"results": [{"id": 1, "name": "Favorites", "is_smart": False}]}
+            ),
+        )
+        self.section.get_by_role("button", name="Add List", exact=True).click()
+        library_row = self.section.locator("article").nth(2)
+        list_row = self.section.locator("article").last
+        search = list_row.get_by_placeholder("Search lists and smart lists")
+        suggestion = list_row.get_by_role("button", name="Favorites")
+        sort = library_row.locator(".filter-control").nth(2).locator("button").first
+
+        search.fill("fav")
+        expect(suggestion).to_be_visible()
+        # The row above must win over the expanded editor below it.
+        sort.click()
+        expect(suggestion).to_be_hidden()
+        library_row.get_by_role("button", name="Date Added", exact=True).last.click()
+        expect(sort).to_contain_text("Date Added")
+
+        search.click()
+        expect(suggestion).to_be_visible()
+        self.page.keyboard.press("Escape")
+        expect(suggestion).to_be_hidden()
+        expect(search).to_be_focused()
+        search.fill("favo")
+        suggestion.click()
+        expect(list_row).to_contain_text("Selected: Favorites")
+        expect(search).to_be_visible()
