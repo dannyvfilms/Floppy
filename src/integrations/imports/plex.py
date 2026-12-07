@@ -2,7 +2,7 @@
 
 import json
 import logging
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 
@@ -105,26 +105,32 @@ def mark_watched_importer(library, user, mode):
         since=previous,
     )
     result = plex_importer.import_data()
-    # A progress line, so the downloadable diagnostic report carries it (#1781).
-    # Counts only: warnings can name titles, so they stay in the worker log.
-    progress(
-        "plex_mark_watched_poll user_id=%s since=%s libraries=%s counts=%s warnings=%s",
-        user.id,
-        previous.isoformat(),
-        len(library),
-        dict(plex_importer.summary_counts),
-        len(plex_importer.warnings),
-    )
     if plex_importer.warnings:
         logger.info("Plex watched-mark poll warnings: %s", plex_importer.warnings[:5])
 
     checkpoint = poll_started - MARK_WATCHED_OVERLAP
+    if plex_importer.incomplete_read:
+        # Something was not read, so its marks must be asked for again.
+        checkpoint = previous
     failed_at = plex_importer.oldest_failed_viewed_at
     if failed_at:
         checkpoint = min(checkpoint, failed_at - timedelta(seconds=1))
     checkpoint = max(checkpoint, poll_started - MARK_WATCHED_RETRY_WINDOW, previous)
     account.mark_watched_checkpoint = checkpoint
     account.save(update_fields=["mark_watched_checkpoint"])
+    # A progress line, so the downloadable diagnostic report carries it (#1781).
+    # Counts only: warnings can name titles, so they stay in the worker log.
+    progress(
+        "plex_mark_watched_poll user_id=%s since=%s next_since=%s libraries=%s "
+        "reads=%s counts=%s warnings=%s",
+        user.id,
+        previous.isoformat(),
+        checkpoint.isoformat(),
+        len(library),
+        dict(plex_importer.read_counts),
+        dict(plex_importer.summary_counts),
+        len(plex_importer.warnings),
+    )
     return result
 
 
@@ -171,6 +177,9 @@ class PlexHistoryImporter:
         # library ratings pass is skipped (see mark_watched_importer).
         self.since_ts = int(since.timestamp()) if since else None
         self.oldest_failed_viewed_at = None
+        self.incomplete_read = False
+        # What each Plex endpoint returned, for the watched-mark poll's log line.
+        self.read_counts = Counter()
         self.account = account
         self.mode = mode
         # Accept a bare string for backward compatibility with already-scheduled
@@ -320,6 +329,7 @@ class PlexHistoryImporter:
             try:
                 self._import_section(section)
             except MediaImportError as exc:
+                self._record_failed_read()
                 section_label = (
                     section.get("title") or section.get("id") or "unknown library"
                 )
@@ -608,6 +618,7 @@ class PlexHistoryImporter:
         )
         self._current_section_uri = uri_used
         if self.since_ts is not None:
+            self.read_counts["history"] += len(entries)
             entries = entries + self._recently_viewed_entries(
                 uri_used, section, section_type, section_token, entries
             )
@@ -736,19 +747,27 @@ class PlexHistoryImporter:
     def _recently_viewed_entries(
         self, uri: str, section: dict, section_type: str, token, history: list[dict]
     ) -> list[dict]:
-        """Library items viewed since the checkpoint that history does not show.
+        """Library items watched since the checkpoint that history does not show.
 
         Plex may not write a history row when an item is marked watched by
         hand (#1781), but it does update the item's ``lastViewedAt``. Each such
         item becomes a history-shaped entry so it goes through the same
-        matching and dedupe as a real play. Items history already covers (same
-        ratingKey) are dropped, so a normal play is never counted twice.
+        matching and dedupe as a real play. Items the connected account's own
+        history already covers (same ratingKey) are dropped, so a normal play
+        is never counted twice.
+
+        ``lastViewedAt`` also moves when playback stops partway, so only items
+        Plex counts as watched, with no resume point, qualify.
         """
         item_type = RECENTLY_VIEWED_ITEM_TYPES.get(section_type)
         section_key = section.get("key") or section.get("id")
         if item_type is None or not section_key:
             return []
-        covered = {str(e.get("ratingKey")) for e in history if e.get("ratingKey")}
+        covered = {
+            str(e.get("ratingKey"))
+            for e in history
+            if e.get("ratingKey") and self._is_own_history_row(e)
+        }
         page_size = settings.PLEX_HISTORY_PAGE_SIZE
         entries: list[dict] = []
         try:
@@ -771,7 +790,14 @@ class PlexHistoryImporter:
                         reached_checkpoint = True
                         break
                     if str(item.get("ratingKey")) in covered:
+                        self.read_counts["in_history"] += 1
                         continue
+                    if not int(item.get("viewCount") or 0) or int(
+                        item.get("viewOffset") or 0
+                    ):
+                        self.read_counts["unfinished"] += 1
+                        continue
+                    self.read_counts["recently_viewed"] += 1
                     entries.append(
                         {
                             **item,
@@ -786,10 +812,33 @@ class PlexHistoryImporter:
                     or (page_number + 1) * page_size >= total
                 ):
                     break
+            else:
+                # Retrying would read the same newest pages, so only report it.
+                self.read_counts["capped"] += 1
+                self.warnings.append(
+                    "Too many recently viewed Plex items to read; older marks "
+                    "were left out."
+                )
         except plex_api.PlexClientError as exc:
-            # History already ran; a failure here only loses the manual marks.
+            # History already ran; keep it and ask for these again next poll.
+            self._record_failed_read()
             self.warnings.append(f"Could not read recently viewed Plex items: {exc}")
         return entries
+
+    def _is_own_history_row(self, entry: dict) -> bool:
+        """Whether a history row can stand for the connected account's view."""
+        account_id, username = self._extract_history_user(entry)
+        if str(account_id) == "1":
+            return self._current_server_owned
+        if account_id is not None and self._account_id:
+            return str(account_id) == str(self._account_id)
+        own_name = (self.account.plex_username or "").lower()
+        return not (username and own_name) or username.lower() == own_name
+
+    def _record_failed_read(self):
+        """Remember that part of this run's Plex data was never read."""
+        self.incomplete_read = True
+        self.read_counts["failed_reads"] += 1
 
     def _entries_since(self, page: list[dict]) -> tuple[list[dict], bool]:
         """Keep entries viewed after the checkpoint; history is newest first."""

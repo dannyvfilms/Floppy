@@ -478,6 +478,10 @@ def fetch_history(
         raise PlexClientError(str(exc)) from exc
     _raise_for_auth(response)
 
+    if response.status_code != HTTPStatus.OK:
+        msg = f"Plex history read failed with HTTP {response.status_code}"
+        raise PlexClientError(msg)
+
     content_type = response.headers.get("Content-Type", "")
     if "json" in content_type:
         payload = response.json()
@@ -535,7 +539,6 @@ def fetch_section_all_items(
     if not section_key.startswith("/"):
         section_key = f"/library/sections/{section_key}"
 
-    last_exc = None
     for attempt in range(max_retries):
         try:
             response = send_to_self_hosted(
@@ -549,7 +552,6 @@ def fetch_section_all_items(
             _raise_for_auth(response)
             break  # Success, exit retry loop
         except (RequestException, TimeoutError, ConnectionError) as exc:
-            last_exc = exc
             if attempt < max_retries - 1:
                 # Exponential backoff: 1s, 2s, 4s
                 wait_time = 2**attempt
@@ -571,8 +573,9 @@ def fetch_section_all_items(
                 msg = f"Failed after {max_retries} attempts: {exc}"
                 raise PlexClientError(msg) from exc
 
-    if last_exc:
-        raise PlexClientError(str(last_exc)) from last_exc
+    if response.status_code != HTTPStatus.OK:
+        msg = f"Plex library read failed with HTTP {response.status_code}"
+        raise PlexClientError(msg)
 
     content_type = response.headers.get("Content-Type", "")
     if "json" in content_type:

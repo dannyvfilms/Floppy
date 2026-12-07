@@ -16,6 +16,7 @@ from integrations.imports import plex
 from integrations.imports.helpers import MediaImportError
 from integrations.imports.plex import PlexHistoryImporter
 from integrations.models import PlexAccount
+from integrations.plex import PlexAuthError, PlexClientError
 
 CHECKPOINT_TS = 1700000000
 
@@ -340,7 +341,7 @@ class PlexMarkWatchedEpisodeTests(TestCase):
         """Plex updates lastViewedAt even when it writes no history row."""
         mock_history.return_value = ([], 0)
         mock_items.return_value = (
-            [_episode_entry(None, lastViewedAt=self.ts + 60)],
+            [_episode_entry(None, lastViewedAt=self.ts + 60, viewCount=1)],
             1,
         )
 
@@ -358,7 +359,7 @@ class PlexMarkWatchedEpisodeTests(TestCase):
         """A normal play shows in history and the library; it stays one play."""
         mock_history.return_value = ([_episode_entry(self.ts + 60)], 1)
         mock_items.return_value = (
-            [_episode_entry(None, lastViewedAt=self.ts + 62)],
+            [_episode_entry(None, lastViewedAt=self.ts + 62, viewCount=1)],
             1,
         )
 
@@ -372,13 +373,81 @@ class PlexMarkWatchedEpisodeTests(TestCase):
         """Library items last viewed before the checkpoint are not replayed."""
         mock_history.return_value = ([], 0)
         mock_items.return_value = (
-            [_episode_entry(None, lastViewedAt=self.ts - 60)],
+            [_episode_entry(None, lastViewedAt=self.ts - 60, viewCount=1)],
             1,
         )
 
         self._poll()
 
         self.assertEqual(self._episodes().count(), 0)
+
+    def _checkpoint(self):
+        return PlexAccount.objects.get(user=self.user).mark_watched_checkpoint
+
+    def _marked(self):
+        return _episode_entry(None, lastViewedAt=self.ts + 60, viewCount=1)
+
+    def test_part_watched_episode_is_not_a_watch(
+        self, _res, mock_history, mock_items, *_
+    ):
+        """Stopping halfway also updates lastViewedAt; it is not a play."""
+        mock_history.return_value = ([], 0)
+        for state in (
+            {"viewOffset": 600000},
+            # A rewatch in progress keeps the earlier viewCount.
+            {"viewCount": 1, "viewOffset": 600000},
+        ):
+            mock_items.return_value = (
+                [_episode_entry(None, lastViewedAt=self.ts + 60, **state)],
+                1,
+            )
+
+            self._poll()
+
+            self.assertEqual(self._episodes().count(), 0, state)
+
+    def test_another_users_play_does_not_hide_my_mark(
+        self, _res, mock_history, mock_items, *_
+    ):
+        """A household member's history row never suppresses the manual mark."""
+        mock_history.return_value = (
+            [_episode_entry(self.ts + 30, accountID="999")],
+            1,
+        )
+        mock_items.return_value = ([self._marked()], 1)
+
+        self._poll()
+
+        self.assertEqual(self._episodes().count(), 1)
+
+    def test_failed_library_read_is_retried_next_poll(
+        self, _res, mock_history, mock_items, *_
+    ):
+        """The checkpoint stays put until the library has actually been read."""
+        mock_history.return_value = ([], 0)
+        mock_items.side_effect = PlexClientError("timed out")
+
+        self._poll()
+
+        self.assertEqual(self._checkpoint(), self.checkpoint)
+
+        mock_items.side_effect = None
+        mock_items.return_value = ([self._marked()], 1)
+        self._poll()
+
+        self.assertEqual(self._episodes().count(), 1)
+        self.assertGreater(self._checkpoint(), self.checkpoint)
+
+    def test_unreadable_library_holds_checkpoint(
+        self, _res, mock_history, mock_items, *_
+    ):
+        """A library skipped altogether is read again on the next poll."""
+        mock_history.side_effect = PlexAuthError("denied")
+        mock_items.return_value = ([], 0)
+
+        self._poll()
+
+        self.assertEqual(self._checkpoint(), self.checkpoint)
 
 
 class PlexMarkWatchedScheduleTests(TestCase):
