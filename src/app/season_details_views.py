@@ -26,6 +26,7 @@ from app.detail_builders import (
     _build_series_graph_from_raw,
     _build_trakt_popularity_context,
     build_detail_link_sections,
+    build_plex_extras_url,
 )
 from app.detail_related import drop_recommendations_if_hidden
 from app.log_safety import exception_summary
@@ -1110,6 +1111,26 @@ def season_details(
     rt_item = show_item or (
         season_item if season_item and season_item.episode_order_id else None
     )
+    rt_extras_url = (
+        reverse(
+            "rt_extras",
+            kwargs={
+                "source": source,
+                "media_type": MediaTypes.SEASON.value,
+                "media_id": media_id,
+                "season_number": season_number,
+            },
+        )
+        if rt_visible and not (field_selection and field_selection["stored_only"])
+        else None
+    )
+    plex_extras_url = build_plex_extras_url(
+        request.user,
+        source,
+        MediaTypes.SEASON.value,
+        media_id,
+        secondary=render_secondary_only,
+    )
     context = {
         "user": request.user,
         "media": season_metadata,
@@ -1163,19 +1184,13 @@ def season_details(
             item=season_item,
             # The secondary fragment has no links menu, so it skips the lookups.
             viewer=None if public_view or render_secondary_only else request.user,
+            deferred_links=bool(rt_extras_url or plex_extras_url),
             rt_metadata=tv_with_seasons_metadata,
             rt_item=rt_item,
             rt_season_number=season_number,
         ),
-        "rt_extras_url": reverse(
-            "rt_extras",
-            kwargs={
-                "source": source,
-                "media_type": MediaTypes.SEASON.value,
-                "media_id": media_id,
-                "season_number": season_number,
-            },
-        ) if rt_visible and not (field_selection and field_selection["stored_only"]) else None,
+        "rt_extras_url": rt_extras_url,
+        "plex_extras_url": plex_extras_url,
         "detail_tag_sections": build_detail_tag_sections(
             season_metadata,
             season_item,

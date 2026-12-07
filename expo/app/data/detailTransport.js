@@ -163,6 +163,19 @@ export async function loadProgressCard(identity) {
   }
 }
 
+// A season keeps its own media type here (the server acts on its show).
+const plexWatchlistPath = identity => `/api/v1/media/${encodeURIComponent(identity.mediaType)}`
+  + `/${encodeURIComponent(identity.source)}/${encodeURIComponent(identity.mediaId)}/plex-watchlist/`;
+
+/** Whether the title is on the connected Plex account's watchlist. */
+export function loadPlexWatchlist(identity) {
+  return call(plexWatchlistPath(identity));
+}
+
+export function togglePlexWatchlist(identity) {
+  return call(plexWatchlistPath(identity), { method: 'POST', body: {} });
+}
+
 /** Seerr state, or null when Seerr is not configured for this account. */
 export async function loadSeerr(identity) {
   try {

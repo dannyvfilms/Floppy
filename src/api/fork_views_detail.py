@@ -54,6 +54,10 @@ from app.templatetags.app_tags import (
 )
 from integrations import seerr_api
 from integrations.imports import helpers as import_helpers
+from integrations.plex_watchlist_push_views import (
+    watchlist_available,
+    watchlist_payload,
+)
 from users import rating_scales
 from users.appearance import resolved_detail_layouts
 from users.templatetags.ui_tags import _people_cast_props
@@ -1116,6 +1120,10 @@ class DetailPageView(drf_views.APIView):
             "read_only": public_view or not is_authenticated,
             "public_view": public_view or not is_authenticated,
             "capabilities": {
+                "can_watchlist_plex": (
+                    not public_view
+                    and watchlist_available(request.user, source, media_type)
+                ),
                 "can_request_seerr": bool(
                     is_authenticated and not public_view
                     and media_type in (app_models.MediaTypes.MOVIE.value, app_models.MediaTypes.TV.value)
@@ -1196,17 +1204,17 @@ def _seerr_configured(user):
 
 # /api/v1/media/[type]/[source]/[id]/request/
 class MediaSeerrRequestView(drf_views.APIView):
-    """Show a title's Seerr state and request it (mirrors seerr_request).
+    """Show a title's Seerr state and request it.
 
-    The web view takes a TMDB id; this one does too, so it applies to
-    ``tmdb`` movies and shows only. Anything else, or a user without Seerr
-    configured, is a 404 like the web panel.
+    Seerr takes a TMDB id, so it applies to ``tmdb`` movies and shows only.
+    Anything else, or a user without Seerr configured, is a 404.
     """
 
-    def _client(self, request, media_type, source):
+    def _client(self, request, media_type, source, media_id):
         if (
             media_type not in (MediaTypes.MOVIE.value, MediaTypes.TV.value)
             or source != "tmdb"
+            or not media_id.isdigit()
             or not _seerr_configured(request.user)
         ):
             return None
@@ -1225,7 +1233,7 @@ class MediaSeerrRequestView(drf_views.APIView):
     def get(self, request, media_type, source, media_id):
         """Return the Seerr request state for the title."""
         try:
-            client = self._client(request, media_type, source)
+            client = self._client(request, media_type, source, media_id)
             if client is None:
                 return Response({"detail": "Seerr is not available."}, status=HTTP.NOT_FOUND)
             return Response(self._summary(request, client, media_type, media_id))
@@ -1240,20 +1248,59 @@ class MediaSeerrRequestView(drf_views.APIView):
     def post(self, request, media_type, source, media_id):
         """Request the title (all seasons, or the listed `seasons`)."""
         try:
-            client = self._client(request, media_type, source)
+            client = self._client(request, media_type, source, media_id)
             if client is None:
                 return Response({"detail": "Seerr is not available."}, status=HTTP.NOT_FOUND)
             raw = request.data.get("seasons") or []
             seasons = [int(n) for n in raw if str(n).isdigit()] if isinstance(raw, list) else []
             client.request(
                 media_type,
-                media_id,
+                int(media_id),
                 request.user.seerr_user_id,
                 seasons=seasons or None,
             )
             return Response(self._summary(request, client, media_type, media_id))
         except (seerr_api.SeerrError, import_helpers.MediaImportError) as error:
             return Response({"detail": error.message}, status=HTTP.BAD_GATEWAY)
+
+
+# /api/v1/media/[type]/[source]/[id]/plex-watchlist/
+class MediaPlexWatchlistView(drf_views.APIView):
+    """Show whether a title is on the viewer's Plex watchlist, and toggle it.
+
+    404 without a connected Plex account or for a route Plex cannot match.
+    A season acts on its show.
+    """
+
+    def _respond(self, request, media_type, source, media_id, *, toggle=False):
+        if not media_id.isdigit() or not watchlist_available(
+            request.user, source, media_type
+        ):
+            return Response(
+                {"detail": "Plex is not available."}, status=HTTP.NOT_FOUND
+            )
+        return Response(
+            watchlist_payload(
+                request.user, source, media_type, int(media_id), toggle=toggle
+            )
+        )
+
+    @extend_schema(
+        operation_id="retrieveMediaPlexWatchlist",
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def get(self, request, media_type, source, media_id):
+        """Return the title's Plex watchlist state."""
+        return self._respond(request, media_type, source, media_id)
+
+    @extend_schema(
+        request=None,
+        operation_id="toggleMediaPlexWatchlist",
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def post(self, request, media_type, source, media_id):
+        """Add the title to the Plex watchlist, or remove it if already there."""
+        return self._respond(request, media_type, source, media_id, toggle=True)
 
 
 def _collection_stats(request, item):

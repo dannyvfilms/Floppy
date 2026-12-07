@@ -23,7 +23,8 @@
   "capabilities": {
     "can_request_seerr": false,
     "can_track": false,
-    "can_update": true
+    "can_update": true,
+    "can_watchlist_plex": false
   },
   "children": {
     "episodes": [],
