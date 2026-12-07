@@ -886,7 +886,7 @@ Status: `Partial / coexisting`. Web mounts `TvProviderSwitch` over the server fo
 - `src/app/metadata_sync_views.py` (web review, reason and submit)
 - `expo/app/screens/ProviderDetailScreen.jsx` and `expo/app/data/providersTransportCore.js` (native bulk action)
 - The metadata panel and library-move results remain server-owned on web; the move is available when its destination library is enabled even if the source is disabled. Expo has no per-title move consumer. Retire these templates when the shared move flow and native transport replace them. Browser, iOS and Android runtime verification of this availability change are pending.
-- `src/static/js/episodeOrderReview.js`
+- `src/static/js/episodeOrderReview.js` (Alpine fallback for the episode-order review; like `EpisodeOrderingAdapter` in `mountMetadataReview.jsx` it posts one JSON `rows` field, read by `src/app/episode_order_views.py`)
 - `src/templates/app/components/floppy_identity_controls.html` (signed no-JavaScript fallback rendered below the top hero block on movie, show, season and episode pages)
 - `src/templates/app/components/library_move_results.html`
 - `src/templates/app/components/remap_search_results.html`
