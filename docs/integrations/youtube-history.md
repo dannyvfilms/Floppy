@@ -244,3 +244,16 @@ python manage.py diagnose_youtube_durations --user-id 1 --channel "Channel name"
 ```
 
 The output includes titles and watch times, so treat it as private.
+
+## Ads in Takeout
+
+Takeout lists ads in the watch history, marked "From Google Ads". They are not
+imported. Imports made before that rule did write them, where each one looked
+like a video and cut short the video it interrupted.
+
+Uploading the same export again removes them. A play is removed only when every
+time it holds belongs to an ad in that file and neither a client nor the history
+sync has seen it. A video left with no plays goes too, unless it has a rating or
+a note. No deletion marker is left, so a later real watch is recorded, and the
+watch time of the affected dates is estimated again. The import result says how
+many were removed.
