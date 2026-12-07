@@ -642,6 +642,17 @@ BULK_WRITE_SITES = {
     ),
     (
         "integrations/imports/youtube_takeout.py",
+        "YouTubeTakeoutImporter._remove_ad_plays",
+        "<suppress_media_change_side_effects>",
+    ): Refresh(
+        changes="Delete plays, and videos left empty, that came from Takeout ads.",
+        view_caches="One media change handler call after the batches.",
+        statistics="That call dirties the removed plays' days.",
+        history="That call invalidates the removed plays' days.",
+        watch_state="Not needed: videos have no watch-state row.",
+    ),
+    (
+        "integrations/imports/youtube_takeout.py",
         "YouTubeTakeoutImporter._add_plays",
         "VideoPlay",
     ): (
