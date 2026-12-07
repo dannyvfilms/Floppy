@@ -104,6 +104,23 @@ class BookOrbitImporterTests(TestCase):
     def _entry(self, title):
         return Book.objects.get(user=self.user, item__title=title)
 
+    def test_a_reread_book_updates_only_its_newest_entry(self):
+        self._sync(_book(1, "read"))
+        first = self._entry("Book 1")
+        second = Book.objects.create(
+            user=self.user,
+            item=first.item,
+            status=Status.IN_PROGRESS.value,
+        )
+
+        self._sync(_book(1, "reading", progress=50))
+
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(second.progress, 100)
+        self.assertEqual(first.status, Status.COMPLETED.value)
+        self.assertEqual(Book.objects.filter(user=self.user).count(), 2)
+
     def test_query_asks_for_every_status_with_the_bearer_key(self):
         self._sync(_book(1, "want_to_read"))
 
