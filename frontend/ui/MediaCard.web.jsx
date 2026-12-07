@@ -677,12 +677,19 @@ export const MediaCard = React.memo(function MediaCard({
   const art = coverSrc === (model.image?.src || '') ? model.image : { ...model.image, src: coverSrc };
   const imgClass = `media-card-poster w-full ${aspect[model.shape]} bg-[var(--color-surface-alt)] object-cover`;
   const aspectStyle = model.aspectRatio ? { aspectRatio: Number(model.aspectRatio) } : undefined;
+  const squareFill = model.mediaType === 'podcast' && model.shape === 'poster' && art.src;
+  const artwork = squareFill ? <span className={`${imgClass} relative block overflow-hidden`} style={aspectStyle}>
+    <img aria-hidden="true" alt="" src={art.src} className="absolute inset-0 h-full w-full object-cover"
+      style={{ filter: 'blur(40px)', transform: 'scale(1.4)' }} />
+    <img decoding="sync" loading="lazy" alt={model.title} src={art.src} data-image-source={art.source}
+      className="absolute inset-0 h-full w-full object-contain" />
+  </span> : <img decoding="sync" loading="lazy" alt={model.title} className={imgClass} style={aspectStyle} src={art.src}
+    data-image-source={art.source} {...(model.video ? { 'data-image-fallback': art.fallback, 'data-image-fallback-on-small': 'true' } : {})} />;
   const bar = model.progressBar;
   const lineNodes = (model.lines || []).map((line, index) => <Line key={index} line={line} />);
   const card = <>
     <div ref={visualRef} className={`media-card-visual relative${quickActive || quickOpen ? ' media-quick-status-active' : ''}`}>
-      {model.recommend ? <div className="cursor-pointer">{art.src ? <img decoding="sync" loading="lazy" alt={model.title}
-        className={imgClass} style={aspectStyle} src={art.src} data-image-source={art.source} /> : <div className={imgClass} style={aspectStyle} />}</div> : <a href={model.href} {...(model.boost ? { 'hx-boost': 'true' } : {})} {...(model.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})} onClick={(event) => {
+      {model.recommend ? <div className="cursor-pointer">{art.src ? artwork : <div className={imgClass} style={aspectStyle} />}</div> : <a href={model.href} {...(model.boost ? { 'hx-boost': 'true' } : {})} {...(model.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})} onClick={(event) => {
         if (selection?.active) { event.preventDefault(); selection.toggle(); }
         else if (onOpen) { event.preventDefault(); onOpen(); }
       }}>
@@ -690,9 +697,7 @@ export const MediaCard = React.memo(function MediaCard({
           <input type="checkbox" className="cursor-pointer w-5 h-5" checked={selection.selected}
             aria-label={model.title} onChange={selection.toggle} />
         </div>}
-        {art.src ? <img decoding="sync" loading="lazy" alt={model.title} className={imgClass} style={aspectStyle} src={art.src}
-          data-image-source={art.source}
-          {...(model.video ? { 'data-image-fallback': art.fallback, 'data-image-fallback-on-small': 'true' } : {})} /> : <div className={imgClass} style={aspectStyle} />}
+        {art.src ? artwork : <div className={imgClass} style={aspectStyle} />}
       </a>}
       {quickAvailable && <div className="media-quick-status"
         onMouseEnter={() => setQuickActive(true)} onMouseLeave={() => setQuickActive(false)}

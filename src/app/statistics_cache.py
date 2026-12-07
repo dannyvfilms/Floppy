@@ -1062,8 +1062,11 @@ def get_statistics_minutes_by_type(user, start_date, end_date, range_name=None):
 
 def _finalize_for_read(data):
     """Normalize a statistics payload for display without calling providers."""
+    from app.statistics_rankings import refresh_ranking_artwork
+
     _normalize_hours_per_media_type(data.get("hours_per_media_type"))
     normalize_highlight_images(data)
+    refresh_ranking_artwork(data)
 
 
 def get_statistics_data(user, start_date, end_date, range_name=None):

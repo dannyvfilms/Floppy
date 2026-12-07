@@ -93,9 +93,22 @@ function plural(count, one, many) {
   return count === 1 ? one : many;
 }
 
+// A wide system font can make a long value (a date, "12.5 h") wider than the room a
+// narrow card leaves it. Shrink only when the estimated width would not fit, so a
+// card that fits keeps its size. 0.72em per bold character covers the widest common fallbacks (Verdana).
+const VALUE_CHAR_EM = 0.72;
+const MIN_VALUE_SIZE = 9;
+function fitValueSize(size, text, textWidth) {
+  if (!textWidth || !text) return size;
+  const fit = Math.floor(textWidth / (text.length * VALUE_CHAR_EM));
+  return Math.max(MIN_VALUE_SIZE, Math.min(size, fit));
+}
+
 function SummaryCard({
-  icon, color, iconBackground, label, value, valueSuffix, valueSize, palette, layout,
+  icon, color, iconBackground, label, value, valueSuffix, valueSize, textWidth, palette, layout,
 }) {
+  const baseSize = valueSize || layout.valueSize;
+  const fittedSize = fitValueSize(baseSize, `${value}${valueSuffix || ''}`, textWidth);
   return <View testID="stats-summary-card" style={[styles.summaryCard, layout.card, layout.minHeight && {
     minHeight: layout.minHeight,
   }, {
@@ -118,7 +131,7 @@ function SummaryCard({
       }]}
         numberOfLines={1}>{label}</Text>
       <Text testID="stats-summary-value" style={[styles.summaryValue, {
-        fontSize: valueSize || layout.valueSize,
+        fontSize: fittedSize,
         lineHeight: Math.round(layout.valueSize * 1.33),
         color: palette.text,
       }]}
@@ -201,6 +214,7 @@ export function HighlightCard({ item, palette, onSelectHighlight, width }) {
   const subtitle = [item.metric, item.subtitle].filter(Boolean);
   const card = {
     shape: 'poster',
+    mediaType: item.mediaType,
     image: { src: item.image, source: 'primary' },
     href: item.href,
     title: item.title,
@@ -250,29 +264,34 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
   const summary = model.summary || {};
   const scaleMax = numberValue(model.scaleMax) || 10;
   const { width } = useWindowDimensions();
-  const compact = width >= 1024 && width < 1536;
   const desktop = width >= 1024;
   const [rowWidth, setRowWidth] = useState(0);
   const cardWidth = Math.max(124, Math.min(152, ((rowWidth || width) - 16) / 3));
-  const gap = desktop ? 16 : 8;
+  const gap = 8;
   const layout = {
     card: {
-      padding: width >= 1536 ? 20 : desktop ? 12 : 6,
-      ...(!desktop && { paddingStart: 10 }),
-      flexDirection: compact ? 'column' : 'row',
-      alignItems: compact ? 'flex-start' : 'center',
+      padding: 6,
+      paddingStart: 10,
+      flexDirection: 'row',
+      alignItems: 'center',
       gap: 8,
       flexGrow: desktop ? 0 : 1,
     },
-    iconBox: !desktop ? 28 : compact ? 30 : 44,
-    iconPad: !desktop ? 5 : compact ? 4 : 12,
-    iconSize: !desktop ? 17 : compact ? 20 : 24,
-    labelSize: desktop ? 14 : 10,
-    labelLine: desktop ? 20 : 13,
-    valueSize: !desktop ? 14 : compact ? 17 : 20,
-    suffixSize: desktop ? 18 : 11,
-    minHeight: desktop ? 88 : 52,
+    iconBox: 28,
+    iconPad: 5,
+    iconSize: 17,
+    labelSize: 10,
+    labelLine: 13,
+    valueSize: 15,
+    suffixSize: 11,
+    minHeight: 52,
   };
+
+  // Room for one card's text: the card minus its padding and the icon beside the text.
+  const cellWidth = !desktop
+    ? cardWidth
+    : rowWidth ? (rowWidth - gap * 4) / 5 : 0;
+  const textWidth = cellWidth ? cellWidth - 16 - layout.iconBox - 8 : 0;
 
   const hasTotal = numberValue(summary.total) > 0;
   const dailyHours = model.rangeDays > 0 ? numberValue(summary.totalMinutes) / (60 * model.rangeDays) : null;
@@ -295,18 +314,18 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
   const cards = [
     <SummaryCard key="daily" icon="clock" color={colors.link} iconBackground="rgba(99, 102, 241, 0.28)" label={copy.averageDaily}
       value={averageDaily === null ? copy.notAvailable : `${averageDaily} ${copy.hoursShort}`}
-      palette={colors} layout={layout} />,
+      textWidth={textWidth} palette={colors} layout={layout} />,
     <SummaryCard key="rating" icon="star" color={colors.ratingStar}
       iconBackground="rgba(202, 138, 4, 0.25)" label={copy.averageRating}
-      value={ratingValue} valueSuffix={ratingSuffix} palette={colors} layout={layout} />,
+      value={ratingValue} valueSuffix={ratingSuffix} textWidth={textWidth} palette={colors} layout={layout} />,
     <SummaryCard key="completed" icon="layers" color={colors.link} iconBackground="rgba(99, 102, 241, 0.28)" label={copy.completion}
-      value={completion} palette={colors} layout={layout} />,
+      value={completion} textWidth={textWidth} palette={colors} layout={layout} />,
     <SummaryCard key="active" icon="calendar" color={colors.activeDay}
       iconBackground="rgba(5, 150, 105, 0.2)" label={copy.mostActiveDay}
-      value={mostActiveValue} valueSize={desktop ? (compact ? 15 : undefined) : 10} palette={colors} layout={layout} />,
+      value={mostActiveValue} valueSize={10} textWidth={textWidth} palette={colors} layout={layout} />,
     <SummaryCard key="streak" icon="flame" color={colors.streak}
       iconBackground="rgba(220, 38, 38, 0.2)" label={copy.currentStreak}
-      value={streakValue} palette={colors} layout={layout} />,
+      value={streakValue} textWidth={textWidth} palette={colors} layout={layout} />,
   ];
   if (!desktop) return <ScrollView testID="stats-summary-cards" horizontal tabIndex={0}
     onLayout={event => setRowWidth(event.nativeEvent.layout.width)}
@@ -318,7 +337,8 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
   </ScrollView>;
 
   return <View testID="stats-summary-cards" style={styles.summaryColumn}>
-    <View testID="stats-summary-row" style={[styles.summaryRow, { gap }]}>
+    <View testID="stats-summary-row" style={[styles.summaryRow, { gap }]}
+      onLayout={event => setRowWidth(event.nativeEvent.layout.width)}>
       {cards.map(card => <View key={card.key} testID="stats-summary-cell" style={styles.summaryCell}>
         {card}
       </View>)}
@@ -326,10 +346,13 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
   </View>;
 }
 
-export function StatisticsActivityOverview({ model, labels, palette, onSelectHighlight, Menu, renderRankingSheet }) {
+export function StatisticsActivityOverview({ model, labels, palette, onSelectHighlight, Menu, renderRankingSheet, toolbar }) {
   const colors = mergePalette(palette);
   return <View style={styles.activityOverview}>
-    <StatisticsHero model={model} labels={labels} palette={colors} />
+    <View style={toolbar ? styles.heroToolbarRow : undefined}>
+      <View style={toolbar ? styles.heroToolbarTitle : undefined}><StatisticsHero model={model} labels={labels} palette={colors} /></View>
+      {toolbar ? <View style={styles.heroToolbarControls}>{toolbar}</View> : null}
+    </View>
     <StatisticsSummaryCards model={model} labels={labels} palette={colors} />
     <StatisticsHighlights model={model} labels={labels} palette={colors} onSelectHighlight={onSelectHighlight} />
     <StatisticsRankings model={model} palette={colors} Menu={Menu} renderSheet={renderRankingSheet}
@@ -374,18 +397,19 @@ export function StatisticsSummary({
   const loading = Boolean(model.loading);
   const error = Boolean(model.error);
   const empty = Boolean(model.empty);
+  const { width } = useWindowDimensions();
+  const inlineToolbar = width >= 768 && !renderToolbarControls && !loading && !error && !empty;
+  const toolbar = <StatisticsToolbar Menu={ToolbarMenu} renderControls={renderToolbarControls} model={model} labels={labels} palette={colors}
+    onChangeRange={onChangeRange} onChangeMediaTypes={onChangeMediaTypes} comparison={comparison}
+    onCompareMode={onCompareMode} onRefresh={onRefresh} />;
   return <View style={[styles.root, renderToolbarControls && styles.rootWithRail]}>
-    <StatisticsToolbar Menu={ToolbarMenu} renderControls={renderToolbarControls} model={model} labels={labels} palette={colors}
-      onChangeRange={onChangeRange}
-      onChangeMediaTypes={onChangeMediaTypes}
-      comparison={comparison}
-      onCompareMode={onCompareMode}
-      onRefresh={onRefresh} />
+    {!inlineToolbar ? toolbar : null}
     {error ? <StatisticsState kind="error" labels={labels} palette={colors} onRetry={onRetry} />
       : loading ? <StatisticsState kind="loading" labels={labels} palette={colors} />
         : empty ? <StatisticsState kind="empty" labels={labels} palette={colors} />
           : <StatisticsActivityOverview model={model} labels={labels} palette={colors}
-            onSelectHighlight={onSelectHighlight} Menu={ToolbarMenu} renderRankingSheet={renderRankingSheet} />}
+            onSelectHighlight={onSelectHighlight} Menu={ToolbarMenu} renderRankingSheet={renderRankingSheet}
+            toolbar={inlineToolbar ? toolbar : null} />}
   </View>;
 }
 
@@ -393,6 +417,9 @@ const styles = StyleSheet.create({
   root: { gap: 16, width: '100%' },
   rootWithRail: { gap: 0 },
   hero: { gap: 0, justifyContent: 'center' },
+  heroToolbarRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
+  heroToolbarTitle: { flex: 1, minWidth: 0 },
+  heroToolbarControls: { width: 360 },
   heroLine: { fontWeight: '700' },
   heroCaptionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, paddingBottom: 12 },
   heroCaptionCompact: { marginTop: 10, paddingBottom: 0 },

@@ -57,6 +57,23 @@ class StatisticsOverviewTests(FloppyApiTestCase):
 class StatisticsRefreshTests(FloppyApiTestCase):
     """POST /statistics/refresh."""
 
+    @patch("app.statistics_sync.background_refreshing", return_value=True)
+    def test_refresh_status_is_available_to_statistics_readers(self, _refreshing):
+        response = self.call_api(
+            "get", "api_statistics_refresh", params={"range_name": "This Year"},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.OK)
+        self.assertTrue(response.json()["refreshing"])
+        self.assertIsInstance(response.json()["range_stale"], bool)
+
+    def test_refresh_status_rejects_unknown_range(self):
+        response = self.call_api(
+            "get", "api_statistics_refresh", params={"range_name": "invalid"},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
+
     @patch("app.statistics_sync.request_manual_refresh")
     def test_refresh_valid_range(self, mock_schedule):
         """A valid predefined range schedules a refresh."""

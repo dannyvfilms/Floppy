@@ -28,6 +28,21 @@ test('library query maps filter-bar state to the shared API filter contract', ()
   });
 });
 
+test('separate entries keep distinct selection keys and write the addressed physical tracker', async () => {
+  const item = { media_type: 'movie', library_media_type: 'movie', media_id: '77', source: 'tmdb' };
+  const rows = mediaRowsFromPayload([3, 5].map(entry_id => ({ id: 42, item_id: 'tmdb_77', item, entry_id })));
+  assert.notEqual(rows[0].id, rows[1].id);
+  assert.deepEqual(rows.map(row => row.identity.itemId), [42, 42]);
+  const calls = [];
+  const actions = createRemoteLibraryActions((path, options) => { calls.push({ path, options }); });
+  await actions.load({ mediaType: 'movie', separate_entries: '1' });
+  await actions.update({ identity: rows[0].identity, values: { score: 8 } });
+  await actions.remove({ identity: rows[1].identity });
+  assert.equal(calls[0].options.query.separate_entries, '1');
+  assert.equal(calls[1].path, '/api/v1/media/movie/tmdb/77/history/3/?tracker_item_id=42&library_media_type=movie');
+  assert.equal(calls[2].path, '/api/v1/media/movie/tmdb/77/history/5/?tracker_item_id=42&library_media_type=movie');
+});
+
 test('library path uses the all-media endpoint for the all type', () => {
   assert.equal(libraryPath('all'), '/api/v1/media/');
   assert.equal(libraryPath('movie'), '/api/v1/media/movie/');

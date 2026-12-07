@@ -898,6 +898,8 @@ export function statisticsModelFromPayload(payload, selectedTypes = [], options 
     mediaTypeOptions: mediaTypeOptions(summaryStats, payload?.media_types?.available),
     selectedMediaTypes: payload?.media_types?.selected || null,
     building: Boolean(payload?.building),
+    refreshing: Boolean(payload?.refreshing),
+    rangeStale: Boolean(payload?.range_stale),
     scaleMax: stats.score_distribution?.scale_max || 10,
     rangeDays: numberValue(payload?.range?.days),
     rangeName: payload?.range?.range_name || '',
@@ -971,6 +973,9 @@ export function createRemoteStatisticsActions(request) {
         method: 'POST',
         form: { range_name: rangeName },
       });
+    },
+    loadRefreshStatus({ rangeName } = {}) {
+      return request(REFRESH_PATH + queryString({ range_name: rangeName }));
     },
   };
 }

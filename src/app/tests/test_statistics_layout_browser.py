@@ -1,6 +1,7 @@
 import datetime
 import os
 import re
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -111,6 +112,18 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                       .filter((c) => c.cardOverflows || c.textOverflows || c.offScreen)""",
                 )
                 self.assertEqual(spills, [])
+
+    def test_refresh_spinner_tracks_a_background_sweep(self):
+        with patch("app.statistics_sync.background_refreshing", return_value=False) as running:
+            page = self.open_statistics(390)
+            trigger = page.get_by_test_id("stats-refresh-trigger")
+            expect(trigger).to_have_attribute("aria-label", "Refresh statistics")
+            running.return_value = True
+            page.reload()
+            expect(trigger).to_have_attribute("aria-label", "Refreshing statistics")
+            expect(trigger.get_by_role("progressbar")).to_be_visible()
+            running.return_value = False
+            expect(trigger).to_have_attribute("aria-label", "Refresh statistics", timeout=10_000)
 
     def test_compact_metrics_scroll_between_headline_and_highlights(self):
         for width, height in ((320, 800), (390, 844), (780, 420)):
@@ -347,14 +360,17 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
         self.assertEqual(page.evaluate("window.__floppyBoostMarker"), "home")
 
     def test_dropdown_menus_stay_on_a_short_screen(self):
-        for width in (1100, 640, 320):
+        for width in (1100, 800, 640, 320):
             page = self.open_statistics(width, height=600)
             toolbar = page.get_by_test_id("stats-toolbar")
             buttons = toolbar.get_by_role("button").all()
-            self.assertEqual(len(buttons), 4 if width >= 769 else 3)
+            self.assertEqual(len(buttons), 3)
             positions = [button.bounding_box() for button in buttons]
             self.assertTrue(all(abs(box["y"] - positions[0]["y"]) <= 1 for box in positions))
-            menu_names = ("media", "range", "compare") if width >= 769 else ("media", "range")
+            if width >= 768:
+                hero = page.get_by_test_id("stats-hero-count").bounding_box()
+                self.assertLess(positions[0]["y"], hero["y"] + hero["height"])
+            menu_names = ("media", "range")
             for name in menu_names:
                 with self.subTest(width=width, menu=name):
                     page.get_by_test_id(f"stats-{name}-trigger").click()
@@ -364,7 +380,7 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                     self.assertGreaterEqual(bounds["y"], 0)
                     self.assertLessEqual(bounds["y"] + bounds["height"], 600)
                     self.assertLessEqual(bounds["x"] + bounds["width"], width)
-                    if width < 769 and name == "range":
+                    if name == "range":
                         menu.get_by_role("menuitem", name="Compare to:").click()
                         expect(menu.get_by_role("menuitem", name="Previous period")).to_be_visible()
                         expect(menu.get_by_role("menuitem", name="Last year")).to_be_visible()

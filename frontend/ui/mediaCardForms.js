@@ -100,6 +100,8 @@ export function normalizeTrackForm(payload) {
   }
   return {
     mediaType: source.mediaType || '',
+    runtimeLookupUrl: source.runtimeLookupUrl || '',
+    runtimeLibraryType: source.runtimeLibraryType || '',
     variant: source.variant || '',
     title: source.title || '',
     subtitle: source.titleSubtitle || source.subtitle || '',

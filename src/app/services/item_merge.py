@@ -53,12 +53,6 @@ from app.signals import merging_items
 logger = logging.getLogger(__name__)
 
 
-def _relation_key(relation):
-    """Return the (app_label, model_name) of a relation's model."""
-    meta = relation.related_model._meta
-    return (meta.app_label, meta.model_name)
-
-
 def _absorb_tv_rows(loser: Item, keeper: Item) -> None:
     """Move the loser's TV rows onto the keeper without dropping history."""
     for loser_tv in TV._base_manager.filter(item=loser):
@@ -180,12 +174,30 @@ def _move_children(row, twin) -> None:
                     play = twin.plays.select_for_update().get(external_id=child.external_id)
                     play.progress = max(play.progress, child.progress)
                     play.end_date = max(play.end_date, child.end_date)
+                    if child.observed_seconds is not None:
+                        play.observed_seconds = max(play.observed_seconds or 0, child.observed_seconds)
+                    if child.observed_started_at:
+                        play.observed_started_at = min(
+                            play.observed_started_at or child.observed_started_at,
+                            child.observed_started_at,
+                        )
+                    play.takeout_times = sorted(set(play.takeout_times) | set(child.takeout_times))
+                    if play.history_day is None:
+                        play.history_day = child.history_day
+                        play.history_order = child.history_order
+                        play.history_observed_at = child.history_observed_at
+                        play.window_start = child.window_start
+                        play.window_end = child.window_end
+                    play.estimated_seconds = None
+                    play.duration_evidence = []
                     play.from_takeout |= child.from_takeout
                     play.from_progress_report |= child.from_progress_report
                     play.from_history_sync |= child.from_history_sync
                     play.save(update_fields=[
                         "progress", "end_date", "from_takeout", "from_progress_report",
-                        "from_history_sync",
+                        "from_history_sync", "observed_seconds", "observed_started_at", "takeout_times",
+                        "history_day", "history_order", "history_observed_at",
+                        "window_start", "window_end", "estimated_seconds", "duration_evidence",
                     ])
                 child.delete()
 
@@ -194,6 +206,8 @@ def _repoint(loser: Item, keeper: Item) -> None:
     """Move everything referencing loser onto keeper."""
     for relation in Item._meta.related_objects:
         field = relation.field
+        if field.name in getattr(relation.related_model, "IMMUTABLE_ITEM_FIELDS", ()):
+            continue
         related_manager = relation.related_model._base_manager
         related_name = relation.related_model._meta.model_name
 
@@ -340,7 +354,7 @@ def dedupe_cross_provider_items(items: list[Item], preferred_source: str) -> lis
     """Collapse TV/season `Item`s that are a verified alias of another in the list.
 
     Multi-provider imports can leave a TMDB and a TVDB `Item` both tracking
-    the same show/season until `app.services.tv_provider_migration` next
+    the same show/season until `app.services.tv_switch_decision` next
     reconciles them (#620), and a user may legitimately track a show under
     both identities on purpose - in which case both trees stay, and only the
     non-preferred one should be hidden from render-time listings (#639).

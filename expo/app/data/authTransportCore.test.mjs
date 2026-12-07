@@ -452,10 +452,36 @@ test('signup posts the native JSON request and stores only cookies', async () =>
   assert.equal(state.status, 'authenticated');
   const signupCall = calls.find(call => call.url.endsWith('/accounts/signup/') && call.options.method === 'POST');
   assert.equal(signupCall.options.headers['X-Floppy-Client'], 'native');
-  assert.equal(signupCall.options.headers.Accept, 'application/json');
+  assert.equal(signupCall.options.headers.Accept, 'application/json, text/html;q=0.8');
+  assert.equal(signupCall.options.headers['Content-Type'], 'application/x-www-form-urlencoded');
+  assert.equal(signupCall.options.headers['X-CSRFToken'], 'signup-csrf');
+  assert.equal(new URLSearchParams(signupCall.options.body).get('csrfmiddlewaretoken'), 'signup-csrf');
   const stored = [...storage.values.values()].join('\n');
   assert.match(stored, /sessionid=signup-session/);
   assert.equal(stored.includes('signup-secret'), false);
+});
+
+test('signup requires server confirmation and preserves field errors', async () => {
+  for (const [reply, message] of [
+    [{ status: 400, body: { ok: false, errors: { username: ['That username is taken.'] } } }, 'That username is taken.'],
+    [{ body: { form: {}, html: '{"ok":true}' } }, 'Could not create the account.'],
+    [{ status: 403, body: '<html>Registration is closed</html>' }, 'Could not create the account.'],
+  ]) {
+    const storage = createStorage();
+    const { fetchImpl, calls } = createFetch([
+      { match: (url, options) => url.endsWith('/accounts/signup/') && options.method === 'GET',
+        respond: () => response({ setCookie: ['csrftoken=signup-csrf; Path=/'] }) },
+      { match: (url, options) => url.endsWith('/accounts/signup/') && options.method === 'POST',
+        respond: () => response(reply) },
+    ]);
+    const auth = createAuthTransport({ storage, fetchImpl });
+    await assert.rejects(auth.signUp({
+      serverUrl: 'https://floppy.example', username: 'nova', password1: 'example', password2: 'example',
+    }), error => error.code === AUTH_ERROR_CODES.INVALID_CREDENTIALS && error.message.includes(message));
+    assert.equal(auth.getState().status, 'signed_out');
+    assert.equal(storage.values.size, 0);
+    assert.equal(calls.length, 2);
+  }
 });
 
 test('recovery reports server field errors without keeping the password', async () => {

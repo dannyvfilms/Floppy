@@ -67,6 +67,7 @@ function dateRangePicker(options = {}) {
     initialMediaTypeOptions = [],
     initialSelectedMediaTypes = "",
     refreshUrl = "",
+    cacheStatusUrl = "/api/cache-status/",
     compareModeUpdateUrl = "",
     mediaTypesUpdateUrl = "",
     csrfToken = "",
@@ -111,6 +112,10 @@ function dateRangePicker(options = {}) {
     summaryStatsByType: {},
     consumptionStatsByType: {},
     refreshing: false,
+    refreshPollTimer: null,
+    refreshPollStopped: false,
+    refreshPollStarted: false,
+    refreshWaitSignaled: false,
     predefinedRanges,
     comparisonOptions,
 
@@ -296,6 +301,38 @@ function dateRangePicker(options = {}) {
           this.updateFilteredCharts();
         }
       });
+      if (!this.refreshPollStarted) {
+        this.refreshPollStarted = true;
+        this.pollRefreshStatus();
+      }
+    },
+
+    destroy() {
+      this.refreshPollStopped = true;
+      clearTimeout(this.refreshPollTimer);
+    },
+
+    async pollRefreshStatus() {
+      clearTimeout(this.refreshPollTimer);
+      if (this.refreshPollStopped || !this.isKnownPredefinedRange(this.selectedRange)) return;
+      try {
+        const params = new URLSearchParams({ cache_type: "statistics", range_name: this.selectedRange });
+        const response = await fetch(`${cacheStatusUrl}?${params.toString()}`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const status = await response.json();
+        if (this.refreshPollStopped) return;
+        this.refreshing = Boolean(status.is_refreshing || status.refresh_scheduled || status.background_refreshing);
+        if (status.is_refreshing && !this.refreshWaitSignaled) {
+          this.refreshWaitSignaled = true;
+          window.dispatchEvent(new CustomEvent('stats-cache-rebuild-started'));
+        }
+        if (!status.is_refreshing) this.refreshWaitSignaled = false;
+      } catch (error) {
+        console.warn("Statistics refresh status unavailable", error);
+      }
+      if (this.refreshing && !this.refreshPollStopped) {
+        this.refreshPollTimer = setTimeout(() => this.pollRefreshStatus(), 5000);
+      }
     },
 
     statisticsToolbarModel() {
@@ -881,50 +918,8 @@ function dateRangePicker(options = {}) {
           // banner. All page reloads go through CacheUpdater which guards on
           // data.exists before reloading, preventing blank-page races.
           window.dispatchEvent(new CustomEvent('stats-cache-rebuild-started'));
-
-          // Poll only to know when to stop the button spinner.
-          const maxAttempts = 180;
-          let attempts = 0;
-
-          const pollForCompletion = async () => {
-            attempts += 1;
-            try {
-              const params = new URLSearchParams({
-                cache_type: "statistics",
-                range_name: this.selectedRange,
-              });
-              const statusResponse = await fetch(
-                `/api/cache-status/?${params.toString()}`,
-              );
-
-              if (statusResponse.ok) {
-                const statusData = await statusResponse.json();
-                const stillRefreshing =
-                  statusData.is_refreshing ||
-                  statusData.refresh_scheduled ||
-                  !statusData.exists;
-
-                if (!stillRefreshing || attempts >= maxAttempts) {
-                  this.refreshing = false;
-                } else {
-                  setTimeout(pollForCompletion, 1000);
-                }
-              } else if (attempts >= 5) {
-                this.refreshing = false;
-              } else {
-                setTimeout(pollForCompletion, 1000);
-              }
-            } catch (error) {
-              console.error("Error polling cache status:", error);
-              if (attempts >= 5) {
-                this.refreshing = false;
-              } else {
-                setTimeout(pollForCompletion, 1000);
-              }
-            }
-          };
-
-          setTimeout(pollForCompletion, 1000);
+          this.refreshWaitSignaled = true;
+          this.pollRefreshStatus();
         } else {
           console.error("Failed to refresh statistics");
           this.refreshing = false;

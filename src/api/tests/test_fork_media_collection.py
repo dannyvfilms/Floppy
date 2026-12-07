@@ -3,6 +3,8 @@ from datetime import UTC, datetime
 from http import HTTPStatus as HTTP  # noqa: N814
 from unittest.mock import Mock, patch
 
+from django.urls import reverse
+
 from api.fork_views import MediaCollectionView
 from app.models import (
     CollectionEntry,
@@ -10,8 +12,10 @@ from app.models import (
     Item,
     MediaTypes,
     Sources,
+    Status,
 )
 from app.providers import services
+from app.services.floppy_identity import set_relationship
 
 from .base import FloppyApiTestCase
 
@@ -34,6 +38,29 @@ class MediaCollectionTests(FloppyApiTestCase):
             payload=payload or {},
             headers=self.auth_headers,
         )
+
+    def test_collection_list_loads_linked_movie_tracking_for_anime_copy(self):
+        movie = self.movie_medias[0]
+        type(movie).objects.filter(pk=movie.pk).update(score=8, status=Status.COMPLETED.value)
+        anime = Item.objects.create(
+            media_type="anime", source="mal", media_id="91001", title="Anime film", format="Movie",
+        )
+        entry = CollectionEntry.objects.create(user=self.user1, item=anime)
+        set_relationship(self.user1, anime.floppy_identity, movie.item.floppy_identity, "link")
+
+        response = self.call_api("get", "api_collection", headers=self.auth_headers)
+        row, = response.json()["results"]
+        self.assertEqual(row["id"], entry.pk)
+        self.assertEqual(row["item"]["floppy_id"], str(anime.floppy_identity.pk))
+        self.assertEqual(row["score"], 8)
+        self.assertEqual(row["card"]["rating"]["rateUrl"], reverse("update_media_score", args=("movie", movie.pk)))
+        self.assertEqual(row["card"]["quickStatus"]["identity"]["mediaType"], "movie")
+
+        self.client.force_login(self.user1)
+        rated = self.client.get(reverse("collection_list"), {"rating": "rated", "json": "1"})
+        self.assertEqual([row["id"] for row in rated.json()["items"]], [entry.pk])
+        unrated = self.client.get(reverse("collection_list"), {"rating": "not_rated", "json": "1"})
+        self.assertEqual(unrated.json()["items"], [])
 
     def test_put_is_idempotent_and_updates_resolution(self):
         """A repeat PUT reuses the entry and applies a quality upgrade."""
