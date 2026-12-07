@@ -20,6 +20,7 @@ from django.utils import timezone
 
 from app.cache_safety import ON_ERROR_PROCEED, acquire_lock, cache_add, release_lock
 from app.models import Item, MediaTypes, Sources, VideoGameLink, VideoGameTag, VideoPlay
+from app.services.youtube_duration import MAX_SESSION_GAP
 
 logger = logging.getLogger(__name__)
 
@@ -225,7 +226,7 @@ def refresh_game_tag(item_id):
             "release_year": game["year"][:8] if game else "",
             "content_format": (formats[0] if formats else "") or (
                 existing.content_format if existing else ""
-            ),
+            ) or "unknown",
             "runtime_seconds": runtime or (existing.runtime_seconds if existing else None) or 0,
             "checked_at": timezone.now(),
             "failures": 0,
@@ -354,6 +355,17 @@ def backfill_due_items(limit=20):
         video_game_tag__failures__lt=MAX_FAILURES,
     ) & (Q(video_game_tag__status=VideoGameTag.Status.FOUND) | Q(Exists(linked)))
     ids = list(base.filter(runtime_due).order_by("pk").values_list("pk", flat=True)[:limit])
+    if len(ids) < limit:
+        # Old runtime enrichment predates classification. Spend a share of
+        # this batch on the longest of those. Only past a session's length can
+        # live or archive change an estimate, so shorter videos are not fetched.
+        format_limit = min(limit - len(ids), max(1, limit // 4))
+        ids += list(base.filter(
+            video_game_tag__content_format="",
+            video_game_tag__runtime_seconds__gt=MAX_SESSION_GAP,
+            video_game_tag__failures__lt=MAX_FAILURES,
+            video_game_tag__checked_at__lte=now - UNAVAILABLE_BACKOFF,
+        ).order_by("-video_game_tag__runtime_seconds", "pk").values_list("pk", flat=True)[:format_limit])
     if len(ids) < limit:
         ids += list(
             base.filter(video_game_tag__isnull=True).values_list("pk", flat=True)[: limit - len(ids)]

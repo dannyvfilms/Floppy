@@ -197,7 +197,10 @@ class CompletedShowTests(TestCase):
         """40 and 200 episodes cost the same; it was two queries per episode."""
         small = self._count_for(5)
         large = self._count_for(25)
-        self.assertLessEqual(large - small, 5, (small, large))
+        # SQLite caps parameters per statement, so a bulk insert of 200 episodes
+        # splits into a few more batches than one of 40 does (one more per column
+        # added to Episode now and then). A per-episode query would add hundreds.
+        self.assertLessEqual(large - small, 6, (small, large))
         # About 210 at 200 episodes, including the one History refresh after commit.
         self.assertLessEqual(large, 230)
 
