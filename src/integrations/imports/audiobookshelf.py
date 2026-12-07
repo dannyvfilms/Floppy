@@ -478,14 +478,15 @@ class AudiobookshelfImporter:
                 "status": status,
                 "start_date": started_at,
                 "end_date": finished_at if is_finished else None,
-                "notes": "Format: Audiobook (Audiobookshelf)",
             },
             self._parse_datetime(progress_entry.get("lastUpdate")),
         )
+        # The format note only seeds a new entry; later syncs keep the user's notes.
         media, _ = app.models.Book.objects.update_or_create(
             user=self.user,
             item=item,
             defaults=defaults,
+            create_defaults={**defaults, "notes": "Format: Audiobook (Audiobookshelf)"},
         )
         return stamp_entry_source(media, ENTRY_SOURCE)
 
