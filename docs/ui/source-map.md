@@ -1815,3 +1815,7 @@ MangaBaka scheduled imports (issue #1635, 2026-12-01): `provider_views.ACCOUNT_C
 feeds the shared connection card; `provider_ui._mangabaka_sources` and `provider_forms` (`mangabaka_import`)
 feed the shared `ProviderFileImportView` on web and Expo; `integrations.views` (`mangabaka_connect`,
 `mangabaka_disconnect`, `import_mangabaka`) handles the posts.
+List order editing (issue #2280, 2026-12-07): `src/templates/lists/list_detail.html` and
+`src/templates/lists/components/smart_rules_builder.html` wrap their toolbars in `filter_bar reorder=can_edit`;
+`frontend/ui/mountFilterBar.jsx` reads and writes the page's `isOrderEditing`; `frontend/ui/FilterBar.jsx`
+draws the actions. Sortable and the reorder endpoints stay in the list templates and `src/lists/views_add_reorder.py`.
