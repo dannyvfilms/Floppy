@@ -79,6 +79,16 @@ class TrackerSource:
             for name in (("end_date", "start_date") if self.is_episode else ("end_date", "progressed_at"))
             if self.has_field(name)
         ]
+        if not self.is_episode and self.has_field("start_date"):
+            # A dropped entry with no finish date happened when it started.
+            whens.insert(
+                1 if self.has_field("end_date") else 0,
+                When(
+                    status=Status.DROPPED.value,
+                    start_date__isnull=False,
+                    then=F("start_date"),
+                ),
+            )
         if not whens:
             return F("created_at")
         return Case(*whens, default=F("created_at"), output_field=models.DateTimeField())

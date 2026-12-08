@@ -713,6 +713,8 @@ Status: `Partial / coexisting`
   migrate. Browser: Chromium compared desktop and phone fallback and shared menus
   and exercised edit/save. iOS and Android: Expo Go simulator/emulator component previews
   compared the button; signed-in detail flows were not exercised.
+  `helpers.current_entry_key` picks the entry both platforms edit (#2268).
+  Browser and iOS Simulator exercised a book with two reads; Android was not run.
 - `src/templates/app/components/fill_track.html`
 - `src/templates/app/components/fill_track_episode.html`
 - `src/templates/app/components/fill_track_episode_bulk.html`

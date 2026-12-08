@@ -1138,7 +1138,11 @@ class MediaSerializer(serializers.ModelSerializer):
             "updated_at": getattr(instance, "updated_at", None),
             "score": float(score) if score is not None else None,
             "scored_at": getattr(instance, "scored_at", None),
-            "status": StatusField().to_representation(instance),
+            # The title's status across its entries, as the web card shows it.
+            "status": get_media_status(
+                getattr(instance, "aggregated_status", None)
+                or getattr(instance, "status", None)
+            ),
             "progress": instance.progress if hasattr(instance, "progress") else None,
             "episodes_left": episodes_left,
             "total_episodes_left": total_episodes_left,
