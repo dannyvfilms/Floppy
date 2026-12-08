@@ -1215,14 +1215,17 @@ templates are compatibility/composition sources, not equally active parallel pag
 
 - Up Next rows have a "Hide caught-up shows" option (`hide_caught_up`, stored in the row's filters), drawn by shared `HomeScreenEditor` as a `ToggleChip` in the row editor for Expo and by the Django editor as a "Show/Hide Caught Up" chip for the browser. Both consumers carry the same payload; the browser editor stays Django/Alpine under the retirement conditions above. Browser row controls (`.home-settings-row-controls` in `input.css`) now wrap under the row name when the panel is narrow, so the name keeps 12rem instead of collapsing; wide panels keep one line. Browser: toggled, saved and reloaded at 1280x800 and 375x812; row layout checked at 1024, 1440 and 375 wide. iOS: Not verified (no simulator on the host). Android: Not verified (no emulator). Expo: structural only (bundle build and checks pass).
 - Last Watched preset starts TV on Episodes (`HomeScreenEditor` `addRow` and the Django `addRow` both seed `filters.media_subviews.tv = episodes`), and the shared row summary now lists each chosen family with its display level (`TV Shows: Episodes`), as the Django editor already did. Existing rows are untouched. Browser: Django editor and Expo Web at 375x812, before and after, saved and reloaded (`end_date` desc, TV + Movies, `tv: episodes`). iOS: Expo Go on an iPhone 16 simulator, signed in to a local server, the preset adds a row that reads `TV Shows: Episodes`; the unmodified build was not run there (shared component, baseline captured in Expo Web). Android: Not verified.
+- Web migration (#2235): the browser page now mounts shared `HomeScreenEditor`, which was rebuilt to the browser design (row chips, nested Filter menu, Add Row menu, list suggestions) so web and Expo draw one component and one menu is open at a time. `mountHomeScreen` keeps the theme colours, list search, per-section filter fields and the Django form post. `HomeReorderList` drags the whole row in the browser (SortableJS) and by handle in the app; `HomeColorInput` is the browser colour input or an app swatch dialog. The Django/Alpine editor and its CSS are removed. List suggestions now sit under the search field in the page flow instead of floating over it.
+- Model: `homeScreenModel` (`format`, `asList`, `statusValues`, `tagValues`, `mediaTypeValues`, `mediaSubviewValue`, `mediaSubviewLabel`, `filterPills`, `hasFilters`, `autoTitle`, `rowPlaceholder`, `sectionPreview`, `sortChoices`, `defaultDirection`, `chooseSort`, `defaultFilters`, `newRow`, `filterMenuFields`, `fieldSelectionLabel`, `isOptionSelected`, `applyFilter`, `toggleStatus`, `isStatusSelected`, `clearFilters`, `nextTagMode`, `savePayload`).
 - Purpose/usage: Home rows/filter/sort/list-backed sections.
-- Native readiness: `Primitives`. Browser evidence only; no iOS or Android runtime verification.
-- Status: `Partial / coexisting`. Browser server templates remain; Expo consumes shared React presentation.
-- Implementation: `src/templates/users/home_screen.html`, inline `homeScreenSettings()`, Alpine/SortableJS.
+- Native readiness: `Primitives`.
+- Status: `Web Migrated`. Presentation is fully React-owned; the Django template is the page shell, loading text and save form.
+- Implementation: `frontend/settings/HomeScreenEditor.jsx`, `frontend/settings/mountHomeScreen.jsx`, `frontend/pages/SettingsHomeScreenView.jsx`, `expo/app/surfaces/HomeSettingsSlot.jsx`.
 - Contract: nested order/labels/colors/collapse/menus, owned/collaborator/smart-list search, validation and payload.
-- Data: `src/users/home_screen.py`, Home config/search/filter handlers.
-- Reuse/blockers: editor model/filters shared; native reorder/drag-versus-click need proof.
-- Validation targets: `src/users/tests/views/test_home_screen.py`, `test_home_screen_menus.py`.
+- Data: `src/users/home_screen.py` (sections, translated labels), Home config/search/filter handlers.
+- Verification (2026-12-07): web, Django page compared with the previous page at 1280x900 and 390x844, plus Chromium tests for save, drag reorder, menus and list search. iOS, iPhone 16e (iOS 18.6, Expo Go): rows, Status menu and a save confirmed on the server; drag, hex colour dialog and list search not exercised. Android: not run.
+- Platform differences: the browser drags a whole row and uses the system colour picker; the app drags by the handle only, so scrolling still works, and takes a hex value in a dialog.
+- Validation targets: `src/users/tests/views/test_home_screen.py`, `test_home_screen_menus.py`, `scripts/homeScreenModel.test.mjs`.
 
 ### SET-PROVIDERS — Catalog and capability tabs
 
@@ -1417,6 +1420,8 @@ templates are compatibility/composition sources, not equally active parallel pag
 - First-party approval: the built-in Floppy app requests full account access and receives explicit consent wording; other applications retain the unverified-client warning and scoped permission list. `DeviceApproval` renders the browser approval island with a server fallback; account/method guards and first-party scope wording are tested. Browser approval remains a platform boundary and does not establish device verification.
 
 ### AUTH — Authentication and account security
+
+- Connect conflict message (`src/templates/socialaccount/messages/account_connected_other.txt`): says how to move a sign-in that another account owns. Consumers: browser Account Connections, which the Expo account screen opens in the browser, so no native change. Server-owned copy in the existing toast; status stays `Partial / coexisting`. Browser: verified at desktop and 390px. iOS: verified in Safari on the Simulator. Android: Not verified.
 
 - Shared `PasswordCard`, `AuthenticatorCard` and `RecoveryCodesCard` accept a session-required state from `AuthScreen`. Bearer account payloads retain profile/username access but withhold authenticator bootstrap and password/recovery actions; the cards display password sign-in guidance. Defaults preserve session and browser consumers. Server-rendering checks cover both states; browser appearance and actual iOS/Android runtime for this state are not verified. Ownership remains partial/coexisting, with existing server consumers retained until full parity.
 
