@@ -24,12 +24,15 @@ function inheritPageFont() {
   }
 }
 
-// The web's safe area is the --safe-* custom properties (input.css). Menus read it so
-// they stay out of a status rail, and it changes when the device turns or folds.
+// The web's safe area is the --safe-* custom properties (input.css). Menus keep out of
+// a status rail, not an ordinary notch (the same limits as --rail-* there), and the
+// rail moves when the device turns or folds.
 function readSafeArea() {
   const style = globalThis.window?.getComputedStyle?.(document.documentElement);
   const read = side => parseFloat(style?.getPropertyValue(`--safe-${side}`)) || 0;
-  return { top: read('top'), right: read('right'), bottom: read('bottom'), left: read('left') };
+  const past = (side, limit) => (read(side) > limit ? read(side) : 0);
+  const rail = { top: past('top', 48), right: past('right', 72), left: past('left', 72) };
+  return { ...rail, bottom: rail.top || rail.right || rail.left ? read('bottom') : 0 };
 }
 
 function SafeArea({ children }) {

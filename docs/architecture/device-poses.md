@@ -133,13 +133,15 @@ The closed front screen is 466 x 678. `window.screen` reports that in every pose
 
 ### Rules
 
-- **Use the safe-area variables, not a screen size.** `--safe-top`, `--safe-right`, `--safe-bottom` and `--safe-left`
-  are set in `src/static/css/input.css`. They are 0 where there is no rail or notch, so one rule covers every pose and
-  leaves other phones alone. A width breakpoint cannot do this: it also matches phones that have no rail.
+- **Use the rail variables, not a screen size.** `--safe-*` (in `src/static/css/input.css`) are what the system
+  reports, and ordinary phones report them too: up to about 68 at both sides of a phone turned sideways. To move
+  something out of the Duo's status area use `--rail-left`, `--rail-right` and `--rail-top`, which are 0 unless the
+  inset is too big to be a notch, so other phones and tablets do not change. A width breakpoint cannot do this: it
+  also matches phones that have no rail.
 - **Rail on the left or right:** keep content out of it. A full-screen overlay gets this for free when it uses the
   `fixed inset-0` classes, and so does a React Native `Modal`: a transparent border as wide as the rail keeps the
   contents inside while the dimmed background still covers the whole screen. Something placed against one edge uses
-  `max(<gap>, var(--safe-right))`. Never assume the rail is on the right.
+  `max(<gap>, var(--rail-right))`. Never assume the rail is on the right.
 - **Status row along the top (open, upright):** the top bar shares that row. It reserves only the corner the status
   icons use, through the `600px` to `767.98px` portrait rule in `input.css`. The same rule lifts the controls 5px so they sit level with the
   clock, as in the app. Popups start below the row, through the

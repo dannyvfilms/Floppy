@@ -761,6 +761,17 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
         page.keyboard.press("Escape")
         self.assertEqual(server_overlay(), {"right": width - 16, "cover": width})
 
+        # A notch is not a status rail: a sideways iPhone's insets move nothing.
+        page.evaluate(
+            """() => {
+                const style = document.documentElement.style;
+                style.setProperty('--safe-left', '68px');
+                style.setProperty('--safe-right', '68px');
+            }""",
+        )
+        self.assertEqual(server_overlay(), {"right": width - 16, "cover": width})
+        page.reload()
+
         for side in ("right", "left"):
             with self.subTest(side=side):
                 page.evaluate(
@@ -774,6 +785,19 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                     side,
                 )
                 box = open_sheet().bounding_box()
+                # The dimmed background still reaches both screen edges.
+                for x in (2, width - 2):
+                    self.assertTrue(
+                        page.evaluate(
+                            """x => {
+                                const hit = document.elementFromPoint(x, 300);
+                                return getComputedStyle(hit).backgroundColor !== 'rgba(0, 0, 0, 0)'
+                                    || [...hit.children].some(c =>
+                                        getComputedStyle(c).backgroundColor !== 'rgba(0, 0, 0, 0)');
+                            }""",
+                            x,
+                        ),
+                    )
                 self.assertLess(box["width"], before["width"] + 1)
                 if side == "right":
                     self.assertLessEqual(box["x"] + box["width"], width - 84)

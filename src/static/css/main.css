@@ -6177,12 +6177,19 @@ html[data-safari-rail] .detail-mobile-hero__backdrop {
   }
 }
 .fixed.inset-0, .fixed.right-0.left-0.pointer-events-none, body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) {
-  border-left: var(--safe-left) solid transparent;
-  border-right: var(--safe-right) solid transparent;
+  border-left: var(--rail-left) solid transparent;
+  border-right: var(--rail-right) solid transparent;
+}
+body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) > :first-child:empty, body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) > :first-child:has(> :only-child:empty) {
+  margin-left: calc(-1 * var(--rail-left));
+  margin-right: calc(-1 * var(--rail-right));
 }
 @media (min-width: 600px) and (max-width: 767.98px) and (orientation: portrait) {
   .fixed.inset-0, body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) {
-    border-top: var(--safe-top) solid transparent;
+    border-top: var(--rail-top) solid transparent;
+  }
+  body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) > :first-child:empty, body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) > :first-child:has(> :only-child:empty) {
+    margin-top: calc(-1 * var(--rail-top));
   }
 }
 :root {
@@ -6191,6 +6198,9 @@ html[data-safari-rail] .detail-mobile-hero__backdrop {
   --header-safe-top: var(--safe-top);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
+--rail-left: min(var(--safe-left), max(0px, (var(--safe-left) - 72px) * 100));
+--rail-right: min(var(--safe-right), max(0px, (var(--safe-right) - 72px) * 100));
+--rail-top: min(var(--safe-top), max(0px, (var(--safe-top) - 48px) * 100));
   --color-surface: #2a2f35;
   --color-surface-strong: #39404b;
   --color-surface-hover: #454d5a;
@@ -7185,8 +7195,8 @@ html.light .theme-toggle-icon-moon {
 }
 @media (max-width: 39.99rem) {
   .date-picker-popover {
-    left: max(0.75rem, var(--safe-left));
-    right: max(0.75rem, var(--safe-right));
+    left: max(0.75rem, var(--rail-left));
+    right: max(0.75rem, var(--rail-right));
     bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
     max-height: calc(100dvh - 1.5rem - env(safe-area-inset-bottom, 0px));
     border: 1px solid var(--color-border);
