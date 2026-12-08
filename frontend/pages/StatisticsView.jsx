@@ -49,8 +49,6 @@ export function StatisticsView({
   renderToolbarControls,
   renderRankingSheet,
   onRoleSortChange,
-  onStudioSortChange,
-  onTasteSortChange,
   onSelectPerson,
   onOpenPerson,
   onSelectItem,
@@ -87,8 +85,6 @@ export function StatisticsView({
       {show('talent') ? (talentState === 'ready'
         ? <StatisticsTalentSection model={talent} labels={labels} palette={palette}
           onRoleSortChange={onRoleSortChange}
-          onStudioSortChange={onStudioSortChange}
-          onTasteSortChange={onTasteSortChange}
           onSelectPerson={onSelectPerson} />
         : <StatisticsState kind={talentState === 'error' ? 'error' : 'loading'}
           labels={{ ...copy, loading: copy.loading }}

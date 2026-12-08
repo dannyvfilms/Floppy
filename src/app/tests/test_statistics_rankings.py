@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -7,6 +8,15 @@ from app.statistics_rankings import build_statistics_rankings, refresh_ranking_a
 
 
 class StatisticsRankingTests(SimpleTestCase):
+    def setUp(self):
+        patcher = patch("app.statistics_rankings._read_studios", return_value={})
+        self.studios = patcher.start()
+        self.addCleanup(patcher.stop)
+        for name, empty in (("_read_artist_countries", {}), ("_read_authors", ({}, {}))):
+            patcher = patch(f"app.statistics_rankings.{name}", return_value=empty)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     @patch("app.statistics_rankings.attach_list_art")
     def test_snapshot_picks_up_artwork_after_background_fetch(self, attach):
         row = {"kind": "game", "artItemId": 12, "image": "poster"}
@@ -106,3 +116,56 @@ class StatisticsRankingTests(SimpleTestCase):
         self.assertEqual(
             rankings["contributorRows"][row["key"]]["landscape"], row["landscape"]
         )
+
+    @patch("app.statistics_rankings.attach_list_art")
+    @patch("app.statistics_rankings._rated_titles", return_value=[])
+    @patch("app.statistics_rankings._read_album_years", return_value={7: 1994})
+    @patch("app.statistics_rankings._read_metadata")
+    def test_decades_studios_and_complete_type_counts(
+        self, metadata, _years, _rated, _art
+    ):
+        item = {
+            "id": 1,
+            "title": "A Movie",
+            "source": "tmdb",
+            "media_id": "1",
+            "image": "",
+            "genres": [],
+            "release_datetime": datetime(1999, 3, 31, tzinfo=UTC),
+            "country": "",
+            "languages": [],
+        }
+        metadata.return_value = ({1: item}, {1: []})
+        # Two spellings of one studio on one title count that title once.
+        self.studios.return_value = {1: ["Northlight", "NORTHLIGHT"]}
+        acc = SimpleNamespace(
+            top_played_by_type={
+                "movie": {1: {"item_id": 1, "minutes": 120, "plays": 2}}
+            },
+            music_rollups={
+                "tracks": {
+                    "9": {
+                        "id": 9,
+                        "title": "Song",
+                        "album_id": 7,
+                        "minutes": 4,
+                        "plays": 1,
+                    }
+                }
+            },
+            podcast_rollups={"shows": {}},
+            minutes_by_type={"movie": 120, "music": 4},
+        )
+        user = Mock(rating_scale_max=10)
+        user.get_enabled_media_types.return_value = ["movie", "music"]
+        rankings = build_statistics_rankings(acc, user, [], None, None)
+        decades = rankings["interests"]["decades"]
+        self.assertEqual(decades["movie"][0]["title"], "1990s")
+        self.assertEqual(decades["music"][0]["title"], "1990s")
+        studio = rankings["interests"]["studios"]["movie"]
+        self.assertEqual(len(studio), 1)
+        self.assertEqual((studio[0]["minutes"], studio[0]["count"]), (120, 1))
+        self.assertEqual(rankings["counts"]["movie"], {"count": 2, "unit": "plays"})
+        self.assertEqual(rankings["counts"]["music"], {"count": 1, "unit": "plays"})
+        self.assertIn("decades", rankings["interestModes"])
+        self.assertIn("studios", rankings["interestModes"])

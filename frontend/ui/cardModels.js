@@ -100,25 +100,6 @@ export function relatedCardModel(item = {}, highlighted = false) {
   };
 }
 
-// A row in a ranked list (Statistics): rank, thumbnail, title and one line, either a rating or text.
-export function rankedRowModel(item = {}, index = 0, { round = false } = {}) {
-  const text = item.value || item.subtitle;
-  return {
-    layout: 'row',
-    rowSize: 'compact',
-    rank: item.rank || index + 1,
-    artworkShape: round ? 'round' : undefined,
-    shape: 'square',
-    href: item.href,
-    image: image(item.image),
-    title: item.title,
-    lines: text ? [{ clamp: true, join: 'plain', parts: [{ text, ...(item.value ? { score: true } : {}) }] }] : [],
-    statusChip: null,
-    cornerChips: [],
-    actions: null,
-  };
-}
-
 // ---- Music and podcasts -------------------------------------------------------------------
 
 const MONTHS = ['Jan.', 'Feb.', 'March', 'April', 'May', 'June', 'July', 'Aug.', 'Sept.', 'Oct.', 'Nov.', 'Dec.'];
