@@ -355,6 +355,7 @@ def populate_album_tracks(album: Album) -> int:
 - Plex imports (`src/integrations/imports/plex.py`) can also import music history with `defer_cover_prefetch=True` for faster batch processing.
 - Plays (`media.play`) only update existing Music rows; scrobbles (`media.scrobble`) create or advance progress/history.
 - Metadata resolution prefers MBIDs (recording/release/release-group/artist) and falls back to MusicBrainz search; payload validation drops mismatched MBIDs to avoid hijacking the wrong artist/album/track.
+- A listen without an artist MBID joins an identified same-name artist only when that artist holds its release, recording or album title, or the user already tracks it (`_find_library_artist`). The artist-only MusicBrainz search is skipped when the library answers this.
 - Healing on scrobble:
   - Attaches artist MBID when found and triggers discography sync.
   - Dedupes albums/tracks by normalized title and re-homes trackers and Music rows to the canonical records.

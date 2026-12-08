@@ -15,7 +15,11 @@ from app.providers import services
 from app.services.synced_status import keep_held_status
 from integrations import import_progress
 from integrations.imports import helpers
-from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
+from integrations.imports.helpers import (
+    MediaImportError,
+    MediaImportUnexpectedError,
+    save_tracked_entry,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -375,11 +379,13 @@ class HardcoverAccountSync(HardcoverImporter):
             return
 
         notes = (entry.get("review_raw") or entry.get("private_notes") or "").strip()
-        model.objects.update_or_create(
-            user=self.user,
-            item=item,
-            defaults=defaults,
-            create_defaults={**defaults, "notes": notes, "entry_source": ENTRY_SOURCE},
+        save_tracked_entry(
+            model,
+            self.user,
+            item,
+            existing,
+            defaults,
+            {**defaults, "notes": notes, "entry_source": ENTRY_SOURCE},
         )
         counts[MediaTypes.BOOK.value] += 1
         counts["updated" if existing else "created"] += 1

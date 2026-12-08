@@ -26,6 +26,7 @@ from integrations.imports.helpers import (
     MediaImportError,
     decrypt_or_raise,
     retry_on_lock,
+    save_tracked_entry,
 )
 from integrations.imports.koreader import KoreaderImporter
 from integrations.safe_fetch import SelfHostedUrlError, send_to_self_hosted
@@ -126,11 +127,13 @@ def write_reading_progress(
         getattr(existing, field) == value for field, value in defaults.items()
     ):
         return None
-    model.objects.update_or_create(
-        user=user,
-        item=item,
-        defaults=defaults,
-        create_defaults={**defaults, "entry_source": entry_source},
+    save_tracked_entry(
+        model,
+        user,
+        item,
+        existing,
+        defaults,
+        {**defaults, "entry_source": entry_source},
     )
     return existing is None
 

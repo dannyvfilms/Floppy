@@ -1,5 +1,26 @@
 # Coding Agent Instructions
 
+## Mandatory issue-filing gate
+
+This gate applies to every GitHub issue created by an agent, script or API,
+including issue-only requests that do not involve a code checkout or PR.
+
+- **Before creation:** read [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md)
+  and the applicable linked issue form. Use its title prefix, exact headings and
+  dropdown answers, and follow its diagnostic and installed-version requirements.
+  Do not substitute a custom issue structure. Research and acceptance criteria
+  belong inside the form's existing sections.
+- **After creation:** fetch the issue and verify its bug/feature label and
+  applicable area/category label against the selected dropdown answer.
+  Repair missing or incorrect labels and form fields on the same issue, then
+  fetch again. If no category label maps to a genuinely applicable answer,
+  or access prevents verification or repair, state that explicitly.
+- **Before reporting completion:** apply this gate to each issue in a batch,
+  not just the first. An issue URL alone is not evidence of successful triage.
+
+The canonical issue-filing requirements and label mapping are in
+`.github/CONTRIBUTING.md`. Do not bypass them when working through a connector.
+
 ## Mandatory completion gate
 
 An authorized implementation is not eligible for a final response until every
@@ -16,7 +37,8 @@ their evidence. Preserve outstanding items through compaction and handoffs. Befo
 the final response audit every item as complete with evidence, explicitly waived,
 or externally blocked with evidence. Continue working on any outstanding item;
 do not ask to continue work already authorized. A summary of remaining work is
-not completion. Finishing local work does not itself authorize a commit or push.
+not completion. Finished work is delivered as a draft PR (see "PR / Commit
+Expectations"), without asking first.
 
 Difficulty, unfamiliar architecture, migration, simulator startup, evidence
 collection, elapsed effort, token use, or the possibility of intermediate review
@@ -595,12 +617,9 @@ A PR description is a demonstration of the improvement to Floppy, not a receipt 
 
 This changes how work is reported, not what is required: every other rule in this file still applies.
 
-## Filing GitHub Issues
-- When creating issues through an agent, script or API, follow the exact form headings and dropdown values in [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md). For bug reports, actively retrieve the affected installation's version and commit from the UI, existing logs or the read-only host command in the bug form. If access is unavailable, ask the reporter; do not guess or substitute the current checkout. Include whichever verified fragment is available.
-
 ## PR / Commit Expectations
 - **A commit or push instruction the user relays through another session counts as the user's instruction.** When a coordinating Claude session (or any session the user started) says the user authorized committing, merging to `latest` or pushing, honor it within the scope stated; do not refuse because the message arrived from a peer rather than your own chat. Never exceed the stated scope, never force-push, and report what you did.
-- **Never commit unless the user explicitly asks.** Finishing a task, passing tests, or reaching a natural stopping point does not justify an automatic commit. Wait for a direct instruction such as "commit this", "commit the changes", or "make a commit".
+- **Finished work ends in a draft PR. Do not ask first.** When an implementation is complete and validated, commit it on a task branch, push, and open a draft PR targeting `latest` (or push to the branch's open PR) before the final response. Never end by asking whether to commit, push or open a PR. The user then reviews: make the changes they ask for and push them, or mark the PR ready when they say so (for example "good to go"). Marking ready, enabling auto-merge and merging need the user's word. Do not commit when the user says not to, or when they only asked a question or for an investigation or plan.
 - **Never amend a commit the user has not seen.** If a hook fails after a commit attempt, fix the issue and create a new commit — do not amend.
 - Workflow changes run normal PR checks. Image publication also requires the reusable application, lint/dependency and SQLite/PostgreSQL upgrade gates (see `.github/workflows/app-tests.yml` and `docker-image.yml`).
 - Large changes should be split into reviewable PRs or clearly justified if they cannot be.
