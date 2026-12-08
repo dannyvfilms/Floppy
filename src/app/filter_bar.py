@@ -296,9 +296,14 @@ def _field_state(state, sections):
 def build_filter_bar_props(context, *, endpoint, target, form_id, surface,
                            ranges=False, platform_multi=False,
                            media_types=None, views=None, saved_views=None,
-                           state=None):
+                           state=None, reorder=False):
     """Return the JSON props for the universal FilterBar."""
-    filter_data = context.get("filter_data") or context.get("list_filter_data") or {}
+    filter_data = (
+        context.get("filter_data")
+        or context.get("list_filter_data")
+        or context.get("smart_filter_data")
+        or {}
+    )
     state = state or context.get("media_list_filter_state") \
         or context.get("list_filter_state") or {}
     if not isinstance(state, dict):
@@ -308,12 +313,14 @@ def build_filter_bar_props(context, *, endpoint, target, form_id, surface,
         if str(value).lower() != "all"
     ]
     sort_choices = context.get("sort_choices") or []
-    if not context.get("supports_critic_rating_sort"):
-        sort_choices = [(value, label) for value, label in sort_choices
-                        if value != "critic_rating"]
-    if not filter_data.get("show_authors"):
-        sort_choices = [(value, label) for value, label in sort_choices
-                        if value != "author"]
+    # A list's view already decides its sorts; these two gates are the library's.
+    if surface != "list":
+        if not context.get("supports_critic_rating_sort"):
+            sort_choices = [(value, label) for value, label in sort_choices
+                            if value != "critic_rating"]
+        if not filter_data.get("show_authors"):
+            sort_choices = [(value, label) for value, label in sort_choices
+                            if value != "author"]
 
     sections = _sections(
         context, filter_data, state, platform_multi=platform_multi,
@@ -396,6 +403,8 @@ def build_filter_bar_props(context, *, endpoint, target, form_id, surface,
         "direction": str(_("Direction")),
         "ascending": str(_("ascending")),
         "descending": str(_("descending")),
+        "editOrder": str(_("Edit Item Order")),
+        "doneOrder": str(_("Done Editing Order")),
     }
 
     return {
@@ -411,6 +420,7 @@ def build_filter_bar_props(context, *, endpoint, target, form_id, surface,
             "savedViews": saved_view_options,
             "ranges": range_options,
             "sections": sections,
+            "reorder": bool(reorder),
         },
         "filters": filters,
         "labels": labels,

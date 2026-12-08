@@ -6645,7 +6645,7 @@
     },
     "frontend/ui/mountFilterBar.jsx": {
       "register": "FILTERS",
-      "purpose": "Django/browser integration for the shared filter bar: mirror the page Alpine filter state, write media-type, status, sort, range and attribute-section intents into the existing form, and refresh through the existing htmx/URL boundary while the server toolbar remains the fallback."
+      "purpose": "Django/browser integration for the shared filter bar: mirror the page Alpine filter state, write media-type, status, sort, range and attribute-section intents into the existing form, toggle list order editing and smart-rule autosave where the page has them, and refresh through the existing htmx/URL boundary while the server toolbar remains the fallback."
     },
     "frontend/ui/mountHistoryFeed.jsx": {
       "register": "HISTORY",
