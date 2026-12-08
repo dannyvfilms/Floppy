@@ -38,6 +38,7 @@ from app.models import (
     Music,
     Status,
 )
+from users.models import READING_MEDIA_TYPES
 
 MODEL_MAP = {
     MediaTypes.TV.value: TV,
@@ -1490,6 +1491,19 @@ def entry_activity_key(entry):
         entry.start_date or entry.created_at,
         entry.created_at,
     )
+
+
+def current_entry_key(entry):
+    """Sort key for the entry a title's page shows, edits and checks in.
+
+    The highest wins. A book, comic or manga being read now outranks history with
+    later dates; otherwise the most recently active entry wins.
+    """
+    reading_now = (
+        entry.status == Status.IN_PROGRESS.value
+        and entry.item.media_type in READING_MEDIA_TYPES
+    )
+    return (reading_now, *entry_activity_key(entry))
 
 
 def progress_activity(media):
