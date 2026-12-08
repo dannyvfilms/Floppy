@@ -1716,7 +1716,12 @@ def media_details(
     ):
         runtime_media = current_instance
         if runtime_media is None and detail_item is not None:
-            runtime_model = apps.get_model(app_label="app", model_name=media_type)
+            # Grouped anime is a show row under an anime route, so the
+            # wrapper follows the item's type.
+            runtime_model = apps.get_model(
+                app_label="app",
+                model_name=detail_item.media_type,
+            )
             runtime_media = runtime_model(item=detail_item)
 
         if runtime_media is not None and isinstance(media_metadata, dict):

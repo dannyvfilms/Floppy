@@ -12171,6 +12171,62 @@ class MediaDetailsViewTests(TestCase):
         self.assertEqual(list_response.status_code, 200)
         self.assertContains(list_response, "2h 37min")
 
+    @patch("app.providers.services.get_media_metadata")
+    def test_untracked_grouped_anime_details_count_released_episodes(
+        self,
+        mock_get_metadata,
+    ):
+        """An untracked grouped anime is wrapped as a show, not flat anime (#2308)."""
+        Item.objects.create(
+            media_id="459453",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title="To Be Hero X",
+            image="http://example.com/show.jpg",
+            runtime_minutes=24,
+        )
+        Item.objects.create(
+            media_id="459453",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=1,
+            episode_number=1,
+            title="Episode 1",
+            runtime_minutes=24,
+            release_datetime=timezone.now() - timedelta(days=1),
+        )
+        mock_get_metadata.return_value = {
+            "media_id": "459453",
+            "title": "To Be Hero X",
+            "media_type": MediaTypes.ANIME.value,
+            "source": Sources.TVDB.value,
+            "source_url": "https://thetvdb.com/series/to-be-hero-x",
+            "image": "http://example.com/show.jpg",
+            "synopsis": "Test synopsis",
+            "details": {"runtime": "24m"},
+            "related": {},
+        }
+
+        with self.assertNoLogs("app.models.manager", level="WARNING"):
+            response = self.client.get(
+                reverse(
+                    "media_details",
+                    kwargs={
+                        "source": Sources.TVDB.value,
+                        "media_type": MediaTypes.ANIME.value,
+                        "media_id": "459453",
+                        "title": "to-be-hero-x",
+                    },
+                ),
+                follow=True,
+            )
+
+        self.assertEqual(
+            response.context["media"]["details"]["total_runtime"],
+            "24min",
+        )
+
     @patch("app.providers.openlibrary.book")
     def test_audiobookshelf_book_details_does_not_call_openlibrary(
         self,
