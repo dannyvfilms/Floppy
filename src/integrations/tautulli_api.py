@@ -132,7 +132,18 @@ class TautulliClient:
 
     def metadata(self, rating_key):
         """Return Plex metadata for one item, ``{}`` when it no longer exists."""
-        data = self.call("get_metadata", rating_key=rating_key)
+        try:
+            data = self.call("get_metadata", rating_key=rating_key)
+        except TautulliError as error:
+            if "Unable to retrieve metadata" not in str(error):
+                raise
+            # Tautulli says this for a deleted item and also while Plex is down.
+            # Only the first may be skipped past, or an outage loses history.
+            status = self.call("server_status")
+            if not isinstance(status, dict) or status.get("connected") is not True:
+                msg = "Tautulli cannot reach Plex."
+                raise TautulliError(msg) from None
+            return {}
         return data if isinstance(data, dict) else {}
 
     def iter_history(self, user_id, *, after=None):
