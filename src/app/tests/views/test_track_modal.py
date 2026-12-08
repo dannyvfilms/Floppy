@@ -2685,6 +2685,8 @@ class AnimeSeasonCardTrackModalTests(TestCase):
             "/details/tvdb/anime/459453/to-be-hero-x/season/0": "anime",
             "/details/tvdb/tv/459453/to-be-hero-x": "tv",
         }
+        show = Item.objects.get(media_type=MediaTypes.TV.value, media_id="459453")
+        pages[f"/floppy/show/{show.floppy_identity.pk}/?fragment=secondary"] = "anime"
         season_metadata = {
             "media_id": "459453",
             "source": Sources.TVDB.value,

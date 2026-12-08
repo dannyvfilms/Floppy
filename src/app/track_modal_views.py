@@ -949,6 +949,13 @@ def _opened_from_anime_page(request, media_id):
         match = resolve(path)
     except Resolver404:
         return False
+    # A tracked title's page has a permanent address that names no library.
+    if match.url_name == "floppy_identity_detail":
+        return Item.objects.filter(
+            floppy_identity__pk=match.kwargs["public_id"],
+            media_id=media_id,
+            library_media_type=MediaTypes.ANIME.value,
+        ).exists()
     return str(match.kwargs.get("media_id")) == str(media_id) and (
         match.url_name == "anime_season_details"
         or match.kwargs.get("media_type") == MediaTypes.ANIME.value
