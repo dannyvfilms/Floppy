@@ -681,6 +681,11 @@ native uses its existing adaptive sheet. iOS and Android: Expo Go simulator and
 emulator preview compared the shared button before and after; the full signed-in
 detail flow was not exercised. Browser: Chromium compared desktop and phone
 legacy fallbacks with the shared menu after an edit and exercised the edit flow.
+A title with several entries shows one current entry on the page, after a save
+and in the app's Edit action: the read in progress, otherwise the latest one.
+Dropped counts as finished, so it offers Add new entry (#2268). Browser: a
+Dropped and a Completed book read were saved, reloaded, checked in and stopped.
+iOS Simulator: signed-in book detail and Edit. Android: not run.
 
 Media Details uses shared `DetailSecondary`, `DetailMetadata`, `DetailWatchProviders`,
 `DetailStudios`, `DetailPromotedFacts` and `DetailMediumExtras` for Expo's saved
