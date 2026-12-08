@@ -2,16 +2,16 @@ import json
 import logging
 from contextlib import suppress
 from datetime import UTC, date
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
 
 from django import forms
-from django.apps import apps
 from django.conf import settings
+from django.core.exceptions import ObjectDoesNotExist
 from django.http import Http404
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, render
-from django.urls import reverse
+from django.urls import Resolver404, get_script_prefix, resolve, reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.utils.timezone import datetime
@@ -941,6 +941,20 @@ def _rewatch_action(media, media_type):
     return None
 
 
+def _opened_from_anime_page(request, media_id):
+    """Whether the modal was opened from this title's anime show or season page."""
+    return_url = request.GET.get("return_url") or request.GET.get("next") or ""
+    path = urlsplit(return_url).path.removeprefix(get_script_prefix().rstrip("/"))
+    try:
+        match = resolve(path)
+    except Resolver404:
+        return False
+    return str(match.kwargs.get("media_id")) == str(media_id) and (
+        match.url_name == "anime_season_details"
+        or match.kwargs.get("media_type") == MediaTypes.ANIME.value
+    )
+
+
 def _render_standard_track_modal(
     request,
     source,
@@ -959,14 +973,14 @@ def _render_standard_track_modal(
     """Build and render the standard media track modal context."""
     instance_id = request.GET.get("instance_id") or request.POST.get("instance_id")
     if instance_id:
-        model = apps.get_model(app_label="app", model_name=media_type)
         try:
             media = BasicMedia.objects.get_media(
                 request.user,
                 media_type,
                 instance_id,
             )
-        except model.DoesNotExist:
+        # An anime lookup falls back to TV, so either model can be the one missing.
+        except ObjectDoesNotExist:
             media = None
             instance_id = None
     elif request.GET.get("is_create"):
@@ -1128,6 +1142,10 @@ def _render_standard_track_modal(
         route_library_media_type = metadata.get("library_media_type")
         if media_type == MediaTypes.SEASON.value:
             title += f" S{season_number}"
+            # Season metadata says TV even for anime, and a season filed under
+            # TV never shows as tracked on the anime page it was added from.
+            if _opened_from_anime_page(request, media_id):
+                route_library_media_type = MediaTypes.ANIME.value
         item_lookup = {
             "media_id": media_id,
             "source": source,
