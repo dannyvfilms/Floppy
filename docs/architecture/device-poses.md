@@ -94,6 +94,16 @@ Three rules keep this working, each learned from a fault that is easy to reprodu
 the content about 35 points above the sheet's edge. To check a change here, open Edit Tracking on the closed Duo
 simulator, tap a date and type in Tags after switching sections; a rail that only looks right is not enough.
 
+## The top row in the app (open, upright)
+
+Held open and upright, the Duo has one row along the top that only its right corner uses, by the clock and the signal.
+The app puts its own top bar (menu button, then search, as on a phone and in the PWA) in that row and reserves the
+corner. The system navigation bar is hidden there, because it swallows taps across the whole row even where it is
+empty; a drag in from the left edge goes back. It returns while a rail dialog is up, to hold the close button. Beside
+an open menu there may not be room next to the clock, so the bar sits just below it. `usesTopRow` and `topRowPadding`
+(`expo/app/safeAreaSpacing.mjs`) hold the rule and the width of the corner, which the system does not report, so it is
+measured.
+
 ## Checking a pose
 
 Both platforms have a small readout of the pose and window size, off by default:
