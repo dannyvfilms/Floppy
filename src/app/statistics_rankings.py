@@ -4,16 +4,20 @@ from collections import defaultdict
 from itertools import islice
 
 from django.conf import settings
+from django.urls import reverse
+from django.utils.text import slugify
 from django.utils.translation import gettext
 
 from app.history_artwork import attach_list_art
-from app.models import Item, ItemTag, MediaTypes
+from app.models import Album, Artist, Item, ItemStudioCredit, ItemTag, MediaTypes
+from app.statistics_day_builder import _country_name_from_code
 from app.statistics_goal_cards import (
     _item_href,
     _music_track_href,
     _podcast_href,
     _rated_titles,
 )
+from app.stats_reading import _extract_item_authors, _fetch_reading_items_with_authors
 from app.stats_utils import _coerce_genre_list
 from app.templatetags import app_tags
 
@@ -69,7 +73,7 @@ def _read_metadata(user, item_ids):
     return items, tags
 
 
-def _ordinary_rows(acc, items, tags):
+def _ordinary_rows(acc, items, tags, studios, authors):
     for kind, entries in acc.top_played_by_type.items():
         if kind in {"music", "podcast"}:
             continue
@@ -84,7 +88,7 @@ def _ordinary_rows(acc, items, tags):
                 count, unit = activity["episode_count"], "episodes"
             elif kind in READING:
                 count, minutes = round(minutes), activity.get("duration_minutes", 0)
-                unit = "chapters" if kind == "manga" else "pages"
+                unit = {"manga": "chapters", "comic": "issues"}.get(kind, "pages")
             elif kind == "boardgame":
                 minutes = activity.get("duration_minutes", 0)
             elif kind == "game":
@@ -106,10 +110,11 @@ def _ordinary_rows(acc, items, tags):
                 "genres": _coerce_genre_list(item["genres"]),
                 "tags": tags[item["id"]],
                 "years": [str(release.year)] if release else [],
+                "decades": [_decade(release.year)] if release else [],
+                "studios": studios.get(item["id"], []),
+                "authors": authors.get(item["id"], []) if kind in READING else [],
                 "countries": [
-                    {"united states of america": "United States"}.get(
-                        item["country"].casefold(), item["country"]
-                    )
+                    _country_label(item["country"])
                 ]
                 if item["country"]
                 else [],
@@ -118,7 +123,88 @@ def _ordinary_rows(acc, items, tags):
             yield row, memberships
 
 
-def _listening_rows(acc):
+def _decade(year):
+    return f"{year // 10 * 10}s"
+
+
+def _read_studios(item_ids):
+    """Studio names per item, one batched query for the ranked items."""
+    studios = defaultdict(list)
+    for batch in _batches(item_ids):
+        for item_id, name in ItemStudioCredit.objects.filter(item_id__in=batch).values_list(
+            "item_id", "studio__name"
+        ):
+            studios[item_id].append(name)
+    return studios
+
+
+def _read_album_years(tracks):
+    album_ids = list({raw["album_id"] for raw in tracks if raw.get("album_id")})
+    years = {}
+    for batch in _batches(album_ids):
+        years.update(
+            (album_id, released.year)
+            for album_id, released in Album.objects.filter(
+                id__in=batch, release_date__isnull=False
+            ).values_list("id", "release_date")
+        )
+    return years
+
+
+def _country_label(name):
+    """Give one country one row, whichever provider named it."""
+    return {
+        "united states of america": "United States",
+        "united kingdom of great britain and northern ireland": "United Kingdom",
+    }.get(name.casefold(), name)
+
+
+def _read_artist_countries(tracks):
+    artist_ids = list({raw["album_artist_id"] for raw in tracks if raw.get("album_artist_id")})
+    countries = {}
+    for batch in _batches(artist_ids):
+        countries.update(
+            (artist_id, _country_label(_country_name_from_code(code.upper())))
+            for artist_id, code in Artist.objects.filter(id__in=batch)
+            .exclude(country="")
+            .exclude(country__isnull=True)
+            .values_list("id", "country")
+        )
+    return countries
+
+
+def _read_authors(item_ids):
+    """Read author names per reading title, and the people who have a page."""
+    authors, people = {}, {}
+    for batch in _batches(item_ids):
+        for item_id, item in _fetch_reading_items_with_authors(batch).items():
+            credited = _extract_item_authors(item)
+            authors[item_id] = [author["name"] for author in credited]
+            for author in credited:
+                if author.get("source") and author.get("person_id"):
+                    people.setdefault(
+                        author["name"].strip().casefold(), _author_profile(author)
+                    )
+    return authors, people
+
+
+def _author_profile(author):
+    return {
+        "kind": "person",
+        "source": author["source"],
+        "personId": author["person_id"],
+        "href": reverse(
+            "person_detail",
+            kwargs={
+                "source": author["source"],
+                "person_id": author["person_id"],
+                "name": slugify(author["name"]) or "person",
+            },
+        ),
+    }
+
+
+def _listening_rows(acc, album_years, artist_countries):
     for raw in acc.music_rollups["tracks"].values():
         if not (title := raw.get("title")):
             continue
@@ -137,6 +223,12 @@ def _listening_rows(acc):
             row,
             {
                 "genres": raw.get("genres", []),
+                "decades": [_decade(album_years[raw["album_id"]])]
+                if raw.get("album_id") in album_years
+                else [],
+                "countries": [artist_countries[raw["album_artist_id"]]]
+                if raw.get("album_artist_id") in artist_countries
+                else [],
                 "artists": [raw["artist"]] if raw.get("artist") else [],
                 "albums": [raw["album"]] if raw.get("album") else [],
             },
@@ -157,11 +249,28 @@ def _listening_rows(acc):
             )
 
 
+def _add_untimed_authors(buckets, reading):
+    """Keep authors whose books have pages read but no reading time."""
+    for kind in READING:
+        for author in (reading.get(kind) or {}).get("top_authors") or []:
+            key = (kind, author["name"].strip().casefold())
+            if key in buckets:
+                continue
+            buckets[key] = {
+                "title": author["name"],
+                "minutes": 0,
+                "count": author["titles"],
+                "rows": [],
+            }
+            if author.get("source") and author.get("person_id"):
+                buckets[key]["person"] = _author_profile(author)
+
+
 def _rank(row):
     return (row["minutes"], row["count"], row["title"].casefold())
 
 
-def build_statistics_rankings(acc, user, platforms, start, end):
+def build_statistics_rankings(acc, user, platforms, start, end, reading=None):
     """Rank actual activity and keep the leading contributors for drill-down."""
     keys = {
         entry["item_id"]
@@ -175,11 +284,27 @@ def build_statistics_rankings(acc, user, platforms, start, end):
     buckets = defaultdict(
         lambda: defaultdict(lambda: {"minutes": 0, "count": 0, "rows": []})
     )
-    for source in (_ordinary_rows(acc, items, tags), _listening_rows(acc)):
+    album_years = _read_album_years(acc.music_rollups["tracks"].values())
+    artist_countries = _read_artist_countries(acc.music_rollups["tracks"].values())
+    reading_ids = [
+        entry["item_id"]
+        for kind in READING
+        for entry in acc.top_played_by_type.get(kind, {}).values()
+    ]
+    counts = {}
+    authors, author_profiles = _read_authors(reading_ids)
+    for source in (
+        _ordinary_rows(acc, items, tags, _read_studios(list(keys)), authors),
+        _listening_rows(acc, album_years, artist_countries),
+    ):
         for row, memberships in source:
             if not row["minutes"] and not row["count"]:
                 continue
             kind = row["kind"]
+            # Summed before ranking limits, so Media Types totals are complete.
+            plural = row["unit"] if row["unit"].endswith("s") or not row["unit"] else f"{row['unit']}s"
+            total = counts.setdefault(kind, {"count": 0, "unit": plural})
+            total["count"] += row["count"]
             channel_name = row.get("channel", "").strip()
             if kind == "video":
                 # Top Content ranks channels. Channel-less watches cannot be
@@ -213,6 +338,11 @@ def build_statistics_rankings(acc, user, platforms, start, end):
                     bucket["minutes"] += row["minutes"]
                     bucket["count"] += 1
                     bucket["rows"].append(row)
+
+    for (_, key), bucket in buckets["authors"].items():
+        if key in author_profiles:
+            bucket["person"] = author_profiles[key]
+    _add_untimed_authors(buckets["authors"], reading or {})
 
     for channel in video_channels.values():
         channel["unit"] = "play" if channel["count"] == 1 else "plays"
@@ -309,11 +439,19 @@ def build_statistics_rankings(acc, user, platforms, start, end):
         "interests": interests,
         "contributorRows": contributor_rows,
         "totals": dict(acc.minutes_by_type),
+        "counts": counts,
+        "typeLabels": {
+            kind: app_tags.media_type_readable_plural(kind)
+            for kind in acc.minutes_by_type
+        },
         "available": list(user.get_enabled_media_types()),
         "interestModes": {
             "genres": gettext("Genres"),
             "tags": gettext("Tags"),
+            "studios": gettext("Studios"),
+            "authors": gettext("Authors"),
             "years": gettext("Release Years"),
+            "decades": gettext("Decades"),
             "countries": gettext("Countries"),
             "languages": gettext("Languages"),
             "platforms": gettext("Platforms"),
