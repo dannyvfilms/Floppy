@@ -431,7 +431,9 @@ BULK_WRITE_SITES = {
     ),
     ("app/services/episode_ordering.py", "apply_change", SEASON): None,
     ("app/services/episode_ordering.py", "apply_change", TV): None,
-    ("app/services/episode_ordering.py", "revert_change", EPISODE): None,
+    # Helpers of apply_change and revert_change, which announce the change.
+    ("app/services/episode_ordering.py", "_destinations", SEASON): None,
+    ("app/services/episode_ordering.py", "_move_watches", EPISODE): None,
     ("app/services/episode_ordering.py", "revert_change", SEASON): None,
     ("app/services/episode_ordering.py", "revert_change", TV): None,
     ("app/services/episode_scores.py", "set_episode_score", UNKNOWN): Refresh(
