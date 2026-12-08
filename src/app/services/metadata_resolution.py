@@ -1336,6 +1336,62 @@ def _enrich_grouped_preview(grouped_preview: dict | None) -> dict | None:
     return grouped_preview
 
 
+def grouped_mapping_entries(
+    mal_id: str,
+    provider: str,
+    series_id: str,
+) -> list[dict]:
+    """Return the mapping entries that place a MAL title in a grouped series.
+
+    Community mapping entries are TVDB-first: most carry a tvdb_id but no
+    tmdb_*id field at all. An entry naming this series wins; otherwise one that
+    is silent on this provider still has valid season and episode-offset data.
+    """
+    entries = anime_mapping.find_entries_for_mal_id(mal_id)
+    series_ids = [(_provider_series_id(entry, provider), entry) for entry in entries]
+    return [entry for found, entry in series_ids if found == str(series_id)] or [
+        entry for found, entry in series_ids if found is None
+    ]
+
+
+def single_season_entry(
+    mal_id: str,
+    series_metadata: dict | None,
+    episode_total: int | None,
+) -> dict | None:
+    """Place a MAL title the mapping data does not list, only if unambiguous.
+
+    The series must have exactly one regular season, holding exactly as many
+    episodes as the MAL title.
+    """
+    if not episode_total or anime_mapping.find_entries_for_mal_id(mal_id):
+        return None
+    related = (series_metadata or {}).get("related") or {}
+    seasons = [
+        season
+        for season in related.get("seasons") or []
+        if (_safe_int(season.get("season_number")) or 0) > 0
+    ]
+    if len(seasons) != 1:
+        return None
+    season = seasons[0]
+    season_episodes = (
+        _safe_int(season.get("episode_count"))
+        or _safe_int((season.get("details") or {}).get("episodes"))
+        or _safe_int(season.get("max_progress"))
+    )
+    if season_episodes != episode_total:
+        return None
+    # TMDB reads the TVDB season key as its fallback.
+    return {"tvdb_season": _safe_int(season["season_number"])}
+
+
+def mal_episode_total(metadata: dict) -> int | None:
+    """Return the episode count of a flat MAL title."""
+    total = _safe_int((metadata.get("details") or {}).get("episodes"))
+    return total if total is not None else _safe_int(metadata.get("max_progress"))
+
+
 def _grouped_preview_target(
     *,
     item: Item | None,
@@ -1357,27 +1413,18 @@ def _grouped_preview_target(
     ):
         return None
 
-    # Community mapping entries are TVDB-first: most carry a tvdb_id but no
-    # tmdb_*id field at all. Require an exact match when the entry *does*
-    # carry this provider's ID (a real conflict), but don't reject an entry
-    # just because it's silent on this provider - its season/episode-offset
-    # data is still valid, since _provider_season_number/_episode_offset
-    # already fall back to the TVDB fields for TMDB.
-    mapping_entries = anime_mapping.find_entries_for_mal_id(media_id)
-    matching_entries = [
-        entry
-        for entry in mapping_entries
-        if _provider_series_id(entry, provider) in (None, str(provider_media_id))
-    ]
-    if not matching_entries:
+    episode_total = mal_episode_total(base_metadata)
+    matching_entries = grouped_mapping_entries(media_id, provider, provider_media_id)
+    mapping_entry = (
+        matching_entries[0]
+        if matching_entries
+        else single_season_entry(media_id, grouped_preview, episode_total)
+    )
+    if not mapping_entry:
         return None
 
-    mapping_entry = matching_entries[0]
     season_number = _provider_season_number(mapping_entry, provider)
     episode_offset = _provider_episode_offset(mapping_entry, provider)
-    episode_total = _safe_int((base_metadata.get("details") or {}).get("episodes"))
-    if episode_total is None:
-        episode_total = _safe_int(base_metadata.get("max_progress"))
 
     target = {
         "season_number": season_number,
