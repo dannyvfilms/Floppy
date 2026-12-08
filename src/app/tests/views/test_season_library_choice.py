@@ -112,6 +112,7 @@ class SeasonLibraryChoiceTests(TestCase):
     def test_other_users_anime_entry_does_not_move_my_page(self, _mock):
         other = get_user_model().objects.create_user(username="other", password="x")
         self._track("anime", user=other)
+        self._track("tv")
 
         response = self._open(fragment="secondary")
 
