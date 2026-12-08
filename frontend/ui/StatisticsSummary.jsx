@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,6 +12,10 @@ import { actionIcons } from './actionIcons';
 import { Button } from './Button';
 import { SHELF_CARD_WIDTHS } from './HomeShelves';
 import { Icon } from './Icon';
+import { InsightFrame } from './InsightFrame';
+import { COMPACT_CARD_WIDTH } from './mediaCardSizing';
+import { RatingSheet } from './RatingSheet';
+import { INSIGHT_TITLES, StatisticsInsightBody } from './StatisticsInsights';
 import { MediaCard } from './MediaCard';
 import { Rail } from './Rail';
 import { statisticsHighlightScope } from './statisticsHighlightScope';
@@ -105,15 +110,16 @@ function fitValueSize(size, text, textWidth) {
 }
 
 function SummaryCard({
-  icon, color, iconBackground, label, value, valueSuffix, valueSize, textWidth, palette, layout,
+  icon, color, iconBackground, label, value, valueSuffix, valueSize, textWidth, palette, layout, onPress,
 }) {
   const baseSize = valueSize || layout.valueSize;
   const fittedSize = fitValueSize(baseSize, `${value}${valueSuffix || ''}`, textWidth);
-  return <View testID="stats-summary-card" style={[styles.summaryCard, layout.card, layout.minHeight && {
+  const cardStyle = [styles.summaryCard, layout.card, layout.minHeight && {
     minHeight: layout.minHeight,
   }, {
     backgroundColor: palette.surface,
-  }]}>
+  }];
+  const content = <>
     <View style={[styles.summaryIcon, {
       width: layout.iconBox,
       height: layout.iconBox,
@@ -124,12 +130,15 @@ function SummaryCard({
       <Icon spec={actionIcons[icon]} size={layout.iconSize} color={color} />
     </View>
     <View style={styles.summaryCopy}>
-      <Text testID="stats-summary-label" style={[styles.summaryLabel, {
-        fontSize: layout.labelSize,
-        lineHeight: layout.labelLine,
-        color: palette.textMuted,
-      }]}
-        numberOfLines={1}>{label}</Text>
+      <View style={styles.summaryLabelRow}>
+        <Text testID="stats-summary-label" style={[styles.summaryLabel, {
+          fontSize: layout.labelSize,
+          lineHeight: layout.labelLine,
+          color: palette.textMuted,
+        }]}
+          numberOfLines={1}>{label}</Text>
+        {onPress ? <Icon spec={actionIcons.chevronRight} size={10} color={palette.textMuted} /> : null}
+      </View>
       <Text testID="stats-summary-value" style={[styles.summaryValue, {
         fontSize: fittedSize,
         lineHeight: Math.round(layout.valueSize * 1.33),
@@ -141,7 +150,13 @@ function SummaryCard({
         color: palette.textMuted,
       }}> / {valueSuffix}</Text> : null}</Text>
     </View>
-  </View>;
+  </>;
+  if (!onPress) return <View testID="stats-summary-card" style={cardStyle}>{content}</View>;
+  return <InsightFrame>
+    <Pressable testID="stats-summary-card" accessibilityRole="button" aria-haspopup="dialog"
+      accessibilityLabel={`${label}: ${value}${valueSuffix ? ` of ${valueSuffix}` : ''}. Show details`}
+      onPress={onPress} style={({ pressed }) => [cardStyle, pressed && { opacity: 0.72 }]}>{content}</Pressable>
+  </InsightFrame>;
 }
 
 export function StatisticsHero({ model, labels, palette }) {
@@ -209,6 +224,14 @@ export function StatisticsHero({ model, labels, palette }) {
   </View>;
 }
 
+// The top cards and the Highlights rail take their width and gap from here, so
+// their columns line up and cut off at the same place.
+const CARD_GAP = 12;
+
+function statisticsCardWidth(model, rowWidth) {
+  return Math.min(model.highlightCardWidth || SHELF_CARD_WIDTHS.default, (rowWidth - CARD_GAP) / 2);
+}
+
 export function HighlightCard({ item, palette, onSelectHighlight, width }) {
   const open = item.href && onSelectHighlight ? () => onSelectHighlight(item) : undefined;
   const subtitle = [item.metric, item.subtitle].filter(Boolean);
@@ -242,10 +265,7 @@ export function StatisticsHighlights({ model, labels, palette, onSelectHighlight
   const { cards, memories } = statisticsHighlightScope(model.highlightGoals || {}, selectedTypes);
   if (!cards.length && !memories.length) return null;
 
-  const itemGap = 12;
-  const availableWidth = rowWidth || width - 32;
-  const shelfWidth = model.highlightCardWidth || SHELF_CARD_WIDTHS.default;
-  const cardWidth = Math.min(shelfWidth, (availableWidth - itemGap) / 2);
+  const cardWidth = statisticsCardWidth(model, rowWidth || width - 32);
   const renderCard = item => <HighlightCard item={item} palette={colors}
     onSelectHighlight={onSelectHighlight} width={cardWidth} />;
   const scope = selectedTypes.join(',');
@@ -253,45 +273,44 @@ export function StatisticsHighlights({ model, labels, palette, onSelectHighlight
     <StatisticsSectionHeading testID="stats-highlights-heading" title={copy.highlightsTitle}
       subtitle={copy.highlightsCopy} palette={colors} />
     <Rail key={scope} testID="stats-highlights-rail" accessibilityLabel={copy.highlightsTitle}
-      items={[...cards, ...memories].map(item => ({ ...item, id: item.key }))} itemWidth={cardWidth} itemGap={itemGap} endPadding={0}
+      items={[...cards, ...memories].map(item => ({ ...item, id: item.key }))} itemWidth={cardWidth} itemGap={CARD_GAP} endPadding={0}
       palette={colors} renderItem={renderCard} />
   </View>;
 }
 
-export function StatisticsSummaryCards({ model, labels, palette }) {
+export function StatisticsSummaryCards({ model, labels, palette, renderSheet }) {
+  const [insight, setInsight] = useState(null);
+  const [insightOpen, setInsightOpen] = useState(false);
+  const openInsight = kind => model.insights ? () => { setInsight(kind); setInsightOpen(true); } : undefined;
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
   const summary = model.summary || {};
   const scaleMax = numberValue(model.scaleMax) || 10;
   const { width } = useWindowDimensions();
-  const desktop = width >= 1024;
   const [rowWidth, setRowWidth] = useState(0);
-  const cardWidth = Math.max(124, Math.min(152, ((rowWidth || width) - 16) / 3));
-  const gap = 8;
+  const cardWidth = statisticsCardWidth(model, rowWidth || width - 32);
+  // A compact card has no room to spare, so its insets are tighter.
+  const phone = cardWidth <= COMPACT_CARD_WIDTH;
+  const inset = phone ? { start: 6, end: 2, gap: 4, icon: 24 } : { start: 10, end: 6, gap: 8, icon: 28 };
   const layout = {
     card: {
-      padding: 6,
-      paddingStart: 10,
+      padding: inset.end,
+      paddingStart: inset.start,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 8,
-      flexGrow: desktop ? 0 : 1,
+      gap: inset.gap,
     },
-    iconBox: 28,
-    iconPad: 5,
-    iconSize: 17,
+    iconBox: inset.icon,
+    iconPad: phone ? 4 : 5,
+    iconSize: phone ? 15 : 17,
     labelSize: 10,
     labelLine: 13,
     valueSize: 15,
     suffixSize: 11,
     minHeight: 52,
   };
-
-  // Room for one card's text: the card minus its padding and the icon beside the text.
-  const cellWidth = !desktop
-    ? cardWidth
-    : rowWidth ? (rowWidth - gap * 4) / 5 : 0;
-  const textWidth = cellWidth ? cellWidth - 16 - layout.iconBox - 8 : 0;
+  // Room for one card's text: the card minus its padding and the icon beside it.
+  const textWidth = cardWidth - inset.start - inset.end - inset.icon - inset.gap;
 
   const hasTotal = numberValue(summary.total) > 0;
   const dailyHours = model.rangeDays > 0 ? numberValue(summary.totalMinutes) / (60 * model.rangeDays) : null;
@@ -314,12 +333,15 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
   const cards = [
     <SummaryCard key="daily" icon="clock" color={colors.link} iconBackground="rgba(99, 102, 241, 0.28)" label={copy.averageDaily}
       value={averageDaily === null ? copy.notAvailable : `${averageDaily} ${copy.hoursShort}`}
-      textWidth={textWidth} palette={colors} layout={layout} />,
+      textWidth={textWidth} palette={colors} layout={layout}
+      onPress={numberValue(summary.totalMinutes) > 0 ? openInsight('activity') : undefined} />,
     <SummaryCard key="rating" icon="star" color={colors.ratingStar}
       iconBackground="rgba(202, 138, 4, 0.25)" label={copy.averageRating}
-      value={ratingValue} valueSuffix={ratingSuffix} textWidth={textWidth} palette={colors} layout={layout} />,
+      value={ratingValue} valueSuffix={ratingSuffix} textWidth={textWidth} palette={colors} layout={layout}
+      onPress={summary.hasScore ? openInsight('rating') : undefined} />,
     <SummaryCard key="completed" icon="layers" color={colors.link} iconBackground="rgba(99, 102, 241, 0.28)" label={copy.completion}
-      value={completion} textWidth={textWidth} palette={colors} layout={layout} />,
+      value={completion} textWidth={textWidth} palette={colors} layout={layout}
+      onPress={hasTotal ? openInsight('status') : undefined} />,
     <SummaryCard key="active" icon="calendar" color={colors.activeDay}
       iconBackground="rgba(5, 150, 105, 0.2)" label={copy.mostActiveDay}
       value={mostActiveValue} valueSize={10} textWidth={textWidth} palette={colors} layout={layout} />,
@@ -327,23 +349,37 @@ export function StatisticsSummaryCards({ model, labels, palette }) {
       iconBackground="rgba(220, 38, 38, 0.2)" label={copy.currentStreak}
       value={streakValue} textWidth={textWidth} palette={colors} layout={layout} />,
   ];
-  if (!desktop) return <ScrollView testID="stats-summary-cards" horizontal tabIndex={0}
-    onLayout={event => setRowWidth(event.nativeEvent.layout.width)}
-    contentContainerStyle={{ gap }}>
-    {cards.map(card => <View key={card.key} testID="stats-summary-cell"
-      style={{ width: cardWidth }}>
-      {card}
-    </View>)}
-  </ScrollView>;
+  const headlines = insight && {
+    activity: [`${averageDaily ?? copy.notAvailable} ${copy.hoursShort}`, 'Average per day, including days with nothing tracked.'],
+    rating: [`${ratingValue} / ${scaleMax}`, 'Average of every rated title.'],
+    status: [completion, `${formatNumber(summary.completed)} of ${formatNumber(summary.total)} titles completed.`],
+  }[insight];
+  const sheet = insight && {
+    open: insightOpen,
+    title: INSIGHT_TITLES[insight],
+    subtitle: model.rankingRange || model.range?.label,
+    onClose: () => setInsightOpen(false),
+    onDismissed: () => { if (!insightOpen) setInsight(null); },
+    children: <StatisticsInsightBody kind={insight} value={headlines[0]} caption={headlines[1]}
+      model={model} palette={colors}
+      // The Expo sheet is the one that supplies its own presenter.
+      variant={renderSheet ? 'native' : 'web'} />,
+  };
+  const overlay = sheet ? (renderSheet ? renderSheet(sheet) : <RatingSheet open={sheet.open} title={sheet.title}
+    subtitle={sheet.subtitle} onClose={sheet.onClose} palette={colors} fitContent>{sheet.children}</RatingSheet>) : null;
 
-  return <View testID="stats-summary-cards" style={styles.summaryColumn}>
-    <View testID="stats-summary-row" style={[styles.summaryRow, { gap }]}
-      onLayout={event => setRowWidth(event.nativeEvent.layout.width)}>
-      {cards.map(card => <View key={card.key} testID="stats-summary-cell" style={styles.summaryCell}>
+  // The row scrolls when five cards do not fit, like the rails below it.
+  return <>
+    <ScrollView testID="stats-summary-cards" horizontal tabIndex={0}
+      onLayout={event => setRowWidth(event.nativeEvent.layout.width)}
+      contentContainerStyle={{ gap: CARD_GAP }}>
+      {cards.map(card => <View key={card.key} testID="stats-summary-cell"
+        style={{ width: cardWidth }}>
         {card}
       </View>)}
-    </View>
-  </View>;
+    </ScrollView>
+    {overlay}
+  </>;
 }
 
 export function StatisticsActivityOverview({ model, labels, palette, onSelectHighlight, Menu, renderRankingSheet, toolbar }) {
@@ -353,7 +389,7 @@ export function StatisticsActivityOverview({ model, labels, palette, onSelectHig
       <View style={toolbar ? styles.heroToolbarTitle : undefined}><StatisticsHero model={model} labels={labels} palette={colors} /></View>
       {toolbar ? <View style={styles.heroToolbarControls}>{toolbar}</View> : null}
     </View>
-    <StatisticsSummaryCards model={model} labels={labels} palette={colors} />
+    <StatisticsSummaryCards model={model} labels={labels} palette={colors} renderSheet={renderRankingSheet} />
     <StatisticsHighlights model={model} labels={labels} palette={colors} onSelectHighlight={onSelectHighlight} />
     <StatisticsRankings model={model} palette={colors} Menu={Menu} renderSheet={renderRankingSheet}
       onOpenItem={onSelectHighlight} />
@@ -429,9 +465,6 @@ const styles = StyleSheet.create({
   comparisonGlyph: { fontSize: 11 },
   heroCaption: { flexShrink: 1, fontSize: 14, lineHeight: 20 },
   compactCaption: { fontSize: 12, lineHeight: 16 },
-  summaryColumn: { width: '100%' },
-  summaryRow: { flexDirection: 'row', width: '100%' },
-  summaryCell: { flex: 1, minWidth: 0 },
   summaryCard: {
     borderRadius: 12,
     minWidth: 0,
@@ -440,7 +473,8 @@ const styles = StyleSheet.create({
   summaryIcon: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   // maxWidth keeps a stacked card's one-line text inside it with a wide font.
   summaryCopy: { flexShrink: 1, minWidth: 0, maxWidth: '100%', gap: 0 },
-  summaryLabel: { fontWeight: '500' },
+  summaryLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  summaryLabel: { fontWeight: '500', flexShrink: 1 },
   summaryValue: { fontWeight: '700' },
   activityOverview: { gap: 16, width: '100%' },
   stateCard: { alignItems: 'center', gap: 8, padding: 24, borderRadius: 10, borderWidth: 1 },
