@@ -29,6 +29,7 @@ from integrations.imports.helpers import (
     SELF_HOSTED_SYNC_TIMEOUT,
     MediaImportError,
     decrypt_or_raise,
+    save_tracked_entry,
     stamp_entry_source,
 )
 from integrations.models import KoreaderAccount, KoreaderDocumentLink
@@ -483,10 +484,12 @@ class KoreaderImporter:
         ):
             return None
 
-        media, _created = app.models.Book.objects.update_or_create(
-            user=self.user,
-            item=item,
-            defaults=defaults,
+        media = save_tracked_entry(
+            app.models.Book,
+            self.user,
+            item,
+            existing,
+            defaults,
         )
         stamp_entry_source(media, ENTRY_SOURCE)
         return media, existing is None
