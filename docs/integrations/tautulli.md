@@ -55,6 +55,9 @@ is stored as finished when a later play already completed it.
 
 Plex ids come from Tautulli's `get_metadata`: TMDB first, then TVDB or IMDb.
 For items since deleted from Plex, a legacy agent GUID on the history row is used.
+Tautulli answers a deleted item and an unreachable Plex with the same error, so
+Floppy asks `server_status`: if Plex is not connected the run fails and the next
+one retries.
 Last, an exact title match (films also need the year). An episode must exist on
 TMDB under the library's numbering, or be named by its own TVDB or IMDb id.
 Anything else is listed in the import summary and tried again on a full import.
