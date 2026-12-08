@@ -7,14 +7,16 @@ import { DropdownInsetsContext, KeyboardOverlapContext } from './keyboardOverlap
 // Anchor coordinates are in the window, while a sheet's modal host is local to
 // the sheet. Measure the host so the same menu positions correctly in both.
 export function DropdownMenu({ open, onClose, children, palette, closeLabel, anchor,
-  estimatedHeight = 112, align = 'end', layerProps, preferredWidth = DROPDOWN.width }) {
+  estimatedHeight = 112, align = 'end', layerProps, preferredWidth = DROPDOWN.width, onRequestClose }) {
   // A caller may clear the anchor in the same update that closes the menu. It must close the way it opened:
   // switching to the fade animation while closing flashes a dark overlay across the page and leaves a layer
   // over it that swallows clicks until the fade ends.
   const openedAnchored = useRef(false);
   if (open) openedAnchored.current = Boolean(anchor);
   const anchored = open ? Boolean(anchor) : openedAnchored.current;
-  return <Modal transparent visible={open} animationType={anchored ? 'none' : 'fade'} onRequestClose={onClose}>
+  return <Modal transparent visible={open} animationType={anchored ? 'none' : 'fade'}
+    // Escape and Android Back may step up one menu level; a press outside always closes.
+    onRequestClose={onRequestClose || onClose} singleEscape={Boolean(onRequestClose)}>
     <DropdownMenuContent {...{ onClose, children, palette, closeLabel, anchor, estimatedHeight, align, layerProps, preferredWidth }} />
   </Modal>;
 }

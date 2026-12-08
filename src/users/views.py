@@ -53,6 +53,7 @@ from app import helpers as app_helpers
 from app.discover.feeds import get_external_row_definitions
 from app.discover.registry import DISCOVER_MEDIA_TYPES
 from app.helpers import wants_json as _wants_json
+from app.icon_specs import icon_spec
 from app.log_safety import exception_summary
 from app.models import (
     Album,
@@ -116,6 +117,7 @@ from users.home_screen import (
     search_home_screen_lists,
     serialize_settings_filter_fields,
     serialize_settings_sections,
+    settings_editor_labels,
     toggle_home_row_direction,
 )
 from users.media_type_chips import (
@@ -1220,23 +1222,32 @@ def home_screen(request):
             else None
         )
 
+    # Resolve lazy translations while the viewer's language is active.
+    sections = json.loads(json.dumps(sections, cls=DjangoJSONEncoder))
+    # The browser draws section icons from parsed specs, as the API sends them.
+    for section in sections:
+        section["icon"] = icon_spec(section.pop("icon_svg"))
+
     context = {
-        "home_screen_sections_json": json.dumps(sections, cls=DjangoJSONEncoder),
-        "show_media_type_headers": request.user.home_show_media_type_headers,
-        "media_type_chip_styles": (
-            ("solid", "Solid"),
-            ("soft", "Soft"),
-            ("outline", "Outline"),
-        ),
-        "home_screen_list_search_url": reverse("home_screen_list_search"),
-        "home_screen_filter_fields_url": reverse("home_screen_filter_fields"),
-        "direction_choices_json": json.dumps(
-            [
-                {"value": "asc", "label": "Ascending"},
-                {"value": "desc", "label": "Descending"},
+        "home_screen_props": {
+            "sections": sections,
+            "showMediaTypeHeaders": request.user.home_show_media_type_headers,
+            "mediaTypeChipsEnabled": request.user.home_media_type_chips_enabled,
+            "mediaTypeChipStyle": request.user.home_media_type_chip_style,
+            "mediaTypeChipStyles": [
+                {"value": value, "label": label}
+                for value, label in (
+                    ("solid", "Solid"),
+                    ("soft", "Soft"),
+                    ("outline", "Outline"),
+                )
             ],
-        ),
+            "listSearchUrl": reverse("home_screen_list_search"),
+            "filterFieldsUrl": reverse("home_screen_filter_fields"),
+            "labels": settings_editor_labels(),
+        },
     }
+
     return render(request, "users/home_screen.html", context)
 
 
