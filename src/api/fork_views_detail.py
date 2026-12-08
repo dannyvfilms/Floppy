@@ -43,6 +43,7 @@ from app.detail_secondary_props import (
     project_details,
     sidebar_labels,
 )
+from app.helpers import current_entry_key
 from app.models import CollectionEntry, Episode, Item, MediaTypes
 from app.providers import manual, rottentomatoes, services, tmdb
 from app.services import metadata_fields, metadata_resolution, youtube_game_watch
@@ -127,7 +128,18 @@ def _owned_media(user, item):
     queryset = model.objects.filter(item=item)
     if item.media_type == app_models.MediaTypes.EPISODE.value:
         return queryset.filter(related_season__user=user).first()
-    return queryset.filter(user=user).first()
+    # The entry the web page shows, not simply the one added last.
+    return next(iter(_owned_entries(user, item)), None)
+
+
+def _owned_entries(user, item):
+    """Return the caller's entries of a title, the current one first."""
+    model = apps.get_model("app", item.media_type)
+    return sorted(
+        model.objects.filter(item=item, user=user).select_related("item"),
+        key=current_entry_key,
+        reverse=True,
+    )
 
 
 _nonempty_list = nonempty_list
@@ -948,7 +960,9 @@ class DetailPageView(drf_views.APIView):
                     media_type,
                     metadata,
                     current_instance=tracked,
-                    user_medias=[tracked],
+                    user_medias=[tracked]
+                    if detail_type in {"tv", "season", "episode"}
+                    else _owned_entries(viewer, item),
                 )
             except Exception:
                 logger.exception("Unable to build detail activity for %s/%s", source, media_id)
@@ -1714,15 +1728,18 @@ class MediaCheckInView(drf_views.APIView):
     """
 
     def _phase(self, request, media_type, source, media_id):
-        from app import checkin
+        from app import checkin, checkin_session, helpers
         from app.models import BasicMedia
         from app.services.completion import select_preferred_activity_entry
 
-        current = select_preferred_activity_entry(
-            BasicMedia.objects.filter_media_prefetch(
-                request.user, media_id, media_type, source,
-            ),
+        entries = BasicMedia.objects.filter_media_prefetch(
+            request.user, media_id, media_type, source,
         )
+        # Session types act on the entry the page shows and Check-in moves.
+        if checkin_session.supports(media_type):
+            current = max(entries, key=helpers.current_entry_key, default=None)
+        else:
+            current = select_preferred_activity_entry(entries)
         if current is None:
             return None, None
         return current, checkin.phase(request.user, current)
@@ -1741,6 +1758,11 @@ class MediaCheckInView(drf_views.APIView):
         if current is None or phase is None:
             return Response({"detail": "Check-in is not available."}, status=HTTP.NOT_FOUND)
         actions = track_actions(current.item.media_type, current.status, phase)
+        if checkin_session.supports(media_type):
+            # Edit names its entry, so a client does not guess one.
+            for action in actions:
+                if action["key"] == "edit":
+                    action.update(instance_id=current.pk, status=current.status)
         return Response({
             "phase": phase["phase"],
             "actions": [

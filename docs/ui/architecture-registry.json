@@ -1,5 +1,45 @@
 {
   "universal": {
+    "frontend/ui/InsightFrame.jsx": {
+      "components": [
+        "InsightFrame"
+      ],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "The web resolves InsightFrame.web.jsx."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iOS resolves InsightFrame.native.jsx; the summary cards rendered with their arrows."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Android resolves InsightFrame.native.jsx; the summary cards rendered with their arrows."
+        }
+      }
+    },
+    "frontend/ui/StatisticsInsights.jsx": {
+      "components": [
+        "StatisticsInsightBody"
+      ],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1440 and 390 px opened, expanded and dismissed all three sheets with a made-up library."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 simulator opened the three sheets and expanded a rating row."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on an Android API 35 emulator opened the three sheets."
+        }
+      }
+    },
     "frontend/ui/ScrollEdgeBlur.jsx": {
       "components": [
         "ScrollEdgeBlur"
@@ -1321,12 +1361,7 @@
         "StatisticsCharts",
         "StatisticsRhythmChart",
         "StatisticsHeatmapChart",
-        "StatisticsHoursByMediaTypeChart",
         "StatisticsHoursChart",
-        "StatisticsStatusCompositionChart",
-        "StatisticsRatingDistributionChart",
-        "StatisticsStatusBreakdownChart",
-        "StatisticsCompletionChart",
         "StatisticsFeaturedRepeat"
       ],
       "register": "STATISTICS",
@@ -1671,8 +1706,6 @@
       "components": [
         "StatisticsComparison",
         "StatisticsRoleLeaders",
-        "StatisticsStudioFootprint",
-        "StatisticsTasteSignals",
         "StatisticsTalentSection",
         "StatisticsMediaTypeOverview",
         "StatisticsMediaTypeOverviews"
@@ -4252,6 +4285,50 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/statisticsInsights.mjs": {
+      "components": [
+        "formatMinutes",
+        "activeDays",
+        "activityInsight",
+        "ratingInsight",
+        "statusInsight"
+      ],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1440 and 390 px opened, expanded and dismissed all three sheets with a made-up library. Logic tests cover the models."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 simulator opened the three sheets and expanded a rating row."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on an Android API 35 emulator opened the three sheets."
+        }
+      }
+    },
+    "frontend/ui/statisticsSummaryMerge.mjs": {
+      "components": [
+        "mergeSummary"
+      ],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium showed the mixed and single media-type summaries; logic tests cover the merge."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not exercised with a media-type selection on a simulator."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not exercised with a media-type selection on an emulator."
+        }
+      }
+    },
     "frontend/ui/statisticsHighlightScope.js": {
       "components": [
         "statisticsHighlightScope"
@@ -4892,7 +4969,6 @@
         "creditCardModel",
         "dlcCardModel",
         "relatedCardModel",
-        "rankedRowModel",
         "musicAlbumCardModel",
         "musicRelationCardModel",
         "musicTrackRowModel",
@@ -5072,6 +5148,50 @@
     }
   },
   "platform": {
+    "frontend/ui/InsightFrame.native.jsx": {
+      "kind": "presentation",
+      "register": "STATISTICS",
+      "components": [
+        "InsightFrame"
+      ],
+      "purpose": "Plain wrapper around a summary card that opens details; native has no pointer hover.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "The web resolves InsightFrame.web.jsx."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "The summary cards rendered with their arrows on an iPhone 16 simulator."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "The summary cards rendered with their arrows on an API 35 emulator."
+        }
+      }
+    },
+    "frontend/ui/InsightFrame.web.jsx": {
+      "kind": "presentation",
+      "purpose": "Media card hover outline around a summary card that opens details; native has no pointer hover.",
+      "components": [
+        "InsightFrame"
+      ],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium showed the outline on hover."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Native resolves InsightFrame.jsx."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Native resolves InsightFrame.jsx."
+        }
+      }
+    },
     "frontend/ui/ScrollEdgeBlur.native.jsx": {
       "kind": "presentation",
       "register": "SHELL",

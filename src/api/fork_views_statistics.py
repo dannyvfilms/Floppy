@@ -19,6 +19,7 @@ from app import statistics_cache, stats_cast_crew
 from app import statistics_views as web_statistics
 from app.models import MediaTypes
 from app.statistics_goal_cards import build_goal_cards
+from app.statistics_insights import build_insights
 from app.statistics_views import (
     _get_predefined_range_date_strings,
     _identify_predefined_range,
@@ -328,7 +329,7 @@ class StatisticsOverviewView(drf_views.APIView):
                     "end_date": end_date,
                     "range_name": range_name,
                     "days": web_statistics._statistics_range_days(
-                        start_date, end_date, (data.get("summary_stats_by_type") or {}).get("all") or {},
+                        start_date, end_date, data.get("summary_stats_by_type") or {},
                     ),
                     "label": web_statistics._format_statistics_range_label(
                         request.user,
@@ -342,6 +343,7 @@ class StatisticsOverviewView(drf_views.APIView):
                 "comparison": compare,
                 "media_types": _media_type_gate(request.user),
                 "highlightGoals": goals,
+                "insights": build_insights(data, request.user),
                 "statistics": statistics,
             },
             status=HTTP.OK,

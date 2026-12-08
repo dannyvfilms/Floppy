@@ -391,11 +391,9 @@ from app.statistics_views import (
     select_featured_person,
     statistics,
     statistics_talent_fragment,
-    update_genre_sort,
     update_statistics_compare_mode,
     update_statistics_media_types,
     update_statistics_preferences,
-    update_studio_sort,
     update_top_talent_sort,
 )
 from app.tag_views import (
@@ -2277,7 +2275,6 @@ __all__ = [
     "update_album_score",
     "update_artist_score",
     "update_episode_score",
-    "update_genre_sort",
     "update_item_image",
     "update_manual_item_metadata",
     "update_media_score",
@@ -2287,7 +2284,6 @@ __all__ = [
     "update_statistics_compare_mode",
     "update_statistics_media_types",
     "update_statistics_preferences",
-    "update_studio_sort",
     "update_table_columns",
     "update_top_talent_sort",
     "update_track_score",

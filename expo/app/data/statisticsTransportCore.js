@@ -1,3 +1,5 @@
+import { mergeSummary } from '../../../frontend/ui/statisticsSummaryMerge.mjs';
+
 const OVERVIEW_PATH = '/api/v1/statistics/overview/';
 const REFRESH_PATH = '/api/v1/statistics/refresh/';
 
@@ -62,14 +64,6 @@ function readableType(type) {
 function numberValue(value) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function plural(count, one, many) {
-  return numberValue(count) === 1 ? one : many;
-}
-
-function playLabel(count) {
-  return `${numberValue(count)} ${plural(count, 'play', 'plays')}`;
 }
 
 // The statistics payload embeds the IMG_NONE placeholder as an inline SVG data
@@ -184,6 +178,11 @@ function summaryModel(row, mediaType, comparison = {}) {
     typeLabel: TYPE_LABELS[mediaType] || 'titles',
     typeFlavor: TYPE_FLAVORS[mediaType] || 'stories, ideas, and worlds',
     comparison,
+    scoreSum: numberValue(row?.score_sum),
+    scoreCount: numberValue(row?.score_count),
+    weekdayMinutes: row?.weekday_minutes || [],
+    activeRuns: row?.active_runs || [],
+    streakEndDay: row?.streak_end_day,
   };
 }
 
@@ -237,104 +236,9 @@ function seriesModel(chart, fallbackColor) {
   };
 }
 
-function mediaTypeHoursModel(payload, mediaType, colors) {
-  if (mediaType) {
-    const minutes = numberValue(payload.minutes_per_media_type?.[mediaType]);
-    if (minutes <= 0) return { labels: [], data: [], colors: [] };
-    return {
-      labels: [readableType(mediaType)],
-      data: [Math.round((minutes / 60) * 100) / 100],
-      colors: [typeColor(colors, mediaType) || DEFAULT_COLOR],
-    };
-  }
-  const distribution = payload.media_type_distribution || {};
-  const dataset = (Array.isArray(distribution.datasets) ? distribution.datasets : [])[0] || {};
-  return {
-    labels: Array.isArray(distribution.labels) ? distribution.labels : [],
-    data: Array.isArray(dataset.data) ? dataset.data : [],
-    colors: Array.isArray(dataset.backgroundColor) ? dataset.backgroundColor : [],
-  };
-}
-
-function statusCompositionModel(statusDistribution, mediaType) {
-  const result = { labels: [], data: [], colors: [] };
-  if (!statusDistribution || typeof statusDistribution !== 'object') return result;
-  const typeLabels = Array.isArray(statusDistribution.labels) ? statusDistribution.labels : [];
-  let index = null;
-  if (mediaType) index = typeLabels.indexOf(readableType(mediaType));
-  (Array.isArray(statusDistribution.datasets) ? statusDistribution.datasets : []).forEach(dataset => {
-    const values = Array.isArray(dataset?.data) ? dataset.data : [];
-    const value = index !== null && index < values.length
-      ? numberValue(values[index])
-      : values.reduce((sum, value) => sum + numberValue(value), 0);
-    if (value > 0) {
-      result.labels.push(dataset.label || '');
-      result.data.push(value);
-      result.colors.push(dataset.background_color || '');
-    }
-  });
-  return result;
-}
-
-function ratingDistributionModel(scoreDistribution, mediaType) {
-  const labels = Array.isArray(scoreDistribution?.labels) ? scoreDistribution.labels : [];
-  const data = new Array(labels.length).fill(0);
-  (Array.isArray(scoreDistribution?.datasets) ? scoreDistribution.datasets : []).forEach(dataset => {
-    if (mediaType && dataset?.label !== readableType(mediaType)) return;
-    (Array.isArray(dataset?.data) ? dataset.data : []).forEach((value, index) => {
-      if (index < data.length) data[index] += numberValue(value);
-    });
-  });
-  return {
-    labels,
-    data: data.map(value => Math.round(value)),
-    scaleMax: scoreDistribution?.scale_max || 10,
-  };
-}
-
-function statusBreakdownModel(statusDistribution, mediaCount, colors, types) {
-  const typeLabels = Array.isArray(statusDistribution?.labels) ? statusDistribution.labels : [];
-  const rows = [];
-  types.forEach(mediaType => {
-    const label = readableType(mediaType);
-    if (!typeLabels.includes(label)) return;
-    const index = typeLabels.indexOf(label);
-    const statuses = {};
-    (Array.isArray(statusDistribution.datasets) ? statusDistribution.datasets : []).forEach(dataset => {
-      const values = Array.isArray(dataset?.data) ? dataset.data : [];
-      statuses[dataset.label || ''] = index < values.length ? numberValue(values[index]) : 0;
-    });
-    rows.push({
-      label,
-      color: typeColor(colors, mediaType),
-      total: numberValue(mediaCount?.[mediaType]),
-      statuses,
-    });
-  });
-  const columns = (Array.isArray(statusDistribution?.datasets) ? statusDistribution.datasets : [])
-    .map(dataset => ({
-      label: dataset?.label || '',
-      color: dataset?.background_color || '',
-      completed: dataset?.label === 'Completed',
-    }));
-  return { rows, columns };
-}
-
-function completionModel(summaryStats, colors, types) {
-  return {
-    rows: types.map(mediaType => ({
-      label: readableType(mediaType),
-      color: typeColor(colors, mediaType),
-      completed: numberValue(summaryStats?.[mediaType]?.completed),
-      total: numberValue(summaryStats?.[mediaType]?.total),
-    })),
-  };
-}
-
-function chartFamily(payload, mediaType, colors, types) {
+function chartFamily(payload, mediaType, colors) {
   return {
     rhythm: rhythmModel(payload.weekday_hour_chart_data, mediaType),
-    mediaTypeHours: mediaTypeHoursModel(payload, mediaType, colors),
     heatmap: heatmapModel(payload.activity_data, mediaType),
     hoursByMonth: seriesModel(
       payload.combined_plays_charts?.by_month?.[mediaType || 'all'],
@@ -348,15 +252,6 @@ function chartFamily(payload, mediaType, colors, types) {
       payload.combined_plays_charts?.by_time_of_day?.[mediaType || 'all'],
       mediaType ? typeColor(colors, mediaType) : DEFAULT_COLOR,
     ),
-    statusComposition: statusCompositionModel(payload.status_distribution, mediaType),
-    ratingDistribution: ratingDistributionModel(payload.score_distribution, mediaType),
-    statusBreakdown: statusBreakdownModel(
-      payload.status_distribution,
-      payload.media_count,
-      colors,
-      types,
-    ),
-    completion: completionModel(payload.summary_stats_by_type, colors, types),
   };
 }
 
@@ -373,326 +268,23 @@ function overviewChartModel(key, title, chart, color) {
   };
 }
 
-function overviewItem(item) {
-  return {
-    key: item.key,
-    title: item.title || '',
-    subtitle: item.subtitle || '',
-    value: item.value === undefined || item.value === null ? '' : String(item.value),
-    image: artwork(item.image),
-    href: item.href || '',
-  };
-}
-
-function topPlayedPanel(mediaType, topPlayed) {
-  const entries = Array.isArray(topPlayed?.[mediaType]) ? topPlayed[mediaType] : [];
-  const items = [];
-  entries.forEach(entry => {
-    const item = entry?.media?.item;
-    if (!item) return;
-    const duration = entry.formatted_duration || '';
-    let subtitle = duration;
-    if (mediaType === 'tv' || mediaType === 'anime') {
-      subtitle = `${duration} · ${entry.episode_count || 0} ${plural(entry.episode_count, 'episode', 'episodes')}`;
-    } else if (mediaType === 'movie') {
-      subtitle = `${duration} · ${playLabel(entry.play_count)}`;
-    }
-    items.push(overviewItem({
-      key: `${item.source}:${item.media_id}`,
-      title: item.title,
-      subtitle,
-      image: item.image,
-      href: detailHref(item),
-    }));
-  });
-  if (!items.length) return null;
-  return { key: `${mediaType}-most-played`, title: 'Most Played', items };
-}
-
-function topRatedPanel(mediaType, topRatedByType) {
-  const entries = Array.isArray(topRatedByType?.[mediaType]) ? topRatedByType[mediaType] : [];
-  const items = [];
-  entries.forEach(media => {
-    const item = media?.item;
-    if (!item) return;
-    items.push(overviewItem({
-      key: `${item.source}:${item.media_id}`,
-      title: item.title,
-      value: media.score === null || media.score === undefined ? '' : media.score,
-      image: item.image,
-      href: detailHref(item),
-    }));
-  });
-  if (!items.length) return null;
-  return { key: `${mediaType}-top-rated`, title: 'Top Rated', items };
-}
-
-function rowPanel(key, title, rows, buildItem, roundImages = false) {
-  const items = (Array.isArray(rows) ? rows : []).map(buildItem).filter(Boolean);
-  if (!items.length) return null;
-  return { key, title, items, roundImages };
-}
-
-function gameOverviewModel(consumption, payload, showYearCharts, color) {
-  const chartsObj = consumption.charts || {};
-  const charts = [];
-  if (showYearCharts) {
-    charts.push(overviewChartModel('game-year', 'Game Hours by Year', chartsObj.by_year, color));
-  }
-  charts.push(overviewChartModel('game-month', 'Game Hours by Month', chartsObj.by_month, color));
-  charts.push(overviewChartModel(
-    'game-daily-average', 'Average Daily Playtime', chartsObj.by_daily_average, color,
-  ));
-  const panels = [];
-  const mostPlayed = topPlayedPanel('game', payload.top_played);
-  if (mostPlayed) panels.push(mostPlayed);
-  const platforms = rowPanel(
-    'game-platforms',
-    'Top Platforms',
-    consumption.platform_breakdown,
-    platform => overviewItem({
-      key: `platform:${platform.name}`,
-      title: platform.name,
-      subtitle: `${platform.formatted_hours || ''} · ${platform.games || 0} ${plural(platform.games, 'game', 'games')}`,
-    }),
-  );
-  if (platforms) panels.push(platforms);
-  return {
-    id: 'game',
-    typeValue: 'game',
-    typeLabel: 'Video Games',
-    title: 'Activity Overview',
-    charts: charts.filter(chart => chart.labels.length),
-    panels,
-  };
-}
-
-function musicOverviewModel(consumption, showYearCharts, color) {
-  const charts = [];
-  if (showYearCharts) {
-    charts.push(overviewChartModel('music-year', 'Music Plays by Year', consumption.charts?.by_year, color));
-  }
-  const panel = (key, title, rows, imageKey, roundImages = false) => rowPanel(
-    key, title, rows,
-    row => overviewItem({
-      key: `${key}:${row.id ?? row.name}`,
-      title: row.name || row.title || row.label || '',
-      subtitle: [
-        row.formatted_duration || '',
-        row.plays ? playLabel(row.plays) : '',
-      ].filter(Boolean).join(' · '),
-      image: imageKey ? row[imageKey] : '',
-      roundImages,
-    }),
-    roundImages,
-  );
-  const panels = [];
-  const artists = panel('music-artists', 'Top Artists', consumption.top_artists, 'image', true);
-  if (artists) panels.push(artists);
-  const albums = panel('music-albums', 'Top Albums', consumption.top_albums, 'image');
-  if (albums) panels.push(albums);
-  const tracks = panel('music-tracks', 'Top Tracks', consumption.top_tracks, 'album_image');
-  if (tracks) panels.push(tracks);
-  const decades = panel('music-decades', 'Top Decades', consumption.top_decades, '');
-  if (decades) panels.push(decades);
-  const countries = panel('music-countries', 'Top Countries', consumption.top_countries, '');
-  if (countries) panels.push(countries);
-  return {
-    id: 'music',
-    typeValue: 'music',
-    typeLabel: 'Music',
-    title: 'Activity Overview',
-    charts: charts.filter(chart => chart.labels.length),
-    panels,
-  };
-}
-
-function podcastOverviewModel(consumption, showYearCharts, color) {
-  const charts = [];
-  if (showYearCharts) {
-    charts.push(overviewChartModel('podcast-year', 'Podcast Plays by Year', consumption.charts?.by_year, color));
-  }
-  const panel = (key, title, rows) => rowPanel(key, title, rows, row => {
-    const count = row.plays || 0;
-    const duration = row.formatted_duration || '';
-    const subtitle = key === 'podcast-longest'
-      ? duration
-      : [duration, count ? playLabel(count) : ''].filter(Boolean).join(' · ');
-    return overviewItem({
-      key: `${key}:${row.show_id ?? row.episode_id ?? row.title}`,
-      title: row.title || row.show || '',
-      subtitle,
-      image: row.image,
-    });
-  });
-  const panels = [];
-  const mostPlayed = panel('podcast-most-played', 'Most Played', consumption.most_played);
-  if (mostPlayed) panels.push(mostPlayed);
-  const mostListened = panel('podcast-most-listened', 'Most Listened', consumption.most_listened);
-  if (mostListened) panels.push(mostListened);
-  const longest = panel('podcast-longest', 'Longest Episodes', consumption.longest_episodes);
-  if (longest) panels.push(longest);
-  return {
-    id: 'podcast',
-    typeValue: 'podcast',
-    typeLabel: 'Podcasts',
-    title: 'Activity Overview',
-    charts: charts.filter(chart => chart.labels.length),
-    panels,
-  };
-}
-
-function readingOverviewModel(mediaType, consumption, topRatedByType, showYearCharts, color) {
-  const label = readableType(mediaType);
-  const unitName = consumption.unit_name || 'Unit';
-  const facts = [];
-  if (consumption.listening) {
-    facts.push({
-      key: `${mediaType}-listening`,
-      label: 'Listening Time',
-      value: consumption.listening.formatted || '',
-      copy: 'Audiobook sessions in this range',
-    });
-  }
-  const charts = [];
-  if (showYearCharts) {
-    charts.push(overviewChartModel(
-      `${mediaType}-year`,
-      `${consumption.completion_label || 'Completed'} by Year`,
-      consumption.completion_charts?.by_year,
-      color,
-    ));
-  }
-  charts.push(overviewChartModel(
-    `${mediaType}-released`,
-    `${label} Released by Year`,
-    consumption.release_chart,
-    color,
-  ));
-  charts.push(overviewChartModel(
-    `${mediaType}-completed-length`,
-    `Completed ${unitName}s`,
-    consumption.completed_length_chart,
-    color,
-  ));
-  const panels = [];
-  const mostRead = rowPanel(`${mediaType}-most-read`, 'Most Read', consumption.top_items, row => {
-    const item = row.media?.item;
-    if (!item) return null;
-    return overviewItem({
-      key: `${item.source}:${item.media_id}`,
-      title: item.title,
-      subtitle: row.formatted_units || '',
-      image: item.image,
-      href: detailHref(item),
-    });
-  });
-  if (mostRead) panels.push(mostRead);
-  if (mediaType === 'book') {
-    const authors = rowPanel(`${mediaType}-authors`, 'Top Authors', consumption.top_authors, author => overviewItem({
-      key: `author:${author.name}`,
-      title: author.name || '',
-      subtitle: `${author.formatted_units || ''} · ${author.titles || 0} ${plural(author.titles, 'book', 'books')}`,
-      image: author.image,
-    }), true);
-    if (authors) panels.push(authors);
-  }
-  const genreNoun = {
-    book: ['book', 'books'],
-    comic: ['comic', 'comics'],
-    manga: ['manga', 'manga'],
-  }[mediaType] || ['title', 'titles'];
-  const genres = rowPanel(`${mediaType}-genres`, 'Top Genres', consumption.top_genres, genre => overviewItem({
-    key: `genre:${genre.name}`,
-    title: genre.name || '',
-    subtitle: `${genre.formatted_units || ''} · ${genre.titles || 0} ${plural(genre.titles, genreNoun[0], genreNoun[1])}`,
-  }));
-  if (genres) panels.push(genres);
-  const topRated = topRatedPanel(mediaType, topRatedByType);
-  if (topRated) panels.push(topRated);
-  return {
-    id: mediaType,
-    typeValue: mediaType,
-    typeLabel: label,
-    title: 'Activity Overview',
-    facts,
-    charts: charts.filter(chart => chart.labels.length),
-    panels,
-  };
-}
-
-// Mirrors _statistics_media_overview_models for the consumption dicts the
-// /api/v1 payload serves.
+// Mirrors _statistics_media_overview_models: only video games keep charts of
+// their own.
 export function overviewsFromPayload(payload, { showYearCharts = false } = {}) {
-  const models = {};
+  const consumption = payload?.game_consumption || {};
+  if (!consumption.has_data) return {};
   const colors = typeColorsFromDistribution(payload.score_distribution);
-  const colorFor = mediaType => typeColor(colors, mediaType) || DEFAULT_COLOR;
-  const consumption = payload;
-  ['tv', 'anime', 'movie', 'video'].forEach(mediaType => {
-    const stats = consumption[`${mediaType}_consumption`] || {};
-    if (!stats.has_data) return;
-    const charts = [];
-    if (showYearCharts) {
-      const title = {
-        tv: 'Episode Plays by Year',
-        anime: 'Episode Plays by Year',
-        movie: 'Movie Plays by Year',
-        video: 'Video Plays by Year',
-      }[mediaType];
-      charts.push(overviewChartModel(
-        `${mediaType}-year`, title, stats.charts?.by_year, colorFor(mediaType),
-      ));
-    }
-    const panels = [];
-    if (mediaType !== 'video') {
-      const mostPlayed = topPlayedPanel(mediaType, payload.top_played);
-      if (mostPlayed) panels.push(mostPlayed);
-      const topRated = topRatedPanel(mediaType, payload.top_rated_by_type);
-      if (topRated) panels.push(topRated);
-    }
-    models[mediaType] = {
-      id: mediaType,
-      typeValue: mediaType,
-      typeLabel: {
-        tv: 'TV Shows',
-        anime: 'Anime',
-        movie: 'Movies',
-        video: 'Video',
-      }[mediaType],
-      title: 'Activity Overview',
-      charts: charts.filter(chart => chart.labels.length),
-      panels,
-    };
-  });
-  if (consumption.game_consumption?.has_data) {
-    models.game = gameOverviewModel(consumption.game_consumption, payload, showYearCharts, colorFor('game'));
-  }
-  if (consumption.music_consumption?.has_data) {
-    models.music = musicOverviewModel(consumption.music_consumption, showYearCharts, colorFor('music'));
-  }
-  if (consumption.podcast_consumption?.has_data) {
-    models.podcast = podcastOverviewModel(consumption.podcast_consumption, showYearCharts, colorFor('podcast'));
-  }
-  ['book', 'comic', 'manga'].forEach(mediaType => {
-    const stats = consumption[`${mediaType}_consumption`] || {};
-    if (stats.has_data) {
-      models[mediaType] = readingOverviewModel(
-        mediaType, stats, payload.top_rated_by_type, showYearCharts, colorFor(mediaType),
-      );
-    }
-  });
-  for (const [mediaType, model] of Object.entries(models)) {
-    const rankedUrls = new Set((payload.rankings?.content?.[mediaType] || []).map(row => row.href));
-    const platformNames = new Set((payload.rankings?.interests?.platforms?.[mediaType] || []).map(row => row.title));
-    model.panels = model.panels.filter(panel => {
-      if (panel.key === `${mediaType}-most-played`) return !panel.items.every(item => rankedUrls.has(item.href));
-      if (panel.key === 'game-platforms') {
-        return platformNames.size > 20 || !panel.items.every(item => platformNames.has(item.title));
-      }
-      return true;
-    });
-  }
-  return models;
+  const color = typeColor(colors, 'game') || DEFAULT_COLOR;
+  const source = consumption.charts || {};
+  const charts = [
+    ['game-year', 'Game Hours by Year', 'by_year'],
+    ['game-month', 'Game Hours by Month', 'by_month'],
+    ['game-daily-average', 'Average Daily Playtime', 'by_daily_average'],
+  ].filter(([, , name]) => showYearCharts || name !== 'by_year')
+    .map(([key, title, name]) => overviewChartModel(key, title, source[name], color))
+    .filter(chart => chart.labels.length);
+  if (!charts.length) return {};
+  return { game: { id: 'game', typeValue: 'game', typeLabel: 'Video Games', title: 'Activity Overview', charts } };
 }
 
 function compactHours(totalMinutes) {
@@ -700,8 +292,8 @@ function compactHours(totalMinutes) {
   return minutes >= 60 ? `${Math.floor(minutes / 60)}h` : `${minutes}m`;
 }
 
-// Mirrors get_role_leaders + get_studio_footprint from the top_talent payload.
-export function talentFromTopTalent(topTalent, { roleSort = 'plays', studioSort = 'plays' } = {}) {
+// Mirrors get_role_leaders from the top_talent payload.
+export function talentFromTopTalent(topTalent, { roleSort = 'plays' } = {}) {
   const bySort = topTalent?.by_sort || {};
   const selectedSort = bySort[roleSort] ? roleSort : 'plays';
   const bucket = bySort[selectedSort] || {};
@@ -729,26 +321,6 @@ export function talentFromTopTalent(topTalent, { roleSort = 'plays', studioSort 
     if (entries.length) columns.push({ bucket: bucketName, label, entries });
   });
 
-  const studioSortSelected = studioSort === 'time' ? 'time' : 'plays';
-  const studioRows = Array.isArray(bySort[studioSortSelected]?.top_studios)
-    ? bySort[studioSortSelected].top_studios
-    : [];
-  const metricKey = studioSortSelected === 'time' ? 'watched_minutes' : 'plays';
-  const totalMetric = studioRows.reduce(
-    (sum, studio) => sum + numberValue(studio?.[metricKey]), 0,
-  ) || 1;
-  const studios = studioRows.map((studio, index) => ({
-    name: studio?.name || '',
-    pct: Math.round((numberValue(studio?.[metricKey]) / totalMetric) * 1000) / 10,
-    plays: numberValue(studio?.plays),
-    time: studio?.watched_time || '',
-    metricLabel: studioSortSelected === 'time'
-      ? (studio?.watched_time || '')
-      : playLabel(studio?.plays),
-    color: DEFAULT_COLOR,
-    rank: index + 1,
-  }));
-
   return {
     roleLeaders: {
       title: 'Role Leaders',
@@ -761,21 +333,6 @@ export function talentFromTopTalent(topTalent, { roleSort = 'plays', studioSort 
       ],
       columns,
     },
-    studioFootprint: {
-      title: 'Studio Footprint',
-      copy: 'Studios that appear most often.',
-      selected: studioSortSelected,
-      sortOptions: [
-        { value: 'plays', label: 'Plays' },
-        { value: 'time', label: 'Time' },
-      ],
-      studios,
-    },
-    // Taste signals (genres, era spotlight) are only served by the session
-    // talent fragment, not by /api/v1/statistics/overview; the section renders
-    // its own empty copy until an API payload carries them. sortOptions is
-    // empty so no dead sort menu renders.
-    tasteSignals: { sortOptions: [] },
   };
 }
 
@@ -818,20 +375,11 @@ function summaryComparison(comparison, mediaType, currentRange) {
   };
 }
 
-// The talent endpoint returns the web section's own models: role leaders,
-// studios and taste signals, plus the featured repeat player.
+// The talent endpoint returns the web section's own models: role leaders plus
+// the featured repeat player.
 export function talentFromPayload(payload) {
   const talent = payload?.talent;
-  if (!talent || typeof talent !== 'object') return null;
-  return {
-    ...talent,
-    studioFootprint: talent.studioFootprint
-      ? {
-        ...talent.studioFootprint,
-        studios: (talent.studioFootprint.studios || []).map(studio => ({ ...studio, color: undefined })),
-      }
-      : talent.studioFootprint,
-  };
+  return talent && typeof talent === 'object' ? talent : null;
 }
 
 export function featuredFromPerson(person) {
@@ -860,11 +408,6 @@ export function statisticsModelFromPayload(payload, selectedTypes = [], options 
   const selected = Array.isArray(selectedTypes) ? selectedTypes : [];
   const summaryStats = stats.summary_stats_by_type || {};
   const colors = typeColorsFromDistribution(stats.score_distribution);
-  const distributionLabels = Array.isArray(stats.media_type_distribution?.labels)
-    ? stats.media_type_distribution.labels
-    : [];
-  const allTypes = Object.keys(summaryStats).filter(key => key !== 'all');
-  const chartTypes = allTypes.filter(type => distributionLabels.includes(readableType(type)));
 
   const mediaType = selected.length === 1 ? selected[0] : null;
   const activeSummary = mediaType
@@ -874,7 +417,6 @@ export function statisticsModelFromPayload(payload, selectedTypes = [], options 
   const activeHighlights = mediaType
     ? highlightsByType[mediaType] || stats.history_highlights
     : stats.history_highlights;
-  const types = mediaType ? [mediaType] : (chartTypes.length ? chartTypes : allTypes);
 
   const overviewsByType = overviewsFromPayload(stats, {
     showYearCharts: !payload?.range?.range_name || payload?.range?.range_name === 'All Time',
@@ -884,16 +426,18 @@ export function statisticsModelFromPayload(payload, selectedTypes = [], options 
     : Object.values(overviewsByType);
 
   return {
-    summary: summaryModel(activeSummary, mediaType || 'all', summaryComparison(payload?.comparison, mediaType, payload?.range?.label)),
+    summary: selected.length > 1
+      ? mergeSummary(selected.filter(type => summaryStats[type]).map(type => summaryModel(summaryStats[type], type)))
+      : summaryModel(activeSummary, mediaType || 'all', summaryComparison(payload?.comparison, mediaType, payload?.range?.label)),
+    insights: payload?.insights,
     highlights: highlightsFromCards(activeHighlights),
     highlightGoals: payload?.highlightGoals || {},
     rankings: stats.rankings || {},
-    charts: chartFamily(stats, mediaType, colors, types),
+    charts: chartFamily(stats, mediaType, colors),
     comparison: comparisonModel(payload?.comparison, colors),
     overviews: overviewItems,
     talent: talentFromTopTalent(stats.top_talent, {
       roleSort: options.roleSort,
-      studioSort: options.studioSort,
     }),
     mediaTypeOptions: mediaTypeOptions(summaryStats, payload?.media_types?.available),
     selectedMediaTypes: payload?.media_types?.selected || null,
@@ -951,12 +495,6 @@ export function createRemoteStatisticsActions(request) {
     saveTopTalentSort({ sortBy }) {
       return patchPreferences({ top_talent_sort_by: sortBy });
     },
-    saveStudioSort({ sortBy }) {
-      return patchPreferences({ studio_sort_by: sortBy });
-    },
-    saveGenreSort({ sortBy }) {
-      return patchPreferences({ genre_sort_by: sortBy });
-    },
     selectFeaturedPerson({ source, personId, rangeName, startDate, endDate, sortBy } = {}) {
       return request(FEATURED_PERSON_PATH, {
         method: 'POST',
@@ -1002,8 +540,6 @@ export function createLocalStatisticsActions(reason) {
     saveCompareMode: async () => ({ local: true }),
     saveDefaultRange: async () => ({ local: true }),
     saveTopTalentSort: async () => ({ local: true }),
-    saveStudioSort: async () => ({ local: true }),
-    saveGenreSort: async () => ({ local: true }),
     selectFeaturedPerson: async () => ({ local: true }),
     requestRefresh: async () => ({ local: true, reason }),
   };
