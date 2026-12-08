@@ -26,9 +26,9 @@ import {
 export const surface = {
   id: 'STATISTICS',
   status: 'in_progress',
-  title: 'Statistics summary, charts, talent and per-media overviews',
-  where: 'Statistics screen summary cards, highlights, range/compare/media-type controls, charts, talent and per-media-type overviews',
-  note: 'The shared StatisticsView owns the heading, summary/comparison/charts/talent/overviews order and section states. Everything comes from /api/v1/statistics: overview (range, Compare-to section with deltas, server media-type gate), talent (role leaders, studios, taste signals, featured repeat player), preferences (compare mode, default range, media types, sorts) and featured-person selection. The range picker highlights the server-resolved range, named ranges resolve on the server, and custom ranges send explicit dates. The Statistics preferences modal (activity view, duration format, week start, rating scale, anime split) saves through PATCH /api/v1/statistics/preferences/ and the screen shows the Building and Refreshing banners. iOS and Android runtime are unverified.',
+  title: 'Statistics summary, charts, talent and video game overview',
+  where: 'Statistics screen summary cards, highlights, range/compare/media-type controls, charts, talent and video game overview',
+  note: 'The shared StatisticsView owns the heading, summary/comparison/charts/talent/overviews order and section states. Everything comes from /api/v1/statistics: overview (range, Compare-to section with deltas, server media-type gate), talent (role leaders, featured repeat player), preferences (compare mode, default range, media types, sorts) and featured-person selection. The range picker highlights the server-resolved range, named ranges resolve on the server, and custom ranges send explicit dates. The Statistics preferences modal (activity view, duration format, week start, rating scale, anime split) saves through PATCH /api/v1/statistics/preferences/ and the screen shows the Building and Refreshing banners. iOS and Android runtime are unverified.',
 };
 
 const labels = {
@@ -205,6 +205,7 @@ export default function StatisticsScreen({ navigate, onBack }) {
     highlightGoals: remote?.highlightGoals || {},
     highlightCardWidth: shelfCardWidth(width, mobileGridLayout),
     rankings: remote?.rankings,
+    insights: remote?.insights,
     scaleMax: remote?.scaleMax || 10,
     rangeDays: remote?.rangeDays || 0,
     loading,
@@ -228,8 +229,6 @@ export default function StatisticsScreen({ navigate, onBack }) {
   const talentModel = useMemo(() => {
     const base = talentFromPayload(talentPayload) || {
       roleLeaders: { columns: [] },
-      studioFootprint: { studios: [] },
-      tasteSignals: { sortOptions: [] },
     };
     if (!featured?.source) return base;
     const key = `${featured.source}:${featured.personId}`;
@@ -402,8 +401,6 @@ export default function StatisticsScreen({ navigate, onBack }) {
         else routeCardHref(item.detailHref || item.href, navigate);
       }}
       onRoleSortChange={sortBy => saveSort(transport.saveTopTalentSort, sortBy)}
-      onStudioSortChange={sortBy => saveSort(transport.saveStudioSort, sortBy)}
-      onTasteSortChange={sortBy => saveSort(transport.saveGenreSort, sortBy)}
       onOpenPerson={openPerson}
       onSelectPerson={selectPerson}
       onSelectItem={item => navigate('Detail', { item })}

@@ -330,16 +330,6 @@ urlpatterns = [
         name="update_top_talent_sort",
     ),
     path(
-        "statistics/genre-sort",
-        views.update_genre_sort,
-        name="update_genre_sort",
-    ),
-    path(
-        "statistics/studio-sort",
-        views.update_studio_sort,
-        name="update_studio_sort",
-    ),
-    path(
         "statistics/fragments/talent",
         views.statistics_talent_fragment,
         name="statistics_talent_fragment",

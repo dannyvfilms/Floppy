@@ -339,13 +339,10 @@ test('statistics transport reads the scoped overview and writes through the sess
   assert.equal(calls[3].path, '/api/v1/statistics/preferences/');
   assert.deepEqual(calls[3].options.body, { top_talent_sort_by: 'time' });
 
-  await transport.saveStudioSort({ sortBy: 'plays', rangeName: 'This Year' });
-  assert.deepEqual(calls[4].options.body, { studio_sort_by: 'plays' });
-
   await transport.requestRefresh({ rangeName: 'Last 90 Days' });
-  assert.equal(calls[5].path, '/api/v1/statistics/refresh/');
-  assert.equal(calls[5].options.method, 'POST');
-  assert.deepEqual(calls[5].options.form, { range_name: 'Last 90 Days' });
+  assert.equal(calls[4].path, '/api/v1/statistics/refresh/');
+  assert.equal(calls[4].options.method, 'POST');
+  assert.deepEqual(calls[4].options.form, { range_name: 'Last 90 Days' });
 });
 
 test('statistics transport keeps the local prompt without a session', async () => {
@@ -436,30 +433,14 @@ test('statistics model maps the overview payload into shared statistics models',
   assert.equal(all.highlights[0].href, '/details/tmdb/movie/603');
   assert.equal(all.highlights[0].date, 'Played Jan 5, 2026');
   assert.deepEqual(all.charts.rhythm.matrix, [[0], [0], [0], [0], [0], [0], [0]]);
-  assert.deepEqual(all.charts.mediaTypeHours.labels, ['Movie']);
-  assert.deepEqual(all.charts.mediaTypeHours.data, [4]);
   assert.equal(all.charts.heatmap.weeks[0].days[0].level, 1);
   assert.equal(all.charts.heatmap.weeks[0].days[0].count, 2);
   assert.equal(all.charts.heatmap.weeks[0].days[1].future, true);
   assert.deepEqual(all.charts.hoursByMonth.labels, ['Jan']);
   assert.deepEqual(all.charts.hoursByWeekday.data, []);
-  assert.deepEqual(all.charts.statusComposition.labels, ['Completed']);
-  assert.deepEqual(all.charts.ratingDistribution.labels, ['1', '2']);
-  assert.equal(all.charts.ratingDistribution.scaleMax, 10);
-  assert.equal(all.charts.statusBreakdown.rows[0].label, 'Movie');
-  assert.equal(all.charts.statusBreakdown.rows[0].total, 2);
-  assert.equal(all.charts.completion.rows.length, 1);
-  assert.equal(all.charts.completion.rows[0].completed, 2);
   assert.equal(all.talent.roleLeaders.columns[0].bucket, 'actors');
   assert.equal(all.talent.roleLeaders.columns[0].entries[0].displayMetric, '12');
-  assert.equal(all.talent.studioFootprint.studios[0].pct, 100);
-  assert.equal(all.talent.studioFootprint.studios[0].metricLabel, '8 plays');
-  assert.deepEqual(all.talent.tasteSignals.sortOptions, []);
-  assert.equal(all.overviews.length, 1);
-  assert.equal(all.overviews[0].typeValue, 'movie');
-  assert.equal(all.overviews[0].panels[0].title, 'Most Played');
-  assert.equal(all.overviews[0].panels[0].items[0].subtitle, '2h 46min · 4 plays');
-  assert.equal(all.overviews[0].panels[1].title, 'Top Rated');
+  assert.deepEqual(all.overviews, []);
   assert.deepEqual(all.mediaTypeOptions, [{ value: 'movie', label: 'Movie' }]);
   assert.equal(all.rangeName, 'This Month');
 
@@ -467,7 +448,6 @@ test('statistics model maps the overview payload into shared statistics models',
   assert.equal(focused.summary.total, 2);
   assert.equal(focused.summary.typeLabel, 'films');
   assert.deepEqual(focused.charts.rhythm.matrix, [[1], [2], [0], [0], [0], [0], [0]]);
-  assert.deepEqual(focused.charts.mediaTypeHours.data, [5]);
   assert.equal(focused.highlights.length, 1);
   assert.deepEqual(focused.comparison, {});
 });
