@@ -14778,3 +14778,68 @@ msgstr "Предпочтения успешно обновлены."
 #~ msgid "Enabled - show recommendations"
 #~ msgstr "Включено — показывать рекомендации"
 
+msgid "Expand section"
+msgstr "Развернуть раздел"
+
+msgid "Collapse section"
+msgstr "Свернуть раздел"
+
+msgid "label color"
+msgstr "цвет метки"
+
+msgid "Sort"
+msgstr "Сортировка"
+
+msgid "Search %s..."
+msgstr "Поиск: %s..."
+
+msgid "Media types"
+msgstr "Типы медиа"
+
+msgid "No media"
+msgstr "Нет медиа"
+
+msgid "Library"
+msgstr "Библиотека"
+
+msgid "%s status"
+msgid_plural "%s Statuses"
+msgstr[0] "%s estado"
+msgstr[1] "%s estados"
+msgstr[2] "%s estados"
+
+msgid "%s tag"
+msgid_plural "%s Tags"
+msgstr[0] "%s тег"
+msgstr[1] "%s тега"
+msgstr[2] "%s тегов"
+
+msgid "Types"
+msgstr "Типы"
+
+msgid "Not tagged"
+msgstr "Без тегов"
+
+msgid "Not tagged "
+msgstr "Без тегов "
+
+msgid " or "
+msgstr " или "
+
+msgid "Choose List"
+msgstr "Выберите список"
+
+msgid "Track"
+msgstr "Композиция"
+
+msgid "Album, artist, and track"
+msgstr "Альбом, исполнитель и композиция"
+
+msgid "No list selected yet"
+msgstr "Список ещё не выбран"
+
+msgid "Smart list"
+msgstr "Умный список"
+
+msgid "Manual list"
+msgstr "Обычный список"
