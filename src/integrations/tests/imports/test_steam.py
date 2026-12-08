@@ -288,6 +288,40 @@ class ImportSteam(TestCase):
         self.assertEqual(warnings, "")
         self.assertEqual(Game.objects.filter(user=self.user).count(), 250)
 
+    @patch("integrations.imports.steam.cache_utils.clear_library_view_caches")
+    @patch("integrations.imports.steam.helpers.publish_everything")
+    @patch("integrations.imports.steam.external_games", side_effect=_lookup)
+    @patch("integrations.imports.steam.services.api_request")
+    def test_failed_run_still_announces_the_games_it_saved(
+        self,
+        mock_api_request,
+        _mock_external_games,
+        mock_publish,
+        mock_clear,
+    ):
+        """A failure after a saved batch must not leave stale library pages."""
+        mock_api_request.return_value = _library(
+            *((appid, 10) for appid in range(1, 151)),
+        )
+        save_batch = steam.SteamImporter._save_batch
+        calls = []
+
+        def fail_on_second_batch(importer, games):
+            calls.append(games)
+            if len(calls) == 2:
+                msg = "disk full"
+                raise RuntimeError(msg)
+            return save_batch(importer, games)
+
+        with (
+            patch.object(steam.SteamImporter, "_save_batch", fail_on_second_batch),
+            self.assertRaises(RuntimeError),
+        ):
+            steam.importer("1", self.user, "new")
+
+        mock_publish.assert_called_once_with(self.user.id)
+        mock_clear.assert_any_call(self.user.id)
+
     @patch("integrations.imports.steam.external_games")
     @patch("integrations.imports.steam.services.api_request")
     def test_app_ids_sharing_a_game_make_one_entry(

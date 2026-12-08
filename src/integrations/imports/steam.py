@@ -7,6 +7,7 @@ from billiard.exceptions import SoftTimeLimitExceeded
 from django.db import transaction
 
 import app
+from app import cache_utils
 from app.models import MediaTypes, Sources, Status
 from app.providers import credentials, services
 from app.providers.igdb import ExternalGameSource, describe_credentials, external_games
@@ -215,14 +216,24 @@ class SteamImporter:
     def _save_games(self, games):
         """Commit the matched games in batches, so a cut-off run keeps them."""
         total = len(games)
-        for start in range(0, total, BATCH_SIZE):
-            batch = games[start : start + BATCH_SIZE]
-            created, updated = helpers.retry_on_lock(
-                lambda batch=batch: self._save_batch(batch),
-            )
-            self.created += created
-            self.updated += updated
-            import_progress.report(start + len(batch), total, "Saving Steam games")
+        try:
+            for start in range(0, total, BATCH_SIZE):
+                batch = games[start : start + BATCH_SIZE]
+                created, updated = helpers.retry_on_lock(
+                    lambda batch=batch: self._save_batch(batch),
+                )
+                self.created += created
+                self.updated += updated
+                import_progress.report(start + len(batch), total, "Saving Steam games")
+        except SoftTimeLimitExceeded:
+            raise
+        except Exception:
+            # The import task refreshes pages only for a run that returns, so
+            # announce the batches already committed before failing.
+            if self.created or self.updated:
+                helpers.publish_everything(self.user.id)
+                cache_utils.clear_library_view_caches(self.user.id)
+            raise
 
     @transaction.atomic
     def _save_batch(self, games):
