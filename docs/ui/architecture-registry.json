@@ -7178,7 +7178,7 @@
     },
     "frontend/ui/rootStyle.web.js": {
       "register": "TOKENS",
-      "purpose": "Browser adapter that reads the theme's CSS variables on <html> for the web palette readers (every mount adapter and *Theme.web file). One getComputedStyle snapshot per task, dropped when <html> attributes, <head> stylesheets or the colour scheme change, so islands mounting together do not each force a full-page style recalculation. Web-only: native palettes are JavaScript tokens and never read computed styles."
+      "purpose": "Browser adapter that reads the theme's CSS variables on <html> for the web palette readers (every mount adapter and *Theme.web file). One getComputedStyle snapshot per task, dropped when <html> attributes, <head> stylesheets or the colour scheme change, so islands mounting together do not each force a full-page style recalculation. Web-only: native palettes are JavaScript tokens and never read computed styles. readRail() also reports the Duo status rail from the --rail-* variables; native uses the hinge signal instead."
     },
     "frontend/ui/basePath.web.js": {
       "register": "HOME",
