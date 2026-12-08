@@ -6,6 +6,13 @@ Our bar is practical: **make changes clean, minimal, safe, and well-understood.*
 
 ---
 
+## Filing GitHub issues
+
+Before filing any issue, including through an AI agent, script or API, follow
+[the issue-filing guide](.github/CONTRIBUTING.md). Use the current issue form's
+exact fields and verify the resulting labels for each created issue. A GitHub
+issue URL alone does not establish that triage succeeded.
+
 ## Quick Reference
 
 | Area | Requirement | Command / Reference |
