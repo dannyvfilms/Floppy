@@ -87,10 +87,10 @@
        x-cloak
        data-session-history-track-modal
        @keydown.escape.window="trackOpen = false"
+       @click.self="trackOpen = false"
        class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
     <div class="modal-max-height relative z-60 w-full overflow-y-auto px-4 md:px-0"
          style="width: min(96vw, 72rem);"
-         @click.outside="trackOpen = false"
          @click.stop>
       <div id="session-track-modal-{{ entry.media_type }}-{{ entry.entry_key }}"></div>
     </div>
