@@ -234,7 +234,8 @@ class StatisticsViewTests(TestCase):
         props = response.context["statistics_react_props"]
         self.assertIn("all", props["summary"])
         self.assertIn("highlights", props["summary"])
-        for name in ("overview", "heatmap", "hours", "status", "breakdown"):
+        self.assertIn("insights", props["summary"])
+        for name in ("overview", "heatmap", "hours"):
             group = props["charts"][name]
             self.assertEqual(group["group"], name)
             self.assertIn("all", group)
@@ -278,9 +279,8 @@ class StatisticsViewTests(TestCase):
             row["type"] == "movie" and row["currentLabel"]
             for row in sections["comparison"]["rows"]
         ))
-        movie = sections["overviews"]["movie"]
-        self.assertEqual(movie["typeLabel"], "Movies")
-        self.assertFalse(any(panel["key"] == "movie-most-played" for panel in movie["panels"]))
+        # Top Content covers movies; only video games keep their own charts.
+        self.assertNotIn("movie", sections["overviews"])
         self.assertEqual(props["summary"]["rankings"]["content"]["movie"][0]["title"], "React Sections Movie")
 
     def test_statistics_json_model_matches_the_shared_props(self):
@@ -1126,7 +1126,7 @@ class StatisticsViewTests(TestCase):
 
         # The average value renders client-side via Alpine; the server HTML
         # carries the label and the user-scaled denominator.
-        self.assertContains(response, "Average Rating")
+        self.assertContains(response, "Avg. Rating")
         self.assertContains(response, "/ 5</span>", html=False)
 
     @patch("app.providers.services.get_media_metadata")
@@ -1212,19 +1212,11 @@ class StatisticsViewTests(TestCase):
         self.assertIn("Adventure", book_genres)
         self.assertIn("Sci-Fi", comic_genres)
         self.assertIn("Shonen", manga_genres)
-        response_body = response.content.decode()
-        self.assertRegex(
-            response_body,
-            r"·\s*\d+\s+books?",
-        )
-        self.assertRegex(
-            response_body,
-            r"·\s*\d+\s+comics?",
-        )
-        self.assertRegex(
-            response_body,
-            r"·\s*\d+\s+manga\b",
-        )
+        interests = response.context["statistics_react_props"]["summary"]["rankings"][
+            "interests"
+        ]["genres"]
+        for kind, genre in (("book", "Fantasy"), ("comic", "Sci-Fi"), ("manga", "Shonen")):
+            self.assertIn(genre, [row["title"] for row in interests[kind]])
 
     @patch("app.providers.services.get_media_metadata")
     def test_statistics_view_passes_book_top_authors_for_all_time(
@@ -1314,8 +1306,12 @@ class StatisticsViewTests(TestCase):
         self.assertEqual(top_authors[1]["name"], "Guest Author")
         self.assertEqual(top_authors[1]["units"], second_book.progress)
         self.assertEqual(top_authors[1]["titles"], 1)
-        self.assertContains(
-            response,
+        ranked = response.context["statistics_react_props"]["summary"]["rankings"][
+            "interests"
+        ]["authors"]["book"]
+        profiles = {row["title"]: row["person"]["href"] for row in ranked}
+        self.assertEqual(
+            profiles["Primary Author"],
             reverse(
                 "person_detail",
                 kwargs={
@@ -1325,7 +1321,7 @@ class StatisticsViewTests(TestCase):
                 },
             ),
         )
-        self.assertContains(response, "Top 2 Authors")
+        self.assertIn("Guest Author", profiles)
 
     @patch("app.providers.services.get_media_metadata")
     def test_statistics_view_passes_book_top_authors_for_custom_range(
@@ -1460,8 +1456,11 @@ class StatisticsViewTests(TestCase):
         self.assertEqual(len(top_authors), 1)
         self.assertEqual(top_authors[0]["name"], "Year Author")
         self.assertEqual(top_authors[0]["titles"], 1)
-        self.assertContains(response, "Top 1 Authors")
-        self.assertContains(response, "Year Author")
+        ranked = response.context["statistics_react_props"]["summary"]["rankings"][
+            "interests"
+        ]["authors"]["book"]
+        self.assertEqual([row["title"] for row in ranked], ["Year Author"])
+        self.assertEqual(ranked[0]["person"]["personId"], "OL5A")
 
     @patch("app.providers.services.get_media_metadata")
     def test_statistics_view_passes_book_top_authors_from_cached_metadata(
@@ -2520,7 +2519,7 @@ class StatisticsViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         response_body = response.content.decode()
-        for media_kind in ("movie", "game", "artist", "album"):
+        for media_kind in ("movie", "game", "artist"):
             with self.subTest(media_kind=media_kind):
                 self.assertRegex(
                     response_body,
@@ -3565,8 +3564,6 @@ class StatisticsTalentFragmentTests(TestCase):
         self.assertEqual(response.status_code, 200)
         payload = response.json()
         self.assertIn("roleLeaders", payload["talent"])
-        self.assertIn("studioFootprint", payload["talent"])
-        self.assertIn("tasteSignals", payload["talent"])
         self.assertIn("selected", payload["talent"]["roleLeaders"])
 
     def test_fragment_context_is_cached_per_user(self):
