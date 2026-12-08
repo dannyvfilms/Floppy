@@ -43,7 +43,8 @@ function DropdownMenuContent({ onClose, children, palette, closeLabel, anchor, e
   const room = typeof overlap === 'number' ? Math.max(80, baseRoom - overlap)
     : overlap.interpolate({ inputRange: [0, Math.max(1, baseRoom - 80)], outputRange: [Math.max(80, baseRoom), 80], extrapolate: 'clamp' });
   const paddingBottom = typeof keyboard === 'number' ? 24 + keyboard : Animated.add(24, keyboard);
-  return <Animated.View ref={host} {...layerProps} style={dropdown ? StyleSheet.absoluteFill : [styles.modalRoot, { paddingBottom }]}
+  // An anchored menu is placed at window coordinates inside the safe area, so the web's rail-safe border skips it.
+  return <Animated.View ref={host} {...layerProps} testID={dropdown ? 'anchored-menu' : layerProps?.testID} style={dropdown ? StyleSheet.absoluteFill : [styles.modalRoot, { paddingBottom }]}
       onLayout={() => host.current?.measureInWindow?.((hostX, hostY, hostWidth, hostHeight) => {
         setBounds(current => current?.x === hostX && current?.y === hostY && current?.width === hostWidth && current?.height === hostHeight
           ? current : { x: hostX, y: hostY, width: hostWidth, height: hostHeight });
