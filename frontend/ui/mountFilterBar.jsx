@@ -38,6 +38,9 @@ const menuPalette = {
   accent: 'var(--color-accent)',
   accentStrong: 'var(--color-accent)',
   accentText: 'var(--color-accent-contrast)',
+  // The app's filled buttons (Add New Item, the server toolbar's Done button).
+  primary: 'var(--color-indigo-600)',
+  primaryText: '#fff',
   danger: 'var(--color-danger)',
   disabled: 'var(--color-text-muted)',
   overlay: 'rgba(0, 0, 0, 0.5)',
@@ -85,6 +88,16 @@ function readFilters(host, props) {
     fields,
     modes,
   };
+}
+
+// Only a surface the server marks as orderable reads or writes the page's order-editing state.
+function readReorder(host, props) {
+  const data = props.options?.reorder ? window.Alpine?.$data(host) : null;
+  if (!data) {
+    return null;
+  }
+  const available = Boolean(data.canEdit) && data.sort === 'custom' && data.layout !== 'tiers';
+  return { available, editing: available && Boolean(data.isOrderEditing) };
 }
 
 function writeIntent(data, intent, props) {
@@ -176,6 +189,7 @@ function writeIntent(data, intent, props) {
 
 function Adapter({ host, props }) {
   const [filters, setFilters] = useState(() => readFilters(host, props));
+  const [reorder, setReorder] = useState(() => readReorder(host, props));
 
   useEffect(() => {
     let runner = null;
@@ -183,7 +197,10 @@ function Adapter({ host, props }) {
       if (!window.Alpine || runner) {
         return;
       }
-      runner = window.Alpine.effect(() => setFilters(readFilters(host, props)));
+      runner = window.Alpine.effect(() => {
+        setFilters(readFilters(host, props));
+        setReorder(readReorder(host, props));
+      });
     };
     if (!window.Alpine) {
       document.addEventListener('alpine:initialized', bind);
@@ -211,7 +228,16 @@ function Adapter({ host, props }) {
     if (!data) {
       return;
     }
+    // Entering or leaving order editing is not a filter change: nothing to refetch.
+    if (intent.type === 'reorder') {
+      data.isOrderEditing = intent.value;
+      return;
+    }
     writeIntent(data, intent, props);
+    // A smart list in rule editing autosaves each change; its setSort already does so for the sort.
+    if (intent.key !== 'view' && intent.key !== 'sort') {
+      data.onRuleChange?.();
+    }
     if (props.options?.sections?.some(section => section.key === 'title') &&
         (intent.type === 'fieldText' || intent.key === 'author' || intent.type === 'clear')) {
       window.dispatchEvent(new CustomEvent('bulk-actions-clear'));
@@ -228,7 +254,7 @@ function Adapter({ host, props }) {
 
   return <FilterBar variant="toolbar" showClear={false} filters={filters} options={props.options} labels={props.labels}
     palette={props.palette || menuPalette} busy={props.busy} disabled={props.disabled}
-    resultCount={props.resultCount} onChange={commit} />;
+    resultCount={props.resultCount} reorder={reorder} onChange={commit} />;
 }
 
 export function mountFilterBar(host, props) {
