@@ -107,11 +107,8 @@ if (!window.__floppyDateTimePickerBound) {
           : pickerToggle.getBoundingClientRect();
       const panelWidth = 352;
       const rootStyle = getComputedStyle(document.documentElement);
-      // A status rail only, not an ordinary notch: the same limit as --rail-* in input.css.
-      const rail = (side) => {
-        const inset = parseFloat(rootStyle.getPropertyValue(`--safe-${side}`)) || 0;
-        return inset > 72 ? inset : 0;
-      };
+      // A status rail only, not an ordinary notch: input.css decides which is which.
+      const rail = (side) => parseFloat(rootStyle.getPropertyValue(`--rail-${side}`)) || 0;
       const safeLeft = rail("left");
       const safeRight = rail("right");
       const rightEdge = viewportWidth - safeRight - margin;

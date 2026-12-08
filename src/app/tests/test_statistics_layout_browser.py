@@ -693,20 +693,20 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
 
         page.evaluate(
             """() => {
-                document.documentElement.style.setProperty('--safe-right', '40px');
+                document.documentElement.style.setProperty('--safe-right', '84px');
                 window.dispatchEvent(new Event('resize'));
             }""",
         )
-        expect(trigger).to_have_css("width", "28px")
-        expect(trigger).to_have_css("right", "6px")
+        expect(trigger).to_have_css("width", "44px")
+        expect(trigger).to_have_css("right", "20px")
         # Safari tabs paint beyond their hit-testable viewport.
         page.evaluate(
             "document.documentElement.toggleAttribute('data-safari-rail', true)"
         )
         expect(trigger).to_have_css("width", "56px")
-        expect(trigger).to_have_css("right", "40px")
+        expect(trigger).to_have_css("right", "84px")
         page.evaluate("document.documentElement.removeAttribute('data-safari-rail')")
-        expect(trigger).to_have_css("width", "28px")
+        expect(trigger).to_have_css("width", "44px")
         trigger.click()
         sheet = page.get_by_role("dialog", name="Statistics Preferences")
         save = sheet.get_by_role("button", name="Save", exact=True)

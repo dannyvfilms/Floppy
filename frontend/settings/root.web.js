@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { DropdownInsetsContext, KeyboardOverlapContext } from '../ui/keyboardOverlapContext';
 import { useKeyboardOverlap } from '../ui/keyboardOverlap.web';
+import { readRail, rootStyle } from '../ui/rootStyle.web';
 
 // React Native Web gives every Text and TextInput its own system font stack
 // (-apple-system, Segoe UI, Roboto...). The release pages inherit the Tailwind
@@ -24,15 +25,12 @@ function inheritPageFont() {
   }
 }
 
-// The web's safe area is the --safe-* custom properties (input.css). Menus keep out of
-// a status rail, not an ordinary notch (the same limits as --rail-* there), and the
-// rail moves when the device turns or folds.
+// Menus keep out of a status rail, not an ordinary notch, and the rail moves when
+// the device turns or folds.
 function readSafeArea() {
-  const style = globalThis.window?.getComputedStyle?.(document.documentElement);
-  const read = side => parseFloat(style?.getPropertyValue(`--safe-${side}`)) || 0;
-  const past = (side, limit) => (read(side) > limit ? read(side) : 0);
-  const rail = { top: past('top', 48), right: past('right', 72), left: past('left', 72) };
-  return { ...rail, bottom: rail.top || rail.right || rail.left ? read('bottom') : 0 };
+  const rail = readRail();
+  if (!(rail.top || rail.right || rail.left)) return { ...rail, bottom: 0 };
+  return { ...rail, bottom: parseFloat(rootStyle().getPropertyValue('--safe-bottom')) || 0 };
 }
 
 function SafeArea({ children }) {

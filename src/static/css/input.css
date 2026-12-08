@@ -71,6 +71,35 @@ html[data-safari-rail] .detail-mobile-hero__backdrop {
   }
 }
 
+/* IS THIS A DUO? The one definition for the web (docs/architecture/device-poses.md).
+   A status rail is an inset too big to be a notch (the iPhone Duo reports 84 at a
+   side and 61 on top, other iPhones up to 68 at the sides and 62 on top). Each
+   --rail-* is the rail's width, and 0 on every other screen. Registering them lets
+   scripts read the answer in pixels instead of repeating these numbers. */
+@property --rail-left {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --rail-right {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --rail-top {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+:root {
+  --rail-left: min(var(--safe-left), max(0px, (var(--safe-left) - 72px) * 100));
+  --rail-right: min(var(--safe-right), max(0px, (var(--safe-right) - 72px) * 100));
+  --rail-top: 0px;
+}
+
 /* Rail-safe overlays (docs/architecture/device-poses.md). A popup's scrim covers
    the whole screen, but what it holds stays out of a status rail (--rail-*, below),
    such as the closed iPhone Duo's. A transparent border does that without
@@ -96,6 +125,12 @@ body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="ancho
 /* Unfolded and upright, the iPhone Duo's status icons sit over the top right
    corner, so popups also start below them. */
 @media (min-width: 600px) and (max-width: 767.98px) and (orientation: portrait) {
+  /* A tall inset on a phone is a notch or Dynamic Island, so the top rail also needs
+     the Duo's unfolded, upright width. */
+  :root {
+    --rail-top: min(var(--safe-top), max(0px, (var(--safe-top) - 48px) * 100));
+  }
+
   .fixed.inset-0,
   body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) {
     border-top: var(--rail-top) solid transparent;
@@ -115,12 +150,6 @@ body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="ancho
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
 
-  /* A status rail, as opposed to a notch: only an inset too big to be one (the Duo
-     reports 84 at a side and 61 on top). 0 otherwise. DropdownInsets and the date
-     picker use the same two limits in JavaScript. */
-  --rail-left: min(var(--safe-left), max(0px, (var(--safe-left) - 72px) * 100));
-  --rail-right: min(var(--safe-right), max(0px, (var(--safe-right) - 72px) * 100));
-  --rail-top: min(var(--safe-top), max(0px, (var(--safe-top) - 48px) * 100));
   --color-surface: #2a2f35;
   --color-surface-strong: #39404b;
   --color-surface-hover: #454d5a;
