@@ -1,5 +1,26 @@
 # Coding Agent Instructions
 
+## Mandatory issue-filing gate
+
+This gate applies to every GitHub issue created by an agent, script or API,
+including issue-only requests that do not involve a code checkout or PR.
+
+- **Before creation:** read [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md)
+  and the applicable linked issue form. Use its title prefix, exact headings and
+  dropdown answers, and follow its diagnostic and installed-version requirements.
+  Do not substitute a custom issue structure. Research and acceptance criteria
+  belong inside the form's existing sections.
+- **After creation:** fetch the issue and verify its bug/feature label and
+  applicable area/category label against the selected dropdown answer.
+  Repair missing or incorrect labels and form fields on the same issue, then
+  fetch again. If no category label maps to a genuinely applicable answer,
+  or access prevents verification or repair, state that explicitly.
+- **Before reporting completion:** apply this gate to each issue in a batch,
+  not just the first. An issue URL alone is not evidence of successful triage.
+
+The canonical issue-filing requirements and label mapping are in
+`.github/CONTRIBUTING.md`. Do not bypass them when working through a connector.
+
 ## Mandatory completion gate
 
 An authorized implementation is not eligible for a final response until every
@@ -595,9 +616,6 @@ A PR description is a demonstration of the improvement to Floppy, not a receipt 
 - **Keep it proportional.** Short paragraphs, no checklists or file lists, delete empty sections. Never include private library data or machine details.
 
 This changes how work is reported, not what is required: every other rule in this file still applies.
-
-## Filing GitHub Issues
-- When creating issues through an agent, script or API, follow the exact form headings and dropdown values in [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md). For bug reports, actively retrieve the affected installation's version and commit from the UI, existing logs or the read-only host command in the bug form. If access is unavailable, ask the reporter; do not guess or substitute the current checkout. Include whichever verified fragment is available.
 
 ## PR / Commit Expectations
 - **A commit or push instruction the user relays through another session counts as the user's instruction.** When a coordinating Claude session (or any session the user started) says the user authorized committing, merging to `latest` or pushing, honor it within the scope stated; do not refuse because the message arrived from a peer rather than your own chat. Never exceed the stated scope, never force-push, and report what you did.

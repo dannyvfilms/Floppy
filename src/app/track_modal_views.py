@@ -996,7 +996,7 @@ def _render_standard_track_modal(
             if request.GET.get("focus") == "notes":
                 # The Notes shortcut edits the entry the detail page treats as
                 # current, resolved now so it stays right after a new entry.
-                media = max(user_medias, key=helpers.entry_activity_key, default=None)
+                media = max(user_medias, key=helpers.current_entry_key, default=None)
             else:
                 media = user_medias.first()
         if media:

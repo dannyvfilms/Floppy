@@ -1695,7 +1695,7 @@ def media_details(
             ),
         )
         if user_medias:
-            user_medias.sort(key=helpers.entry_activity_key, reverse=True)
+            user_medias.sort(key=helpers.current_entry_key, reverse=True)
         current_instance = user_medias[0] if user_medias else None
 
     if current_instance is not None:
