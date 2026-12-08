@@ -2050,10 +2050,14 @@ html.light .theme-toggle-icon-moon {
 }
 
 /* The unfolded display's iOS status controls share the navigation row. Reserve
-   their width only when the device reports a top system inset. */
+   their width only when the device reports a top system inset. The Duo's clock
+   sits 5px above the row's middle, so lift the controls to match; the 3rem floor
+   leaves the shorter status bar of a tablet alone. */
 @media (min-width: 600px) and (max-width: 767.98px) and (orientation: portrait) {
   .app-topbar__inner {
     padding-right: max(1rem, var(--safe-right), min(8rem, calc(var(--safe-top) * 4)));
+    position: relative;
+    top: calc(-1 * clamp(0px, var(--safe-top) - 3rem, 5px));
   }
 }
 

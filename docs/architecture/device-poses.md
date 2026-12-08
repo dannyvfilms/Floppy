@@ -141,7 +141,8 @@ The closed front screen is 466 x 678. `window.screen` reports that in every pose
   contents inside while the dimmed background still covers the whole screen. Something placed against one edge uses
   `max(<gap>, var(--safe-right))`. Never assume the rail is on the right.
 - **Status row along the top (open, upright):** the top bar shares that row. It reserves only the corner the status
-  icons use, through the `600px` to `767.98px` portrait rule in `input.css`. Popups start below the row, through the
+  icons use, through the `600px` to `767.98px` portrait rule in `input.css`. The same rule lifts the controls 5px so they sit level with the
+  clock, as in the app. Popups start below the row, through the
   matching rule next to the rail-safe overlay rule.
 - **Do not reset a safe-area padding in a size-based rule.** A `padding-right: 1rem` for the closed Duo in landscape
   once pushed the search bar into the rail.
