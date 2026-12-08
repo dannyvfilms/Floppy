@@ -1,7 +1,7 @@
-import { createElement } from 'react';
+import { createElement, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { KeyboardOverlapContext } from '../ui/keyboardOverlapContext';
+import { DropdownInsetsContext, KeyboardOverlapContext } from '../ui/keyboardOverlapContext';
 import { useKeyboardOverlap } from '../ui/keyboardOverlap.web';
 
 // React Native Web gives every Text and TextInput its own system font stack
@@ -24,11 +24,29 @@ function inheritPageFont() {
   }
 }
 
+// The web's safe area is the --safe-* custom properties (input.css). Menus read it so
+// they stay out of a status rail, and it changes when the device turns or folds.
+function readSafeArea() {
+  const style = globalThis.window?.getComputedStyle?.(document.documentElement);
+  const read = side => parseFloat(style?.getPropertyValue(`--safe-${side}`)) || 0;
+  return { top: read('top'), right: read('right'), bottom: read('bottom'), left: read('left') };
+}
+
+function SafeArea({ children }) {
+  const [insets, setInsets] = useState(readSafeArea);
+  useEffect(() => {
+    const update = () => setInsets(readSafeArea());
+    globalThis.window?.addEventListener?.('resize', update);
+    return () => globalThis.window?.removeEventListener?.('resize', update);
+  }, []);
+  return createElement(DropdownInsetsContext.Provider, { value: insets }, children);
+}
+
 export function mountRoot(host, element) {
   const fallback = [...host.childNodes].map((node) => node.cloneNode(true));
   const root = createRoot(host);
   try {
-    flushSync(() => root.render(createElement(KeyboardOverlapContext.Provider, { value: useKeyboardOverlap }, element)));
+    flushSync(() => root.render(createElement(KeyboardOverlapContext.Provider, { value: useKeyboardOverlap }, createElement(SafeArea, null, element))));
   } catch (error) {
     root.unmount();
     host.replaceChildren(...fallback);

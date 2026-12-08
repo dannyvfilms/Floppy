@@ -211,6 +211,7 @@ Native screen adapters omit empty headers and read heading/section colors at ren
 - Verification: both provider Connection dialogs opened and dismissed with Escape, including focus return and setup-dialog Tab/Shift+Tab wrapping, in Chromium 151 on macOS at 1440×1000 and 390×844 in system light and dark. Native and assistive-technology testing not performed.
 - Verification: 17 Chromium tests pass across all AniList tabs, six theme states and phone/tablet/desktop widths. Public/private switching via pointer and keyboard preserves entered username and existing credential gating; surface borders, inset arrows and purple actions are checked in light/dark. Shared toggle/dialog/link chips show focus rings for keyboard navigation only; dialog focus restoration is preserved. Native and assistive-technology verification remain pending.
 - Related work: [provider consolidation #1793](https://github.com/dannyvfilms/Floppy/issues/1793). Broader legacy adoption follows component redesigns; the shared browser controls are available now.
+- `DropdownMenu` takes its safe insets from `DropdownInsetsContext`: the app shell supplies it on native and `root.web.js` fills it from the `--safe-*` variables on the web, so a menu stays out of the iPhone Duo status rail. Browser: checked with the Duo's safe-area sizes. iOS and Android read the same shell value as before; not rechecked.
 
 ### TOKENS — Theme, typography, motion and icons
 

@@ -103,3 +103,37 @@ Both platforms have a small readout of the pose and window size, off by default:
 
 In Device Hub, put the PWA and the Expo app on the two screens, turn the readout on in both, and fold, flip and
 half-open the device: both should name the same pose wherever the PWA can know it.
+
+## The rail on the web (safe areas)
+
+An installed web app fills the whole screen, rail included, and iOS reports the rail as a safe-area inset. A Safari tab
+is different: the rail sits outside the page and every inset is 0.
+
+Measured on the iPhone Duo simulator (iOS 27.1) in the installed web app, in points:
+
+| Pose | Page size | Top | Right | Bottom | Left | Where the clock and signal sit |
+| --- | --- | --- | --- | --- | --- | --- |
+| Closed, upright | 466 x 657 | 0 | 84 | 34 | 0 | A column down the right |
+| Closed, landscape, camera top left | 678 x 445 | 0 | 0 | 34 | 84 | A column down the left |
+| Closed, landscape, camera bottom right | 678 x 445 | 0 | 84 | 34 | 0 | A column down the right |
+| Open, landscape (either way up) | 951 x 648 | 0 | 84 | 34 | 0 | A column down the right |
+| Open, upright (either way up) | 669 x 930 | 61 | 0 | 34 | 0 | A row in the top right corner only |
+
+The closed front screen is 466 x 678. `window.screen` reports that in every pose, so it cannot tell poses apart.
+
+### Rules
+
+- **Use the safe-area variables, not a screen size.** `--safe-top`, `--safe-right`, `--safe-bottom` and `--safe-left`
+  are set in `src/static/css/input.css`. They are 0 where there is no rail or notch, so one rule covers every pose and
+  leaves other phones alone. A width breakpoint cannot do this: it also matches phones that have no rail.
+- **Rail on the left or right:** keep content out of it. A full-screen overlay gets this for free when it uses the
+  `fixed inset-0` classes, and so does a React Native `Modal`: a transparent border as wide as the rail keeps the
+  contents inside while the dimmed background still covers the whole screen. Something placed against one edge uses
+  `max(<gap>, var(--safe-right))`. Never assume the rail is on the right.
+- **Status row along the top (open, upright):** the top bar shares that row. It reserves only the corner the status
+  icons use, through the `600px` to `767.98px` portrait rule in `input.css`. Popups start below the row, through the
+  matching rule next to the rail-safe overlay rule.
+- **Do not reset a safe-area padding in a size-based rule.** A `padding-right: 1rem` for the closed Duo in landscape
+  once pushed the search bar into the rail.
+- To check, open the app in Chrome through Playwright, set the insets from the table with the DevTools command
+  `Emulation.setSafeAreaInsetsOverride`, then confirm on the Duo with the app added to the Home Screen.

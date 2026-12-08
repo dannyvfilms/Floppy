@@ -729,3 +729,62 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
         expect(
             page.get_by_role("button", name="Week Start Day: Sunday")
         ).to_be_visible()
+
+    def test_popups_stay_clear_of_a_side_rail(self):
+        """Dialogs and menus keep out of the closed Duo's 84px rail."""
+        page = self.open_statistics(466, height=678)
+        width = page.evaluate("document.documentElement.clientWidth")
+
+        def open_sheet():
+            page.get_by_test_id("stats-preferences-trigger").click()
+            sheet = page.get_by_role("dialog", name="Statistics Preferences")
+            save = sheet.get_by_role("button", name="Save", exact=True)
+            save.click(trial=True)
+            return save
+
+        def server_overlay():
+            return page.evaluate(
+                """() => {
+                    const overlay = document.createElement('div');
+                    overlay.className = 'fixed inset-0 flex justify-end p-4';
+                    overlay.innerHTML = '<div style="width:10px"></div>';
+                    document.body.append(overlay);
+                    const right = overlay.firstChild.getBoundingClientRect().right;
+                    const box = overlay.getBoundingClientRect();
+                    overlay.remove();
+                    return { right, cover: box.width };
+                }""",
+            )
+
+        # An ordinary phone has no side inset, so nothing moves.
+        before = open_sheet().bounding_box()
+        page.keyboard.press("Escape")
+        self.assertEqual(server_overlay(), {"right": width - 16, "cover": width})
+
+        for side in ("right", "left"):
+            with self.subTest(side=side):
+                page.evaluate(
+                    """side => {
+                        const style = document.documentElement.style;
+                        style.removeProperty('--safe-left');
+                        style.removeProperty('--safe-right');
+                        style.setProperty(`--safe-${side}`, '84px');
+                        window.dispatchEvent(new Event('resize'));
+                    }""",
+                    side,
+                )
+                box = open_sheet().bounding_box()
+                self.assertLess(box["width"], before["width"] + 1)
+                if side == "right":
+                    self.assertLessEqual(box["x"] + box["width"], width - 84)
+                else:
+                    self.assertGreaterEqual(box["x"], 84)
+                page.get_by_role("button", name="Week Start Day: Monday").click()
+                option = page.get_by_role("radio", name="Sunday").bounding_box()
+                self.assertGreaterEqual(option["x"], 84 if side == "left" else 0)
+                self.assertLessEqual(
+                    option["x"] + option["width"],
+                    width - (84 if side == "right" else 0),
+                )
+                page.reload()
+        self.assertEqual(server_overlay()["cover"], width)

@@ -6176,6 +6176,15 @@ html[data-safari-rail] .detail-mobile-hero__backdrop {
     transform: translateY(var(--rail-scroll));
   }
 }
+.fixed.inset-0, .fixed.right-0.left-0.pointer-events-none, body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) {
+  border-left: var(--safe-left) solid transparent;
+  border-right: var(--safe-right) solid transparent;
+}
+@media (min-width: 600px) and (max-width: 767.98px) and (orientation: portrait) {
+  .fixed.inset-0, body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) {
+    border-top: var(--safe-top) solid transparent;
+  }
+}
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -7176,7 +7185,8 @@ html.light .theme-toggle-icon-moon {
 }
 @media (max-width: 39.99rem) {
   .date-picker-popover {
-    inset-inline: 0.75rem;
+    left: max(0.75rem, var(--safe-left));
+    right: max(0.75rem, var(--safe-right));
     bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
     max-height: calc(100dvh - 1.5rem - env(safe-area-inset-bottom, 0px));
     border: 1px solid var(--color-border);
@@ -7682,9 +7692,6 @@ html.light .theme-toggle-icon-moon {
   }
 }
 @media (min-width: 600px) and (max-width: 767.98px) and (orientation: landscape) {
-  .app-topbar__inner {
-    padding-right: 1rem;
-  }
   .detail-carousel-grid:has(.detail-mobile-hero__logo) {
     --hero-line: calc(70vw - 6rem - var(--header-safe-top));
   }
