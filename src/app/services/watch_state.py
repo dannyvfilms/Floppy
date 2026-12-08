@@ -204,8 +204,14 @@ def _derive_episode(user, item):
         related_season__order_archived=False,
     )
 
+    return _episode_state(rows)
+
+
+def _episode_state(rows):
+    """Count one episode's watch rows."""
+    rows = list(rows)
     dates = [row.end_date for row in rows if row.end_date]
-    play_count = rows.count()
+    play_count = len(rows)
 
     return ProjectedState(
         watched=bool(play_count),
@@ -373,14 +379,15 @@ def project_watch_state(
     return state
 
 
-def project_watch_states_bulk(user, items):
+def project_watch_states_bulk(user, items, *, record_changes=True):
     """Project many items of one user with a handful of queries.
 
     Same result as ``project_watch_state`` per item for the quiet (non-emitting)
-    case: movies and flat types are derived from one read per media type and the
-    missing ``WatchState`` rows are inserted together. Episodes, users with a
-    synchronizing connection (their projection must record changes), and rows
-    whose stored digest moved fall back to the per-item path.
+    case: each media type is derived from one read and the missing
+    ``WatchState`` rows are inserted together. Users with a synchronizing
+    connection (their projection must record changes), and rows whose stored
+    digest moved, fall back to the per-item path. ``record_changes`` means what
+    it does there.
     """
     if user is None or projection_suspended():
         return
@@ -393,7 +400,7 @@ def project_watch_states_bulk(user, items):
         models.Q(emit_changes=True) | models.Q(api_feed_enabled=True),
     ).exists():
         for item in items:
-            project_watch_state(user, item)
+            project_watch_state(user, item, record_changes=record_changes)
         return
 
     by_type = {}
@@ -402,18 +409,24 @@ def project_watch_states_bulk(user, items):
 
     derived = {}
     for media_type, group in by_type.items():
-        if media_type == MediaTypes.EPISODE.value:
-            for item in group:
-                project_watch_state(user, item)
-            continue
         model = apps.get_model(app_label="app", model_name=media_type)
-        rows = model.objects.filter(user=user, item__in=group)
+        if media_type == MediaTypes.EPISODE.value:
+            rows = model.objects.filter(
+                model.watch_q(),
+                item__in=group,
+                related_season__user=user,
+                related_season__order_archived=False,
+            )
+            calc = _episode_state
+        else:
+            rows = model.objects.filter(user=user, item__in=group)
+            calc = _flat_state
         if media_type == MediaTypes.MOVIE.value:
             rows = rows.prefetch_related("plays")
+            calc = _movie_state
         rows_by_item = {}
         for row in rows:
             rows_by_item.setdefault(row.item_id, []).append(row)
-        calc = _movie_state if media_type == MediaTypes.MOVIE.value else _flat_state
         for item in group:
             derived[item.pk] = (item, calc(rows_by_item.get(item.pk, [])))
 
@@ -444,7 +457,7 @@ def project_watch_states_bulk(user, items):
                 ),
             )
         elif state.state_digest != digest:
-            project_watch_state(user, item)
+            project_watch_state(user, item, record_changes=record_changes)
     if to_create:
         WatchState.objects.bulk_create(to_create, ignore_conflicts=True)
 
