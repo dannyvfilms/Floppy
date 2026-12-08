@@ -20,7 +20,11 @@ from app.models import MediaTypes, Sources, Status
 from app.providers import services
 from app.services.synced_status import keep_held_status
 from integrations import import_progress
-from integrations.imports.helpers import MediaImportError, retry_on_lock
+from integrations.imports.helpers import (
+    MediaImportError,
+    retry_on_lock,
+    save_tracked_entry,
+)
 from integrations.imports.reading_server import (
     ReadingServerImporter,
     clean_isbn,
@@ -384,11 +388,13 @@ class BookOrbitImporter(ReadingServerImporter):
         import_run_id = import_progress.get_current_import_run_id()
         if import_run_id:
             defaults["import_run_id"] = import_run_id
-        model.objects.update_or_create(
-            user=self.user,
-            item=item,
-            defaults=defaults,
-            create_defaults={**defaults, "entry_source": ENTRY_SOURCE},
+        save_tracked_entry(
+            model,
+            self.user,
+            item,
+            existing,
+            defaults,
+            {**defaults, "entry_source": ENTRY_SOURCE},
         )
         return existing is None
 
