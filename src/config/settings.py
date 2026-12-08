@@ -1875,6 +1875,10 @@ STATISTICS_CREDITS_MARK_SECONDS = config(
 
 CELERY_RESULT_EXTENDED = True
 CELERY_RESULT_BACKEND = config("CELERY_RESULT_BACKEND", default=None) or REDIS_URL
+if REDIS_PREFIX:
+    # Result, group and chord keys need the prefix too, or a Redis ACL limited to
+    # it rejects them (#2254). Celery adds "_" if the prefix has no separator.
+    CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {"global_keyprefix": REDIS_PREFIX}
 CELERY_CACHE_BACKEND = "default"
 CELERY_RESULT_EXPIRES = 60 * 60 * 24 * 7  # 7 days
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
