@@ -12744,6 +12744,53 @@ class AnimeNextEpisodeRedirectTests(TestCase):
         self.assertRedirects(response, self.detail_url, fetch_redirect_response=False)
 
 
+class AnimeEpisodeShowTitleLinkTests(TestCase):
+    """The show title on an anime episode page leads to the anime page (#2306)."""
+
+    def setUp(self):
+        user = get_user_model().objects.create_user(username="title-link")
+        self.client.force_login(user)
+
+    def _title_link(self):
+        season = {
+            "media_id": "459453",
+            "source": Sources.TVDB.value,
+            "media_type": MediaTypes.SEASON.value,
+            "title": "To Be Hero X",
+            "season_number": 1,
+            "image": "http://example.com/season.jpg",
+            "episodes": [{"episode_number": 1, "name": "Nice", "air_date": None}],
+        }
+        with patch(
+            "app.views.services.get_media_metadata",
+            return_value={"title": "To Be Hero X", "season/1": season},
+        ):
+            response = self.client.get(
+                reverse(
+                    "anime_episode_details",
+                    args=[Sources.TVDB.value, "459453", "to-be-hero-x", 1, 1],
+                ),
+                follow=True,
+            )
+        return re.search(
+            r'<a href="([^"]+)">To Be Hero X</a>', response.content.decode()
+        ).group(1)
+
+    def test_saved_show_links_to_its_anime_record(self):
+        show = Item.objects.create(
+            media_id="459453",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title="To Be Hero X",
+        )
+
+        self.assertEqual(self._title_link(), f"/floppy/show/{show.floppy_identity.pk}/")
+
+    def test_unsaved_show_links_to_the_anime_address(self):
+        self.assertEqual(self._title_link(), "/details/tvdb/anime/459453/to-be-hero-x")
+
+
 class EpisodePickerTemplateContractTests(SimpleTestCase):
     def test_long_title_is_constrained_inside_episode_picker(self):
         template = Path(
