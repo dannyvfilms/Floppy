@@ -270,7 +270,11 @@ class BookOrbitImporterTests(TestCase):
                 if "Book 1" in query or "9780000000001" in query:
                     return {
                         "results": [
-                            {"media_id": "OL1M", "source": Sources.OPENLIBRARY.value},
+                            {
+                                "media_id": "OL1M",
+                                "source": Sources.OPENLIBRARY.value,
+                                "title": "Book 1",
+                            },
                         ],
                     }
                 return {"results": []}
