@@ -7,14 +7,16 @@ import { DropdownInsetsContext, KeyboardOverlapContext } from './keyboardOverlap
 // Anchor coordinates are in the window, while a sheet's modal host is local to
 // the sheet. Measure the host so the same menu positions correctly in both.
 export function DropdownMenu({ open, onClose, children, palette, closeLabel, anchor,
-  estimatedHeight = 112, align = 'end', layerProps, preferredWidth = DROPDOWN.width }) {
+  estimatedHeight = 112, align = 'end', layerProps, preferredWidth = DROPDOWN.width, onRequestClose }) {
   // A caller may clear the anchor in the same update that closes the menu. It must close the way it opened:
   // switching to the fade animation while closing flashes a dark overlay across the page and leaves a layer
   // over it that swallows clicks until the fade ends.
   const openedAnchored = useRef(false);
   if (open) openedAnchored.current = Boolean(anchor);
   const anchored = open ? Boolean(anchor) : openedAnchored.current;
-  return <Modal transparent visible={open} animationType={anchored ? 'none' : 'fade'} onRequestClose={onClose}>
+  return <Modal transparent visible={open} animationType={anchored ? 'none' : 'fade'}
+    // Escape and Android Back may step up one menu level; a press outside always closes.
+    onRequestClose={onRequestClose || onClose} singleEscape={Boolean(onRequestClose)}>
     <DropdownMenuContent {...{ onClose, children, palette, closeLabel, anchor, estimatedHeight, align, layerProps, preferredWidth }} />
   </Modal>;
 }
@@ -41,7 +43,8 @@ function DropdownMenuContent({ onClose, children, palette, closeLabel, anchor, e
   const room = typeof overlap === 'number' ? Math.max(80, baseRoom - overlap)
     : overlap.interpolate({ inputRange: [0, Math.max(1, baseRoom - 80)], outputRange: [Math.max(80, baseRoom), 80], extrapolate: 'clamp' });
   const paddingBottom = typeof keyboard === 'number' ? 24 + keyboard : Animated.add(24, keyboard);
-  return <Animated.View ref={host} {...layerProps} style={dropdown ? StyleSheet.absoluteFill : [styles.modalRoot, { paddingBottom }]}
+  // An anchored menu is placed at window coordinates inside the safe area, so the web's rail-safe border skips it.
+  return <Animated.View ref={host} {...layerProps} testID={dropdown ? 'anchored-menu' : layerProps?.testID} style={dropdown ? StyleSheet.absoluteFill : [styles.modalRoot, { paddingBottom }]}
       onLayout={() => host.current?.measureInWindow?.((hostX, hostY, hostWidth, hostHeight) => {
         setBounds(current => current?.x === hostX && current?.y === hostY && current?.width === hostWidth && current?.height === hostHeight
           ? current : { x: hostX, y: hostY, width: hostWidth, height: hostHeight });

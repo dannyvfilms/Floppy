@@ -1,8 +1,11 @@
 """The game YouTube tags on a video, read from its watch page."""
 
 from datetime import timedelta
+from importlib import import_module
 from unittest.mock import patch
 
+from django.apps import apps
+from django.db import connection
 from django.test import TestCase, override_settings, tag
 from django.utils import timezone
 
@@ -75,9 +78,9 @@ class RefreshGameTagTests(TestCase):
             title="A video",
         )
 
-    def _refresh(self, data=None, error=None):
+    def _refresh(self, data=None, error=None, runtime=600):
         target = "app.services.youtube_game.fetch_watch_page"
-        with patch(target, side_effect=error, return_value=(data, 600)):
+        with patch(target, side_effect=error, return_value=(data, runtime)):
             return youtube_game.refresh_game_tag(self.item.pk)
 
     def test_found(self):
@@ -92,7 +95,39 @@ class RefreshGameTagTests(TestCase):
             '{"videoId":"HQp_b8VHtgI","lengthSeconds":"1394"}};'
         )
         self.assertEqual(youtube_game._runtime_seconds(html, self.item.media_id), 1394)
-        self.assertEqual(youtube_game._runtime_seconds(html, "dQw4w9WgXcQ"), 0)
+        self.assertIsNone(youtube_game._runtime_seconds(html, "dQw4w9WgXcQ"))
+
+    def test_a_page_without_the_video_details_is_asked_again(self):
+        self._refresh(_page(), runtime=None)
+        row = VideoGameTag.objects.get(item=self.item)
+        self.assertEqual((row.runtime_seconds, row.failures, row.content_format), (None, 1, ""))
+
+        self._refresh(_page())
+        row.refresh_from_db()
+        self.assertEqual((row.runtime_seconds, row.failures), (600, 0))
+
+    def test_a_page_without_the_video_details_keeps_a_known_length(self):
+        self._refresh(_page())
+        self._refresh(_page(), runtime=None)
+        row = VideoGameTag.objects.get(item=self.item)
+        self.assertEqual((row.runtime_seconds, row.failures), (600, 0))
+
+    def test_a_video_that_publishes_no_length_is_recorded_as_none(self):
+        self._refresh(_page(), runtime=0)
+        row = VideoGameTag.objects.get(item=self.item)
+        self.assertEqual((row.runtime_seconds, row.failures), (0, 0))
+
+    def test_upgrade_asks_again_for_lengths_saved_as_missing(self):
+        migration = import_module("app.migrations.0242_recheck_youtube_missing_lengths")
+        self._refresh(_page(), runtime=0)
+        migration.recheck_missing_lengths(apps, connection.schema_editor(atomic=False))
+        row = VideoGameTag.objects.get(item=self.item)
+        self.assertIsNone(row.runtime_seconds)
+
+        VideoGameTag.objects.update(runtime_seconds=0, content_format="live")
+        migration.recheck_missing_lengths(apps, connection.schema_editor(atomic=False))
+        row.refresh_from_db()
+        self.assertEqual(row.runtime_seconds, 0)
 
     def test_untagged_video_is_not_found_not_guessed(self):
         self.assertEqual(self._refresh({"contents": []}), "not_found")

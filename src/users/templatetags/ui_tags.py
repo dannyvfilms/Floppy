@@ -66,6 +66,7 @@ def filter_bar(parser, token):
     allowed = {
         "endpoint", "target", "form_id", "surface", "ranges",
         "platform_multi", "media_types", "views", "saved_views", "state",
+        "reorder",
     }
     if set(options) - allowed or any("=" not in bit for bit in bits[1:]):
         message = "filter_bar accepts named presentation options only"
@@ -102,6 +103,7 @@ class FilterBarNode(template.Node):
             views=resolved.get("views"),
             saved_views=resolved.get("saved_views"),
             state=resolved.get("state"),
+            reorder=bool(resolved.get("reorder", False)),
         )
         return render_to_string("app/components/filter_bar.html", {
             "props": props,

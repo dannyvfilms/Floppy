@@ -20533,3 +20533,58 @@ msgstr "Promociona otra cuenta antes de eliminar al último superusuario."
 
 #~ msgid "Enabled - show recommendations"
 #~ msgstr "Activadas - mostrar recomendaciones"
+
+msgid "Expand section"
+msgstr "Expandir sección"
+
+msgid "Collapse section"
+msgstr "Contraer sección"
+
+msgid "label color"
+msgstr "color de la etiqueta"
+
+msgid "Search %s..."
+msgstr "Buscar %s..."
+
+msgid "No media"
+msgstr "Sin contenido"
+
+msgid "Library"
+msgstr "Biblioteca"
+
+msgid "%s status"
+msgid_plural "%s Statuses"
+msgstr[0] "%s estado"
+msgstr[1] "%s estados"
+
+msgid "%s tag"
+msgid_plural "%s Tags"
+msgstr[0] "%s etiqueta"
+msgstr[1] "%s etiquetas"
+
+msgid "Types"
+msgstr "Tipos"
+
+msgid "Not tagged"
+msgstr "Sin etiquetas"
+
+msgid "Not tagged "
+msgstr "Sin etiqueta "
+
+msgid " or "
+msgstr " o "
+
+msgid "Choose List"
+msgstr "Elegir lista"
+
+msgid "Album, artist, and track"
+msgstr "Álbum, artista y canción"
+
+msgid "No list selected yet"
+msgstr "Todavía no se ha seleccionado ninguna lista"
+
+msgid "Smart list"
+msgstr "Lista inteligente"
+
+msgid "Manual list"
+msgstr "Lista manual"

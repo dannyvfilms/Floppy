@@ -12477,3 +12477,43 @@ msgstr "« À suivre » nécessite la bibliothèque de séries."
 #: users/home_screen.py
 msgid "All media supports library and Up Next rows."
 msgstr "Tous les médias prend en charge les lignes de bibliothèque et « À suivre »."
+
+msgid "Sort"
+msgstr "Trier"
+
+msgid "Search %s..."
+msgstr "Rechercher %s..."
+
+msgid "Media types"
+msgstr "Types de média"
+
+msgid "Library"
+msgstr "Bibliothèque"
+
+msgid "%s status"
+msgid_plural "%s Statuses"
+msgstr[0] "%s statut"
+msgstr[1] "%s statuts"
+
+msgid "%s tag"
+msgid_plural "%s Tags"
+msgstr[0] "%s tag"
+msgstr[1] "%s tags"
+
+msgid "Not tagged "
+msgstr "Sans tag "
+
+msgid " or "
+msgstr " ou "
+
+msgid "Choose List"
+msgstr "Choisir une liste"
+
+msgid "No list selected yet"
+msgstr "Aucune liste sélectionnée"
+
+msgid "Smart list"
+msgstr "Liste intelligente"
+
+msgid "Manual list"
+msgstr "Liste manuelle"

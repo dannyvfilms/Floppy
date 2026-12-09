@@ -14,24 +14,40 @@
 }
 
 [data-statistics-summary-root] > .stats-summary-row {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 16px;
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
 }
 
 [data-statistics-summary-root] .stats-summary-row > div {
   display: flex;
   align-items: center;
+  /* As wide as a Highlights card (SHELF_CARD_WIDTHS.default). */
+  flex: 0 0 176px;
   gap: 8px;
   min-width: 0;
-  padding: 12px;
+  min-height: 52px;
+  padding: 6px;
+  padding-inline-start: 10px;
   border-radius: 12px;
   background: var(--color-surface);
 }
 
 [data-statistics-summary-root] .stats-summary-row h3 {
   color: var(--color-text-muted);
+  font-size: 10px;
+  line-height: 13px;
   white-space: nowrap;
+}
+
+[data-statistics-summary-root] .stats-summary-row .font-bold {
+  font-size: 15px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+[data-statistics-summary-root] .stats-summary-active + div .font-bold {
+  font-size: 10px;
 }
 
 .stats-summary-icon {
@@ -49,11 +65,22 @@
 .stats-summary-active { color: #34d399; }
 .stats-summary-streak { color: #fb7185; }
 
-@media (min-width: 1024px) {
-  [data-statistics-summary-root] .stats-summary-row > div {
-    min-height: 88px;
-    flex-direction: column;
-    align-items: flex-start;
+/* The same widths as the Highlights fallback below, so the columns line up. */
+@media (max-width: 600px) {
+  body[data-mobile-grid="comfortable"] [data-statistics-summary-root] .stats-summary-row > div {
+    flex-basis: min(168px, calc((100% - 12px) / 2));
+  }
+
+  body[data-mobile-grid="compact"] [data-statistics-summary-root] .stats-summary-row > div {
+    flex-basis: 110px;
+    gap: 4px;
+    padding: 2px;
+    padding-inline-start: 6px;
+  }
+
+  body[data-mobile-grid="compact"] .stats-summary-icon {
+    width: 24px;
+    height: 24px;
   }
 }
 
@@ -223,43 +250,6 @@
     width: 19px;
     height: 19px;
   }
-
-  [data-statistics-summary-root] > .stats-summary-row {
-    display: flex;
-    gap: 8px;
-    margin: 0;
-    overflow-x: auto;
-  }
-
-  [data-statistics-summary-root] .stats-summary-row > div {
-    flex: 0 0 clamp(114px, calc((100% - 16px) / 3), 152px);
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
-    min-height: 52px;
-    padding: 6px;
-    padding-inline-start: 10px;
-  }
-
-  [data-statistics-summary-root] .stats-summary-row > div > div:first-child {
-    width: 28px;
-    height: 28px;
-  }
-
-  [data-statistics-summary-root] .stats-summary-row .font-bold {
-    font-size: 15px;
-    line-height: 20px;
-  }
-
-  [data-statistics-summary-root] .stats-summary-active + div .font-bold {
-    font-size: 10px;
-  }
-
-  [data-statistics-summary-root] .stats-summary-row h3 {
-    font-size: 10px;
-    line-height: 13px;
-  }
-
 }
 
 [data-statistics-preferences-root] [data-testid="stats-preferences-trigger"] {

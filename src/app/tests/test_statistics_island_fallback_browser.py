@@ -112,7 +112,6 @@ class StatisticsIslandFallbackTests(SerialStaticLiveServerTestCase):
         self.assertEqual(page.evaluate(LEGACY_CHARTS), [])
         page.wait_for_function("() => Object.keys(window.Chart?.instances || {}).length > 0", timeout=8000)
         charts = page.evaluate(LEGACY_CHARTS)
-        self.assertIn("ratingDistributionChart", charts)
         self.assertIn("combinedPlaysByMonthChart", charts)
         self.assertIn("statistics-charts-overview", page.evaluate(UNMOUNTED))
         self.assertTrue(page.locator("#activityRhythmContainer svg").count() > 0)

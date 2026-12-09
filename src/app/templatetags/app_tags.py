@@ -1745,14 +1745,20 @@ def media_view_url(view_name, media):
 
     media_type = media["media_type"] if is_dict else media.media_type
 
+    # route_media_type picks the library a title's page lives in (anime). A
+    # season or episode modal still acts on the season or episode itself.
+    route_media_type = None
+    if media_type not in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value):
+        route_media_type = (
+            media.get("route_media_type")
+            if is_dict
+            else getattr(media, "route_media_type", None)
+        )
+
     # Build kwargs using either dict access or object attribute
     kwargs = {
         "source": media["source"] if is_dict else media.source,
-        "media_type": (
-            media.get("route_media_type") or media_type
-            if is_dict
-            else getattr(media, "route_media_type", None) or media_type
-        ),
+        "media_type": route_media_type or media_type,
         "media_id": str(media["media_id"] if is_dict else media.media_id),
     }
 

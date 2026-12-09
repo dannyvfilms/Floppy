@@ -60,16 +60,12 @@ class PersonalCredentialsInBackgroundJobsTests(TestCase):
         )
         credentials.set_user("steam", self.user, {"api_key": "personal-steam"})
 
-        with (
-            patch("app.providers.services.api_request") as request,
-            patch("app.providers.services.get_media_metadata") as metadata,
-        ):
+        with patch("app.providers.services.api_request") as request:
             request.side_effect = [
                 {"response": {"games": [{"appid": 730, "name": "Counter-Strike 2"}]}},
                 {"access_token": "personal-token", "expires_in": 3600},
-                [{"game": 123}],
+                [{"uid": "730", "game": {"id": 123, "name": "Counter-Strike 2"}}],
             ]
-            metadata.return_value = {"title": "Counter-Strike 2", "image": ""}
 
             import_steam.run("76561198000000000", self.user.id, "new")
 

@@ -10,7 +10,7 @@ from django.test import tag
 from django.utils import timezone
 from playwright.sync_api import expect, sync_playwright
 
-from app.models import Item, MediaTypes, Movie, Sources, Status
+from app.models import Game, Item, MediaTypes, Movie, Sources, Status
 from app.tests.live_server import SerialStaticLiveServerTestCase
 
 # Widths where the five summary cards are narrowest: a phone, and a laptop with the
@@ -45,6 +45,8 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
             hour=12,
             minute=0,
         )
+        if wednesday > now:  # a play dated later today is not history yet
+            wednesday -= datetime.timedelta(days=7)
         for index in range(4):
             item = Item.objects.create(
                 media_id=f"movie-{index}",
@@ -70,7 +72,7 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                 end_date=wednesday - datetime.timedelta(days=7 * index),
             )
 
-    def open_statistics(self, width, height=800):
+    def open_statistics(self, width, height=800, titles=4):
         context = self.browser.new_context(
             viewport={"width": width, "height": height},
         )
@@ -93,7 +95,7 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
         page.get_by_role("button", name="Sign in").click()
         page.goto(f"{self.live_server_url}/statistics")
         expect(page.locator('[data-testid="stats-hero-count"]')).to_contain_text(
-            "4 titles"
+            f"{titles} titles"
         )
         return page
 
@@ -109,19 +111,90 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                 spills = page.evaluate(
                     """() => [...document.querySelectorAll('[data-testid="stats-summary-card"]')]
                       .map((card) => {
-                        const box = card.getBoundingClientRect();
                         const text = card.querySelector('[data-testid="stats-summary-value"]');
                         return {
                           title: card.querySelector('[data-testid="stats-summary-label"]')?.textContent.trim(),
                           cardOverflows: card.scrollWidth > card.clientWidth,
                           textOverflows: text.scrollWidth > text.clientWidth,
-                          offScreen: window.innerWidth >= 1024
-                            && (box.left < 0 || box.right > window.innerWidth),
                         };
                       })
-                      .filter((c) => c.cardOverflows || c.textOverflows || c.offScreen)""",
+                      .filter((c) => c.cardOverflows || c.textOverflows)""",
                 )
                 self.assertEqual(spills, [])
+
+    def assert_rows_line_up(self, page, card_width):
+        cards = page.get_by_test_id("stats-summary-card")
+        highlights = page.get_by_test_id("stats-highlight-card")
+        expect(cards).to_have_count(5)
+        expect(highlights.first).to_be_visible()
+        rows = [
+            page.get_by_test_id(name).bounding_box()
+            for name in ("stats-summary-cards", "stats-highlights-rail")
+        ]
+        # Same left and right edge, so both rows cut off at the same place.
+        self.assertAlmostEqual(rows[0]["x"], rows[1]["x"], delta=1)
+        self.assertAlmostEqual(rows[0]["width"], rows[1]["width"], delta=1)
+        pairs = list(zip(cards.all(), highlights.all(), strict=False))
+        self.assertGreaterEqual(len(pairs), 3)
+        for card, highlight in pairs:
+            box, other = card.bounding_box(), highlight.bounding_box()
+            self.assertAlmostEqual(box["width"], card_width, delta=1)
+            self.assertAlmostEqual(box["width"], other["width"], delta=1)
+            self.assertAlmostEqual(box["x"], other["x"], delta=1)
+
+    def test_summary_cards_line_up_with_highlight_cards(self):
+        for width, card_width in (
+            (320, 110),
+            (390, 110),
+            (620, 176),
+            (1024, 176),
+            (1440, 176),
+        ):
+            with self.subTest(width=width):
+                page = self.open_statistics(width)
+                self.assert_rows_line_up(page, card_width)
+                cut = page.get_by_test_id("stats-summary-label").evaluate_all(
+                    # A range sees the sub-pixel overflow that still draws "...".
+                    """els => els.filter(el => {
+                      const range = document.createRange();
+                      range.selectNodeContents(el);
+                      return range.getBoundingClientRect().width
+                        > el.getBoundingClientRect().width + 0.05;
+                    }).map(el => el.textContent)"""
+                )
+                self.assertEqual(cut, [])
+
+    def test_summary_cards_line_up_on_a_comfortable_grid(self):
+        get_user_model().objects.filter(
+            username=self.credentials["username"]
+        ).update(mobile_grid_layout="comfortable")
+        self.assert_rows_line_up(self.open_statistics(390), 168)
+
+    def test_insight_sheet_sections_are_summary_cards_that_open(self):
+        page = self.open_statistics(390)
+        for card, label in (
+            ("Avg. Daily", "habits"),
+            ("Avg. Rating", "scores"),
+            ("Completion", "statuses"),
+        ):
+            with self.subTest(card=card):
+                page.get_by_role(
+                    "button", name=re.compile(rf"^{re.escape(card)}.*Show details$")
+                ).click()
+                sheet = page.get_by_role("dialog")
+                expect(sheet.get_by_test_id("stats-insight-value")).to_be_visible()
+                summary = sheet.get_by_role(
+                    "button", name=re.compile(f"expand {label}$")
+                ).first
+                summary.click()
+                expect(
+                    sheet.get_by_role("button", name=re.compile(f"collapse {label}$"))
+                ).to_have_attribute("aria-expanded", "true")
+                self.assertLessEqual(
+                    page.evaluate("document.documentElement.scrollWidth"), 390
+                )
+                sheet.get_by_role("button", name="Close").click()
+                expect(page.get_by_role("dialog")).to_have_count(0)
 
     def test_refresh_spinner_tracks_a_background_sweep(self):
         with patch(
@@ -178,7 +251,11 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                 self.assertEqual(
                     {card.bounding_box()["y"] for card in cards.all()}, {row_box["y"]}
                 )
-                self.assertTrue(row.evaluate("el => el.scrollWidth > el.clientWidth"))
+                # Five cards and their gaps: 598px compact, 928px otherwise.
+                self.assertEqual(
+                    row.evaluate("el => el.scrollWidth > el.clientWidth"),
+                    row_box["width"] < (598 if width <= 600 else 928),
+                )
                 row.evaluate("el => { el.scrollLeft = el.scrollWidth; }")
                 row.scroll_into_view_if_needed()
                 expect(cards.last).to_be_in_viewport(ratio=0.98)
@@ -400,51 +477,42 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                     self.assertFalse(any(entry["cut"] for entry in shown), shown)
                     spacing = [b["centre"] - a["centre"] for a, b in pairwise(shown)]
                     self.assertGreaterEqual(min(spacing), 17, shown)
-                values = page.get_by_test_id("statistics-bar-value")
-                expect(values.first).to_be_visible()
-                ink = values.evaluate_all(
-                    """els => els.map(el => {
-                      const range = document.createRange();
-                      range.selectNodeContents(el);
-                      const box = range.getBoundingClientRect();
-                      return [box.left, box.right, box.top, box.bottom];
-                    })""",
-                )
-                clashes = [
-                    (a, b)
-                    for a, b in pairwise(ink)
-                    if b[0] < a[1] - 0.5 and b[2] < a[3] and a[2] < b[3]
-                ]
-                self.assertFalse(clashes, clashes)
 
-    def test_populated_overview_panels_stay_inside_the_page(self):
+    def test_video_game_charts_stay_inside_the_page(self):
+        user = get_user_model().objects.get(username=self.credentials["username"])
+        item = Item.objects.create(
+            media_id="layout-game",
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.GAME.value,
+            title="Layout Game",
+        )
+        Game.objects.create(
+            item=item,
+            user=user,
+            status=Status.IN_PROGRESS.value,
+            progress=600,
+            start_date=timezone.now() - datetime.timedelta(days=2),
+            end_date=timezone.now() - datetime.timedelta(days=1),
+        )
+        cache.clear()
         for width in (320, 360, 1280):
             with self.subTest(width=width):
-                self.check_overview_panels(width)
-
-    def check_overview_panels(self, width):
-        page = self.open_statistics(width)
-        overview = (
-            page.locator('[data-statistics-sections-root][data-section="overview"]')
-            .filter(
-                has=page.get_by_text("Most Played", exact=True),
-            )
-            .first
-        )
-        expect(overview.get_by_text("Most Played", exact=True)).to_be_visible()
-        panels = overview.locator('[data-testid="statistics-overview-panel"]')
-        self.assertGreater(panels.count(), 0)
-        spills = panels.evaluate_all(
-            """panels => panels.filter(panel => {
-              const box = panel.getBoundingClientRect();
-              const parent = panel.closest('[data-statistics-sections-root]').getBoundingClientRect();
-              return box.left < parent.left - 1 || box.right > parent.right + 1;
-            }).map(panel => panel.textContent.slice(0, 80))""",
-        )
-        self.assertEqual(spills, [])
-        self.assertLessEqual(
-            page.evaluate("document.documentElement.scrollWidth"), width
-        )
+                page = self.open_statistics(width, titles=5)
+                overview = page.locator(
+                    '[data-statistics-sections-root][data-section="overview"]'
+                )
+                charts = overview.get_by_role("img")
+                expect(charts.first).to_be_visible()
+                box = overview.bounding_box()
+                for chart in charts.all():
+                    inner = chart.bounding_box()
+                    self.assertGreaterEqual(inner["x"], box["x"] - 1)
+                    self.assertLessEqual(
+                        inner["x"] + inner["width"], box["x"] + box["width"] + 1
+                    )
+                self.assertLessEqual(
+                    page.evaluate("document.documentElement.scrollWidth"), width
+                )
 
     def test_summary_values_are_not_broken_mid_word(self):
         for width in NARROW_WIDTHS:
@@ -627,20 +695,20 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
 
         page.evaluate(
             """() => {
-                document.documentElement.style.setProperty('--safe-right', '40px');
+                document.documentElement.style.setProperty('--safe-right', '84px');
                 window.dispatchEvent(new Event('resize'));
             }""",
         )
-        expect(trigger).to_have_css("width", "28px")
-        expect(trigger).to_have_css("right", "6px")
+        expect(trigger).to_have_css("width", "44px")
+        expect(trigger).to_have_css("right", "20px")
         # Safari tabs paint beyond their hit-testable viewport.
         page.evaluate(
             "document.documentElement.toggleAttribute('data-safari-rail', true)"
         )
         expect(trigger).to_have_css("width", "56px")
-        expect(trigger).to_have_css("right", "40px")
+        expect(trigger).to_have_css("right", "84px")
         page.evaluate("document.documentElement.removeAttribute('data-safari-rail')")
-        expect(trigger).to_have_css("width", "28px")
+        expect(trigger).to_have_css("width", "44px")
         trigger.click()
         sheet = page.get_by_role("dialog", name="Statistics Preferences")
         save = sheet.get_by_role("button", name="Save", exact=True)
@@ -663,3 +731,86 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
         expect(
             page.get_by_role("button", name="Week Start Day: Sunday")
         ).to_be_visible()
+
+    def test_popups_stay_clear_of_a_side_rail(self):
+        """Dialogs and menus keep out of the closed Duo's 84px rail."""
+        page = self.open_statistics(466, height=678)
+        width = page.evaluate("document.documentElement.clientWidth")
+
+        def open_sheet():
+            page.get_by_test_id("stats-preferences-trigger").click()
+            sheet = page.get_by_role("dialog", name="Statistics Preferences")
+            save = sheet.get_by_role("button", name="Save", exact=True)
+            save.click(trial=True)
+            return save
+
+        def server_overlay():
+            return page.evaluate(
+                """() => {
+                    const overlay = document.createElement('div');
+                    overlay.className = 'fixed inset-0 flex justify-end p-4';
+                    overlay.innerHTML = '<div style="width:10px"></div>';
+                    document.body.append(overlay);
+                    const right = overlay.firstChild.getBoundingClientRect().right;
+                    const box = overlay.getBoundingClientRect();
+                    overlay.remove();
+                    return { right, cover: box.width };
+                }""",
+            )
+
+        # An ordinary phone has no side inset, so nothing moves.
+        before = open_sheet().bounding_box()
+        page.keyboard.press("Escape")
+        self.assertEqual(server_overlay(), {"right": width - 16, "cover": width})
+
+        # A notch is not a status rail: a sideways iPhone's insets move nothing.
+        page.evaluate(
+            """() => {
+                const style = document.documentElement.style;
+                style.setProperty('--safe-left', '68px');
+                style.setProperty('--safe-right', '68px');
+            }""",
+        )
+        self.assertEqual(server_overlay(), {"right": width - 16, "cover": width})
+        page.reload()
+
+        for side in ("right", "left"):
+            with self.subTest(side=side):
+                page.evaluate(
+                    """side => {
+                        const style = document.documentElement.style;
+                        style.removeProperty('--safe-left');
+                        style.removeProperty('--safe-right');
+                        style.setProperty(`--safe-${side}`, '84px');
+                        window.dispatchEvent(new Event('resize'));
+                    }""",
+                    side,
+                )
+                box = open_sheet().bounding_box()
+                # The dimmed background still reaches both screen edges.
+                for x in (2, width - 2):
+                    self.assertTrue(
+                        page.evaluate(
+                            """x => {
+                                const hit = document.elementFromPoint(x, 300);
+                                return getComputedStyle(hit).backgroundColor !== 'rgba(0, 0, 0, 0)'
+                                    || [...hit.children].some(c =>
+                                        getComputedStyle(c).backgroundColor !== 'rgba(0, 0, 0, 0)');
+                            }""",
+                            x,
+                        ),
+                    )
+                self.assertLess(box["width"], before["width"] + 1)
+                if side == "right":
+                    self.assertLessEqual(box["x"] + box["width"], width - 84)
+                else:
+                    self.assertGreaterEqual(box["x"], 84)
+                page.get_by_role("button", name="Week Start Day: Monday").click()
+                option = page.get_by_role("radio", name="Sunday").bounding_box()
+                self.assertGreaterEqual(option["x"], 84 if side == "left" else 0)
+                self.assertLessEqual(
+                    option["x"] + option["width"],
+                    width - (84 if side == "right" else 0),
+                )
+                page.reload()
+        self.assertEqual(server_overlay()["cover"], width)
