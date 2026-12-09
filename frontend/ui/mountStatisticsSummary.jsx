@@ -4,7 +4,7 @@ import { StatisticsView } from '../pages/StatisticsView';
 import { StatisticsActivityOverview } from './StatisticsSummary';
 import { StatisticsToolbar } from './StatisticsToolbar';
 import { StatisticsPreferencesButton, StatisticsPreferencesModal } from './StatisticsPreferences';
-import { rootStyle } from './rootStyle.web';
+import { readRail, rootStyle } from './rootStyle.web';
 import { useShelfCardWidth } from './shelfWidth.web';
 import { mergeSummary } from './statisticsSummaryMerge.mjs';
 
@@ -116,10 +116,8 @@ function PreferencesAdapter({ host }) {
     // Safari's decorative extension outside the viewport cannot receive taps.
     const portrait = window.matchMedia('(orientation: portrait)');
     const update = () => {
-      const css = rootStyle();
-      const right = parseFloat(css.getPropertyValue('--safe-right'));
-      const left = parseFloat(css.getPropertyValue('--safe-left'));
-      const edge = right >= 40 ? 'right' : left >= 40 ? 'left' : null;
+      const { right, left } = readRail();
+      const edge = right ? 'right' : left ? 'left' : null;
       if (portrait.matches && edge) host.dataset.statisticsInsetRail = edge;
       else delete host.dataset.statisticsInsetRail;
     };
