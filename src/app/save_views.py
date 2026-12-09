@@ -1,6 +1,7 @@
 import contextlib
 import json
 import logging
+import re
 from datetime import datetime, time, timedelta
 from urllib.parse import quote, urlparse
 from uuid import uuid4
@@ -1207,6 +1208,17 @@ def _write_episode_save_oob(
     )
 
 
+def _page_library_media_type(next_path):
+    """Return "anime" when an episode action came from an anime detail page.
+
+    The episode track modal posts no bucket (#2307). This only places a new
+    season; unlike a posted bucket, it never moves a tracked show.
+    """
+    if re.search(r"/details/[^/]+/anime/", urlparse(next_path).path):
+        return MediaTypes.ANIME.value
+    return ""
+
+
 @require_POST
 @rating_edit
 def episode_save(request):
@@ -1286,6 +1298,7 @@ def episode_save(request):
             source,
             season_number,
             library_media_type=library_media_type,
+            page_library_media_type=_page_library_media_type(next_path),
         )
         try:
             watch_operation_id = form.cleaned_data.get("watch_operation_id")
@@ -1420,6 +1433,7 @@ def episode_drop(request):
         source,
         season_number,
         library_media_type=library_media_type,
+        page_library_media_type=_page_library_media_type(next_path),
     )
 
     fork_services_episode.drop_episode(related_season, episode_number)
