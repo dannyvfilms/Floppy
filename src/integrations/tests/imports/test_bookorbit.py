@@ -267,11 +267,13 @@ class BookOrbitImporterTests(TestCase):
 
         def fake_search(media_type, query, page, source):
             if source == Sources.OPENLIBRARY.value:
-                return {
-                    "results": [
-                        {"media_id": "OL1M", "source": Sources.OPENLIBRARY.value},
-                    ],
-                }
+                if "Book 1" in query or "9780000000001" in query:
+                    return {
+                        "results": [
+                            {"media_id": "OL1M", "source": Sources.OPENLIBRARY.value},
+                        ],
+                    }
+                return {"results": []}
             raise bookorbit.services.ProviderAPIError(
                 source,
                 RuntimeError("Provider unavailable"),
