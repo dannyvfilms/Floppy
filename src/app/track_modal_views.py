@@ -1395,6 +1395,7 @@ def _render_standard_track_modal(
             and metadata_item.media_type == MediaTypes.ANIME.value
             and display_provider in {Sources.TMDB.value, Sources.TVDB.value}
             and grouped_preview
+            and (grouped_preview_target or {}).get("season_number") is not None
             and Anime.objects.filter(user=request.user, item=metadata_item).exists()
         )
     elif metadata_item is not None and supports_custom:
