@@ -12171,6 +12171,62 @@ class MediaDetailsViewTests(TestCase):
         self.assertEqual(list_response.status_code, 200)
         self.assertContains(list_response, "2h 37min")
 
+    @patch("app.providers.services.get_media_metadata")
+    def test_untracked_grouped_anime_details_count_released_episodes(
+        self,
+        mock_get_metadata,
+    ):
+        """An untracked grouped anime is wrapped as a show, not flat anime (#2308)."""
+        Item.objects.create(
+            media_id="459453",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title="To Be Hero X",
+            image="http://example.com/show.jpg",
+            runtime_minutes=24,
+        )
+        Item.objects.create(
+            media_id="459453",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=1,
+            episode_number=1,
+            title="Episode 1",
+            runtime_minutes=24,
+            release_datetime=timezone.now() - timedelta(days=1),
+        )
+        mock_get_metadata.return_value = {
+            "media_id": "459453",
+            "title": "To Be Hero X",
+            "media_type": MediaTypes.ANIME.value,
+            "source": Sources.TVDB.value,
+            "source_url": "https://thetvdb.com/series/to-be-hero-x",
+            "image": "http://example.com/show.jpg",
+            "synopsis": "Test synopsis",
+            "details": {"runtime": "24m"},
+            "related": {},
+        }
+
+        with self.assertNoLogs("app.models.manager", level="WARNING"):
+            response = self.client.get(
+                reverse(
+                    "media_details",
+                    kwargs={
+                        "source": Sources.TVDB.value,
+                        "media_type": MediaTypes.ANIME.value,
+                        "media_id": "459453",
+                        "title": "to-be-hero-x",
+                    },
+                ),
+                follow=True,
+            )
+
+        self.assertEqual(
+            response.context["media"]["details"]["total_runtime"],
+            "24min",
+        )
+
     @patch("app.providers.openlibrary.book")
     def test_audiobookshelf_book_details_does_not_call_openlibrary(
         self,
@@ -12742,6 +12798,53 @@ class AnimeNextEpisodeRedirectTests(TestCase):
         response = self.client.get(self.url)
 
         self.assertRedirects(response, self.detail_url, fetch_redirect_response=False)
+
+
+class AnimeEpisodeShowTitleLinkTests(TestCase):
+    """The show title on an anime episode page leads to the anime page (#2306)."""
+
+    def setUp(self):
+        user = get_user_model().objects.create_user(username="title-link")
+        self.client.force_login(user)
+
+    def _title_link(self):
+        season = {
+            "media_id": "459453",
+            "source": Sources.TVDB.value,
+            "media_type": MediaTypes.SEASON.value,
+            "title": "To Be Hero X",
+            "season_number": 1,
+            "image": "http://example.com/season.jpg",
+            "episodes": [{"episode_number": 1, "name": "Nice", "air_date": None}],
+        }
+        with patch(
+            "app.views.services.get_media_metadata",
+            return_value={"title": "To Be Hero X", "season/1": season},
+        ):
+            response = self.client.get(
+                reverse(
+                    "anime_episode_details",
+                    args=[Sources.TVDB.value, "459453", "to-be-hero-x", 1, 1],
+                ),
+                follow=True,
+            )
+        return re.search(
+            r'<a href="([^"]+)">To Be Hero X</a>', response.content.decode()
+        ).group(1)
+
+    def test_saved_show_links_to_its_anime_record(self):
+        show = Item.objects.create(
+            media_id="459453",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title="To Be Hero X",
+        )
+
+        self.assertEqual(self._title_link(), f"/floppy/show/{show.floppy_identity.pk}/")
+
+    def test_unsaved_show_links_to_the_anime_address(self):
+        self.assertEqual(self._title_link(), "/details/tvdb/anime/459453/to-be-hero-x")
 
 
 class EpisodePickerTemplateContractTests(SimpleTestCase):

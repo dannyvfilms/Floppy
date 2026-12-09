@@ -46,6 +46,34 @@ class DetailPageTests(FloppyApiTestCase):
         self.carousel_patch.stop()
         super().tearDown()
 
+    @patch(
+        "api.fork_views_detail.services.get_media_metadata",
+        return_value={"title": "Hero", "details": {"runtime": "24m"}, "related": {}},
+    )
+    def test_grouped_anime_route_finds_the_stored_show(self, _metadata):
+        """The anime route reads the tv item behind a grouped anime (#2308)."""
+        common = {"source": Sources.TVDB.value, "media_id": "459453"}
+        show = Item.objects.create(
+            **common, media_type="tv", library_media_type="anime", title="Hero", runtime_minutes=24,
+        )
+        for number in (1, 2):
+            Item.objects.create(
+                **common, media_type="episode", season_number=1, episode_number=number,
+                title=f"Episode {number}", runtime_minutes=24,
+                release_datetime=timezone.now() - timezone.timedelta(days=1),
+            )
+        path = "/api/v1/media/anime/tvdb/459453/detail/"
+
+        untracked = self.client.get(path, **self.auth_headers).json()
+        self.assertEqual(untracked["secondary"]["details"]["total_runtime"], "48min")
+        self.assertIsNone(untracked["tracking"])
+
+        apps.get_model("app", "TV").objects.create(
+            item=show, user=self.user1, status=Status.PLANNING.value,
+        )
+        response = self.client.get(path, **self.auth_headers).json()
+        self.assertEqual(response["tracking"]["status"], Status.PLANNING.value)
+
     @patch("api.fork_views_detail.services.get_media_metadata", return_value={"title": "Game"})
     def test_video_activity_is_available_for_an_untracked_game_in_private_detail(self, metadata):
         game = Item.objects.create(media_type="game", source="igdb", media_id="121", title="Minecraft: Java Edition")

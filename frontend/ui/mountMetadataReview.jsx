@@ -62,13 +62,10 @@ function EpisodeOrderingAdapter({ props }) {
   }
 
   function apply({ orderId, token, rows }) {
-    const fields = { action: 'apply', order_id: orderId, token };
-    rows.forEach(row => {
-      fields[`episodes_${row.id}`] = row.selected;
-      fields[`combine_${row.id}`] = row.combine;
-      if (row.archive) fields[`archive_${row.id}`] = 'on';
+    // One JSON field: per-viewing fields put a long series over Django's field limit.
+    submitForm(props.actions.apply, props.csrf, {
+      action: 'apply', order_id: orderId, token, rows: JSON.stringify(rows),
     });
-    submitForm(props.actions.apply, props.csrf, fields);
   }
 
   return <EpisodeOrdering

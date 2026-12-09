@@ -112,24 +112,19 @@ def season_details(
     identity = getattr(request, "floppy_identity", None)
     field_selection = getattr(request, "metadata_field_selection", None)
     addressed_item = identity.item if identity is not None else None
+    # Decided before any lookup, so the page's data and links use one library.
+    if parent_media_type is None:
+        parent_media_type = metadata_resolution.show_page_library(
+            request.user,
+            source,
+            media_id,
+            addressed_item=addressed_item,
+        )
     if request.GET.get("fragment") == DETAIL_CAROUSEL_FRAGMENT:
         # .strip() matters: an empty carousel must render as a truly empty
         # string, not whitespace, so input.css's #detail-carousel-wrap:not(:empty)
         # rule (a whitespace-only text node still counts as a child for :empty)
         # correctly falls back to the non-carousel layout.
-        # Match the shell's parent detection so the logo opens the same page
-        # as the text title it replaces.
-        if (
-            parent_media_type is None
-            and getattr(request.user, "anime_enabled", False)
-            and Item.objects.filter(
-                media_id=media_id,
-                source=source,
-                media_type=MediaTypes.TV.value,
-                library_media_type=MediaTypes.ANIME.value,
-            ).exists()
-        ):
-            parent_media_type = MediaTypes.ANIME.value
         carousel = carousel_media.resolve_carousel_media(
             MediaTypes.SEASON.value, source, media_id, season_number=season_number,
             cached_only=bool(field_selection and field_selection["stored_only"]),
@@ -388,19 +383,13 @@ def season_details(
     default_season_title = (
         "Specials" if season_number == 0 else f"Season {season_number}"
     )
-    anime_show_item = Item.objects.filter(
-        media_id=media_id,
-        source=source,
-        media_type=MediaTypes.TV.value,
-        library_media_type=MediaTypes.ANIME.value,
-    ).first()
     if isinstance(season_metadata, dict):
         season_metadata.setdefault(
             "season_header_title",
             season_metadata.get("season_title") or default_season_title,
         )
         season_metadata.setdefault("season_alternative_title", None)
-        if anime_show_item:
+        if parent_media_type == MediaTypes.ANIME.value:
             provider_season_title = (season_metadata.get("season_title") or "").strip()
             if provider_season_title and provider_season_title != default_season_title:
                 season_metadata["season_header_title"] = default_season_title
@@ -1088,16 +1077,6 @@ def season_details(
                     row["lifetime_watches"] = summary["count"]
                     if not current_instance or not current_instance.rewatch_started_at:
                         row["watch_summary"] = summary
-
-    # Resolve parent media type: anime URL kwarg takes priority, else detect via DB
-    if (
-        parent_media_type is None
-        and anime_show_item
-        and getattr(request.user, "anime_enabled", False)
-    ):
-        parent_media_type = MediaTypes.ANIME.value
-    if parent_media_type is None:
-        parent_media_type = MediaTypes.TV.value
 
     if field_selection:
         season_metadata = apply_detail_selection(request, season_metadata, field_selection)

@@ -260,7 +260,9 @@ def apply_change(tv, order, *, token, resolutions):
                 Episode.objects.filter(pk=clone.pk).update(created_at=source.created_at)
     TV.objects.filter(pk=tv.pk).update(active_episode_order=order)
     journal = EpisodeOrderChange.objects.create(
-        user=tv.user, tv=tv, order=order, mappings=resolutions,
+        user=tv.user, tv=tv, order=order,
+        # A combination carries the kept viewing's dates and scores.
+        mappings=json.loads(json.dumps(resolutions, cls=DjangoJSONEncoder)),
         before_state=json.loads(json.dumps(
             {**before, "created_watch_ids": created}, cls=DjangoJSONEncoder,
         )),

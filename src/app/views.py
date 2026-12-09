@@ -943,6 +943,13 @@ def episode_details(
     is_anonymous = not request.user.is_authenticated
     public_list_view = request.GET.get("public_view") == "1"
     public_view = is_anonymous or public_list_view
+    if parent_media_type is None:
+        parent_media_type = metadata_resolution.show_page_library(
+            request.user,
+            source,
+            media_id,
+            addressed_item=addressed_item,
+        )
 
     # Match season/media detail pages: honor the user's metadata language
     # (and any per-show override) instead of always using TMDB_LANG.
@@ -1217,7 +1224,7 @@ def episode_details(
         "public_view": public_view,
         "public_notes_view": public_notes_view,
         "show_notes": not public_view or public_notes_view,
-        "parent_media_type": parent_media_type or MediaTypes.TV.value,
+        "parent_media_type": parent_media_type,
         "season_url": season_url,
         "show_url": app_tags.media_url(show_item),
         "media_id": media_id,

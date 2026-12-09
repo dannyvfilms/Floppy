@@ -567,10 +567,13 @@ class DetailPageView(drf_views.APIView):
             )
 
         item_query = app_models.Item.objects.filter(
-            media_type=detail_type,
+            media_type=metadata_resolution.get_tracking_media_type(detail_type, source=source),
             source=source,
             media_id=media_id,
         )
+        # Grouped anime is a tv item in the anime library, as on the web page.
+        if metadata_resolution.is_grouped_anime_route(detail_type, source=source):
+            item_query = item_query.filter(library_media_type=app_models.MediaTypes.ANIME.value)
         if detail_type in {
             app_models.MediaTypes.SEASON.value,
             app_models.MediaTypes.EPISODE.value,
