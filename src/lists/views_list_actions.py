@@ -53,12 +53,15 @@ from lists.models import (
     CustomListItem,
     ListActivity,
     ListActivityType,
+    list_membership_item_ids,
 )
 from lists.views_helpers import (
     _build_list_url_template,
     _list_item_title_fields_from_metadata,
     _maybe_backfill_episode_title,
+    list_has_item_identity,
     list_metadata_language,
+    new_manual_list_items,
 )
 from users.models import ListDetailSortChoices, MediaSortChoices
 
@@ -134,7 +137,12 @@ def update_list_table_columns(request, list_id):
 
 @require_POST
 def create(request):
-    """Create a new custom list."""
+    """Create a new custom list.
+
+    With ``format=json`` the modal gets a machine-readable result: a rejected
+    form is a 400 with the first error, not a redirect that looks like success.
+    """
+    wants_json = request.POST.get("format") == "json"
     form = CustomListForm(request.POST, user=request.user)
     if form.is_valid():
         custom_list = form.save(commit=False)
@@ -147,12 +155,17 @@ def create(request):
             user=request.user,
             activity_type=ListActivityType.LIST_CREATED,
         )
+        if wants_json:
+            return JsonResponse({"success": True, "id": custom_list.id})
         if custom_list.is_smart and request.POST.get("smart_create_flow"):
             return redirect(
                 f"{reverse('list_detail', args=[custom_list.public_reference])}?edit_smart_rules=1",
             )
     else:
         logger.error(form.errors.as_json())
+        if wants_json:
+            first = next(iter(form.errors.values()), [""])[0]
+            return JsonResponse({"success": False, "error": str(first)}, status=400)
         helpers.form_error_messages(form, request)
     return helpers.redirect_back(request)
 
@@ -516,6 +529,7 @@ def lists_modal(
                 "tags": unique_tags,
                 "selectedTag": selected_tag,
                 "toggleUrl": reverse("list_item_toggle"),
+                "createUrl": reverse("list_create"),
                 "csrfToken": get_token(request),
             },
         )
@@ -572,31 +586,28 @@ def _toggle_list_membership(custom_list, item, user):
     """Add or remove ``item`` and record the activity in one transaction."""
     with transaction.atomic():
         CustomListItem.objects.lock_custom_lists([custom_list.id])
-        custom_list_item = CustomListItem.objects.filter(
+        memberships = list(CustomListItem.objects.filter(
             custom_list=custom_list,
-            item=item,
-        ).first()
-        if custom_list_item is not None:
-            # Instance-level delete renumbers the per-list sequence.
-            custom_list_item.delete()
-            has_item = False
-            activity_type = ListActivityType.ITEM_REMOVED
-        else:
-            CustomListItem.objects.create(
-                custom_list=custom_list,
-                item=item,
-                added_by=user,
-            )
-            has_item = True
-            activity_type = ListActivityType.ITEM_ADDED
-
+            item_id__in=list_membership_item_ids(item, user),
+        ).select_related("item").order_by("-list_item_id"))
+        if memberships:
+            for membership in memberships:
+                membership.delete()
+                ListActivity.objects.create(
+                    custom_list=custom_list, user=user,
+                    activity_type=ListActivityType.ITEM_REMOVED, item=membership.item,
+                )
+            return False
+        if list_has_item_identity(custom_list, item, viewer=user):
+            return True
+        CustomListItem.objects.create(custom_list=custom_list, item=item, added_by=user)
         ListActivity.objects.create(
             custom_list=custom_list,
             user=user,
-            activity_type=activity_type,
+            activity_type=ListActivityType.ITEM_ADDED,
             item=item,
         )
-    return has_item
+    return True
 
 
 @require_POST
@@ -715,22 +726,12 @@ def bulk_list_add(request):
             status=403,
         )
 
-    items_by_id = Item.objects.in_bulk(item_ids)
+    items_by_id = Item.objects.select_related("floppy_identity").in_bulk(item_ids)
     skipped = len(item_ids) - len(items_by_id)
     added_items = []
     with transaction.atomic():
         CustomListItem.objects.lock_custom_lists([custom_list.id])
-        existing_ids = set(
-            CustomListItem.objects.filter(
-                custom_list=custom_list,
-                item_id__in=items_by_id,
-            ).values_list("item_id", flat=True),
-        )
-        added_items = [
-            item
-            for item_id, item in items_by_id.items()
-            if item_id not in existing_ids
-        ]
+        added_items = new_manual_list_items(custom_list, items_by_id.values(), request.user)
         CustomListItem.objects.bulk_create(
             [
                 CustomListItem(

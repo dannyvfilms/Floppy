@@ -7,12 +7,14 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 
 from app import cache_utils
 from app.db_retry import run_retryable_db_operation
-from app.models import Episode, Item, MediaTypes, Season, Status
+from app.models import TV, Episode, Item, MediaTypes, Season, Status
 from app.providers import services
 from app.services import metadata_resolution
+from app.services.sync_lock import is_stale_switch_address
 
 logger = logging.getLogger(__name__)
 EPISODE_WATCH_CONFLICT_CODE = "EPISODE-WATCH-CONFLICT-001"
@@ -47,12 +49,25 @@ def normalize_watch_operation_id(value):
         raise ValidationError(message, code="invalid") from error
 
 
-def _resolve_claimed_watch(episode, *, user_id, season_id=None, item_id=None):
+def _resolve_claimed_watch(
+    episode, *, user_id, season_id=None, item_id=None, season=None
+):
     same_identity = episode.related_season.user_id == user_id
-    if season_id is not None:
-        same_identity = same_identity and episode.related_season_id == season_id
+    if season_id is not None and episode.related_season_id != season_id:
+        same_identity = (
+            same_identity
+            and season is not None
+            and item_id is not None
+            and episode.provider_switch_origin_id == item_id
+            and episode.related_season.provider_switch_origin_id == season.item_id
+            and episode.related_season.related_tv.provider_switch_origin_id
+            == season.related_tv.item_id
+        )
     if item_id is not None:
-        same_identity = same_identity and episode.item_id == item_id
+        same_identity = same_identity and item_id in (
+            episode.item_id,
+            episode.provider_switch_origin_id,
+        )
     if not same_identity:
         raise EpisodeWatchConflictError
     return EpisodeWatchResult(episode=episode, created=False)
@@ -70,15 +85,26 @@ def resolve_episode_watch_replay(episode, *, user_id, season_id=None, item_id=No
 
 def _find_external_episode(related_season, item, external_id):
     """Return the episode play claimed by a client-supplied external id."""
-    return (
+    existing = (
         Episode.objects.filter(
+            Q(item=item) | Q(provider_switch_origin=item),
             related_season=related_season,
-            item=item,
             external_id=external_id,
         )
         .select_related("related_season", "item")
         .first()
     )
+    if existing is not None:
+        return existing
+    return Episode.objects.filter(
+        external_id=external_id,
+        provider_switch_origin=item,
+        related_season__user_id=related_season.user_id,
+        related_season__provider_switch_origin_id=related_season.item_id,
+        related_season__related_tv__provider_switch_origin_id=TV.objects.filter(
+            pk=related_season.related_tv_id,
+        ).values("item_id")[:1],
+    ).first()
 
 
 def create_episode_watch(
@@ -88,7 +114,7 @@ def create_episode_watch(
     *,
     watch_operation_id=None,
     external_id=None,
-    defer_season_sync=False,
+    project_after_commit=False,
     **episode_fields,
 ):
     """Create one Episode watch, replaying a previously claimed private token.
@@ -105,9 +131,10 @@ def create_episode_watch(
         "user_id": related_season.user_id,
         "season_id": related_season.id,
         "item_id": item.id,
+        "season": related_season,
     }
 
-    def create_or_replay():
+    def find_existing():
         if operation_id is not None:
             claimed = (
                 Episode.objects.filter(watch_operation_id=operation_id)
@@ -116,11 +143,15 @@ def create_episode_watch(
             )
             if claimed is not None:
                 return _resolve_claimed_watch(claimed, **identity)
-
         if external_id is not None:
             existing = _find_external_episode(related_season, item, external_id)
             if existing is not None:
                 return EpisodeWatchResult(episode=existing, created=False)
+        return None
+
+    def create_or_replay():
+        if existing := find_existing():
+            return existing
 
         try:
             with transaction.atomic():
@@ -132,26 +163,14 @@ def create_episode_watch(
                     external_id=external_id,
                     **episode_fields,
                 )
-                episode.save(force_insert=True, defer_season_sync=defer_season_sync)
+                episode.save(force_insert=True, project_after_commit=project_after_commit)
         except IntegrityError as error:
             if operation_id is None and external_id is None:
+                if is_stale_switch_address(error):
+                    raise EpisodeWatchConflictError from error
                 raise
-            if operation_id is not None:
-                claimed = (
-                    Episode.objects.filter(watch_operation_id=operation_id)
-                    .select_related("related_season", "item")
-                    .first()
-                )
-                if claimed is not None:
-                    return _resolve_claimed_watch(claimed, **identity)
-            if external_id is not None:
-                existing = _find_external_episode(
-                    related_season,
-                    item,
-                    external_id,
-                )
-                if existing is not None:
-                    return EpisodeWatchResult(episode=existing, created=False)
+            if existing := find_existing():
+                return existing
             raise EpisodeWatchConflictError from error
         return EpisodeWatchResult(episode=episode, created=True)
 
@@ -171,6 +190,7 @@ def resolve_or_create_season(
     *,
     prepare_only=False,
     status=Status.IN_PROGRESS.value,
+    page_library_media_type="",
 ):
     """Return the user's tracked Season row, creating it if it doesn't exist.
 
@@ -178,6 +198,9 @@ def resolve_or_create_season(
     missing seasons are created In Progress (or ``status``) with
     metadata-derived title/image.
     """
+    # "season"/"episode" name a row's shape, not a library the caller chose.
+    if library_media_type in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value):
+        library_media_type = ""
     related_season = metadata_resolution.find_tracked_season(
         user,
         media_id,
@@ -197,8 +220,8 @@ def resolve_or_create_season(
             season_metadata = {}
 
         # Use season poster if available, otherwise fallback to TV show poster
-        season_image = season_metadata.get("image") or tv_with_seasons_metadata.get(
-            "image",
+        season_image = (
+            season_metadata.get("image") or tv_with_seasons_metadata.get("image") or ""
         )
 
         item = metadata_resolution.get_or_create_tracked_season_item(
@@ -206,7 +229,13 @@ def resolve_or_create_season(
             source,
             season_number,
             provider=source,
-            library_media_type=library_media_type or MediaTypes.SEASON.value,
+            library_media_type=library_media_type
+            or _default_season_bucket(
+                user,
+                media_id,
+                source,
+                page_library_media_type,
+            ),
             metadata=None,
             defaults={
                 **Item.title_fields_from_metadata(tv_with_seasons_metadata),
@@ -232,6 +261,34 @@ def resolve_or_create_season(
 
     _sync_library_media_type(related_season, library_media_type)
     return related_season
+
+
+def _default_season_bucket(user, media_id, source, page_library_media_type):
+    """Return the bucket for a new season when the caller names none (#2307).
+
+    The library the user already tracks the show in wins, then the page the
+    action came from. Otherwise it is anime only when the anime entry is the
+    sole one we hold.
+    """
+    shows = Item.objects.filter(
+        media_id=media_id,
+        source=source,
+        media_type=MediaTypes.TV.value,
+    )
+    buckets = set(
+        shows.filter(tv__user=user).values_list("library_media_type", flat=True),
+    )
+    if not buckets:
+        buckets = (
+            {page_library_media_type}
+            if page_library_media_type
+            else set(shows.values_list("library_media_type", flat=True))
+        )
+    elif page_library_media_type in buckets:
+        buckets = {page_library_media_type}
+    if buckets == {MediaTypes.ANIME.value}:
+        return MediaTypes.ANIME.value
+    return MediaTypes.SEASON.value
 
 
 def _sync_library_media_type(related_season, library_media_type):

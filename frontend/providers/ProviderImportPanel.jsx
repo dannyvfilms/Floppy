@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
-import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { SettingsCard } from '../settings/SettingsCard';
@@ -19,14 +18,6 @@ const DEFAULT_LABELS = {
   syncCopy: 'Import the latest data from your connected account.',
   syncAction: 'Sync now',
   syncing: 'Syncing…',
-  frequency: 'Import Frequency',
-  time: 'Import Time',
-  mode: 'Import Mode',
-  once: 'One Time Import',
-  daily: 'Every Day',
-  twoDays: 'Every 2 Days',
-  modeNew: 'New Items Only',
-  modeOverwrite: 'Overwrite Existing',
   start: 'Import',
   starting: 'Starting…',
   scheduleTitle: 'Import schedules',
@@ -68,12 +59,14 @@ export function ProviderImportPanel({
   buttonPalette = {},
 }) {
   const copy = { ...DEFAULT_LABELS, ...(labels || {}) };
-  const [form, setForm] = useState({
-    username: '',
+  const [username, setUsername] = useState('');
+  // Mode, frequency and time are chosen in the import preferences card above.
+  const form = {
+    username,
     mode: defaults.mode || 'new',
-    frequency: 'once',
+    frequency: defaults.frequency || 'once',
     time: defaults.time || '03:00',
-  });
+  };
   const [pending, setPending] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -106,18 +99,9 @@ export function ProviderImportPanel({
     </SettingsCard>);
   }
   if (connection.canSchedule) {
-    const recurring = form.frequency !== 'once';
     sections.push(<SettingsCard key="import" title={copy.importTitle} palette={card}>
       <TextField id="import-username" name="user" label={USERNAME_LABELS[slug] || 'Username'}
-        value={form.username} onChangeText={username => setForm(current => ({ ...current, username }))} palette={palette} />
-      <SelectField id="import-mode" name="mode" label={copy.mode} value={form.mode} palette={palette}
-        options={[{ value: 'new', label: copy.modeNew }, { value: 'overwrite', label: copy.modeOverwrite }]}
-        onChange={event => setForm(current => ({ ...current, mode: event.target.value }))} />
-      <SelectField id="import-frequency" name="frequency" label={copy.frequency} value={form.frequency} palette={palette}
-        options={[{ value: 'once', label: copy.once }, { value: 'daily', label: copy.daily }, { value: '2days', label: copy.twoDays }]}
-        onChange={event => setForm(current => ({ ...current, frequency: event.target.value }))} />
-      {recurring ? <TextField id="import-time" name="time" label={copy.time} value={form.time} placeholder="HH:MM"
-        onChangeText={time => setForm(current => ({ ...current, time }))} palette={palette} /> : null}
+        value={username} onChangeText={setUsername} palette={palette} />
       <View style={styles.row}>
         <Button label={pending === 'import' ? copy.starting : copy.start} busy={pending === 'import'}
           disabled={!!pending || !form.username.trim()} onPress={() => run('import', () => onImport?.(form))}

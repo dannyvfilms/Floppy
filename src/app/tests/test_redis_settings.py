@@ -35,6 +35,7 @@ print(json.dumps({
             "CELERY_BROKER_URL",
             "CELERY_RESULT_BACKEND",
             "REDIS_ADMIN_URL",
+            "REDIS_PREFIX",
         ):
             env.pop(name, None)
         env.update(
@@ -115,6 +116,42 @@ print(json.dumps({
         )
 
         self.assertEqual(set(values.values()), {"redis://compatibility:6379/0"})
+
+    def test_redis_prefix_covers_the_result_backend_keys(self):
+        """An ACL limited to the prefix must allow every result key (#2254)."""
+        script = """
+import json
+from config.celery import app
+
+backend = app.backend
+print(json.dumps([
+    backend.get_key_for_task("id").decode(),
+    backend.get_key_for_group("id").decode(),
+    backend.get_key_for_chord("id").decode(),
+]))
+"""
+        cases = {
+            "": "",
+            "track": "track_",
+            "track:": "track:",
+        }
+        for prefix, expected in cases.items():
+            with (
+                self.subTest(prefix=prefix),
+                patch.object(self, "settings_script", script),
+            ):
+                keys = self._read_settings(
+                    REDIS_PREFIX=prefix,
+                    CELERY_RESULT_BACKEND="redis://results:6379/3",
+                )
+                self.assertEqual(
+                    keys,
+                    [
+                        f"{expected}celery-task-meta-id",
+                        f"{expected}celery-taskset-meta-id",
+                        f"{expected}chord-unlock-id",
+                    ],
+                )
 
     def test_admin_defaults_to_the_cache_url(self):
         """Automatic Redis tuning must normally target the cache server."""

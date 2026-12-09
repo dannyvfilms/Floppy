@@ -14,6 +14,7 @@ from app import bulk_actions
 from app.collection_views import (
     _SEASON_OR_SHOW_MEDIA_TYPES,
     _expand_collection_entry_to_episodes,
+    uncollected_items,
 )
 from app.models import CollectionEntry, Item, Status
 from app.services import bulk_show_plays
@@ -65,7 +66,7 @@ def bulk_collection_quick_add(request):
     if not item_ids:
         return _missing_item_ids_response()
 
-    items_by_id = Item.objects.in_bulk(item_ids)
+    items_by_id = Item.objects.select_related("floppy_identity").in_bulk(item_ids)
     result = {"created": 0, "already_present": 0, "skipped": 0}
     result["skipped"] = len(item_ids) - len(items_by_id)
 
@@ -74,16 +75,9 @@ def bulk_collection_quick_add(request):
         for item_id, item in items_by_id.items()
         if item_id in item_ids and item.media_type not in _SEASON_OR_SHOW_MEDIA_TYPES
     ]
-    existing_ids = set(
-        CollectionEntry.objects.filter(
-            user=request.user,
-            item_id__in=[item.id for item in ordinary_items],
-        ).values_list("item_id", flat=True),
-    )
     to_create = [
         CollectionEntry(user=request.user, item=item)
-        for item in ordinary_items
-        if item.id not in existing_ids
+        for item in uncollected_items(request.user, ordinary_items)
     ]
     if to_create:
         CollectionEntry.objects.bulk_create(to_create)

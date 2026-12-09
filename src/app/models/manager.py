@@ -38,6 +38,8 @@ import users
 from app.models.choices import MediaTypes, Sources, Status
 from app.models.discovery import ItemTag
 from app.models.item import Item
+from app.query_hints import off_index_int
+from app.title_sort import title_sort_expr
 from integrations.import_scope import ImportScopedQuerySet
 
 logger = logging.getLogger(__name__)
@@ -102,6 +104,23 @@ def _media_list_deferred_item_fields(*, needs_watch_providers):
     if needs_watch_providers:
         return _MEDIA_LIST_DEFERRED_ITEM_FIELDS
     return (*_MEDIA_LIST_DEFERRED_ITEM_FIELDS, "item__watch_providers")
+
+
+def _row_activity():
+    """Return SQL matching how _aggregate_item_data dates a duplicate entry."""
+    return Case(
+        When(end_date__isnull=False, then=F("end_date")),
+        # A dropped entry with no finish date happened when it started, not
+        # when it was typed in.
+        When(
+            status=Status.DROPPED.value,
+            start_date__isnull=False,
+            then=F("start_date"),
+        ),
+        When(progressed_at__isnull=False, then=F("progressed_at")),
+        default=F("created_at"),
+        output_field=models.DateTimeField(),
+    )
 
 
 # Exactly what _aggregate_item_data reads off a duplicate entry. "item" is the
@@ -172,6 +191,55 @@ def _filter_queryset_by_item_json_array_ci(
         return queryset
     return queryset.filter(
         item_id__in=item_ids_with_json_array_value_ci(item_json_field, normalized_target),
+    )
+
+
+TITLE_FILTER_LOOKUPS = {
+    "contains": "icontains",
+    "not_contains": "icontains",
+    "is": "iexact",
+    "is_not": "iexact",
+    "starts_with": "istartswith",
+    "ends_with": "iendswith",
+}
+
+
+def title_filter_q(title, mode, prefix=""):
+    """Apply a case-insensitive comparison to the item's title."""
+    if not title:
+        return Q()
+    match = Q(**{f"{prefix}title__{TITLE_FILTER_LOOKUPS.get(mode, 'icontains')}": title})
+    return ~match if mode in {"not_contains", "is_not"} else match
+
+
+def release_year_q(year, prefix=""):
+    """Return the condition for an item released in ``year`` (or "unknown").
+
+    A season stored without its own date reads as the year of its earliest
+    dated episode, as its card already does (``release_years.py``), so the
+    filter matches what the card shows. ``prefix`` is ``"item__"`` on tracker rows.
+    """
+    dated = Q(**{f"{prefix}release_datetime__isnull": False})
+    season = Q(**{f"{prefix}media_type": MediaTypes.SEASON.value})
+
+    def episodes(**lookups):
+        return Item.objects.filter(
+            media_type=MediaTypes.EPISODE.value,
+            media_id=OuterRef(f"{prefix}media_id"),
+            source=OuterRef(f"{prefix}source"),
+            season_number=OuterRef(f"{prefix}season_number"),
+            **lookups,
+        )
+
+    undated_season = season & ~dated
+    if year == "unknown":
+        return ~dated & ~(
+            undated_season & Exists(episodes(release_datetime__isnull=False))
+        )
+    return Q(**{f"{prefix}release_datetime__year": year}) | (
+        undated_season
+        & Exists(episodes(release_datetime__year=year))
+        & ~Exists(episodes(release_datetime__year__lt=year))
     )
 
 
@@ -459,7 +527,8 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         from app.library_query.alphabet import initial_condition
 
         queryset = queryset.filter(
-            initial_condition(filters.get("initial"), user, prefix="item__")
+            initial_condition(filters.get("initial"), user, prefix="item__"),
+            title_filter_q(filters.get("title"), filters.get("title_mode"), prefix="item__"),
         )
 
         genre = str(filters.get("genre") or "").strip()
@@ -481,10 +550,10 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         if year:
             normalized_year = _normalize_media_list_filter_value(year)
             if normalized_year == "unknown":
-                queryset = queryset.filter(item__release_datetime__isnull=True)
+                queryset = queryset.filter(release_year_q("unknown", "item__"))
             else:
                 with contextlib.suppress(TypeError, ValueError):
-                    queryset = queryset.filter(item__release_datetime__year=int(year))
+                    queryset = queryset.filter(release_year_q(int(year), "item__"))
 
         completed_date_from = _normalize_completed_date_filter(
             filters.get("completed_date_from"),
@@ -775,12 +844,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         # status is selected, it refers to the latest aggregated activity,
         # not merely to the existence of an older row in that status.
         if status_filters:
-            activity = Case(
-                When(end_date__isnull=False, then=F("end_date")),
-                When(progressed_at__isnull=False, then=F("progressed_at")),
-                default=F("created_at"),
-                output_field=models.DateTimeField(),
-            )
+            activity = _row_activity()
             latest_status = (
                 model.objects.filter(item_id=OuterRef("item_id"), user=user.id)
                 .annotate(_activity=activity)
@@ -884,12 +948,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             inner = base.order_by().values("item_id").annotate(agg=expr)
             return Subquery(inner.values("agg")[:1])
         if sort_key == "score":
-            activity = Case(
-                When(end_date__isnull=False, then=F("end_date")),
-                When(progressed_at__isnull=False, then=F("progressed_at")),
-                default=F("created_at"),
-                output_field=models.DateTimeField(),
-            )
+            activity = _row_activity()
             inner = (
                 base.filter(score__isnull=False)
                 .annotate(activity=activity)
@@ -953,12 +1012,12 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                 .filter(row_count__gt=1)
                 .values_list("item_id", flat=True),
             )
+            columns = _aggregation_projection(model)
             all_media = (
                 model.objects.filter(
                     user=user.id,
                     item_id__in=duplicate_item_ids,
                 )
-                .only(*_aggregation_projection(model))
                 # Media's default ordering is ["user", "item", "-created_at"],
                 # which makes the database join users_user and app_item purely
                 # to sort a result set that is about to be grouped into a dict
@@ -970,6 +1029,17 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                 # identical grouping, without the joins or the sort.
                 .order_by("-created_at")
             )
+            if len(columns) == len(_AGGREGATION_FIELDS):
+                # Plain rows when every field is a column: building a model per
+                # entry (field tracker, deferred-field checks) was 8 of the 10
+                # CPU seconds of a "Last Watched" shelf over 35,000 plays.
+                all_media = all_media.values_list(
+                    *("item_id" if name == "item" else name for name in columns),
+                    named=True,
+                )
+            else:
+                # TV and Season derive progress and dates from episodes.
+                all_media = all_media.only(*columns)
 
             # Group media by item_id
             media_by_item = {}
@@ -1059,27 +1129,21 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         latest_rating_activity = None
 
         for entry in all_media_entries:
-            if entry.score is not None:
-                # Determine the most recent activity for this entry
-                entry_activity = None
-                if entry.end_date:
-                    entry_activity = entry.end_date
-                elif entry.progressed_at:
-                    entry_activity = entry.progressed_at
-                else:
-                    entry_activity = entry.created_at
+            # Mirrors _row_activity.
+            dropped_at = (
+                entry.start_date if entry.status == Status.DROPPED.value else None
+            )
+            entry_activity = (
+                entry.end_date or dropped_at or entry.progressed_at or entry.created_at
+            )
 
-                # If this entry has more recent activity, use its rating
-                if (
-                    latest_rating_activity is None
-                    or entry_activity > latest_rating_activity
-                ):
-                    latest_rating_activity = entry_activity
-                    latest_rating = entry.score
-            else:
-                entry_activity = (
-                    entry.end_date or entry.progressed_at or entry.created_at
-                )
+            # If this entry has more recent activity, use its rating
+            if entry.score is not None and (
+                latest_rating_activity is None
+                or entry_activity > latest_rating_activity
+            ):
+                latest_rating_activity = entry_activity
+                latest_rating = entry.score
 
             if entry_activity and (
                 latest_status_activity is None
@@ -1919,7 +1983,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         if sort_filter in item_fields:
             if sort_filter == "title":
                 # Case-insensitive title sorting
-                expr = models.functions.Lower("item__title")
+                expr = title_sort_expr("item__title")
                 order = expr.asc() if direction == "asc" else expr.desc()
                 return queryset.order_by(order)
             # Default sorting for other Item fields
@@ -3093,6 +3157,22 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                 **other_params,
             )
 
+        # The other user-scoped types had the same planner mistake (50 MB read
+        # to find one game among 1,600). Adding 0 to user_id keeps SQLite off
+        # the user index, so the item subquery drives. One query, because list
+        # pages call this once per row. Episodes are scoped through their season.
+        if "user" in params:
+            item_queryset = apps.get_model("app", "Item").objects.filter(
+                **{
+                    key.removeprefix("item__"): value
+                    for key, value in params.items()
+                    if key.startswith("item__")
+                },
+            )
+            return model.objects.alias(
+                seek_user=off_index_int("user_id"),
+            ).filter(seek_user=user.id, item_id__in=item_queryset.values("id"))
+
         queryset = model.objects.filter(**params)
 
         # FORK: bucket-aware scoping, mirrors api.helpers.resolve_item_queryset —
@@ -3125,6 +3205,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         episode_number=None,
         library_media_type=None,
         annotate_progress=True,
+        item_id=None,
     ):
         """Filter user media object with prefetch_related applied."""
         queryset = self.filter_media(
@@ -3136,6 +3217,8 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             episode_number,
             library_media_type,
         )
+        if item_id is not None:
+            queryset = queryset.filter(item_id=item_id)
         queryset = self._apply_prefetch_related(queryset, media_type)
         queryset = queryset.select_related("item")
         if annotate_progress:

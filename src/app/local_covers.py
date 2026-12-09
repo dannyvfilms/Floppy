@@ -60,6 +60,17 @@ def is_local(value):
     )
 
 
+def provider_image_update(value):
+    """Protect an uploaded cover while updating a catalog image, including concurrent uploads."""
+    from django.db.models import Case, F, TextField, Value, When
+
+    return Case(
+        When(image__startswith=COVER_URL_PREFIX, then=F("image")),
+        default=Value(value),
+        output_field=TextField(),
+    )
+
+
 def path_for(name):
     """Return the file behind a cover name, or None for anything unexpected."""
     if not _NAME_RE.fullmatch(name or ""):

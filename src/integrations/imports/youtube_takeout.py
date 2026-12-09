@@ -8,6 +8,9 @@ the history counts as watched, which is what the history means.
 Plays follow the same rule as the plays API: one per video and day, keyed
 ``youtube:<id>:<day>``, so importing twice or alongside a live client never
 doubles a play.
+
+Ads are not watches. Earlier imports did not skip them, so importing a file
+again also removes the plays that came from entries it marks as ads.
 """
 
 import gzip
@@ -18,16 +21,28 @@ import tarfile
 import tempfile
 import zipfile
 from collections import defaultdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from html.parser import HTMLParser
+from itertools import batched
 from pathlib import PurePosixPath
 from urllib.parse import parse_qs, urlparse
 
+from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
+from app import history_cache
 from app.helpers import has_real_image
 from app.models import Item, MediaTypes, Sources, Status, Video, VideoPlay
+from app.models.video import DeletedYouTubePlay
+from app.services.youtube_duration import profile_key, reconcile_days
+from app.services.youtube_game_watch import invalidate_watch_summaries
+from app.signals import (
+    _handle_media_cache_change,
+    _history_specs,
+    importer_replacing_rows,
+    suppress_media_change_side_effects,
+)
 from app.video_helpers import approved_thumbnail_url, set_channel_as_author
 from integrations import import_progress
 from integrations.imports.helpers import MediaImportError
@@ -70,6 +85,61 @@ def video_id_from_url(url):
     return candidate if VIDEO_ID_PATTERN.match(candidate) else ""
 
 
+# Takeout HTML prints the viewer's local zone as an abbreviation or ``GMT+1``.
+# Ambiguous abbreviations (IST, BST, CST outside the US) are read the US/UK way
+# for CST and left out otherwise: an unknown zone is refused, never guessed.
+ZONE_OFFSETS = {
+    "UTC": "+0000",
+    "GMT": "+0000",
+    "WET": "+0000",
+    "WEST": "+0100",
+    "CET": "+0100",
+    "CEST": "+0200",
+    "EET": "+0200",
+    "EEST": "+0300",
+    "MSK": "+0300",
+    "HST": "-1000",
+    "AKST": "-0900",
+    "AKDT": "-0800",
+    "PST": "-0800",
+    "PDT": "-0700",
+    "MST": "-0700",
+    "MDT": "-0600",
+    "CST": "-0600",
+    "CDT": "-0500",
+    "EST": "-0500",
+    "EDT": "-0400",
+    "AST": "-0400",
+    "NST": "-0330",
+    "NDT": "-0230",
+    "JST": "+0900",
+    "KST": "+0900",
+    "HKT": "+0800",
+    "SGT": "+0800",
+    "AWST": "+0800",
+    "ACST": "+0930",
+    "ACDT": "+1030",
+    "AEST": "+1000",
+    "AEDT": "+1100",
+    "NZST": "+1200",
+    "NZDT": "+1300",
+}
+GMT_OFFSET = re.compile(r"^(?:UTC|GMT)([+-])(\d{1,2})(?::?(\d{2}))?$")
+TIME_FORMATS = ("%b %d, %Y, %I:%M:%S %p %z", "%b %d, %Y, %H:%M:%S %z")
+
+
+def _zone_offset(zone):
+    """Return ``+HHMM`` for a Takeout zone label, or ``""`` when unknown."""
+    zone = zone.upper()
+    if zone in ZONE_OFFSETS:
+        return ZONE_OFFSETS[zone]
+    match = GMT_OFFSET.match(zone)
+    if match:
+        sign, hours, minutes = match.groups()
+        return f"{sign}{int(hours):02d}{minutes or '00'}"
+    return ""
+
+
 def parse_time(value):
     """Parse a Takeout ISO time (``2025-03-01T18:22:10.123Z``) into an aware datetime."""
     text = str(value or "").strip()
@@ -78,28 +148,20 @@ def parse_time(value):
     try:
         parsed = datetime.fromisoformat(text)
     except ValueError:
+        # Takeout HTML uses U+202F or U+00A0 before AM/PM and between the parts.
+        text = " ".join(text.replace("\u202f", " ").replace("\xa0", " ").split())
         date_text, separator, zone = text.rpartition(" ")
-        offsets = {
-            "UTC": "+0000",
-            "GMT": "+0000",
-            "EST": "-0500",
-            "EDT": "-0400",
-            "CST": "-0600",
-            "CDT": "-0500",
-            "MST": "-0700",
-            "MDT": "-0600",
-            "PST": "-0800",
-            "PDT": "-0700",
-        }
-        if not separator or zone not in offsets:
+        offset = _zone_offset(zone) if separator else ""
+        if not offset:
             return None
-        try:
-            return datetime.strptime(
-                f"{date_text.replace(chr(0x202F), ' ')} {offsets[zone]}",
-                "%b %d, %Y, %I:%M:%S %p %z",
-            )
-        except ValueError:
-            return None
+        for time_format in TIME_FORMATS:
+            try:
+                return datetime.strptime(  # noqa: DTZ007 - both formats end in %z
+                    f"{date_text} {offset}", time_format
+                )
+            except ValueError:
+                continue
+        return None
     if timezone.is_naive(parsed):
         parsed = timezone.make_aware(parsed, UTC)
     return parsed
@@ -154,7 +216,26 @@ def entry_from_record(record):
     channel = ""
     if subtitles and isinstance(subtitles[0], dict):
         channel = str(subtitles[0].get("name") or "")[:MAX_CHANNEL_LENGTH]
-    return {"id": video_id, "title": title, "channel": channel, "time": when}
+    return {
+        "id": video_id, "title": title, "channel": channel, "time": when,
+        "is_short": urlparse(record["titleUrl"]).path.startswith("/shorts/"),
+    }
+
+
+def ad_view(record):
+    """Return ``(video_id, time)`` for an entry marked as an ad, or ``None``."""
+    if not isinstance(record, dict) or record.get("header") != YOUTUBE_HEADER:
+        return None
+    if not _is_ad(record.get("details")):
+        return None
+    video_id = video_id_from_url(record.get("titleUrl"))
+    when = parse_time(record.get("time"))
+    return (video_id, when) if video_id and when else None
+
+
+def _second(when):
+    """Drop what the HTML export does not carry, so either format matches."""
+    return when.replace(microsecond=0)
 
 
 def load_records(file):
@@ -452,6 +533,7 @@ class YouTubeTakeoutImporter:
         logger.info("YouTube Takeout: read %s history records; preparing videos", len(records))
         import_progress.report(0, len(records), "Preparing YouTube history")
         watches = defaultdict(list)
+        ads = defaultdict(set)
         titles = {}
         for index, record in enumerate(records, start=1):
             if index % 5000 == 0:
@@ -460,10 +542,17 @@ class YouTubeTakeoutImporter:
             entry = entry_from_record(record)
             if entry is None:
                 self.skipped += 1
+                if ad := ad_view(record):
+                    ads[ad[0]].add(_second(ad[1]))
                 continue
             watches[entry["id"]].append(entry["time"])
             # Entries run newest first, so the first title seen is the latest.
-            titles.setdefault(entry["id"], entry)
+            newest = titles.setdefault(entry["id"], entry)
+            if entry["is_short"]:
+                newest["is_short"] = True
+
+        # First, so a day that also had a real watch is written again below.
+        removed_ads, ad_days = self._remove_ad_plays(ads, watches)
 
         total = len(watches)
         logger.info("YouTube Takeout: importing %s videos", total)
@@ -477,25 +566,104 @@ class YouTubeTakeoutImporter:
             created_plays += plays_created
             updated_videos += int(not video_created and plays_created > 0)
 
+        if ad_days:
+            # An ad looked like moving on, so the video around it was cut short.
+            import_progress.report(0, None, "Updating watch time")
+            reconcile_days(
+                self.user.pk, ad_days | {day - timedelta(days=1) for day in ad_days},
+            )
+
         counts = {MediaTypes.VIDEO.value: created_videos}
+        if removed_ads:
+            counts["removed_ads"] = removed_ads
         if created_videos:
             counts["created"] = created_videos
         if updated_videos:
             counts["updated"] = updated_videos
         # The second value is shown as errors, and skipped entries are not one.
         logger.info(
-            "YouTube Takeout import for user %s: %s videos, %s new plays, %s skipped",
+            "YouTube Takeout import for user %s: %s videos, %s new plays, %s skipped, "
+            "%s ad plays removed",
             self.user.id,
             total,
             created_plays,
             self.skipped,
+            removed_ads,
         )
         return counts, ""
+
+    def _remove_ad_plays(self, ads, watches):
+        """Delete plays an earlier import made from ads; return count and dates.
+
+        A play goes only when every time it holds is an ad's time in this file
+        and no source other than Takeout has seen it.
+        """
+        removed = 0
+        days = set()
+        history_days = set()
+        for media_ids in batched(ads, PLAY_BATCH_SIZE):
+            # No tombstones: the same video may be watched for real later.
+            with transaction.atomic(), importer_replacing_rows(), suppress_media_change_side_effects():
+                plays = VideoPlay.objects.filter(
+                    video__user=self.user,
+                    video__item__source=Sources.YOUTUBE.value,
+                    video__item__media_id__in=media_ids,
+                    from_progress_report=False,
+                    from_history_sync=False,
+                    observed_seconds__isnull=True,
+                ).select_related("video__item")
+                doomed = []
+                for play in plays:
+                    media_id = play.video.item.media_id
+                    ad_times = ads[media_id] - {_second(x) for x in watches.get(media_id, ())}
+                    times = {_second(play.end_date)} | {
+                        _second(datetime.fromisoformat(x)) for x in play.takeout_times
+                    }
+                    if times <= ad_times:
+                        doomed.append(play)
+                if not doomed:
+                    continue
+                VideoPlay.objects.filter(pk__in=[play.pk for play in doomed]).delete()
+                self._tidy_videos({play.video_id for play in doomed})
+            removed += len(doomed)
+            days.update(play.history_day or timezone.localtime(play.end_date).date() for play in doomed)
+            history_days.update(history_cache.history_day_key(play.end_date) for play in doomed)
+        if removed:
+            cache.delete(profile_key(self.user.pk))
+            invalidate_watch_summaries(self.user.pk)
+            history_days = sorted(history_days - {None})
+            _handle_media_cache_change(
+                self.user.pk, MediaTypes.VIDEO.value, reason="youtube_ads_removed",
+                history_specs=_history_specs(history_days), statistics_day_values=history_days,
+            )
+        return removed, days
+
+    def _tidy_videos(self, video_ids):
+        """Drop videos that were only ads, and re-date the ones still watched."""
+        for video in Video.objects.filter(pk__in=video_ids):
+            latest = video.plays.order_by("-end_date").values_list("end_date", flat=True).first()
+            if latest is None:
+                # A rating or a note is the user's own, so that video stays.
+                if video.score is None and not video.notes:
+                    video.delete()
+            elif video.end_date != latest:
+                video.end_date = latest
+                video.save(update_fields=["end_date"])
 
     def _import_video(self, entry, times):
         """Create the video if needed and add its missing daily plays."""
         video_id = entry["id"]
         with transaction.atomic():
+            keys = {f"youtube:{video_id}:{timezone.localtime(when).date()}" for when in times}
+            removed = set(DeletedYouTubePlay.objects.filter(
+                user=self.user, external_id__in=keys,
+            ).values_list("external_id", flat=True))
+            times = [
+                when for when in times
+                if f"youtube:{video_id}:{timezone.localtime(when).date()}" not in removed
+            ]
+            if not times:
+                return 0, 0
             item, _ = Item.objects.get_or_create(
                 media_id=video_id,
                 source=Sources.YOUTUBE.value,
@@ -513,7 +681,10 @@ class YouTubeTakeoutImporter:
 
             set_channel_as_author(item, entry["channel"])
 
-            watch_url = f"https://www.youtube.com/watch?v={video_id}"
+            if entry.get("is_short"):
+                watch_url = f"https://www.youtube.com/shorts/{video_id}"
+            else:
+                watch_url = f"https://www.youtube.com/watch?v={video_id}"
             video, video_created = Video.objects.get_or_create(
                 item=item,
                 user=self.user,
@@ -530,7 +701,7 @@ class YouTubeTakeoutImporter:
                 if entry["channel"] and not video.channel:
                     video.channel = entry["channel"]
                     changed.append("channel")
-                if not video.watch_url:
+                if not video.watch_url or (entry.get("is_short") and "/shorts/" not in video.watch_url):
                     video.watch_url = watch_url
                     changed.append("watch_url")
                 if changed:
@@ -538,29 +709,52 @@ class YouTubeTakeoutImporter:
 
             # Lock the video so a plays API call cannot insert the same day meanwhile.
             video = Video.objects.select_for_update().get(pk=video.pk)
-            plays_created = self._add_plays(video, video_id, times)
+            plays_created, provenance_updated = self._add_plays(video, video_id, times)
+            if (plays_created or provenance_updated) and not video_created:
+                invalidate_watch_summaries(self.user.pk)
             latest = max(times)
-            if not video.end_date or latest > video.end_date:
+            synced = video.plays.filter(from_history_sync=True, from_progress_report=False)
+            if synced.exists():
+                # An estimate may have just been moved earlier.
+                latest = video.plays.order_by("-end_date").values_list("end_date", flat=True)[0]
+                if video.end_date != latest:
+                    video.end_date = latest
+                    video.save(update_fields=["end_date"])
+            elif not video.end_date or latest > video.end_date:
                 video.end_date = latest
                 video.save(update_fields=["end_date"])
         return int(video_created), plays_created
 
     def _add_plays(self, video, video_id, times):
-        """Insert one play per day that has none yet. Returns how many were added."""
-        by_day = {}
-        for when in sorted(times):
+        """Record Takeout evidence and return counts of new and newly attested plays."""
+        by_day = defaultdict(set)
+        for when in times:
             day = timezone.localtime(when).date().isoformat()
-            by_day[f"youtube:{video_id}:{day}"] = when
-        existing = set(
-            VideoPlay.objects.filter(
-                video=video,
-                external_id__in=list(by_day),
-            ).values_list("external_id", flat=True),
-        )
-        new_plays = [
-            VideoPlay(video=video, external_id=external_id, end_date=when)
-            for external_id, when in by_day.items()
-            if external_id not in existing
-        ]
+            by_day[f"youtube:{video_id}:{day}"].add(when)
+        found = {
+            play.external_id: play
+            for play in VideoPlay.objects.filter(video=video, external_id__in=by_day)
+        }
+        new_plays = []
+        updated = 0
+        for external_id, events in by_day.items():
+            play = found.get(external_id)
+            when = max(events)
+            if play is None:
+                new_plays.append(VideoPlay(
+                    video=video, external_id=external_id, end_date=when,
+                    from_takeout=True, takeout_times=sorted(x.isoformat() for x in events),
+                ))
+                continue
+            times = sorted(set(play.takeout_times) | {x.isoformat() for x in events})
+            if times != play.takeout_times or not play.from_takeout:
+                fields = ["takeout_times", "from_takeout"]
+                if play.from_history_sync and not (play.from_takeout or play.from_progress_report):
+                    play.end_date = when
+                    fields.append("end_date")
+                play.takeout_times = times
+                play.from_takeout = True
+                play.save(update_fields=fields)
+                updated += 1
         VideoPlay.objects.bulk_create(new_plays, batch_size=PLAY_BATCH_SIZE)
-        return len(new_plays)
+        return len(new_plays), updated

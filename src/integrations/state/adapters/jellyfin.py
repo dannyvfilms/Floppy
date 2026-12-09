@@ -10,6 +10,8 @@ write direction.
 import logging
 
 from app.models import MediaTypes, Sources
+from app.services.floppy_identity import identity_for_item, member_item_ids
+from integrations.external_references import jellyfin_item_references
 from integrations.jellyfin_client import (
     JellyfinAuthError,
     JellyfinClient,
@@ -73,14 +75,34 @@ class JellyfinStateAdapter:
             )
         return self._client
 
+    def has_current_movie_unplayed_mark(self, item):
+        """Honor the profile's unplayed mark while local watch state agrees with its snapshot."""
+        return (
+            item.media_type == MediaTypes.MOVIE.value
+            and self.account.current_movie_unplayed_marks()
+            .filter(
+                watch_state__item=item,
+            )
+            .exists()
+        )
+
     def resolve_external_id(self, item):
         """Return the Jellyfin item id for a Floppy item, or None."""
-        # The server's numbering is independent of the personal tracking
-        # order. Without an explicit reverse mapping this must need review.
-        if getattr(item, "episode_order_id", None):
+        identity = identity_for_item(item)
+        media_type = identity.kind if identity else item.media_type
+        if media_type not in _SUPPORTED_MEDIA_TYPES:
             return None
 
-        if item.media_type not in _SUPPORTED_MEDIA_TYPES:
+        item_ids = (item.pk,)
+        if identity and (identity.has_relationships or identity.shared_group_id):
+            item_ids = member_item_ids(identity, self.account.user_id)
+        mapped = {
+            reference.external_identity
+            for reference in jellyfin_item_references(self.account, item_ids, media_type)
+        }
+        if len(mapped) == 1:
+            return next(iter(mapped))
+        if mapped or getattr(item, "episode_order_id", None):
             return None
 
         provider = _PROVIDER_BY_SOURCE.get(item.source)
@@ -142,7 +164,22 @@ def build_adapter(binding):
     """Return the adapter for a Jellyfin binding, or None when unusable."""
     from integrations.models import JellyfinAccount
 
-    account = JellyfinAccount.objects.filter(user=binding.user).first()
+    # A binding names one server and profile; resolve exactly that connection so
+    # an approved push can never land on another of the user's servers. A
+    # connection that never learned its server id (saved before ids were
+    # stored) can only be matched when it is the user's single connection.
+    accounts = list(JellyfinAccount.objects.filter(user=binding.user))
+    matches = [
+        row
+        for row in accounts
+        if binding.instance_key
+        and row.server_id == binding.instance_key
+        and (not binding.profile_key or row.jellyfin_user_id == binding.profile_key)
+    ]
+    if len(matches) == 1:
+        account = matches[0]
+    else:
+        account = accounts[0] if len(accounts) == 1 else None
     if account is None or not account.base_url or not account.api_key:
         return None
     return JellyfinStateAdapter(account)

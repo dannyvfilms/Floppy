@@ -35,7 +35,7 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
     let active = true;
     if (!detail) setState('loading');
     transport.detail(slug, tab)
-      .then(payload => { if (active) { setDetail(detailFromPayload(payload)); setState('ready'); } })
+      .then(payload => { if (active) { setDetail(detailFromPayload(payload, transport.serverUrl)); setState('ready'); } })
       .catch(cause => { if (active) { setError(cause?.message || 'This provider could not be loaded.'); setState('error'); } });
     return () => { active = false; };
     // The detail is refetched per tab and after every write.
@@ -105,8 +105,10 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
         frequency: values.frequency, time: values.time, mode: values.mode,
         watchlist_status: values.watchlistStatus, clz_wishlist_status: values.clzWishlistStatus,
       }).filter(([, value]) => value)))}
-      onImportFile={write(({ name, content, contentBase64, mode }) => transport.importFile(slug, { name, content, contentBase64, mode }))}
+      onImportFile={write(({ name, content, contentBase64, mode, accountId }) => transport.importFile(slug, { name, content, contentBase64, mode, accountId }))}
       onSaveForm={write((key, values) => transport.saveForm(slug, key, values, tab))}
+      onLoadFieldPreferences={transport.loadFieldPreferences}
+      onSaveFieldPreferences={transport.saveFieldPreferences}
       onSaveSource={write(({ key, source, animeMode }) => transport.metadataAction(slug, { action: 'source', key, source, ...(animeMode ? { animeMode } : {}) }))}
       onMove={write(({ key }) => transport.metadataAction(slug, { action: 'move', key }))}
       onSaveProxy={write(proxyUrl => transport.metadataAction(slug, { action: 'proxy', proxyUrl }))}

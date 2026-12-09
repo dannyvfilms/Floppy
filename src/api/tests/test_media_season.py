@@ -1425,7 +1425,10 @@ class MediaSeasonTests(FloppyApiTestCase):
             membership_queries = [
                 query["sql"]
                 for query in queries
-                if 'FROM "lists_customlistitem"' in query["sql"]
+                if query["sql"].startswith((
+                    'SELECT "lists_customlistitem".',
+                    'SELECT DISTINCT "lists_customlistitem".',
+                ))
             ]
             # The season endpoint also reads the viewer's rating previews and
             # tracked season, so Item is queried a fixed few times per page.

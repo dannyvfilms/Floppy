@@ -14,7 +14,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import FieldError
 from django.core.paginator import Paginator
-from django.db.models import Count, F, Min, Prefetch, Q
+from django.db.models import Count, F, Min, Prefetch, Q, prefetch_related_objects
 from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import render
@@ -65,6 +65,7 @@ from app.models import (
     Tag,
     prefill_episode_runtime_index,
 )
+from app.models.manager import title_filter_q
 from app.providers import tmdb
 from app.release_years import prefill_display_release_years
 from app.search_views import _mark_grouped_anime_route
@@ -72,6 +73,7 @@ from app.services import metadata_resolution
 from app.stats_music import _country_name_from_code
 from app.table_browser import build_table_browser_props, table_json_url
 from app.templatetags import app_tags
+from app.title_sort import title_sort_expr, title_sort_key
 from app.tv_sort import (
     _sort_tv_media_by_time_left,
     build_time_left_records,
@@ -1348,6 +1350,53 @@ def _matches_release_filter_value(release_value, filter_value, today):
     return True
 
 
+def _matches_music_range_filters(
+    tracker,
+    range_filters,
+    *,
+    release_value=None,
+):
+    """Say whether one music tracker row sits inside the menu's ranges.
+
+    The music artist and album subviews read from their own trackers instead of
+    the shared library-query engine, so they applied no rating or date range at
+    all: the menu offered the controls and every row passed (issue #2104). The
+    meanings here match ``app.library_query.filters`` — rating is the row's
+    ``score``, date added is ``created_at``, release is the album's release
+    date — so one set of query parameters selects the same rows everywhere.
+    """
+    if not range_filters:
+        return True
+    rating_min = range_filters.get("rating_min") or ""
+    rating_max = range_filters.get("rating_max") or ""
+    score = getattr(tracker, "score", None)
+    if rating_min or rating_max:
+        if score is None:
+            return False
+        if rating_min and score < Decimal(rating_min):
+            return False
+        if rating_max and score > Decimal(rating_max):
+            return False
+    added_from = range_filters.get("date_added_from") or ""
+    added_to = range_filters.get("date_added_to") or ""
+    if added_from or added_to:
+        added = timezone.localtime(tracker.created_at).date().isoformat()
+        if (added_from and added < added_from) or (added_to and added > added_to):
+            return False
+    release_from = range_filters.get("release_date_from") or ""
+    release_to = range_filters.get("release_date_to") or ""
+    if release_from or release_to:
+        released = _release_date_from_value(release_value)
+        if released is None:
+            return False
+        released_text = released.isoformat()
+        if (release_from and released_text < release_from) or (
+            release_to and released_text > release_to
+        ):
+            return False
+    return True
+
+
 def _build_artist_list_context(
     user,
     *,
@@ -1363,12 +1412,15 @@ def _build_artist_list_context(
     layout,
     page,
     is_pagination_req,
+    range_filters=None,
 ):
     """Build the artist page and facets without mutating the route's context.
 
     Status, search, rating and release constrain the facet universe; genre and
-    origin then narrow the page. Image refresh/backfill is limited to that page.
-    The route owns preferences, shared context, and full-page/HTMX rendering.
+    origin then narrow the page, and the range filters do too, so the menu's
+    rating and date ranges mean here what they mean on every other list.
+    Image refresh/backfill is limited to that page. The route owns
+    preferences, shared context, and full-page/HTMX rendering.
     """
     from app.models import Artist, ArtistTracker
 
@@ -1397,7 +1449,11 @@ def _build_artist_list_context(
         artist_trackers = artist_trackers.filter(score__isnull=True)
 
     should_annotate_first_release_date = (
-        release_filter != "all" or sort_filter == "release_date" or layout == "table"
+        release_filter != "all"
+        or sort_filter == "release_date"
+        or layout == "table"
+        or bool(range_filters and range_filters.get("release_date_from"))
+        or bool(range_filters and range_filters.get("release_date_to"))
     )
     if should_annotate_first_release_date:
         artist_trackers = artist_trackers.annotate(
@@ -1406,8 +1462,10 @@ def _build_artist_list_context(
 
     # Apply sorting (limited to what makes sense for artists)
     if sort_filter == "title":
-        order = "artist__name" if direction == "asc" else "-artist__name"
-        artist_trackers = artist_trackers.order_by(order)
+        expr = title_sort_expr("artist__name")
+        artist_trackers = artist_trackers.order_by(
+            expr.asc() if direction == "asc" else expr.desc()
+        )
     elif sort_filter == "score":
         order = "score" if direction == "asc" else "-score"
         artist_trackers = artist_trackers.order_by(order, "artist__name")
@@ -1500,6 +1558,17 @@ def _build_artist_list_context(
             tracker
             for tracker in artist_trackers_list
             if _normalize_filter_value(tracker.artist.country) == target_country
+        ]
+
+    if range_filters:
+        artist_trackers_list = [
+            tracker
+            for tracker in artist_trackers_list
+            if _matches_music_range_filters(
+                tracker,
+                range_filters,
+                release_value=getattr(tracker, "first_release_date", None),
+            )
         ]
 
     # Paginate artist trackers first
@@ -1884,6 +1953,8 @@ def media_list(request, media_type):
 
     list_sql_filters = {
         "initial": initial,
+        "title": parsed_filters.title,
+        "title_mode": parsed_filters.title_mode,
         "genre": genre_filter,
         "implied_genre": implied_genre_filter,
         "year": year_filter,
@@ -1927,7 +1998,7 @@ def media_list(request, media_type):
         or (sort_filter == "time_left" and media_type == MediaTypes.TV.value)
         or _skip_generic_media_list
     )
-    if use_sql_media_pagination and request.GET.get("bulk_ids") == "1":
+    if (use_sql_media_pagination or entry_grouping_is_separate()) and request.GET.get("bulk_ids") == "1":
         # The bulk toolbar asks for the ids behind the current filters so
         # "Select all matching" does not have to page through the library.
         # Resolve before any list/order cache work, including its build lock.
@@ -1935,7 +2006,7 @@ def media_list(request, media_type):
             request.user,
             from_media_list_filters(sql_media_filters, (media_type,)),
         )
-        return JsonResponse({"item_ids": sorted(engine.ids())})
+        return JsonResponse({"item_ids": engine.bulk_item_ids(separate=entry_grouping_is_separate())})
 
     anime_library_mode = getattr(
         request.user,
@@ -2092,7 +2163,10 @@ def media_list(request, media_type):
         filtered_items = []
         candidate_items = list(
             Item.objects.filter(id__in=candidate_item_ids)
-            .filter(initial_condition(initial, request.user))
+            .filter(
+                initial_condition(initial, request.user),
+                title_filter_q(parsed_filters.title, parsed_filters.title_mode),
+            )
             .order_by("title", "id"),
         )
         for item in candidate_items:
@@ -2864,7 +2938,7 @@ def media_list(request, media_type):
                         media, "next_episode_air_date", None
                     )
                     return (_sortable_dt(next_episode_air_date), title.lower())
-                return title.lower()
+                return title_sort_key(title)
 
             _sort_reverse = direction == "desc"
             media_list = sorted(media_list, key=_mixed_sort_key, reverse=_sort_reverse)
@@ -3021,6 +3095,8 @@ def media_list(request, media_type):
     if _time_left_active:
         items_per_page = 32
         if _time_left_cached_order is not None:
+            if request.GET.get("bulk_ids") == "1":
+                return JsonResponse({"item_ids": sorted(row["item_pk"] for row in _time_left_cached_order)})
             # Cached sort order: paginate the compact order and hydrate only
             # this page's rows — no library-wide sort or annotation.
             logger.debug("DEBUG: Using cached time_left sort (page %s)", page)
@@ -3041,6 +3117,14 @@ def media_list(request, media_type):
                 ),
             )
 
+            from app.library_query.executor import first_in_groups
+            from app.services.floppy_identity import item_group_keys
+
+            keys = item_group_keys(
+                request.user, Item.objects.all(), (row["item_pk"] for row in _time_left_order),
+            )
+            _time_left_order = first_in_groups(_time_left_order, keys, lambda r: r["item_pk"])
+
             # Cache the compact sort order for 5 minutes (300 seconds)
             cache.set(_time_left_cache_key, _time_left_order, 300)
             cache_utils.register_time_left_cache_key(
@@ -3048,6 +3132,8 @@ def media_list(request, media_type):
                 _time_left_cache_key,
             )
 
+            if request.GET.get("bulk_ids") == "1":
+                return JsonResponse({"item_ids": sorted(row["item_pk"] for row in _time_left_order)})
             paginator = Paginator(_time_left_order, items_per_page)
             media_page = paginator.get_page(page)
             media_page.object_list = _hydrate_time_left_page(
@@ -3087,6 +3173,13 @@ def media_list(request, media_type):
         # Table runtime/time-watched cells read total_runtime_minutes per row;
         # prefill so the page renders with one episode-runtime query.
         prefill_episode_runtime_index(media_page.object_list)
+    if entry_grouping_is_separate() and media_type in {
+        MediaTypes.MOVIE.value,
+        MediaTypes.ANIME.value,
+    }:
+        prefetch_related_objects(
+            [entry.item for entry in media_page.object_list], "floppy_identity"
+        )
     prefill_display_release_years(media_page.object_list)
 
     if media_type == MediaTypes.MUSIC.value:
@@ -3355,8 +3448,10 @@ def media_list(request, media_type):
 
         # Apply sorting
         if sort_filter == "title":
-            order = "show__title" if direction == "asc" else "-show__title"
-            show_trackers = show_trackers.order_by(order)
+            expr = title_sort_expr("show__title")
+            show_trackers = show_trackers.order_by(
+                expr.asc() if direction == "asc" else expr.desc()
+            )
         elif sort_filter == "score":
             order = "score" if direction == "asc" else "-score"
             show_trackers = show_trackers.order_by(order, "show__title")
@@ -3591,6 +3686,8 @@ def media_list(request, media_type):
                 release_filter != "all"
                 or sort_filter == "release_date"
                 or layout == "table"
+                or bool(range_filters and range_filters.get("release_date_from"))
+                or bool(range_filters and range_filters.get("release_date_to"))
             )
             if should_annotate_release_date:
                 album_trackers = album_trackers.annotate(
@@ -3598,8 +3695,10 @@ def media_list(request, media_type):
                 )
 
             if sort_filter == "title":
-                order = "album__title" if direction == "asc" else "-album__title"
-                album_trackers = album_trackers.order_by(order)
+                expr = title_sort_expr("album__title")
+                album_trackers = album_trackers.order_by(
+                    expr.asc() if direction == "asc" else expr.desc()
+                )
             elif sort_filter == "score":
                 order = "score" if direction == "asc" else "-score"
                 album_trackers = album_trackers.order_by(order, "album__title")
@@ -3669,6 +3768,17 @@ def media_list(request, media_type):
                     )
                 ]
 
+            if range_filters:
+                album_trackers_list = [
+                    tracker
+                    for tracker in album_trackers_list
+                    if _matches_music_range_filters(
+                        tracker,
+                        range_filters,
+                        release_value=getattr(tracker, "first_release_date", None),
+                    )
+                ]
+
             album_paginator = Paginator(album_trackers_list, 32)
             album_page = album_paginator.get_page(page)
 
@@ -3702,6 +3812,7 @@ def media_list(request, media_type):
                     layout=layout,
                     page=page,
                     is_pagination_req=page > 1,
+                    range_filters=range_filters,
                 )
             )
 
@@ -3743,6 +3854,9 @@ def media_list(request, media_type):
                 else ""
             ),
         )
+
+    if route_media_type == MediaTypes.VIDEO.value and context.get("bulk_action_data"):
+        context["bulk_action_data"]["videoGameUrl"] = reverse("api_library_bulk_video_game")
 
     if context.get("is_artist_list", False):
         table_type = "artist"

@@ -24,6 +24,7 @@ from app.models import (
     Sources,
     Status,
 )
+from app.models.manager import TITLE_FILTER_LOOKUPS
 from app.templatetags.app_tags import media_url
 from users.models import MediaSortChoices
 
@@ -110,6 +111,8 @@ class MediaListFilters:
     statuses: tuple[str, ...] = ()
     include_no_status: bool = False
     search: str = ""
+    title: str = ""
+    title_mode: str = "contains"
     # View state (the A to Z rail): parsed from the query, never saved as a smart rule.
     initial: str = ""
     separate_entries: bool = False
@@ -218,6 +221,8 @@ class MediaListFilters:
             "tag": list(self.tags),
             "tag_mode": self.tag_mode,
             "search": self.search,
+            "title": self.title,
+            "title_mode": self.title_mode,
         }
         for field in ("completed_date", "release_date", "date_added"):
             within = getattr(self, f"{field}_within")
@@ -481,6 +486,8 @@ def parse_media_list_filters(request, *, strict: bool = True) -> MediaListFilter
         statuses=statuses,
         include_no_status=include_no_status,
         search=params.text("search"),
+        title=params.text("title").strip()[:120],
+        title_mode=_parse_choice(params, "title_mode", TITLE_FILTER_LOOKUPS, "contains"),
         initial=normalize_initial(params.text("initial")),
         separate_entries=_parse_choice(params, "separate_entries", {"0", "1"}, "0") == "1",
         group_by=_parse_choice(params, "group_by", {"item", "series", "franchise"}, "item"),
@@ -801,8 +808,8 @@ def next_episode_for_media(media):
     return next_episode
 
 
-def _next_episode_for_media(media):
-    """Resolve the next episode, before the cached-title fallback."""
+def _next_episode_coordinates(media, *, untracked_lookup=None):
+    """Resolve the next released episode without presentation metadata."""
     if media is None:
         return None
     item = getattr(media, "item", None)
@@ -830,16 +837,15 @@ def _next_episode_for_media(media):
                 continue
             episode_number = season.next_episode_number()
             if episode_number is not None:
-                return _enrich_next_episode(
-                    {
-                        "season_number": season_number,
-                        "episode_number": episode_number,
-                        "air_date": _episode_air_date(season, episode_number),
-                        "is_rewatch": season.is_rewatching,
-                    },
-                    item,
-                    media,
-                )
+                return {
+                    "season_number": season_number,
+                    "episode_number": episode_number,
+                    "air_date": _episode_air_date(season, episode_number),
+                    "is_rewatch": season.is_rewatching,
+                }
+        if untracked_lookup is not None:
+            return untracked_lookup(item, excluded_season_numbers)
+
         from events.models import Event, released_q
 
         untracked_events = (
@@ -854,33 +860,27 @@ def _next_episode_for_media(media):
             .exclude(item__season_number__in=excluded_season_numbers)
             .order_by("item__season_number", "content_number", "datetime")
         )
-        event = untracked_events.first()
+        event = untracked_events.values(
+            "item__season_number", "content_number", "datetime",
+        ).first()
         if event is not None:
-            return _enrich_next_episode(
-                {
-                    "season_number": event.item.season_number,
-                    "episode_number": event.content_number,
-                    "air_date": event.datetime,
-                    "is_rewatch": False,
-                },
-                item,
-                media,
-            )
+            return {
+                "season_number": event["item__season_number"],
+                "episode_number": event["content_number"],
+                "air_date": event["datetime"],
+                "is_rewatch": False,
+            }
         return None
     if media_type == MediaTypes.SEASON.value and hasattr(media, "next_episode_number"):
         episode_number = media.next_episode_number()
         if episode_number is None:
             return None
-        return _enrich_next_episode(
-            {
-                "season_number": getattr(item, "season_number", None),
-                "episode_number": episode_number,
-                "air_date": _episode_air_date(media, episode_number),
-                "is_rewatch": media.is_rewatching,
-            },
-            item,
-            media,
-        )
+        return {
+            "season_number": getattr(item, "season_number", None),
+            "episode_number": episode_number,
+            "air_date": _episode_air_date(media, episode_number),
+            "is_rewatch": media.is_rewatching,
+        }
     if media_type == MediaTypes.ANIME.value:
         from events.models import Event, released_q
 
@@ -896,18 +896,22 @@ def _next_episode_for_media(media):
             .first()
         )
         if event is not None:
-            return _enrich_next_episode(
-                {
-                    "season_number": None,
-                    "episode_number": event.content_number,
-                    "air_date": event.datetime,
-                    "is_rewatch": False,
-                },
-                item,
-                media,
-            )
+            return {
+                "season_number": None,
+                "episode_number": event.content_number,
+                "air_date": event.datetime,
+                "is_rewatch": False,
+            }
     return None
 
+
+
+def _next_episode_for_media(media):
+    """Resolve and enrich the next episode for existing full responses."""
+    base = _next_episode_coordinates(media)
+    if base is None:
+        return None
+    return _enrich_next_episode(base, media.item, media)
 
 def _sort_value(entry, sort, next_episode):
     media = entry.media
@@ -1050,7 +1054,7 @@ def media_list_entries_for_items(user, items) -> list[MediaListEntry]:
     ]
 
 
-def get_media_list_entries(user, media_type, filters: MediaListFilters, *, limit=None, offset=None):
+def get_media_list_entries(user, media_type, filters: MediaListFilters, *, limit=None, offset=None, defer=()):
     """Return ``(entries, total)`` for one page of a media list.
 
     Evaluated by the shared library-query engine: SQL-capable filters and
@@ -1075,17 +1079,106 @@ def get_media_list_entries(user, media_type, filters: MediaListFilters, *, limit
             parameter = "separate_entries"
             message = "This media type does not support separate entries"
             raise MediaListFilterError(parameter, message)
-        return executor.entry_page(offset, limit)
+        return executor.entry_page(offset, limit, defer=defer)
     if limit is None:
         total = executor.count()
-        page = executor.page(offset, max(total - offset, 0), total=total)
+        page = executor.page(offset, max(total - offset, 0), total=total, defer=defer)
     else:
-        page = executor.page(offset, limit)
+        page = executor.page(offset, limit, defer=defer)
     return media_list_entries_for_items(user, page.items), page.total
 
 
-def get_next_episode_map(entries):
-    """Build the next-episode payload map used by media serializers."""
+_SYNC_EVENT_BATCH_SIZE = 100
+
+
+def _batch_untracked_episode_coordinates(pending):
+    """Read the first released event per season for compact TV fallbacks.
+
+    Group exact provider identities, not independent source and ID sets.
+    Keep season exclusions per tracker, including paused and dropped seasons.
+    The database selects one event per season, avoiding materialisation of
+    every historical episode. Preserve the original database null ordering.
+    """
+    from django.db.models import F, Window
+    from django.db.models.functions import RowNumber
+
+    from events.models import Event, released_q
+
+    ids_by_source = {}
+    for source, media_id, _excluded in pending.values():
+        ids_by_source.setdefault(source, set()).add(media_id)
+    candidates = {}
+    now = timezone.now()
+    for source, media_ids in ids_by_source.items():
+        ordered_ids = sorted(media_ids)
+        for start in range(0, len(ordered_ids), _SYNC_EVENT_BATCH_SIZE):
+            batch = ordered_ids[start : start + _SYNC_EVENT_BATCH_SIZE]
+            rows = (
+                Event.objects.filter(
+                    item__source=source,
+                    item__media_id__in=batch,
+                    item__media_type=MediaTypes.SEASON.value,
+                    content_number__isnull=False,
+                )
+                .filter(released_q("datetime", now))
+                .exclude(item__season_number=0)
+                .values("item__media_id", "item__season_number", "content_number", "datetime")
+                .annotate(
+                    _sync_rank=Window(
+                        expression=RowNumber(),
+                        partition_by=[F("item__media_id"), F("item__season_number")],
+                        order_by=[F("content_number").asc(), F("datetime").asc()],
+                    ),
+                )
+                .filter(_sync_rank=1)
+                .order_by("item__media_id", "item__season_number", "content_number", "datetime")
+            )
+            for row in rows.iterator():
+                candidates.setdefault((source, row["item__media_id"]), []).append(row)
+
+    resolved = {}
+    for item_id, (source, media_id, excluded) in pending.items():
+        event = next(
+            (
+                row for row in candidates.get((source, media_id), ())
+                if row["item__season_number"] not in excluded
+            ),
+            None,
+        )
+        if event is not None:
+            resolved[item_id] = {
+                "season_number": event["item__season_number"],
+                "episode_number": event["content_number"],
+                "air_date": event["datetime"],
+                "is_rewatch": False,
+            }
+    return resolved
+
+
+def _compact_next_episode_map(entries):
+    """Resolve tracked seasons first, then batch the remaining TV lookups."""
+    pending = {}
+    next_episodes = {}
+
+    def defer_untracked(item, excluded):
+        pending[item.id] = (item.source, item.media_id, excluded)
+
+    for entry in entries:
+        if entry.media is None:
+            continue
+        # Match the existing map's last-row-wins behaviour for repeated IDs.
+        pending.pop(entry.item.id, None)
+        next_episodes[entry.item.id] = _next_episode_coordinates(
+            entry.media, untracked_lookup=defer_untracked,
+        )
+    next_episodes.update(_batch_untracked_episode_coordinates(pending))
+    return next_episodes
+
+
+def get_next_episode_map(entries, *, enrich=True):
+    """Build a full or coordinate-only next-episode payload map."""
+    if not enrich:
+        return _compact_next_episode_map(entries)
     next_episodes = {
         entry.item.id: _next_episode_for_media(entry.media)
         for entry in entries

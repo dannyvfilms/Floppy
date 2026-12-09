@@ -1,0 +1,29 @@
+name: PR Signal
+
+# Does nothing but finish. Merge Train and Sync auto-merge label wake on its
+# completion (workflow_run), which runs their copy on latest with their own
+# token. GitHub blocks pull_request_target on public repositories by default, so
+# this replaces it without loosening that policy. It runs with no permissions,
+# secrets or checkout, because a pull_request run uses the pull request's copy.
+on:
+  pull_request:
+    branches:
+      - latest
+    types:
+      - opened
+      - edited
+      - auto_merge_enabled
+      - auto_merge_disabled
+      - ready_for_review
+      - converted_to_draft
+      - synchronize
+      - reopened
+      - closed
+
+permissions: {}
+
+jobs:
+  signal:
+    runs-on: ubuntu-latest
+    steps:
+      - run: "true"

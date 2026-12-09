@@ -1,3 +1,4 @@
+
 # FORK: endpoints for fork-only features, kept out of the upstream-owned
 # views.py so future feat/add-api syncs stay clean. URL wiring lives in
 # fork_urls.py (included from urls.py with a single line).
@@ -40,6 +41,10 @@ from .helpers import (
     resolve_item_queryset,
 )
 from .serializers import serialize_data
+from .sync_schema import (
+    COLLECTION_REPRESENTATION_PARAM,
+    COLLECTION_REPRESENTATIONS,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +131,10 @@ class MediaProgressView(drf_views.APIView):
 class CollectionView(drf_views.APIView):
     """List collection entries or add an owned copy to the collection."""
 
+    @extend_schema(
+        parameters=[COLLECTION_REPRESENTATION_PARAM],
+        responses={200: COLLECTION_REPRESENTATIONS},
+    )
     def get(self, request):
         """List the user's collection entries."""
         limit, offset, error_response = parse_limit_offset(request)
@@ -134,15 +143,26 @@ class CollectionView(drf_views.APIView):
 
         queryset = (
             CollectionEntry.objects.filter(user=request.user)
-            .select_related("item")
+            .select_related("item", "item__floppy_identity")
             .order_by("-collected_at", "-id")
         )
         item_media_type = request.query_params.get("item_media_type")
         if item_media_type:
             queryset = queryset.filter(item__media_type=item_media_type)
 
+        compact = request.query_params.get("representation") == "sync"
+        if compact:
+            queryset = queryset.defer("item__watch_providers")
         total = queryset.count()
         page_entries = list(queryset[offset : offset + limit])
+        if compact:
+            from .sync_projection import SyncCollectionEntrySerializer
+
+            paginated = paginate_data(
+                request, page_entries, limit, offset, total=total, already_sliced=True,
+            )
+            paginated["results"] = SyncCollectionEntrySerializer(page_entries, many=True).data
+            return Response(paginated, status=HTTP.OK)
         # FORK: attach the viewer's rating and TV completeness so native
         # clients can filter on them.
         _decorate_collection_entries(request.user, page_entries)

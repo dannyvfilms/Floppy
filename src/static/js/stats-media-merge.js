@@ -116,39 +116,6 @@
     };
   }
 
-  // Per year / month / day tiles. Only types measured in the same unit can be
-  // added up (hours with hours); a mix such as movies + books returns {} so
-  // the tiles hide instead of showing a meaningless sum.
-  function mergeConsumption(byType, types) {
-    if (!types.length) return byType.all || {};
-    if (types.length === 1) return byType[types[0]] || {};
-    const parts = types
-      .map((type) => byType[type])
-      .filter((part) => part && part.has_data && part.primary);
-    if (!parts.length) return {};
-    const unit = parts[0].primary.unit;
-    if (parts.some((part) => part.primary.unit !== unit)) return {};
-
-    const keys = ["total", "per_year", "per_month", "per_day"];
-    const sumMetrics = (metrics) => {
-      const summed = { ...metrics[0] };
-      keys.forEach((key) => {
-        summed[key] = metrics.reduce((sum, metric) => sum + (Number(metric[key]) || 0), 0);
-      });
-      return summed;
-    };
-    const secondaries = parts.map((part) => part.secondary);
-    const sameSecondary = secondaries.every(
-      (metric) => metric && metric.unit === secondaries[0].unit,
-    );
-    return {
-      primary: sumMetrics(parts.map((part) => part.primary)),
-      secondary: sameSecondary ? sumMetrics(secondaries) : null,
-      bonuses: [],
-      has_data: true,
-    };
-  }
-
   // Activity rhythm: 7 weekdays x 24 hours of session counts. null = no data.
   function sumMatrices(byType, types) {
     if (!types.length) return byType.all || null;
@@ -180,7 +147,6 @@
     parseMediaTypeParam,
     formatMediaTypeParam,
     mergeSummary,
-    mergeConsumption,
     sumMatrices,
     mergeSeriesChart,
   };

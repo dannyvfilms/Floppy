@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDevicePose } from '../data/useDevicePose';
@@ -15,10 +15,12 @@ import { Shell } from '../../../frontend/ui/Shell';
 import { Sidebar } from '../../../frontend/ui/Sidebar';
 import { renderNativeIcon } from '../iconRenderer';
 import SearchSlot from './SearchSlot';
-import { getShellPageType, subscribeShellPageType, ShellLayoutContext } from './shellContext';
+import { getShellPageType, subscribeShellPageType, FloatingSearchContext, ShellLayoutContext } from './shellContext';
 import NativeShell from './NativeShell';
 import { horizontalContentPadding } from '../safeAreaSpacing.mjs';
 import { palette, radius } from '../theme';
+import { ScrollEdgeBlur } from '../../../frontend/ui/ScrollEdgeBlur';
+import { useEdgeColor } from '../data/useEdgeColor';
 
 export const surface = {
   id: 'SHELL',
@@ -131,6 +133,7 @@ function absoluteLogo(model, serverUrl) {
 export default function ShellSlot({
   standalone = false,
   overlaySearch = false,
+  softScrollEdge = false,
   active = 'home',
   activeHref = '/',
   canGoBack = false,
@@ -162,6 +165,9 @@ export default function ShellSlot({
   const pose = useDevicePose();
   const railEdge = useVerticalBarEdgeIOS();
   const insets = useSafeAreaInsets();
+  const edgeColor = useEdgeColor();
+  const [detailScrolled, setDetailScrolled] = useState(false);
+  const onScrollOffset = useCallback(offset => setDetailScrolled(offset > 2), []);
 
   useEffect(() => subscribeAuthSession(setSession), []);
   useEffect(() => subscribeSidebarListPins(state => setListPins(state.pins)), []);
@@ -309,7 +315,7 @@ export default function ShellSlot({
   if (wizardOpen || standalone) return content;
 
   if (Platform.OS === 'ios') {
-    return <NativeShell open={open} onToggle={() => setOpen(value => !value)} overlaySearch={overlaySearch}
+    return <NativeShell open={open} onToggle={() => setOpen(value => !value)}
       sidebar={sidebar} search={search} labels={labels} palette={shellPalette}
       canGoBack={canGoBack} onBack={() => { setOpen(false); onBack?.(); }}>
       {content}
@@ -334,9 +340,12 @@ export default function ShellSlot({
   if (!overlaySearch) return <>{shell}{content}</>;
   // Android also lets detail artwork continue under search; other pages keep the reviewed shell.
   return <View style={{ flex: 1 }} onLayout={event => setDetailViewport(event.nativeEvent.layout)}>
-    <ShellLayoutContext.Provider value={{ ...detailViewport, insets, headerHeight: detailHeaderHeight }}>
+    <ShellLayoutContext.Provider value={{ ...detailViewport, insets, headerHeight: detailHeaderHeight, onScrollOffset }}>
+      {detailScrolled ? <ScrollEdgeBlur color={edgeColor} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: detailHeaderHeight + 14, zIndex: 20 }} /> : null}
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30 }}
-        onLayout={event => setDetailHeaderHeight(event.nativeEvent.layout.height)}>{shell}</View>
+        onLayout={event => setDetailHeaderHeight(event.nativeEvent.layout.height)}>
+          <FloatingSearchContext.Provider value>{shell}</FloatingSearchContext.Provider>
+        </View>
       {content}
     </ShellLayoutContext.Provider>
   </View>;

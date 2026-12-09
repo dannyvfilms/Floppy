@@ -3,6 +3,7 @@ from collections import defaultdict
 from csv import DictReader
 from datetime import datetime
 
+from billiard.exceptions import SoftTimeLimitExceeded
 from django.apps import apps
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
@@ -14,7 +15,11 @@ from app.providers import services
 from app.services.synced_status import keep_held_status
 from integrations import import_progress
 from integrations.imports import helpers
-from integrations.imports.helpers import MediaImportError, MediaImportUnexpectedError
+from integrations.imports.helpers import (
+    MediaImportError,
+    MediaImportUnexpectedError,
+    save_tracked_entry,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +90,18 @@ class HardcoverImporter:
                 error_msg = f"Error processing entry with ID {row.get('Hardcover Book ID', '')} "
                 self.warnings.append(error_msg)
                 continue
+            except SoftTimeLimitExceeded:
+                logger.warning(
+                    "Hardcover import for %s hit the time limit at entry %s/%s",
+                    self.user.username,
+                    i,
+                    total,
+                )
+                self.warnings.append(
+                    "Import stopped partway through because it was taking too "
+                    "long. Run the import again to pick up the remaining books.",
+                )
+                break
             except Exception as error:
                 error_msg = f"Error processing entry: {row}"
                 raise MediaImportUnexpectedError(error_msg) from error
@@ -362,11 +379,13 @@ class HardcoverAccountSync(HardcoverImporter):
             return
 
         notes = (entry.get("review_raw") or entry.get("private_notes") or "").strip()
-        model.objects.update_or_create(
-            user=self.user,
-            item=item,
-            defaults=defaults,
-            create_defaults={**defaults, "notes": notes, "entry_source": ENTRY_SOURCE},
+        save_tracked_entry(
+            model,
+            self.user,
+            item,
+            existing,
+            defaults,
+            {**defaults, "notes": notes, "entry_source": ENTRY_SOURCE},
         )
         counts[MediaTypes.BOOK.value] += 1
         counts["updated" if existing else "created"] += 1

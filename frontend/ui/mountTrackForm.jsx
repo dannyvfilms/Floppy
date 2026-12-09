@@ -4,6 +4,7 @@ import { mountRoot } from '../settings/root';
 import { applyPreviewRefresh, readTags } from './mountTags';
 import { TagAssignmentDialog } from './TagManagement';
 import { TrackDialog } from './TrackDialog';
+import { renderTimeSteppers } from './trackDatePanels';
 import { initialTrackValues, normalizeTrackForm } from './mediaCardForms';
 import { rootStyle } from './rootStyle.web';
 
@@ -216,7 +217,20 @@ function useLegacyPopupOpen(host) {
 }
 
 function Adapter({ host, props }) {
-  const model = useMemo(() => normalizeTrackForm(props?.model || props || {}), [props]);
+  const baseModel = useMemo(() => normalizeTrackForm(props?.model || props || {}), [props]);
+  const [runtime, setRuntime] = useState(null);
+  const model = useMemo(() => runtime ? {
+    ...baseModel,
+    fields: baseModel.fields.map(field => ['start_date', 'end_date'].includes(field.name)
+      ? { ...field, runtimeMinutes: String(runtime) } : field),
+  } : baseModel, [baseModel, runtime]);
+  useEffect(() => {
+    if (!baseModel.runtimeLookupUrl || baseModel.fields.some(field => Number(field.runtimeMinutes) > 0)) return undefined;
+    let active = true;
+    window.floppyEpisodeRuntime?.(baseModel.runtimeLookupUrl, baseModel.runtimeLibraryType)
+      .then(minutes => { if (active && minutes) setRuntime(minutes); });
+    return () => { active = false; };
+  }, [baseModel]);
   const initialValues = useMemo(() => initialTrackValues(model), [model]);
   const [values, setValues] = useState(initialValues);
   const [tabs, setTabs] = useState(() => props?.tabs || model.tabs || []);
@@ -357,6 +371,8 @@ function Adapter({ host, props }) {
     busy={busy}
     labels={labels}
     palette={palette}
+    groupedContent
+    renderTimeWheels={renderTimeSteppers}
     tabs={decorated}
     generalPrefix={model.variant === 'song' ? <ServerTabBody host={host} selector="song-details" /> : null}
     onChange={change}

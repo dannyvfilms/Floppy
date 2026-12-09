@@ -1,6 +1,7 @@
 import { Modal, ModalCloseButton } from './Modal';
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   Pressable,
   ScrollView,
@@ -51,6 +52,7 @@ const DEFAULT_LABELS = {
   showLess: 'Show less',
   viewReads: 'View Reads in History',
   viewPlays: 'View Plays in History',
+  addToLists: 'Add to lists',
   visitWebsite: 'Visit Website',
   source: 'Source',
   born: 'Born',
@@ -72,12 +74,13 @@ const DEFAULT_LABELS = {
   submissions: 'submissions',
   timeToBeatPending: 'Fetching',
   timeToBeatEmpty: 'Not available',
-  watchedOnYouTube: 'Watched on YouTube',
-  started: 'Started',
+  youtubeTimeUnavailable: 'Unavailable',
+  youtubeCalculating: 'Calculating',
+  youtubeMissingTime: 'Watch time is unavailable for some videos.',
   time: 'Time',
   timePlayed: 'Time Played',
   timeWatched: 'Time Watched',
-  youtubeEstimate: 'Estimated from how far you got in each video. Your playtime is not affected.',
+  youtubeWatchBasis: 'Uses playback progress or the full runtime of completed videos.',
   readingActivity: 'Reading Activity',
   listeningTime: 'Listening Time',
   mostRead: 'Most Read',
@@ -145,6 +148,7 @@ export function PersonHero({
   labels,
   palette,
   onViewHistory,
+  onAddToLists,
   onOpenSource,
   canViewHistory = true,
   biographyLines = 5,
@@ -168,9 +172,11 @@ export function PersonHero({
   return <View style={[styles.hero, wide && styles.heroWide]}>
     <View style={[styles.heroMedia, wide && styles.heroMediaWide]}>
       <Artwork uri={person.imageUrl} title={person.name} palette={colors} />
-      {onViewHistory && canViewHistory ? <View style={[styles.heroAction, { backgroundColor: colors.surface }]}>
-        <Button label={person.isAuthor ? copy.viewReads : copy.viewPlays} width="full"
-          size={actionSize} onPress={onViewHistory} palette={actionPalette || { radius: colors.radiusSmall }} />
+      {(onViewHistory && canViewHistory) || onAddToLists ? <View style={[styles.heroAction, { backgroundColor: colors.surface, gap: 8 }]}>
+        {onViewHistory && canViewHistory ? <Button label={person.isAuthor ? copy.viewReads : copy.viewPlays} width="full"
+          size={actionSize} onPress={onViewHistory} palette={actionPalette || { radius: colors.radiusSmall }} /> : null}
+        {onAddToLists ? <Button label={copy.addToLists} width="full" tone="surface"
+          size={actionSize} onPress={onAddToLists} palette={actionPalette || { radius: colors.radiusSmall }} /> : null}
       </View> : null}
     </View>
     <View style={[styles.heroBody, wide && styles.heroBodyWide]}>
@@ -426,10 +432,34 @@ export function MediumExtras({
     const rows = [];
     if (playedLabel) rows.push(<CollectionRow key="played" icon={actionIcons.play} label={copy.timePlayed} value={playedLabel} palette={colors} />);
     if (youtubeWatch) {
-      const watched = youtubeWatch.seconds ? `~${youtubeWatch.hoursLabel}` : copy.started;
+      const { pending } = youtubeWatch;
+      const watched = youtubeWatch.seconds ? youtubeWatch.hoursLabel
+        : pending ? copy.youtubeCalculating : copy.youtubeTimeUnavailable;
+      const channels = (youtubeWatch.channels || []).filter(channel => channel.seconds > 0)
+        .map(channel => {
+          const minutes = Math.floor(channel.seconds / 60);
+          const hours = Math.floor(minutes / 60);
+          const duration = minutes
+            ? `${hours ? `${hours}h ` : ''}${minutes % 60}m`
+            : `${channel.seconds}s`;
+          return { key: channel.name, label: channel.name, value: `${duration} · ${channel.percent}%` };
+        });
       // The Collection Summary's disclosure: the total stays visible, the channel split opens inline.
-      rows.push(<CollectionExpandRow key="watched" icon={actionIcons.eye} label={copy.timeWatched} summary={watched} palette={colors}
-        items={(youtubeWatch.channels || []).map(channel => ({ key: channel.name, label: channel.name, value: `${channel.percent}%` }))} />);
+      if (channels.length) {
+        rows.push(<CollectionExpandRow key="watched" icon={actionIcons.eye} label={copy.timeWatched}
+          summary={watched} busyLabel={pending ? copy.youtubeCalculating : undefined}
+          palette={colors} items={channels} />);
+      } else if (pending) {
+        rows.push(<CollectionRow key="watched" icon={actionIcons.eye} label={copy.timeWatched} palette={colors}>
+          <View accessibilityLiveRegion="polite" accessibilityState={{ busy: true }} style={styles.watchPending}>
+            <ActivityIndicator size="small" color={colors.textMuted}
+              accessibilityLabel={youtubeWatch.seconds ? copy.youtubeCalculating : undefined} accessible={Boolean(youtubeWatch.seconds)} />
+            <Text style={[styles.watchPendingText, { color: colors.textSecondary }]}>{watched}</Text>
+          </View>
+        </CollectionRow>);
+      } else {
+        rows.push(<CollectionRow key="watched" icon={actionIcons.eye} label={copy.timeWatched} value={watched} palette={colors} />);
+      }
     }
     if (gameLengths?.available && gameLengths.cards?.length) {
       const items = gameLengths.cards.map((card, index) => ({ key: card.label || index, label: card.label, value: card.value }));
@@ -443,7 +473,8 @@ export function MediumExtras({
     }
     sections.push(<View key="time" style={styles.extraSection}>
       {group('time-rows', copy.time, rows)}
-      {youtubeWatch ? note('note', copy.youtubeEstimate) : null}
+      {youtubeWatch?.seconds ? note('watch-basis', copy.youtubeWatchBasis) : null}
+      {youtubeWatch?.seconds && youtubeWatch.videosWithoutTime ? note('missing-time', copy.youtubeMissingTime) : null}
     </View>);
   }
 
@@ -466,6 +497,8 @@ export function MediumExtras({
 }
 
 const styles = StyleSheet.create({
+  watchPending: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  watchPendingText: { fontSize: 16 },
   hero: { gap: 20 },
   heroWide: { flexDirection: 'row', alignItems: 'flex-start' },
   heroMedia: { gap: 12, alignSelf: 'stretch' },

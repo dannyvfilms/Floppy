@@ -76,6 +76,8 @@ def filter_values_from_media_list_filters(filters: MediaListFilters) -> FilterVa
         include_no_status=filters.include_no_status,
         status_match=STATUS_MATCH_LATEST,
         search=filters.search,
+        title=filters.title,
+        title_mode=filters.title_mode,
         initial=filters.initial,
         game_group_by=filters.group_by,
         game_group=filters.group,
@@ -122,6 +124,7 @@ def from_media_list_filters(
         filters=filter_values_from_media_list_filters(filters),
         sort=SortSpec(key=filters.sort or "title", direction=filters.direction, seed=seed),
         include_collection_only=filters.include_no_status,
+        dedupe_cross_provider=not filters.separate_entries,
         provider_region=filters.provider_region,
         pinned_providers=tuple(filters.pinned_providers),
     )

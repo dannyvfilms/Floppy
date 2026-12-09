@@ -90,6 +90,11 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_search.SearchMusicCreateView": {"POST": "music:write"},
     "api.fork_views_people.PersonView": {"GET": "catalog:read"},
     "api.fork_views_people.StudioView": {"GET": "catalog:read"},
+    "api.fork_views_people.PersonListsView": {"GET": "lists:read"},
+    "api.fork_views_people.PersonListDetailView": {
+        "PUT": "lists:write",
+        "DELETE": "lists:write",
+    },
     "api.fork_views_discover.DiscoverRefreshView": {"POST": "catalog:write"},
     "api.fork_views_discover.DiscoverHiddenView": {
         "GET": "catalog:read",
@@ -235,7 +240,7 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
         "POST": "scrobble:write",
     },
     "api.fork_views_statistics.StatisticsOverviewView": {"GET": "statistics:read"},
-    "api.fork_views_statistics.StatisticsRefreshView": {"POST": "statistics:write"},
+    "api.fork_views_statistics.StatisticsRefreshView": {"GET": "statistics:read", "POST": "statistics:write"},
     "api.fork_views_statistics.StatisticsPreferencesView": {
         "GET": "statistics:read",
         "PATCH": "statistics:write",
@@ -257,6 +262,7 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_library.LibraryPreferencesView": {"GET": "user:read", "PATCH": "user:write"},
     "api.fork_views_library.LibraryShareView": {"POST": "lists:write"},
     "api.fork_views_library.LibraryBulkStatusView": {"POST": _W},
+    "api.fork_views_library.LibraryBulkVideoGameView": {"GET": _R, "POST": _W},
     "api.fork_views_library.LibraryBulkTagView": {"POST": _W},
     "api.fork_views_tracking.TagsView": {"GET": _R, "POST": _W},
     "api.fork_views_tracking.TagDetailView": {"PATCH": _W, "DELETE": _W},
@@ -284,8 +290,11 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_watched_state.SyncConflictsView": {"GET": "sync:read"},
     "api.fork_views_watched_state.SyncConflictResolveView": {"POST": "sync:write"},
     "api.fork_views_metadata.MediaMetadataView": {"GET": "metadata:read"},
+    "api.fork_views_metadata.MetadataPreferencesView": {"GET": "user:read", "PATCH": "user:write"},
+    "api.fork_views_metadata.FloppyMetadataFieldView": {"PUT": "metadata:write", "DELETE": "metadata:write"},
     "api.fork_views_metadata.MediaSeasonMetadataView": {"GET": "metadata:read"},
     "api.fork_views_metadata.MediaEpisodeMetadataView": {"GET": "metadata:read"},
+    "api.fork_views_metadata.MediaEpisodeRuntimeView": {"POST": _W},
     "api.fork_views_detail.MediaCollectionEntriesView": {"GET": _R},
     "api.fork_views_detail.MediaSeasonCollectionEntriesView": {"GET": _R},
     "api.fork_views_detail.MediaEpisodeCollectionEntriesView": {"GET": _R},
@@ -302,16 +311,32 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_detail.MediaCheckInView": {"GET": _R, "POST": _W},
     "api.fork_views_detail.MediaShowCollectView": {"PUT": _W},
     "api.fork_views_detail.MediaSeasonCollectView": {"PUT": _W},
+    "api.fork_views_detail.MediaPlexWatchlistView": {
+        "GET": "catalog:read",
+        "POST": "catalog:write",
+    },
     "api.fork_views_detail.MediaSeerrRequestView": {
         "GET": "catalog:read",
         "POST": "catalog:write",
     },
+    "api.fork_views_identity.FloppyIdentityView": {"GET": "watchlist:read"},
+    "api.fork_views_identity.FloppyRelationshipView": {"POST": "metadata:write"},
+    "api.fork_views_identity.FloppyPlayView": {"PATCH": "watchlist:write", "DELETE": "watchlist:write"},
+    "api.fork_views_identity.FloppyWatchView": {"POST": "watchlist:write"},
     "api.fork_views_detail.DetailPageView": {"GET": "watchlist:read"},
     "api.fork_views_detail.DetailGalleryView": {"GET": "metadata:read"},
     "api.fork_views_users.UserNavigationView": {"GET": "user:read"},
     "api.fork_views_users.UserPreferencesView": {
         "GET": "user:read",
         "PATCH": "user:write",
+    },
+    "api.fork_views_users.RatingScalesView": {
+        "GET": "user:read",
+        "POST": "user:write",
+    },
+    "api.fork_views_users.RatingScaleDetailView": {
+        "PUT": "user:write",
+        "DELETE": "user:write",
     },
     "api.fork_views_onboarding.UserOnboardingView": {
         "GET": "user:read",

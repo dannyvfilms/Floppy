@@ -1,3 +1,5 @@
+import { resolveServerUrl } from './detailTransportCore.js';
+
 const BASE = '/api/v1/providers/';
 const slugPath = (slug, suffix = '') => `${BASE}${encodeURIComponent(slug)}/${suffix}`;
 
@@ -5,14 +7,16 @@ const array = value => (Array.isArray(value) ? value : []);
 
 // The directory endpoint returns the shared directory model (filters, options,
 // items). Each item carries its connection status so the list shows health.
-export function directoryFromPayload(payload) {
+export function directoryFromPayload(payload, serverUrl = '') {
   const model = payload && typeof payload === 'object' ? payload : {};
   return {
     ...model,
     filters: { q: '', capability: '', media: '', ...(model.filters || {}) },
     capabilities: array(model.capabilities),
     media: array(model.media),
-    items: array(model.items).filter(item => item && item.slug),
+    items: array(model.items)
+      .filter(item => item && item.slug)
+      .map(item => (item.logo ? { ...item, logo: resolveServerUrl(item.logo, serverUrl) } : item)),
     canPin: model.canPin !== false,
   };
 }
@@ -20,9 +24,10 @@ export function directoryFromPayload(payload) {
 // The detail endpoint returns the shared provider page model plus the pieces
 // the connection, import and activity bodies need. The shared page view renders
 // bodies only when `contentOwner` is `react`, which native always is.
-export function detailFromPayload(payload) {
+export function detailFromPayload(payload, serverUrl = '') {
   const data = payload && typeof payload === 'object' ? payload : {};
   const page = { ...(data.page || {}), contentOwner: 'react' };
+  if (page.provider?.logo) page.provider = { ...page.provider, logo: resolveServerUrl(page.provider.logo, serverUrl) };
   const connection = data.connection || {};
   return {
     slug: data.slug || '',
@@ -44,7 +49,11 @@ export function detailFromPayload(payload) {
     activity: array(data.activity),
     importPreferences: data.importPreferences || null,
     fileImport: data.fileImport && typeof data.fileImport === 'object' ? data.fileImport : null,
+    // One upload per saved connection, for providers that hold several.
+    fileImports: array(data.fileImports),
     forms: data.forms && typeof data.forms === 'object' ? data.forms : {},
+    // "Connect first" or "Sync now" for an import that uses a saved account.
+    accountImportAction: data.accountImportAction || null,
     canImport: Boolean(connection.canSchedule),
   };
 }
@@ -65,23 +74,26 @@ export function credentialsBody(kind, values) {
   return { scope: kind === 'personal' ? 'personal' : 'instance', values: clean };
 }
 
-export function createRemoteProvidersActions(request) {
+export function createRemoteProvidersActions(request, serverUrl = '') {
   const send = (method, path, body) => request(path, { method, body: body === undefined ? {} : body });
   return {
     mode: 'server',
+    serverUrl,
     directory: filters => request(BASE, { query: Object.fromEntries(Object.entries(filters || {}).filter(([, value]) => value)) }),
     detail: (slug, tab) => request(slugPath(slug), { query: tab ? { tab } : undefined }),
     pin: (slug, pinned) => send('POST', `${BASE}pin/`, { provider: slug, pinned: Boolean(pinned) }),
     connect: (slug, values) => send('POST', slugPath(slug, 'connect/'), values || {}),
     disconnect: (slug, body) => send('POST', slugPath(slug, 'disconnect/'), body || {}),
+    loadFieldPreferences: () => request('/api/v1/user/metadata-preferences/'),
+    saveFieldPreferences: values => send('PATCH', '/api/v1/user/metadata-preferences/', values),
     metadataAction: (slug, body) => send('POST', slugPath(slug, 'metadata/'), body),
     startLink: (slug, body) => send('POST', slugPath(slug, 'connect/start/'), body || {}),
     pollLink: slug => request(slugPath(slug, 'connect/poll/')),
     cancelLink: slug => send('POST', slugPath(slug, 'connect/cancel/')),
     saveCredentials: (slug, kind, values) => send('PUT', slugPath(slug, 'credentials/'), credentialsBody(kind, values)),
     clearCredentials: slug => send('DELETE', slugPath(slug, 'credentials/')),
-    importFile: (slug, { name, content, contentBase64, mode }) => send('POST', slugPath(slug, 'file-import/'), {
-      name, mode, ...(contentBase64 ? { contentBase64 } : { content }),
+    importFile: (slug, { name, content, contentBase64, mode, accountId }) => send('POST', slugPath(slug, 'file-import/'), {
+      name, mode, ...(accountId ? { accountId } : {}), ...(contentBase64 ? { contentBase64 } : { content }),
     }),
     saveForm: (slug, key, values, tab) => send('POST', slugPath(slug, `forms/${encodeURIComponent(key)}/`), { tab, values }),
     test: (slug, instanceId) => send('POST', slugPath(slug, 'test/'), instanceId ? { instance_id: instanceId } : {}),
@@ -102,6 +114,8 @@ export function createLocalProvidersActions(reason) {
     connect: local,
     disconnect: local,
     metadataAction: local,
+    loadFieldPreferences: local,
+    saveFieldPreferences: local,
     startLink: local,
     pollLink: local,
     cancelLink: local,

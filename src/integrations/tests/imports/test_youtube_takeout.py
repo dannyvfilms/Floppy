@@ -2,6 +2,7 @@ import io
 import json
 import tarfile
 import zipfile
+from datetime import UTC, datetime
 from io import BytesIO
 from unittest.mock import patch
 
@@ -11,9 +12,12 @@ from django.test import TestCase
 from django.utils import timezone
 
 from app.models import Item, MediaTypes, Sources, Status, Video, VideoPlay
+from app.models.video import DeletedYouTubePlay
+from app.services.youtube_duration import reconcile_days
 from integrations import import_progress
 from integrations.imports import youtube_takeout
 from integrations.imports.helpers import MediaImportError
+from integrations.tasks._import_helpers import format_import_message
 
 
 def watch(video_id, time, title="Watched A Video", channel="A Channel", **extra):
@@ -194,6 +198,7 @@ class YouTubeTakeoutImportTests(TestCase):
         self.assertEqual(counts["created"], 2)
         self.assertEqual(Video.objects.filter(user=self.user).count(), 2)
         self.assertEqual(VideoPlay.objects.count(), 3)
+        self.assertEqual(VideoPlay.objects.filter(from_takeout=True, from_progress_report=False).count(), 3)
         video = Video.objects.get(item__media_id="vidAAAAAAAA")
         self.assertEqual(video.status, Status.COMPLETED.value)
         self.assertEqual(video.entry_source, "youtube")
@@ -259,13 +264,13 @@ class YouTubeTakeoutImportTests(TestCase):
         day = timezone.localtime(
             youtube_takeout.parse_time("2026-03-01T10:00:00Z"),
         ).date()
-        VideoPlay.objects.create(
-            video=video,
-            external_id=f"youtube:vidAAAAAAAA:{day}",
-            end_date=timezone.now(),
-        )
+        video.upsert_play(f"youtube:vidAAAAAAAA:{day}", 100)
         self.run_import([watch("vidAAAAAAAA", "2026-03-01T10:00:00Z")])
         self.assertEqual(VideoPlay.objects.count(), 1)
+        play = VideoPlay.objects.get()
+        self.assertTrue(play.from_takeout)
+        self.assertTrue(play.from_progress_report)
+        self.assertEqual(play.progress, 100)
 
     def test_accepts_the_takeout_zip(self):
         """watch-history.json inside any folder of a zip is found."""
@@ -406,6 +411,20 @@ class YouTubeTakeoutImportTests(TestCase):
         youtube_takeout.importer(buffer, self.user, "new")
         self.assertEqual(VideoPlay.objects.count(), 1)
 
+    def test_html_timestamps_in_non_us_zones_and_24_hour_clocks(self):
+        """Takeout writes the viewer's own zone, so #2105 must read more than US ones."""
+        expected = datetime(2023, 1, 9, 10, 45, 14, tzinfo=UTC)
+        for text in (
+            "Jan 9, 2023, 11:45:14\u202fAM CET",
+            "Jan 9, 2023, 11:45:14\u00a0AM GMT+1",
+            "Jan 9, 2023, 11:45:14 AM UTC+01:00",
+            "Jan 9, 2023, 11:45:14 CET",
+            "Jan 9, 2023, 9:45:14 PM AEDT",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(youtube_takeout.parse_time(text), expected)
+        self.assertIsNone(youtube_takeout.parse_time("Jan 9, 2023, 11:45:14 AM XYZ"))
+
     def test_html_rejects_an_unrecognized_watch_timestamp(self):
         html = b"""<html><div class="outer-cell"><div class="header-cell">YouTube</div>
         <div class="content-cell mdl-typography--body-1">
@@ -522,3 +541,105 @@ class YouTubeTakeoutViewTests(TestCase):
             )
         self.assertEqual(response.status_code, 302)
         delay.assert_not_called()
+
+
+class YouTubeTakeoutAdCleanupTests(TestCase):
+    """Importing again removes plays an earlier import made from ads."""
+
+    AD = {"details": [{"name": "From Google Ads"}]}
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="ads", password="12345")
+
+    def run_import(self, records):
+        return youtube_takeout.importer(as_file(records), self.user, "new")[0]
+
+    def ids(self):
+        return sorted(VideoPlay.objects.filter(video__user=self.user)
+                      .values_list("video__item__media_id", flat=True))
+
+    def earlier_import(self):
+        """What an import made before ads were skipped: ads look like videos."""
+        records = [
+            watch("adadadadada", "2026-03-01T18:05:00.250Z", channel="", **self.AD),
+            watch("longvideooo", "2026-03-01T18:00:00.000Z"),
+        ]
+        self.run_import([{k: v for k, v in r.items() if k != "details"} for r in records])
+        return records
+
+    def test_ad_plays_and_their_videos_are_removed(self):
+        records = self.earlier_import()
+
+        counts = self.run_import(records)
+
+        self.assertEqual(counts["removed_ads"], 1)
+        self.assertEqual(self.ids(), ["longvideooo"])
+        self.assertFalse(Video.objects.filter(item__media_id="adadadadada").exists())
+        self.assertFalse(DeletedYouTubePlay.objects.exists())
+        self.assertNotIn("removed_ads", self.run_import(records))
+
+    def test_html_precision_without_milliseconds_still_matches(self):
+        records = self.earlier_import()
+        records[0]["time"] = "2026-03-01T18:05:00Z"
+
+        self.assertEqual(self.run_import(records)["removed_ads"], 1)
+
+    def test_a_real_watch_of_the_same_video_survives(self):
+        """The ad's time goes; the real watch that day is written in its place."""
+        self.run_import([watch("samevideooo", "2026-03-01T20:00:00Z")])
+        records = [
+            watch("samevideooo", "2026-03-01T20:00:00Z", **self.AD),
+            watch("samevideooo", "2026-03-01T09:00:00Z"),
+        ]
+
+        self.run_import(records)
+
+        play = VideoPlay.objects.get(video__user=self.user)
+        self.assertEqual(play.end_date, datetime(2026, 3, 1, 9, tzinfo=UTC))
+        self.assertEqual(play.video.end_date, play.end_date)
+
+    def test_plays_seen_by_another_source_are_kept(self):
+        records = self.earlier_import()
+        VideoPlay.objects.filter(video__item__media_id="adadadadada").update(from_history_sync=True)
+
+        self.assertNotIn("removed_ads", self.run_import(records))
+        self.assertEqual(self.ids(), ["adadadadada", "longvideooo"])
+
+    def test_a_rated_video_is_kept_without_the_ad_play(self):
+        records = self.earlier_import()
+        Video.objects.filter(item__media_id="adadadadada").update(score=7)
+
+        self.run_import(records)
+
+        self.assertEqual(self.ids(), ["longvideooo"])
+        self.assertTrue(Video.objects.filter(item__media_id="adadadadada").exists())
+
+    def test_other_users_are_untouched(self):
+        records = self.earlier_import()
+        other = get_user_model().objects.create_user(username="other", password="12345")
+        youtube_takeout.importer(as_file([records[1], watch("adadadadada", records[0]["time"])]), other, "new")
+
+        self.run_import(records)
+
+        self.assertEqual(VideoPlay.objects.filter(video__user=other).count(), 2)
+
+    def test_the_video_an_ad_interrupted_gets_its_time_back(self):
+        records = [
+            watch("nextvideooo", "2026-03-01T18:20:00Z"),
+            watch("adadadadada", "2026-03-01T18:05:00Z", channel="", **self.AD),
+            watch("longvideooo", "2026-03-01T18:00:00Z"),
+        ]
+        self.run_import([{k: v for k, v in r.items() if k != "details"} for r in records])
+        Video.objects.filter(item__media_id="longvideooo").update(length_seconds=900)
+        long_play = VideoPlay.objects.filter(video__item__media_id="longvideooo")
+        reconcile_days(self.user.pk, {datetime(2026, 3, 1, tzinfo=UTC).date()})
+        self.assertEqual(long_play.get().estimated_seconds, 300)
+
+        self.run_import(records)
+
+        self.assertEqual(long_play.get().estimated_seconds, 900)
+
+    def test_the_result_message_counts_removed_ads(self):
+        message = format_import_message({"video": 0, "removed_ads": 3})
+
+        self.assertEqual(message, "No media was imported. 3 removed as ads.")

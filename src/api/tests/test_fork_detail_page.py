@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.apps import apps
+from django.utils import timezone
 
 from api.fork_views_detail import _child_row, _media_card
 from app.models import (
@@ -18,6 +19,9 @@ from app.models import (
     Sources,
     Status,
     Studio,
+    Video,
+    VideoGameTag,
+    VideoPlay,
 )
 from app.providers.services import ProviderAPIError
 from app.services import metadata_resolution
@@ -41,6 +45,74 @@ class DetailPageTests(FloppyApiTestCase):
     def tearDown(self):
         self.carousel_patch.stop()
         super().tearDown()
+
+    @patch(
+        "api.fork_views_detail.services.get_media_metadata",
+        return_value={"title": "Hero", "details": {"runtime": "24m"}, "related": {}},
+    )
+    def test_grouped_anime_route_finds_the_stored_show(self, _metadata):
+        """The anime route reads the tv item behind a grouped anime (#2308)."""
+        common = {"source": Sources.TVDB.value, "media_id": "459453"}
+        show = Item.objects.create(
+            **common, media_type="tv", library_media_type="anime", title="Hero", runtime_minutes=24,
+        )
+        for number in (1, 2):
+            Item.objects.create(
+                **common, media_type="episode", season_number=1, episode_number=number,
+                title=f"Episode {number}", runtime_minutes=24,
+                release_datetime=timezone.now() - timezone.timedelta(days=1),
+            )
+        path = "/api/v1/media/anime/tvdb/459453/detail/"
+
+        untracked = self.client.get(path, **self.auth_headers).json()
+        self.assertEqual(untracked["secondary"]["details"]["total_runtime"], "48min")
+        self.assertIsNone(untracked["tracking"])
+
+        apps.get_model("app", "TV").objects.create(
+            item=show, user=self.user1, status=Status.PLANNING.value,
+        )
+        response = self.client.get(path, **self.auth_headers).json()
+        self.assertEqual(response["tracking"]["status"], Status.PLANNING.value)
+
+    @patch("api.fork_views_detail.services.get_media_metadata", return_value={"title": "Game"})
+    def test_video_activity_is_available_for_an_untracked_game_in_private_detail(self, metadata):
+        game = Item.objects.create(media_type="game", source="igdb", media_id="121", title="Minecraft: Java Edition")
+        item = Item.objects.create(media_type="video", source="youtube", media_id="abcdefghijk", title="Minecraft video")
+        video = Video.objects.create(item=item, user=self.user1, progress=0)
+        VideoPlay.objects.create(video=video, external_id="uncertain", end_date=timezone.now())
+        VideoGameTag.objects.create(
+            item=item, status=VideoGameTag.Status.FOUND, game_title="Minecraft",
+            release_year="2009", game_id="UCQvWX73GQygcwXOTSf_VDVg", checked_at=timezone.now(),
+        )
+        path = f"/api/v1/media/game/{game.source}/{game.media_id}/detail/"
+        private = self.client.get(path, **self.auth_headers)
+        self.assertEqual(private.status_code, HTTP.OK)
+        self.assertEqual(private.json()["youtube_watch"]["videos_without_time"], 1)
+        public = self.client.get(path, {"public_view": "1"}, **self.auth_headers)
+        self.assertEqual(public.status_code, HTTP.OK)
+        self.assertIsNone(public.json()["youtube_watch"])
+
+        with (
+            patch("api.fork_views_detail.youtube_game_watch.watched_for_game") as calculate,
+            patch("api.fork_views_detail.youtube_game_watch.request_game_backfill") as enqueue,
+        ):
+            deferred = self.client.get(path, {"youtube_watch": "deferred"}, **self.auth_headers)
+            self.assertEqual(deferred.status_code, HTTP.OK)
+            self.assertTrue(deferred.json()["youtube_watch_pending"])
+            self.assertIsNone(deferred.json()["youtube_watch"])
+            self.client.get(path, {"youtube_watch": "only", "public_view": "1"}, **self.auth_headers)
+            calculate.assert_not_called()
+            enqueue.assert_not_called()
+
+        metadata.reset_mock()
+        with patch("api.fork_views_detail.youtube_game_watch.request_game_backfill", return_value=True) as enqueue:
+            summary = self.client.get(path, {"youtube_watch": "only"}, **self.auth_headers)
+        self.assertEqual(summary.json(), {
+            "youtube_watch": private.json()["youtube_watch"], "youtube_watch_pending": True,
+        })
+        enqueue.assert_called_once()
+        self.assertEqual(summary["Cache-Control"], "private, no-store")
+        metadata.assert_not_called()
 
     @patch("api.fork_views_detail._seerr_configured", return_value=True)
     @patch("api.fork_views_detail.services.get_media_metadata", return_value={"title": "Film"})
@@ -157,12 +229,12 @@ class DetailPageTests(FloppyApiTestCase):
         self.user1.save(update_fields=["rating_scale"])
         path = f"/api/v1/media/movie/{item.source}/{item.media_id}/detail/"
         body = self.client.get(path, **self.auth_headers).json()
-        self.assertEqual(body["viewer_rating"], {"enabled": True, "scale_max": 5, "value": 4})
+        self.assertEqual(body["viewer_rating"], {"enabled": True, "scale_max": 5, "value": 4, "criteria": None})
         self.assertEqual(body["people"]["cast"][0]["imageUrl"], "https://example.com/actor.jpg")
         self.assertEqual(body["people"]["cast"][0]["personId"], "12")
         self.assertIn("cardLines", body["people"]["cast"][0])
         public = self.client.get(path, {"public_view": "1"}, **self.auth_headers).json()
-        self.assertEqual(public["viewer_rating"], {"enabled": False, "scale_max": 10, "value": None})
+        self.assertEqual(public["viewer_rating"], {"enabled": False, "scale_max": 10, "value": None, "criteria": None})
 
     @patch(
         "api.fork_views_detail.services.get_media_metadata",

@@ -360,3 +360,68 @@ class FlatMediaRetractionTests(TestCase):
         self.assertEqual(result.rows_reverted, 1)
         book = Book.objects.get()
         self.assertEqual(book.status, Status.IN_PROGRESS.value)
+
+
+class AmbiguousMovieRetractionTests(TestCase):
+    """Unattributed retraction must not clear independent viewings (#2210)."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="ambiguous")
+        self.item, _ = Item.objects.get_or_create(
+            media_id="4001",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            defaults={"title": "Film"},
+        )
+
+    def _row(self, day):
+        return Movie.objects.create(
+            item=self.item,
+            user=self.user,
+            status=Status.COMPLETED.value,
+            start_date=_dt(day),
+            end_date=_dt(day),
+        )
+
+    def test_two_completed_rows_are_both_kept(self):
+        first, second = self._row(1), self._row(5)
+
+        result = retract_watch(self.user, self.item)
+
+        self.assertEqual(result.rows_reverted, 0)
+        for row in (first, second):
+            row.refresh_from_db()
+            self.assertEqual(row.status, Status.COMPLETED.value)
+            self.assertIsNotNone(row.end_date)
+
+    def test_played_at_reverts_only_the_matching_row(self):
+        first, second = self._row(1), self._row(5)
+
+        result = retract_watch(self.user, self.item, played_at=_dt(1))
+
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(result.rows_reverted, 1)
+        self.assertEqual(first.status, Status.IN_PROGRESS.value)
+        self.assertIsNone(first.end_date)
+        self.assertEqual(second.end_date, _dt(5))
+
+    def test_played_at_never_reverts_a_row_holding_plays(self):
+        row = self._row(1)
+        row.watch(_dt(9))
+
+        retract_watch(self.user, self.item, played_at=_dt(1))
+
+        row.refresh_from_db()
+        self.assertEqual(row.status, Status.COMPLETED.value)
+        self.assertEqual(MoviePlay.objects.filter(movie=row).count(), 2)
+
+    def test_external_id_keeps_status_while_other_plays_remain(self):
+        row = self._row(1)
+        row.watch(_dt(5), external_id="evt-1")
+
+        retract_watch(self.user, self.item, external_id="evt-1")
+
+        row.refresh_from_db()
+        self.assertEqual(row.status, Status.COMPLETED.value)
+        self.assertEqual(row.end_date, _dt(1))

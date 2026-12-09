@@ -104,6 +104,22 @@ class EpisodeWatchTests(FloppyApiTestCase):
         response = self._watch(1, payload={"end_date": "not-a-date"})
         self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
 
+    @patch("app.models.providers.services.get_media_metadata", side_effect=_season_metadata_side_effect)
+    def test_watch_saves_start_and_end(self, _mock):
+        response = self._watch(2, payload={"start_date": "2024-03-05T12:00:00Z", "end_date": "2024-03-05T12:42:00Z", "status": "In progress"})
+        self.assertEqual(response.status_code, HTTP.CREATED)
+        self.assertTrue(response.json()["start_date"].startswith("2024-03-05T12:00"))
+        self.assertEqual(response.json()["status"], 1)
+        self.assertTrue(Episode.objects.filter(related_season=self.season_medias[0], item__episode_number=2, status="In progress").exists())
+
+    def test_watch_rejects_inverted_dates(self):
+        response = self._watch(2, payload={"start_date": "2024-03-06", "end_date": "2024-03-05"})
+        self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
+
+    def test_watch_rejects_invalid_status(self):
+        response = self._watch(2, payload={"status": ["In progress"]})
+        self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
+
     @patch(
         "app.models.providers.services.get_media_metadata",
         side_effect=_season_metadata_side_effect,
@@ -717,6 +733,64 @@ class TagTests(FloppyApiTestCase):
         )
         self.assertEqual(response.status_code, HTTP.NOT_FOUND)
 
+    def _tv_model_anime_item(self):
+        """A TMDB anime title stored in the TV model under the anime bucket."""
+        return Item.objects.create(
+            media_id="7771",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title="TV-model Anime",
+        )
+
+    def test_media_tags_tv_model_anime_resolves(self):
+        """Anime in the TV-model anime bucket can be read and tagged."""
+        anime_item = self._tv_model_anime_item()
+        tag = Tag.objects.create(user=self.user1, name="anime-tag")
+
+        listed = self.call_api(
+            "get",
+            "api_media_tags",
+            args=(MediaTypes.ANIME.value, anime_item.source, anime_item.media_id),
+            headers=self.auth_headers,
+        )
+        self.assertEqual(listed.status_code, HTTP.OK)
+        self.assertEqual(listed.json()["results"], [])
+
+        updated = self.call_api(
+            "put",
+            "api_media_tags",
+            args=(MediaTypes.ANIME.value, anime_item.source, anime_item.media_id),
+            payload={"tag_ids": [tag.id]},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(updated.status_code, HTTP.OK)
+        self.assertEqual([t["name"] for t in updated.json()["results"]], ["anime-tag"])
+        self.assertTrue(ItemTag.objects.filter(tag=tag, item=anime_item).exists())
+
+    def test_media_tags_tv_route_honours_anime_bucket(self):
+        """The tv route resolves the anime bucket when the param is given."""
+        anime_item = self._tv_model_anime_item()
+        response = self.call_api(
+            "get",
+            "api_media_tags",
+            args=(MediaTypes.TV.value, anime_item.source, anime_item.media_id),
+            params={"library_media_type": MediaTypes.ANIME.value},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.OK)
+
+    def test_media_tags_flat_mal_anime_still_works(self):
+        """Flat MAL anime keeps resolving through the plain anime route."""
+        anime_item = self.items_by_type[MediaTypes.ANIME.value][0]
+        response = self.call_api(
+            "get",
+            "api_media_tags",
+            args=(MediaTypes.ANIME.value, anime_item.source, anime_item.media_id),
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.OK)
+
 
 class HistoryTimelineTests(FloppyApiTestCase):
     """GET /history returns the day-grouped consumption timeline."""
@@ -1049,6 +1123,8 @@ class HistoryTimelineTests(FloppyApiTestCase):
         )
         self.assertEqual(history_entry["title"], "Pilot")
         self.assertEqual(history_entry["item"]["title"], "Pilot")
+        self.assertEqual(history_entry["item"]["floppy_kind"], "episode")
+        self.assertEqual(history_entry["item"]["floppy_id"], str(episode.item.floppy_identity.pk))
         self.assertIn(
             "/details/tvdb/tv/81189/pilot/season/1/episode/1",
             history_entry["url"],

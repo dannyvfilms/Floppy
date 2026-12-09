@@ -15,7 +15,8 @@ from django.conf import settings
 from django.contrib import messages
 from django.utils import timezone
 from django_celery_beat.models import CrontabSchedule, PeriodicTask
-from requests import RequestException
+from requests import ConnectionError as RequestsConnectionError
+from requests import RequestException, Timeout
 from simple_history.utils import bulk_create_with_history, bulk_update_with_history
 
 import app
@@ -161,8 +162,73 @@ class ConnectionAuthError(MediaImportError):
     """
 
 
+# Library syncs of a server the user runs: (connect, read) seconds. A busy or
+# still-starting server can take a minute to answer a large library (#1592).
+SELF_HOSTED_SYNC_TIMEOUT = (10, 60)
+# Connect forms and page panels, where a person is waiting for the answer.
+SELF_HOSTED_CHECK_TIMEOUT = 20
+# What a proxy or a server that is still starting answers with.
+UNREACHABLE_STATUS_CODES = frozenset({502, 503, 504})
+
+
+class ConnectionUnreachableError(MediaImportError):
+    """The server did not answer; the same request may work later."""
+
+
+def request_failure_class(error):
+    """Return the import error class for a failed ``requests`` call."""
+    if isinstance(error, (Timeout, RequestsConnectionError)):
+        return ConnectionUnreachableError
+    return MediaImportError
+
+
+def status_failure_class(status_code):
+    """Return the import error class for an HTTP error status."""
+    if status_code in UNREACHABLE_STATUS_CODES:
+        return ConnectionUnreachableError
+    return MediaImportError
+
+
+class UnreachableLimit:
+    """Stop a per-title loop once the server has stopped answering.
+
+    Without this, a hung server costs one full timeout for every title in the
+    library (#1592). Only failures in a row count.
+    """
+
+    LIMIT = 3
+
+    def __init__(self):
+        """Start with no failures."""
+        self.failures = 0
+
+    def succeeded(self):
+        """Forget earlier failures."""
+        self.failures = 0
+
+    def failed(self, error):
+        """Raise once ``LIMIT`` requests in a row went unanswered."""
+        self.failures += 1
+        if self.failures >= self.LIMIT:
+            raise error
+
+
 class MediaImportUnexpectedError(Exception):
     """Custom exception for unexpected import errors."""
+
+
+def save_tracked_entry(model, user, item, existing, defaults, create_defaults=None):
+    """Update ``existing``, or create the first entry, and return it.
+
+    A re-read gives one item several entries, so ``update_or_create`` on
+    ``(user, item)`` raises ``MultipleObjectsReturned``.
+    """
+    lookup = {"pk": existing.pk} if existing else {"user": user, "item": item}
+    return model.objects.update_or_create(
+        **lookup,
+        defaults=defaults,
+        create_defaults=create_defaults,
+    )[0]
 
 
 def retry_on_lock(func, max_retries=5, base_delay=0.1, backoff=2.0):
@@ -464,6 +530,8 @@ def update_episode_references(episodes, user):
 
     # Update references
     for episode in episodes:
+        if episode.portable_play_id and episode.related_season_id:
+            continue
         season_key = (
             episode.item.media_id,
             episode.item.season_number,
@@ -801,7 +869,7 @@ def prepare_bulk_media(bulk_media_list, user, *, exclude_tv_ids=(), exclude_seas
     planned_seasons = {}
     for episode in bulk_media_list.get(MediaTypes.EPISODE.value, []):
         item = episode.item
-        if not active_shows or item.episode_order_id:
+        if not active_shows or item.episode_order_id or episode.portable_play_id:
             ordered_episodes.append(episode)
             continue
         targets = resolve_incoming(

@@ -10,10 +10,11 @@ anime-library routing that lets TV-tracked anime appear in the Anime library.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import batched
 
 from django.apps import apps
 from django.db import models
-from django.db.models import Case, Exists, F, OuterRef, Q, Subquery, Value, When
+from django.db.models import Case, F, OuterRef, Q, Subquery, Value, When
 from django.db.models.functions import Cast, Concat
 
 from app.library_query.spec import ROUTING_MODEL
@@ -78,6 +79,16 @@ class TrackerSource:
             for name in (("end_date", "start_date") if self.is_episode else ("end_date", "progressed_at"))
             if self.has_field(name)
         ]
+        if not self.is_episode and self.has_field("start_date"):
+            # A dropped entry with no finish date happened when it started.
+            whens.insert(
+                1 if self.has_field("end_date") else 0,
+                When(
+                    status=Status.DROPPED.value,
+                    start_date__isnull=False,
+                    then=F("start_date"),
+                ),
+            )
         if not whens:
             return F("created_at")
         return Case(*whens, default=F("created_at"), output_field=models.DateTimeField())
@@ -151,15 +162,34 @@ class AlbumSource(TrackerSource):
         )
 
     def item_ids(self, user, row_q=None):
-        """Return existing list item ids matching album trackers."""
-        from app.models import Item
+        """Return existing list item ids matching album trackers.
 
-        rows = self.item_rows(user)
+        Resolved from the trackers outwards. Testing each MusicBrainz item
+        against ``item_rows`` instead takes tens of seconds on a large catalog, and
+        nesting that lookup in a list query overflows the parser before SQLite 3.46.
+        """
+        from app.models import Album, Item
+
+        rows = self.rows(user)
         if row_q is not None:
             rows = rows.filter(row_q)
-        return Item.objects.filter(self.item_q).annotate(
-            _album_tracked=Exists(rows)
-        ).filter(_album_tracked=True).values("pk")
+        tracked = Album.objects.filter(pk__in=rows.values("album_id"))
+        # Another release of the same release group counts as the same album.
+        groups = tracked.exclude(musicbrainz_release_group_id__isnull=True).exclude(
+            musicbrainz_release_group_id=""
+        ).values("musicbrainz_release_group_id")
+        keys = set()
+        for pk, release, group in Album.objects.filter(
+            Q(pk__in=tracked.values("pk")) | Q(musicbrainz_release_group_id__in=groups)
+        ).values_list("pk", "musicbrainz_release_id", "musicbrainz_release_group_id"):
+            keys.update((f"album-{pk}", release, group))
+        keys -= {None, ""}
+        item_ids = []
+        for batch in batched(keys, 500):
+            item_ids += Item.objects.filter(self.item_q, media_id__in=batch).values_list(
+                "pk", flat=True
+            )
+        return Item.objects.filter(pk__in=item_ids).values("pk")
 
 
 def tracker_sources(user, media_type: str, routing: str, *, include_podcast_shows=False, include_albums=False) -> list[TrackerSource]:

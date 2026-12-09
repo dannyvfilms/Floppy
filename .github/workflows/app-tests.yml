@@ -1,10 +1,9 @@
 name: App Tests
 
 on:
+  # No paths filter: "test (3.12)" is a required check, and a workflow that
+  # does not start never reports it. The docs_scope job below decides instead.
   pull_request:
-    paths-ignore:
-      - "**/*.md"
-      - "docs/**"
   workflow_call:
     inputs:
       release_quality_gates:
@@ -20,6 +19,71 @@ permissions:
   actions: read
 
 jobs:
+  # A pull request that changes only Markdown and docs/ skips the suite: it
+  # runs docs_checks instead, and "test (3.12)" accepts that. Any other event,
+  # any other changed file, or any doubt runs everything. Renames count as a
+  # delete plus an add, so moving code into docs/ still runs the suite.
+  docs_scope:
+    name: Documentation only?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    outputs:
+      docs_only: >-
+        ${{ (github.event_name == 'pull_request' &&
+        steps.scope.outputs.docs_only == 'true') && 'true' || 'false' }}
+    steps:
+      # Depth 2: the pull request's test merge commit and both its parents.
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Look at the changed files
+        id: scope
+        run: |
+          set -euo pipefail
+          docs_only=false
+          if git rev-parse -q --verify "HEAD^2" >/dev/null \
+            && ! git diff --quiet --no-renames HEAD^1 HEAD \
+            && git diff --quiet --no-renames HEAD^1 HEAD -- ':(exclude)docs/**' ':(exclude)*.md'; then
+            docs_only=true
+          fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "Documentation only: $docs_only"
+
+  # Some tests read documentation, so a documentation-only pull request still
+  # runs those. None of them needs a database. A new test that reads a document
+  # goes in this list (scripts/tests/test_docs_only_pr.py).
+  docs_checks:
+    name: Documentation checks
+    needs: docs_scope
+    if: needs.docs_scope.outputs.docs_only == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SECRET: ci-tests-only-not-a-production-secret
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: "0.12.3"
+      - name: Install dependencies
+        run: uv sync --locked --all-packages --all-extras
+      - name: Tests that read documentation
+        run: |
+          scripts/test.sh app.tests.test_compose_networks app.tests.test_domain_vocabulary \
+            config.tests.test_code_map config.tests.test_sponsors_goal config.tests.test_ui_docs
+          uv run --no-sync python -m unittest scripts/tests/test_install_command.py
+
   # On a push to latest that is a pull request merge, the pull request's own
   # App Tests run may already have executed on a commit with exactly this tree.
   # This job decides whether that is so. The rules and the reasoning are in
@@ -80,7 +144,10 @@ jobs:
   # Rollback: set the TEST_DB_TEMPLATE repository variable to "false".
   test_db_template:
     name: Migrated test database
-    if: vars.TEST_DB_TEMPLATE != 'false'
+    needs: docs_scope
+    if: >-
+      ${{ !cancelled() && needs.docs_scope.outputs.docs_only != 'true' &&
+      vars.TEST_DB_TEMPLATE != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     continue-on-error: true
@@ -141,6 +208,8 @@ jobs:
   # scripts/ci_tests.sh, apart from how the shards split it.
   discover:
     name: Discover required tests
+    needs: docs_scope
+    if: ${{ !cancelled() && needs.docs_scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -178,12 +247,13 @@ jobs:
 
   test_shards:
     name: test (${{ matrix.suite }}, ${{ matrix.python-version }})
-    needs: [reuse_decision, test_db_template]
-    # Skipped only when the decision job succeeded and said "reuse". A decision
-    # job that failed, timed out or wrote nothing runs the shards. So does a
+    needs: [docs_scope, reuse_decision, test_db_template]
+    # Skipped for a documentation-only pull request, or when the decision job
+    # succeeded and said "reuse". A decision job that failed, timed out or wrote nothing runs the shards. So does a
     # database job that failed or was switched off: the shards then replay.
     if: >-
-      ${{ !cancelled() && !(needs.reuse_decision.result == 'success' &&
+      ${{ !cancelled() && needs.docs_scope.outputs.docs_only != 'true' &&
+      !(needs.reuse_decision.result == 'success' &&
       needs.reuse_decision.outputs.decision == 'reuse') }}
     # Each shard is its own serial process (FLOPPY_TEST_PARALLEL=1), never
     # Django's --parallel pool, which loses results (test-suite-cost.md,
@@ -317,10 +387,12 @@ jobs:
   # its regressions are fixed. This must never be treated as E2E-green.
   browser_regressions:
     name: Browser E2E (other, diagnostic)
-    needs: test_db_template
+    needs: [docs_scope, test_db_template]
     # The status check keeps this job running when the database job failed or
     # was switched off; it then replays migrations itself.
-    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' &&
+      needs.docs_scope.outputs.docs_only != 'true' }}
     continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -401,6 +473,8 @@ jobs:
 
   oauth_postgres:
     name: OAuth (PostgreSQL)
+    needs: docs_scope
+    if: ${{ !cancelled() && needs.docs_scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -427,7 +501,13 @@ jobs:
           integrations.tests.test_atomic_delivery_receipts api.tests.test_movie_completion_v1
           api.tests.test_episode_completion_v1
           api.tests.test_reliable_sync api.tests.test_reliable_sync_postgres
+          api.tests.test_episode_provider_identity
           app.tests.test_reliable_sync_migration
+          app.tests.test_provider_switch_concurrency
+          app.tests.test_episode_evidence
+          app.tests.test_floppy_identity
+          app.tests.migrations.test_0235_provider_switch
+          app.tests.migrations.test_0240_floppy_identities
           app.tests.views.test_collection_custom_field_list
           app.tests.test_statistics_custom_range_cache
           app.tests.test_check_data_invariants
@@ -439,6 +519,8 @@ jobs:
   # The MCP server and scripts/ tests run here too, exactly once per run.
   migration_checks:
     name: Migration, MCP and script checks
+    needs: docs_scope
+    if: ${{ !cancelled() && needs.docs_scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -477,7 +559,9 @@ jobs:
   # each required test exactly once (scripts/check_test_accounting.py).
   test:
     name: test (3.12)
-    needs: [reuse_decision, discover, test_shards, migration_checks, oauth_postgres]
+    needs:
+      [docs_scope, docs_checks, reuse_decision, discover, test_shards,
+      migration_checks, oauth_postgres]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -485,6 +569,9 @@ jobs:
       - name: Check the required jobs
         id: jobs
         env:
+          SCOPE_RESULT: ${{ needs.docs_scope.result }}
+          DOCS_ONLY: ${{ needs.docs_scope.outputs.docs_only }}
+          DOCS_RESULT: ${{ needs.docs_checks.result }}
           DECISION_RESULT: ${{ needs.reuse_decision.result }}
           DECISION: ${{ needs.reuse_decision.outputs.decision }}
           DISCOVER_RESULT: ${{ needs.discover.result }}
@@ -493,7 +580,19 @@ jobs:
           OAUTH_RESULT: ${{ needs.oauth_postgres.result }}
         run: |
           set -eu
-          # The only passing state without shards: the decision job itself
+          # A documentation-only pull request: the documentation checks passed
+          # and every test job was skipped for that reason.
+          if [ "$DOCS_ONLY" = true ]; then
+            test "$SCOPE_RESULT" = success
+            test "$DOCS_RESULT" = success
+            test "$SHARD_RESULT" = skipped
+            test "$MIGRATION_RESULT" = skipped
+            test "$OAUTH_RESULT" = skipped
+            echo "accounting=skip" >> "$GITHUB_OUTPUT"
+            echo "::notice::Documentation-only pull request: the test suite was not run."
+            exit 0
+          fi
+          # Otherwise the only passing state without shards: the decision job itself
           # succeeded, said "reuse", and the shards were skipped for that
           # reason. A shard that failed, was cancelled, or was skipped for any
           # other reason fails this check.
@@ -547,6 +646,8 @@ jobs:
 
   upgrade:
     name: Upgrade (${{ matrix.database }})
+    needs: docs_scope
+    if: ${{ !cancelled() && needs.docs_scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:

@@ -627,7 +627,7 @@ class OpenAPIArtifactTests(SimpleTestCase):
             ): (
                 "updateMediaConsumption",
                 "ConsumptionResponse",
-                {"200", "400", "403", "404", "500"},
+                {"200", "400", "403", "404", "409", "500"},
                 "MediaUpdateRequest",
             ),
             (
@@ -635,7 +635,7 @@ class OpenAPIArtifactTests(SimpleTestCase):
                 "get",
             ): (
                 "retrieveMediaSeason",
-                "CompleteMediaResponse",
+                "SeasonDetailRepresentations",
                 {"200", "400", "403", "404", "500"},
                 None,
             ),
@@ -676,6 +676,34 @@ class OpenAPIArtifactTests(SimpleTestCase):
                 self.assertEqual(
                     operation["security"],
                     [{"bearerAuth": []}, {"ApiKeyAuth": []}, {"cookieAuth": []}],
+                )
+
+    def test_compact_response_contracts_preserve_full_representations(self):
+        components = generate_static_schema_contract().schema["components"]["schemas"]
+        expected = {
+            "MediaListRepresentations": {
+                "TrackedMediaEnvelope",
+                "SyncMediaEnvelope",
+            },
+            "SeasonDetailRepresentations": {
+                "CompleteMediaResponse",
+                "SyncSeasonDetailResponse",
+            },
+        }
+
+        for name, alternatives in expected.items():
+            with self.subTest(component=name):
+                self.assertEqual(
+                    components[name],
+                    {
+                        "anyOf": [
+                            {"$ref": f"#/components/schemas/{alternative}"}
+                            for alternative in sorted(
+                                alternatives,
+                                key=lambda value: value.startswith("Sync"),
+                            )
+                        ],
+                    },
                 )
 
     def test_search_media_type_enum_matches_supported_provider_types(self):
@@ -1019,7 +1047,7 @@ class SchemaFindingContractTests(SimpleTestCase):
         self.assertIn(SCHEMA_REGENERATION_COMMAND, message)
 
     def test_reviewed_baseline_has_expected_unique_counts(self):
-        self.assertEqual(len(EXPECTED_SCHEMA_ERRORS), 84)
+        self.assertEqual(len(EXPECTED_SCHEMA_ERRORS), 82)
         self.assertEqual(len(EXPECTED_SCHEMA_WARNINGS), 18)
 
     def test_generated_schema_findings_match_reviewed_baseline(self):
@@ -1169,10 +1197,35 @@ async def exact_template():
             self._routes_from_source(source),
         )
 
+    def test_canonical_and_legacy_movie_play_edits_remain_unambiguous(self):
+        schema = yaml.safe_load(OPENAPI_CONTRACT_PATH.read_bytes())
+        paths = schema["paths"]
+        typed = "/api/v1/floppy/{kind}/{public_id}/watch/{play_type}/{play_id}/"
+        self.assertTrue({"patch", "delete"} <= paths[typed].keys())
+        legacy = (
+            "/api/v1/media/{media_type}/{source}/{media_id}/history/{consumption_id}/"
+        )
+        for method in ("get", "patch", "delete"):
+            params = {p["name"]: p for p in paths[legacy][method]["parameters"]}
+            self.assertEqual(params["record_type"]["schema"]["enum"], ["movie_play"])
+            self.assertIn("409", paths[legacy][method]["responses"])
+        entry = paths["/api/v1/history/entries/{media_type}/{instance_id}/"]
+        for method in ("patch", "delete"):
+            params = {param["name"]: param for param in entry[method]["parameters"]}
+            self.assertEqual(
+                set(params["record_type"]["schema"]["enum"]),
+                {"movie_play", "movie_tracker", "anime_movie_play"},
+            )
+            self.assertIn("409", entry[method]["responses"])
+        self.assertIn("/api/v1/history/days/{day_key}/", paths)
+        row = schema["components"]["schemas"]["ConsumptionHistoryRow"]["properties"]
+        self.assertIn("edit_url", row)
+        self.assertIn("record_type", row)
+
     def test_manifest_covers_all_current_http_branches(self):
         routes = self._routes_from_source(inspect.getsource(mcp_server))
 
-        self.assertEqual(len(MCP_HTTP_MANIFEST), 44)
+        self.assertEqual(len(MCP_HTTP_MANIFEST), 48)
         self.assertEqual(len(MCP_HTTP_MANIFEST), len(set(MCP_HTTP_MANIFEST)))
         self.assertEqual(set(routes), set(MCP_HTTP_MANIFEST))
         self.assertTrue(

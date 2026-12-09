@@ -159,6 +159,10 @@ def _percent_of_max(count, max_progress):
 class TV(Media):
     """Model for TV shows."""
 
+    provider_switch_origin = models.ForeignKey(
+        Item, null=True, blank=True, editable=False, on_delete=models.PROTECT,
+        related_name="+",
+    )
     active_episode_order = models.ForeignKey(
         "app.EpisodeOrder", null=True, blank=True, on_delete=models.PROTECT,
         related_name="trackers",
@@ -191,6 +195,9 @@ class TV(Media):
     @serialized_state_write
     def save(self, *args, **kwargs):
         """Save the media instance."""
+        from app.services.sync_lock import check_tracker_address
+
+        check_tracker_address(self, kwargs.get("update_fields"))
         is_create = self._state.adding
         self._include_updated_at(kwargs)
         super(Media, self).save(*args, **kwargs)
@@ -201,31 +208,7 @@ class TV(Media):
         if (
             not is_create and self.tracker.has_changed("status")
         ) or completed_on_create:
-            if self.status == Status.COMPLETED.value:
-                try:
-                    self._completed()
-                except (
-                    providers.services.ProviderAPIError,
-                    RequestException,
-                    KeyError,
-                    TypeError,
-                    ValueError,
-                ) as error:
-                    logger.warning(
-                        "Skipping completion fan-out due to missing metadata"
-                        " for %s: %s",
-                        self.tracking_media_id,
-                        error,
-                    )
-
-            elif self.status == Status.DROPPED.value:
-                self._mark_in_progress_seasons_as_dropped()
-
-            elif (
-                self.status == Status.IN_PROGRESS.value
-                and not self.seasons.filter(status=Status.IN_PROGRESS.value).exists()
-            ):
-                self._start_next_available_season()
+            self._propagate_status_to_seasons(self.tracker.previous("status"))
 
             self.item.fetch_releases(delay=True)
         elif (
@@ -747,6 +730,62 @@ class TV(Media):
             )
         return None
 
+    def _propagate_status_to_seasons(self, previous_status):
+        """Apply a show's status change to its seasons (the one dispatcher).
+
+        Show to season rules live here. Season to show rules are in
+        `Season.save`. Rules must stay narrow: only the transitions below
+        touch seasons, never episodes, plays or rewatch boundaries.
+        """
+        if self.status == Status.COMPLETED.value:
+            try:
+                self._completed()
+            except (
+                providers.services.ProviderAPIError,
+                RequestException,
+                KeyError,
+                TypeError,
+                ValueError,
+            ) as error:
+                logger.warning(
+                    "Skipping completion fan-out due to missing metadata"
+                    " for %s: %s",
+                    self.tracking_media_id,
+                    error,
+                )
+
+        elif self.status == Status.DROPPED.value:
+            self._mark_in_progress_seasons_as_dropped()
+
+        elif (
+            self.status == Status.PAUSED.value
+            and previous_status == Status.IN_PROGRESS.value
+        ):
+            self._pause_in_progress_seasons()
+
+        elif (
+            self.status == Status.IN_PROGRESS.value
+            and not self.seasons.filter(status=Status.IN_PROGRESS.value).exists()
+        ):
+            self._start_next_available_season()
+
+    def _pause_in_progress_seasons(self):
+        """Pause the show's in-progress seasons; other seasons keep their status."""
+        in_progress_seasons = list(
+            self.seasons.filter(status=Status.IN_PROGRESS.value),
+        )
+
+        for season in in_progress_seasons:
+            season.status = Status.PAUSED.value
+
+        if in_progress_seasons:
+            bulk_update_with_history(
+                in_progress_seasons,
+                Season,
+                fields=["status"],
+                default_change_reason="Show paused",
+            )
+
     def _mark_in_progress_seasons_as_dropped(self):
         """Mark all in-progress seasons as dropped."""
         in_progress_seasons = list(
@@ -1169,6 +1208,10 @@ class ActiveSeasonManager(MediaManager):
 class Season(Media):
     """Model for seasons of TV shows."""
 
+    provider_switch_origin = models.ForeignKey(
+        Item, null=True, blank=True, editable=False, on_delete=models.PROTECT,
+        related_name="+",
+    )
     related_tv = models.ForeignKey(
         TV,
         on_delete=models.CASCADE,
@@ -1260,6 +1303,9 @@ class Season(Media):
     @serialized_state_write
     def save(self, *args, **kwargs):
         """Save the media instance."""
+        from app.services.sync_lock import check_tracker_address
+
+        check_tracker_address(self, kwargs.get("update_fields"))
         # if related_tv is not set
         if self.related_tv_id is None:
             self.related_tv = self.get_tv()
@@ -1815,12 +1861,14 @@ class Season(Media):
         end_date,
         watch_operation_id=None,
         external_id=None,
+        *,
+        episode_item=None,
         **episode_fields,
     ):
         """Create or add a repeat to an episode of the season."""
         from app import fork_services_episode
 
-        item = self.get_episode_item(episode_number)
+        item = episode_item if episode_item is not None else self.get_episode_item(episode_number)
 
         result = fork_services_episode.create_episode_watch(
             self,
@@ -1971,6 +2019,11 @@ class Season(Media):
         tv = getattr(self, "related_tv", None)
         if not tv or tv.status == Status.DROPPED.value or not desired_status:
             return
+        if self.item.season_number == 0:
+            # Specials never decide the show's status: a show whose main
+            # seasons are watched is complete whether or not Specials are
+            # (#1949), and watching a special must not reopen it.
+            return
         if desired_status == Status.COMPLETED.value and (
             became_completed
             or plays_added
@@ -2077,7 +2130,11 @@ class Season(Media):
                 media_id=self.item.media_id,
                 source=self.item.source,
                 media_type=MediaTypes.TV.value,
-                library_media_type=self.item.library_media_type,
+                library_media_type=(
+                    MediaTypes.ANIME.value
+                    if is_anime_bucket
+                    else MediaTypes.TV.value
+                ),
                 defaults={
                     **Item.title_fields_from_metadata(
                         tv_metadata,
@@ -2332,6 +2389,31 @@ class Season(Media):
         )
 
         item, created = existing_item, False
+        from app.services.episode_coordinates import InvalidEpisodeCoordinateError
+        from app.services.episode_evidence import native_id
+
+        displayed_native = None
+        if self.item.source in (Sources.TMDB.value, Sources.TVDB.value):
+            displayed_native = native_id(
+                matched_episode.get("provider_episode_id") or matched_episode.get("id")
+            )
+
+        def initial_native_id():
+            # get_or_create evaluates defaults under its creation transaction.
+            from app.services.episode_evidence import (
+                listed_episode_id,
+                lock_episode_series,
+            )
+
+            pair = (self.item.source, self.item.media_id)
+            lock_episode_series([pair])
+            listed = listed_episode_id(
+                *pair, self.item.season_number, normalized_episode_number
+            )
+            if listed and listed != displayed_native:
+                raise InvalidEpisodeCoordinateError
+            return listed or ""
+
         if item is None:
             item, created = Item.objects.get_or_create(
                 media_id=self.item.media_id,
@@ -2348,8 +2430,17 @@ class Season(Media):
                     "image": image,
                     "runtime_minutes": runtime_minutes,
                     "release_datetime": release_datetime,
+                    "provider_episode_id": initial_native_id
+                    if displayed_native
+                    else "",
                 },
             )
+        if (
+            displayed_native
+            and item.provider_episode_id
+            and item.provider_episode_id != displayed_native
+        ):
+            raise InvalidEpisodeCoordinateError
 
         # Update fields if not set and we have them now
         updated = False
@@ -2421,17 +2512,31 @@ class PlayEpisodeManager(ImportScopedManager):
 class Episode(models.Model):
     """Model for episodes of a season."""
 
-    tracker = FieldTracker(fields=["status", "dropped"])
+    selected_edition = models.ForeignKey(
+        "app.FloppyIdentity", null=True, blank=True, editable=False, on_delete=models.PROTECT, related_name="+"
+    )
+    addressed_identity = models.ForeignKey(
+        "app.FloppyIdentity", null=True, blank=True, editable=False, on_delete=models.PROTECT, related_name="+"
+    )
+    provider_switch_origin = models.ForeignKey(
+        Item, null=True, blank=True, editable=False, on_delete=models.PROTECT,
+        related_name="+",
+    )
+    tracker = FieldTracker(fields=["status", "dropped", "item_id"])
     order_archived = models.BooleanField(default=False)
     history = HistoricalRecords(
         cascade_delete_history=True,
         excluded_fields=[
             "item",
+            "provider_switch_origin",
+            "addressed_identity",
+            "selected_edition",
             "related_season",
             "created_at",
             "score",
             "scored_at",
             "watch_operation_id",
+            "portable_play_id",
             "external_id",
             "rating_only",
             # `start_date` and `status` are tracked: a play can be left in
@@ -2443,6 +2548,7 @@ class Episode(models.Model):
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
+    portable_play_id = models.UUIDField(null=True, blank=True, editable=False, db_index=True)
     watch_operation_id = models.UUIDField(null=True, unique=True, editable=False)
     external_id = models.CharField(max_length=255, null=True, blank=True)
     item = models.ForeignKey(Item, on_delete=models.CASCADE, null=True)
@@ -2525,12 +2631,15 @@ class Episode(models.Model):
         return self.item.__str__()
 
     @serialized_state_write
-    def save(self, *args, defer_season_sync=False, **kwargs):
-        """Save the episode instance and update its season and show."""
+    def save(self, *args, project_after_commit=False, **kwargs):
+        """Save the episode instance."""
         from app.services.completion import (
             finalize_completed_entry,
             prepare_completed_entry,
         )
+        from app.services.sync_lock import check_tracker_address
+
+        check_tracker_address(self, kwargs.get("update_fields"))
 
         if self.tracker.has_changed("status"):
             self.dropped = self.status == Status.DROPPED.value
@@ -2558,11 +2667,6 @@ class Episode(models.Model):
                 .first()
             ) or (None, None)
 
-        if defer_season_sync:
-            # Update the committed season before the episode save signals repopulate
-            # or invalidate readers of its status. A rollback discards this callback.
-            transaction.on_commit(self._sync_season_after_save, robust=True)
-
         planning_entries, merged_fields = prepare_completed_entry(self)
         if merged_fields and kwargs.get("update_fields") is not None:
             kwargs["update_fields"] = tuple(
@@ -2583,15 +2687,35 @@ class Episode(models.Model):
             rating_only=True,
         ).delete()
 
-        if not defer_season_sync:
-            self._sync_season_after_save()
+        if project_after_commit:
+            transaction.on_commit(
+                lambda: self._project_committed_watch(
+                    self.pk, self.related_season.user_id
+                ),
+                robust=True,
+            )
+        else:
+            self._sync_season_after_watch()
 
-    @serialized_state_write
-    def _sync_season_after_save(self):
-        """Recalculate playback status from all committed plays for this season."""
+    @classmethod
+    def _project_committed_watch(cls, play_id, owner_id):
+        from app.services.sync_lock import state_transaction
+
+        with state_transaction(owner_id):
+            play = (
+                cls.objects.select_related(
+                    "item", "related_season__item", "related_season__related_tv"
+                )
+                .filter(pk=play_id, related_season__user_id=owner_id)
+                .first()
+            )
+            if play and play._sync_season_after_watch():
+                _announce_status_write(owner_id, MediaTypes.TV.value, "episode_parent_status")
+
+    def _sync_season_after_watch(self):
         season_number = self.item.season_number
         if season_number is None:
-            return
+            return False
         stored_count = self._stored_season_episode_count()
 
         # clear prefetch cache to get the updated episodes
@@ -2604,7 +2728,7 @@ class Episode(models.Model):
             stored_count,
         )
         if max_progress is None:
-            return
+            return False
         self.related_season.max_progress = max_progress
 
         desired_status = self.related_season.derived_status_from_episode_progress(
@@ -2612,7 +2736,8 @@ class Episode(models.Model):
             resume_paused=True,
         )
 
-        if desired_status != self.related_season.status:
+        changed = desired_status != self.related_season.status
+        if changed:
             self.related_season.status = desired_status
             bulk_update_with_history(
                 [self.related_season],
@@ -2632,6 +2757,7 @@ class Episode(models.Model):
                 # completes its only aired season and a later season is only
                 # planned. Future planning seasons no longer auto-start, so
                 # this is the remaining place that marks the show as watched.
+                changed = True
                 related_tv.status = Status.IN_PROGRESS.value
                 bulk_update_with_history(
                     [related_tv],
@@ -2641,6 +2767,7 @@ class Episode(models.Model):
                 )
             related_tv._handle_completed_season(season_number)
         elif self.related_season.related_tv.status != Status.IN_PROGRESS.value:
+            changed = True
             self.related_season.related_tv.status = Status.IN_PROGRESS.value
             bulk_update_with_history(
                 [self.related_season.related_tv],
@@ -2648,6 +2775,7 @@ class Episode(models.Model):
                 fields=["status"],
                 default_change_reason=EPISODE_PLAYED_REASON,
             )
+        return changed or desired_status == Status.COMPLETED.value
 
     # Episode is not a Media subclass; share its score formatting so an episode
     # card shows its rating like every other card.

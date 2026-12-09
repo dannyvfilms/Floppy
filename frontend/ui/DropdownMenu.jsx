@@ -7,21 +7,23 @@ import { DropdownInsetsContext, KeyboardOverlapContext } from './keyboardOverlap
 // Anchor coordinates are in the window, while a sheet's modal host is local to
 // the sheet. Measure the host so the same menu positions correctly in both.
 export function DropdownMenu({ open, onClose, children, palette, closeLabel, anchor,
-  estimatedHeight = 112, align = 'end', layerProps }) {
+  estimatedHeight = 112, align = 'end', layerProps, preferredWidth = DROPDOWN.width, onRequestClose }) {
   // A caller may clear the anchor in the same update that closes the menu. It must close the way it opened:
   // switching to the fade animation while closing flashes a dark overlay across the page and leaves a layer
   // over it that swallows clicks until the fade ends.
   const openedAnchored = useRef(false);
   if (open) openedAnchored.current = Boolean(anchor);
   const anchored = open ? Boolean(anchor) : openedAnchored.current;
-  return <Modal transparent visible={open} animationType={anchored ? 'none' : 'fade'} onRequestClose={onClose}>
-    <DropdownMenuContent {...{ onClose, children, palette, closeLabel, anchor, estimatedHeight, align, layerProps }} />
+  return <Modal transparent visible={open} animationType={anchored ? 'none' : 'fade'}
+    // Escape and Android Back may step up one menu level; a press outside always closes.
+    onRequestClose={onRequestClose || onClose} singleEscape={Boolean(onRequestClose)}>
+    <DropdownMenuContent {...{ onClose, children, palette, closeLabel, anchor, estimatedHeight, align, layerProps, preferredWidth }} />
   </Modal>;
 }
 
 // Keep keyboard-driven layout inside the modal host: Duo registers modal children in a separate
 // commit, which would otherwise consume the keyboard's LayoutAnimation before the menu resizes.
-function DropdownMenuContent({ onClose, children, palette, closeLabel, anchor, estimatedHeight, align, layerProps }) {
+function DropdownMenuContent({ onClose, children, palette, closeLabel, anchor, estimatedHeight, align, layerProps, preferredWidth }) {
   const viewport = useWindowDimensions();
   const host = useRef(null);
   const [bounds, setBounds] = useState(null);
@@ -33,14 +35,16 @@ function DropdownMenuContent({ onClose, children, palette, closeLabel, anchor, e
   const fullHeight = bounds?.height || viewport.height;
   // Placement ignores the keyboard, so opening it never moves the menu: the top stays where it was and only
   // the bottom comes up, the menu getting shorter and scrolling (the Search suggestions fit the same way).
-  const placement = anchor ? dropdownPlacement(anchor, { ...(bounds || { x: 0, y: 0 }), width, height: fullHeight }, estimatedHeight, undefined, align, inset) : null;
+  const menuWidth = Math.min(preferredWidth, width - inset.left - inset.right - 16);
+  const placement = anchor ? dropdownPlacement(anchor, { ...(bounds || { x: 0, y: 0 }), width, height: fullHeight }, estimatedHeight, menuWidth, align, inset) : null;
   const baseRoom = placement?.top != null ? fullHeight - inset.bottom - placement.top - 8
     : placement?.bottom != null ? fullHeight - placement.bottom - 8 : fullHeight - 16;
   const overlap = placement?.bottom != null ? 0 : keyboard;
   const room = typeof overlap === 'number' ? Math.max(80, baseRoom - overlap)
     : overlap.interpolate({ inputRange: [0, Math.max(1, baseRoom - 80)], outputRange: [Math.max(80, baseRoom), 80], extrapolate: 'clamp' });
   const paddingBottom = typeof keyboard === 'number' ? 24 + keyboard : Animated.add(24, keyboard);
-  return <Animated.View ref={host} {...layerProps} style={dropdown ? StyleSheet.absoluteFill : [styles.modalRoot, { paddingBottom }]}
+  // An anchored menu is placed at window coordinates inside the safe area, so the web's rail-safe border skips it.
+  return <Animated.View ref={host} {...layerProps} testID={dropdown ? 'anchored-menu' : layerProps?.testID} style={dropdown ? StyleSheet.absoluteFill : [styles.modalRoot, { paddingBottom }]}
       onLayout={() => host.current?.measureInWindow?.((hostX, hostY, hostWidth, hostHeight) => {
         setBounds(current => current?.x === hostX && current?.y === hostY && current?.width === hostWidth && current?.height === hostHeight
           ? current : { x: hostX, y: hostY, width: hostWidth, height: hostHeight });
@@ -48,7 +52,7 @@ function DropdownMenuContent({ onClose, children, palette, closeLabel, anchor, e
       <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} onPress={onClose}
         style={[StyleSheet.absoluteFill, dropdown ? null : { backgroundColor: palette.overlay }]} />
       <Animated.View accessibilityViewIsModal style={[styles.menu, dropdown && [styles.popover, placement], {
-        maxHeight: room, backgroundColor: dropdown ? palette.surface : palette.surfaceStrong,
+        width: menuWidth, maxHeight: room, backgroundColor: dropdown ? palette.surface : palette.surfaceStrong,
         borderColor: palette.border,
       }]}>{children}</Animated.View>
     </Animated.View>;
@@ -61,9 +65,10 @@ function DropdownMenuContent({ onClose, children, palette, closeLabel, anchor, e
 export function DropdownItem({ label, icon, detail, chevron = false, checked = false, selected = false, disabled = false, danger = false, onPress, palette,
   numberOfLines, accessibilityRole = 'menuitem', testID }) {
   const color = danger ? palette.danger : palette.textSecondary;
+  const checkable = accessibilityRole === 'checkbox' || accessibilityRole === 'radio';
   return <Pressable accessibilityRole={accessibilityRole} accessibilityLabel={label}
-    aria-checked={accessibilityRole === 'checkbox' ? checked : undefined}
-    accessibilityState={{ disabled, selected, ...(accessibilityRole === 'checkbox' ? { checked } : {}) }} disabled={disabled} onPress={onPress} testID={testID}
+    aria-checked={checkable ? checked : undefined}
+    accessibilityState={{ disabled, selected, ...(checkable ? { checked } : {}) }} disabled={disabled} onPress={onPress} testID={testID}
     style={({ hovered, pressed }) => [styles.item, (hovered || pressed || selected) && !disabled && { backgroundColor: palette.surfaceMuted },
       disabled && { opacity: 0.5 }]}>
     {icon || null}
@@ -113,7 +118,7 @@ const styles = StyleSheet.create({
   separator: { height: 1, opacity: 0.4, marginVertical: 4 },
   heading: { fontSize: 12, paddingHorizontal: DROPDOWN.itemPaddingHorizontal, paddingVertical: 8 },
   modalRoot: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  menu: { width: DROPDOWN.width, borderRadius: DROPDOWN.radius, borderWidth: 1, paddingVertical: DROPDOWN.paddingVertical },
+  menu: { borderRadius: DROPDOWN.radius, borderWidth: 1, paddingVertical: DROPDOWN.paddingVertical },
   popover: { position: 'absolute', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 }, elevation: 8 },
 });

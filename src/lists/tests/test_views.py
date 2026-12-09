@@ -598,8 +598,26 @@ class ListDetailViewTests(TestCase):
             item=self.anime_item,
         )
 
+    def test_public_list_preserves_movie_and_show_kometa_anchors(self):
+        self.custom_list.visibility = "public"
+        self.custom_list.save(update_fields=["visibility"])
+        self.client.logout()
+        for layout in ("grid", "table"):
+            response = self.client.get(
+                reverse("list_detail", args=[self.custom_list.id]), {"layout": layout}
+            )
+            self.assertEqual(response.status_code, 200)
+            for kind, item in (("movie", self.movie_item), ("show", self.tv_item)):
+                self.assertContains(
+                    response,
+                    f"/details/{item.source}/{item.media_type}/{item.media_id}/",
+                )
+                self.assertContains(
+                    response,
+                    reverse("floppy_identity_detail", args=[kind, item.floppy_identity.pk]),
+                )
+
     def test_public_list_exposes_kometa_episode_identity(self):
-        """Expose an episode-aware TVDB anchor without changing its visible link."""
         self.custom_list.visibility = "public"
         self.custom_list.save(update_fields=["visibility"])
         self.tv_item.provider_external_ids = {"tvdb_id": "81189"}
@@ -627,7 +645,7 @@ class ListDetailViewTests(TestCase):
         )
         self.assertContains(
             response,
-            "/details/tmdb/tv/1668/pilot/season/1/episode/2",
+            reverse("floppy_identity_detail", args=["episode", episode_item.floppy_identity.pk]),
         )
 
     def test_public_list_exposes_kometa_anchor_for_non_tmdb_episode(self):
@@ -3411,11 +3429,31 @@ class ListsModalViewTests(TestCase):
         self.assertEqual(data["title"], "Test Movie")
         self.assertEqual(data["tags"], ["Movies", "Night"])
         self.assertEqual(data["toggleUrl"], reverse("list_item_toggle"))
+        self.assertEqual(data["createUrl"], reverse("list_create"))
         self.assertTrue(data["csrfToken"])
         by_name = {entry["name"]: entry for entry in data["lists"]}
         self.assertTrue(by_name["Test List 1"]["hasItem"])
         self.assertFalse(by_name["Test List 2"]["hasItem"])
         self.assertEqual(by_name["Test List 1"]["tags"], ["Movies", "Night"])
+
+    def test_modal_create_reports_a_rejected_name_instead_of_redirecting(self):
+        """A name over the limit is a 400 with an error in JSON mode (issue #2116)."""
+        response = self.client.post(
+            reverse("list_create"),
+            {"name": "x" * 300, "format": "json"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json()["success"])
+        self.assertTrue(response.json()["error"])
+        ok = self.client.post(reverse("list_create"), {"name": "Fine", "format": "json"})
+        self.assertEqual(ok.status_code, 200)
+        self.assertTrue(ok.json()["success"])
+
+    def test_modal_create_url_makes_a_list_from_a_name_alone(self):
+        """The Lists modal creates a list with only a name (issue #2116)."""
+        response = self.client.post(reverse("list_create"), {"name": "From modal"})
+        self.assertIn(response.status_code, (200, 302))
+        self.assertTrue(CustomList.objects.filter(name="From modal", owner=self.user).exists())
 
     def test_lists_modal_json_omits_smart_lists(self):
         """Smart lists cannot be edited by hand, so the form never offers them."""

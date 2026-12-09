@@ -9,21 +9,23 @@ from lists.models import CustomList, CustomListItem
 logger = logging.getLogger(__name__)
 
 
-def import_wetrakr_lists(user, wetrakr_lists):
+def import_wetrakr_lists(user, wetrakr_lists, keep=()):
     """Rebuild a user's WeTrakr lists from ``[(name, description, entries)]``.
 
     Entries are Trakt-shaped (see ``integrations.imports.wetrakr``), so items
     resolve through the Trakt list importer. Lists from an earlier WeTrakr
-    import are replaced, the same way Trakt lists are.
+    import are replaced, the same way Trakt lists are, except those named in
+    ``keep`` (lists that exist on WeTrakr but could not be read).
 
     Returns ``(lists_created, items_skipped)``.
     """
     skipped_items = 0
 
     with transaction.atomic():
-        helpers.retry_on_lock(
-            lambda: CustomList.objects.filter(owner=user, source="wetrakr").delete(),
+        replaced = CustomList.objects.filter(owner=user, source="wetrakr").exclude(
+            source_id__in=[name[:100] for name in keep],
         )
+        helpers.retry_on_lock(replaced.delete)
 
         for name, description, entries in wetrakr_lists:
             custom_list = CustomList.objects.create(

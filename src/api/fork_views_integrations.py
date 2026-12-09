@@ -60,6 +60,7 @@ _FILE_IMPORTS = {
     "goodreads": ("import_goodreads", "Goodreads CSV"),
     "hardcover": ("import_hardcover", "Hardcover CSV"),
     "storygraph": ("import_storygraph", "StoryGraph CSV"),
+    "listenbrainz": ("import_listenbrainz", "ListenBrainz export (zip, jsonl or json)"),
     "youtube-takeout": (
         "import_youtube_takeout",
         "YouTube Takeout watch history (JSON, HTML, zip or tgz)",
@@ -93,7 +94,7 @@ class ImportDispatchView(drf_views.APIView):
     Username services (mal, anilist, kitsu, steam) take {"username", "mode"}.
     Token services (mangabaka) take {"token", "mode"} and never a username.
     File services (yamtrack, trakt-collection, trakt-export, hltb, grouvee,
-    imdb, goodreads, hardcover, storygraph, youtube-takeout) take a multipart upload in the
+    imdb, goodreads, hardcover, storygraph, youtube-takeout, listenbrainz) take a multipart upload in the
     "file" field plus an optional "mode". Returns 202 with a task_id pollable at
     /api/v1/tasks/{task_id}. Recurring schedules stay web-only.
     """
@@ -249,7 +250,7 @@ class ImportActivityView(drf_views.APIView):
                 ] for key in ("results", "mapping_issues")}}
             services = []
             for service in context["outbound_services"]:
-                state = context["tmdb_rating_sync" if service["slug"] == "tmdb" else "wetrakr_sync"]
+                state = context["tmdb_rating_sync" if service["slug"] == "tmdb" else f"{service['slug']}_sync"]
                 services.append({
                     "slug": service["slug"], "state": service["state"], "counts": state["counts"],
                     "last_flushed_at": getattr(state.get("binding"), "last_flushed_at", None),
@@ -286,7 +287,8 @@ class ImportActivityView(drf_views.APIView):
         except Resolver404:
             return Response({"detail": "Choose a valid activity action."}, status=HTTP.BAD_REQUEST)
         if match.url_name not in {
-            "delete_import_schedule", "cancel_pending_import", "cancel_import_run", "rollback_import_run",
+            "delete_import_schedule", "edit_import_schedule",
+            "cancel_pending_import", "cancel_import_run", "rollback_import_run",
             "bulk_delete_by_import_source", "mal_mapping_ignore", "mal_episode_mapping_save",
             "mal_episode_mapping_revert", "mal_full_sync_retry_failed",
             "mal_mapping_search", "mal_mapping_episodes", "mal_full_sync_preview",

@@ -1,6 +1,6 @@
 import { Modal } from './Modal';
 import React, { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Badge } from './Badge';
 import { actionIcons } from './actionIcons';
 import { Button } from './Button';
@@ -8,8 +8,10 @@ import { Icon } from './Icon';
 import { sectionSpacing } from './sectionSpacing';
 import { cardTypography } from './cardTypography';
 import { CardRow } from './CardRow';
+import { ProviderLogo } from './ProviderLogo';
 import { DateTimePicker } from './DateTimePicker';
 import { SelectField } from './SelectField';
+import { systemSeparatorColor } from './separatorColor';
 import { FormError, FormHeader, FormSelect } from './MediaCardFormControls';
 
 const DEFAULT_PALETTE = {
@@ -81,7 +83,7 @@ function qualityLine(copy) {
     .filter(Boolean).join(' · ');
 }
 
-const SWATCHES = ['#3486e8', '#df5b26', '#1c9e76', '#d99700', '#999792'];
+export const SWATCHES = ['#3486e8', '#df5b26', '#1c9e76', '#d99700', '#999792'];
 
 // One line of the Collection Summary's breakdown: optional colour swatch, name, optional count.
 // The Summary card and the expandable rows (Platform, Genre) both draw it.
@@ -137,7 +139,8 @@ export function CollectionGroup({ title, palette: suppliedPalette, variant = 'na
     <CollectionEntryGroup palette={palette} variant={variant} flushY>
       <View style={variant === 'native' && styles.groupRows}>
         {rows.map((row, index) => <View key={row.key ?? index}>
-          {index ? <View style={[styles.rowDivider, { backgroundColor: palette.textMuted, marginLeft: inset }]} /> : null}
+          {index ? <View style={variant === 'native' ? [separatorStyle(palette), { marginLeft: inset }]
+            : [styles.rowDivider, { backgroundColor: palette.textMuted, marginLeft: inset }]} /> : null}
           {row}
         </View>)}
       </View>
@@ -145,25 +148,50 @@ export function CollectionGroup({ title, palette: suppliedPalette, variant = 'na
   </View>;
 }
 
-function RowLabel({ icon, image, label, palette, tone, after }) {
-  const color = tone === 'accent' ? palette.accent : palette.text;
-  return <View style={styles.rowLabel}>
-    {image ? <Image source={{ uri: image }} resizeMode="contain" accessibilityLabel="" style={styles.rowImage} />
-      : icon ? <Icon spec={icon} color={tone === 'accent' ? palette.accent : palette.textMuted} size={20} /> : null}
-    <Text style={[styles.rowLabelText, { color }]}>{label}</Text>
+// The iOS grouped-list separator: a hairline (one device pixel) in the system `separator` colour, which
+// follows light and dark by itself. Elsewhere it is the same colour spelled out (60,60,67 at 29% on light,
+// 84,84,88 at 65% on dark, chosen from the card surface). Native only; web keeps its divider.
+export function separatorStyle(palette) {
+  const system = systemSeparatorColor();
+  if (system) return { height: StyleSheet.hairlineWidth, backgroundColor: system };
+  const text = String(palette.surface || '');
+  const hex = /^#([0-9a-f]{6})$/i.exec(text);
+  if (!hex) return { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(60, 60, 67, 0.29)' };
+  const [red, green, blue] = [0, 2, 4].map(at => parseInt(hex[1].slice(at, at + 2), 16));
+  const dark = (0.299 * red + 0.587 * green + 0.114 * blue) / 255 < 0.5;
+  return { height: StyleSheet.hairlineWidth, backgroundColor: dark ? 'rgba(84, 84, 88, 0.65)' : 'rgba(60, 60, 67, 0.29)' };
+}
+
+function RowLabel({ icon, image, label, palette, tone, after, link }) {
+  const color = tone === 'accent' ? palette.accent : tone === 'danger' ? palette.danger : palette.text;
+  const content = hovered => <>
+    {image ? <ProviderLogo source={image} style={styles.rowImage} />
+      : icon ? <Icon spec={icon} color={tone === 'accent' ? palette.accent : tone === 'danger' ? palette.danger : palette.textMuted} size={20} /> : null}
+    <Text style={[styles.rowLabelText, { color }, hovered && styles.rowLabelHovered]}>{label}</Text>
     {after}
-  </View>;
+  </>;
+  // `link` ({ label, onPress, ...anchor props }) makes the logo and title open something else.
+  if (!link) return <View style={styles.rowLabel}>{content(false)}</View>;
+  const { label: linkLabel, ...props } = link;
+  return <Pressable accessibilityRole="link" accessibilityLabel={linkLabel || label} hitSlop={8} {...props}>
+    {({ hovered }) => <View style={styles.rowLabel}>{content(hovered)}</View>}
+  </Pressable>;
 }
 
 // Label on the left, any control or value on the right; a value + onPress makes the row a
 // button, and chevron marks a row that opens something. `multiline` lets long values wrap.
-export function CollectionRow({ icon, image, tone, after, label, value, onPress, chevron = false, multiline = false, palette: suppliedPalette, children, accessibilityLabel }) {
+export function CollectionRow({ icon, image, link, tone, after, label, value, onPress, chevron = false, multiline = false, palette: suppliedPalette, children, accessibilityLabel }) {
   const palette = mergePalette(suppliedPalette);
+  const valueText = value !== undefined
+    ? <Text style={[styles.rowValue, { color: palette.textSecondary }]}>{value}</Text>
+    : null;
   const content = <>
-    <RowLabel icon={icon} image={image} tone={tone} after={after} label={label} palette={palette} />
-    {value !== undefined ? <Text style={[styles.rowValue, { color: palette.textSecondary }]}>{value}</Text> : null}
-    {children}
-    {chevron ? <Icon spec={actionIcons.chevronRight} color={palette.textMuted} size={16} /> : null}
+    <RowLabel icon={icon} image={image} link={link} tone={tone} after={after} label={label} palette={palette} />
+    {chevron ? <View style={styles.expandEnd}>
+      {valueText}
+      {children}
+      <Icon spec={actionIcons.chevronRight} color={palette.textMuted} size={16} />
+    </View> : <>{valueText}{children}</>}
   </>;
   const rowStyle = [styles.groupRow, multiline && styles.groupRowMultiline];
   if (!onPress) return <View style={rowStyle}>{content}</View>;
@@ -177,28 +205,40 @@ export function CollectionRow({ icon, image, tone, after, label, value, onPress,
 // `value` is free text in the same place (a duration, a percentage); `onPress` makes a link. Rows that carry values
 // A row with no items is a plain row.
 // `info` ({ label, onPress }) adds a small i button right after the label that opens a link.
-export function CollectionExpandRow({ icon, label, summary, items = [], info, palette: suppliedPalette }) {
+// A row with its own controls (`action`, or a `link` title) cannot be one big button, so only the
+// arrow opens it; `children` then replaces the breakdown (for example one row per season).
+export function CollectionExpandRow({ icon, image, link, action, label, summary, items = [], info, busyLabel, palette: suppliedPalette, children }) {
   const [expanded, setExpanded] = useState(false);
   const palette = mergePalette(suppliedPalette);
-  if (!items.length) return <CollectionRow icon={icon} label={label} palette={palette} />;
+  const expandable = items.length > 0 || React.Children.count(children) > 0;
+  const separate = Boolean(action || link);
+  if (!expandable) return <CollectionRow icon={icon} image={image} link={link} label={label} palette={palette}>{action}</CollectionRow>;
+  const toggle = () => setExpanded(value => !value);
+  const toggleLabel = [label, summary, busyLabel, expanded ? 'collapse' : 'expand'].filter(Boolean).join(', ');
+  const arrow = <View style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined}>
+    <Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} />
+  </View>;
   return <View>
-    <CollectionRow icon={icon} label={label} palette={palette}
+    <CollectionRow icon={icon} image={image} link={link} label={label} palette={palette}
       after={info ? <Pressable accessibilityRole="link" accessibilityLabel={info.label} onPress={info.onPress} hitSlop={10}>
         <Icon spec={actionIcons.info} size={18} color={palette.textMuted} />
       </Pressable> : undefined}
-      accessibilityLabel={`${label}${summary ? `, ${summary}` : ''}, ${expanded ? 'collapse' : 'expand'}`}
-      onPress={() => setExpanded(value => !value)}>
+      accessibilityLabel={separate ? undefined : toggleLabel}
+      onPress={separate ? undefined : toggle}>
       <View style={styles.expandEnd}>
+        {busyLabel ? <ActivityIndicator size="small" color={palette.textMuted} accessible={false} /> : null}
         {summary ? <Text style={[styles.rowValue, { color: palette.textSecondary }]}>{summary}</Text> : null}
-        <View style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined}>
-          <Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} />
-        </View>
+        {/* The arrow sits left of a row's own button, so buttons line up with plain rows. */}
+        {separate ? <Pressable accessibilityRole="button" accessibilityLabel={toggleLabel}
+          accessibilityState={{ expanded }} aria-expanded={expanded} onPress={toggle} hitSlop={12}>{arrow}</Pressable> : arrow}
+        {action}
       </View>
     </CollectionRow>
-    {expanded ? <View style={[styles.contextBreakdown, styles.expandBreakdown, { borderColor: palette.border }]}>
-      {items.map((item, index) => <CollectionBreakdownRow key={item.key} label={item.label} count={item.count} value={item.value}
-        swatch={item.swatch === false ? undefined : SWATCHES[index % SWATCHES.length]} onPress={item.onPress} palette={palette} />)}
-    </View> : null}
+    {expanded ? children ? <View style={styles.expandRows}>{children}</View>
+      : <View style={[styles.contextBreakdown, styles.expandBreakdown, { borderColor: palette.border }]}>
+        {items.map((item, index) => <CollectionBreakdownRow key={item.key} label={item.label} count={item.count} value={item.value}
+          swatch={item.swatch === false ? undefined : SWATCHES[index % SWATCHES.length]} onPress={item.onPress} palette={palette} />)}
+      </View> : null}
   </View>;
 }
 
@@ -464,8 +504,35 @@ function collectionResolution(value) {
 }
 
 // Props-only presentation shared by native and web adapters.
-export function CollectionContextCard({ context, palette: suppliedPalette, variant = 'native' }) {
+// The Collection Summary card: a title, a segmented bar, one line under it and a breakdown
+// that opens. The Statistics insight sheets draw each of their sections with it.
+// `segments={null}` leaves the bar out for a section with nothing to split.
+export function CollectionSummaryCard({ title, meta, segments = [], fill = 100, caption, label, palette: suppliedPalette, variant = 'native', children }) {
   const [expanded, setExpanded] = useState(false);
+  const palette = mergePalette(suppliedPalette);
+  return <CollectionCardSurface palette={palette} variant={variant}>
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded}
+      accessibilityLabel={`${title}, ${expanded ? 'collapse' : 'expand'} ${label}`}
+      onPress={() => setExpanded(value => !value)} style={styles.contextSummary}>
+      <View style={styles.contextHeader}>
+        <Text style={[styles.contextTitle, { color: palette.text }]}>{title}</Text>
+        <View style={styles.contextDisclosure}>
+          {meta ? <Text style={[styles.contextMeta, { color: palette.textMuted }]}>{meta}</Text> : null}
+          <View style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined}><Icon spec={actionIcons.chevronDown} size={18} color={palette.textMuted} /></View>
+        </View>
+      </View>
+      {segments ? <View style={[styles.contextBar, { backgroundColor: palette.surfaceStrong }]}>
+        <View style={{ width: `${fill}%`, flexDirection: 'row' }}>
+          {segments.map(segment => <View key={segment.key} style={{ flex: segment.value, backgroundColor: segment.color }} />)}
+        </View>
+      </View> : null}
+      {caption ? <Text style={[styles.contextMeta, { color: palette.textMuted }]}>{caption}</Text> : null}
+    </Pressable>
+    {expanded ? <View style={[styles.contextBreakdown, { borderColor: palette.border }]}>{children}</View> : null}
+  </CollectionCardSurface>;
+}
+
+export function CollectionContextCard({ context, palette: suppliedPalette, variant = 'native' }) {
   const [itemsExpanded, setItemsExpanded] = useState(false);
   const [showAllItems, setShowAllItems] = useState(false);
   const palette = mergePalette(suppliedPalette);
@@ -513,27 +580,12 @@ export function CollectionContextCard({ context, palette: suppliedPalette, varia
   const showItems = [...items.values()].some(item => item.copies.length > 1)
     || [...itemRows.values()].some(row => row.resolutions.length > 1);
   return <CollectionSection title="Summary" palette={palette} variant={variant}>
-    <CollectionCardSurface palette={palette} variant={variant}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
-        accessibilityLabel={`${title}, ${expanded ? 'collapse' : 'expand'} collection breakdown`}
-        onPress={() => setExpanded(value => !value)} style={styles.contextSummary}>
-        <View style={styles.contextHeader}>
-          <Text style={[styles.contextTitle, { color: palette.text }]}>{context?.error ? 'Collection unavailable' : context ? title : 'Loading collection…'}</Text>
-          <View style={styles.contextDisclosure}>
-            {percent != null ? <Text style={[styles.contextMeta, { color: palette.textMuted }]}>{percent}%</Text> : null}
-            <View style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined}><Icon spec={actionIcons.chevronDown} size={18} color={palette.textMuted} /></View>
-          </View>
-        </View>
-      <View style={[styles.contextBar, { backgroundColor: palette.surfaceStrong }]}>
-        <View style={{ width: `${percent ?? (copies.length ? 100 : 0)}%`, flexDirection: 'row' }}>
-          {[...groups].map(([name, count], index) => <View key={name} style={{ flex: count, backgroundColor: colors[index % colors.length] }} />)}
-        </View>
-      </View>
-      <Text style={[styles.contextMeta, { color: palette.textMuted }]}>
-        {totalEpisodes ? `${stats.collected_episodes || 0} of ${totalEpisodes} episodes collected` : `${copies.length} ${copies.length === 1 ? 'copy' : 'copies'} collected`}
-      </Text>
-      </Pressable>
-      {expanded ? <View style={[styles.contextBreakdown, { borderColor: palette.border }]}>
+    <CollectionSummaryCard palette={palette} variant={variant} label="collection breakdown"
+      title={context?.error ? 'Collection unavailable' : context ? title : 'Loading collection…'}
+      meta={percent != null ? `${percent}%` : null}
+      fill={percent ?? (copies.length ? 100 : 0)}
+      segments={[...groups].map(([name, count], index) => ({ key: name, value: count, color: colors[index % colors.length] }))}
+      caption={totalEpisodes ? `${stats.collected_episodes || 0} of ${totalEpisodes} episodes collected` : `${copies.length} ${copies.length === 1 ? 'copy' : 'copies'} collected`}>
         {!copies.length ? <Text style={[styles.contextMeta, { color: palette.textMuted }]}>No owned copies recorded.</Text> : null}
         {[...groups].map(([name, count], index) => <CollectionBreakdownRow key={name} label={name} count={count}
           swatch={colors[index % colors.length]} palette={palette} />)}
@@ -567,8 +619,7 @@ export function CollectionContextCard({ context, palette: suppliedPalette, varia
             </Pressable> : null}
           </> : null}
         </View> : null}
-      </View> : null}
-    </CollectionCardSurface>
+    </CollectionSummaryCard>
   </CollectionSection>;
 }
 
@@ -671,7 +722,9 @@ const styles = StyleSheet.create({
   groupRows: { paddingHorizontal: 16 },
   groupRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 50 },
   expandBreakdown: { marginTop: 0, paddingBottom: 14 },
+  expandRows: { paddingLeft: 28 },
   rowImage: { width: 20, height: 20, borderRadius: 4 },
+  rowLabelHovered: { textDecorationLine: 'underline' },
   expandEnd: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   groupRowMultiline: { paddingVertical: 8 },
   rowLabel: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },

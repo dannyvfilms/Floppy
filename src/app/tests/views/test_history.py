@@ -334,6 +334,43 @@ class EpisodeHistoryModalTests(TestCase):
         self.assertTrue(any(d.startswith("Finished on") for d in descriptions))
         self.assertFalse(any(d.startswith("Marked as") for d in descriptions))
 
+    def test_episode_timeline_follows_source_correction_and_ignore(self, _mock_metadata):
+        from app.services.floppy_identity import identity_for_item
+        from integrations.external_references import set_playback_source_target
+        from integrations.models import ExternalReference, SourcePlaybackEvent
+
+        other_item = Item.objects.create(
+            media_id="123", source=Sources.TMDB.value, media_type=MediaTypes.EPISODE.value,
+            title="Another episode", season_number=1, episode_number=2,
+        )
+        incoming = Episode.objects.create(
+            item=other_item, related_season=self.season, end_date=timezone.now(),
+        )
+        reference = ExternalReference.objects.create(
+            user=self.user, integration="jellyfin", external_namespace="episode",
+            external_identity="server-episode", media_type="episode", matched_item=other_item,
+        )
+        SourcePlaybackEvent.objects.create(
+            user=self.user, provider="jellyfin", account_key="profile", server_key="server",
+            event_id="play-1", reference=reference, source_item=other_item,
+            episode_play=incoming, status="materialized",
+        )
+        identity = identity_for_item(self.episode_item)
+        set_playback_source_target(
+            self.user, reference.pk, self.episode_item, addressed=identity,
+        )
+        identity.refresh_from_db()
+        self.assertFalse(identity.has_relationships)
+
+        def visible_ids():
+            return {row["instance_id"] for row in self._history_modal().context["timeline"]}
+
+        self.assertEqual(
+            visible_ids(), {self.finished_play.pk, self.in_progress_play.pk, incoming.pk},
+        )
+        set_playback_source_target(self.user, reference.pk, addressed=identity)
+        self.assertEqual(visible_ids(), {self.finished_play.pk, self.in_progress_play.pk})
+
     def test_finishing_the_play_is_recorded(self, _mock_metadata):
         """Completing the open play adds a finish entry to its timeline."""
         self.in_progress_play.status = Status.COMPLETED.value
@@ -1076,6 +1113,36 @@ class HistoryMonthViewTests(TestCase):
         self.client.login(**self.credentials)
         cache.clear()
 
+    def test_json_history_has_month_layout_and_canonical_actions(self):
+        item = Item.objects.get(media_id="month-movie")
+        released = timezone.now().replace(day=12)
+        Item.objects.filter(pk=item.pk).update(release_datetime=released)
+        response = self.client.get(reverse("history"), {
+            "year": released.year, "m": released.month, "layout": "list", "format": "json",
+        })
+        self.assertEqual(response.status_code, 200)
+        model = response.json()["model"]
+        self.assertEqual(model["layout"], "list")
+        entry = next(
+            entry for day in model["days"] for entry in day["entries"]
+            if entry["title"] == item.title
+        )
+        self.assertEqual(entry["releaseYear"], released.year)
+        self.assertNotIn("format=", entry["editVals"]["return_url"])
+        self.assertNotIn("format=", model["nav"]["previousMonth"]["url"])
+
+    def test_releases_with_no_date_range_are_bounded_to_selected_month(self):
+        released = timezone.now().replace(day=12)
+        item = Item.objects.get(media_id="month-movie")
+        Item.objects.filter(pk=item.pk).update(release_datetime=released)
+        query = {"format": "json", "history_mode": "release", "year": released.year, "m": released.month}
+        current = self.client.get(reverse("history"), query).json()["model"]
+        self.assertTrue(current["nav"]["monthLabel"])
+        self.assertTrue(any(day["entries"] for day in current["days"]))
+        query["year"] -= 1
+        previous = self.client.get(reverse("history"), query).json()["model"]
+        self.assertEqual(previous["days"], [])
+
     @classmethod
     def _build_fixture(cls):
         cls.user = get_user_model().objects.create_user(**cls.credentials)
@@ -1410,7 +1477,7 @@ class HistoryMonthViewTests(TestCase):
         self.assertEqual(model["filters"]["mediaTypes"], ["movie"])
         self.assertEqual(model["filters"]["genres"], ["drama", "comedy"])
         self.assertEqual(model["filters"]["impliedGenres"], ["mystery"])
-        self.assertEqual(model["filters"]["activeCount"], 3)
+        self.assertEqual(model["filters"]["activeCount"], 2)
         self.assertEqual(
             [option["value"] for option in model["options"]["mediaTypes"]],
             [
