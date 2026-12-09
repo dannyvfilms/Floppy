@@ -604,7 +604,7 @@ BULK_WRITE_SITES = {
         "PocketCastsImporter._sync_catalog_episode",
         "Podcast",
     ): (IMPORTER),
-    ("integrations/imports/steam.py", "SteamImporter.import_data", "Game"): IMPORTER,
+    ("integrations/imports/steam.py", "SteamImporter._save_batch", "Game"): IMPORTER,
     (
         "integrations/imports/stremio.py",
         "StremioImporter._process_seasons_and_episodes",

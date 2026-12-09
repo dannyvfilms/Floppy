@@ -5,88 +5,6 @@
   --breakpoint-xs: 30rem;
 }
 
-.home-settings-row-controls .filter-control > .absolute {
-  right: 0;
-  max-height: 60vh;
-  overflow-y: auto;
-}
-
-[data-home-section-list] .sortable-ghost {
-  opacity: 0.4;
-}
-
-[data-home-section-list] .sortable-chosen {
-  outline: 1px solid var(--color-surface-hover);
-}
-
-/* Wide layout: the name keeps at least 12rem and the controls wrap under it
-   when the settings panel is too narrow, instead of squeezing the name to 0. */
-.home-settings-row-body > div {
-  flex-wrap: wrap;
-}
-
-.home-settings-row-title {
-  flex: 1 1 12rem;
-}
-
-.home-settings-row-controls {
-  flex: 0 1 auto;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  margin-left: auto;
-}
-
-@media (max-width: 63.999rem) {
-  .home-settings-row-body {
-    height: auto;
-    min-height: 2.5rem;
-  }
-
-  .home-settings-row-body > div {
-    flex-wrap: wrap;
-    padding-block: 0.25rem;
-  }
-
-  /* Title and delete button share the first line; the filters follow as chips. */
-  .home-settings-row-title {
-    flex: 1 1 calc(100% - 2.75rem);
-    min-width: 0;
-  }
-
-  .home-settings-row-controls {
-    display: contents;
-  }
-
-  .home-settings-row-controls > button:last-child {
-    order: 1;
-  }
-
-  .home-settings-row-controls > :not(:last-child) {
-    order: 2;
-  }
-
-  .home-settings-chip {
-    border: 1px solid var(--color-surface-border);
-    background: var(--color-panel);
-    padding: 0.25rem 0.5rem;
-    font-size: 0.875rem;
-  }
-
-  .home-settings-chip svg {
-    margin-left: 0.25rem;
-  }
-
-  .home-settings-row-controls .filter-control {
-    position: static;
-  }
-
-  .home-settings-row-controls .filter-control > .absolute {
-    left: 0;
-    width: auto;
-    max-width: 100%;
-  }
-}
-
 /* Below md the settings menu collapses into a dropdown (see users/base.html). */
 @media (max-width: 47.999rem) {
   .settings-nav-collapsed {
@@ -153,6 +71,77 @@ html[data-safari-rail] .detail-mobile-hero__backdrop {
   }
 }
 
+/* IS THIS A DUO? The one definition for the web (docs/architecture/device-poses.md).
+   A status rail is an inset too big to be a notch (the iPhone Duo reports 84 at a
+   side and 61 on top, other iPhones up to 68 at the sides and 62 on top). Each
+   --rail-* is the rail's width, and 0 on every other screen. Registering them lets
+   scripts read the answer in pixels instead of repeating these numbers. */
+@property --rail-left {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --rail-right {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --rail-top {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+:root {
+  --rail-left: min(var(--safe-left), max(0px, (var(--safe-left) - 72px) * 100));
+  --rail-right: min(var(--safe-right), max(0px, (var(--safe-right) - 72px) * 100));
+  --rail-top: 0px;
+}
+
+/* Rail-safe overlays (docs/architecture/device-poses.md). A popup's scrim covers
+   the whole screen, but what it holds stays out of a status rail (--rail-*, below),
+   such as the closed iPhone Duo's. A transparent border does that without
+   replacing the popup's own padding, and is 0 wide on every other screen.
+   The second selector is the full-width strip that holds a notice banner. The third
+   is the root of a react-native-web Modal. A popup placed at window coordinates
+   is skipped by its test id and keeps itself inside. */
+.fixed.inset-0,
+.fixed.right-0.left-0.pointer-events-none,
+body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) {
+  border-left: var(--rail-left) solid transparent;
+  border-right: var(--rail-right) solid transparent;
+}
+
+/* A react-native-web Modal's scrim is an empty first child, which stops inside the
+   border above, so stretch it back to the screen's edges. */
+body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) > :first-child:empty,
+body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) > :first-child:has(> :only-child:empty) {
+  margin-left: calc(-1 * var(--rail-left));
+  margin-right: calc(-1 * var(--rail-right));
+}
+
+/* Unfolded and upright, the iPhone Duo's status icons sit over the top right
+   corner, so popups also start below them. */
+@media (min-width: 600px) and (max-width: 767.98px) and (orientation: portrait) {
+  /* A tall inset on a phone is a notch or Dynamic Island, so the top rail also needs
+     the Duo's unfolded, upright width. */
+  :root {
+    --rail-top: min(var(--safe-top), max(0px, (var(--safe-top) - 48px) * 100));
+  }
+
+  .fixed.inset-0,
+  body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) {
+    border-top: var(--rail-top) solid transparent;
+  }
+
+  body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) > :first-child:empty,
+  body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) > :first-child:has(> :only-child:empty) {
+    margin-top: calc(-1 * var(--rail-top));
+  }
+}
+
 :root {
   /* Screen edges the camera or system UI covers; 0 on screens without them. */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -160,6 +149,7 @@ html[data-safari-rail] .detail-mobile-hero__backdrop {
   --header-safe-top: var(--safe-top);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
+
   --color-surface: #2a2f35;
   --color-surface-strong: #39404b;
   --color-surface-hover: #454d5a;
@@ -1356,7 +1346,8 @@ html.light .theme-toggle-icon-moon {
 
 @media (max-width: 39.99rem) {
   .date-picker-popover {
-    inset-inline: 0.75rem;
+    left: max(0.75rem, var(--rail-left));
+    right: max(0.75rem, var(--rail-right));
     bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
     max-height: calc(100dvh - 1.5rem - env(safe-area-inset-bottom, 0px));
     border: 1px solid var(--color-border);
@@ -2082,10 +2073,6 @@ html.light .theme-toggle-icon-moon {
    rotated to landscape. Only the viewport becomes shorter; controls stay below
    the fold and remain available by scrolling. */
 @media (min-width: 600px) and (max-width: 767.98px) and (orientation: landscape) {
-  .app-topbar__inner {
-    padding-right: 1rem;
-  }
-
   .detail-carousel-grid:has(.detail-mobile-hero__logo) {
     --hero-line: calc(70vw - 6rem - var(--header-safe-top));
   }
@@ -2112,10 +2099,14 @@ html.light .theme-toggle-icon-moon {
 }
 
 /* The unfolded display's iOS status controls share the navigation row. Reserve
-   their width only when the device reports a top system inset. */
+   their width only when the device reports a top system inset. The Duo's clock
+   sits 5px above the row's middle, so lift the controls to match; the 3rem floor
+   leaves the shorter status bar of a tablet alone. */
 @media (min-width: 600px) and (max-width: 767.98px) and (orientation: portrait) {
   .app-topbar__inner {
     padding-right: max(1rem, var(--safe-right), min(8rem, calc(var(--safe-top) * 4)));
+    position: relative;
+    top: calc(-1 * clamp(0px, var(--safe-top) - 3rem, 5px));
   }
 }
 

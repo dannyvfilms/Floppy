@@ -1240,7 +1240,6 @@ class ReadPathTests(StatisticsSyncTestCase):
         "app.statistics_views.stats_cast_crew.get_featured_repeat_player_with_strip",
         return_value=(None, []),
     )
-    @patch("app.statistics_views.stats_cast_crew.get_studio_footprint", return_value={})
     def test_deferred_upgrade_returns_fragments_instead_of_reloading(self, *_mocks):
         self.client.force_login(self.user)
         response = self.client.post(

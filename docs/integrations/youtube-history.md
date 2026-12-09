@@ -165,6 +165,11 @@ resolved runtime marks affected Statistics days for the existing snapshot sync,
 so shorter date ranges can update before the full history is processed. Deleted, private,
 live or otherwise unavailable videos may never provide a runtime.
 
+A watch page that does not include the video's details is not an answer: the
+length stays unknown and is asked for again after six hours, five times, then
+weekly. Only a page that describes the video can record that it has no length.
+Play estimates pick up a new length on the next duration reconciliation sweep.
+
 ## Sources considered
 
 | Source | Why it was or was not chosen |

@@ -12,7 +12,7 @@ it. Nothing in the export is dropped for lack of a place to put it.
 import json
 import logging
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import contextmanager
 from csv import DictReader
 from datetime import datetime
@@ -26,7 +26,11 @@ from django.db import transaction
 from django.utils import timezone
 
 from app import local_covers
-from app.collection_field_import import ImportColumn, ImportedFieldResolver
+from app.collection_field_import import (
+    ImportColumn,
+    ImportedFieldResolver,
+    stable_suffix,
+)
 from app.collection_field_import import normalize_label as normalize
 from app.helpers import MODEL_MAP
 from app.models import (
@@ -362,22 +366,42 @@ def _native_record(flat):
     return record
 
 
-def _take_udfs(record, udf_names):
-    """Remove a record's ``<udfs>`` and return its values by field name.
+# Leaves room inside the 200 character source key for the ":text" companion.
+MAX_UDF_ID_LENGTH = 150
+
+
+def _udf_key(uuid):
+    """Return the record key and source identity of a user-defined field."""
+    uuid = (uuid or "").strip().casefold() or "unknown"
+    if len(uuid) > MAX_UDF_ID_LENGTH:
+        uuid = blake2s(uuid.encode("utf-8"), digest_size=16).hexdigest()
+    return f"udf:{uuid}"
+
+
+def _take_udfs(record):
+    """Remove a record's ``<udfs>`` and return its values by field identity.
 
     CLZ stores a user-defined field's value under the field's uuid and its
-    name once, in ``udfdefinitions``. Flattening would merge every value into
-    one list and lose which field each belongs to.
+    name once, in ``udfdefinitions``. The uuid is the identity: names can
+    repeat, match a built-in column, or be missing altogether. A field given
+    more than once keeps every value.
     """
-    values = {}
+    found = defaultdict(list)
     for udfs in record.findall("udfs"):
         for udf in udfs:
-            name = udf_names.get(udf.get("uuid"))
-            value = (udf.findtext("value") or "").strip()
-            if name and value:
-                values[name] = value
+            parts = udf.findall("value") or [udf]
+            found[_udf_key(udf.get("uuid"))].extend(
+                text.strip()
+                for part in parts
+                for text in part.itertext()
+                if text.strip()
+            )
         record.remove(udfs)
-    return values
+    return {
+        key: values[0] if len(values) == 1 else values
+        for key, values in found.items()
+        if values
+    }
 
 
 def _is_record(native, stack):
@@ -389,18 +413,23 @@ def _is_record(native, stack):
     return len(stack) == 2  # noqa: PLR2004
 
 
-def parse_xml(file, sink=None):
+def parse_xml(file, sink=None, udf_names=None):
     """Parse safe XML, optionally writing records to disk as they complete.
 
     Two shapes are read: a plain document whose root's children are the
     records, and CLZ's own export, whose records sit inside
     ``collectorz/data/<product>info/<product>list``.
+
+    A native record keys each user-defined value by ``udf:<uuid>``. Pass
+    *udf_names* to receive ``key -> name`` for every definition and value; the
+    name is empty when the export does not define the field. It is complete
+    only once the whole file is read, so definitions may come in any order.
     """
     records = []
     columns = []
     seen = set()
     count = 0
-    udf_names = {}
+    udf_names = {} if udf_names is None else udf_names
     try:
         stack = []
         native = False
@@ -414,16 +443,17 @@ def parse_xml(file, sink=None):
                 for definition in element:
                     uuid = definition.get("uuid")
                     if uuid and definition.get("name"):
-                        udf_names[uuid] = definition.get("name")
+                        udf_names[_udf_key(uuid)] = definition.get("name").strip()
             if _is_record(native, stack):
                 if len(element):
-                    udfs = _take_udfs(element, udf_names) if native else {}
+                    udfs = _take_udfs(element) if native else {}
                     record = {}
                     _flatten_element(element, "", record)
                     if native:
                         record = _native_record(record)
-                        for name, value in udfs.items():
-                            record.setdefault(name, value)
+                        record.update(udfs)
+                        for key in udfs:
+                            udf_names.setdefault(key, "")
                     if sink is None:
                         records.append(record)
                     else:
@@ -540,6 +570,8 @@ class CLZImporter:
         self.wishlist_status = wishlist_status or None
         self.wishlist_tag = " ".join((wishlist_tag or "").split())[:50] or None
         self._seen_ids = defaultdict(int)
+        # User-defined fields of a native XML export: record key -> name.
+        self._udfs = {}
         self._title_results = {}
         self._covers = {}
         self._cover_failures = 0
@@ -578,9 +610,11 @@ class CLZImporter:
         if not total:
             return dict(self.counts), "The CLZ export contained no records."
 
-        media_type = self.requested_media_type or self._detect_media_type(columns)
+        # A user-defined field says nothing about what the export contains.
+        own_columns = [column for column in columns if column not in self._udfs]
+        media_type = self.requested_media_type or self._detect_media_type(own_columns)
         self.media_type = media_type
-        self._legacy_media_type = _legacy_detect_media_type(columns)
+        self._legacy_media_type = _legacy_detect_media_type(own_columns)
         self._build_column_index(columns)
         self._prepare_fields(records, media_type)
 
@@ -620,7 +654,7 @@ class CLZImporter:
         with TemporaryFile(mode="w+", encoding="utf-8") as records:
             name = (getattr(self.file, "name", "") or "").lower()
             if name.endswith((".xml", ".xml.txt")):
-                total, columns = parse_xml(self.file, records)
+                total, columns = parse_xml(self.file, records, self._udfs)
                 yield records, columns, total
                 return
             else:
@@ -648,7 +682,7 @@ class CLZImporter:
                     sample = wrapper.read(4096)
                     wrapper.seek(0)
                     if sample.lstrip().startswith("<"):
-                        total, columns = parse_xml(wrapper, records)
+                        total, columns = parse_xml(wrapper, records, self._udfs)
                         yield records, columns, total
                         return
                     else:
@@ -701,7 +735,8 @@ class CLZImporter:
     def _build_column_index(self, columns):
         """Split the export's columns into structural, built-in and custom."""
         for column in columns:
-            self._column_index.setdefault(column_key(column), column)
+            if column not in self._udfs:
+                self._column_index.setdefault(column_key(column), column)
         self._custom_columns = [
             column
             for column in columns
@@ -714,6 +749,8 @@ class CLZImporter:
         A manga row collapses onto its series, so an explicit Volume column
         is the only record of which volume the copy is.
         """
+        if column in self._udfs:
+            return True
         key = column_key(column)
         if key == "volume" and self.media_type == MediaTypes.MANGA.value:
             return True
@@ -723,16 +760,44 @@ class CLZImporter:
         """Resolve every custom column against the user's fields once."""
         if not self._custom_columns:
             return
-        columns = [
-            ImportColumn(
+        shared = Counter(normalize(name) for name in self._udfs.values() if name)
+        columns = []
+        for column in self._custom_columns:
+            prepared = ImportColumn(
                 key=column,
-                label=self._field_label(column, media_type),
+                label=column,
                 values=_column_values(records, column),
                 media_types=[media_type],
             )
-            for column in self._custom_columns
-        ]
+            if column in self._udfs:
+                self._describe_udf(prepared, shared)
+            else:
+                prepared.label = self._field_label(column, media_type)
+            columns.append(prepared)
         self.resolver.prepare(columns)
+
+    def _describe_udf(self, column, shared):
+        """Give a user-defined column its identity and a readable label."""
+        column.identity = column.key
+        name = self._udfs[column.key]
+        suffix = stable_suffix(column.identity)
+        if not name:
+            column.label = f"CLZ field ({suffix})"
+            self.warnings.append(
+                f"The export has no definition for the custom field "
+                f"{column.key.removeprefix('udf:')}. Its values are kept; if "
+                f"Floppy has not seen the field before, as '{column.label}'.",
+            )
+        elif shared[normalize(name)] > 1:
+            column.label = f"{name[:90]} ({suffix})"
+            self.warnings.append(
+                f"Several CLZ custom fields are named '{name}', so each has its "
+                f"own field with a code after the name. Values already under "
+                f"'{name}' were left as they were.",
+            )
+        else:
+            column.label = name
+            column.name = name if normalize(name) else ""
 
     def _field_label(self, column, media_type):
         """Return the custom field label a new column is created under.
@@ -787,7 +852,12 @@ class CLZImporter:
         quantity = _parse_quantity(self._get(record, *QUANTITY_COLUMNS))
         entry_fields = self._entry_fields(record)
         custom_values = self.resolver.build_values(
-            {column: record.get(column) for column in self._custom_columns},
+            {
+                column: record.get(column)
+                for column in self._custom_columns
+                # An absent user-defined value is not an unticked checkbox.
+                if column in record or column not in self._udfs
+            },
             item.media_type,
         )
         collected_at = _parse_clz_date(self._get(record, "purchase date"))
@@ -866,10 +936,35 @@ class CLZImporter:
         it resolved to, so importing it as a different media type still
         finds the same copy.
         """
-        explicit = self._get(record, *RECORD_ID_COLUMNS)
-        if explicit:
-            return explicit[:200], False
-        return _digest([self._get(record, "title"), *self._edition_parts(record)]), True
+        with self._identity_columns(record) as named:
+            explicit = self._get(named, *RECORD_ID_COLUMNS)
+            if explicit:
+                return explicit[:200], False
+            parts = [self._get(named, "title"), *self._edition_parts(named)]
+        return _digest(parts), True
+
+    @contextmanager
+    def _identity_columns(self, record):
+        """Yield *record* with user-defined values readable by field name.
+
+        Ids only. Released versions hashed a field named like an identity
+        column ("Variant", "ID") into the id, so leaving it out now would
+        import those copies a second time.
+        """
+        values = {}
+        for key, value in record.items():
+            if self._udfs.get(key):
+                values[self._udfs[key]] = (
+                    value[-1] if isinstance(value, list) else value
+                )
+        index = self._column_index
+        self._column_index = dict(index)
+        for name in values:
+            self._column_index.setdefault(column_key(name), name)
+        try:
+            yield {**values, **record}
+        finally:
+            self._column_index = index
 
     def _edition_parts(self, record, issue_columns=ISSUE_COLUMNS):
         """Return the bibliographic and edition values a derived id hashes."""

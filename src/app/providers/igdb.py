@@ -182,6 +182,64 @@ def get_access_token(user=None):
     return access_token
 
 
+def external_games(external_ids, source=ExternalGameSource.STEAM):
+    """Find IGDB games for many external IDs in one request.
+
+    Args:
+        external_ids (list[str]): External IDs (e.g., Steam App IDs). Callers
+            send them in chunks, which keeps each query small.
+        source (ExternalGameSource): The external game source (defaults to Steam)
+
+    Returns:
+        dict: external ID -> list of ``{media_id, title, image}``. An ID IGDB
+        has no game for is absent. Failures raise, so absence is never a guess.
+    """
+    url = f"{base_url}/external_games"
+    uids = ",".join(f'"{external_id}"' for external_id in external_ids)
+    headers = {
+        "Client-ID": credentials.get("igdb", "client_id"),
+        "Authorization": f"Bearer {get_access_token()}",
+    }
+    matches = defaultdict(list)
+    page_size = 500
+    offset = 0
+
+    while True:
+        query = (
+            "fields uid,game.name,game.cover.image_id,game.artworks.image_id;"
+            f"where external_game_source = {source} & uid = ({uids});"
+            f"sort id asc;limit {page_size};offset {offset};"
+        )
+        try:
+            response = services.api_request(
+                Sources.IGDB.value,
+                "POST",
+                url,
+                data=query,
+                headers=headers,
+            )
+        except requests.exceptions.HTTPError as error:
+            error_resp = handle_error(error)
+            if error_resp and error_resp.get("retry"):
+                headers["Authorization"] = f"Bearer {get_access_token()}"
+                response = _retry_after_token_refresh(url, query, headers)
+
+        for row in response:
+            game_row = row.get("game")
+            if game_row and game_row.get("name"):
+                matches[row["uid"]].append(
+                    {
+                        "media_id": str(game_row["id"]),
+                        "title": game_row["name"],
+                        "image": get_image_url(game_row),
+                    },
+                )
+
+        if len(response) < page_size:
+            return dict(matches)
+        offset += page_size
+
+
 def external_game(external_id, source=ExternalGameSource.STEAM):
     """Find IGDB game by external ID using the external_game endpoint.
 

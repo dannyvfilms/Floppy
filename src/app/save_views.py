@@ -1,6 +1,7 @@
 import contextlib
 import json
 import logging
+import re
 from datetime import datetime, time, timedelta
 from urllib.parse import quote, urlparse
 from uuid import uuid4
@@ -42,7 +43,6 @@ from app.models import (
 from app.providers import services
 from app.request_timing import boundary
 from app.services import metadata_resolution
-from app.services.completion import select_preferred_activity_entry
 from app.services.episode_coordinates import (
     InvalidEpisodeCoordinateError,
     cleanup_episode_history_for_route,
@@ -90,6 +90,26 @@ def _posted_movie_play(request):
         raise Http404
     return get_object_or_404(MoviePlay.objects.select_related("movie__item"), pk=value, movie_id=tracker,
         movie__user=request.user, movie__item__source=request.POST.get("source"),movie__item__media_id=request.POST.get("media_id"))
+
+
+# Detail pages for these keep the status button; every other tracked title
+# renders the split button (see detail_action_buttons.html).
+PILL_TRACK_TYPES = frozenset(
+    {
+        MediaTypes.TV.value,
+        MediaTypes.SEASON.value,
+        MediaTypes.EPISODE.value,
+        MediaTypes.MUSIC.value,
+        MediaTypes.PODCAST.value,
+    },
+)
+
+
+def _track_action_template(media_type, instance):
+    """Return the tracking button template a saved entry swaps back in."""
+    if instance.pk and media_type not in PILL_TRACK_TYPES:
+        return "app/components/detail_track_split.html"
+    return "app/components/detail_track_action.html"
 
 
 @require_POST
@@ -430,6 +450,19 @@ def media_save(request):
                 f"instance_id={instance_id} user_id={request.user.id}"
             )
 
+            # The button must match what a reload shows, so it follows the
+            # title's current entry, not necessarily the one just saved.
+            current = media
+            if media_type not in PILL_TRACK_TYPES:
+                current = max(
+                    media.__class__.objects.filter(
+                        user=request.user,
+                        item=media.item,
+                    ).select_related("item"),
+                    key=helpers.current_entry_key,
+                    default=media,
+                )
+
             # The status pill is the response itself, not an OOB fragment, so
             # it stays outside the per-fragment isolation below: if it cannot
             # render there is nothing to return. This matches the old
@@ -437,13 +470,11 @@ def media_save(request):
             # raised again anyway.
             response = render(
                 request,
-                "app/components/detail_track_split.html"
-                if media_type == MediaTypes.BOARDGAME.value
-                else "app/components/detail_track_action.html",
+                _track_action_template(media_type, current),
                 {
                     "media": media.item,
                     "media_type": media_type,
-                    "current_instance": media,
+                    "current_instance": current,
                     "return_url": return_url,
                     "track_action_update": True,
                     "swap_oob": True,
@@ -462,7 +493,7 @@ def media_save(request):
                 play_stats, activity_subtitle = _build_detail_activity_state(
                     media_type,
                     {"max_progress": getattr(media, "max_progress", None)},
-                    current_instance=media,
+                    current_instance=current,
                     user_medias=user_medias,
                     public_view=False,
                 )
@@ -471,7 +502,7 @@ def media_save(request):
                     {
                         "media": media.item,
                         "media_type": media_type,
-                        "current_instance": media,
+                        "current_instance": current,
                         "activity_subtitle": activity_subtitle,
                         "play_stats": play_stats,
                         "user": request.user,
@@ -633,29 +664,26 @@ def media_save(request):
                 return_url=return_url,
                 track_action_update=True,
             )
-            # A failed create has no saved row of its own; a movie or game
-            # button belongs to the entry the page already shows.
+            # A failed create has no saved row of its own; the button belongs
+            # to the entry the page already shows.
             shown_instance = media
-            if media.pk is None and media_type in (
-                MediaTypes.MOVIE.value,
-                MediaTypes.GAME.value,
-            ):
+            if media.pk is None and media_type not in PILL_TRACK_TYPES:
                 shown_instance = (
-                    select_preferred_activity_entry(
+                    max(
                         BasicMedia.objects.filter_media_prefetch(
                             request.user,
                             media_id,
                             media_type,
                             source,
                         ),
+                        key=helpers.current_entry_key,
+                        default=None,
                     )
                     or media
                 )
             response = render(
                 request,
-                "app/components/detail_track_split.html"
-                if media_type == MediaTypes.BOARDGAME.value and shown_instance.pk
-                else "app/components/detail_track_action.html",
+                _track_action_template(media_type, shown_instance),
                 {
                     "media": media.item,
                     "media_type": media_type,
@@ -1180,6 +1208,17 @@ def _write_episode_save_oob(
     )
 
 
+def _page_library_media_type(next_path):
+    """Return "anime" when an episode action came from an anime detail page.
+
+    The episode track modal posts no bucket (#2307). This only places a new
+    season; unlike a posted bucket, it never moves a tracked show.
+    """
+    if re.search(r"/details/[^/]+/anime/", urlparse(next_path).path):
+        return MediaTypes.ANIME.value
+    return ""
+
+
 @require_POST
 @rating_edit
 def episode_save(request):
@@ -1259,6 +1298,7 @@ def episode_save(request):
             source,
             season_number,
             library_media_type=library_media_type,
+            page_library_media_type=_page_library_media_type(next_path),
         )
         try:
             watch_operation_id = form.cleaned_data.get("watch_operation_id")
@@ -1393,6 +1433,7 @@ def episode_drop(request):
         source,
         season_number,
         library_media_type=library_media_type,
+        page_library_media_type=_page_library_media_type(next_path),
     )
 
     fork_services_episode.drop_episode(related_season, episode_number)
