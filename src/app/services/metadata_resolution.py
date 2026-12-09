@@ -281,6 +281,35 @@ def anime_library_visibility(user) -> tuple[bool, bool]:
     )
 
 
+def show_page_library(user, source, media_id, *, addressed_item=None) -> str:
+    """Return the library of a season or episode page whose URL names none.
+
+    The viewer's own tracking decides. Item rows are shared by every user and
+    outlive tracking, so with nothing tracked they mean anime only when the show
+    has no TV row. Otherwise a TV show turned into anime halfway through
+    browsing (#2284).
+    """
+    if addressed_item is not None:
+        libraries = {addressed_item.library_media_type}
+    elif getattr(user, "anime_enabled", False):
+        # One query: every show row, with whoever tracks it.
+        rows = list(
+            Item.objects.filter(
+                source=source,
+                media_id=media_id,
+                media_type=MediaTypes.TV.value,
+            ).values_list("library_media_type", "tv__user"),
+        )
+        libraries = {library for library, owner in rows if owner == user.pk} or {
+            library for library, _ in rows
+        }
+    else:
+        libraries = set()
+    if libraries == {MediaTypes.ANIME.value}:
+        return MediaTypes.ANIME.value
+    return MediaTypes.TV.value
+
+
 def prefers_grouped_anime(user) -> bool:
     """Return whether this user's Anime library stores TV-shaped grouped rows.
 
