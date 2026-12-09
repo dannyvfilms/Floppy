@@ -272,7 +272,10 @@ class BookOrbitImporterTests(TestCase):
                         {"media_id": "OL1M", "source": Sources.OPENLIBRARY.value},
                     ],
                 }
-            return {"results": []}
+            raise bookorbit.services.ProviderAPIError(
+                source,
+                RuntimeError("Provider unavailable"),
+            )
 
         def fake_api_request(provider, method, url, **kwargs):
             if provider == Sources.OPENLIBRARY.value:
