@@ -294,6 +294,10 @@ class BookOrbitImporterTests(TestCase):
                 autospec=True,
                 side_effect=_with_enrichment,
             ),
+            patch(
+                "integrations.imports.storygraph.BOOK_METADATA_PROVIDER_ORDER",
+                (Sources.OPENLIBRARY.value,),
+            ),
             patch("app.providers.services.search", side_effect=fake_search),
             patch("app.providers.openlibrary.cache.get", return_value=None),
             patch("app.providers.openlibrary.cache.set"),
