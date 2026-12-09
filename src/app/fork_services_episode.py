@@ -190,6 +190,7 @@ def resolve_or_create_season(
     *,
     prepare_only=False,
     status=Status.IN_PROGRESS.value,
+    page_library_media_type="",
 ):
     """Return the user's tracked Season row, creating it if it doesn't exist.
 
@@ -197,6 +198,9 @@ def resolve_or_create_season(
     missing seasons are created In Progress (or ``status``) with
     metadata-derived title/image.
     """
+    # "season"/"episode" name a row's shape, not a library the caller chose.
+    if library_media_type in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value):
+        library_media_type = ""
     related_season = metadata_resolution.find_tracked_season(
         user,
         media_id,
@@ -225,7 +229,13 @@ def resolve_or_create_season(
             source,
             season_number,
             provider=source,
-            library_media_type=library_media_type or MediaTypes.SEASON.value,
+            library_media_type=library_media_type
+            or _default_season_bucket(
+                user,
+                media_id,
+                source,
+                page_library_media_type,
+            ),
             metadata=None,
             defaults={
                 **Item.title_fields_from_metadata(tv_with_seasons_metadata),
@@ -251,6 +261,34 @@ def resolve_or_create_season(
 
     _sync_library_media_type(related_season, library_media_type)
     return related_season
+
+
+def _default_season_bucket(user, media_id, source, page_library_media_type):
+    """Return the bucket for a new season when the caller names none (#2307).
+
+    The library the user already tracks the show in wins, then the page the
+    action came from. Otherwise it is anime only when the anime entry is the
+    sole one we hold.
+    """
+    shows = Item.objects.filter(
+        media_id=media_id,
+        source=source,
+        media_type=MediaTypes.TV.value,
+    )
+    buckets = set(
+        shows.filter(tv__user=user).values_list("library_media_type", flat=True),
+    )
+    if not buckets:
+        buckets = (
+            {page_library_media_type}
+            if page_library_media_type
+            else set(shows.values_list("library_media_type", flat=True))
+        )
+    elif page_library_media_type in buckets:
+        buckets = {page_library_media_type}
+    if buckets == {MediaTypes.ANIME.value}:
+        return MediaTypes.ANIME.value
+    return MediaTypes.SEASON.value
 
 
 def _sync_library_media_type(related_season, library_media_type):

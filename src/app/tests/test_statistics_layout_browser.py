@@ -45,6 +45,8 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
             hour=12,
             minute=0,
         )
+        if wednesday > now:  # a play dated later today is not history yet
+            wednesday -= datetime.timedelta(days=7)
         for index in range(4):
             item = Item.objects.create(
                 media_id=f"movie-{index}",
