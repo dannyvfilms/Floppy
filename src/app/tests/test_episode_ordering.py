@@ -1,5 +1,7 @@
+import json
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
+from urllib.parse import urlencode
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -18,6 +20,8 @@ from app.services.episode_ordering import (
 )
 from app.services.order_resolution import resolve_incoming_episode
 from app.templatetags.app_tags import media_url
+
+FORM = "application/x-www-form-urlencoded"
 
 
 class EpisodeOrderingTests(TestCase):
@@ -346,6 +350,21 @@ class EpisodeOrderingPageTests(TestCase):
     def _preview(self):
         return self.client.post(self.url, {"provider": "tvdb", "key": "default"})
 
+    def _data(self, preview, **changes):
+        """Build the apply POST; ``changes`` overrides a viewing's row by id."""
+        rows = [
+            {
+                "id": row["id"], "selected": row["selected"] or ["t15"],
+                "combine": str(row["id"]), "archive": False,
+                **changes.get(f"w{row['id']}", {}),
+            }
+            for row in preview["watches"]
+        ]
+        return {
+            "action": "apply", "order_id": self.order.pk,
+            "token": preview["preview"]["token"], "rows": json.dumps(rows),
+        }
+
     def test_chooser_lists_orders_under_their_provider(self):
         """The first step groups orders by provider and links back to the show."""
         response = self.client.get(self.url)
@@ -375,9 +394,7 @@ class EpisodeOrderingPageTests(TestCase):
     def test_apply_returns_to_the_show_with_a_message(self):
         """A successful apply leaves the review and reports it on the show page."""
         preview = self._preview().context
-        data = {"action": "apply", "order_id": self.order.pk, "token": preview["preview"]["token"]}
-        for row in preview["watches"]:
-            data[f"episodes_{row['id']}"] = row["selected"] or ["t15"]
+        data = self._data(preview)
 
         response = self.client.post(self.url, data)
 
@@ -396,12 +413,73 @@ class EpisodeOrderingPageTests(TestCase):
         self.assertIn("watches", response.context)
         self.assertTrue(list(response.context["messages"]))
 
+    def test_long_series_applies_and_undoes_under_the_field_limit(self):
+        """More than 1,000 viewings, rewatches included, still apply and undo."""
+        season = self.watches[15].related_season
+        Episode.all_objects.bulk_create([
+            Episode(
+                item=self.watches[number].item, related_season=season,
+                end_date=timezone.now() - timedelta(days=index),
+            )
+            for index in range(400)
+            for number in (15, 16, 17)
+        ])
+        before = set(Episode.objects.values_list("pk", "item_id"))
+        preview = self._preview().context
+        first, second, third, fourth = (row["id"] for row in preview["watches"][:4])
+        data = self._data(preview, **{
+            f"w{first}": {"selected": ["t15", "t16"]},
+            f"w{third}": {"combine": str(second)},
+            f"w{fourth}": {"archive": True},
+        })
+
+        response = self.client.post(self.url, urlencode(data), content_type=FORM)
+
+        self.assertRedirects(response, media_url(self.show), fetch_redirect_response=False)
+        # One split adds a viewing; one combination and one archive remove one each.
+        self.assertEqual(Episode.objects.count(), len(before) - 1)
+
+        self.client.post(self.url, {"action": "revert"})
+
+        self.assertEqual(set(Episode.objects.values_list("pk", "item_id")), before)
+
+    def test_unusable_rows_are_rejected_without_changes(self):
+        """Missing, malformed, partial, repeated or foreign rows change nothing."""
+        data = self._data(self._preview().context)
+        rows = json.loads(data["rows"])
+        cases = {
+            "missing": "",
+            "not json": "{",
+            "too deep": "[" * 100_000,
+            "not a list": "1",
+            "partial": json.dumps(rows[1:]),
+            "repeated": json.dumps([*rows, rows[0]]),
+            "foreign": json.dumps([*rows[1:], {**rows[0], "id": 0}]),
+            "bad selection": json.dumps([{**rows[0], "selected": [{}]}, *rows[1:]]),
+            "bad archive": json.dumps([{**rows[0], "archive": "on"}, *rows[1:]]),
+        }
+        for name, raw in cases.items():
+            with self.subTest(name):
+                response = self.client.post(self.url, {**data, "rows": raw})
+
+                self.assertEqual(response.status_code, 400)
+                self.tv.refresh_from_db()
+                self.assertIsNone(self.tv.active_episode_order_id)
+
+    def test_stale_token_is_rejected_without_changes(self):
+        """A review taken before the history changed cannot be applied."""
+        data = self._data(self._preview().context)
+
+        response = self.client.post(self.url, {**data, "token": "stale"})
+
+        self.assertEqual(response.status_code, 400)
+        self.tv.refresh_from_db()
+        self.assertIsNone(self.tv.active_episode_order_id)
+
     def test_revert_returns_to_the_show(self):
         """Undo from the chooser restores the original numbering."""
         preview = self._preview().context
-        data = {"action": "apply", "order_id": self.order.pk, "token": preview["preview"]["token"]}
-        for row in preview["watches"]:
-            data[f"episodes_{row['id']}"] = row["selected"] or ["t15"]
+        data = self._data(preview)
         self.client.post(self.url, data)
 
         self.assertTrue(self.client.get(self.url).context["can_revert"])
@@ -411,15 +489,22 @@ class EpisodeOrderingPageTests(TestCase):
         self.tv.refresh_from_db()
         self.assertIsNone(self.tv.active_episode_order_id)
 
+    def test_combining_two_viewings_applies(self):
+        """The kept viewing's dates travel into the journal without an error."""
+        preview = self._preview().context
+        first, second = preview["watches"][0]["id"], preview["watches"][1]["id"]
+        data = self._data(preview, **{f"w{second}": {"combine": str(first)}})
+
+        response = self.client.post(self.url, data)
+
+        self.assertRedirects(response, media_url(self.show), fetch_redirect_response=False)
+        self.assertEqual(Episode.objects.count(), 2)
+
     def test_archiving_a_combined_viewing_is_rejected(self):
         """A viewing cannot be both archived and combined into another."""
         preview = self._preview().context
         first, second = preview["watches"][0]["id"], preview["watches"][1]["id"]
-        data = {"action": "apply", "order_id": self.order.pk, "token": preview["preview"]["token"]}
-        for row in preview["watches"]:
-            data[f"episodes_{row['id']}"] = row["selected"] or ["t15"]
-        data[f"combine_{second}"] = str(first)
-        data[f"archive_{second}"] = "on"
+        data = self._data(preview, **{f"w{second}": {"combine": str(first), "archive": True}})
 
         response = self.client.post(self.url, data)
 
@@ -431,20 +516,16 @@ class EpisodeOrderingPageTests(TestCase):
         """Archiving a viewing others are folded into would archive them silently."""
         preview = self._preview().context
         first, second = preview["watches"][0]["id"], preview["watches"][1]["id"]
-        data = {"action": "apply", "order_id": self.order.pk, "token": preview["preview"]["token"]}
-        for row in preview["watches"]:
-            data[f"episodes_{row['id']}"] = row["selected"] or ["t15"]
-        data[f"combine_{second}"] = str(first)
-        data[f"archive_{first}"] = "on"
+        data = self._data(preview, **{
+            f"w{second}": {"combine": str(first)}, f"w{first}": {"archive": True},
+        })
 
         self.assertEqual(self.client.post(self.url, data).status_code, 400)
 
     def test_undo_names_the_order_it_returns_to(self):
         """After two changes, undo says it restores the first order, not the original."""
         preview = self._preview().context
-        data = {"action": "apply", "order_id": self.order.pk, "token": preview["preview"]["token"]}
-        for row in preview["watches"]:
-            data[f"episodes_{row['id']}"] = row["selected"] or ["t15"]
+        data = self._data(preview)
         self.client.post(self.url, data)
 
         self.assertEqual(self.client.get(self.url).context["revert_label"], "Original numbering")
