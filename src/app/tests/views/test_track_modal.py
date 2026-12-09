@@ -39,6 +39,7 @@ from app.models import (
 )
 from app.providers import services
 from app.services.metadata_resolution import MetadataResolutionResult
+from app.templatetags import app_tags
 
 
 def _tv_with_seasons_payload(media_id, source, *, title="Test Show", episode_count=3):
@@ -2589,3 +2590,178 @@ class ProxyCoverSaveTests(TestCase):
         book = self._save_status_from_modal(book, Status.DROPPED.value)
 
         self.assertEqual(book.status, Status.DROPPED.value)
+
+
+class AnimeSeasonCardTrackModalTests(TestCase):
+    """Season cards on a TVDB anime page open the season form (#2305)."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="anime-season",
+            password="12345",
+        )
+        self.client.force_login(self.user)
+        self.card = {
+            "source": Sources.TVDB.value,
+            "media_type": MediaTypes.SEASON.value,
+            "route_media_type": MediaTypes.ANIME.value,
+            "media_id": "459453",
+            "season_number": 1,
+        }
+        tv_item = Item.objects.create(
+            media_id="459453",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title="To Be Hero X",
+        )
+        season_item = Item.objects.create(
+            media_id="459453",
+            source=Sources.TVDB.value,
+            media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.ANIME.value,
+            season_number=1,
+            title="To Be Hero X",
+        )
+        # bulk_create skips save(), which would ask TVDB for the episodes.
+        (tv,) = TV.objects.bulk_create(
+            [TV(item=tv_item, user=self.user, status=Status.IN_PROGRESS.value)],
+        )
+        (self.season,) = Season.objects.bulk_create(
+            [
+                Season(
+                    # Differs from the show's id, as in a real library.
+                    id=tv.id + 100,
+                    item=season_item,
+                    user=self.user,
+                    related_tv=tv,
+                    status=Status.IN_PROGRESS.value,
+                ),
+            ],
+        )
+
+    def _get(self, url, instance_id):
+        with patch(
+            "app.providers.services.get_media_metadata",
+            return_value=_tv_with_seasons_payload("459453", Sources.TVDB.value),
+        ):
+            return self.client.get(url, {"instance_id": instance_id})
+
+    def test_season_card_opens_the_tracked_season(self):
+        url = app_tags.media_view_url("track_modal", self.card)
+
+        response = self._get(url, self.season.id)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["media"], self.season)
+
+    def test_season_card_modals_address_the_season(self):
+        for view_name in ("track_modal", "history_modal", "lists_modal"):
+            with self.subTest(view_name=view_name):
+                self.assertIn(
+                    "/tvdb/season/459453/1",
+                    app_tags.media_view_url(view_name, self.card),
+                )
+
+    def test_missing_anime_entry_does_not_fail(self):
+        """An entry removed in another tab leaves a dead id behind."""
+        url = reverse(
+            "track_modal",
+            args=[Sources.TVDB.value, MediaTypes.ANIME.value, "459453"],
+        )
+
+        response = self._get(url, 999999)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.context["media"])
+
+    def test_untracked_season_added_from_the_anime_page_stays_anime(self):
+        url = reverse(
+            "track_modal",
+            args=[Sources.TVDB.value, MediaTypes.SEASON.value, "459453", 0],
+        )
+        pages = {
+            "/details/tvdb/anime/459453/to-be-hero-x?fragment=secondary": "anime",
+            "/details/tvdb/anime/459453/to-be-hero-x/season/0": "anime",
+            "/details/tvdb/tv/459453/to-be-hero-x": "tv",
+        }
+        show = Item.objects.get(media_type=MediaTypes.TV.value, media_id="459453")
+        pages[f"/floppy/show/{show.floppy_identity.pk}/?fragment=secondary"] = "anime"
+        season_metadata = {
+            "media_id": "459453",
+            "source": Sources.TVDB.value,
+            "media_type": MediaTypes.SEASON.value,
+            "library_media_type": MediaTypes.TV.value,
+            "title": "To Be Hero X",
+            "image": "https://example.com/season.jpg",
+            "episodes": [],
+            "details": {},
+            "related": {},
+        }
+        for return_url, expected in pages.items():
+            with (
+                self.subTest(return_url=return_url),
+                patch(
+                    "app.providers.services.get_media_metadata",
+                    return_value=dict(season_metadata),
+                ),
+            ):
+                response = self.client.get(url, {"return_url": return_url})
+
+                self.assertEqual(
+                    response.context["form"].initial["library_media_type"],
+                    expected,
+                )
+
+    def test_saving_that_form_files_the_new_season_under_anime(self):
+        season_metadata = {
+            "media_id": "459453",
+            "source": Sources.TVDB.value,
+            "media_type": MediaTypes.SEASON.value,
+            "library_media_type": MediaTypes.TV.value,
+            "identity_media_type": MediaTypes.TV.value,
+            "title": "To Be Hero X",
+            "image": "https://example.com/season.jpg",
+            "season_number": 0,
+            "max_progress": 1,
+            "episodes": [],
+            "details": {},
+            "related": {},
+        }
+        show_metadata = _tv_with_seasons_payload("459453", Sources.TVDB.value)
+        show_metadata["season/0"] = season_metadata
+        url = reverse(
+            "track_modal",
+            args=[Sources.TVDB.value, MediaTypes.SEASON.value, "459453", 0],
+        )
+
+        def metadata(media_type, *_args, **_kwargs):
+            if media_type == MediaTypes.SEASON.value:
+                return dict(season_metadata)
+            return dict(show_metadata)
+
+        with patch(
+            "app.providers.services.get_media_metadata",
+            side_effect=metadata,
+        ):
+            form = self.client.get(
+                url,
+                {"return_url": "/details/tvdb/anime/459453/to-be-hero-x"},
+            ).context["form"]
+            self.client.post(
+                reverse("media_save"),
+                {
+                    "media_id": "459453",
+                    "source": Sources.TVDB.value,
+                    "media_type": MediaTypes.SEASON.value,
+                    "season_number": 0,
+                    "identity_media_type": form.initial["identity_media_type"],
+                    "library_media_type": form.initial["library_media_type"],
+                    "status": Status.PLANNING.value,
+                },
+            )
+
+        season = Season.objects.get(user=self.user, item__season_number=0)
+        self.assertEqual(season.item.library_media_type, MediaTypes.ANIME.value)
+        self.assertEqual(season.related_tv.item.library_media_type, "anime")
+        self.assertEqual(TV.objects.filter(user=self.user).count(), 1)
