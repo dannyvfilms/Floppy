@@ -353,13 +353,18 @@ def _interruptions(user_id, lower, upper):
     return sorted(set(movies) | set(episodes))
 
 
+def profile_key(user_id):
+    """Cache key of the viewing habits estimates are made from."""
+    return f"youtube-duration-profile:v1:{user_id}"
+
+
 def reconcile_days(user_id, days, *, metrics=None):
     """Persist estimates in date blocks, and invalidate effective duration changes."""
     from app.history_cache import history_day_key
     from app.services.youtube_game_watch import invalidate_watch_summaries
     from app.signals import _handle_media_cache_change, _history_specs
 
-    key = f"youtube-duration-profile:v1:{user_id}"
+    key = profile_key(user_id)
     profile = cache.get(key)
     if profile is None:
         profile = build_profile(user_id)

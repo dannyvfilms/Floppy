@@ -2130,7 +2130,11 @@ class Season(Media):
                 media_id=self.item.media_id,
                 source=self.item.source,
                 media_type=MediaTypes.TV.value,
-                library_media_type=self.item.library_media_type,
+                library_media_type=(
+                    MediaTypes.ANIME.value
+                    if is_anime_bucket
+                    else MediaTypes.TV.value
+                ),
                 defaults={
                     **Item.title_fields_from_metadata(
                         tv_metadata,

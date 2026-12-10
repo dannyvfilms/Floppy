@@ -431,7 +431,9 @@ BULK_WRITE_SITES = {
     ),
     ("app/services/episode_ordering.py", "apply_change", SEASON): None,
     ("app/services/episode_ordering.py", "apply_change", TV): None,
-    ("app/services/episode_ordering.py", "revert_change", EPISODE): None,
+    # Helpers of apply_change and revert_change, which announce the change.
+    ("app/services/episode_ordering.py", "_destinations", SEASON): None,
+    ("app/services/episode_ordering.py", "_move_watches", EPISODE): None,
     ("app/services/episode_ordering.py", "revert_change", SEASON): None,
     ("app/services/episode_ordering.py", "revert_change", TV): None,
     ("app/services/episode_scores.py", "set_episode_score", UNKNOWN): Refresh(
@@ -602,7 +604,7 @@ BULK_WRITE_SITES = {
         "PocketCastsImporter._sync_catalog_episode",
         "Podcast",
     ): (IMPORTER),
-    ("integrations/imports/steam.py", "SteamImporter.import_data", "Game"): IMPORTER,
+    ("integrations/imports/steam.py", "SteamImporter._save_batch", "Game"): IMPORTER,
     (
         "integrations/imports/stremio.py",
         "StremioImporter._process_seasons_and_episodes",
@@ -639,6 +641,17 @@ BULK_WRITE_SITES = {
         statistics="The duration reconciler dirties any changed viewing day.",
         history="The duration reconciler invalidates any changed viewing day.",
         watch_state="Observation windows do not change watched state.",
+    ),
+    (
+        "integrations/imports/youtube_takeout.py",
+        "YouTubeTakeoutImporter._remove_ad_plays",
+        "<suppress_media_change_side_effects>",
+    ): Refresh(
+        changes="Delete plays, and videos left empty, that came from Takeout ads.",
+        view_caches="One media change handler call after the batches.",
+        statistics="That call dirties the removed plays' days.",
+        history="That call invalidates the removed plays' days.",
+        watch_state="Not needed: videos have no watch-state row.",
     ),
     (
         "integrations/imports/youtube_takeout.py",

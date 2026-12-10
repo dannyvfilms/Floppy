@@ -391,11 +391,9 @@ from app.statistics_views import (
     select_featured_person,
     statistics,
     statistics_talent_fragment,
-    update_genre_sort,
     update_statistics_compare_mode,
     update_statistics_media_types,
     update_statistics_preferences,
-    update_studio_sort,
     update_top_talent_sort,
 )
 from app.tag_views import (
@@ -945,6 +943,13 @@ def episode_details(
     is_anonymous = not request.user.is_authenticated
     public_list_view = request.GET.get("public_view") == "1"
     public_view = is_anonymous or public_list_view
+    if parent_media_type is None:
+        parent_media_type = metadata_resolution.show_page_library(
+            request.user,
+            source,
+            media_id,
+            addressed_item=addressed_item,
+        )
 
     # Match season/media detail pages: honor the user's metadata language
     # (and any per-show override) instead of always using TMDB_LANG.
@@ -1219,7 +1224,7 @@ def episode_details(
         "public_view": public_view,
         "public_notes_view": public_notes_view,
         "show_notes": not public_view or public_notes_view,
-        "parent_media_type": parent_media_type or MediaTypes.TV.value,
+        "parent_media_type": parent_media_type,
         "season_url": season_url,
         "show_url": app_tags.media_url(show_item),
         "media_id": media_id,
@@ -2277,7 +2282,6 @@ __all__ = [
     "update_album_score",
     "update_artist_score",
     "update_episode_score",
-    "update_genre_sort",
     "update_item_image",
     "update_manual_item_metadata",
     "update_media_score",
@@ -2287,7 +2291,6 @@ __all__ = [
     "update_statistics_compare_mode",
     "update_statistics_media_types",
     "update_statistics_preferences",
-    "update_studio_sort",
     "update_table_columns",
     "update_top_talent_sort",
     "update_track_score",

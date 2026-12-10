@@ -733,6 +733,64 @@ class TagTests(FloppyApiTestCase):
         )
         self.assertEqual(response.status_code, HTTP.NOT_FOUND)
 
+    def _tv_model_anime_item(self):
+        """A TMDB anime title stored in the TV model under the anime bucket."""
+        return Item.objects.create(
+            media_id="7771",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title="TV-model Anime",
+        )
+
+    def test_media_tags_tv_model_anime_resolves(self):
+        """Anime in the TV-model anime bucket can be read and tagged."""
+        anime_item = self._tv_model_anime_item()
+        tag = Tag.objects.create(user=self.user1, name="anime-tag")
+
+        listed = self.call_api(
+            "get",
+            "api_media_tags",
+            args=(MediaTypes.ANIME.value, anime_item.source, anime_item.media_id),
+            headers=self.auth_headers,
+        )
+        self.assertEqual(listed.status_code, HTTP.OK)
+        self.assertEqual(listed.json()["results"], [])
+
+        updated = self.call_api(
+            "put",
+            "api_media_tags",
+            args=(MediaTypes.ANIME.value, anime_item.source, anime_item.media_id),
+            payload={"tag_ids": [tag.id]},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(updated.status_code, HTTP.OK)
+        self.assertEqual([t["name"] for t in updated.json()["results"]], ["anime-tag"])
+        self.assertTrue(ItemTag.objects.filter(tag=tag, item=anime_item).exists())
+
+    def test_media_tags_tv_route_honours_anime_bucket(self):
+        """The tv route resolves the anime bucket when the param is given."""
+        anime_item = self._tv_model_anime_item()
+        response = self.call_api(
+            "get",
+            "api_media_tags",
+            args=(MediaTypes.TV.value, anime_item.source, anime_item.media_id),
+            params={"library_media_type": MediaTypes.ANIME.value},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.OK)
+
+    def test_media_tags_flat_mal_anime_still_works(self):
+        """Flat MAL anime keeps resolving through the plain anime route."""
+        anime_item = self.items_by_type[MediaTypes.ANIME.value][0]
+        response = self.call_api(
+            "get",
+            "api_media_tags",
+            args=(MediaTypes.ANIME.value, anime_item.source, anime_item.media_id),
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.OK)
+
 
 class HistoryTimelineTests(FloppyApiTestCase):
     """GET /history returns the day-grouped consumption timeline."""

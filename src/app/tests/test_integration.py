@@ -1662,8 +1662,8 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         self.assertLessEqual(end_ms, after + 1000)
         self.assertEqual(end_dt - start_dt, timedelta(minutes=90))
 
-    def test_statistics_status_composition_legend_scrolls_without_page_overflow(self):
-        """Status legend scrolls inside its card at responsive widths."""
+    def test_statistics_completion_legend_fits_on_a_phone(self):
+        """Every status stays readable in the Completion sheet."""
         statuses = (
             Status.COMPLETED.value,
             Status.IN_PROGRESS.value,
@@ -1685,94 +1685,27 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
                 progress=1 if status == Status.COMPLETED.value else 0,
             )
 
-        # Wider layouts give the legend the card's full width; a phone keeps it
-        # beside the chart, where five statuses still need to scroll.
         self.page.set_viewport_size({"width": 390, "height": 844})
         self.page.goto(
             self.live_server_url
             + reverse("statistics")
             + "?start-date=all&end-date=all&compare=none",
         )
+        self.page.get_by_role(
+            "button", name=re.compile(r"^Completion.*Show details$")
+        ).click()
 
-        legend = self.page.locator('[data-testid="status-composition-legend"]')
-        expect(legend).to_be_visible()
-        expect(legend.locator('[data-testid="statistics-legend-row"]')).to_have_count(5)
-
-        layout = legend.evaluate(
-            """element => ({
-                overflowX: getComputedStyle(element).overflowX,
-                overflowY: getComputedStyle(element).overflowY,
-                clientWidth: element.clientWidth,
-                scrollWidth: element.scrollWidth,
-            })""",
-        )
-        self.assertIn(layout["overflowX"], ("auto", "scroll"))
-        self.assertEqual(layout["overflowY"], "hidden")
-
-        page_layout = self.page.evaluate(
-            """() => ({
-                viewportWidth: window.innerWidth,
-                documentWidth: document.documentElement.scrollWidth,
-                bodyWidth: document.body.scrollWidth,
-                chartWidth: document.querySelector('[data-testid="status-composition-chart"]')
-                    ?.getBoundingClientRect().width,
-            })""",
-        )
-        self.assertLessEqual(page_layout["documentWidth"], page_layout["viewportWidth"])
-        self.assertLessEqual(page_layout["bodyWidth"], page_layout["viewportWidth"])
-        self.assertEqual(page_layout["chartWidth"], 150)
-
-        self.page.get_by_role("button", name="Media type: All media", exact=True).click()
-        self.page.get_by_role("checkbox", name="Movies", exact=True).click()
-        # The chart's accessible summary replaces the retired subtitle.
-        expect(self.page.locator('[data-testid="status-composition-chart"]')).to_have_attribute(
-            "aria-label", re.compile(r"^Status Composition\. Total "),
-        )
-        self.assertIn("media-type=movie", self.page.url)
-        filtered_layout = legend.evaluate(
-            """element => ({
-                overflowX: getComputedStyle(element).overflowX,
-                overflowY: getComputedStyle(element).overflowY,
-                clientWidth: element.clientWidth,
-                scrollWidth: element.scrollWidth,
-            })""",
-        )
-        self.assertEqual(filtered_layout["overflowX"], "auto")
-        self.assertEqual(filtered_layout["overflowY"], "hidden")
-        # A wider card may fit every row. Constrain the legend to exercise
-        # horizontal scrolling without depending on sidebar/card breakpoints.
-        legend.evaluate("element => element.style.maxWidth = '180px'")
-        self.assertTrue(
-            legend.evaluate("element => element.scrollWidth > element.clientWidth")
-        )
-        legend.evaluate("element => element.style.removeProperty('max-width')")
-
-        self.page.set_viewport_size({"width": 390, "height": 774})
-        mobile_layout = self.page.evaluate(
-            """() => ({
-                viewportWidth: window.innerWidth,
-                documentWidth: document.documentElement.scrollWidth,
-                bodyWidth: document.body.scrollWidth,
-            })""",
-        )
+        sheet = self.page.get_by_role("dialog")
+        sheet.get_by_role("button", name=re.compile("expand statuses")).click()
+        for label in ("Completed", "In progress", "Planning", "Paused", "Dropped"):
+            row = sheet.get_by_text(label, exact=True)
+            expect(row).to_be_visible()
+            box = row.bounding_box()
+            self.assertGreaterEqual(box["x"], 0)
+            self.assertLessEqual(box["x"] + box["width"], 390)
         self.assertLessEqual(
-            mobile_layout["documentWidth"], mobile_layout["viewportWidth"]
+            self.page.evaluate("document.documentElement.scrollWidth"), 390
         )
-        self.assertLessEqual(mobile_layout["bodyWidth"], mobile_layout["viewportWidth"])
-
-        self.page.set_viewport_size({"width": 1440, "height": 774})
-        desktop_layout = self.page.evaluate(
-            """() => ({
-                viewportWidth: window.innerWidth,
-                documentWidth: document.documentElement.scrollWidth,
-                chartWidth: document.querySelector('[data-testid="status-composition-chart"]')
-                    ?.getBoundingClientRect().width,
-            })""",
-        )
-        self.assertLessEqual(
-            desktop_layout["documentWidth"], desktop_layout["viewportWidth"]
-        )
-        self.assertEqual(desktop_layout["chartWidth"], 150)
 
     @patch("app.discover_views.discover.get_discover_rows")
     def test_discover_match_signal_wraps_without_page_overflow(

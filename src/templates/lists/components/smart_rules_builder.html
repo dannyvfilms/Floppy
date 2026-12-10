@@ -62,7 +62,9 @@
     </div>
 
     <div class="contents" x-cloak x-show="!searchMode">
-      {% include "app/components/filter_menu.html" with filter_show_completed_date=True filter_hx_endpoint=list_filter_endpoint filter_hx_target="#items-view" filter_form_id="smart-filter-form" filter_data_id="smart-filter-data" filter_on_change="onRuleChange(0);" filter_show_ranges=True filter_show_media_types=True filter_data=smart_filter_data %}
+      {{ smart_filter_data|json_script:"smart-filter-data" }}
+      {% filter_bar endpoint=list_filter_endpoint target="#items-view" form_id="smart-filter-form" surface="list" ranges=True platform_multi=False state=active_smart_rules media_types=available_media_type_labels.items reorder=can_edit %}
+      {% include "app/components/filter_menu.html" with filter_suppress_data_script=True filter_show_completed_date=True filter_hx_endpoint=list_filter_endpoint filter_hx_target="#items-view" filter_form_id="smart-filter-form" filter_data_id="smart-filter-data" filter_on_change="onRuleChange(0);" filter_show_ranges=True filter_show_media_types=True filter_data=smart_filter_data %}
 
     <div class="relative filter-control" x-data="{ open: false }">
       <button class="flex items-center px-2 py-2 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
@@ -185,6 +187,7 @@
                 type="button">{% translate "Edit Item Order" %}</button>
       </div>
     </div>
+    {% endfilter_bar %}
 
     <div class="ml-auto flex items-center gap-2">
       {% if column_config %}

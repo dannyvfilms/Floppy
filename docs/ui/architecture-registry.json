@@ -1,5 +1,85 @@
 {
   "universal": {
+    "frontend/settings/HomeColorInput.jsx": {
+      "components": [
+        "HomeColorInput"
+      ],
+      "register": "SET-HOME",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Django page at 1280x900 and 390x844 compared with the previous page; Chromium tests cover save, drag reorder, nested filter levels, row menus at 1280/768/390 and list search (2026-12-07)."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Swatches rendered on iPhone 16e; hex dialog not opened."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/settings/HomeReorderList.jsx": {
+      "components": [
+        "HomeReorderList"
+      ],
+      "register": "SET-HOME",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Django page at 1280x900 and 390x844 compared with the previous page; Chromium tests cover save, drag reorder, nested filter levels, row menus at 1280/768/390 and list search (2026-12-07)."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Drag handles rendered on iPhone 16e; drag not performed."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/ui/InsightFrame.jsx": {
+      "components": [
+        "InsightFrame"
+      ],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "The web resolves InsightFrame.web.jsx."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iOS resolves InsightFrame.native.jsx; the summary cards rendered with their arrows."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Android resolves InsightFrame.native.jsx; the summary cards rendered with their arrows."
+        }
+      }
+    },
+    "frontend/ui/StatisticsInsights.jsx": {
+      "components": [
+        "StatisticsInsightBody"
+      ],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1440 and 390 px opened, expanded and dismissed all three sheets with a made-up library."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 simulator opened the three sheets and expanded a rating row."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on an Android API 35 emulator opened the three sheets."
+        }
+      }
+    },
     "frontend/ui/ScrollEdgeBlur.jsx": {
       "components": [
         "ScrollEdgeBlur"
@@ -1309,12 +1389,7 @@
         "StatisticsCharts",
         "StatisticsRhythmChart",
         "StatisticsHeatmapChart",
-        "StatisticsHoursByMediaTypeChart",
         "StatisticsHoursChart",
-        "StatisticsStatusCompositionChart",
-        "StatisticsRatingDistributionChart",
-        "StatisticsStatusBreakdownChart",
-        "StatisticsCompletionChart",
         "StatisticsFeaturedRepeat"
       ],
       "register": "STATISTICS",
@@ -1642,12 +1717,12 @@
       "register": "SET-HOME",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Expo Home at 375x812: invalid colour rejected, TV Shows colour saved/restored and Django confirmed; All media dragged below TV Shows, saved/restored and Django confirmed; Label appearance dropdown Outline saved and Soft restored with web confirmation. Shared row drag/expanded filters remain unverified."
+          "status": "verified",
+          "evidence": "Django page at 1280x900 and 390x844 compared with the previous page; Chromium tests cover save, drag reorder, nested filter levels, row menus at 1280/768/390 and list search (2026-12-07)."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "iPhone 16e, iOS 18.6, Expo Go: section expanded, rows and Status menu inspected, a status change saved and confirmed on the server (2026-12-07)."
         },
         "android": {
           "status": "unverified",
@@ -1659,8 +1734,6 @@
       "components": [
         "StatisticsComparison",
         "StatisticsRoleLeaders",
-        "StatisticsStudioFootprint",
-        "StatisticsTasteSignals",
         "StatisticsTalentSection",
         "StatisticsMediaTypeOverview",
         "StatisticsMediaTypeOverviews"
@@ -2674,6 +2747,26 @@
         }
       }
     },
+    "frontend/ui/MetadataPanel.jsx": {
+      "components": [
+        "MetadataSection"
+      ],
+      "register": "METADATA-REVIEW",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium desktop: Match, Metadata Provider, Language, Move to Anime (with search results) and Custom Metadata render in the Tracking dialog as the Collection tab's grouped cards."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not mounted in Expo; the app's Metadata tab uses TrackTabsGrouped."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not mounted in Expo."
+        }
+      }
+    },
     "frontend/ui/MetadataReview.jsx": {
       "components": [
         "EpisodeOrdering",
@@ -3343,12 +3436,12 @@
       "register": "SET-HOME",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Expo Home Screen uses a single heading, shared drag presentation and inline save. Label appearance saved/restored and Django confirmed at 375x812; full parity incomplete."
+          "status": "verified",
+          "evidence": "Django page at 1280x900 and 390x844 compared with the previous page; Chromium tests cover save, drag reorder, nested filter levels, row menus at 1280/768/390 and list search (2026-12-07)."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "iPhone 16e, iOS 18.6, Expo Go: section expanded, rows and Status menu inspected, a status change saved and confirmed on the server (2026-12-07)."
         },
         "android": {
           "status": "unverified",
@@ -4251,6 +4344,95 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/settings/homeScreenModel.js": {
+      "components": [
+        "format",
+        "asList",
+        "statusValues",
+        "tagValues",
+        "mediaTypeValues",
+        "mediaSubviewValue",
+        "mediaSubviewLabel",
+        "filterPills",
+        "hasFilters",
+        "autoTitle",
+        "rowPlaceholder",
+        "sectionPreview",
+        "sortChoices",
+        "defaultDirection",
+        "chooseSort",
+        "defaultFilters",
+        "newRow",
+        "filterMenuFields",
+        "fieldSelectionLabel",
+        "isOptionSelected",
+        "applyFilter",
+        "toggleStatus",
+        "isStatusSelected",
+        "clearFilters",
+        "nextTagMode",
+        "savePayload"
+      ],
+      "register": "SET-HOME",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Django page at 1280x900 and 390x844 compared with the previous page; Chromium tests cover save, drag reorder, nested filter levels, row menus at 1280/768/390 and list search (2026-12-07)."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16e, iOS 18.6, Expo Go: section expanded, rows and Status menu inspected, a status change saved and confirmed on the server (2026-12-07)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/ui/statisticsInsights.mjs": {
+      "components": [
+        "formatMinutes",
+        "activeDays",
+        "activityInsight",
+        "ratingInsight",
+        "statusInsight"
+      ],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1440 and 390 px opened, expanded and dismissed all three sheets with a made-up library. Logic tests cover the models."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 simulator opened the three sheets and expanded a rating row."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on an Android API 35 emulator opened the three sheets."
+        }
+      }
+    },
+    "frontend/ui/statisticsSummaryMerge.mjs": {
+      "components": [
+        "mergeSummary"
+      ],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium showed the mixed and single media-type summaries; logic tests cover the merge."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not exercised with a media-type selection on a simulator."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not exercised with a media-type selection on an emulator."
+        }
+      }
+    },
     "frontend/ui/statisticsHighlightScope.js": {
       "components": ["statisticsHighlightScope"],
       "register": "STATISTICS",
@@ -4889,7 +5071,6 @@
         "creditCardModel",
         "dlcCardModel",
         "relatedCardModel",
-        "rankedRowModel",
         "musicAlbumCardModel",
         "musicRelationCardModel",
         "musicTrackRowModel",
@@ -5047,6 +5228,138 @@
     }
   },
   "platform": {
+    "frontend/settings/HomeColorInput.native.jsx": {
+      "kind": "presentation",
+      "components": [
+        "HomeColorInput"
+      ],
+      "register": "SET-HOME",
+      "purpose": "Swatch and hex dialog, because the app has no system colour picker.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Native only."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Swatches rendered on iPhone 16e; hex dialog not opened."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/settings/HomeColorInput.web.jsx": {
+      "kind": "presentation",
+      "components": [
+        "HomeColorInput"
+      ],
+      "register": "SET-HOME",
+      "purpose": "The browser's own colour input for a section's label colour.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Django page at 1280x900 and 390x844 compared with the previous page; Chromium tests cover save, drag reorder, nested filter levels, row menus at 1280/768/390 and list search (2026-12-07)."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Web only."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/settings/HomeReorderList.native.jsx": {
+      "kind": "presentation",
+      "components": [
+        "HomeReorderList"
+      ],
+      "register": "SET-HOME",
+      "purpose": "Native drag by handle only, so a row drag never takes over scrolling.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Native only."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Drag handles rendered on iPhone 16e; drag not performed."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/settings/HomeReorderList.web.jsx": {
+      "kind": "presentation",
+      "components": [
+        "HomeReorderList"
+      ],
+      "register": "SET-HOME",
+      "purpose": "Browser drag adapter: SortableJS drags the whole Home section or row, with the handle-only list when SortableJS is absent.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Django page at 1280x900 and 390x844 compared with the previous page; Chromium tests cover save, drag reorder, nested filter levels, row menus at 1280/768/390 and list search (2026-12-07)."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Web only."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/ui/InsightFrame.native.jsx": {
+      "kind": "presentation",
+      "register": "STATISTICS",
+      "components": [
+        "InsightFrame"
+      ],
+      "purpose": "Plain wrapper around a summary card that opens details; native has no pointer hover.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "The web resolves InsightFrame.web.jsx."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "The summary cards rendered with their arrows on an iPhone 16 simulator."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "The summary cards rendered with their arrows on an API 35 emulator."
+        }
+      }
+    },
+    "frontend/ui/InsightFrame.web.jsx": {
+      "kind": "presentation",
+      "purpose": "Media card hover outline around a summary card that opens details; native has no pointer hover.",
+      "components": [
+        "InsightFrame"
+      ],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium showed the outline on hover."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Native resolves InsightFrame.jsx."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Native resolves InsightFrame.jsx."
+        }
+      }
+    },
     "frontend/ui/ScrollEdgeBlur.native.jsx": {
       "kind": "presentation",
       "register": "SHELL",
@@ -6517,6 +6830,10 @@
     }
   },
   "web_adapters": {
+    "frontend/settings/mountHomeScreen.jsx": {
+      "register": "SET-HOME",
+      "purpose": "Browser adapter for the shared Home screen editor: theme colours, list search and filter-field requests, and the Django form post that saves the page."
+    },
     "frontend/ui/mediaCardQuickStatus.web.js": {
       "register": "MEDIA-CARD",
       "purpose": "Browser transport for quick status changes using the session and consumption API."
@@ -6708,7 +7025,7 @@
     },
     "frontend/ui/mountFilterBar.jsx": {
       "register": "FILTERS",
-      "purpose": "Django/browser integration for the shared filter bar: mirror the page Alpine filter state, write media-type, status, sort, range and attribute-section intents into the existing form, and refresh through the existing htmx/URL boundary while the server toolbar remains the fallback."
+      "purpose": "Django/browser integration for the shared filter bar: mirror the page Alpine filter state, write media-type, status, sort, range and attribute-section intents into the existing form, toggle list order editing and smart-rule autosave where the page has them, and refresh through the existing htmx/URL boundary while the server toolbar remains the fallback."
     },
     "frontend/ui/mountHistoryFeed.jsx": {
       "register": "HISTORY",
@@ -6944,7 +7261,7 @@
     },
     "frontend/ui/rootStyle.web.js": {
       "register": "TOKENS",
-      "purpose": "Browser adapter that reads the theme's CSS variables on <html> for the web palette readers (every mount adapter and *Theme.web file). One getComputedStyle snapshot per task, dropped when <html> attributes, <head> stylesheets or the colour scheme change, so islands mounting together do not each force a full-page style recalculation. Web-only: native palettes are JavaScript tokens and never read computed styles."
+      "purpose": "Browser adapter that reads the theme's CSS variables on <html> for the web palette readers (every mount adapter and *Theme.web file). One getComputedStyle snapshot per task, dropped when <html> attributes, <head> stylesheets or the colour scheme change, so islands mounting together do not each force a full-page style recalculation. Web-only: native palettes are JavaScript tokens and never read computed styles. readRail() also reports the Duo status rail from the --rail-* variables; native uses the hinge signal instead."
     },
     "frontend/ui/basePath.web.js": {
       "register": "HOME",

@@ -275,7 +275,14 @@ function DiscoverBody({ tab, palette, labels, onDiscoverToggle }) {
   </View>;
 }
 
-function TabBody({ tab, palette, labels, handlers }) {
+function TabBody(props) {
+  const body = TabContent(props);
+  // A host may add its own controls under a loaded tab (Expo's record identity).
+  if (!props.tab?.footer || props.tab.status !== 'ready') return body;
+  return <View style={styles.stack}>{body}{props.tab.footer}</View>;
+}
+
+function TabContent({ tab, palette, labels, handlers }) {
   if (!tab || tab.id === 'general') return handlers.generalContent || null;
   if (tab.content) return tab.content;
   if (tab.status === 'loading') return <FormStatus message={labels.loading} tone="loading" palette={palette} />;

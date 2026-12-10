@@ -1,6 +1,6 @@
 import { Modal, ModalCloseButton } from './Modal';
 import { DropdownBackItem, DropdownField, DropdownHeading, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -70,6 +70,8 @@ const defaultLabels = {
   all: 'All',
   searchOptions: 'Search options',
   noOptions: 'No options found',
+  editOrder: 'Edit Item Order',
+  doneOrder: 'Done Editing Order',
 };
 
 function mergeLabels(labels) {
@@ -236,6 +238,8 @@ export function FilterBar({
   variant = 'full',
   showClear = true,
   trailing = null,
+  // { available, editing } from a surface whose items can be put in order by hand; other surfaces omit it.
+  reorder = null,
   onChange,
   onClear,
 }) {
@@ -270,6 +274,17 @@ export function FilterBar({
     }
     onChange?.(intent);
   }
+
+  // Starting and finishing swap the Sort control for a Done button, so keyboard focus follows the swap.
+  const ordering = Boolean(reorder?.editing);
+  const doneNode = useRef(null);
+  const wasOrdering = useRef(ordering);
+  useEffect(() => {
+    if (wasOrdering.current === ordering) return undefined;
+    wasOrdering.current = ordering;
+    const timer = setTimeout(() => (ordering ? doneNode : triggerNodes.sort).current?.focus?.(), 0);
+    return () => clearTimeout(timer);
+  }, [ordering]);
 
   function closeSheet() {
     setOpenSheet(null);
@@ -518,19 +533,27 @@ export function FilterBar({
         nodeRef={triggerNodes.status}
         styles={styles} />
 
-      {toolbar ? <View style={styles.sortControl}>
+      {toolbar && ordering ? <Pressable
+        ref={doneNode}
+        accessibilityRole="button"
+        accessibilityLabel={copy.doneOrder}
+        onPress={() => emit({ type: 'reorder', value: false })}
+        style={({ pressed }) => [styles.doneOrder, pressed && styles.pressed]}>
+        <Text style={styles.doneOrderText}>✓ {copy.doneOrder}</Text>
+      </Pressable> : toolbar ? <View style={styles.sortControl}>
         <Trigger
           label={`${copy.sort}: ${optionLabel(options.sorts, filters.sort)}`}
           value={optionLabel(options.sorts, filters.sort)}
           expanded={menu?.key === 'sort'}
           plain
-          caret={false}
+          caret={Boolean(reorder?.available)}
           disabled={isDisabled}
           onPress={(anchor) => pressTrigger('sort', anchor)}
           nodeRef={triggerNodes.sort}
           styles={styles} />
         {/* The arrow is its own control: it flips the direction, so the dropdown has no direction rows. */}
-        <Pressable
+        {/* A hand-made order has no direction, so it gets the menu caret and no arrow. */}
+        {reorder?.available ? null : <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${copy.sort} ${filters.direction === 'asc' ? copy.descending : copy.ascending}`}
           accessibilityState={{ disabled: isDisabled }}
@@ -538,7 +561,7 @@ export function FilterBar({
           onPress={() => emit({ type: 'set', key: 'direction', value: filters.direction === 'asc' ? 'desc' : 'asc' })}
           style={({ pressed }) => [styles.sortArrow, pressed && styles.pressed]}>
           <View style={filters.direction === 'asc' ? styles.caretUp : styles.caret} />
-        </Pressable>
+        </Pressable>}
       </View> : <Trigger
         label={`${copy.sort}: ${optionLabel(options.sorts, filters.sort)} ${filters.direction === 'asc' ? copy.ascending : copy.descending}`}
         value={sortValue}
@@ -689,6 +712,12 @@ export function FilterBar({
           return rows;
         })() : null}
       </ScrollView>
+      {/* Outside the scroll area: a short screen scrolls the sorts, never this action out of sight. */}
+      {menu?.key === 'sort' && !panel && reorder?.available ? <>
+        <DropdownSeparator palette={menuPalette} />
+        <DropdownItem label={copy.editOrder} palette={menuPalette}
+          onPress={() => { setMenu(null); emit({ type: 'reorder', value: true }); }} />
+      </> : null}
     </DropdownMenu> : null}
 
     <Modal
@@ -1118,6 +1147,8 @@ function createStyles(colors, compact) {
       borderRightColor: 'transparent',
       borderTopColor: colors.textSecondary,
     },
+    doneOrder: { height: 40, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 6, backgroundColor: colors.primary || colors.accent },
+    doneOrderText: { color: colors.primaryText || colors.accentText, fontSize: 14 },
     sortControl: { flexDirection: 'row', alignItems: 'center' },
     sortArrow: { minWidth: 32, minHeight: 36, alignItems: 'center', justifyContent: 'center' },
     caretUp: {
