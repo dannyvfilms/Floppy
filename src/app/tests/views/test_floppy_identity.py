@@ -14,6 +14,7 @@ from app.services.floppy_identity import (
     identity_controls,
     identity_for_item,
     member_item_ids,
+    record_key,
 )
 from app.services.metadata_fields import write_metadata_override
 from integrations.models import ExternalReference, SourcePlaybackEvent
@@ -55,6 +56,28 @@ class CanonicalDetailsTests(TestCase):
     def _post(self, client, **payload):
         props = client.get(self.detail).wsgi_request.floppy_controls
         return client.post(self.action, {"intent": props["token"], **payload})
+
+    def test_controls_are_matched_to_the_records_own_track_window(self):
+        self.client.force_login(self.user)
+        episode = Item.objects.create(
+            source="tmdb",
+            media_id="10",
+            media_type="episode",
+            title="Pilot",
+            season_number=1,
+            episode_number=2,
+        )
+        url = reverse(
+            "floppy_identity_detail", args=["episode", identity_for_item(episode).pk]
+        )
+        with patch(
+            "app.floppy_identity_views.views.episode_details",
+            return_value=HttpResponse("ok"),
+        ):
+            props = self.client.get(url).wsgi_request.floppy_controls
+        self.assertEqual(props["record"], "tmdb:episode:10:1:2")
+        self.assertEqual(record_key("tmdb", "episode", "10", 1, 2), props["record"])
+        self.assertEqual(record_key("tmdb", "anime", "10"), "tmdb:show:10::")
 
     def test_public_metadata_and_permanent_legacy_bookmarks_for_all_four_kinds(self):
         cases = [

@@ -376,9 +376,10 @@ export default function DetailScreen({ params, onBack, navigate }) {
       onOpenPerson={model?.identity?.source ? openPerson : undefined}
       onOpenStudio={openStudio}
       actionsSlot={features.actionsSlot}
-      scoreSlot={features.headerSlot || features.scoreSlot || model?.floppy
-        ? <>{features.headerSlot}{features.scoreSlot}{model?.floppy ? <FloppyIdentityControls
+      scoreSlot={features.headerSlot || features.scoreSlot || model?.floppy?.metadata_archived
+        ? <>{features.headerSlot}{features.scoreSlot}{model?.floppy?.metadata_archived ? <FloppyIdentityControls
           key={model.floppy.floppy_id}
+          // Only an archived record, which has no Track sheet, shows these on the page.
           // Expo opens typed identities directly. Legacy bookmark choices belong to the web route.
           model={{ ...model.floppy,
             canonical_url: resolveServerUrl(canonicalUrl, serverUrl),

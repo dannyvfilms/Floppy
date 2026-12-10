@@ -308,6 +308,13 @@ def can_view_identity(identity, viewer, *, public_list=None):
     return False
 
 
+def record_key(source, media_type, media_id, season_number=None, episode_number=None):
+    """Match a Track window to the detail page's own record."""
+    kind = {"tv": "show", "anime": "show"}.get(media_type, media_type)
+    parts = (source, kind, media_id, season_number, episode_number)
+    return ":".join("" if part is None else str(part) for part in parts)
+
+
 def identity_controls(identity, viewer, *, public_list=None, owned_tracker=None):
     """Present only the editions, links and actions available in this reading context."""
     from integrations.external_references import playback_source_records

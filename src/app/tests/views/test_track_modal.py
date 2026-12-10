@@ -367,6 +367,18 @@ class TrackModalViewTests(TestCase):
         self.assertContains(response, "enter a URL")
         self.assertContains(response, "Metadata Provider")
         self.assertContains(response, "Fix match")
+        # Each section mounts the shared card over its server fallback and keeps
+        # the same destination for saving.
+        sections = response.context["metadata_sections"]
+        self.assertIn("match", sections)
+        self.assertContains(response, "data-metadata-section-root", html=False)
+        self.assertContains(response, sections["match"]["propsId"], html=False)
+        provider = sections["provider"]["model"]
+        self.assertEqual(provider["submit"]["values"]["return_url"], "/home")
+        self.assertIn(
+            provider["rows"][0]["value"],
+            [option["value"] for option in provider["rows"][0]["options"]],
+        )
         self.assertContains(response, "Custom")
         self.assertContains(response, "Currently visible in Discover.")
         self.assertContains(response, 'hx-post="/discover/toggle-hidden"', html=False)
