@@ -660,6 +660,7 @@ Status: `Partial / coexisting` — Expo uses the shared detail composition; the 
 - `frontend/ui/DetailComposition.jsx`
 - `frontend/ui/DetailPage.jsx` (action bar, score row with named Tomatometer and Popcornmeter cards, collection, notes, related grid, issue and episode cards; mounted by `expo/app/surfaces/DetailFeatures.jsx`)
 - `frontend/ui/DetailEpisode.jsx` (episode title line and picker; mounted by `expo/app/surfaces/DetailFeatures.jsx`)
+- 2026-11-23 native Track sheet progress cap: `expo/app/surfaces/mediaCardTransport.js` (`progressMax`).
 
 ## CHILDREN
 
@@ -882,14 +883,14 @@ Status: `Legacy`
 
 Status: `Partial / coexisting`. Web mounts `TvProviderSwitch` over the server form. The form remains the no-JavaScript fallback. Expo submits bulk moves from provider settings.
 
-- `frontend/ui/MetadataReview.jsx` owns `TvProviderSwitch` and `FloppyIdentityControls` (reusing shared `Disclosure` from `frontend/providers/MetadataFields.jsx` with uniform 36px touch targets and compact vertical pairing). The identity disclosure presents a permanent link, authorized record corrections, personal integration source records, retained relationships and edition-specific watches. Ambiguous provider bookmarks list the visible original records. A removed movie or episode shows the original title and the viewing account’s retained watches, with dates from the shared watch summary.
+- `frontend/ui/MetadataReview.jsx` owns `TvProviderSwitch` and `FloppyIdentityControls` (the Floppy ID and Metadata fields disclosures are the shared `CollectionDisclosureRow` card rows from `frontend/ui/CollectionCopies.jsx`). The identity disclosure presents a permanent link, authorized record corrections, personal integration source records, retained relationships and edition-specific watches. Ambiguous provider bookmarks list the visible original records. A removed movie or episode shows the original title and the viewing account’s retained watches, with dates from the shared watch summary.
 - `frontend/ui/floppyIdentity.js` owns pure permanent-address parsing, Floppy action-path validation, metadata-field request building, edition choice formatting, and metadata field/provider label constants shared across `MetadataReview.jsx`, `TrackForm.jsx`, `MetadataFields.jsx`, `mountMetadataReview.jsx`, and Expo transports.
 - `frontend/ui/mountMetadataReview.jsx` posts Django's signed CSRF-protected forms (reusing `submitNativeForm` and `readThemePalette` from `frontend/providers/transport.web.js`), observes `document.documentElement` theme attribute changes via `MutationObserver` so live theme switches repaint mounted islands without reload, and opens provider-bookmark choices. The web provider-switch confirmation uses the resolved theme palette (`--color-accent`, `--color-warning-text`, `--color-error-text`, `--color-status-clean`) and shared `Button`, and submits the signed `switch_revision` from the Django view.
-- `expo/app/screens/DetailScreen.jsx` mounts the same identity controls and dispatches actions through `expo/app/data/detailTransport.js`. `src/app/services/floppy_identity.py` supplies the server-authorized capabilities to both transports.
+- `expo/app/screens/DetailScreen.jsx` mounts the same identity controls only for archived records, which have no Track sheet; Expo Track sheets add them in the Metadata tab through `TrackIdentityFooter.jsx`. Actions dispatch through `expo/app/data/detailTransport.js`. `src/app/services/floppy_identity.py` supplies the server-authorized capabilities to both transports.
 - `src/integrations/external_references.py` scopes attached and detached source records to their owner and applies the chosen target.
 - `src/app/metadata_sync_views.py` (web review, reason and submit)
 - `expo/app/screens/ProviderDetailScreen.jsx` and `expo/app/data/providersTransportCore.js` (native bulk action)
-- The metadata panel and library-move results remain server-owned on web; the move is available when its destination library is enabled even if the source is disabled. Expo has no per-title move consumer. Retire these templates when the shared move flow and native transport replace them. Browser, iOS and Android runtime verification of this availability change are pending.
+- The metadata panel's sections mount the shared `MetadataSection` cards over their server forms on web, and the library-move results remain server-owned; the move is available when its destination library is enabled even if the source is disabled. Expo has no per-title move consumer. Retire these templates when the shared move flow and native transport replace them. Browser, iOS and Android runtime verification of this availability change are pending.
 - `src/static/js/episodeOrderReview.js` (Alpine fallback for the episode-order review; like `EpisodeOrderingAdapter` in `mountMetadataReview.jsx` it posts one JSON `rows` field, read by `src/app/episode_order_views.py`)
 - `src/templates/app/components/floppy_identity_controls.html` (signed no-JavaScript fallback rendered below the top hero block on movie, show, season and episode pages)
 - `src/templates/app/components/library_move_results.html`
@@ -1009,8 +1010,11 @@ Native ListsPageView/ListCard hide metadata through an opt-in prop, and ListDeta
 - `src/templates/lists/components/list_table_rows.html`
 - `src/templates/lists/components/list_toggle_refresh_handler.html`
 - `src/templates/lists/components/list_visibility_chips.html`
+- `src/templates/lists/components/list_actions.html`
+- `src/templates/lists/components/list_actions_menu.html`
+- `src/templates/lists/components/list_information.html`
+- `src/templates/lists/components/list_information_trigger.html`
 - `src/templates/lists/components/media_grid.html`
-- `src/templates/lists/components/media_type_breakdown_button.html`
 - `src/templates/lists/components/sidebar_pin_action.html`
 - `src/templates/lists/custom_lists.html`
 - `src/templates/lists/list_activity.html`
@@ -1369,7 +1373,11 @@ Native device sign-in uses the first-party Floppy app client and a full-access t
 - `src/templates/users/password_recover.html`
 - `frontend/auth/AuthEntrance.jsx`
 - `expo/App.js` (the signed-out Expo entrance centers the shared auth form and logo with the same animated keyboard overlap as the search media-type dropdown in `expo/app/data/useKeyboardOverlap.js`, through opening and dismissal; Django sign-in uses the hosting server).
-- `expo/app/screens/ListDetailScreen.jsx` (native list detail with the media type breakdown popover; consumers of `FilterBar`, `ListResults`, `BulkActionBar`, `ListMembership`)
+- `expo/app/screens/ListDetailScreen.jsx` (native list detail with the shared List Information panel and floating information button; consumers of `FilterBar`, `ListResults`, `BulkActionBar`, `ListMembership`)
+- `frontend/ui/ListInformation.jsx` (shared List Information panel/modal; its completion and media-type bars reuse `CollectionSummaryCard` from `CollectionCopies.jsx`, the Collection Summary card's expandable stacked-bar shape, mirrored in the web Alpine adapter)
+- `expo/app/routes/list-preview.jsx` (review-only fixture route for list detail captures)
+- `frontend/ui/FloatingActionButton.jsx` (shared floating action button disc)
+- `expo/app/surfaces/FloatingActionTrigger.jsx` and `FloatingActionTrigger.ios.jsx` (safe-area/Liquid Glass placement for the floating button; Statistics triggers delegate here)
 - `expo/app/screens/LibraryScreen.jsx`, `expo/app/surfaces/LibraryBulkActions.jsx` (native Library header, settings gear `ActionMenu` and `FilterBar variant="toolbar" showClear={false}`; `showClear` is the new `FilterBar` prop that hides the inline Clear button, whose reset stays in the Filters sheet)
 - `expo/app/surfaces/shellContext.js` (open page's media type for the header search), `expo/app/data/userDate.js` (+ `userDate.test.mjs`) (server time zone and user date format), `expo/app/data/accountDisplay.js` (display preferences from `/api/v1/user/preferences/`)
 - `expo/app/screens/AuthScreen.jsx`
@@ -1818,3 +1826,6 @@ List order editing (issue #2280, 2026-12-07): `src/templates/lists/list_detail.h
 `src/templates/lists/components/smart_rules_builder.html` wrap their toolbars in `filter_bar reorder=can_edit`;
 `frontend/ui/mountFilterBar.jsx` reads and writes the page's `isOrderEditing`; `frontend/ui/FilterBar.jsx`
 draws the actions. Sortable and the reorder endpoints stay in the list templates and `src/lists/views_add_reorder.py`.
+
+- Record identity placement (2026-12-06): `floppy_identity_controls.html` and `media_metadata_panel.html` (web), `expo/app/surfaces/TrackIdentityFooter.jsx` (consumers `DetailFeatures.jsx` and `MediaCardSlot.jsx`), `floppyModel` in `expo/app/data/detailTransportCore.js` (consumers `DetailSlot.jsx` and `mediaCardTransport.js`), and the tab `footer` in `frontend/ui/TrackFormTabs.jsx` put `FloppyIdentityControls` in the Track dialog's Metadata tab. `DetailScreen.jsx` renders them on the page only for archived records.
+- `frontend/ui/MetadataPanel.jsx` (Metadata tab cards, 2026-12-06; web adapter `mountMetadataSection` in `frontend/ui/mountMetadataReview.jsx`, props from `src/app/metadata_panel.py`, fallback `media_metadata_panel.html`). `CollectionDisclosureRow` in `CollectionCopies.jsx` is used by `FloppyIdentityControls` and `providers/MetadataFields.jsx`.

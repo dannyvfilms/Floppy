@@ -965,3 +965,26 @@ export function trackingFromPayloads({ identity, metadata, state } = {}) {
 }
 
 export const DETAIL_STATUS_LABELS = STATUS_LABELS;
+
+/** The identity controls' model from a detail response, or null for a record without a Floppy ID. */
+export function floppyModel(response, serverUrl) {
+  if (!response?.floppy_id) return null;
+  const { floppy_id, floppy_kind, canonical_url, identity_actions, editions, relationships, watch_operation_id, source_records, source_records_more } = response;
+  const model = {
+    floppy_id, floppy_kind, canonical_url, identity_actions, editions, relationships, watch_operation_id, source_records, source_records_more,
+    field_selection: response.field_selection && Object.fromEntries(Object.entries(response.field_selection).map(([key, row]) => [
+      key, row.image_url ? { ...row, image_url: resolveServerUrl(row.image_url, serverUrl) } : row,
+    ])),
+    provider_ratings: response.provider_ratings,
+    metadata_active_fields: response.metadata_active_fields,
+    rating_visibility: response.rating_visibility,
+    metadata_field_url_template: response.metadata_field_url_template,
+  };
+  if (Number.isInteger(response.watch_count)) model.watch_count = response.watch_count;
+  if (response.source_available === false) {
+    model.metadata_archived = true;
+    model.unavailable_title = response.unavailable_title ?? response.title;
+    if (Array.isArray(response.watches)) model.watches = response.watches;
+  }
+  return model;
+}

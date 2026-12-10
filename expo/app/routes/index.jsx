@@ -4,6 +4,7 @@ import { subscribeTheme } from '../themeState';
 import RailPreview from './rail-preview';
 import SearchPreview from './search-preview';
 import SheetPreview from './sheet-preview';
+import ListPreview from './list-preview';
 
 export default function Index() {
   // A theme change re-renders the whole app in place (new element, same
@@ -12,5 +13,6 @@ export default function Index() {
   useEffect(() => subscribeTheme(() => setVersion(count => count + 1)), []);
   if (process.env.EXPO_PUBLIC_SEARCH_PREVIEW === '1') return <SearchPreview />;
   if (process.env.EXPO_PUBLIC_SHEET_PREVIEW === '1') return <SheetPreview />;
+  if (process.env.EXPO_PUBLIC_LIST_PREVIEW === '1') return <ListPreview />;
   return process.env.EXPO_PUBLIC_RAIL_PREVIEW === '1' ? <RailPreview /> : <App />;
 }

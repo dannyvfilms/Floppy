@@ -48,7 +48,7 @@ const defaultLabels = {
   noResultsTitle: 'No results found',
   noResultsSearch: "We couldn't find any matches. Try a different search or adjust your filters.",
   noResultsFilters: "We couldn't find any matches with the current filters.",
-  recommend: 'Recommend Item',
+  recommend: 'Add Recommendation',
   emptyTitle: 'No items in this list yet',
   emptyCopy: 'Start adding your favorite media to build your collection.',
   emptyReadOnly: 'This list is empty.',
