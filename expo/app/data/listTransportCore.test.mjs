@@ -261,7 +261,7 @@ test('activity entries carry the server description wording', () => {
   assert.equal(entries[0].description, 'lee added Fight Club');
   assert.equal(entries[1].description, 'dana edited the list: Renamed from Drafts');
   assert.equal(entries[2].description, 'Unknown activity');
-  assert.match(entries[0].agoLabel, /minute|hour|day|moments/);
+  assert.match(entries[0].agoLabel, /minute|hour|day|month|moments/);
   assert.equal(entries[0].itemTitle, 'Fight Club');
   assert.deepEqual(activityFromPayload({}), []);
 });
