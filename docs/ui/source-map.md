@@ -1107,6 +1107,7 @@ Status: `Web Migrated`
 - `frontend/settings/mountHomeScreen.jsx` (browser adapter)
 - `frontend/pages/SettingsHomeScreenView.jsx`, `expo/app/surfaces/HomeSettingsSlot.jsx`
 - Shared `DropdownMenu.jsx` (mapped under `FORM-CONTROLS`): optional `onRequestClose` so Escape can step up one menu level; other consumers unchanged.
+- Unified row filters (#2357): `HomeScreenEditor` draws one Filter chip per library row whose menu lists every `homeScreenModel.filterMenuFields` entry (Status included, server order) with its active value; `applyFilter` touches only the chosen field. Sort remains a separate chip. Same component on web (`mountHomeScreen`) and Expo (`HomeSettingsSlot`); no payload change.
 - `src/templates/users/home_screen.html`: page shell, props and save form only.
 
 ## SET-PROVIDERS
