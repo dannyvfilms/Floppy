@@ -763,6 +763,8 @@ Status: `Legacy`
 
 Native CollectionFieldManager consumes all server media and field choices; CollectionBrowser can opt into its existing media-type rows from the sort sheet. Both expose checked state, and the native manager opens as a separate modal while web expands it inline. Web editor and Collection browser remain server-owned. Browser custom-field sorting exercised on both, grouped-row and accessibility recheck pending; iOS and Android not verified.
 
+Collection page primary action (#2358): `frontend/ui/mountCollectionBrowser.jsx` (web adapter) fetches `collection_modal` HTML (`modalUrl` per item from `src/app/collection_views.py`, `entry_id` focuses that copy via `focus_entry_id` in `collection_entry_summary.html`) into a portal overlay with a secondary media-details link; `frontend/ui/CollectionBrowser.jsx` passes card handlers to `renderCard` hosts; Expo `expo/app/screens/CollectionScreen.jsx` passes only `onOpenCopy` so grid/rows/table open `CollectionCopyDialog` (`frontend/ui/CollectionCopies.jsx`: `focusedCopyId` highlight, `onOpenDetails` secondary action, per-copy `customSummary`). Status: Partial/coexisting; web modal stays server-rendered. Browser before/after + edit/delete/Escape drive-throughs verified; iOS Expo Go install blocked after repeated attempts (see component register), Android not verified.
+
 - `src/templates/app/collection_list.html`
 - `src/templates/app/components/collection_entry_summary.html`
 - `src/templates/app/components/collection_form_fields.html`

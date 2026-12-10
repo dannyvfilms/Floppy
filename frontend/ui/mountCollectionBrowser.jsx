@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Pressable, Text, View } from 'react-native';
 import { mountRoot } from '../settings/root';
 import { CollectionView } from '../pages/CollectionView';
 import { MediaCard } from './MediaCard.web';
@@ -70,6 +72,34 @@ function Adapter({ host, props }) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadingGroups, setLoadingGroups] = useState({});
   const loading = useRef(false);
+  // The copy dialog reuses the media page's server-rendered Collection
+  // modal (populated edit/add forms and write endpoints). The adapter
+  // hosts it in an RN-primitive portal shell and lets htmx swap the
+  // fragment in (the mountMetadataReview pattern); saves and deletes
+  // keep the server forms' own redirect/reload behaviour, so the page
+  // behind never shows stale copies or counts.
+  const [copyDialog, setCopyDialog] = useState(null);
+  const copyContainerRef = useRef(null);
+  const copyPanelRef = useRef(null);
+  const copyReturnFocus = useRef(null);
+  const closeCopyRef = useRef(() => {});
+
+  function closeCopy() {
+    setCopyDialog(null);
+    const target = copyReturnFocus.current;
+    if (target?.isConnected) window.requestAnimationFrame(() => target.focus?.());
+  }
+
+  useEffect(() => { closeCopyRef.current = closeCopy; });
+
+  function openCopy(item) {
+    if (!item?.modalUrl) {
+      assign(item?.href);
+      return;
+    }
+    copyReturnFocus.current = document.activeElement;
+    setCopyDialog({ item, status: 'loading' });
+  }
 
   useEffect(() => {
     const update = () => setPalette(readPalette());
@@ -147,6 +177,73 @@ function Adapter({ host, props }) {
   }));
 
   useEffect(() => {
+    if (copyDialog?.status !== 'loading') return undefined;
+    const container = copyContainerRef.current;
+    const { item } = copyDialog;
+    if (!container || !window.htmx?.ajax) {
+      assign(item.href);
+      return undefined;
+    }
+    const url = new URL(item.modalUrl, window.location.href);
+    url.searchParams.set('entry_id', String(item.id));
+    url.searchParams.set('return_url', window.location.pathname);
+    let cancelled = false;
+    window.htmx.ajax('GET', url.pathname + url.search, { target: container, swap: 'innerHTML' })
+      .then(() => {
+        if (!cancelled) {
+          setCopyDialog(current => (current?.item.id === item.id && current?.status === 'loading'
+            ? { item, status: 'ready' } : current));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCopyDialog(current => (current?.item.id === item.id && current?.status === 'loading'
+            ? { item, status: 'error' } : current));
+        }
+      });
+    return () => { cancelled = true; };
+  }, [copyDialog?.status, copyDialog?.item.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (copyDialog?.status !== 'ready') return undefined;
+    const container = copyContainerRef.current;
+    if (!container) return undefined;
+    // A login redirect or error page swapped in instead of the modal has
+    // no copy form; show the error state with the details fallback.
+    if (!container.querySelector('#collection-add-form')) {
+      setCopyDialog(current => (current?.item.id === copyDialog.item.id ? { ...current, status: 'error' } : current));
+      return undefined;
+    }
+    // The server modal's close button clears an Alpine flag on the media
+    // page; capture-phase interception closes this overlay instead.
+    const onClick = event => {
+      const button = event.target.closest?.('button');
+      if (button?.getAttribute('@click')?.includes('collectionOpen')) {
+        event.stopPropagation();
+        closeCopyRef.current();
+      }
+    };
+    container.addEventListener('click', onClick, true);
+    container.querySelector('[data-collection-focused-entry]')?.scrollIntoView?.({ block: 'center' });
+    copyPanelRef.current?.querySelector?.('[data-testid="collection-copy-close"]')?.focus?.();
+    return () => container.removeEventListener('click', onClick, true);
+  }, [copyDialog?.status, copyDialog?.item.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!copyDialog) return undefined;
+    const onKeyDown = event => {
+      if (event.key === 'Escape') closeCopyRef.current();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    const previousOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.documentElement.style.overflow = previousOverflow;
+    };
+  }, [!!copyDialog]);
+
+  useEffect(() => {
     if (!model.nextUrl || typeof IntersectionObserver === 'undefined') return undefined;
     let observer;
     let frame = window.requestAnimationFrame(() => {
@@ -163,25 +260,76 @@ function Adapter({ host, props }) {
     };
   }, [model.nextUrl, model.items.length]);
 
-  return <CollectionView
-    title=""
-    subtitle=""
-    items={model.items || []}
-    groups={model.groups ? groups : null}
-    filters={model.filters || {}}
-    options={model.options || {}}
-    labels={props.labels}
-    palette={palette}
-    chrome={false}
-    resultCount={model.resultCount}
-    hasMore={!!model.nextUrl}
-    loadingMore={loadingMore}
-    tableColumns={model.tableColumns}
-    onOpenCopy={item => assign(item.href)}
-    onLoadMore={loadMore}
-    onLoadMoreGroup={loadMoreGroup}
-    renderCard={item => <MediaCard model={item.card} labels={props.labels} host={host} standalone
-      variant={item.card?.shape === 'square' ? 'grid-square' : 'grid'} />} />;
+  const detailsLabel = props.labels?.openDetails || props.labels?.openMediaDetails || 'Open media details';
+  const closeLabel = props.labels?.close || 'Close';
+
+  return <>
+    <CollectionView
+      title=""
+      subtitle=""
+      items={model.items || []}
+      groups={model.groups ? groups : null}
+      filters={model.filters || {}}
+      options={model.options || {}}
+      labels={props.labels}
+      palette={palette}
+      chrome={false}
+      resultCount={model.resultCount}
+      hasMore={!!model.nextUrl}
+      loadingMore={loadingMore}
+      tableColumns={model.tableColumns}
+      onOpenCopy={openCopy}
+      onLoadMore={loadMore}
+      onLoadMoreGroup={loadMoreGroup}
+      renderCard={(item, handlers) => <MediaCard model={item.card} labels={props.labels} host={host} standalone
+        onOpen={handlers?.onOpen}
+        variant={item.card?.shape === 'square' ? 'grid-square' : 'grid'} />} />
+    {copyDialog ? createPortal(<View style={{
+      position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, zIndex: 50,
+      backgroundColor: 'rgba(0, 0, 0, 0.5)', alignItems: 'center', justifyContent: 'center', padding: 16,
+    }}>
+      <Pressable
+        accessibilityRole="button" accessibilityLabel={closeLabel}
+        onPress={closeCopy}
+        style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+      <View
+        ref={copyPanelRef}
+        accessibilityRole="dialog" accessibilityLabel={copyDialog.item.title}
+        style={{
+          width: '100%', maxWidth: 672, maxHeight: '90vh', overflowY: 'auto',
+          backgroundColor: palette.surface, borderRadius: 8,
+        }}>
+        <View style={{
+          flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+          paddingHorizontal: 24, paddingTop: 16,
+        }}>
+          <Pressable accessibilityRole="link" onPress={() => assign(copyDialog.item.href)}>
+            <Text style={{ color: palette.link, fontSize: 14 }}>{detailsLabel}</Text>
+          </Pressable>
+          <Pressable
+            testID="collection-copy-close"
+            accessibilityRole="button" accessibilityLabel={closeLabel}
+            onPress={closeCopy} hitSlop={8}>
+            <Text style={{ color: palette.textMuted, fontSize: 20, padding: 4 }}>×</Text>
+          </Pressable>
+        </View>
+        {copyDialog.status === 'loading' ? <Text style={{
+          padding: 32, textAlign: 'center', fontSize: 14, color: palette.textMuted,
+        }}>
+          {props.labels?.loadingCollection || 'Loading collection…'}
+        </Text> : null}
+        {copyDialog.status === 'error' ? <View style={{ padding: 32, alignItems: 'center' }}>
+          <Text style={{ fontSize: 14, color: palette.text }}>
+            {props.labels?.collectionUnavailable || 'The collection could not be loaded.'}
+          </Text>
+          <Pressable accessibilityRole="link" onPress={() => assign(copyDialog.item.href)} style={{ marginTop: 8 }}>
+            <Text style={{ color: palette.link, fontSize: 14 }}>{detailsLabel}</Text>
+          </Pressable>
+        </View> : null}
+        <View ref={copyContainerRef} />
+      </View>
+    </View>, document.body) : null}
+  </>;
 }
 
 export function mountCollectionBrowser(host, props) {
