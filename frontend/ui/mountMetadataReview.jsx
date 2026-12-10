@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
 import {
   EpisodeOrdering,
@@ -6,6 +7,7 @@ import {
   MetadataMatchResults,
   TvProviderSwitch,
 } from './MetadataReview';
+import { MetadataSection } from './MetadataPanel';
 import { rootStyle } from './rootStyle.web';
 import { copyText } from './clipboard.web';
 import { metadataFieldRequest } from './floppyIdentity';
@@ -142,7 +144,7 @@ export function mountEpisodeOrdering(host, props) {
 
 function FloppyIdentityAdapter({ model, props }) {
   const palette = useLivePalette();
-  return <FloppyIdentityControls model={model} palette={palette} onCopy={copyText}
+  return <FloppyIdentityControls model={model} palette={palette} variant="web" onCopy={copyText}
     linkProps={url => ({ href: url })} onOpen={navigate}
     onSaveField={async (field, value) => {
       const req = metadataFieldRequest(model.metadata_field_url_template, field, value);
@@ -167,3 +169,51 @@ export function mountMetadataMatchResults(host, props) {
   return mountRoot(host, <MetadataMatchResultsAdapter host={host} props={props} />);
 }
 
+function MetadataSectionAdapter({ host, props }) {
+  const palette = useLivePalette();
+  const { model } = props;
+  const [values, setValues] = useState(() => Object.fromEntries((model.rows || [])
+    .filter(row => row.name).map(row => [row.name, row.value ?? ''])));
+  const [query, setQuery] = useState('');
+  const [busy, setBusy] = useState(false);
+  const results = useRef(null);
+  const timer = useRef(null);
+
+  // With no Save button of its own, the value travels with the General tab's form.
+  useEffect(() => {
+    if (!model.formId) return undefined;
+    const inputs = Object.entries(values).map(([name, value]) => {
+      const input = Object.assign(document.createElement('input'), { type: 'hidden', name, value });
+      input.setAttribute('form', model.formId);
+      host.after(input);
+      return input;
+    });
+    return () => inputs.forEach(input => input.remove());
+  }, [host, model.formId, values]);
+
+  function search(text) {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      if (!results.current) return;
+      const url = new URL(model.search.url, window.location.origin);
+      url.searchParams.set('q', text);
+      window.htmx?.ajax('GET', url.pathname + url.search, { target: results.current, swap: 'innerHTML' });
+    }, 400);
+  }
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  return <MetadataSection model={model} palette={palette} variant="web" values={values} busy={busy}
+    onChange={(name, value) => setValues(current => ({ ...current, [name]: value }))}
+    onSubmit={() => {
+      setBusy(true);
+      submitForm(model.submit.action, props.csrf, { ...model.submit.values, ...values });
+    }}
+    linkProps={href => ({ href })} query={query}
+    onQuery={text => { setQuery(text); search(text); }}
+    onSearchFocus={model.search?.onFocus ? () => search(query) : undefined}
+    results={model.search ? <View ref={results} nativeID={model.search.resultsId} /> : null} />;
+}
+
+export function mountMetadataSection(host, props) {
+  return mountRoot(host, <MetadataSectionAdapter host={host} props={props} />);
+}

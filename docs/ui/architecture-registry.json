@@ -2759,6 +2759,26 @@
         }
       }
     },
+    "frontend/ui/MetadataPanel.jsx": {
+      "components": [
+        "MetadataSection"
+      ],
+      "register": "METADATA-REVIEW",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium desktop: Match, Metadata Provider, Language, Move to Anime (with search results) and Custom Metadata render in the Tracking dialog as the Collection tab's grouped cards."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not mounted in Expo; the app's Metadata tab uses TrackTabsGrouped."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not mounted in Expo."
+        }
+      }
+    },
     "frontend/ui/MetadataReview.jsx": {
       "components": [
         "EpisodeOrdering",

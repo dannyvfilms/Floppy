@@ -4,12 +4,24 @@ from unittest.mock import patch
 from urllib.parse import urlencode
 
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from app.models import TV, Episode, Item, MediaTypes, Season, Sources, Status
+from app.models import (
+    TV,
+    Episode,
+    Item,
+    MediaTypes,
+    Season,
+    Sources,
+    Status,
+    WatchStateSequence,
+)
 from app.models.episode_order import EpisodeOrderChange
+from app.models.watch_state import WatchStateChange
 from app.services.episode_ordering import (
     apply_change,
     can_revert,
@@ -19,6 +31,7 @@ from app.services.episode_ordering import (
     revert_change,
 )
 from app.services.order_resolution import resolve_incoming_episode
+from app.services.watch_state import project_watch_state
 from app.templatetags.app_tags import media_url
 
 FORM = "application/x-www-form-urlencoded"
@@ -304,6 +317,83 @@ class EpisodeOrderRevertTests(TestCase):
 
         with self.assertRaises(ValueError):
             revert_change(self.tv)
+
+
+class EpisodeOrderSyncTests(TestCase):
+    """Verify a remap for a synchronizing account publishes once, in linear work."""
+
+    def _series(self, count, media_id):
+        """Seed ``count`` watched episodes and a matching TVDB order."""
+        user = get_user_model().objects.create_user(username=f"sync-{media_id}")
+        lookup = {"media_id": media_id, "source": Sources.TMDB.value}
+        show = Item.objects.create(media_type=MediaTypes.TV.value, title="Long", **lookup)
+        tv = TV.objects.create(item=show, user=user, status=Status.IN_PROGRESS.value)
+        season_item = Item.objects.create(
+            media_type=MediaTypes.SEASON.value, season_number=1, title="Long", **lookup,
+        )
+        season = Season.objects.create(
+            item=season_item, related_tv=tv, user=user, status=Status.IN_PROGRESS.value,
+        )
+        for number in range(1, count + 1):
+            item = Item.objects.create(
+                media_type=MediaTypes.EPISODE.value, season_number=1,
+                episode_number=number, title=f"Part {number}", **lookup,
+            )
+            Episode.all_objects.bulk_create([
+                Episode(item=item, related_season=season, end_date=timezone.now()),
+            ])
+            project_watch_state(user, item, record_changes=False)
+        WatchStateSequence.objects.update_or_create(
+            user=user, defaults={"api_feed_enabled": True},
+        )
+        order = persist_order(
+            show, Sources.TVDB.value, media_id, "default", "TVDB", {"episodes": [
+                {"provider_episode_id": f"{media_id}-{number}", "season_number": 1,
+                 "episode_number": number, "title": f"Part {number}"}
+                for number in range(1, count + 1)
+            ]},
+        )
+        resolutions = [
+            {"watch_ids": [watch.pk], "archive": False,
+             "episode_ids": [f"{media_id}-{watch.item.episode_number}"]}
+            for watch in Episode.objects.filter(related_season=season).select_related("item")
+        ]
+        return user, tv, order, resolutions
+
+    def _apply(self, tv, order, resolutions):
+        apply_change(
+            tv, order, token=preview_change(tv, order)["token"], resolutions=resolutions,
+        )
+
+    def test_the_feed_hears_each_episode_once(self):
+        """Apply and undo each publish one change per episode, with no flicker."""
+        user, tv, order, resolutions = self._series(3, "501")
+        changes = WatchStateChange.objects.filter(user=user).order_by("sequence")
+
+        self._apply(tv, order, resolutions)
+
+        applied = list(changes.values_list("item__source", "item__episode_number", "watched"))
+        self.assertCountEqual(applied, [
+            *(("tmdb", number, False) for number in (1, 2, 3)),
+            *(("tvdb", number, True) for number in (1, 2, 3)),
+        ])
+
+        tv.refresh_from_db()
+        revert_change(tv)
+
+        self.assertEqual(changes.count(), 12)
+
+    def test_work_grows_with_the_series_not_its_square(self):
+        """Three times the viewings costs about three times the queries."""
+        counts = []
+        for count, media_id in ((10, "601"), (30, "602")):
+            _user, tv, order, resolutions = self._series(count, media_id)
+            token = preview_change(tv, order)["token"]
+            with CaptureQueriesContext(connection) as queries:
+                apply_change(tv, order, token=token, resolutions=resolutions)
+            counts.append(len(queries))
+
+        self.assertLess(counts[1], counts[0] * 3.5)
 
 
 class EpisodeOrderWebhookTests(TestCase):
