@@ -1,0 +1,22 @@
+{% load i18n %}
+{% comment %} Entry points to the shared List Information panel. Desktop shows an
+   information icon beside the title; narrow screens get the Statistics
+   floating action button's pattern (fixed, safe-area aware, bottom-right)
+   with an information icon instead of the preferences sliders. Both fire
+the same window event the page root listens for. {% endcomment %}
+{% if list_info_variant == "mobile" %}
+  <button type="button"
+          class="fixed bottom-6 right-[max(1.5rem,var(--safe-right))] z-40 flex h-14 w-14 items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg transition-colors hover:bg-indigo-700 cursor-pointer sm:hidden"
+          @click="window.dispatchEvent(new CustomEvent('open-list-information'))"
+          aria-haspopup="dialog"
+          aria-label="{% translate "List information" %}">
+    {% include "app/icons/info.svg" with classes="w-6 h-6" %}
+  </button>
+{% else %}
+  <button type="button"
+          class="hidden h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text)] transition-colors cursor-pointer sm:inline-flex"
+          @click="window.dispatchEvent(new CustomEvent('open-list-information'))"
+          aria-haspopup="dialog"
+          aria-label="{% translate "List information" %}"
+          title="{% translate "List information" %}">{% include "app/icons/info.svg" with classes="w-4 h-4" %}</button>
+{% endif %}
