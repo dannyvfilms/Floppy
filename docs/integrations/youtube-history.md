@@ -165,6 +165,11 @@ resolved runtime marks affected Statistics days for the existing snapshot sync,
 so shorter date ranges can update before the full history is processed. Deleted, private,
 live or otherwise unavailable videos may never provide a runtime.
 
+A watch page that does not include the video's details is not an answer: the
+length stays unknown and is asked for again after six hours, five times, then
+weekly. Only a page that describes the video can record that it has no length.
+Play estimates pick up a new length on the next duration reconciliation sweep.
+
 ## Sources considered
 
 | Source | Why it was or was not chosen |
@@ -244,3 +249,16 @@ python manage.py diagnose_youtube_durations --user-id 1 --channel "Channel name"
 ```
 
 The output includes titles and watch times, so treat it as private.
+
+## Ads in Takeout
+
+Takeout lists ads in the watch history, marked "From Google Ads". They are not
+imported. Imports made before that rule did write them, where each one looked
+like a video and cut short the video it interrupted.
+
+Uploading the same export again removes them. A play is removed only when every
+time it holds belongs to an ad in that file and neither a client nor the history
+sync has seen it. A video left with no plays goes too, unless it has a rating or
+a note. No deletion marker is left, so a later real watch is recorded, and the
+watch time of the affected dates is estimated again. The import result says how
+many were removed.

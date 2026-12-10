@@ -112,31 +112,6 @@ function mergeHeatmap(models, fallback) {
   };
 }
 
-function mergeStatusComposition(models, fallback) {
-  const labels = fallback?.labels || [];
-  const colors = fallback?.colors || [];
-  return {
-    labels,
-    colors,
-    data: labels.map((label, index) => models.reduce((sum, model) => {
-      const position = (model?.labels || []).indexOf(label);
-      return sum + Number(position >= 0 ? model.data[position] : 0);
-    }, 0)),
-  };
-}
-
-function mergeRating(models, fallback) {
-  const labels = fallback?.labels || [];
-  return {
-    labels,
-    scaleMax: fallback?.scaleMax || 10,
-    data: labels.map((_, index) => models.reduce(
-      (sum, model) => sum + Number((model?.data || [])[index] || 0),
-      0,
-    )),
-  };
-}
-
 function mergeCharts(allModel, typeModels) {
   if (!typeModels.length) return allModel;
   const hours = key => sumSeries(
@@ -147,32 +122,9 @@ function mergeCharts(allModel, typeModels) {
     ...allModel,
     rhythm: mergeRhythm(typeModels.map(model => model?.rhythm), allModel?.rhythm),
     heatmap: mergeHeatmap(typeModels.map(model => model?.heatmap), allModel?.heatmap),
-    mediaTypeHours: typeModels.reduce((merged, model) => {
-      const chart = model?.mediaTypeHours || {};
-      return {
-        labels: [...merged.labels, ...(chart.labels || [])],
-        data: [...merged.data, ...(chart.data || [])],
-        colors: [...merged.colors, ...(chart.colors || [])],
-      };
-    }, { labels: [], data: [], colors: [] }),
     hoursByMonth: hours('hoursByMonth'),
     hoursByWeekday: hours('hoursByWeekday'),
     hoursByTimeOfDay: hours('hoursByTimeOfDay'),
-    statusComposition: mergeStatusComposition(
-      typeModels.map(model => model?.statusComposition),
-      allModel?.statusComposition,
-    ),
-    ratingDistribution: mergeRating(
-      typeModels.map(model => model?.ratingDistribution),
-      allModel?.ratingDistribution,
-    ),
-    statusBreakdown: {
-      columns: allModel?.statusBreakdown?.columns || [],
-      rows: typeModels.flatMap(model => model?.statusBreakdown?.rows || []),
-    },
-    completion: {
-      rows: typeModels.flatMap(model => model?.completion?.rows || []),
-    },
   };
 }
 

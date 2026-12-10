@@ -2,16 +2,16 @@ import json
 import logging
 from contextlib import suppress
 from datetime import UTC, date
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
 
 from django import forms
-from django.apps import apps
 from django.conf import settings
+from django.core.exceptions import ObjectDoesNotExist
 from django.http import Http404
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, render
-from django.urls import reverse
+from django.urls import Resolver404, get_script_prefix, resolve, reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.utils.timezone import datetime
@@ -19,7 +19,13 @@ from django.utils.translation import gettext, gettext_noop, ngettext, pgettext
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
-from app import cover_views, custom_metadata, helpers, history_processor
+from app import (
+    cover_views,
+    custom_metadata,
+    helpers,
+    history_processor,
+    metadata_panel,
+)
 from app import statistics as stats
 from app.collection_views import build_collection_modal_context
 from app.discover_views import _build_track_modal_discover_tab_context
@@ -37,6 +43,7 @@ from app.models import (
 )
 from app.providers import hardcover, services, tmdb
 from app.services import bulk_episode_tracking, library_migration, metadata_resolution
+from app.services.floppy_identity import record_key, source_identities
 from app.services.metadata_fallback import stored_metadata_fallback
 from users import rating_scales
 from users.templatetags.user_tags import user_datetime_format
@@ -941,6 +948,27 @@ def _rewatch_action(media, media_type):
     return None
 
 
+def _opened_from_anime_page(request, media_id):
+    """Whether the modal was opened from this title's anime show or season page."""
+    return_url = request.GET.get("return_url") or request.GET.get("next") or ""
+    path = urlsplit(return_url).path.removeprefix(get_script_prefix().rstrip("/"))
+    try:
+        match = resolve(path)
+    except Resolver404:
+        return False
+    # A tracked title's page has a permanent address that names no library.
+    if match.url_name == "floppy_identity_detail":
+        return Item.objects.filter(
+            floppy_identity__pk=match.kwargs["public_id"],
+            media_id=media_id,
+            library_media_type=MediaTypes.ANIME.value,
+        ).exists()
+    return str(match.kwargs.get("media_id")) == str(media_id) and (
+        match.url_name == "anime_season_details"
+        or match.kwargs.get("media_type") == MediaTypes.ANIME.value
+    )
+
+
 def _render_standard_track_modal(
     request,
     source,
@@ -959,14 +987,14 @@ def _render_standard_track_modal(
     """Build and render the standard media track modal context."""
     instance_id = request.GET.get("instance_id") or request.POST.get("instance_id")
     if instance_id:
-        model = apps.get_model(app_label="app", model_name=media_type)
         try:
             media = BasicMedia.objects.get_media(
                 request.user,
                 media_type,
                 instance_id,
             )
-        except model.DoesNotExist:
+        # An anime lookup falls back to TV, so either model can be the one missing.
+        except ObjectDoesNotExist:
             media = None
             instance_id = None
     elif request.GET.get("is_create"):
@@ -996,7 +1024,7 @@ def _render_standard_track_modal(
             if request.GET.get("focus") == "notes":
                 # The Notes shortcut edits the entry the detail page treats as
                 # current, resolved now so it stays right after a new entry.
-                media = max(user_medias, key=helpers.entry_activity_key, default=None)
+                media = max(user_medias, key=helpers.current_entry_key, default=None)
             else:
                 media = user_medias.first()
         if media:
@@ -1128,6 +1156,10 @@ def _render_standard_track_modal(
         route_library_media_type = metadata.get("library_media_type")
         if media_type == MediaTypes.SEASON.value:
             title += f" S{season_number}"
+            # Season metadata says TV even for anime, and a season filed under
+            # TV never shows as tracked on the anime page it was added from.
+            if _opened_from_anime_page(request, media_id):
+                route_library_media_type = MediaTypes.ANIME.value
         item_lookup = {
             "media_id": media_id,
             "source": source,
@@ -1370,6 +1402,7 @@ def _render_standard_track_modal(
             and metadata_item.media_type == MediaTypes.ANIME.value
             and display_provider in {Sources.TMDB.value, Sources.TVDB.value}
             and grouped_preview
+            and (grouped_preview_target or {}).get("season_number") is not None
             and Anime.objects.filter(user=request.user, item=metadata_item).exists()
         )
     elif metadata_item is not None and supports_custom:
@@ -1454,8 +1487,27 @@ def _render_standard_track_modal(
         and cover_views.user_has_item(request.user, metadata_item)
     )
 
+    floppy_record = ""
+    tracking_type = metadata_resolution.get_tracking_media_type(
+        media_type, source=source
+    )
+    if (
+        tracking_type in {"movie", "tv", "anime", "season", "episode"}
+        and source_identities(
+            source,
+            tracking_type,
+            media_id,
+            season_number=season_number,
+            episode_number=episode_number,
+        ).exists()
+    ):
+        floppy_record = record_key(
+            source, tracking_type, media_id, season_number, episode_number
+        )
+
     metadata_tab_available = bool(
-        can_change_cover
+        floppy_record
+        or can_change_cover
         or metadata_fields
         or can_update_metadata_provider
         or can_update_metadata_language
@@ -1576,6 +1628,7 @@ def _render_standard_track_modal(
         "can_move_library_item": bool(library_move_context),
         "library_move_context": library_move_context,
         "metadata_tab_available": metadata_tab_available,
+        "floppy_record": floppy_record,
         "metadata_item": metadata_item,
         "match_item": metadata_item,
         "tv_provider_switch_target": (
@@ -1691,6 +1744,9 @@ def _render_standard_track_modal(
             metadata=base_metadata,
         )
     context.update(_build_track_modal_discover_tab_context(request.user, metadata_item))
+    context["metadata_sections"] = metadata_panel.sections(
+        {**context, "user": request.user}, get_token(request)
+    )
     context["episode_plays_presentation_id"] = (
         f"{track_form_id}-episode-plays-props"
     )

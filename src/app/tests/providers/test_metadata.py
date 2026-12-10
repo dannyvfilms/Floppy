@@ -1983,6 +1983,22 @@ class Metadata(TestCase):
         with self.assertRaises(ValueError, msg="IGDB game IDs must be numeric"):
             igdb.game("game-123")
 
+    @patch("app.providers.igdb.get_access_token", return_value="token")
+    @patch("app.providers.igdb.services.api_request")
+    def test_external_games_reads_every_page(self, mock_request, _mock_token):
+        """A full page of IGDB rows is followed by the next one."""
+        row = {"uid": "10", "game": {"id": 1, "name": "One"}}
+        mock_request.side_effect = [
+            [row] * 500,
+            [{"uid": "11", "game": {"id": 2, "name": "Two"}}, {"uid": "12"}],
+        ]
+
+        matches = igdb.external_games(["10", "11", "12"])
+
+        self.assertEqual(set(matches), {"10", "11"})
+        self.assertEqual(matches["11"][0]["media_id"], "2")
+        self.assertIn("offset 500;", mock_request.call_args.kwargs["data"])
+
     @tag("network")
     def test_external_game_steam(self):
         """Test the external_game method for Steam games."""

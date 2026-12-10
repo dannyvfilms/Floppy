@@ -81,6 +81,26 @@ function counting() {
   return globalThis.__cardRenders;
 }
 
+test('a shelf holding the same item twice shows both without a duplicate key', async () => {
+  // Two plays of one episode are two Home items with one item id.
+  const shelf = row('replay', 2);
+  shelf.items.push({ ...shelf.items[0] });
+  const errors = [];
+  const original = console.error;
+  console.error = (...args) => errors.push(args.join(' '));
+  const renders = counting();
+  try {
+    const view = await mount(React.createElement(HomeShelves, {
+      groups: [{ mediaType: 'tv', rows: [shelf] }],
+    }));
+    await act(async () => view.unmount());
+  } finally {
+    console.error = original;
+  }
+  assert.equal(renders.length, 3);
+  assert.deepEqual(errors.filter(message => message.includes('same key')), []);
+});
+
 test('a Home shelf arriving renders only its own cards', async () => {
   const pending = {};
   const onLoadRow = id => new Promise(done => { pending[id] = done; });
@@ -158,6 +178,11 @@ test('native artwork shows the unavailable state when every source fails', async
     view.render(React.createElement(ArtworkImage, { src: 'https://example.test/missing.jpg' }));
   });
   for (let step = 0; step < 4; step += 1) await act(tick);
-  assert.ok(container.textContent.includes('Artwork unavailable'));
+  const labels = [];
+  const walk = node => { labels.push(node.attributes?.['aria-label']); node.childNodes.forEach(walk); };
+  walk(container);
+  // The state is announced, not printed: a card shows its title below the artwork already.
+  assert.ok(labels.includes('Artwork unavailable'));
+  assert.equal(container.textContent, '');
   await act(async () => view.unmount());
 });

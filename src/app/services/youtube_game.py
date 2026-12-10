@@ -172,8 +172,15 @@ def _content_format(player):
 
 
 def _runtime_seconds(html, video_id, *, player=None):
+    """Return the length, 0 when the video has none, None when the page cannot say.
+
+    YouTube sometimes answers with a page that leaves out the video's details.
+    That says nothing about its length, so it must not be stored as "no length".
+    """
     if player is None:
         player = _player_response(html, video_id)
+    if not player:
+        return None
     details = player.get("videoDetails") or {}
     if _content_format(player) == "live":
         return 0
@@ -217,6 +224,10 @@ def refresh_game_tag(item_id):
     if already_found and not game:
         # Looking for the runtime can return a page variant without the game panel.
         game = {"title": existing.game_title, "game_id": existing.game_id, "year": existing.release_year}
+    stored = existing.runtime_seconds if existing else None
+    # No answer and nothing stored: leave the length unknown so the backfill
+    # asks again after a short wait, a bounded number of times.
+    unanswered = runtime is None and not stored
     VideoGameTag.objects.update_or_create(
         item=item,
         defaults={
@@ -226,13 +237,13 @@ def refresh_game_tag(item_id):
             "release_year": game["year"][:8] if game else "",
             "content_format": (formats[0] if formats else "") or (
                 existing.content_format if existing else ""
-            ) or "unknown",
-            "runtime_seconds": runtime or (existing.runtime_seconds if existing else None) or 0,
+            ) or ("" if unanswered else "unknown"),
+            "runtime_seconds": None if unanswered else runtime or stored or 0,
             "checked_at": timezone.now(),
-            "failures": 0,
+            "failures": min(failures + 1, MAX_FAILURES) if unanswered else 0,
         },
     )
-    if runtime and runtime != (existing.runtime_seconds if existing else None):
+    if runtime and runtime != stored:
         from app import history_cache, statistics_sync
 
         days_by_user = defaultdict(set)

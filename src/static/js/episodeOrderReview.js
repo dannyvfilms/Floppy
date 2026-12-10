@@ -28,6 +28,19 @@ if (!window.__floppyEpisodeOrderReviewBound) {
         return this.rows[String(id)];
       },
 
+      // Posted as one field: per-viewing fields put a long series over Django's
+      // field limit.
+      get payload() {
+        return JSON.stringify(
+          Object.entries(this.rows).map(([id, row]) => ({
+            id,
+            selected: row.selected,
+            combine: row.combine,
+            archive: row.archive,
+          })),
+        );
+      },
+
       isCombined(id) {
         return this.row(id).combine !== String(id);
       },

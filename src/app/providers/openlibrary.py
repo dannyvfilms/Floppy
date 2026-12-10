@@ -157,17 +157,11 @@ async def async_book(media_id):
             response_work = {}
 
         # Run authors, editions, and ratings concurrently
-        authors_full_task = asyncio.create_task(
+        authors_full, other_editions, (score, score_count) = await asyncio.gather(
             get_authors_full(response_work),
-        )
-        editions_task = asyncio.create_task(
             get_editions(response_book, response_work),
-        )
-        ratings_task = asyncio.create_task(
             get_ratings(response_work),
         )
-        score, score_count = await ratings_task
-        authors_full = await authors_full_task
         author_names = [
             author.get("name") for author in authors_full if author.get("name")
         ]
@@ -194,7 +188,7 @@ async def async_book(media_id):
             },
             "authors_full": authors_full,
             "related": {
-                "other_editions": await editions_task,
+                "other_editions": other_editions,
             },
         }
 
@@ -308,23 +302,29 @@ async def get_authors_full(response):
     author_entries = response.get("authors", [])
 
     timeout = aiohttp.ClientTimeout(total=services.request_timeout())
-    async with aiohttp.ClientSession(timeout=timeout) as session:
-        tasks = []
-        for index, author in enumerate(author_entries):
-            if isinstance(author, dict) and "author" in author:
-                author_key = author["author"]["key"]
-                author_url = f"https://openlibrary.org{author_key}.json"
-                tasks.append(fetch_author_data(session, author_url, author_key, index))
+    try:
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            tasks = []
+            for index, author in enumerate(author_entries):
+                if isinstance(author, dict) and "author" in author:
+                    author_key = author["author"]["key"]
+                    author_url = f"https://openlibrary.org{author_key}.json"
+                    tasks.append(
+                        fetch_author_data(session, author_url, author_key, index),
+                    )
 
-        author_data_list = await asyncio.gather(*tasks)
-        for data in author_data_list:
-            if not data:
-                continue
-            author_id = data.get("person_id")
-            name = data.get("name") or ""
-            if not author_id or not name:
-                continue
-            authors.append(data)
+            author_data_list = await asyncio.gather(*tasks)
+    except (aiohttp.ClientError, TimeoutError) as error:
+        handle_error(error)
+
+    for data in author_data_list:
+        if not data:
+            continue
+        author_id = data.get("person_id")
+        name = data.get("name") or ""
+        if not author_id or not name:
+            continue
+        authors.append(data)
 
     return authors
 
@@ -389,26 +389,32 @@ async def get_editions(response_book, response_work):
     url = f"https://openlibrary.org/works/{work_id}/editions.json?limit=500"
 
     timeout = aiohttp.ClientTimeout(total=services.request_timeout())
-    async with (
-        aiohttp.ClientSession(timeout=timeout) as session,
-        session.get(url) as response,
-    ):
-        if response.status == requests.codes.ok:
-            data = await response.json()
-            return [
-                {
-                    "source": Sources.OPENLIBRARY.value,
-                    "source_url": f"https://openlibrary.org/books/{extract_openlibrary_id(edition['key'])}",
-                    "media_id": extract_openlibrary_id(edition["key"]),
-                    "media_type": MediaTypes.BOOK.value,
-                    "title": edition.get("title"),
-                    "image": get_cover_image_url(edition),
-                    "year": get_publish_year(edition),
-                }
-                for edition in data["entries"]
-                if extract_openlibrary_id(edition["key"]) != book_id
-                and edition.get("title")
-            ]
+    try:
+        async with (
+            aiohttp.ClientSession(timeout=timeout) as session,
+            session.get(url) as response,
+        ):
+            data = (
+                await response.json() if response.status == requests.codes.ok else None
+            )
+    except (aiohttp.ClientError, TimeoutError) as error:
+        handle_error(error)
+
+    if data is not None:
+        return [
+            {
+                "source": Sources.OPENLIBRARY.value,
+                "source_url": f"https://openlibrary.org/books/{extract_openlibrary_id(edition['key'])}",
+                "media_id": extract_openlibrary_id(edition["key"]),
+                "media_type": MediaTypes.BOOK.value,
+                "title": edition.get("title"),
+                "image": get_cover_image_url(edition),
+                "year": get_publish_year(edition),
+            }
+            for edition in data["entries"]
+            if extract_openlibrary_id(edition["key"]) != book_id
+            and edition.get("title")
+        ]
     return []
 
 
@@ -427,21 +433,27 @@ async def get_ratings(response_work):
     url = f"https://openlibrary.org/works/{work_id}/ratings.json"
 
     timeout = aiohttp.ClientTimeout(total=services.request_timeout())
-    async with (
-        aiohttp.ClientSession(timeout=timeout) as session,
-        session.get(url) as response,
-    ):
-        if response.status == requests.codes.ok:
-            data = await response.json()
-            summary = data.get("summary", {})
-            average = summary.get("average")
-            count = summary.get("count")
+    try:
+        async with (
+            aiohttp.ClientSession(timeout=timeout) as session,
+            session.get(url) as response,
+        ):
+            data = (
+                await response.json() if response.status == requests.codes.ok else None
+            )
+    except (aiohttp.ClientError, TimeoutError) as error:
+        handle_error(error)
 
-            if average and count:
-                # Convert to 10-point scale (multiply by 2) and round to 1 decimal place
-                score = round(summary["average"] * 2, 1)
-                score_count = summary["count"]
-                return score, score_count
+    if data is not None:
+        summary = data.get("summary", {})
+        average = summary.get("average")
+        count = summary.get("count")
+
+        if average and count:
+            # Convert to 10-point scale (multiply by 2) and round to 1 decimal place
+            score = round(summary["average"] * 2, 1)
+            score_count = summary["count"]
+            return score, score_count
 
     return None, 0
 

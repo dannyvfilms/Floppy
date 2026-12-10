@@ -74,6 +74,13 @@ def _entry_is_source_synced_placeholder(entry) -> bool:
             entry.plex_rating_key,
             entry.plex_uri,
             entry.plex_rating_key_updated_at,
+            entry.purchase_price is not None,
+            entry.purchase_location,
+            # The edit form stores an unticked checkbox as False.
+            any(
+                value is not False and value not in (None, "")
+                for value in (entry.custom_field_values or {}).values()
+            ),
         ],
     )
 

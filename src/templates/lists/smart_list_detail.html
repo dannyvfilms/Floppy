@@ -88,7 +88,7 @@
     listLabelFor(id) {
       const dataEl = document.getElementById('smart-filter-data');
       const data = dataEl ? JSON.parse(dataEl.textContent) : {};
-      const match = (data.lists || []).find((option) => option.id === id);
+      const match = (data.lists || []).find((option) => String(option.id) === String(id));
       {% blocktranslate with id="__ID__" asvar media_list_id_label %}List {{ id }}{% endblocktranslate %}return match ? match.label : '{{ media_list_id_label|escapejs }}'.replace('__ID__', id);
     },
     extraFilterLabels() {
@@ -312,7 +312,7 @@
         delay: 100,
         delayOnTouchOnly: true,
         onEnd() {
-          const els = container.querySelectorAll('[data-item-id]');
+          const els = container.querySelectorAll(':scope > [data-item-id]');
           const ids = Array.from(els).map(el => el.dataset.itemId);
           const params = new URLSearchParams(ids.map(id => ['item_ids[]', id]));
           fetch('{% url "list_reorder_all" custom_list.id %}', {

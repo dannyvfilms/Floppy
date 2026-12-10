@@ -1,5 +1,8 @@
 {% load i18n %}
 {% if request.floppy_controls %}
+  {# A live record's controls wait here until its Track window's Metadata tab copies them in. #}
+  {% if request.floppy_controls.record %}<template data-floppy-record="{{ request.floppy_controls.record }}">
+    <h3 class="mt-6 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">{% translate "Advanced" %}</h3>{% endif %}
   <div class="mt-2 mb-6">
     {{ request.floppy_controls|json_script:"floppy-identity-props" }}
     <div data-floppy-identity-root data-props-id="floppy-identity-props">
@@ -90,4 +93,5 @@
       {% endif %}
     </div>
   </div>
+  {% if request.floppy_controls.record %}</template>{% endif %}
 {% endif %}

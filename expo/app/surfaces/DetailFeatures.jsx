@@ -16,6 +16,7 @@ import { ListsForm } from '../../../frontend/ui/ListsFormView';
 import { getActiveAuthSession } from '../data/authSession';
 import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
 import { TrackPresentation } from './TrackPresentation';
+import { withIdentityFooter } from './TrackIdentityFooter';
 import { RatingStarIcon } from '../../../frontend/ui/RatingStarIcon.native';
 import { RatingChip } from '../../../frontend/ui/RatingChip';
 import { RatingCriteriaSheet } from '../../../frontend/ui/RatingCriteriaSheet';
@@ -166,10 +167,11 @@ const EMPTY_EPISODES = { rows: [], status: 'idle', error: '', order: 'asc' };
 const NO_DIALOG = { kind: '', busy: false, error: '', data: null };
 const NO_TRACKING = { catalogItemId: null, tracked: false, tracking: null, score: null, plays: 0, notes: [], history: [], sourceUrl: '', sourceName: '' };
 
-// Web: "Add new entry" is offered once a finished entry exists for these types,
+// Web: "Add new entry" is offered on a completed or dropped entry of these types,
 // and always for games (app/track_actions.py).
 const ADD_ENTRY_ALWAYS = new Set(['game', 'boardgame']);
-const ADD_ENTRY_WHEN_COMPLETED = new Set(['movie', 'anime', 'book', 'comic']);
+const ADD_ENTRY_WHEN_FINISHED = new Set(['movie', 'anime', 'book', 'comic']);
+const FINISHED_STATUSES = new Set(['Completed', 'Dropped']);
 
 function renderRating({ value, label, scaleMax, palette: ratingColors, onSelect }) {
   return <RatingStars scaleMax={scaleMax} value={value} label={label}
@@ -907,11 +909,15 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
 
   if (!enabled) return { enabled: false };
 
-  const status = tracking.tracking?.status || '';
+  // Check-in's Edit names the entry the web shows; /state/ lists newest created first.
+  const editAction = checkin.find(action => action.key === 'edit');
+  const status = editAction?.status || tracking.tracking?.status || '';
+  const editCurrent = (action = editAction) => openTrack(false,
+    action?.instance_id ? { ...identity, instanceId: Number(action.instance_id) } : identity);
   const statusText = status.replace('In progress', 'In Progress');
   const offersNewEntry = tracking.tracked && (
     ADD_ENTRY_ALWAYS.has(identity.mediaType)
-    || (ADD_ENTRY_WHEN_COMPLETED.has(identity.mediaType) && status === 'Completed'));
+    || (ADD_ENTRY_WHEN_FINISHED.has(identity.mediaType) && FINISHED_STATUSES.has(status)));
   const runCheckinAction = async action => {
     // A second tap while the first is still saving must not send another.
     if (checkinRunning.current) return;
@@ -920,7 +926,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     try {
       const next = await runCheckIn(identity, action.key);
       setCheckin(next?.actions || []);
-      if (action.then === 'edit') openTrack(false);
+      if (action.then === 'edit') editCurrent(next?.actions?.find(item => item.key === 'edit'));
       else reload();
     } catch (cause) {
       setNotice(cause?.message || 'The check-in could not be updated.');
@@ -934,7 +940,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     label: action.key === 'edit' ? (statusText || action.label) : action.label,
     icon: action.icon,
     onPress: () => {
-      if (action.key === 'edit') openTrack(false);
+      if (action.key === 'edit') editCurrent();
       else if (action.key === 'create') openTrack(true);
       else runCheckinAction(action);
     },
@@ -1237,7 +1243,10 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       serverError={track.serverError}
       busy={track.busy}
       palette={formPalette}
-      tabs={track.tabs}
+      tabs={withIdentityFooter(track.tabs, { palette: formPalette, onChanged: async ({ artwork }) => {
+        await retryTabs();
+        reload(RELOAD_SCOPES.all, { artwork });
+      } })}
       railTabs={railTabs}
       activeTab={trackTab}
       onTabChange={setTrackTab}

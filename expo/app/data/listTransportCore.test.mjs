@@ -236,7 +236,8 @@ test('activity entries carry the server description wording', () => {
         item_id: 42,
         item_title: 'Fight Club',
         details: '',
-        timestamp: '2026-11-08T14:30:00Z',
+        // Relative to now: a fixed date ages out of the units asserted below.
+        timestamp: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
       },
       {
         id: 10,

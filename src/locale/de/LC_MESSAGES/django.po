@@ -12207,3 +12207,43 @@ msgstr "Für „Als Nächstes“ muss die Serienbibliothek aktiviert sein."
 #: users/home_screen.py
 msgid "All media supports library and Up Next rows."
 msgstr "Alle Medien unterstützt Bibliothekszeilen und „Als Nächstes“."
+
+msgid "Sort"
+msgstr "Sortierung"
+
+msgid "Search %s..."
+msgstr "%s suchen …"
+
+msgid "Media types"
+msgstr "Medientypen"
+
+msgid "Library"
+msgstr "Bibliothek"
+
+msgid "%s status"
+msgid_plural "%s Statuses"
+msgstr[0] "%s Status"
+msgstr[1] "%s Statuswerte"
+
+msgid "%s tag"
+msgid_plural "%s Tags"
+msgstr[0] "%s Schlagwort"
+msgstr[1] "%s Schlagwörter"
+
+msgid "Not tagged "
+msgstr "Ohne Schlagwort "
+
+msgid " or "
+msgstr " oder "
+
+msgid "Choose List"
+msgstr "Liste auswählen"
+
+msgid "No list selected yet"
+msgstr "Noch keine Liste ausgewählt"
+
+msgid "Smart list"
+msgstr "Intelligente Liste"
+
+msgid "Manual list"
+msgstr "Manuelle Liste"
