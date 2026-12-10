@@ -97,6 +97,8 @@ test('maps a list payload into the hub card summary', () => {
   assert.deepEqual(summary.mediaTypeBreakdown, []);
   assert.deepEqual(listSummaryFromPayload({ id: 8, name: 'x', owner: { id: 1, username: 'a' }, media_type_breakdown: [{ value: 'movie', label: 'Movie', count: 2, percent: 100, color: '#fff' }] }, 'a').mediaTypeBreakdown, [{ value: 'movie', label: 'Movie', count: 2, percent: 100, color: '#fff' }]);
   assert.equal(listSummaryFromPayload({ id: 8, name: 'x', owner: { id: 1, username: 'a' }, completion_percent: 50 }, 'a').completionPercent, 50);
+  assert.equal(listSummaryFromPayload({ id: 8, name: 'x', owner: { id: 1, username: 'a' }, completed_count: 3, completion_percent: 50 }, 'a').completedCount, 3);
+  assert.equal(summary.completedCount, null);
   assert.deepEqual(summary.members, [
     { id: '1', name: 'dana', handle: '@dana', role: 'owner' },
     { id: '4', name: 'lee', handle: '@lee', role: 'collaborator' },

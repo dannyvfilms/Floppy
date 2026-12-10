@@ -1014,8 +1014,11 @@ Native ListsPageView/ListCard hide metadata through an opt-in prop, and ListDeta
 - `src/templates/lists/components/list_table_rows.html`
 - `src/templates/lists/components/list_toggle_refresh_handler.html`
 - `src/templates/lists/components/list_visibility_chips.html`
+- `src/templates/lists/components/list_actions.html`
+- `src/templates/lists/components/list_actions_menu.html`
+- `src/templates/lists/components/list_information.html`
+- `src/templates/lists/components/list_information_trigger.html`
 - `src/templates/lists/components/media_grid.html`
-- `src/templates/lists/components/media_type_breakdown_button.html`
 - `src/templates/lists/components/sidebar_pin_action.html`
 - `src/templates/lists/custom_lists.html`
 - `src/templates/lists/list_activity.html`
@@ -1367,7 +1370,11 @@ Native device sign-in uses the first-party Floppy app client and a full-access t
 - `src/templates/users/password_recover.html`
 - `frontend/auth/AuthEntrance.jsx`
 - `expo/App.js` (the signed-out Expo entrance centers the shared auth form and logo with the same animated keyboard overlap as the search media-type dropdown in `expo/app/data/useKeyboardOverlap.js`, through opening and dismissal; Django sign-in uses the hosting server).
-- `expo/app/screens/ListDetailScreen.jsx` (native list detail with the media type breakdown popover; consumers of `FilterBar`, `ListResults`, `BulkActionBar`, `ListMembership`)
+- `expo/app/screens/ListDetailScreen.jsx` (native list detail with the shared List Information panel and floating information button; consumers of `FilterBar`, `ListResults`, `BulkActionBar`, `ListMembership`)
+- `frontend/ui/ListInformation.jsx` (shared List Information panel/modal)
+- `expo/app/routes/list-preview.jsx` (review-only fixture route for list detail captures)
+- `frontend/ui/FloatingActionButton.jsx` (shared floating action button disc)
+- `expo/app/surfaces/FloatingActionTrigger.jsx` and `FloatingActionTrigger.ios.jsx` (safe-area/Liquid Glass placement for the floating button; Statistics triggers delegate here)
 - `expo/app/screens/LibraryScreen.jsx`, `expo/app/surfaces/LibraryBulkActions.jsx` (native Library header, settings gear `ActionMenu` and `FilterBar variant="toolbar" showClear={false}`; `showClear` is the new `FilterBar` prop that hides the inline Clear button, whose reset stays in the Filters sheet)
 - `expo/app/surfaces/shellContext.js` (open page's media type for the header search), `expo/app/data/userDate.js` (+ `userDate.test.mjs`) (server time zone and user date format), `expo/app/data/accountDisplay.js` (display preferences from `/api/v1/user/preferences/`)
 - `expo/app/screens/AuthScreen.jsx`
