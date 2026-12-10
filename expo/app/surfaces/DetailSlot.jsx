@@ -11,6 +11,7 @@ import {
   episodeActionPath,
   needsDetailGallery,
   normalizeApiIdentity,
+  floppyModel,
   resolveServerUrl,
   selectedDetailField,
   selectedDetailGallery,
@@ -412,22 +413,8 @@ export async function loadDetailModel(item, options = {}) {
     await datePreferences;
     const model = detailFromProviderPayload(response, item, resolvedIdentity);
     if (response?.floppy_id) {
-      const serverUrl = getActiveAuthSession()?.serverUrl;
-      const { floppy_id, floppy_kind, canonical_url, identity_actions, editions, relationships, watch_operation_id, source_records, source_records_more } = response;
-      model.floppy = { floppy_id, floppy_kind, canonical_url, identity_actions, editions, relationships, watch_operation_id, source_records, source_records_more };
-      Object.assign(model.floppy, {
-        field_selection: response.field_selection && Object.fromEntries(Object.entries(response.field_selection).map(([key, row]) => [
-          key, row.image_url ? { ...row, image_url: resolveServerUrl(row.image_url, serverUrl) } : row,
-        ])),
-        provider_ratings: response.provider_ratings,
-        metadata_active_fields: response.metadata_active_fields, rating_visibility: response.rating_visibility,
-        metadata_field_url_template: response.metadata_field_url_template,
-      });
-      if (Number.isInteger(response.watch_count)) model.floppy.watch_count = response.watch_count;
-      if (response.source_available === false) {
-        model.floppy.metadata_archived = true;
-        model.floppy.unavailable_title = response.unavailable_title ?? response.title;
-        if (Array.isArray(response.watches)) model.floppy.watches = response.watches;
+      model.floppy = floppyModel(response, getActiveAuthSession()?.serverUrl);
+      if (model.floppy.metadata_archived) {
         model.readOnly = true;
         model.identity = null;
       }

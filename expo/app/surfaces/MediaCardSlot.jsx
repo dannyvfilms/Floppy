@@ -24,6 +24,7 @@ import { brightAccent } from './brightAccent';
 import { renderMonthYearWheels, renderNumberWheel, renderTimeWheels } from './TrackDatePanels';
 import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
 import { trackRailItems } from './TrackPresentation';
+import { withIdentityFooter } from './TrackIdentityFooter';
 import { emitMediaCardChange, subscribeMediaCardChange } from './mediaCardEvents';
 import {
   createTag,
@@ -391,7 +392,10 @@ function TrackAction({ action, onClose, railTabs = false, activeTab, onTabChange
     labels={trackLabels}
     palette={formPalette}
     showHeader={false}
-    tabs={tabs}
+    tabs={withIdentityFooter(tabs, { palette: formPalette, onChanged: async ({ watched }) => {
+      await retryTabs();
+      if (watched) emitMediaCardChange({ identity, source: 'track', tracked: true });
+    } })}
     onChange={change}
     onRetry={() => setAttempt(current => current + 1)}
     onRetryTabs={retryTabs}
