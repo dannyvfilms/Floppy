@@ -148,16 +148,27 @@ export function cardsBody(values) {
 }
 
 export function homeFromPayload(payload) {
+  // The server's icon_svg is an HTML string; native never renders it.
   const sections = (payload?.sections || []).map(section => {
-    // The server's icon_svg is an HTML string; native never renders it.
     const { icon_svg: _icon, ...rest } = section;
+    return rest;
+  });
+  // Prefer the row-centric shape; older servers only send sections, whose
+  // rows flatten into the same global order.
+  const rows = payload?.rows
+    || sections.flatMap(section => (section.rows || []).map(row => ({ ...row, media_type: row.media_type || section.media_type })));
+  const mediaTypes = (payload?.media_types || sections).map(entry => {
+    const { icon_svg: _icon, ...rest } = entry;
     return rest;
   });
   return {
     sections,
+    rows,
+    mediaTypes,
     mediaTypeChipStyles: payload?.media_type_chip_styles || [],
     values: {
-      sections,
+      rows,
+      mediaTypes,
       showMediaTypeHeaders: Boolean(payload?.show_media_type_headers),
       mediaTypeChipsEnabled: Boolean(payload?.media_type_chips_enabled),
       mediaTypeChipStyle: payload?.media_type_chip_style || '',
@@ -167,7 +178,11 @@ export function homeFromPayload(payload) {
 
 export function homeBody(values) {
   return {
-    sections: values.sections || [],
+    rows: values.rows || [],
+    media_types: (values.mediaTypes || []).map(entry => ({
+      media_type: entry.media_type,
+      media_type_chip_color: entry.media_type_chip_color || undefined,
+    })),
     show_media_type_headers: Boolean(values.showMediaTypeHeaders),
     media_type_chips_enabled: Boolean(values.mediaTypeChipsEnabled),
     media_type_chip_style: values.mediaTypeChipStyle || undefined,

@@ -30,8 +30,24 @@ test('choosing the current sort flips it, and All clears the statuses', () => {
 });
 
 test('only Up Next rows save the caught-up choice', () => {
-  const [section] = savePayload([{ media_type: 'tv', rows: [
-    { row_type: 'up_next', hide_caught_up: true }, { row_type: 'library_query', hide_caught_up: true },
-  ] }]);
-  assert.deepEqual(section.rows.map(row => row.hide_caught_up), [true, false]);
+  const rows = savePayload([
+    { media_type: 'tv', row_type: 'up_next', hide_caught_up: true },
+    { media_type: 'movie', row_type: 'library_query', hide_caught_up: true },
+  ]);
+  assert.deepEqual(rows.map(row => row.hide_caught_up), [true, false]);
+});
+
+test('the save payload is the flat row list in order, each row with its media type', () => {
+  const rows = savePayload([
+    { media_type: 'movie', row_type: 'library_query', sort_by: 'title', direction: 'asc' },
+    { media_type: 'tv', row_type: 'up_next', sort_by: 'episode_feed', direction: 'asc' },
+    { media_type: 'movie', row_type: 'custom_list', custom_list_id: 7, sort_by: 'title', direction: 'asc' },
+  ]);
+  assert.deepEqual(rows.map(row => row.media_type), ['movie', 'tv', 'movie']);
+  assert.equal(rows[2].custom_list_id, 7);
+});
+
+test('a new row carries the media type it was created for', () => {
+  const row = newRow(all, 'library_query', 'b', {});
+  assert.equal(row.media_type, 'all');
 });
