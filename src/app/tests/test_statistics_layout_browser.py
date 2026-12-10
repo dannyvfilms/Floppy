@@ -47,6 +47,9 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
         )
         if wednesday > now:  # a play dated later today is not history yet
             wednesday -= datetime.timedelta(days=7)
+        if timezone.localdate(wednesday) == timezone.localdate():
+            # A play dated today is "Today in Your History" and adds a card.
+            wednesday -= datetime.timedelta(days=7)
         for index in range(4):
             item = Item.objects.create(
                 media_id=f"movie-{index}",
