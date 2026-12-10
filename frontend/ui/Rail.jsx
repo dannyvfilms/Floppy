@@ -27,6 +27,18 @@ const defaultPalette = {
   focus: '#6366f1',
 };
 
+// A row can hold one item twice (two plays of an episode, which share the item's
+// id), so a repeat gets a numbered key. Appending a page keeps earlier keys.
+function itemKeys(items) {
+  const seen = new Map();
+  return items.map((item, index) => {
+    const id = item?.id ?? index;
+    const repeat = seen.get(id) || 0;
+    seen.set(id, repeat + 1);
+    return repeat ? `${id}#${repeat}` : id;
+  });
+}
+
 export function Rail({
   items = [],
   renderItem,
@@ -45,6 +57,7 @@ export function Rail({
   itemWidth = 176,
   getItemWidth,
   itemGap = 16,
+  endPadding = 8,
   viewAll,
   onSort,
   sortLabel,
@@ -177,6 +190,8 @@ export function Rail({
     </> : null}
   </>;
 
+  const keys = itemKeys(items);
+
   return <View style={styles.wrapper} testID={testID}>
     {(title || summaryInline || viewAll || collapsible) ? <View style={styles.headingRow}>
       <View style={styles.headingText}>
@@ -229,8 +244,8 @@ export function Rail({
         onScroll={handleScroll}
         onContentSizeChange={handleContentSizeChange}
         onLayout={handleLayout}
-        contentContainerStyle={[styles.scroller, { gap: itemGap }]}>
-        {items.map((item, index) => <View key={item?.id ?? index} style={[styles.item, { width: getItemWidth ? getItemWidth(item) : itemWidth }]}>
+        contentContainerStyle={[styles.scroller, { gap: itemGap, paddingRight: endPadding }]}>
+        {items.map((item, index) => <View key={keys[index]} style={[styles.item, { width: getItemWidth ? getItemWidth(item) : itemWidth }]}>
           {index < mountedCards ? renderItem?.(item, index) : null}
         </View>)}
         {loadingMore ? <View style={styles.loading}>
@@ -267,7 +282,7 @@ const styles = StyleSheet.create({
   hiddenControl: { opacity: 0 },
   arrow: { fontSize: 20, lineHeight: 20 },
   chevron: { fontSize: 16, lineHeight: 16 },
-  scroller: { paddingBottom: 8, paddingRight: 8, alignItems: 'flex-start' },
+  scroller: { paddingBottom: 8, alignItems: 'flex-start' },
   item: { flexShrink: 0 },
   loading: { width: 56, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: 4 },
   loadingText: { fontSize: 10 },

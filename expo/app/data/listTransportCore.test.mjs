@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createAuthTransport } from './authTransportCore.js';
 import {
   LIST_SORT_OPTIONS,
   activityFromPayload,
@@ -96,6 +97,8 @@ test('maps a list payload into the hub card summary', () => {
   assert.deepEqual(summary.mediaTypeBreakdown, []);
   assert.deepEqual(listSummaryFromPayload({ id: 8, name: 'x', owner: { id: 1, username: 'a' }, media_type_breakdown: [{ value: 'movie', label: 'Movie', count: 2, percent: 100, color: '#fff' }] }, 'a').mediaTypeBreakdown, [{ value: 'movie', label: 'Movie', count: 2, percent: 100, color: '#fff' }]);
   assert.equal(listSummaryFromPayload({ id: 8, name: 'x', owner: { id: 1, username: 'a' }, completion_percent: 50 }, 'a').completionPercent, 50);
+  assert.equal(listSummaryFromPayload({ id: 8, name: 'x', owner: { id: 1, username: 'a' }, completed_count: 3, completion_percent: 50 }, 'a').completedCount, 3);
+  assert.equal(summary.completedCount, null);
   assert.deepEqual(summary.members, [
     { id: '1', name: 'dana', handle: '@dana', role: 'owner' },
     { id: '4', name: 'lee', handle: '@lee', role: 'collaborator' },
@@ -233,7 +236,8 @@ test('activity entries carry the server description wording', () => {
         item_id: 42,
         item_title: 'Fight Club',
         details: '',
-        timestamp: '2026-11-08T14:30:00Z',
+        // Relative to now: a fixed date ages out of the units asserted below.
+        timestamp: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
       },
       {
         id: 10,
@@ -258,7 +262,7 @@ test('activity entries carry the server description wording', () => {
   assert.equal(entries[0].description, 'lee added Fight Club');
   assert.equal(entries[1].description, 'dana edited the list: Renamed from Drafts');
   assert.equal(entries[2].description, 'Unknown activity');
-  assert.match(entries[0].agoLabel, /minute|hour|day|moments/);
+  assert.match(entries[0].agoLabel, /minute|hour|day|month|moments/);
   assert.equal(entries[0].itemTitle, 'Fight Club');
   assert.deepEqual(activityFromPayload({}), []);
 });
@@ -547,6 +551,52 @@ test('ratings and recommendations target the media and list routes', async () =>
   assert.equal(calls[2].path, '/api/v1/lists/7/recommendations/3/approve/');
   await transport.decideRecommendation({ listId: 7, recommendationId: 3, decision: 'deny' });
   assert.equal(calls[3].path, '/api/v1/lists/7/recommendations/3/deny/');
+});
+
+test('rating a linked list card uses the tracker address and removal keeps the listed address', async () => {
+  const address = '/api/v1/media/movie/tmdb/550/history/31?library_media_type=movie&tracker_item_id=52';
+  const [item] = listItemsFromPayload({ items: { results: [{
+    id: 7,
+    tracking_address: address,
+    item: { media_type: 'anime', source: 'mal', media_id: '9001' },
+  }] } });
+  const { calls, request } = recordingRequest();
+  const transport = createRemoteListActions(request);
+
+  await transport.rateItem({ item, score: 9 });
+  await transport.removeItem({ listId: 11, item });
+  assert.equal(calls[0].path, address);
+  assert.deepEqual(calls[0].options.json, { score: 9 });
+  assert.equal(calls[1].path, '/api/v1/media/anime/mal/9001/lists/11/');
+  for (const invalid of [`//other.example${address}`, `/settings/?next=${address}`]) {
+    assert.throws(
+      () => transport.rateItem({ item: { ...item, trackingAddress: invalid }, score: 9 }),
+      /invalid rating address/,
+    );
+  }
+  assert.equal(calls.length, 2);
+});
+
+test('linked rating reaches a subpath server with a single deployment prefix', async () => {
+  const serverUrl = 'https://floppy.example/apps/floppy';
+  const address = '/api/v1/media/movie/tmdb/550/history/31?library_media_type=movie&tracker_item_id=52';
+  const patches = [];
+  const auth = createAuthTransport({
+    storage: { getItem: async () => null, setItem: async () => {} },
+    fetchImpl: async (url, options) => {
+      if (options.method === 'PATCH') {
+        patches.push([url, JSON.parse(options.body)]);
+      }
+      return new Response(JSON.stringify({ ok: true }));
+    },
+  });
+  await auth.signInWithToken({ serverUrl, token: 'test-token' });
+  const transport = createRemoteListActions(auth.request);
+  const result = await transport.rateItem({
+    item: { trackingAddress: `/apps/floppy${address}` }, score: 8,
+  });
+  assert.deepEqual(result, { ok: true });
+  assert.deepEqual(patches, [[`${serverUrl}${address}`, { score: 8 }]]);
 });
 
 test('reorder posts the numeric item id with the action word', async () => {

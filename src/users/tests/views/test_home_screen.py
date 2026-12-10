@@ -444,7 +444,7 @@ class HomeScreenViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "users/home_screen.html")
 
-        sections = json.loads(response.context["home_screen_sections_json"])
+        sections = response.context["home_screen_props"]["sections"]
         # A disabled Season isn't offered as a configurable section here.
         self.assertEqual(
             [section["media_type"] for section in sections],
@@ -452,38 +452,16 @@ class HomeScreenViewTests(TestCase):
         )
         self.assertEqual(sections[0]["rows"], [])
         self.assertContains(response, "Home Screen")
-        self.assertContains(response, "sections: JSON.parse(")
-        self.assertContains(response, "directionChoices: JSON.parse(")
-        self.assertNotContains(response, 'sections: [{"media_type":')
-        self.assertContains(response, "expanded: false")
-        self.assertContains(response, 'x-html="section.icon_svg"')
-        self.assertContains(response, "ensureSortable()")
+        # The shared React editor mounts here; the browser tests cover its controls.
+        self.assertContains(response, "data-home-screen-root")
+        self.assertContains(response, 'id="home-screen-props"')
+        self.assertContains(response, "data-home-screen-form")
         self.assertContains(response, "sortablejs-1.15.3.min.js")
         self.assertNotContains(response, "cdn.jsdelivr.net/npm/sortablejs")
-        self.assertContains(
-            response,
-            "These groups are the rows on the home screen. Drag to reorder, click to edit.",
+        self.assertNotIn("icon_svg", sections[0])
+        self.assertEqual(
+            response.context["home_screen_props"]["labels"]["addRow"], "Add Row"
         )
-        self.assertContains(response, "sectionPreview(section)")
-        self.assertContains(response, 'aria-label="Reorder section"')
-        self.assertContains(response, "section-drag-handle")
-        self.assertContains(response, 'aria-label="Reorder row"')
-        self.assertContains(response, "row-drag-handle")
-        self.assertNotContains(response, "hidden shrink-0 items-center justify-center text-[var(--color-text-muted)]")
-        self.assertContains(response, "delayOnTouchOnly: true")
-        self.assertContains(response, "this.$nextTick(() => this.initSortables())")
-        self.assertContains(response, 'aria-label="Delete row"')
-        self.assertContains(response, 'aria-label="Row name"')
-        self.assertNotContains(response, "!isDesktop || hovering")
-        self.assertContains(response, "rowFilterPills(section, row)")
-        self.assertNotContains(response, "statusButtonLabel(section, row)")
-        self.assertNotContains(response, "section.rows.length === 1")
-        self.assertContains(response, "Add Row")
-        self.assertContains(response, "Add List")
-        self.assertNotContains(response, "Add Library Row")
-        self.assertNotContains(response, "Add List / Smart List")
-        self.assertNotContains(response, "Add Recently Played Row")
-        self.assertNotContains(response, "Enabled")
 
     def test_home_screen_manages_media_type_label_appearance(self):
         self._set_enabled_media_types(
@@ -499,16 +477,17 @@ class HomeScreenViewTests(TestCase):
 
         response = self.client.get(reverse("home_screen"))
 
-        sections = json.loads(response.context["home_screen_sections_json"])
+        sections = response.context["home_screen_props"]["sections"]
         movie_section = next(
             section
             for section in sections
             if section["media_type"] == MediaTypes.MOVIE.value
         )
         self.assertEqual(movie_section["media_type_chip_color"], "#123ABC")
-        self.assertContains(response, 'name="home_media_type_chips_enabled"')
-        self.assertContains(response, 'name="home_media_type_chip_style"')
-        self.assertContains(response, "home_media_type_chip_color_")
+        self.assertEqual(
+            response.context["home_screen_props"]["mediaTypeChipStyle"],
+            self.user.home_media_type_chip_style,
+        )
 
         response = self.client.post(
             reverse("home_screen"),
@@ -536,16 +515,6 @@ class HomeScreenViewTests(TestCase):
                 "podcast": "#112233",
             },
         )
-
-    def test_home_dropdowns_expose_open_state_and_escape_controls(self):
-        response = self.client.get(reverse("home_screen"))
-
-        self.assertContains(response, ":aria-expanded=\"openMenu === 'filter'\"")
-        self.assertContains(response, ":aria-expanded=\"openMenu === 'status'\"")
-        self.assertContains(response, ":aria-expanded=\"openMenu === 'sort'\"")
-        self.assertContains(response, ':aria-expanded="section.addRowMenuOpen"')
-        self.assertContains(response, '@keydown.escape="if (openMenu !== null)')
-        self.assertContains(response, '@keydown.escape="if (section.addRowMenuOpen)')
 
     def test_home_rows_progress_filter_ignores_dropped_tv_seasons(self):
         """Home not-caught-up rows should ignore dropped TV seasons."""
@@ -1377,7 +1346,7 @@ class HomeScreenViewTests(TestCase):
 
         response = self.client.get(reverse("home_screen"))
 
-        sections = json.loads(response.context["home_screen_sections_json"])
+        sections = response.context["home_screen_props"]["sections"]
         movie_section = next(
             section
             for section in sections
@@ -1509,7 +1478,7 @@ class HomeScreenViewTests(TestCase):
 
         sections = {
             section["media_type"]: section
-            for section in json.loads(response.context["home_screen_sections_json"])
+            for section in response.context["home_screen_props"]["sections"]
         }
         self.assertEqual(len(sections[MediaTypes.TV.value]["rows"]), 1)
         self.assertEqual(len(sections[MediaTypes.ANIME.value]["rows"]), 1)
@@ -1582,7 +1551,7 @@ class HomeScreenViewTests(TestCase):
 
         sections = {
             section["media_type"]: section
-            for section in json.loads(response.context["home_screen_sections_json"])
+            for section in response.context["home_screen_props"]["sections"]
         }
         tv_filters = sections[MediaTypes.TV.value]["rows"][0]["filters"]
         for key in (
@@ -1607,9 +1576,7 @@ class HomeScreenViewTests(TestCase):
         get_response = self.client.get(reverse("home_screen"))
         sections = {
             section["media_type"]: section
-            for section in json.loads(
-                get_response.context["home_screen_sections_json"],
-            )
+            for section in get_response.context["home_screen_props"]["sections"]
         }
         tv_row = sections[MediaTypes.TV.value]["rows"][0]
 
@@ -1648,7 +1615,7 @@ class HomeScreenViewTests(TestCase):
     def test_video_rows_round_trip_when_saving_home_settings(self):
         self._set_enabled_media_types(MediaTypes.VIDEO.value, MediaTypes.TV.value)
         response = self.client.get(reverse("home_screen"))
-        sections = json.loads(response.context["home_screen_sections_json"])
+        sections = response.context["home_screen_props"]["sections"]
         video_section = next(section for section in sections if section["media_type"] == "video")
         self.assertTrue(video_section["rows"])
         self.assertIn("status", video_section["rows"][0]["filters"])
@@ -1666,14 +1633,14 @@ class HomeScreenViewTests(TestCase):
     def test_up_next_hide_caught_up_round_trips(self):
         self._set_enabled_media_types(MediaTypes.TV.value)
         response = self.client.get(reverse("home_screen"))
-        sections = json.loads(response.context["home_screen_sections_json"])
+        sections = response.context["home_screen_props"]["sections"]
         all_section = next(section for section in sections if section["media_type"] == "all")
         all_section["rows"].append({"row_type": "up_next", "hide_caught_up": True})
         self.client.post(reverse("home_screen"), {"home_screen_sections": json.dumps(sections)})
         row = HomeScreenRow.objects.get(user=self.user, row_type="up_next")
         self.assertEqual(row.filters, {"hide_caught_up": True})
         response = self.client.get(reverse("home_screen"))
-        sections = json.loads(response.context["home_screen_sections_json"])
+        sections = response.context["home_screen_props"]["sections"]
         saved = next(
             row
             for section in sections
@@ -2191,7 +2158,7 @@ class HomeScreenViewTests(TestCase):
         )
         sections = {
             section["media_type"]: section
-            for section in json.loads(response.context["home_screen_sections_json"])
+            for section in response.context["home_screen_props"]["sections"]
         }
         self.assertEqual(sections[MediaTypes.TV.value]["rows"], [])
 
@@ -2209,7 +2176,7 @@ class HomeScreenViewTests(TestCase):
         )
 
         response = self.client.get(reverse("home_screen"))
-        sections = json.loads(response.context["home_screen_sections_json"])
+        sections = response.context["home_screen_props"]["sections"]
         movie_section = next(
             section
             for section in sections
@@ -2242,9 +2209,7 @@ class HomeScreenViewTests(TestCase):
         settings_response = self.client.get(reverse("home_screen"))
         sections = {
             section["media_type"]: section
-            for section in json.loads(
-                settings_response.context["home_screen_sections_json"]
-            )
+            for section in settings_response.context["home_screen_props"]["sections"]
         }
         self.assertEqual(
             sections[MediaTypes.SEASON.value]["rows"][0]["direction"],
@@ -2774,6 +2739,8 @@ class CrossProviderDedupTests(TestCase):
         )
 
     def test_library_query_entries_returns_one_entry_for_verified_pair(self):
+        from app.services.floppy_identity import set_relationship
+
         tmdb_item, tvdb_item = self._tv_pair()
         self.user.tv_metadata_source_default = Sources.TVDB.value
         self.user.save()
@@ -2789,6 +2756,14 @@ class CrossProviderDedupTests(TestCase):
             filters={"status": [Status.IN_PROGRESS.value]},
         )
 
-        entries = home_screen._library_row_window(self.user, row, 0, 1000, seed=0)[0]
+        def displayed():
+            entries, total = home_screen._library_row_window(self.user, row, 0, 1000, seed=0)
+            self.assertEqual(total, len(entries))
+            return [entry.item.pk for entry in entries]
 
-        self.assertEqual([entry.item.pk for entry in entries], [tvdb_item.pk])
+        identities = (tmdb_item.floppy_identity, tvdb_item.floppy_identity)
+        self.assertCountEqual(displayed(), [tmdb_item.pk, tvdb_item.pk])
+        set_relationship(self.user, *identities, "link")
+        self.assertEqual(displayed(), [tmdb_item.pk])
+        set_relationship(self.user, *identities, "unlink")
+        self.assertCountEqual(displayed(), [tmdb_item.pk, tvdb_item.pk])

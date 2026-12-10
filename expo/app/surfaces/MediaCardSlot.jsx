@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, FlatList, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
 import { createListTransport } from '../data/listTransport';
+import { identityKey } from '../data/detailTransportCore';
 import { ListsForm } from '../../../frontend/ui/ListsFormView';
 import { MediaCardActionHost } from '../../../frontend/ui/MediaCardActionHost';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
@@ -23,6 +24,7 @@ import { brightAccent } from './brightAccent';
 import { renderMonthYearWheels, renderNumberWheel, renderTimeWheels } from './TrackDatePanels';
 import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
 import { trackRailItems } from './TrackPresentation';
+import { withIdentityFooter } from './TrackIdentityFooter';
 import { emitMediaCardChange, subscribeMediaCardChange } from './mediaCardEvents';
 import {
   createTag,
@@ -64,17 +66,6 @@ const signInLabels = {
   body: 'Sign in to your Floppy server to use this action.',
 };
 
-function identityKey(identity) {
-  if (!identity) return '';
-  return [
-    identity.mediaType,
-    identity.source,
-    identity.mediaId,
-    identity.seasonNumber || '',
-    identity.episodeNumber || '',
-  ].join('|');
-}
-
 function actionGlyph(action) {
   if (action.kind === 'drag') return '≡';
   if (action.modal === 'track') return '✎';
@@ -107,7 +98,7 @@ function SignInPrompt() {
   </View>;
 }
 
-const listLabels = {
+export const listLabels = {
   title: 'Lists',
   close: 'Close',
   loading: 'Loading',
@@ -401,7 +392,10 @@ function TrackAction({ action, onClose, railTabs = false, activeTab, onTabChange
     labels={trackLabels}
     palette={formPalette}
     showHeader={false}
-    tabs={tabs}
+    tabs={withIdentityFooter(tabs, { palette: formPalette, onChanged: async ({ watched }) => {
+      await retryTabs();
+      if (watched) emitMediaCardChange({ identity, source: 'track', tracked: true });
+    } })}
     onChange={change}
     onRetry={() => setAttempt(current => current + 1)}
     onRetryTabs={retryTabs}

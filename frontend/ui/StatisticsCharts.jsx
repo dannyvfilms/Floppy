@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -52,13 +52,6 @@ const DEFAULT_LABELS = {
   hoursWeekdayTitle: 'Hours by Day of Week',
   hoursTimeTitle: 'Hours by Time of Day',
   hoursChartEmpty: 'No data for this filter.',
-  statusTitle: 'Status Composition',
-  statusCopy: 'What portion of your library is in each state.',
-  statusEmpty: 'No status data available for this range.',
-  statusTotal: 'total items',
-  ratingTitle: 'Rating Distribution',
-  ratingCopy: 'How your {count} rated items are distributed.',
-  ratingEmpty: 'No ratings yet for this filter.',
   breakdownTitle: 'Status Breakdown',
   breakdownCopy: 'Breakdown by type across all status states.',
   breakdownEmpty: 'No status data available for this range.',
@@ -89,8 +82,9 @@ const DEFAULT_LABELS = {
 };
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const MAX_TICK_COLOR = '#D1D5DB';
 const AXIS_MUTED = '#6b7280';
+// Closest two slanted labels can sit and still read apart.
+const SLANTED_LABEL_SPACING = 18;
 
 function mergeLabels(labels) {
   return { ...DEFAULT_LABELS, ...(labels || {}) };
@@ -106,12 +100,6 @@ function numberValue(value) {
 
 function formatNumber(value) {
   return Math.round(numberValue(value)).toLocaleString();
-}
-
-function interpolate(template, values) {
-  return String(template).replace(/\{(\w+)\}/g, (match, key) => (
-    Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : match
-  ));
 }
 
 function withAlpha(hex, alpha) {
@@ -131,11 +119,14 @@ function formatChartHours(hours) {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}min`;
 }
 
-function niceStep(max) {
+export function niceStep(max) {
   if (max <= 5) return 1;
   if (max <= 10) return 2;
   if (max <= 40) return 5;
-  return 10;
+  const raw = max / 5;
+  const magnitude = 10 ** Math.floor(Math.log10(raw));
+  const normalized = raw / magnitude;
+  return (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10) * magnitude;
 }
 
 function ChartCard({ title, copy, palette, children, headerRight, padding, flat }) {
@@ -217,9 +208,9 @@ function LegendRow({
   return <View testID="statistics-legend-row" style={[styles.legendRow, { gap: rowGap || 14 }]}>
     <View style={[styles.legendLabelWrap, { width: labelWidth || 74 }]}>
       <View style={[styles.legendSwatch, { backgroundColor: color }]} />
-      <Text numberOfLines={1} style={[styles.legendLabel, { color: '#d1d5db' }]}>{label}</Text>
+      <Text numberOfLines={1} style={[styles.legendLabel, { color: palette.textSecondary }]}>{label}</Text>
     </View>
-    <View style={[styles.legendTrack, { backgroundColor: 'rgba(255,255,255,0.07)' }]}>
+    <View style={[styles.legendTrack, { backgroundColor: palette.border }]}>
       <View style={[styles.legendFill, { width: `${percent}%`, backgroundColor: color }]} />
     </View>
     <Text style={[styles.legendPercent, { color: percentColor || palette.textSecondary }]}>{percent}%</Text>
@@ -361,49 +352,11 @@ export function StatisticsHeatmapChart({ chart = {}, labels, palette }) {
   </ChartCard>;
 }
 
-export function StatisticsHoursByMediaTypeChart({ chart = {}, labels, palette }) {
-  const copy = mergeLabels(labels);
-  const colors = mergePalette(palette);
-  const sizing = usePadding();
-  const { width } = useWindowDimensions();
-  const stacked = width >= 1024 && width < 1420;
-  const chartLabels = chart.labels || [];
-  const data = (chart.data || []).map(numberValue);
-  const segmentColors = chart.colors || [];
-  const total = data.reduce((sum, value) => sum + value, 0);
-  const segments = chartLabels.map((label, index) => ({
-    key: label, label, value: data[index] || 0, color: segmentColors[index] || colors.accent,
-  }));
-  const rows = segments
-    .map((segment, index) => ({
-      ...segment,
-      key: segment.key || index,
-      percent: total > 0 ? Math.round((segment.value / total) * 100) : 0,
-    }))
-    .sort((a, b) => b.value - a.value);
-  const summary = `${chart.title || copy.hoursTitle}. Total ${formatChartHours(total)}. ${rows.map(row => `${row.label} ${formatChartHours(row.value)}, ${row.percent} percent`).join('. ')}.`;
-  return <ChartCard title={chart.title || copy.hoursTitle} copy={chart.copy || copy.hoursCopy}
-      palette={colors} padding={sizing.padding}>
-      {total <= 0
-        ? <EmptyCopy text={copy.hoursEmpty} palette={colors} />
-        : <View style={[styles.donutRow, stacked && styles.donutRowStacked]}>
-          <RingChart segments={segments} palette={colors} accessibilityLabel={summary}
-            centerTitle={formatChartHours(total)} centerCaption={chart.totalLabel || copy.hoursTotal} />
-          <View style={[styles.legendScroll, stacked && styles.legendScrollStacked]}>
-            {rows.map((row, index) => <View key={row.key} style={index ? styles.legendRowSpacing : undefined}>
-              <LegendRow color={row.color} label={row.label}
-                percent={row.percent} value={formatChartHours(row.value)}
-                palette={colors} labelWidth={74} rowGap={14} />
-            </View>)}
-          </View>
-        </View>}
-  </ChartCard>;
-}
-
 function BarChart({
   labels, values, color, palette, accessibilityLabel, emptyText, height,
-  showValues, valueFormatter, rotateLabels,
+  valueFormatter, rotateLabels,
 }) {
+  const [rowWidth, setRowWidth] = useState(0);
   const total = values.reduce((sum, value) => sum + numberValue(value), 0);
   if (!labels.length || total <= 0) {
     return <EmptyCopy text={emptyText} palette={palette} />;
@@ -412,48 +365,60 @@ function BarChart({
   const step = niceStep(max);
   const top = Math.max(step, Math.ceil(max / step) * step);
   const tickCount = Math.round(top / step);
+  const axisWidth = Math.max(32, String(top).length * 8 + 12);
   const ticks = [];
   for (let index = 0; index <= tickCount; index += 1) ticks.push(index * step);
-  const labelHeight = rotateLabels ? 44 : 24;
-  const labelStep = rotateLabels && labels.length > 12 ? 2 : 1;
+  // Narrow cards slant labels that no longer fit flat, then skip some of them.
+  const slot = rowWidth > 0 ? (rowWidth - axisWidth) / labels.length : 0;
+  const longest = Math.max(...labels.map(label => String(label).length));
+  const slanted = rotateLabels || (slot > 0 && slot < longest * 7 + 4);
+  const labelHeight = slanted ? 44 : 24;
+  const labelStep = Math.max(
+    slanted && labels.length > 12 ? 2 : 1,
+    slanted && slot > 0 ? Math.ceil(SLANTED_LABEL_SPACING / slot) : 1,
+  );
   const chartHeight = height - labelHeight;
   const barWidth = Math.max(8, Math.min(20, Math.round(340 / labels.length)));
-  return <View accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
+  return <View accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}
+    onLayout={event => setRowWidth(event.nativeEvent.layout.width)}>
     <View style={[styles.barChart, { height: chartHeight }]}>
-      <View style={styles.barAxis}>
-        {ticks.slice().reverse().map(tick => <Text key={tick} style={[styles.barTick, { color: MAX_TICK_COLOR }]}>{tick}</Text>)}
+      <View testID="statistics-bar-axis" style={[styles.barAxis, { width: axisWidth }]}>
+        {ticks.slice().reverse().map((tick, index) => <Text key={tick}
+          testID="statistics-bar-tick" numberOfLines={1} style={[styles.barTick, {
+            color: palette.textSecondary,
+            top: `${(index / Math.max(1, ticks.length - 1)) * 100}%`,
+          }]}>{tick}</Text>)}
       </View>
       <View style={styles.barPlot}>
         {ticks.slice().reverse().map((tick, index) => <View key={tick} style={[styles.barGridLine, {
           top: `${(index / Math.max(1, ticks.length - 1)) * 100}%`,
-          backgroundColor: 'rgba(255,255,255,0.1)',
+          backgroundColor: palette.border,
         }]} />)}
         <View style={styles.barRow}>
           {labels.map((label, index) => {
             const value = numberValue(values[index]);
             const fillHeight = value > 0 ? Math.max(2, (value / top) * chartHeight) : 0;
             return <View key={`${label}-${index}`} style={styles.barSlot}>
-              {showValues && value > 0 ? <Text style={[styles.barValue, { color: palette.textSecondary }]}>
-                {valueFormatter ? valueFormatter(value, total) : value}
-              </Text> : null}
-              {value > 0 ? <View style={[styles.barFill, {
-                height: fillHeight,
-                width: barWidth,
-                backgroundColor: color || palette.accent,
-                borderColor: 'rgba(255,255,255,0.1)',
-              }]} /> : null}
+              {value > 0 ? <View style={styles.barTrack}>
+                <View testID="statistics-bar" style={[styles.barFill, {
+                  height: fillHeight,
+                  maxWidth: barWidth,
+                  backgroundColor: color || palette.accent,
+                  borderColor: 'rgba(255,255,255,0.1)',
+                }]} />
+              </View> : null}
             </View>;
           })}
         </View>
       </View>
     </View>
     <View style={[styles.barLabels, { height: labelHeight }]}>
-      <View style={styles.barLabelSpacer} />
+      <View style={{ width: axisWidth }} />
       {labels.map((label, index) => <View key={`${label}-label-${index}`} style={styles.barLabelSlot}>
-        {index % labelStep === 0 ? <Text numberOfLines={rotateLabels ? undefined : 1} style={[styles.barLabel, {
-          color: MAX_TICK_COLOR,
-          width: rotateLabels ? 64 : undefined,
-          transform: rotateLabels ? [{ rotate: '-45deg' }] : undefined,
+        {index % labelStep === 0 ? <Text testID="statistics-bar-label" numberOfLines={slanted ? undefined : 1} style={[styles.barLabel, {
+          color: palette.textSecondary,
+          width: slanted ? 64 : undefined,
+          transform: slanted ? [{ rotate: '-45deg' }] : undefined,
         }]}>{label}</Text> : null}
       </View>)}
     </View>
@@ -478,142 +443,6 @@ export function StatisticsHoursChart({ chart = {}, labels, palette, title, flat 
         emptyText={copy.hoursChartEmpty}
         height={256} rotateLabels={rotate}
         valueFormatter={value => formatChartHours(value)} />
-  </ChartCard>;
-}
-
-export function StatisticsStatusCompositionChart({ chart = {}, labels, palette }) {
-  const copy = mergeLabels(labels);
-  const colors = mergePalette(palette);
-  const sizing = usePadding();
-  const { width } = useWindowDimensions();
-  const stacked = width >= 1024 && width < 1420;
-  const chartLabels = chart.labels || [];
-  const data = (chart.data || []).map(numberValue);
-  const segmentColors = chart.colors || [];
-  const total = data.reduce((sum, value) => sum + value, 0);
-  const segments = chartLabels.map((label, index) => ({
-    key: label, label, value: data[index] || 0, color: segmentColors[index] || colors.accent,
-  }));
-  const rows = segments.map((segment, index) => ({
-    ...segment,
-    key: segment.key || index,
-    percent: total > 0 ? Math.round((segment.value / total) * 100) : 0,
-  })).sort((a, b) => b.value - a.value);
-  const summary = `${copy.statusTitle}. Total ${formatNumber(total)} items. ${rows.map(row => `${row.label} ${formatNumber(row.value)}, ${row.percent} percent`).join('. ')}.`;
-  return <ChartCard title={copy.statusTitle} copy={copy.statusCopy} palette={colors}
-      padding={sizing.padding}>
-      {total <= 0
-        ? <EmptyCopy text={copy.statusEmpty} palette={colors} />
-        : <View style={[styles.donutRow, stacked && styles.donutRowStacked]}>
-          <RingChart segments={segments} palette={colors} accessibilityLabel={summary}
-            testID="status-composition-chart"
-            centerTitle={formatNumber(total)} centerCaption={copy.statusTotal} />
-          <ScrollView testID="status-composition-legend" horizontal={!stacked} showsHorizontalScrollIndicator={false}
-            style={[styles.legendScroll, stacked && styles.legendScrollStacked]}>
-            <View style={styles.statusLegendRows}>
-              {rows.map(row => <LegendRow key={row.key} color={row.color} label={row.label}
-                percent={row.percent} value={formatNumber(row.value)}
-                palette={colors} labelWidth={84} rowGap={10} percentColor={colors.text}
-                valueMinWidth={60} />)}
-            </View>
-          </ScrollView>
-        </View>}
-  </ChartCard>;
-}
-
-export function StatisticsRatingDistributionChart({ chart = {}, labels, palette }) {
-  const copy = mergeLabels(labels);
-  const colors = mergePalette(palette);
-  const sizing = usePadding();
-  const chartLabels = chart.labels || [];
-  const data = (chart.data || []).map(numberValue);
-  const total = data.reduce((sum, value) => sum + value, 0);
-  const copyText = interpolate(copy.ratingCopy, { count: formatNumber(total) });
-  const summary = `${copy.ratingTitle}. ${chartLabels.map((label, index) => `${label}: ${formatNumber(data[index] || 0)} items`).join('. ')}.`;
-  return <ChartCard title={copy.ratingTitle} copy={copyText} palette={colors}
-      padding={sizing.padding}>
-      {total <= 0
-        ? <View style={[styles.ratingEmpty, { height: 174 }]}>
-          <Text style={[styles.ratingEmptyText, { color: colors.textMuted }]}>{copy.ratingEmpty}</Text>
-        </View>
-        : <BarChart labels={chartLabels.map(String)} values={data}
-          color={colors.accent} palette={colors} accessibilityLabel={summary}
-          emptyText={copy.ratingEmpty} height={174} showValues
-          valueFormatter={(value, chartTotal) => `${formatNumber(value)} (${Math.round((value / chartTotal) * 100)}%)`} />}
-  </ChartCard>;
-}
-
-export function StatisticsStatusBreakdownChart({ chart = {}, labels, palette }) {
-  const copy = mergeLabels(labels);
-  const colors = mergePalette(palette);
-  const sizing = usePadding();
-  const rows = chart.rows || [];
-  const columns = (chart.columns || []).filter(column => rows.some(row => numberValue(row.statuses?.[column.label]) > 0));
-  const sortedRows = rows.slice().sort((a, b) => numberValue(b.total) - numberValue(a.total));
-  const summary = `${copy.breakdownTitle}. ${sortedRows.map(row => `${row.label} total ${formatNumber(row.total)}`).join('. ')}.`;
-  return <ChartCard title={copy.breakdownTitle} palette={colors} padding={sizing.padding}>
-      {!sortedRows.length || !columns.length
-        ? <EmptyCopy text={copy.breakdownEmpty} palette={colors} />
-        : <View accessible accessibilityRole="image" accessibilityLabel={summary}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <View>
-              <View style={[styles.tableHeader, { borderBottomColor: colors.border }]}>
-                <Text style={[styles.tableTypeHeader, { color: colors.textMuted }]}>{copy.breakdownCopy}</Text>
-                <Text style={[styles.tableTotalHeader, { color: colors.textMuted }]}>{copy.breakdownTotal}</Text>
-                {columns.map(column => <Text key={column.label} style={[styles.tableColumnHeader, { color: column.color }]}>
-                  {column.label}
-                </Text>)}
-              </View>
-              {sortedRows.map(row => <View key={row.label} style={[styles.tableRow, { borderBottomColor: colors.border }]}>
-                <Text numberOfLines={1} style={[styles.tableType, { color: colors.textSecondary }]}>{row.label}</Text>
-                <Text style={[styles.tableTotal, { color: colors.text }]}>{formatNumber(row.total)}</Text>
-                {columns.map(column => {
-                  const value = numberValue(row.statuses?.[column.label]);
-                  if (column.completed) {
-                    const pct = row.total > 0 ? (value / row.total) * 100 : 0;
-                    return <View key={column.label} style={styles.tableCompletedCell}>
-                      <View style={[styles.tableProgressTrack, { backgroundColor: 'rgba(255,255,255,0.1)' }]}>
-                        <View style={[styles.tableProgressFill, { width: `${pct}%`, backgroundColor: column.color }]} />
-                      </View>
-                      <Text style={[styles.tableCompletedValue, { color: column.color }]}>{formatNumber(value)}</Text>
-                    </View>;
-                  }
-                  return <Text key={column.label} style={[styles.tableColumnValue, { color: column.color }]}>
-                    {formatNumber(value)}
-                  </Text>;
-                })}
-              </View>)}
-            </View>
-          </ScrollView>
-        </View>}
-  </ChartCard>;
-}
-
-export function StatisticsCompletionChart({ chart = {}, labels, palette }) {
-  const copy = mergeLabels(labels);
-  const colors = mergePalette(palette);
-  const sizing = usePadding();
-  const rows = (chart.rows || []).filter(row => numberValue(row.total) > 0);
-  const summary = `${copy.completionTitle}. ${rows.map(row => `${row.label} ${formatNumber(row.completed)} of ${formatNumber(row.total)} completed`).join('. ')}.`;
-  return <ChartCard title={copy.completionTitle} copy={copy.completionCopy} palette={colors}
-      padding={sizing.padding}>
-      {!rows.length
-        ? <EmptyCopy text={copy.completionEmpty} palette={colors} />
-        : <View accessible accessibilityRole="image" accessibilityLabel={summary} style={styles.completionList}>
-          {rows.map(row => {
-            const pct = row.total > 0 ? Math.round((row.completed / row.total) * 100) : 0;
-            return <View key={row.label} style={styles.completionRow}>
-              <Text numberOfLines={1} style={[styles.completionLabel, { color: colors.textSecondary }]}>{row.label}</Text>
-              <View style={[styles.completionTrack, { backgroundColor: 'rgba(255,255,255,0.08)' }]}>
-                <View style={[styles.completionFill, { width: `${pct}%`, backgroundColor: row.color || colors.success }]} />
-              </View>
-              <Text style={[styles.completionValue, { color: colors.text }]}>
-                {formatNumber(row.completed)} / {formatNumber(row.total)}
-              </Text>
-              <Text style={[styles.completionPercent, { color: colors.textMuted }]}>{pct}%</Text>
-            </View>;
-          })}
-        </View>}
   </ChartCard>;
 }
 
@@ -700,7 +529,7 @@ export function StatisticsFeaturedRepeat({ model = {}, labels, palette, onSelect
   </View>;
 }
 
-const CHART_GROUPS = ['overview', 'heatmap', 'hours', 'status', 'breakdown', 'featured'];
+const CHART_GROUPS = ['overview', 'heatmap', 'hours', 'featured'];
 
 export function StatisticsCharts({
   model = {},
@@ -731,17 +560,11 @@ export function StatisticsCharts({
   }
   const visible = new Set(groups || []);
   const wide = width >= 1024;
-  const halfStyle = [styles.cardHalf, !wide && styles.cardFull];
   const thirdStyle = [styles.cardThird, !wide && styles.cardFull];
   return <View style={styles.root}>
-    {visible.has('overview') ? <View style={styles.row}>
-      <View style={halfStyle}>
-        <StatisticsRhythmChart chart={model.rhythm} labels={copy} palette={colors} />
-      </View>
-      <View style={halfStyle}>
-        <StatisticsHoursByMediaTypeChart chart={model.mediaTypeHours} labels={copy} palette={colors} />
-      </View>
-    </View> : null}
+    {visible.has('overview')
+      ? <StatisticsRhythmChart chart={model.rhythm} labels={copy} palette={colors} />
+      : null}
     {visible.has('heatmap')
       ? <StatisticsHeatmapChart chart={model.heatmap} labels={copy} palette={colors} />
       : null}
@@ -757,22 +580,6 @@ export function StatisticsCharts({
       <View style={thirdStyle}>
         <StatisticsHoursChart chart={model.hoursByTimeOfDay} labels={copy} palette={colors}
           title={copy.hoursTimeTitle} />
-      </View>
-    </View> : null}
-    {visible.has('status') ? <View style={styles.row}>
-      <View style={halfStyle}>
-        <StatisticsStatusCompositionChart chart={model.statusComposition} labels={copy} palette={colors} />
-      </View>
-      <View style={halfStyle}>
-        <StatisticsRatingDistributionChart chart={model.ratingDistribution} labels={copy} palette={colors} />
-      </View>
-    </View> : null}
-    {visible.has('breakdown') ? <View style={styles.row}>
-      <View style={[styles.cardWide, !wide && styles.cardFull]}>
-        <StatisticsStatusBreakdownChart chart={model.statusBreakdown} labels={copy} palette={colors} />
-      </View>
-      <View style={thirdStyle}>
-        <StatisticsCompletionChart chart={model.completion} labels={copy} palette={colors} />
       </View>
     </View> : null}
     {showFeatured && visible.has('featured')
@@ -801,11 +608,6 @@ const styles = StyleSheet.create({
   ringCenter: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   ringCenterTitle: { fontSize: 16, lineHeight: 19, fontWeight: '700' },
   ringCenterCaption: { fontSize: 10.4, lineHeight: 12.5 },
-  donutRow: { flexDirection: 'row', alignItems: 'center', gap: 24, minHeight: 150 },
-  donutRowStacked: { flexDirection: 'column', alignItems: 'center', gap: 16 },
-  legendScroll: { flexGrow: 1, flexShrink: 1, minWidth: 0, maxHeight: 150, overflow: 'hidden' },
-  legendScrollStacked: { width: '100%', flexGrow: 0, maxHeight: 150 },
-  statusLegendRows: { gap: 8, minWidth: 250 },
   legendRow: { flexDirection: 'row', alignItems: 'center' },
   legendRowSpacing: { marginTop: 10 },
   legendLabelWrap: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -838,20 +640,17 @@ const styles = StyleSheet.create({
   heatmapDay: { fontSize: 14, lineHeight: 16, textAlign: 'right' },
   heatmapWeeks: { flexDirection: 'row' },
   barChart: { flexDirection: 'row' },
-  barAxis: { width: 32, justifyContent: 'space-between', paddingRight: 6 },
-  barTick: { fontSize: 12, lineHeight: 14, textAlign: 'right', marginTop: -7 },
+  barAxis: { position: 'relative', flexShrink: 0 },
+  barTick: { position: 'absolute', left: 0, right: 6, fontSize: 12, lineHeight: 14, textAlign: 'right', marginTop: -7 },
   barPlot: { flex: 1, minWidth: 0, justifyContent: 'flex-end' },
   barGridLine: { position: 'absolute', left: 0, right: 0, height: 1 },
   barRow: { flexDirection: 'row', alignItems: 'flex-end', height: '100%' },
-  barSlot: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', minWidth: 0 },
-  barFill: { borderRadius: 6, borderWidth: 1 },
-  barValue: { fontSize: 10, lineHeight: 12, textAlign: 'center', marginBottom: 2 },
+  barSlot: { flexGrow: 1, flexShrink: 1, flexBasis: 0, width: 0, alignItems: 'center', justifyContent: 'flex-end', minWidth: 0 },
+  barTrack: { width: '100%', alignItems: 'center', paddingHorizontal: 1 },
+  barFill: { width: '100%', borderRadius: 6, borderWidth: 1 },
   barLabels: { flexDirection: 'row' },
-  barLabelSpacer: { width: 32 },
   barLabelSlot: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 0, overflow: 'visible' },
   barLabel: { fontSize: 12, lineHeight: 14, textAlign: 'center' },
-  ratingEmpty: { alignItems: 'center', justifyContent: 'center' },
-  ratingEmptyText: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
   tableHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 8, borderBottomWidth: 1, minWidth: 420 },
   tableTypeHeader: { flexGrow: 1, minWidth: 110, fontSize: 12, fontWeight: '500' },
   tableTotalHeader: { width: 56, fontSize: 12, fontWeight: '500', textAlign: 'right' },

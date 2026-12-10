@@ -34,6 +34,7 @@ from app.interactive_requests import (
 )
 from app.models import Sources
 from app.providers import services
+from app.services.sync_lock import is_stale_switch_address
 
 logger = logging.getLogger(__name__)
 
@@ -362,6 +363,13 @@ setTimeout(() => location.replace(location.href), Math.min(5000, 250 * 2 ** Math
     def process_exception(self, request, exception):
         """Handle exceptions that weren't caught in __call__."""
         from integrations.import_scope import ImportOverwriteConflictError
+
+        if is_stale_switch_address(exception):
+            return JsonResponse(
+                {"detail": "This show changed provider. Reload it and retry your edit.",
+                 "code": "PROVIDER_SWITCH_STALE_ADDRESS"},
+                status=HTTPStatus.CONFLICT,
+            )
 
         if isinstance(exception, ImportOverwriteConflictError):
             response = JsonResponse({"detail": str(exception)}, status=409)

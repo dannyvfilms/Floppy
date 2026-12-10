@@ -368,6 +368,22 @@ class DecisionTests(unittest.TestCase):
                 self.world.jobs[-1] = job_fixture("test (3.12)", conclusion=conclusion)
                 self.assert_run("'test (3.12)'")
 
+    def test_a_documentation_only_run_does_not_reuse(self):
+        # Its "test (3.12)" is green, but the skipped matrix ran no shard.
+        self.world.jobs = [
+            job_fixture(
+                "test (${{ matrix.suite }}, ${{ matrix.python-version }})",
+                conclusion="skipped",
+            ),
+            job_fixture("Documentation checks"),
+            job_fixture("test (3.12)"),
+        ]
+        self.assert_run("did not run the test shards")
+
+    def test_a_shard_that_did_not_succeed_does_not_reuse(self):
+        self.world.jobs[0] = job_fixture("test (app, 3.12)", conclusion="skipped")
+        self.assert_run("a test shard")
+
     def test_missing_or_duplicated_aggregate_job_does_not_reuse(self):
         self.world.jobs.pop()
         self.assert_run("0 jobs named")

@@ -480,6 +480,28 @@ class VideoPlayManageApiTests(FloppyApiTestCase):
         self.assertTrue(response.data["results"][0]["from_progress_report"])
         self.assertFalse(response.data["results"][0]["from_takeout"])
 
+    def test_measured_zero_takes_precedence_over_position(self):
+        url = self._plays_url()
+        response = self.client.post(
+            url,
+            {
+                "title": "A Video",
+                "externalId": "youtube:vid1:2026-10-02",
+                "lengthSeconds": 1000,
+                "progressSeconds": 800,
+                "observedSeconds": 0,
+                "observedStartedAt": "2026-10-02T13:15:00Z",
+            },
+            format="json",
+            **self.auth_headers,
+        )
+        self.assertEqual(response.status_code, 201)
+        play = self.client.get(url, **self.auth_headers).data["results"][0]
+        self.assertEqual(play["observed_seconds"], 0)
+        self.assertEqual(play["observed_started_at"].isoformat(), "2026-10-02T13:15:00+00:00")
+        self.assertEqual(play["watch_seconds"], 0)
+        self.assertEqual(play["progress_seconds"], 800)
+
     def test_listing_an_unknown_video_is_not_found(self):
         """No video, no list."""
         response = self.client.get(self._plays_url("nope"), **self.auth_headers)

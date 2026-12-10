@@ -24,6 +24,8 @@
           ],
           "instance_id": 1,
           "item": {
+            "floppy_id": "2aec34cb-e1d7-5748-ad59-062ff66ce56c",
+            "floppy_kind": "movie",
             "genres": [
               "Drama"
             ],
@@ -147,6 +149,8 @@
           ],
           "instance_id": 2,
           "item": {
+            "floppy_id": "7a79a184-820f-56ec-9cae-c62a4f001f7c",
+            "floppy_kind": "movie",
             "genres": [
               "Drama",
               "Sci-Fi"

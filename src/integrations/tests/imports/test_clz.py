@@ -18,6 +18,8 @@ from app.models import (
     CollectionEntry,
     CollectionEntrySource,
     CollectionField,
+    CollectionFieldGroup,
+    CollectionFieldSource,
     CollectionFieldType,
     Item,
     ItemTag,
@@ -479,11 +481,29 @@ class CLZMediaTypeTests(TestCase):
     def test_overwrite_deletes_the_emptied_placeholder(self):
         """The old Movie placeholder goes once nothing references it."""
         old_item, _, wishlist = self.legacy_movie_import()
+        address = old_item.floppy_identity
         wishlist.customlistitem_set.all().delete()
 
         self.run_import(CLZ_COMICS_EXPORT_CSV, mode="overwrite")
 
         self.assertFalse(Item.objects.filter(id=old_item.id).exists())
+        address.refresh_from_db()
+        self.assertIsNone(address.item_id)
+        self.assertEqual(address.original_item_id, old_item.pk)
+        self.assertEqual(address.original_title, "Death Note [GER]")
+
+    def test_overwrite_keeps_an_explicitly_linked_old_movie(self):
+        from app.services.floppy_identity import set_relationship
+
+        old, _, wishlist = self.legacy_movie_import()
+        alternate = Item.objects.create(source="tmdb", media_type="movie", media_id="810", title="Alternate")
+        CustomListItem.objects.create(custom_list=wishlist, item=alternate)
+        set_relationship(self.user, old.floppy_identity, alternate.floppy_identity, "link")
+        wishlist.customlistitem_set.filter(item=old).delete()
+
+        self.run_import(CLZ_COMICS_EXPORT_CSV, mode="overwrite")
+
+        self.assertTrue(Item.objects.filter(pk=old.pk).exists())
 
     def test_overwrite_reports_old_wishlist_rows_without_deleting(self):
         """A same-titled Movie wishlist entry is reported, never removed.
@@ -679,12 +699,15 @@ class CLZNativeExportTests(TestCase):
         )
         record = NATIVE_RECORDS[0].replace("</comic>", values + "</comic>")
 
+        names = {}
         records, columns = clz.parse_xml(
             upload("e.xml", native_export(record, udf=udf)),
+            udf_names=names,
         )
 
-        self.assertEqual(records[0]["Shelf Row 1"], "Slot 1")
-        self.assertEqual(records[0]["Shelf Row 2"], "Slot 2")
+        self.assertEqual(records[0]["udf:a1"], "Slot 1")
+        self.assertEqual(records[0]["udf:b2"], "Slot 2")
+        self.assertEqual(names, {"udf:a1": "Shelf Row 1", "udf:b2": "Shelf Row 2"})
         self.assertNotIn("Udfs Udf Value", columns)
 
     def test_an_empty_envelope_is_reported(self):
@@ -946,3 +969,227 @@ class CLZNativeExportTests(TestCase):
 
         queue.assert_not_called()
         self.assertContains(response, "Unknown status for the CLZ wishlist items.")
+
+
+def udf_definitions(**names):
+    """Return ``udfdefinition`` elements for ``uuid=name`` pairs."""
+    return "".join(
+        f'<udfdefinition uuid="{uuid}" name="{name}"></udfdefinition>'
+        for uuid, name in names.items()
+    )
+
+
+def udf_record(*values, issue="1"):
+    """Return a native record carrying ``(uuid, value)`` user-defined values."""
+    cells = "".join(
+        f'<udf uuid="{uuid}"><value>{value}</value></udf>' for uuid, value in values
+    )
+    return native_record("Test Series", issue).replace(
+        "</comic>",
+        f"<udfs>{cells}</udfs></comic>",
+    )
+
+
+class CLZUserDefinedFieldTests(TestCase):
+    """No user-defined value is lost to a shared, reserved or missing name."""
+
+    def setUp(self):
+        """Create the importing user and stub out provider lookups."""
+        self.user = get_user_model().objects.create_user(
+            username="udf",
+            password="12345",
+        )
+        patcher = patch(
+            "integrations.imports.clz.services.search",
+            return_value={"results": []},
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        block_cover_downloads(self)
+
+    def run_import(self, records, udf="", mode="new"):
+        """Import native *records* as comic issues; return ``(counts, report)``."""
+        return clz.importer(
+            upload("export.xml", native_export(*records, udf=udf)),
+            self.user,
+            mode,
+            media_type=MediaTypes.COMIC_ISSUE.value,
+        )
+
+    def field(self, source_key):
+        """Return the field mapped to *source_key*."""
+        return CollectionFieldSource.objects.get(
+            user=self.user,
+            source_key=source_key,
+        ).field
+
+    def value(self, source_key, entry=None):
+        """Return a copy's value in the field mapped to *source_key*."""
+        entry = entry or CollectionEntry.objects.get(user=self.user)
+        return entry.custom_field_values.get(str(self.field(source_key).id))
+
+    def old_field(self, label, key=None, field_type=CollectionFieldType.TEXT):
+        """Create a field mapped by name, as earlier versions saved it."""
+        group, _ = CollectionFieldGroup.objects.get_or_create(
+            user=self.user,
+            name="Mine",
+        )
+        field = CollectionField.objects.create(
+            group=group,
+            label=label,
+            field_type=field_type,
+            media_types=[MediaTypes.COMIC_ISSUE.value],
+        )
+        CollectionFieldSource.objects.create(
+            user=self.user,
+            source="clz",
+            source_key=key or normalize(label),
+            field=field,
+        )
+        return field
+
+    def test_equivalent_names_keep_separate_fields_and_values(self):
+        """Fields differing only in case or separators do not overwrite."""
+        record = udf_record(("a1", "Top"), ("b2", "Bottom"), ("c3", "Left"))
+        udf = udf_definitions(a1="Shelf Row", b2="Shelf Row", c3="shelf_row")
+
+        _, report = self.run_import([record], udf)
+
+        self.assertEqual(
+            [self.value("udf:a1"), self.value("udf:b2"), self.value("udf:c3")],
+            ["Top", "Bottom", "Left"],
+        )
+        self.assertIn("Several CLZ custom fields are named", report)
+        labels = set(CollectionField.objects.values_list("label", flat=True))
+
+        self.run_import([record], udf_definitions(c3="shelf_row", b2="Shelf Row", a1="Shelf Row"), mode="overwrite")
+
+        self.assertEqual(
+            set(CollectionField.objects.values_list("label", flat=True)),
+            labels,
+        )
+
+    def test_native_column_name_does_not_swallow_the_field(self):
+        """A field named like a CLZ column gets a field of its own."""
+        self.run_import(
+            [udf_record(("a1", "Mine"))],
+            udf_definitions(a1="Language"),
+        )
+
+        self.assertEqual(self.value("udf:a1"), "Mine")
+        self.assertEqual(self.value("language"), "English")
+
+    def test_reserved_names_do_not_act_as_columns(self):
+        """A field named Title, ID or PurchasePrice stays a custom field."""
+        record = udf_record(("a1", "Other"), ("b2", "77"), ("c3", "5"))
+        udf = udf_definitions(a1="TITLE", b2="ID", c3="purchase_price")
+
+        self.run_import([record], udf)
+
+        entry = CollectionEntry.objects.get(user=self.user)
+        self.assertEqual(entry.item.title, "Test Series #1")
+        self.assertEqual(entry.purchase_price, 10)
+        self.assertEqual(self.value("udf:a1"), "Other")
+
+    def test_missing_definition_is_kept_and_later_named_field_is_reused(self):
+        """Values survive without a definition; recovering it adds no field."""
+        record = udf_record(("a1", "Box 4"))
+
+        _, report = self.run_import([record])
+
+        self.assertIn("no definition for the custom field a1", report)
+        field = self.field("udf:a1")
+        self.run_import([record], udf_definitions(a1="Box"), mode="overwrite")
+        self.assertEqual(self.field("udf:a1"), field)
+        self.assertEqual(self.value("udf:a1"), "Box 4")
+
+    def test_definitions_after_the_records_still_name_the_fields(self):
+        """The disk-staged path names fields defined after their values."""
+        content = native_export(udf_record(("a1", "Slot 1"))).replace(
+            "</comiclist>",
+            f"</comiclist><udfdefinitions>{udf_definitions(a1='Shelf')}</udfdefinitions>",
+        )
+
+        clz.importer(upload("e.xml", content), self.user, "new")
+
+        self.assertEqual(self.field("udf:a1").label, "Shelf")
+        self.assertEqual(self.value("udf:a1"), "Slot 1")
+
+    def test_repeated_values_are_all_kept(self):
+        """Two values under one uuid are stored together."""
+        self.run_import([udf_record(("a1", "One"), ("a1", "Two"))])
+
+        self.assertEqual(self.value("udf:a1"), '["One", "Two"]')
+
+    def test_absent_value_is_not_an_unticked_checkbox(self):
+        """A record without the field gets no value for it."""
+        records = [udf_record(("a1", "Yes")), udf_record(issue="2")]
+
+        self.run_import(records, udf_definitions(a1="Signed"))
+
+        key = str(self.field("udf:a1").id)
+        values = [e.custom_field_values.get(key) for e in CollectionEntry.objects.order_by("id")]
+        self.assertEqual(values, [True, None])
+
+    def test_field_saved_under_the_name_is_taken_over(self):
+        """An upgrade keeps the renamed field and falls back without retyping."""
+        field = self.old_field("My shelf", key="shelf", field_type=CollectionFieldType.NUMBER)
+
+        self.run_import([udf_record(("a1", "007"))], udf_definitions(a1="Shelf"))
+
+        field.refresh_from_db()
+        self.assertEqual(self.field("udf:a1"), field)
+        self.assertEqual((field.label, field.field_type), ("My shelf", "number"))
+        self.assertEqual(self.value("udf:a1:text"), "007")
+
+    def test_ambiguous_old_field_is_left_alone(self):
+        """A name two fields share does not hand either the old field."""
+        old = self.old_field("Shelf")
+
+        self.run_import(
+            [udf_record(("a1", "A"), ("b2", "B"))],
+            udf_definitions(a1="Shelf", b2="Shelf"),
+        )
+
+        self.assertNotIn(str(old.id), CollectionEntry.objects.get().custom_field_values)
+
+    def test_a_new_uuid_does_not_take_another_fields_values(self):
+        """A recreated CLZ field with the same name is a separate field."""
+        self.run_import([udf_record(("a1", "A"))], udf_definitions(a1="Shelf"))
+        self.run_import([udf_record(("b2", "B"))], udf_definitions(b2="Shelf"), mode="overwrite")
+
+        self.assertNotEqual(self.field("udf:a1"), self.field("udf:b2"))
+        self.assertEqual(self.value("udf:a1"), "A")
+        self.assertEqual(self.value("udf:b2"), "B")
+
+    def test_overwrite_keeps_unrelated_edits_and_new_mode_skips(self):
+        """New mode skips known copies; Overwrite writes only supplied values."""
+        udf = udf_definitions(a1="Shelf")
+        self.run_import([udf_record(("a1", "A"))], udf)
+        entry = CollectionEntry.objects.get()
+        entry.custom_field_values["999"] = "by hand"
+        entry.save()
+
+        self.run_import([udf_record(("a1", "B"))], udf)
+        entry.refresh_from_db()
+        self.assertEqual(self.value("udf:a1", entry), "A")
+
+        self.run_import([udf_record(("a1", "B"))], udf, mode="overwrite")
+        entry.refresh_from_db()
+        self.assertEqual(self.value("udf:a1", entry), "B")
+        self.assertEqual(entry.custom_field_values["999"], "by hand")
+
+    def test_copy_ids_match_what_released_versions_saved(self):
+        """A copy whose id included a field named Variant is not doubled."""
+        records = [udf_record(("a1", "Foil")), udf_record()]
+        udf = udf_definitions(a1="Variant")
+        self.run_import(records, udf)
+
+        released = clz._digest(
+            ["", "Test Series", "1", "", "2021", "Viz", "", "", "Foil", "Manga", ""],
+        )
+        self.assertTrue(
+            CollectionEntrySource.objects.filter(source_record_id=released).exists(),
+        )
+        counts, _ = self.run_import(records[::-1], udf)
+        self.assertEqual(counts.get("skipped"), 2)

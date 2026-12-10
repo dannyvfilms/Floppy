@@ -9,6 +9,7 @@ from integrations.safe_fetch import send_to_self_hosted_pinned
 
 logger = logging.getLogger(__name__)
 
+MAX_SQLITE_ROWID = 2**63 - 1
 LIBRARY_PAGE_SIZE = 500
 REQUEST_TIMEOUT = 15
 # A recursive 500-item library page is the slowest call a busy server answers,
@@ -244,11 +245,15 @@ class JellyfinClient:
             entry = dict(zip(columns, row, strict=True))
             # The plugin returns every column as a string. The rowid cursor
             # needs ints, or it never advances and "999" sorts above "2000".
-            try:
-                entry["rowid"] = int(entry["rowid"])
-            except (TypeError, ValueError):
-                logger.warning("Skipping Playback Reporting row with bad rowid")
-                continue
+            raw_id = str(entry["rowid"])
+            row_id = (
+                int(raw_id)
+                if raw_id.isascii()
+                and raw_id.isdecimal()
+                and len(raw_id) <= len(str(MAX_SQLITE_ROWID))
+                else 0
+            )
+            entry["rowid"] = row_id if 0 < row_id <= MAX_SQLITE_ROWID else None
             rows.append(entry)
         return rows
 

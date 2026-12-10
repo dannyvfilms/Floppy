@@ -1875,6 +1875,10 @@ STATISTICS_CREDITS_MARK_SECONDS = config(
 
 CELERY_RESULT_EXTENDED = True
 CELERY_RESULT_BACKEND = config("CELERY_RESULT_BACKEND", default=None) or REDIS_URL
+if REDIS_PREFIX:
+    # Result, group and chord keys need the prefix too, or a Redis ACL limited to
+    # it rejects them (#2254). Celery adds "_" if the prefix has no separator.
+    CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {"global_keyprefix": REDIS_PREFIX}
 CELERY_CACHE_BACKEND = "default"
 CELERY_RESULT_EXPIRES = 60 * 60 * 24 * 7  # 7 days
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
@@ -2317,9 +2321,18 @@ CELERY_BEAT_SCHEDULE = {
         "task": "Sync IMDB ratings from datasets",
         "schedule": crontab(hour=5, minute=0),  # every day at 5 AM
     },
+    "reconcile_youtube_watch_durations": {
+        "task": "Reconcile YouTube watch durations",
+        "schedule": 60 * 2,
+    },
     "backfill_youtube_game_tags": {
         "task": "Backfill YouTube game tags",
         "schedule": 60 * 30,  # 20 videos per run keeps requests to YouTube slow
+    },
+    "backfill_youtube_video_runtimes": {
+        "task": "Backfill YouTube video runtimes",
+        # The task chains batches itself; Beat only recovers a lost chain.
+        "schedule": 300,
     },
     "sync_mal_ratings": {
         "task": "Sync MAL ratings from API",

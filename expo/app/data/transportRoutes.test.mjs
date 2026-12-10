@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { normalizeTrackForm, initialTrackValues, validateTrackValues } from '../../../frontend/ui/mediaCardForms.js';
+import { normalizeTrackForm, initialTrackValues, scoreInputToStored, validateTrackValues } from '../../../frontend/ui/mediaCardForms.js';
 import { createCalendarTransport } from './calendarTransport.js';
 import {
   createStatisticsTransport,
@@ -44,6 +44,7 @@ import {
   hasMediaCardTransport,
   loadLists,
   loadTrack,
+  loadEpisodeRuntime,
   saveTrack,
   deleteTrack,
   resetMediaCardTransport,
@@ -163,6 +164,35 @@ test('an untracked comic issue submits its required zero progress and date field
   } finally { resetMediaCardTransport(); }
 });
 
+test('new completed entries keep the canonical address and require a selected edition', async () => {
+  const { session, calls } = authFixture();
+  configureMediaCardTransport({ auth: session });
+  const address = '3d8474d2-aab6-46d8-9585-938fd4e12acd';
+  const edition = 'ee98f553-a679-42b0-a450-ea704a74e36c';
+  const watch = `/api/v1/floppy/movie/${address}/watch/`;
+  const floppy = { floppy_kind: 'movie', floppy_id: address, editions: [{}, {}],
+    identity_actions: { watch }, watch_operation_id: '36d4d813-a6fb-4c5b-b16d-4d309f6beb48' };
+  const model = { floppy, fields: [{ name: 'status' }, { name: 'end_date', type: 'date' },
+    { name: 'score', type: 'number' }, { name: 'floppy_edition' }] };
+  const item = { mediaType: 'movie', mediaId: '31911', source: 'tmdb' };
+  const values = { status: 'Completed', end_date: '2026-11-10', score: '8', notes: 'Screening' };
+  try {
+    await assert.rejects(saveTrack(item, model, values, false), /Choose an edition/);
+    assert.equal(calls.length, 0);
+    await saveTrack(item, model, { ...values, floppy_edition: edition }, false);
+    assert.deepEqual(calls[0].options.body, { played_at: '2026-11-10', edition,
+      operation_id: floppy.watch_operation_id, entry: { score: 8, notes: 'Screening' } });
+    assert.equal(calls[0].path, watch);
+    await saveTrack(item, model, values, true);
+    assert.equal(calls[1].options.method, 'PATCH');
+    assert.equal(calls[1].path, '/api/v1/media/movie/tmdb/31911/');
+    await saveTrack(item, model, { ...values, end_date: '' }, false);
+    assert.equal(calls[2].options.method, 'POST');
+    assert.equal(calls[2].path, '/api/v1/media/movie/');
+    assert.equal(calls[2].options.body.end_date, null);
+  } finally { resetMediaCardTransport(); }
+});
+
 test('game time played is not capped by the placeholder max_progress', async () => {
   const { calls, session } = authFixture(path => path.endsWith('/state/')
     ? { tracked: true, consumptions: [{ status: 2, progress: 775, start_date: null, end_date: null }] }
@@ -226,6 +256,23 @@ test('track datetime-local values round trip in the viewer timezone without shif
     else process.env.TZ = originalTimezone;
     resetMediaCardTransport();
   }
+});
+
+test('episode runtime lookup is shared and the native watch sends both dates', async () => {
+  const identity = { mediaType: 'episode', source: 'tmdb', mediaId: '16395', seasonNumber: 9, episodeNumber: 11 };
+  const { calls, session } = authFixture(path => path.endsWith('/runtime/')
+    ? { runtime_minutes: 42 } : { tracked: false, consumptions: [] });
+  configureMediaCardTransport({ auth: session });
+  try {
+    assert.deepEqual(await Promise.all([loadEpisodeRuntime(identity), loadEpisodeRuntime(identity)]), [42, 42]);
+    assert.equal(calls.filter(call => call.path.endsWith('/runtime/')).length, 1);
+    const loaded = await loadTrack(identity, { trackTime: true });
+    assert.ok(loaded.model.fields.some(field => field.name === 'start_date'));
+    await saveTrack(identity, loaded.model, { start_date: '2026-12-05T10:00', end_date: '2026-12-05T10:42', status: 'In progress' }, false);
+    const saved = calls.find(call => call.path.endsWith('/watch/'));
+    assert.equal(new Date(saved.options.body.end_date) - new Date(saved.options.body.start_date), 42 * 60000);
+    assert.equal(saved.options.body.status, 'In progress');
+  } finally { resetMediaCardTransport(); }
 });
 
 
@@ -321,13 +368,10 @@ test('statistics transport reads the scoped overview and writes through the sess
   assert.equal(calls[3].path, '/api/v1/statistics/preferences/');
   assert.deepEqual(calls[3].options.body, { top_talent_sort_by: 'time' });
 
-  await transport.saveStudioSort({ sortBy: 'plays', rangeName: 'This Year' });
-  assert.deepEqual(calls[4].options.body, { studio_sort_by: 'plays' });
-
   await transport.requestRefresh({ rangeName: 'Last 90 Days' });
-  assert.equal(calls[5].path, '/api/v1/statistics/refresh/');
-  assert.equal(calls[5].options.method, 'POST');
-  assert.deepEqual(calls[5].options.form, { range_name: 'Last 90 Days' });
+  assert.equal(calls[4].path, '/api/v1/statistics/refresh/');
+  assert.equal(calls[4].options.method, 'POST');
+  assert.deepEqual(calls[4].options.form, { range_name: 'Last 90 Days' });
 });
 
 test('statistics transport keeps the local prompt without a session', async () => {
@@ -418,30 +462,14 @@ test('statistics model maps the overview payload into shared statistics models',
   assert.equal(all.highlights[0].href, '/details/tmdb/movie/603');
   assert.equal(all.highlights[0].date, 'Played Jan 5, 2026');
   assert.deepEqual(all.charts.rhythm.matrix, [[0], [0], [0], [0], [0], [0], [0]]);
-  assert.deepEqual(all.charts.mediaTypeHours.labels, ['Movie']);
-  assert.deepEqual(all.charts.mediaTypeHours.data, [4]);
   assert.equal(all.charts.heatmap.weeks[0].days[0].level, 1);
   assert.equal(all.charts.heatmap.weeks[0].days[0].count, 2);
   assert.equal(all.charts.heatmap.weeks[0].days[1].future, true);
   assert.deepEqual(all.charts.hoursByMonth.labels, ['Jan']);
   assert.deepEqual(all.charts.hoursByWeekday.data, []);
-  assert.deepEqual(all.charts.statusComposition.labels, ['Completed']);
-  assert.deepEqual(all.charts.ratingDistribution.labels, ['1', '2']);
-  assert.equal(all.charts.ratingDistribution.scaleMax, 10);
-  assert.equal(all.charts.statusBreakdown.rows[0].label, 'Movie');
-  assert.equal(all.charts.statusBreakdown.rows[0].total, 2);
-  assert.equal(all.charts.completion.rows.length, 1);
-  assert.equal(all.charts.completion.rows[0].completed, 2);
   assert.equal(all.talent.roleLeaders.columns[0].bucket, 'actors');
   assert.equal(all.talent.roleLeaders.columns[0].entries[0].displayMetric, '12');
-  assert.equal(all.talent.studioFootprint.studios[0].pct, 100);
-  assert.equal(all.talent.studioFootprint.studios[0].metricLabel, '8 plays');
-  assert.deepEqual(all.talent.tasteSignals.sortOptions, []);
-  assert.equal(all.overviews.length, 1);
-  assert.equal(all.overviews[0].typeValue, 'movie');
-  assert.equal(all.overviews[0].panels[0].title, 'Most Played');
-  assert.equal(all.overviews[0].panels[0].items[0].subtitle, '2h 46min · 4 plays');
-  assert.equal(all.overviews[0].panels[1].title, 'Top Rated');
+  assert.deepEqual(all.overviews, []);
   assert.deepEqual(all.mediaTypeOptions, [{ value: 'movie', label: 'Movie' }]);
   assert.equal(all.rangeName, 'This Month');
 
@@ -449,7 +477,6 @@ test('statistics model maps the overview payload into shared statistics models',
   assert.equal(focused.summary.total, 2);
   assert.equal(focused.summary.typeLabel, 'films');
   assert.deepEqual(focused.charts.rhythm.matrix, [[1], [2], [0], [0], [0], [0], [0]]);
-  assert.deepEqual(focused.charts.mediaTypeHours.data, [5]);
   assert.equal(focused.highlights.length, 1);
   assert.deepEqual(focused.comparison, {});
 });
@@ -962,4 +989,14 @@ test('a missing explicit tracking instance never falls back to editing the lates
     await assert.rejects(loadTrack({ mediaType: 'tv', source: 'tmdb', mediaId: '873', instanceId: 404 }), /not found/);
     assert.ok(calls.every(call => !call.options.method || call.options.method === 'GET'));
   } finally { resetMediaCardTransport(); }
+});
+
+test('a score can be typed in tenths with a decimal comma or point', () => {
+  assert.equal(scoreInputToStored('7,5', 10), '7.5');
+  assert.equal(scoreInputToStored('7.5', 10), '7.5');
+  assert.equal(scoreInputToStored('3,5', 5), '7');
+  assert.equal(scoreInputToStored('', 10), '');
+  const fields = { fields: [{ name: 'score', type: 'number', min: 0, max: 10 }] };
+  assert.deepEqual(validateTrackValues(fields, { score: scoreInputToStored('7,5', 10) }), {});
+  assert.ok(validateTrackValues(fields, { score: scoreInputToStored('11', 10) }).score);
 });

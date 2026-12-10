@@ -178,7 +178,7 @@ class MusicSubviewHomeTests(TestCase):
                 self.user.save(update_fields=["ui_language"])
                 response = self.client.get("/settings/home-screen")
                 self.assertEqual(response.status_code, 200)
-                sections = json.loads(response.context["home_screen_sections_json"])
+                sections = response.context["home_screen_props"]["sections"]
                 music = next(s for s in sections if s["media_type"] == "music")
                 choices = {
                     choice["value"]: choice["label"]

@@ -14699,3 +14699,67 @@ msgstr "Da guardare richiede la libreria delle serie TV."
 #: users/home_screen.py
 msgid "All media supports library and Up Next rows."
 msgstr "Tutti i media supporta le righe della libreria e Da guardare."
+
+msgid "Expand section"
+msgstr "Sezione ampliata"
+
+msgid "Collapse section"
+msgstr "Sezione del crollo"
+
+msgid "label color"
+msgstr "etichetta colore"
+
+msgid "Sort"
+msgstr "Ordina"
+
+msgid "Search %s..."
+msgstr "Cerca %s..."
+
+msgid "Media types"
+msgstr "Tipi di media"
+
+msgid "No media"
+msgstr "Nessun supporto"
+
+msgid "Library"
+msgstr "Libreria"
+
+msgid "%s status"
+msgid_plural "%s Statuses"
+msgstr[0] "Stato"
+msgstr[1] "Stato"
+
+msgid "%s tag"
+msgid_plural "%s Tags"
+msgstr[0] "%s tag"
+msgstr[1] "%s Tags"
+
+msgid "Types"
+msgstr "Tipi"
+
+msgid "Not tagged"
+msgstr "Non etichettato"
+
+msgid "Not tagged "
+msgstr "Non etichettato"
+
+msgid " or "
+msgstr "o"
+
+msgid "Choose List"
+msgstr "Scegli la lista"
+
+msgid "Track"
+msgstr "Tracciamento"
+
+msgid "Album, artist, and track"
+msgstr "Album, artista e traccia"
+
+msgid "No list selected yet"
+msgstr "Nessun elenco selezionato"
+
+msgid "Smart list"
+msgstr "Lista intelligente"
+
+msgid "Manual list"
+msgstr "Elenco manuale"

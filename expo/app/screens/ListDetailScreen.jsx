@@ -31,6 +31,8 @@ import { actionIcons } from '../../../frontend/ui/actionIcons';
 import { FilterBar } from '../../../frontend/ui/FilterBar';
 import { ViewToggle } from '../../../frontend/ui/ViewToggle';
 import { ListHeader } from '../../../frontend/ui/ListHeader';
+import { ListInformationModal } from '../../../frontend/ui/ListInformation';
+import FloatingActionTrigger from '../surfaces/FloatingActionTrigger';
 import { ListForm } from '../../../frontend/ui/ListFormView';
 import { ListMembershipPopup } from '../../../frontend/ui/ListMembership';
 import { ListPeople } from '../../../frontend/ui/ListPeople';
@@ -47,7 +49,7 @@ export const surface = {
   status: 'ported',
   title: 'List detail on real data',
   where: 'List detail screen: header, actions, controls, results, tiers, membership, activity and recommendations',
-  note: 'The detail page renders the shared ListDetailPageView composition. Signed-in loads page through GET /api/v1/lists/{id}/ (200 items a request, with server search, media type and the title, rating and release sorts) until the list ends, then read the saved tiers from GET .../tiers/. Smart lists (is_smart) show the rules summary and, for editors, the smart-rule editor on GET/PUT .../smart-rules/ with the option lists from .../smart-rules/options/, plus Sync now on POST .../smart-sync/; they hide the tier board and manual ordering. The tier board saves definitions, moves, fill and undo through /api/v1/lists/{id}/tiers/. Add New Item and Recommend Item search GET /api/v1/search/{type}/ and submit through PUT /api/v1/media/.../lists/{id}/ and POST /api/v1/lists/{id}/recommendations/, with approvals and denies on the same recommendation routes. Bulk status, collection, add to list and apply tag use /api/v1/library/bulk/*; custom order moves call POST .../items/reorder/. Members are added by username (PUT .../collaborators/ and .../viewers/); the edit form also saves tags, public notes and the smart flag. Export as CSV reads GET .../export/ and saves the text through the platform file flow. Add Plays to History from selection, the column menu, pin to sidebar and tier PNG export are not available here. iOS/Android runtime verification is separate from the Expo compile check.',
+  note: 'The detail page renders the shared ListDetailPageView composition. Signed-in loads page through GET /api/v1/lists/{id}/ (200 items a request, with server search, media type and the title, rating and release sorts) until the list ends, then read the saved tiers from GET .../tiers/. Smart lists (is_smart) show the rules summary and, for editors, the smart-rule editor on GET/PUT .../smart-rules/ with the option lists from .../smart-rules/options/, plus Sync now on POST .../smart-sync/; they hide the tier board and manual ordering. The tier board saves definitions, moves, fill and undo through /api/v1/lists/{id}/tiers/. Add Item and Add Recommendation search GET /api/v1/search/{type}/ and submit through PUT /api/v1/media/.../lists/{id}/ and POST /api/v1/lists/{id}/recommendations/, with approvals and denies on the same recommendation routes. Bulk status, collection, add to list and apply tag use /api/v1/library/bulk/*; custom order moves call POST .../items/reorder/. Members are added by username (PUT .../collaborators/ and .../viewers/); the edit form also saves tags, public notes and the smart flag. Export CSV reads GET .../export/ and saves the text through the platform file flow. List information (description, completion, media type mix, visibility, people, smart rule summary) opens from the title icon on wide layouts and a floating information button on narrow ones, both rendering the shared ListInformation panel, which replaces the former media-type-breakdown popover. Add Plays to History from selection, the column menu, pin to sidebar and tier PNG export are not available here. iOS/Android runtime verification is separate from the Expo compile check.',
 };
 
 // Status words the bulk endpoint accepts (app Status values).
@@ -71,36 +73,6 @@ const ACTIVITY_TYPE_LABELS = {
 
 const SEARCH_MEDIA_TYPES = libraryMediaTypeOptions()
   .filter(option => !['season', 'episode', 'comicissue'].includes(option.value));
-
-// The web's pie chart button: the list's media type mix.
-function MediaTypeBreakdown({ rows }) {
-  const [open, setOpen] = useState(false);
-  if (!rows?.length) return null;
-  return <>
-    <Pressable accessibilityRole="button" accessibilityLabel="Media type breakdown"
-      onPress={() => setOpen(true)} style={styles.breakdownButton}>
-      <Icon spec={actionIcons.pieChart} color={palette.text} size={16} />
-    </Pressable>
-    <Modal transparent visible={open} animationType="fade" onRequestClose={() => setOpen(false)}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" style={styles.breakdownBackdrop}
-        onPress={() => setOpen(false)}>
-        <View style={styles.breakdownPanel}>
-          <Text style={styles.breakdownTitle}>MEDIA TYPES</Text>
-          <View style={styles.breakdownBar}>
-            {rows.map(row => <View key={row.value}
-              style={{ flexBasis: `${row.percent}%`, flexGrow: 0, flexShrink: 0, backgroundColor: row.color || palette.accent }} />)}
-          </View>
-          {rows.map(row => <View key={row.value} style={styles.breakdownRow}>
-            <View style={[styles.breakdownDot, { backgroundColor: row.color || palette.accent }]} />
-            <Text style={styles.breakdownLabel}>{row.label}</Text>
-            <Text style={styles.breakdownCount}>{row.count}</Text>
-            <Text style={styles.breakdownPercent}>{row.percent}%</Text>
-          </View>)}
-        </View>
-      </Pressable>
-    </Modal>
-  </>;
-}
 
 function filterPalette() {
   return { ...palette, accentText: palette.onAccentStrong, disabled: palette.textMuted, radius: radius.md };
@@ -285,6 +257,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   const [bulkMessage, setBulkMessage] = useState('');
   const [notice, setNotice] = useState('');
   const [membersOpen, setMembersOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [formErrors, setFormErrors] = useState({});
   const [savingForm, setSavingForm] = useState(false);
@@ -733,7 +706,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
         : entry
     )));
     try {
-      await transport.rateItem({ item: { identity: item.identity }, score });
+      await transport.rateItem({ item, score });
     } catch (cause) {
       setItems(previousItems);
       setNotice(cause?.message || 'The rating could not be saved.');
@@ -1156,7 +1129,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   }
 
   const headerActions = list.canRecommend && !isSmart
-    ? <Button label="Recommend Item" tone="surface" onPress={() => {
+    ? <Button label="Add Recommendation" tone="surface" onPress={() => {
       openAddFlow('recommend');
       openRecommendations({ submitFlow: true });
     }} />
@@ -1170,7 +1143,14 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
       : '',
   };
 
-  return <Screen chrome={false}>
+  // Narrow layouts put the information entry point in the floating
+  // action button's corner (the Statistics preferences pattern, safe-area
+  // aware); wide layouts use the icon beside the title, and bulk
+  // selection hides the button so it never covers the bulk bar.
+  return <Screen chrome={false} floating={width < 640 && !selectMode
+    ? <FloatingActionTrigger palette={LIST_PALETTE} icon={actionIcons.info}
+        label="List information" testID="list-information-fab" onPress={() => setInfoOpen(true)} />
+    : null}>
     <ListDetailPageView
       header={<View style={styles.header}>
         <ListHeader
@@ -1181,21 +1161,27 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
           onExport={exportCsv}
           onMore={() => setMembersOpen(true)}
           onEdit={openEditForm}
+          onInfo={width >= 640 ? () => setInfoOpen(true) : null}
           trailing={<>
             {canEdit && width >= 640 ? <Pressable accessibilityRole="button" accessibilityState={{ selected: selectMode }}
               onPress={toggleSelectMode} style={styles.selectButton}>
               <Icon spec={actionIcons.tag} color={palette.textSecondary} size={16} />
               <Text style={styles.selectButtonText}>{selectMode ? 'Cancel Select' : 'Select Items'}</Text>
             </Pressable> : null}
-            <MediaTypeBreakdown rows={list.mediaTypeBreakdown} />
           </>}
           menu={canEdit ? [
-            ...(pinState.scope ? [{ key: 'pin', label: pinState.pins.some(item => String(item.id) === String(list.id)) ? 'Unpin from sidebar' : 'Pin to sidebar', onPress: togglePin }] : []),
-            ...(!isSmart ? [{ key: 'add', label: 'Add New Item', onPress: () => openAddFlow('add') }] : []),
+            ...(!isSmart ? [{ key: 'add', label: 'Add Item', onPress: () => openAddFlow('add') }] : []),
+            ...(list.canRecommend ? [{ key: 'addRecommendation', label: 'Add Recommendation', onPress: () => openRecommendations({ submitFlow: true }) }] : []),
             { key: 'edit', label: 'Edit List', onPress: openEditForm },
-            { key: 'activity', label: 'View Activity History', onPress: openActivity },
+            ...(isSmart && !rulesEditing ? [{ key: 'editSmart', label: 'Edit Smart Rules', onPress: () => {
+              setDraftRules(smartRules);
+              setRuleState('idle');
+              setRulesEditing(true);
+            } }] : []),
+            { key: 'export', label: 'Export CSV', onPress: exportCsv },
+            { key: 'activity', label: 'List Activity', onPress: openActivity },
+            ...(pinState.scope ? [{ key: 'pin', label: pinState.pins.some(item => String(item.id) === String(list.id)) ? 'Unpin from Sidebar' : 'Pin to Sidebar', onPress: togglePin }] : []),
             ...(list.canRecommend ? [{ key: 'recommendations', label: 'View Recommendations', onPress: () => openRecommendations({}) }] : []),
-            { key: 'export', label: 'Export as CSV', onPress: exportCsv },
           ] : null} />
         {headerActions ? <View style={styles.headerActions}>{headerActions}</View> : null}
       </View>}
@@ -1331,6 +1317,22 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
         onBrowse={() => navigate?.('Search', { query: '' })} />}
       footer={<ListPeople people={list.people} palette={LIST_PALETTE} onOpen={openPerson} />}
       dialogs={<>
+        <ListInformationModal
+          open={infoOpen}
+          onClose={() => setInfoOpen(false)}
+          palette={LIST_PALETTE}
+          description={list.description}
+          itemsCount={list.itemsCount}
+          completedCount={list.completedCount}
+          completionPercent={list.completionPercent}
+          mediaTypes={list.mediaTypeBreakdown}
+          visibilityLabel={list.visibilityLabel}
+          owner={(list.members || []).find(member => member.role === 'owner')?.name || ''}
+          collaborators={(list.members || []).filter(member => member.role === 'collaborator').map(member => member.name).filter(Boolean)}
+          viewersCount={(list.members || []).filter(member => member.role === 'viewer').length}
+          smartSummary={isSmart && canEdit && smartRules
+            ? <SmartRuleSummary rules={smartRules} options={smartOptions || {}} palette={LIST_PALETTE} />
+            : null} />
         <ListMembershipPopup
           open={membersOpen}
           list={{ ...list, links: shareLinks }}
@@ -1450,33 +1452,6 @@ const styles = StyleSheet.create({
   controls: { gap: spacing.md },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: palette.surfaceStrong, borderRadius: radius.sm, paddingLeft: spacing.sm },
   searchGrow: { flex: 1, minWidth: 0 },
-  breakdownButton: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: radius.sm,
-    backgroundColor: palette.surface,
-  },
-  breakdownBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.lg },
-  breakdownPanel: {
-    width: 256,
-    padding: spacing.md,
-    gap: spacing.xs,
-    borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: radius.md,
-    backgroundColor: palette.background,
-  },
-  breakdownTitle: { color: palette.textMuted, fontSize: 11, fontWeight: '600', letterSpacing: 0.6, marginBottom: spacing.xs },
-  breakdownBar: { flexDirection: 'row', height: 12, borderRadius: radius.pill, overflow: 'hidden', backgroundColor: palette.surfaceStrong, marginBottom: spacing.sm },
-  breakdownRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 2 },
-  breakdownDot: { width: 12, height: 12, borderRadius: 6 },
-  breakdownLabel: { flex: 1, color: palette.textSecondary, fontSize: 14 },
-  breakdownCount: { color: palette.textMuted, fontSize: 14 },
-  breakdownPercent: { color: palette.textMuted, fontSize: 12, width: 34, textAlign: 'right' },
   search: {
     backgroundColor: palette.surfaceStrong,
     color: palette.text,

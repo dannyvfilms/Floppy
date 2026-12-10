@@ -21,12 +21,10 @@ class PodcastShowTitleMigrationTests(TransactionTestCase):
     def test_upgrade_replaces_only_url_derived_values(self):
         executor = MigrationExecutor(connection)
         after = executor.loader.graph.leaf_nodes()
-        before = [node for node in after if node[0] != "app"] + [
-            ("app", "0222_playbackprogress_last_event_at")
-        ]
-        executor.migrate(before)
         try:
-            before_apps = executor.loader.project_state(before).apps
+            before_apps = executor.migrate(
+                [("app", "0222_playbackprogress_last_event_at")]
+            ).apps
             show_model = before_apps.get_model("app", "PodcastShow")
             item_model = before_apps.get_model("app", "Item")
             # What older GPodder imports stored when the feed had no title.

@@ -6,7 +6,7 @@
         "card": {
           "actions": {
             "clickable": false,
-            "href": "/details/tmdb/movie/9400201/sample-movie",
+            "href": "/floppy/movie/2aec34cb-e1d7-5748-ad59-062ff66ce56c/",
             "items": [
               {
                 "icon": {
@@ -202,7 +202,7 @@
           "bulkItemId": null,
           "cardKey": "media-card-tmdb-movie-9400201",
           "cornerChips": [],
-          "href": "/details/tmdb/movie/9400201/sample-movie",
+          "href": "/floppy/movie/2aec34cb-e1d7-5748-ad59-062ff66ce56c/",
           "image": {
             "fallback": "",
             "source": "primary",
