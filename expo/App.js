@@ -74,6 +74,8 @@ export default function App() {
   const [restoring, setRestoring] = useState(true);
   const [tab, setTab] = useState('home');
   const [libraryType, setLibraryType] = useState('movie');
+  const [libraryQuery, setLibraryQuery] = useState('');
+  const [libraryNonce, setLibraryNonce] = useState(0);
   const [stack, setStack] = useState([]);
   const [tabHistory, setTabHistory] = useState([]);
   const navigate = (screen, params) => {
@@ -93,10 +95,17 @@ export default function App() {
     if (screen === 'Library' && !params?.query && !params?.tag) { openTab('library', params?.mediaType); return; }
     setStack(current => [...current, { screen, params }]);
   };
-  const openTab = (next, mediaType = libraryType) => {
+  const openTab = (next, mediaType = libraryType, query = '') => {
+    // Every Library entry carries its query (the explicit unfiltered parent
+    // query or a saved view's) and a fresh nonce, so re-tapping the current
+    // media type remounts the library instead of keeping its filters (#2294).
+    if (next === 'library') {
+      setLibraryQuery(query);
+      setLibraryNonce(current => current + 1);
+    }
     if (next === 'home') setTabHistory([]);
     else if (next !== tab || mediaType !== libraryType) {
-      setTabHistory(current => [...current, { tab, libraryType, stack }]);
+      setTabHistory(current => [...current, { tab, libraryType, libraryQuery, libraryNonce, stack }]);
     }
     setStack([]);
     setLibraryType(mediaType);
@@ -108,7 +117,11 @@ export default function App() {
     setTabHistory(current => current.slice(0, -1));
     setStack(previous?.stack || []);
     setTab(previous?.tab || 'home');
-    if (previous) setLibraryType(previous.libraryType);
+    if (previous) {
+      setLibraryType(previous.libraryType);
+      setLibraryQuery(previous.libraryQuery || '');
+      setLibraryNonce(previous.libraryNonce || 0);
+    }
   };
   const active = stack[stack.length - 1];
   const canGoBack = Boolean(active) || tab !== 'home' || tabHistory.length > 0;
@@ -169,7 +182,7 @@ export default function App() {
     if (path.startsWith('/settings') || path === '/appearance') { openTab('settings'); return; }
     if (path === '/create') { navigate('Search', { createEntry: true }); return; }
     const media = path.match(/^\/medialist\/([^/?#]+)/);
-    if (media) { openTab('library', media[1]); return; }
+    if (media) { openTab('library', media[1], search.replace(/^\?/, '')); return; }
     if (path.startsWith('/collection')) { navigate('Collection'); return; }
     if (path.startsWith('/history')) { navigate('History', { savedQuery: search }); return; }
     if (/^\/list\/[^/]+\/?$/.test(path) && item?.id) { navigate('ListDetail', { list: { id: item.id } }); return; }
@@ -202,9 +215,11 @@ export default function App() {
       : tab === 'discover' ? '/discover'
         : tab === 'calendar' ? '/calendar'
           : tab === 'settings' ? '/settings/account'
-            : tab === 'library' ? `/medialist/${libraryType}` : '';
+            : tab === 'library' ? `/medialist/${libraryType}${libraryQuery ? `?${libraryQuery}` : ''}` : '';
   const ActiveScreen = active ? STACK_SCREENS[active.screen] : TAB_SCREENS[tab];
-  const tabParams = tab === 'library' ? { mediaType: libraryType } : undefined;
+  const tabParams = tab === 'library'
+    ? { mediaType: libraryType, ...(libraryQuery ? { query: libraryQuery } : {}), nonce: libraryNonce }
+    : undefined;
 
   return <NativeRoot style={[styles.root, { paddingTop: statusBarInset }]}>
     <NativeStatusBar backgroundColor={palette.background} />

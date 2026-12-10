@@ -32,7 +32,10 @@ class SidebarModelTest(TestCase):
     def test_links_and_active_page(self):
         """The movie list is active on its own page, and settings stays inactive."""
         props = self.props(reverse("medialist", kwargs={"media_type": "movie"}))
-        movie = next(item for item in props["primary"] if item["href"].endswith("/movie"))
+        movie_href = reverse("medialist", kwargs={"media_type": "movie"})
+        movie = next(item for item in props["primary"] if item["href"].startswith(movie_href))
+        # The parent links to the explicit unfiltered view (#2294).
+        self.assertEqual(movie["href"], f"{movie_href}?status=All")
         self.assertTrue(movie["active"])
         self.assertFalse(props["bottom"]["settings"]["active"])
         self.assertEqual(props["userId"], str(self.user.pk))

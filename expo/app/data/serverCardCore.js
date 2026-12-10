@@ -47,6 +47,17 @@ export function routeCardHref(href, navigate) {
   return false;
 }
 
+// A library href from the server navigation model (the media-type parent or
+// one of its saved views) carries the filters in its query. The parent links
+// to the explicit unfiltered query, so both land on the Library tab with the
+// query intact rather than whatever was last used (#2294).
+export function libraryRouteFromHref(href) {
+  const [pathname, query = ''] = String(href || '').split(/[?#]/);
+  const media = pathname.match(/\/medialist\/([^/]+)\/?$/);
+  if (!media) return null;
+  return { mediaType: decodeURIComponent(media[1]), query };
+}
+
 // Online music results link to the web create-from-search routes; the native
 // app posts the provider id instead. Returns { kind, id } or null.
 export function musicCreateFromHref(href) {

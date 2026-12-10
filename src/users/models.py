@@ -4,6 +4,7 @@ import secrets
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from itertools import islice
+from urllib.parse import parse_qsl, urlparse
 
 from celery import states
 from celery.result import AsyncResult
@@ -2699,6 +2700,49 @@ class HomeScreenRow(models.Model):
 HISTORY_VIEW_TYPE = "history"
 
 
+# Query parameter that names the saved view a media list URL came from. The
+# list applies the view's filters without treating them as the viewer's
+# ordinary last-used preferences (#2294).
+SAVED_VIEW_PARAM = "saved_view"
+
+# Parameters that never change which items a view shows.
+_SAVED_VIEW_TRANSIENT_PARAMS = frozenset({"page", SAVED_VIEW_PARAM})
+
+# Filter values that mean "no restriction", spelled the way the filter form
+# writes them; they compare equal to the parameter being absent.
+_SAVED_VIEW_DEFAULT_PARAMS = {
+    "status": MediaStatusChoices.ALL.value,
+    "rating": "all",
+    "collection": "all",
+    "progress": "all",
+    "release": "all",
+    "group_by": "item",
+}
+
+
+def normalized_saved_view_pairs(query):
+    """Return a saved view's effective filters as comparable sorted pairs.
+
+    Ordering, encoding, blank values, paging and the saved-view marker do
+    not change the items shown, and neither do the filter form's "all"
+    defaults, so none of them take part in the comparison.
+    """
+    pairs = [
+        (key, value)
+        for key, value in parse_qsl(query or "", keep_blank_values=False)
+        if value.strip()
+        and key not in _SAVED_VIEW_TRANSIENT_PARAMS
+        and _SAVED_VIEW_DEFAULT_PARAMS.get(key) != value
+    ]
+    return sorted(pairs)
+
+
+def saved_view_matches_query(saved_query, full_path):
+    """Say whether a full path shows exactly a saved view's effective filters."""
+    parsed = urlparse(full_path or "")
+    return normalized_saved_view_pairs(parsed.query) == normalized_saved_view_pairs(saved_query)
+
+
 class SavedView(models.Model):
     """A named media list or History view (filters, sort, layout) in the sidebar."""
 
@@ -2733,7 +2777,21 @@ class SavedView(models.Model):
             base = reverse("history")
         else:
             base = reverse("medialist", args=[self.media_type])
-        return f"{base}?{self.query}" if self.query else base
+        url = f"{base}?{self.query}" if self.query else base
+        # History reads no persisted preferences, so its views need no marker.
+        if self.pk and self.media_type != HISTORY_VIEW_TYPE:
+            url = f"{url}{'&' if '?' in url else '?'}{SAVED_VIEW_PARAM}={self.pk}"
+        return url
+
+    def matches_full_path(self, full_path):
+        """Say whether a full path shows this view's effective filters.
+
+        The path must be the view's own page; the query comparison ignores
+        ordering, encoding and transient parameters.
+        """
+        if urlparse(full_path or "").path != urlparse(self.get_absolute_url()).path:
+            return False
+        return saved_view_matches_query(self.query, full_path)
 
 
 from users.rating_scale_models import (  # noqa: E402, F401

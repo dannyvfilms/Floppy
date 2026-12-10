@@ -5152,7 +5152,7 @@ def update_tmdb_proxy(request):
 
 # Form fields that describe the save request itself, not the media list view.
 _SAVED_VIEW_SKIP_PARAMS = frozenset(
-    {"csrfmiddlewaretoken", "edit_smart_rules", "media_type", "name", "page"},
+    {"csrfmiddlewaretoken", "edit_smart_rules", "media_type", "name", "page", "saved_view"},
 )
 
 
