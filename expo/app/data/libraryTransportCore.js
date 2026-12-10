@@ -134,6 +134,7 @@ export function mediaRowFromPayload(row) {
         trackerItemId: row.id,
         mediaType: item.media_type,
       }),
+      ...(item.season_number == null ? {} : { seasonNumber: item.season_number }),
       title,
       image: item.image || null,
     },
@@ -337,6 +338,28 @@ export function mediaCardModelFromRow(row) {
     rating: score == null ? null : { label: String(score), value: score, scaleMax: 10, rateLabel: 'Rate' },
     ratingEditable: Boolean(row?.tracked),
     actions: null,
+  };
+}
+
+// The quick -/+ changer props for a TV or Season library row, built from the
+// row already loaded (no extra request): the episode count and its total,
+// the same numbers the card's progress line shows. Other types keep their
+// counters in the tracking dialog, as on the web library.
+export function libraryProgressFromRow(row) {
+  const item = row?.item || {};
+  if (!['tv', 'season'].includes(item.media_type)) return null;
+  const progress = Number(row?.progress);
+  if (row?.progress == null || !Number.isFinite(progress)) return null;
+  const max = row.episodes_left == null ? null : progress + Number(row.episodes_left);
+  return {
+    value: String(progress),
+    max: max == null ? null : String(max),
+    unit: (max ?? progress) === 1 ? 'Episode' : 'Episodes',
+    showMax: max != null,
+    canDecrease: progress > 0,
+    canIncrease: max == null || progress < max,
+    decreaseLabel: 'Decrease progress',
+    increaseLabel: 'Increase progress',
   };
 }
 

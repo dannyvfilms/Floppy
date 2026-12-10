@@ -25,6 +25,11 @@ user, _ = get_user_model().objects.get_or_create(username=USERNAME)
 user.set_password(PASSWORD)
 user.save()
 library = build_sample_library(user)
+# #1601: the TV/Seasons library captures show the quick progress buttons when
+# the opt-in exists (older commits being captured simply lack the field).
+if hasattr(user, "show_library_progress_controls"):
+    user.show_library_progress_controls = True
+    user.save(update_fields=["show_library_progress_controls"])
 
 
 def resolve(name, **kwargs):
@@ -45,6 +50,8 @@ album_kwargs = {
 paths = {
     "home": resolve("home"),
     "library": resolve("medialist", media_type="movie"),
+    "tv-library": resolve("medialist", media_type="tv"),
+    "season-library": resolve("medialist", media_type="season"),
     "history": resolve("history"),
     "podcast-list": resolve("list_detail", list_reference=library.podcast_list.pk),
     "every-type-list": resolve("list_detail", list_reference=library.custom_list.pk),
