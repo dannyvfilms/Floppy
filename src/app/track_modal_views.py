@@ -19,7 +19,13 @@ from django.utils.translation import gettext, gettext_noop, ngettext, pgettext
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
-from app import cover_views, custom_metadata, helpers, history_processor
+from app import (
+    cover_views,
+    custom_metadata,
+    helpers,
+    history_processor,
+    metadata_panel,
+)
 from app import statistics as stats
 from app.collection_views import build_collection_modal_context
 from app.discover_views import _build_track_modal_discover_tab_context
@@ -37,6 +43,7 @@ from app.models import (
 )
 from app.providers import hardcover, services, tmdb
 from app.services import bulk_episode_tracking, library_migration, metadata_resolution
+from app.services.floppy_identity import record_key, source_identities
 from app.services.metadata_fallback import stored_metadata_fallback
 from users import rating_scales
 from users.templatetags.user_tags import user_datetime_format
@@ -1480,8 +1487,27 @@ def _render_standard_track_modal(
         and cover_views.user_has_item(request.user, metadata_item)
     )
 
+    floppy_record = ""
+    tracking_type = metadata_resolution.get_tracking_media_type(
+        media_type, source=source
+    )
+    if (
+        tracking_type in {"movie", "tv", "anime", "season", "episode"}
+        and source_identities(
+            source,
+            tracking_type,
+            media_id,
+            season_number=season_number,
+            episode_number=episode_number,
+        ).exists()
+    ):
+        floppy_record = record_key(
+            source, tracking_type, media_id, season_number, episode_number
+        )
+
     metadata_tab_available = bool(
-        can_change_cover
+        floppy_record
+        or can_change_cover
         or metadata_fields
         or can_update_metadata_provider
         or can_update_metadata_language
@@ -1602,6 +1628,7 @@ def _render_standard_track_modal(
         "can_move_library_item": bool(library_move_context),
         "library_move_context": library_move_context,
         "metadata_tab_available": metadata_tab_available,
+        "floppy_record": floppy_record,
         "metadata_item": metadata_item,
         "match_item": metadata_item,
         "tv_provider_switch_target": (
@@ -1717,6 +1744,9 @@ def _render_standard_track_modal(
             metadata=base_metadata,
         )
     context.update(_build_track_modal_discover_tab_context(request.user, metadata_item))
+    context["metadata_sections"] = metadata_panel.sections(
+        {**context, "user": request.user}, get_token(request)
+    )
     context["episode_plays_presentation_id"] = (
         f"{track_form_id}-episode-plays-props"
     )

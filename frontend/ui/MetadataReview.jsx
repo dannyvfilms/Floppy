@@ -3,7 +3,12 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { Button } from './Button';
 import { CopyField } from './CopyField';
 import { SelectField } from './SelectField';
-import { Disclosure, MetadataFieldDetails } from '../providers/MetadataFields';
+import { MetadataFieldDetails } from '../providers/MetadataFields';
+import { actionIcons } from './actionIcons';
+import {
+  CollectionDisclosureRow, CollectionGroup, CollectionRow, CollectionSectionHeading,
+  CollectionSelectRow, CollectionTextRow,
+} from './CollectionCopies';
 import { floppyEditionOptions, parseFloppyRef } from './floppyIdentity';
 import { TextField } from './TextField';
 
@@ -561,7 +566,7 @@ function EpisodeHeader({ model, labels, palette, onOpenItem }) {
   </View>;
 }
 
-export function FloppyIdentityControls({ model, palette, onCopy, onAction, onSaveField, linkProps, onOpen }) {
+export function FloppyIdentityControls({ model, palette, onCopy, onAction, onSaveField, linkProps, onOpen, heading, variant = 'native' }) {
   const colors = mergePalette(palette);
   const buttons = buttonPalette(colors);
   const [open, setOpen] = useState(false);
@@ -631,53 +636,56 @@ export function FloppyIdentityControls({ model, palette, onCopy, onAction, onSav
         </Text> : null}
       </View> : null}
     </> : null}
-    <Disclosure label="Floppy ID" open={open} onPress={() => setOpen(!open)} colors={colors} />
-    {open ? <View style={[styles.identityPanel, { borderColor: colors.border }]}>
-      <CopyField label="Permanent link" value={model.canonical_url} palette={colors} buttonPalette={buttons} onCopy={onCopy} />
-      {actions.watch ? <View style={styles.identityGroup}>
-        {needsEdition ? <SelectField label="Edition" name="edition" value={selectedEdition}
-          options={floppyEditionOptions(editions)} onChange={({ target: input }) => setEdition(input.value)} palette={colors} /> : null}
-        <Button label="Record a watch" palette={buttons} disabled={pending || (needsEdition && !selectedEdition)}
-          onPress={() => submit('watch', { ...(selectedEdition ? { edition: selectedEdition } : {}), operation_id: model.watch_operation_id })} />
-      </View> : null}
-      {model.relationships?.map(row => <Text key={`${row.scope}-${row.relationship}-${row.target}`}
-        style={{ color: colors.textSecondary }}>
-        {relationOptions.find(option => option.value === row.relationship)?.label} · {row.title} · {row.scope === 'shared' ? 'Shared catalog' : 'Only me'}
-      </Text>)}
-      {scopes.length ? <View style={styles.identityGroup}>
-        <SectionHeading palette={colors} level={3}>Link records</SectionHeading>
-        <TextField label="Other Floppy link or ID" value={target} onChangeText={setTarget} palette={colors} />
-        <SelectField label="Relationship" name="relationship" value={relationship} options={relationOptions}
-          onChange={({ target: input }) => setRelationship(input.value)} palette={colors} />
-        {scopes.length > 1 ? <SelectField label="Applies to" name="scope" value={scope} options={scopes}
-          onChange={({ target: input }) => setScope(input.value)} palette={colors} />
-          : <Text style={{ color: colors.textSecondary }}>{scopes[0].label}</Text>}
-        <View style={styles.actions}>
-          <Button label="Link" palette={buttons} disabled={!targetId || pending}
-            onPress={() => submit('link', { target: targetId, relationship, scope })} />
-          {actions.unlink ? <Button label="Unlink" tone="surface" palette={buttons} disabled={!targetId || pending}
-            onPress={() => submit('unlink', { target: targetId, relationship, scope })} /> : null}
-        </View>
-      </View> : null}
-      {actions.source_link ? <View style={styles.identityGroup}>
-        <SectionHeading palette={colors} level={3}>Source records</SectionHeading>
-        {(model.source_records || []).map(row => <Text key={row.id} style={{ color: colors.textSecondary }}>
-          {row.integration} · #{row.id} · {row.review_status}
-        </Text>)}
-        {model.source_records_more ? <Text style={{ color: colors.textMuted }}>Showing the first 50 source records.</Text> : null}
-        <TextField label="Source record number" keyboardType="number-pad" value={reference}
-          onChangeText={setReference} palette={colors} />
-        <View style={styles.actions}>
-          {['link', ...(actions.source_unlink ? ['unlink'] : [])].map(command => <Button key={command}
-            label={command === 'link' ? 'Attach source' : 'Detach source'} tone={command === 'link' ? undefined : 'surface'}
-            palette={buttons} disabled={pending || !/^[1-9]\d*$/.test(reference.trim())}
-            onPress={() => submit(command, { relationship: 'source', scope: 'personal', source_reference_id: Number(reference) })} />)}
-        </View>
-      </View> : null}
-      {error ? <Text role="alert" style={{ color: colors.danger }}>{error}</Text> : null}
-      {notice ? <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>{notice}</Text> : null}
-    </View> : null}
-    <MetadataFieldDetails model={model} colors={colors} buttons={buttons} onSave={onSaveField} />
+    {heading ? <CollectionSectionHeading title={heading} palette={colors} variant={variant} /> : null}
+    <CollectionGroup palette={colors} variant={variant}>
+      <CollectionDisclosureRow icon={actionIcons.link} label="Floppy ID" open={open}
+        onPress={() => setOpen(!open)} palette={colors}>
+        <CopyField label="Permanent link" value={model.canonical_url} palette={colors} buttonPalette={buttons} onCopy={onCopy} />
+        {actions.watch ? <View style={styles.identityGroup}>
+          {needsEdition ? <CollectionSelectRow label="Edition" value={selectedEdition} filter popover
+            options={floppyEditionOptions(editions)} onChange={({ target: input }) => setEdition(input.value)} palette={colors} /> : null}
+          <View style={styles.identityActions}>
+            <Button label="Record a watch" palette={buttons} disabled={pending || (needsEdition && !selectedEdition)}
+              onPress={() => submit('watch', { ...(selectedEdition ? { edition: selectedEdition } : {}), operation_id: model.watch_operation_id })} />
+          </View>
+        </View> : null}
+        {model.relationships?.map(row => <CollectionRow key={`${row.scope}-${row.relationship}-${row.target}`} multiline
+          label={row.title} palette={colors}
+          value={`${relationOptions.find(option => option.value === row.relationship)?.label} · ${row.scope === 'shared' ? 'Shared catalog' : 'Only me'}`} />)}
+        {scopes.length ? <View style={styles.identityGroup}>
+          <CollectionSectionHeading title="Link records" palette={colors} variant={variant} />
+          <CollectionTextRow label="Other Floppy link or ID" value={target} onChangeText={setTarget} placeholder="Paste here" palette={colors} />
+          <CollectionSelectRow label="Relationship" value={relationship} options={relationOptions} filter popover
+            onChange={({ target: input }) => setRelationship(input.value)} palette={colors} />
+          {scopes.length > 1 ? <CollectionSelectRow label="Applies to" value={scope} options={scopes} filter popover
+            onChange={({ target: input }) => setScope(input.value)} palette={colors} />
+            : <CollectionRow label="Applies to" value={scopes[0].label} palette={colors} />}
+          <View style={styles.identityActions}>
+            {actions.unlink ? <Button label="Unlink" tone="surface" palette={buttons} disabled={!targetId || pending}
+              onPress={() => submit('unlink', { target: targetId, relationship, scope })} /> : null}
+            <Button label="Link" palette={buttons} disabled={!targetId || pending}
+              onPress={() => submit('link', { target: targetId, relationship, scope })} />
+          </View>
+        </View> : null}
+        {actions.source_link ? <View style={styles.identityGroup}>
+          <CollectionSectionHeading title="Source records" palette={colors} variant={variant} />
+          {(model.source_records || []).map(row => <CollectionRow key={row.id} label={`${row.integration} · #${row.id}`}
+            value={row.review_status} palette={colors} />)}
+          {model.source_records_more ? <Text style={{ color: colors.textMuted }}>Showing the first 50 source records.</Text> : null}
+          <CollectionTextRow label="Source record number" keyboardType="number-pad" value={reference}
+            onChangeText={setReference} placeholder="Number" palette={colors} />
+          <View style={styles.identityActions}>
+            {['link', ...(actions.source_unlink ? ['unlink'] : [])].reverse().map(command => <Button key={command}
+              label={command === 'link' ? 'Attach source' : 'Detach source'} tone={command === 'link' ? undefined : 'surface'}
+              palette={buttons} disabled={pending || !/^[1-9]\d*$/.test(reference.trim())}
+              onPress={() => submit(command, { relationship: 'source', scope: 'personal', source_reference_id: Number(reference) })} />)}
+          </View>
+        </View> : null}
+        {error ? <Text role="alert" style={{ color: colors.danger }}>{error}</Text> : null}
+        {notice ? <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>{notice}</Text> : null}
+      </CollectionDisclosureRow>
+    </CollectionGroup>
+    <MetadataFieldDetails model={model} colors={colors} buttons={buttons} onSave={onSaveField} variant={variant} />
   </View>;
 }
 
@@ -784,9 +792,9 @@ export function MetadataMatchResults({
 }
 
 const styles = StyleSheet.create({
-  identityRoot: { gap: 2, width: '100%' },
+  identityRoot: { gap: 8, width: '100%' },
   identityGroup: { gap: 10, width: '100%' },
-  identityPanel: { gap: 16, padding: 16, borderWidth: 1, borderRadius: 8, maxWidth: 640 },
+  identityActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 },
   stack: { gap: 12 },
   header: { gap: 6 },
   heading: { fontSize: 18, fontWeight: '700' },
