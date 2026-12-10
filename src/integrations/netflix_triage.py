@@ -349,7 +349,7 @@ def record_row(row, tmdb_id, media_type, season_number=None, episode_number=None
     )
     resolver = netflix.NetflixResolver(row.user, import_run_id=row.import_run_id)
     try:
-        item, error = resolver.record_play(
+        item, error, _created = resolver.record_play(
             row.title,
             watched_at,
             media_type,

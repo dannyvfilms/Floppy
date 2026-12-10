@@ -745,8 +745,9 @@ class NetflixResolver(TraktMetadataResolverMixin):
     def _attempt_record(self, title, watched_at):
         """Run one row through the resolve + record pipeline.
 
-        Returns ``(True, media_type)`` when a play was recorded, or
-        ``(False, (media_type, season_number, episode_number))`` with the
+        Returns ``(True, media_type, created)`` when a play was recorded
+        (``created`` False when it already existed), or ``(False,
+        (media_type, season_number, episode_number), False)`` with the
         fields to park for review.  Shared by the import and the pending
         row retry so both run the exact same matching.  A transient TMDB
         outage parks the row like an unresolvable one instead of
@@ -769,7 +770,7 @@ class NetflixResolver(TraktMetadataResolverMixin):
                     and resolved[2] is None
                 )
             ):
-                return False, (media_type, season_number, episode_number)
+                return False, (media_type, season_number, episode_number), False
             tmdb_id, media_type, season_number, episode_number = resolved
 
             # Many rows carry the season and the episode title but no
@@ -781,23 +782,23 @@ class NetflixResolver(TraktMetadataResolverMixin):
                     _episode_title(title, query),
                 )
                 if episode_number is None:
-                    return False, (media_type, season_number, episode_number)
+                    return False, (media_type, season_number, episode_number), False
 
-            _item, error = self.record_play(
+            _item, error, created = self.record_play(
                 query, watched_at, media_type, tmdb_id,
                 season_number=season_number, episode_number=episode_number,
             )
             if error:
                 logger.info("Netflix row %r needs review: %s", title, error)
-                return False, (media_type, season_number, episode_number)
+                return False, (media_type, season_number, episode_number), False
         except services.ProviderAPIError as error:
             logger.warning(
                 "Netflix row %r: TMDB unavailable (%s); left for review",
                 title,
                 error,
             )
-            return False, (media_type, season_number, episode_number)
-        return True, media_type
+            return False, (media_type, season_number, episode_number), False
+        return True, media_type, created
 
     def resolve_pending_row(self, row):
         """Re-run one parked row through the current matching pipeline.
@@ -809,21 +810,22 @@ class NetflixResolver(TraktMetadataResolverMixin):
         watched_at = timezone.make_aware(
             datetime.combine(row.watched_at, time.min),
         )
-        recorded, _fields = self._attempt_record(row.title, watched_at)
+        recorded, _fields, _created = self._attempt_record(row.title, watched_at)
         return recorded
 
     def record_play(self, title, watched_at, media_type, tmdb_id,
                     season_number=None, episode_number=None):
         """Record one play for a resolved title.
 
-        Returns ``(item, None)`` on success or ``(None, message)`` when the
-        provider cannot back the row.  Re-recording the same (item, day) is
-        a no-op, which is what makes re-imports idempotent.
+        Returns ``(item, None, created)`` on success or ``(None, message,
+        False)`` when the provider cannot back the row.  Re-recording the
+        same (item, day) is a no-op (``created`` is False), which is what
+        makes re-imports idempotent.
         """
         if media_type == MediaTypes.MOVIE.value:
             return self._record_movie_play(title, watched_at, tmdb_id)
         if season_number is None or episode_number is None:
-            return None, "Season and episode are required for a TV show."
+            return None, "Season and episode are required for a TV show.", False
         return self._record_episode_play(
             title, watched_at, tmdb_id, season_number, episode_number,
         )
@@ -831,7 +833,7 @@ class NetflixResolver(TraktMetadataResolverMixin):
     def _record_movie_play(self, title, watched_at, tmdb_id):
         metadata = self._get_metadata(MediaTypes.MOVIE.value, tmdb_id, title)
         if metadata is None:
-            return None, f"{title}: not found in {Sources.TMDB.label} with ID {tmdb_id}."
+            return None, f"{title}: not found in {Sources.TMDB.label} with ID {tmdb_id}.", False
         item = self._get_or_create_item(MediaTypes.MOVIE.value, tmdb_id, metadata)
         already = Movie.objects.filter(
             user=self.user,
@@ -849,19 +851,19 @@ class NetflixResolver(TraktMetadataResolverMixin):
             )
             movie._history_date = watched_at
             movie.save()
-        return item, None
+        return item, None, not already
 
     def _record_episode_play(
         self, title, watched_at, tmdb_id, season_number, episode_number,
     ):
         tv_metadata = self._get_metadata(MediaTypes.TV.value, tmdb_id, title)
         if tv_metadata is None:
-            return None, f"{title}: not found in {Sources.TMDB.label} with ID {tmdb_id}."
+            return None, f"{title}: not found in {Sources.TMDB.label} with ID {tmdb_id}.", False
         season_metadata = self._get_metadata(
             MediaTypes.SEASON.value, tmdb_id, title, season_number,
         )
         if season_metadata is None:
-            return None, f"{title} S{season_number}: not found in {Sources.TMDB.label}."
+            return None, f"{title} S{season_number}: not found in {Sources.TMDB.label}.", False
         matched_episode = next(
             (
                 ep
@@ -874,7 +876,7 @@ class NetflixResolver(TraktMetadataResolverMixin):
             return None, (
                 f"{title} S{season_number}E{episode_number}: not found in "
                 f"{Sources.TMDB.label} with ID {tmdb_id}."
-            )
+            ), False
 
         tv_item = self._get_or_create_item(MediaTypes.TV.value, tmdb_id, tv_metadata)
         tv_obj = TV.objects.filter(user=self.user, item=tv_item).first()
@@ -929,7 +931,7 @@ class NetflixResolver(TraktMetadataResolverMixin):
             )
             episode._history_date = watched_at
             episode.save()
-        return episode_item, None
+        return episode_item, None, not already
 
 
 class NetflixImporter(NetflixResolver):
@@ -950,6 +952,7 @@ class NetflixImporter(NetflixResolver):
         self.counts = {MediaTypes.MOVIE.value: 0, MediaTypes.TV.value: 0}
         self.pending_count = 0
         self.skipped_count = 0
+        self.skipped_existing = 0
 
         logger.info(
             "Initialized Netflix importer for user %s",
@@ -981,6 +984,8 @@ class NetflixImporter(NetflixResolver):
                 break
 
         counts = dict(self.counts)
+        if self.skipped_existing:
+            counts["skipped_existing"] = self.skipped_existing
         messages = list(self.warnings)
         if self.pending_count:
             messages.append(
@@ -1010,13 +1015,16 @@ class NetflixImporter(NetflixResolver):
                               season_number, episode_number)
             return
 
-        recorded, fields = self._attempt_record(title, watched_at)
+        recorded, fields, created = self._attempt_record(title, watched_at)
         if not recorded:
             media_type, season_number, episode_number = fields
             self._add_pending(title, watched_at, raw_date, media_type,
                               season_number, episode_number)
             return
-        self.counts[fields] += 1
+        if created:
+            self.counts[fields] += 1
+        else:
+            self.skipped_existing += 1
 
     def _add_pending(self, title, watched_at, raw_date, media_type,
                      season_number, episode_number):

@@ -1259,6 +1259,116 @@ class NetflixImporterTests(TestCase):
 
         self.assertEqual(Movie.objects.filter(user=self.user).count(), 1)
 
+    @patch.object(
+        netflix.NetflixResolver,
+        "_get_metadata",
+        return_value={"title": "Arrival", "image": "m.jpg"},
+    )
+    @patch(
+        "integrations.imports.trakt.services.search",
+        return_value={"results": [{"media_id": 555, "title": "Arrival"}], "count": 1},
+    )
+    def test_reimport_counts_skipped_existing_not_created(
+        self, mock_search, mock_meta
+    ):
+        """A second import of the same file reports 0 new plays, N skipped."""
+        counts, _ = _run(_csv("Title,Date", "Arrival,11/20/26"), self.user)
+        self.assertEqual(counts.get(MediaTypes.MOVIE.value), 1)
+        self.assertNotIn("skipped_existing", counts)
+
+        counts, _ = _run(_csv("Title,Date", "Arrival,11/20/26"), self.user)
+
+        self.assertEqual(counts.get(MediaTypes.MOVIE.value), 0)
+        self.assertEqual(counts.get("skipped_existing"), 1)
+        self.assertEqual(Movie.objects.filter(user=self.user).count(), 1)
+
+    @patch("integrations.imports.trakt.services.search")
+    @patch.object(netflix.NetflixResolver, "_get_metadata")
+    def test_episode_reimport_counts_skipped_existing_not_created(
+        self, mock_meta, mock_search
+    ):
+        mock_search.return_value = {
+            "results": [
+                {
+                    "media_id": 111,
+                    "title": "Weeds - Kleine Deals unter Nachbarn",
+                    "year": 2019,
+                }
+            ],
+        }
+
+        def meta(media_type, tmdb_id, title, season_number=None,
+                 language=None):
+            if media_type == MediaTypes.TV.value:
+                return {"title": "Weeds - Kleine Deals unter Nachbarn",
+                        "image": "t.jpg"}
+            return {
+                "title": "Season 8",
+                "image": "s.jpg",
+                "max_progress": 6,
+                "episodes": [{"episode_number": 5, "title": "E5"}],
+            }
+
+        mock_meta.side_effect = meta
+        csv_bytes = _csv(
+            "Title,Date",
+            "Weeds - Kleine Deals unter Nachbarn: Staffel 8: Folge 5,10/7/18",
+        )
+
+        counts, _ = _run(csv_bytes, self.user)
+        self.assertEqual(counts.get(MediaTypes.TV.value), 1)
+        self.assertNotIn("skipped_existing", counts)
+
+        counts, _ = _run(csv_bytes, self.user)
+
+        self.assertEqual(counts.get(MediaTypes.TV.value), 0)
+        self.assertEqual(counts.get("skipped_existing"), 1)
+        self.assertEqual(
+            Episode.objects.filter(item__media_id="111").count(), 1,
+        )
+        self.assertEqual(TV.objects.filter(user=self.user).count(), 1)
+        self.assertEqual(Season.objects.filter(user=self.user).count(), 1)
+
+    @patch("integrations.imports.trakt.services.search")
+    @patch.object(netflix.NetflixResolver, "_get_metadata")
+    def test_full_reimport_message_reports_skipped_not_imported(
+        self, mock_meta, mock_search
+    ):
+        """The shared result message shows the second import as skipped."""
+        from integrations.tasks._import_helpers import format_import_message
+
+        mock_search.return_value = {
+            "results": [
+                {
+                    "media_id": 111,
+                    "title": "Weeds - Kleine Deals unter Nachbarn",
+                    "year": 2019,
+                }
+            ],
+        }
+        mock_meta.side_effect = lambda *a, **k: (
+            {"title": "Weeds - Kleine Deals unter Nachbarn", "image": "t.jpg"}
+            if a[0] == MediaTypes.TV.value
+            else {
+                "title": "Season 8",
+                "image": "s.jpg",
+                "max_progress": 6,
+                "episodes": [{"episode_number": 5, "title": "E5"}],
+            }
+        )
+        csv_bytes = _csv(
+            "Title,Date",
+            "Weeds - Kleine Deals unter Nachbarn: Staffel 8: Folge 5,10/7/18",
+        )
+
+        _run(csv_bytes, self.user)
+        counts, _ = _run(csv_bytes, self.user)
+
+        self.assertEqual(
+            format_import_message(counts),
+            "No media was imported. 1 skipped (existing).",
+        )
+
 
 class ImportRunProvenanceTests(TestCase):
     """Rows an import run writes are tagged with it, so an undo can remove
