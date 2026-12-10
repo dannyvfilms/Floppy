@@ -146,7 +146,10 @@ body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="ancho
   /* Screen edges the camera or system UI covers; 0 on screens without them. */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --header-safe-top: var(--safe-top);
+  /* The header shares the Duo's top status row when open and upright, so
+     it drops the top inset by exactly the top rail (0 everywhere else).
+     The 600-767.98px rules below still zero it for first paint. */
+  --header-safe-top: calc(var(--safe-top) - var(--rail-top));
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
 
