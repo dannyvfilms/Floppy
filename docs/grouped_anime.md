@@ -86,8 +86,12 @@ To move existing shows between shapes, use the per-show Move action or the
 ## MyAnimeList Sync
 
 MAL sync projects grouped anime episode history into one update per MAL cour,
-using the AniBridge episode mappings also used by webhooks. Preview and full
-sync use current grouped progress instead of stale migrated flat Anime rows.
+using the AniBridge episode mappings also used by webhooks. Exact season links
+Floppy wrote during conversion are tried first; several MAL entries may share
+one grouped season at different episode offsets (for example specials in
+season 0), and an episode belongs to the entry whose offset precedes it.
+Preview and full sync use current grouped progress instead of stale migrated
+flat Anime rows.
 Rewatches do not count as additional episodes. Unmapped episodes are skipped;
 sync does not guess a MAL title from a show name or season number.
 A Planning show with nothing watched is matched through episode 1 of its first
