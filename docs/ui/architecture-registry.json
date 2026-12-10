@@ -2089,6 +2089,8 @@
         "CollectionSeasonCascade",
         "CollectionCopyDialog",
         "CollectionContextCard",
+        "CollectionBarCard",
+        "CollectionStackedBar",
         "CollectionEntryGroup",
         "CollectionEpisodeList",
         "CollectionEpisodeToggle",

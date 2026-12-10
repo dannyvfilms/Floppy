@@ -503,9 +503,57 @@ function collectionResolution(value) {
   return String(value).replace(/_/g, ' ').replace(/\b(hd|sd|uhd)\b/gi, part => part.toUpperCase());
 }
 
+// The stacked bar the summary cards draw: a track filled to `percent`,
+// segmented in proportion to each segment's count. Segments are
+// { key, label, count, color }.
+export function CollectionStackedBar({ segments = [], percent = 100, palette: suppliedPalette }) {
+  const palette = mergePalette(suppliedPalette);
+  return <View style={[styles.contextBar, { backgroundColor: palette.surfaceStrong }]}
+    accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(percent) }}>
+    <View style={{ width: `${percent}%`, flexDirection: 'row' }}>
+      {segments.map(segment => <View key={segment.key ?? segment.label}
+        style={{ flex: segment.count || 0, backgroundColor: segment.color }} />)}
+    </View>
+  </View>;
+}
+
+// The expandable summary card: title, meta and disclosure chevron, the
+// stacked bar and a caption inside one surface; tapping the header
+// expands `children` as a breakdown below a hairline. This is the
+// Collection Summary card's shape, generalised for the completion and
+// media-type bars in the List Information panel.
+export function CollectionBarCard({ title, meta, caption, segments, barPercent = 100,
+  expandLabel = 'breakdown', defaultExpanded = false, palette: suppliedPalette, variant = 'native', children }) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const palette = mergePalette(suppliedPalette);
+  const expandable = React.Children.count(children) > 0;
+  const header = <>
+    <View style={styles.contextHeader}>
+      <Text style={[styles.contextTitle, { color: palette.text }]}>{title}</Text>
+      <View style={styles.contextDisclosure}>
+        {meta ? <Text style={[styles.contextMeta, { color: palette.textMuted }]}>{meta}</Text> : null}
+        {expandable ? <View style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined}>
+          <Icon spec={actionIcons.chevronDown} size={18} color={palette.textMuted} />
+        </View> : null}
+      </View>
+    </View>
+    {segments ? <CollectionStackedBar segments={segments} percent={barPercent} palette={palette} /> : null}
+    {caption ? <Text style={[styles.contextMeta, { color: palette.textMuted }]}>{caption}</Text> : null}
+  </>;
+  return <CollectionCardSurface palette={palette} variant={variant}>
+    {expandable
+      ? <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
+          accessibilityLabel={`${title}, ${expanded ? 'collapse' : 'expand'} ${expandLabel}`}
+          onPress={() => setExpanded(value => !value)} style={styles.contextSummary}>{header}</Pressable>
+      : <View style={styles.contextSummary}>{header}</View>}
+    {expanded && expandable
+      ? <View style={[styles.contextBreakdown, { borderColor: palette.border }]}>{children}</View>
+      : null}
+  </CollectionCardSurface>;
+}
+
 // Props-only presentation shared by native and web adapters.
 export function CollectionContextCard({ context, palette: suppliedPalette, variant = 'native' }) {
-  const [expanded, setExpanded] = useState(false);
   const [itemsExpanded, setItemsExpanded] = useState(false);
   const [showAllItems, setShowAllItems] = useState(false);
   const palette = mergePalette(suppliedPalette);
@@ -552,28 +600,18 @@ export function CollectionContextCard({ context, palette: suppliedPalette, varia
     : `${copies.length} ${copies.length === 1 ? 'copy' : 'copies'}`;
   const showItems = [...items.values()].some(item => item.copies.length > 1)
     || [...itemRows.values()].some(row => row.resolutions.length > 1);
+  const segments = [...groups].map(([name, count], index) => ({
+    key: name, label: name, count, color: colors[index % colors.length],
+  }));
   return <CollectionSection title="Summary" palette={palette} variant={variant}>
-    <CollectionCardSurface palette={palette} variant={variant}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
-        accessibilityLabel={`${title}, ${expanded ? 'collapse' : 'expand'} collection breakdown`}
-        onPress={() => setExpanded(value => !value)} style={styles.contextSummary}>
-        <View style={styles.contextHeader}>
-          <Text style={[styles.contextTitle, { color: palette.text }]}>{context?.error ? 'Collection unavailable' : context ? title : 'Loading collection…'}</Text>
-          <View style={styles.contextDisclosure}>
-            {percent != null ? <Text style={[styles.contextMeta, { color: palette.textMuted }]}>{percent}%</Text> : null}
-            <View style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined}><Icon spec={actionIcons.chevronDown} size={18} color={palette.textMuted} /></View>
-          </View>
-        </View>
-      <View style={[styles.contextBar, { backgroundColor: palette.surfaceStrong }]}>
-        <View style={{ width: `${percent ?? (copies.length ? 100 : 0)}%`, flexDirection: 'row' }}>
-          {[...groups].map(([name, count], index) => <View key={name} style={{ flex: count, backgroundColor: colors[index % colors.length] }} />)}
-        </View>
-      </View>
-      <Text style={[styles.contextMeta, { color: palette.textMuted }]}>
-        {totalEpisodes ? `${stats.collected_episodes || 0} of ${totalEpisodes} episodes collected` : `${copies.length} ${copies.length === 1 ? 'copy' : 'copies'} collected`}
-      </Text>
-      </Pressable>
-      {expanded ? <View style={[styles.contextBreakdown, { borderColor: palette.border }]}>
+    <CollectionBarCard
+      title={context?.error ? 'Collection unavailable' : context ? title : 'Loading collection…'}
+      meta={percent != null ? `${percent}%` : null}
+      caption={totalEpisodes ? `${stats.collected_episodes || 0} of ${totalEpisodes} episodes collected` : `${copies.length} ${copies.length === 1 ? 'copy' : 'copies'} collected`}
+      segments={segments}
+      barPercent={percent ?? (copies.length ? 100 : 0)}
+      expandLabel="collection breakdown"
+      palette={palette} variant={variant}>
         {!copies.length ? <Text style={[styles.contextMeta, { color: palette.textMuted }]}>No owned copies recorded.</Text> : null}
         {[...groups].map(([name, count], index) => <CollectionBreakdownRow key={name} label={name} count={count}
           swatch={colors[index % colors.length]} palette={palette} />)}
@@ -607,8 +645,7 @@ export function CollectionContextCard({ context, palette: suppliedPalette, varia
             </Pressable> : null}
           </> : null}
         </View> : null}
-      </View> : null}
-    </CollectionCardSurface>
+    </CollectionBarCard>
   </CollectionSection>;
 }
 

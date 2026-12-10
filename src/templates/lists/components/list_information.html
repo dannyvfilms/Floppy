@@ -44,75 +44,158 @@ frontend/ui/ListInformation.jsx. {% endcomment %}
       <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
         {% translate "Items" %}
       </p>
-      <p class="text-sm text-[var(--color-text)]">
-        {% if custom_list.is_smart %}
-          <span x-text="itemsCountLabel()">
-            {% blocktranslate trimmed with value_1=items_count count count=items_count %}
-              {{ value_1 }} item
-            {% plural %}
-              {{ value_1 }} items
-            {% endblocktranslate %}
-          </span>
-        {% else %}
-          {% blocktranslate trimmed with value_1=items_count count count=items_count %}
-            {{ value_1 }} item
-          {% plural %}
-            {{ value_1 }} items
-          {% endblocktranslate %}
-        {% endif %}
-      </p>
-      {% if completion_percent is not None %}
-        <div class="mt-3">
-          <div class="flex items-center justify-between text-sm">
-            <span class="text-[var(--color-text-secondary)]">{% translate "Completed" %}</span>
-            <span class="text-[var(--color-text)]">
-              {% blocktranslate trimmed with value_1=completed_count value_2=items_count %}
-                {{ value_1 }} of {{ value_2 }}
-              {% endblocktranslate %}
-              ·
+      <div class="rounded-lg border border-[var(--color-surface-border)] bg-[var(--color-surface)] p-4"
+           x-data="{ itemsOpen: false }">
+        {% if completion_percent is not None %}
+          <button type="button"
+                  class="flex w-full cursor-pointer items-center justify-between gap-2 text-left"
+                  @click="itemsOpen = !itemsOpen"
+                  :aria-expanded="itemsOpen.toString()">
+            <span class="text-sm font-medium text-[var(--color-text)]">
+              {% if custom_list.is_smart %}
+                <span x-text="itemsCountLabel()">
+                  {% blocktranslate trimmed with value_1=items_count count count=items_count %}
+                    {{ value_1 }} item
+                  {% plural %}
+                    {{ value_1 }} items
+                  {% endblocktranslate %}
+                </span>
+              {% else %}
+                {% blocktranslate trimmed with value_1=items_count count count=items_count %}
+                  {{ value_1 }} item
+                {% plural %}
+                  {{ value_1 }} items
+                {% endblocktranslate %}
+              {% endif %}
+            </span>
+            <span class="flex items-center gap-2 text-sm text-[var(--color-text-muted)]">
               {% blocktranslate trimmed with value_1=completion_percent %}
                 {{ value_1 }}%
               {% endblocktranslate %}
+              <span class="inline-flex transition-transform"
+                    :class="itemsOpen && 'rotate-180'">
+                {% include "app/icons/chevron-down.svg" with classes="w-4 h-4" %}
+              </span>
             </span>
-          </div>
-          <div class="mt-1 h-2 w-full overflow-hidden rounded-full bg-[var(--color-surface-strong)]"
+          </button>
+          <div class="mt-3 flex h-2 w-full overflow-hidden rounded bg-[var(--color-surface-strong)]"
                role="progressbar"
                aria-valuemin="0"
                aria-valuemax="100"
                aria-valuenow="{{ completion_percent }}"
                aria-label="{% translate "Completion" %}">
-            <div class="h-full bg-indigo-500" style="width: {{ completion_percent }}%"></div>
+            <div style="width: {{ completion_percent }}%;
+                        background-color: var(--color-accent)"></div>
           </div>
-        </div>
-      {% endif %}
+          <p class="mt-2 text-xs text-[var(--color-text-muted)]">
+            {% blocktranslate trimmed with value_1=completed_count value_2=items_count %}
+              {{ value_1 }} of {{ value_2 }} completed
+            {% endblocktranslate %}
+          </p>
+          <div x-show="itemsOpen"
+               x-cloak
+               class="mt-3 space-y-2 border-t border-[var(--color-surface-border)] pt-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="block shrink-0"
+                      style="width: 8px;
+                             height: 8px;
+                             border-radius: 2px;
+                             background-color: var(--color-accent)"></span>
+                <span class="text-sm text-[var(--color-text)]">{% translate "Completed" %}</span>
+              </div>
+              <span class="text-sm text-[var(--color-text-muted)]">{{ completed_count }}</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="block shrink-0"
+                      style="width: 8px;
+                             height: 8px;
+                             border-radius: 2px;
+                             background-color: var(--color-surface-strong)"></span>
+                <span class="text-sm text-[var(--color-text)]">{% translate "Remaining" %}</span>
+              </div>
+              <span class="text-sm text-[var(--color-text-muted)]">{{ remaining_count }}</span>
+            </div>
+          </div>
+        {% else %}
+          <p class="text-sm text-[var(--color-text)]">
+            {% if custom_list.is_smart %}
+              <span x-text="itemsCountLabel()">
+                {% blocktranslate trimmed with value_1=items_count count count=items_count %}
+                  {{ value_1 }} item
+                {% plural %}
+                  {{ value_1 }} items
+                {% endblocktranslate %}
+              </span>
+            {% else %}
+              {% blocktranslate trimmed with value_1=items_count count count=items_count %}
+                {{ value_1 }} item
+              {% plural %}
+                {{ value_1 }} items
+              {% endblocktranslate %}
+            {% endif %}
+          </p>
+        {% endif %}
+      </div>
     </div>
 
     {% if media_type_breakdown %}
       <div class="mb-5">
-        <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+        <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
           {% translate "Media Types" %}
         </p>
-        <div class="mb-3 flex h-3 w-full overflow-hidden rounded-full bg-[var(--color-surface-strong)]">
-          {% for entry in media_type_breakdown %}
-            <div style="flex: 0 0 {{ entry.percent }}%;
-                        background-color: {{ entry.color }}"></div>
-          {% endfor %}
-        </div>
-        {% for entry in media_type_breakdown %}
-          <div class="flex items-center justify-between py-1">
-            <div class="flex items-center gap-2">
-              <span class="block w-3 h-3 rounded-full shrink-0"
-                    style="background-color: {{ entry.color }}"></span>
-              <span class="text-sm text-[var(--color-text-secondary)]">{{ entry.label }}</span>
-            </div>
-            <div class="flex items-center gap-1">
-              <span class="text-sm text-[var(--color-text-muted)]">{{ entry.count }}</span>
-              <span class="text-xs text-[var(--color-text-muted)] w-8 text-right">{{ entry.percent }}%</span>
-            </div>
+        <div class="rounded-lg border border-[var(--color-surface-border)] bg-[var(--color-surface)] p-4"
+             x-data="{ mediaOpen: true }">
+          <button type="button"
+                  class="flex w-full cursor-pointer items-center justify-between gap-2 text-left"
+                  @click="mediaOpen = !mediaOpen"
+                  :aria-expanded="mediaOpen.toString()">
+            <span class="text-sm font-medium text-[var(--color-text)]">
+              {% blocktranslate trimmed with value_1=media_type_breakdown|length count count=media_type_breakdown|length %}
+                {{ value_1 }} media type
+              {% plural %}
+                {{ value_1 }} media types
+              {% endblocktranslate %}
+            </span>
+            <span class="flex items-center gap-2 text-sm text-[var(--color-text-muted)]">
+              {% blocktranslate trimmed with value_1=items_count count count=items_count %}
+                {{ value_1 }} item
+              {% plural %}
+                {{ value_1 }} items
+              {% endblocktranslate %}
+              <span class="inline-flex transition-transform"
+                    :class="mediaOpen && 'rotate-180'">
+                {% include "app/icons/chevron-down.svg" with classes="w-4 h-4" %}
+              </span>
+            </span>
+          </button>
+          <div class="mt-3 flex h-2 w-full overflow-hidden rounded bg-[var(--color-surface-strong)]">
+            {% for entry in media_type_breakdown %}
+              <div style="flex: {{ entry.count }}; background-color: {{ entry.color }}"></div>
+            {% endfor %}
           </div>
-        {% endfor %}
+          <div x-show="mediaOpen"
+               x-cloak
+               class="mt-3 space-y-2 border-t border-[var(--color-surface-border)] pt-3">
+            {% for entry in media_type_breakdown %}
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="block shrink-0"
+                        style="width: 8px;
+                               height: 8px;
+                               border-radius: 2px;
+                               background-color: {{ entry.color }}"></span>
+                  <span class="text-sm text-[var(--color-text)]">{{ entry.label }}</span>
+                </div>
+                <span class="text-sm text-[var(--color-text-muted)]">{{ entry.count }} · {{ entry.percent }}%</span>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
       </div>
     {% endif %}
+
 
     <div class="mb-5">
       <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">

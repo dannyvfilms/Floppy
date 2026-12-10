@@ -1371,7 +1371,7 @@ Native device sign-in uses the first-party Floppy app client and a full-access t
 - `frontend/auth/AuthEntrance.jsx`
 - `expo/App.js` (the signed-out Expo entrance centers the shared auth form and logo with the same animated keyboard overlap as the search media-type dropdown in `expo/app/data/useKeyboardOverlap.js`, through opening and dismissal; Django sign-in uses the hosting server).
 - `expo/app/screens/ListDetailScreen.jsx` (native list detail with the shared List Information panel and floating information button; consumers of `FilterBar`, `ListResults`, `BulkActionBar`, `ListMembership`)
-- `frontend/ui/ListInformation.jsx` (shared List Information panel/modal)
+- `frontend/ui/ListInformation.jsx` (shared List Information panel/modal; its completion and media-type bars reuse `CollectionBarCard`/`CollectionStackedBar` from `CollectionCopies.jsx`, the Collection Summary card's expandable stacked-bar shape, mirrored in the web Alpine adapter)
 - `expo/app/routes/list-preview.jsx` (review-only fixture route for list detail captures)
 - `frontend/ui/FloatingActionButton.jsx` (shared floating action button disc)
 - `expo/app/surfaces/FloatingActionTrigger.jsx` and `FloatingActionTrigger.ios.jsx` (safe-area/Liquid Glass placement for the floating button; Statistics triggers delegate here)
