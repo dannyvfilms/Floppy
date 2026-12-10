@@ -35,6 +35,7 @@ from app import history_cache
 from app.helpers import has_real_image
 from app.models import Item, MediaTypes, Sources, Status, Video, VideoPlay
 from app.models.video import DeletedYouTubePlay
+from app.services import video_format as video_format_service
 from app.services.youtube_duration import profile_key, reconcile_days
 from app.services.youtube_game_watch import invalidate_watch_summaries
 from app.signals import (
@@ -683,6 +684,12 @@ class YouTubeTakeoutImporter:
 
             if entry.get("is_short"):
                 watch_url = f"https://www.youtube.com/shorts/{video_id}"
+                # An explicit Shorts route is positive evidence on the shared
+                # item; a plain watch URL says nothing either way.
+                video_format_service.record(
+                    item, video_format_service.SHORT,
+                    video_format_service.SOURCE_SHORTS_URL,
+                )
             else:
                 watch_url = f"https://www.youtube.com/watch?v={video_id}"
             video, video_created = Video.objects.get_or_create(

@@ -292,6 +292,17 @@ SHOWS = (
     ("Unknown Coast", 0, 0, 0, Status.PLANNING.value),
 )
 
+# title, canonical video format, source. One unclassified video and one from a
+# non-YouTube provider, so the filter's vocabulary is provider-neutral.
+VIDEOS = (
+    ("Alpha Short", "short", Sources.YOUTUBE.value),
+    ("Beta Regular", "regular", Sources.YOUTUBE.value),
+    ("Gamma Live", "live", Sources.YOUTUBE.value),
+    ("Delta Replay", "archive", Sources.YOUTUBE.value),
+    ("Epsilon Unknown", "", Sources.YOUTUBE.value),
+    ("Zeta Manual", "regular", Sources.MANUAL.value),
+)
+
 
 def _game_lengths(minutes):
     if minutes is None:
@@ -303,7 +314,7 @@ def build_small_libraries(user, other_user):
     """Create the game, book and TV sets for ``user`` (and noise for ``other_user``)."""
     from django.utils import timezone
 
-    from app.models import TV, Book, Episode, Game, Season
+    from app.models import TV, Book, Episode, Game, Season, Video
     from events.models import Event
 
     # Air dates are relative to now, so "aired" and "still to air" stay true.
@@ -407,6 +418,31 @@ def build_small_libraries(user, other_user):
                 for number, episode_item in enumerate(episode_items, start=1)
             ],
         )
+
+    video_items = Item.objects.bulk_create(
+        [
+            Item(
+                media_id=f"v{index}",
+                source=source,
+                media_type=MediaTypes.VIDEO.value,
+                library_media_type=MediaTypes.VIDEO.value,
+                title=name,
+                image="x",
+                video_format=fmt,
+            )
+            for index, (name, fmt, source) in enumerate(VIDEOS)
+        ],
+    )
+    Video.objects.bulk_create(
+        [
+            Video(
+                item=item, user=user, status=Status.COMPLETED.value,
+                watch_url=f"https://example.com/watch?v=v{index}",
+                length_seconds=60,
+            )
+            for index, item in enumerate(video_items)
+        ],
+    )
 
 
 # The list: the first 24 movies (every status), added in a scrambled order, most

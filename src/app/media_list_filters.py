@@ -151,6 +151,7 @@ class MediaListFilters:
     platform_mode: str = "or"
     origin: str = ""
     format: str = ""
+    video_format: str = ""
     author: str = ""
     provider: str = ""
     provider_region: str = ""
@@ -216,6 +217,7 @@ class MediaListFilters:
             "platform_mode": self.platform_mode,
             "origin": self.origin,
             "format": self.format,
+            "video_format": self.video_format,
             "author": self.author,
             "provider": self.provider,
             "tag": list(self.tags),
@@ -434,6 +436,19 @@ def _parse_date_ranges(params: _Params) -> dict[str, str]:
     return resolve_relative_date_windows(ranges)
 
 
+def _parse_video_format(params: _Params) -> str:
+    from app.services.video_format import FILTER_VALUES
+
+    raw = _normalize(params.text("video_format"))
+    if raw and raw not in FILTER_VALUES:
+        return params.invalid(
+            "video_format",
+            f"video_format must be one of: {', '.join(sorted(FILTER_VALUES))}",
+            "",
+        )
+    return raw
+
+
 def _parse_sort(params: _Params) -> tuple[str, str]:
     raw_sort = _normalize(params.query.get("sort"))
     direction = _normalize(params.query.get("direction"))
@@ -536,6 +551,7 @@ def parse_media_list_filters(request, *, strict: bool = True) -> MediaListFilter
         platform_mode=_parse_choice(params, "platform_mode", {"and", "or", "not"}, "or"),
         origin=params.text("origin"),
         format=params.text("format"),
+        video_format=_parse_video_format(params),
         author=params.text("author"),
         provider=params.text("provider"),
         provider_region=str(getattr(user, "watch_provider_region", "") or "").strip(),
