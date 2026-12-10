@@ -4,6 +4,7 @@ const listPath = listId => `/api/v1/lists/${encodeURIComponent(listId)}/`;
 const recommendationsPath = listId => `${listPath(listId)}recommendations/`;
 const tiersPath = listId => `/api/v1/lists/${encodeURIComponent(listId)}/tiers/`;
 const smartRulesPath = listId => `/api/v1/lists/${encodeURIComponent(listId)}/smart-rules/`;
+const sortDefaultPath = listId => `/api/v1/lists/${encodeURIComponent(listId)}/sort-default/`;
 
 // The API returns at most this many rows per request, so every list or
 // item page is fetched in turns of this size until the server reports the end.
@@ -204,6 +205,35 @@ export function itemsPageFromPayload(payload) {
 export function tiersFromPayload(payload) {
   const tiers = Array.isArray(payload?.tiers) ? payload.tiers : [];
   return tiers.map(tier => ({ id: String(tier.id), name: tier.name || '', color: tier.color || '' }));
+}
+
+// The server saves sort defaults in the web vocabulary (`rating`); this
+// screen's FilterBar sorts by `score`, so pairs are translated both ways.
+export function nativeSortValue(serverSort) {
+  return serverSort === 'rating' ? 'score' : serverSort;
+}
+
+export function serverSortValue(nativeSort) {
+  return nativeSort === 'score' ? 'rating' : nativeSort;
+}
+
+function sortPairFromPayload(pair) {
+  if (!pair || !pair.sort) return null;
+  return {
+    sort: nativeSortValue(String(pair.sort)),
+    direction: pair.direction === 'asc' ? 'asc' : 'desc',
+  };
+}
+
+export function sortPreferenceFromPayload(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  return {
+    saved: sortPairFromPayload(payload.effective || payload),
+    source: String(payload.source || ''),
+    global: sortPairFromPayload(payload.global),
+    override: sortPairFromPayload(payload.override),
+    smartRule: sortPairFromPayload(payload.smart_rule),
+  };
 }
 
 export function applyTierPlacements(items, payload) {
@@ -513,6 +543,18 @@ export function createRemoteListActions(request) {
       if (mediaType) query.media_type = mediaType;
       return request(listPath(listId), { query });
     },
+    loadSortDefault({ listId }) {
+      return request(sortDefaultPath(listId));
+    },
+    saveSortDefault({ listId, scope, sort, direction }) {
+      if (scope === 'clear') {
+        return request(sortDefaultPath(listId), { method: 'DELETE' });
+      }
+      return request(sortDefaultPath(listId), {
+        method: 'PUT',
+        json: { scope, sort: serverSortValue(sort), direction },
+      });
+    },
     loadActivity({ listId }) {
       return request(`${listPath(listId)}activity/`);
     },
@@ -683,6 +725,8 @@ export function createLocalListActions(reason) {
     reason,
     load: local,
     loadDetail: local,
+    loadSortDefault: local,
+    saveSortDefault: local,
     loadActivity: local,
     loadRecommendations: local,
     searchMedia: local,

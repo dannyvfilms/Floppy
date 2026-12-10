@@ -675,6 +675,11 @@ urlpatterns = [
         name="api_list_smart_sync",
     ),
     re_path(
+        r"^lists/(?P<list_id>\d+)/sort-default/?$",
+        fork_views_lists.ListSortDefaultView.as_view(),
+        name="api_list_sort_default",
+    ),
+    re_path(
         r"^lists/(?P<list_id>\d+)/collaborators/?$",
         fork_views_lists.ListCollaboratorsView.as_view(),
         name="api_list_collaborators",

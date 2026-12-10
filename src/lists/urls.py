@@ -9,6 +9,7 @@ from lists import (
     views_mdblist,
     views_people,
     views_recommendations,
+    views_sort_defaults,
     views_tiers,
     views_trakt,
 )
@@ -40,6 +41,11 @@ urlpatterns = [
         "list/<int:list_id>/smart-rules",
         views_list_actions.smart_rules_update,
         name="list_smart_rules_update",
+    ),
+    path(
+        "list/<int:list_id>/sort-default",
+        views_sort_defaults.list_sort_default,
+        name="list_sort_default",
     ),
     path("list/create", views_list_actions.create, name="list_create"),
     path("list/share-view", views_list_actions.share_view, name="list_share_view"),

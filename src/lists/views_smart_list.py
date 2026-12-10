@@ -32,6 +32,7 @@ from app.release_years import prefill_display_release_years
 from app.table_browser import build_table_browser_props, table_json_url
 from lists import smart_rules
 from lists.forms import CustomListForm
+from lists.sort_preferences import resolve_view_sort, sort_preference_state
 from lists.views_helpers import (
     _adapt_list_items_for_table,
     _attach_kometa_detail_urls,
@@ -68,14 +69,36 @@ def _smart_list_detail_response(
     ) or ListDetailSortChoices.DATE_ADDED
     if saved_sort not in valid_sorts:
         saved_sort = ListDetailSortChoices.DATE_ADDED
-    sort_by = request.GET.get("sort", saved_sort)
-    if sort_by not in valid_sorts:
-        sort_by = ListDetailSortChoices.DATE_ADDED
-    saved_direction = (custom_list.smart_filters or {}).get("sort_direction") or ""
-    direction = _resolve_list_sort_direction(
-        sort_by,
-        request.GET.get("direction", saved_direction) or None,
+    # Rule editing resolves from the rule itself (#1761): a personal saved
+    # default must never rewrite (or preview over) the rule being edited.
+    # Ordinary browsing resolves explicit > personal override > rule order,
+    # so the rule stays the list's own default ahead of the global one.
+    smart_edit_mode_early = can_edit and str(
+        request.GET.get("edit_smart_rules", "")
+    ).lower() in {"1", "true", "yes"}
+    sort_default_state = (
+        sort_preference_state(request.user, custom_list)
+        if request.user.is_authenticated and not smart_edit_mode_early
+        else None
     )
+    if smart_edit_mode_early:
+        sort_by = request.GET.get("sort", saved_sort)
+        if sort_by not in valid_sorts:
+            sort_by = ListDetailSortChoices.DATE_ADDED
+        saved_direction = (custom_list.smart_filters or {}).get("sort_direction") or ""
+        direction = _resolve_list_sort_direction(
+            sort_by,
+            request.GET.get("direction", saved_direction) or None,
+        )
+    else:
+        sort_by, direction, _sort_source = resolve_view_sort(
+            request.user,
+            custom_list,
+            explicit_sort=request.GET.get("sort"),
+            explicit_direction=request.GET.get("direction"),
+            allowed=valid_sorts,
+            state=sort_default_state,
+        )
 
     if request.user.is_authenticated:
         layout = request.user.update_preference(
@@ -322,6 +345,12 @@ def _smart_list_detail_response(
         "filtered_items_count": filtered_items_count,
         "current_sort": sort_by,
         "current_direction": direction,
+        "sort_default_state": sort_default_state,
+        "sort_default_url": (
+            reverse("list_sort_default", args=[custom_list.id])
+            if request.user.is_authenticated and not smart_edit_mode
+            else ""
+        ),
         "chip_sort": "score" if sort_by == ListDetailSortChoices.RATING else sort_by,
         "current_status": active_rules["status"],
         "current_layout": layout,

@@ -224,6 +224,26 @@ class ListDetailSortChoices(models.TextChoices):
     TIER = "tier", _("Tier")
 
 
+# The list-detail sorts whose natural order reads oldest/smallest first; every
+# other sort reads newest/largest first (#1761 saved defaults derive their
+# direction from this set until the user saves an explicit direction).
+LIST_DETAIL_ASCENDING_SORTS = frozenset(
+    {
+        ListDetailSortChoices.TITLE,
+        ListDetailSortChoices.MEDIA_TYPE,
+        ListDetailSortChoices.RELEASE_DATE,
+        ListDetailSortChoices.START_DATE,
+        ListDetailSortChoices.PLATFORM,
+        ListDetailSortChoices.TIER,
+    }
+)
+
+
+def default_list_detail_direction(sort_by):
+    """Return the direction a list-detail sort uses when none was saved."""
+    return "asc" if sort_by in LIST_DETAIL_ASCENDING_SORTS else "desc"
+
+
 class DateFormatChoices(models.TextChoices):
     """Choices for date format preferences."""
 
@@ -1016,6 +1036,16 @@ class User(AbstractUser):
         default=ListDetailSortChoices.DATE_ADDED,
         choices=ListDetailSortChoices,
     )
+    # Direction saved with the global list-detail sort default (#1761); blank
+    # derives it from the sort itself, which is how the pre-existing
+    # ``list_detail_sort`` values migrate to a global default unchanged.
+    list_detail_direction = models.CharField(
+        max_length=4,
+        blank=True,
+        default="",
+        choices=DirectionChoices.choices,
+        help_text="Direction for the default list sort; blank follows the sort.",
+    )
     list_detail_status = models.CharField(
         max_length=128,
         default=MediaStatusChoices.ALL,
@@ -1712,6 +1742,12 @@ class User(AbstractUser):
             models.CheckConstraint(
                 name="list_detail_sort_valid",
                 condition=models.Q(list_detail_sort__in=ListDetailSortChoices.values),
+            ),
+            models.CheckConstraint(
+                name="list_detail_direction_valid",
+                condition=models.Q(
+                    list_detail_direction__in=["", *DirectionChoices.values]
+                ),
             ),
             models.CheckConstraint(
                 name="list_detail_layout_valid",
@@ -2734,6 +2770,61 @@ class SavedView(models.Model):
         else:
             base = reverse("medialist", args=[self.media_type])
         return f"{base}?{self.query}" if self.query else base
+
+
+class UserListSortPreference(models.Model):
+    """One user's saved default sort for one list (#1761).
+
+    Personal to the viewing user: two people who can both open a shared list
+    keep independent defaults for it, and the row never changes the list's
+    own order or membership.
+    """
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="list_sort_preferences",
+    )
+    custom_list = models.ForeignKey(
+        "lists.CustomList",
+        on_delete=models.CASCADE,
+        related_name="user_sort_preferences",
+    )
+    sort = models.CharField(
+        max_length=20,
+        choices=ListDetailSortChoices,
+        default=ListDetailSortChoices.DATE_ADDED,
+    )
+    direction = models.CharField(
+        max_length=4,
+        choices=DirectionChoices.choices,
+        default=DirectionChoices.DESC,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """Model and field configuration."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "custom_list"],
+                name="user_list_sort_preference_unique",
+            ),
+            models.CheckConstraint(
+                name="user_list_sort_preference_sort_valid",
+                condition=models.Q(sort__in=ListDetailSortChoices.values),
+            ),
+            models.CheckConstraint(
+                name="user_list_sort_preference_direction_valid",
+                condition=models.Q(direction__in=DirectionChoices.values),
+            ),
+        ]
+        indexes = [models.Index(fields=["user", "custom_list"])]
+
+    def __str__(self):
+        """Return a compact label for admin/debug use."""
+        return f"{self.user_id}:{self.custom_list_id}:{self.sort}/{self.direction}"
 
 
 from users.rating_scale_models import (  # noqa: E402, F401

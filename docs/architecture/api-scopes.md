@@ -309,6 +309,7 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/lists/{list_id}/smart-rules/` | GET PUT | GET `lists:read`; PUT `lists:write` |
 | `/api/v1/lists/{list_id}/smart-rules/options/` | GET | `lists:read` |
 | `/api/v1/lists/{list_id}/smart-sync/` | POST | `lists:write` |
+| `/api/v1/lists/{list_id}/sort-default/` | GET PUT DELETE | GET `lists:read`; PUT/DELETE `lists:write` |
 | `/api/v1/lists/{list_id}/tiers/` | GET PUT | GET `lists:read`; PUT `lists:write` |
 | `/api/v1/lists/{list_id}/tiers/fill/` | POST | `lists:write` |
 | `/api/v1/lists/{list_id}/tiers/fill/undo/` | POST | `lists:write` |
