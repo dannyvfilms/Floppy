@@ -412,11 +412,11 @@
                  open: localStorage.getItem('detail-episodes-open') !== 'false'
                }"
                x-init="Alpine.store('epLayout', localStorage.getItem('ep-layout') || 'grid'); $watch('open', v => localStorage.setItem('detail-episodes-open', v))">
-            <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center justify-between mb-4 gap-3 flex-wrap">
               <h2 class="text-xl font-bold">{% if media_type == MediaTypes.COMIC.value %}{% translate "Issues" %}{% else %}{% translate "Episodes" %}{% endif %}</h2>
               <div class="flex items-center gap-1">
                 {% if episode_sort_options %}
-                  <form method="get" action="" class="flex items-center gap-2 mr-2">
+                  <form method="get" action="" class="flex items-center gap-2 mr-2 flex-wrap">
                     <label class="text-sm text-[var(--color-text-muted)]" for="episode-sort">{% translate "Sort" %}</label>
                     <select id="episode-sort" name="episode_sort"
                             class="rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-2 py-1.5 text-sm"
@@ -622,11 +622,11 @@
       <div class="w-full md:w-3/4"
            style="display: flex; flex-direction: column;">
         <div class="w-full" {% detail_section_attrs user detail_family "content" "episodes" %}>
-          <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center justify-between mb-4 gap-3 flex-wrap">
             <h2 class="text-xl font-bold">{% translate "Episodes" %}</h2>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
               {% if episode_sort_options %}
-                <form method="get" action="" class="flex items-center gap-2">
+                <form method="get" action="" class="flex items-center gap-2 flex-wrap">
                   <label class="text-sm text-[var(--color-text-muted)]" for="podcast-episode-sort">{% translate "Sort" %}</label>
                   <select id="podcast-episode-sort" name="episode_sort"
                           class="rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-2 py-1.5 text-sm"
