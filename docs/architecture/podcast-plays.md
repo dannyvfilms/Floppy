@@ -71,3 +71,15 @@ Migration `0224_podcastplay` turns each distinct completed `(tracker, end_date)`
 in `HistoricalPodcast` into one play, taking the newest values. A tracker with
 no history gets a play from its own row. Planning rows get none. The step is
 safe to run twice.
+
+## Which episode a GPodder listen belongs to
+
+The action's `guid` is matched before its audio URL, because hosts rotate
+enclosure URLs. A `podcast` URL that is not a subscription is treated as another
+address of one when it holds the same audio URL, or the same guid of at least 16
+characters, and only one subscription does. A completed listen within five
+minutes of a stored play is that play.
+
+Older syncs stored unmatched listens as stand-alone "Unknown Episode" copies.
+The daily full resync folds each into the real episode when an action's guid
+names it (`app/services/podcast_episode_copies.py`).

@@ -3,6 +3,19 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+
+class EpisodeRuntimeRequestSerializer(serializers.Serializer):
+    """Optional library bucket for an episode runtime lookup."""
+
+    library_media_type = serializers.CharField(required=False, allow_blank=True)
+
+
+class EpisodeRuntimeResponseSerializer(serializers.Serializer):
+    """Resolved episode duration in minutes, or null when unavailable."""
+
+    runtime_minutes = serializers.IntegerField(allow_null=True)
+
+
 SCORED_AT_HELP = (
     "When the score was last set, changed or cleared; null when never scored "
     "or when the rating predates this field."
@@ -35,6 +48,17 @@ class StatusInputField(serializers.Field):
 )
 class DateOrDateTimeField(serializers.Field):
     """TRACK_TIME determines whether dates retain a time component."""
+
+
+class EpisodeWatchRequestSerializer(serializers.Serializer):
+    """Optional values when recording an episode watch."""
+
+    start_date = DateOrDateTimeField(required=False, allow_null=True)
+    end_date = DateOrDateTimeField(required=False, allow_null=True)
+    status = StatusInputField(required=False)
+    score = serializers.FloatField(min_value=0, max_value=10, required=False, allow_null=True)
+    external_id = serializers.CharField(required=False, allow_blank=True)
+    library_media_type = serializers.CharField(required=False, allow_blank=True)
 
 
 class HltbGameLengthSummarySerializer(serializers.Serializer):
@@ -261,6 +285,20 @@ class ConsumptionResponseSerializer(serializers.Serializer):
     external_id = serializers.CharField(allow_blank=True, allow_null=True)
 
 
+class ConsumptionHistoryRowSerializer(ConsumptionResponseSerializer):
+    """Movie history distinguishes each movie tracker from each real play."""
+
+    record_type = serializers.ChoiceField(choices=("movie_play", "movie_tracker"), required=False)
+    edit_url = serializers.CharField(required=False)
+
+
+class ConsumptionHistoryPageSerializer(serializers.Serializer):
+    """Bounded timeline of one viewer's physical entries."""
+
+    pagination = PaginationSerializer()
+    results = ConsumptionHistoryRowSerializer(many=True)
+
+
 class MediaTypeStatusSerializer(serializers.Serializer):
     """Whether the media type of this item is enabled for the user."""
 
@@ -451,6 +489,10 @@ class ListItemResponseSerializer(TrackedMediaResponseSerializer):
             "/api/v1/lists/{list_id}/items/ranks/; null when it has none. "
             "The order of the entries is the list's custom order."
         ),
+    )
+    tracking_address = serializers.CharField(
+        required=False,
+        help_text="Relative API path for rating the viewer's tracker when it belongs to a linked listing.",
     )
 
 

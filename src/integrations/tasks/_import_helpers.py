@@ -27,6 +27,7 @@ IMPORT_COUNT_METRIC_KEYS = frozenset(
         # Rows the upstream reported exactly as before: looked at, not written.
         "unchanged",
         "baseline",
+        "removed_ads",
         "skipped_ignored",
         "skipped_missing_ids",
         "skipped_numbering_mismatch",
@@ -259,6 +260,7 @@ def format_import_message(imported_counts, warning_messages=None):
         ("skipped", "skipped (unchanged)"),
         ("unchanged", "unchanged"),
         ("baseline", "starting playtimes remembered"),
+        ("removed_ads", "removed as ads"),
         ("skipped_missing_ids", "skipped (missing IDs)"),
         ("skipped_existing", "skipped (existing)"),
         ("skipped_unknown_type", "skipped (unknown type)"),

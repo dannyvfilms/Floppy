@@ -45,9 +45,10 @@ export function StatisticsView({
   onRefresh,
   onSelectHighlight,
   onCompareMode,
+  ToolbarMenu,
+  renderToolbarControls,
+  renderRankingSheet,
   onRoleSortChange,
-  onStudioSortChange,
-  onTasteSortChange,
   onSelectPerson,
   onOpenPerson,
   onSelectItem,
@@ -70,6 +71,9 @@ export function StatisticsView({
       onChangeMediaTypes={onChangeMediaTypes}
       onRefresh={onRefresh}
       comparison={comparison}
+      ToolbarMenu={ToolbarMenu}
+      renderToolbarControls={renderToolbarControls}
+      renderRankingSheet={renderRankingSheet}
       onCompareMode={onCompareMode}
       onSelectHighlight={onSelectHighlight}
       onRetry={onRetry} />) : null}
@@ -81,8 +85,6 @@ export function StatisticsView({
       {show('talent') ? (talentState === 'ready'
         ? <StatisticsTalentSection model={talent} labels={labels} palette={palette}
           onRoleSortChange={onRoleSortChange}
-          onStudioSortChange={onStudioSortChange}
-          onTasteSortChange={onTasteSortChange}
           onSelectPerson={onSelectPerson} />
         : <StatisticsState kind={talentState === 'error' ? 'error' : 'loading'}
           labels={{ ...copy, loading: copy.loading }}

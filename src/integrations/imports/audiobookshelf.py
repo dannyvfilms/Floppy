@@ -39,6 +39,7 @@ from integrations.imports.helpers import (
     UnreachableLimit,
     decrypt_or_raise,
     request_failure_class,
+    save_tracked_entry,
     stamp_entry_source,
 )
 from integrations.models import AudiobookshelfAccount
@@ -478,14 +479,17 @@ class AudiobookshelfImporter:
                 "status": status,
                 "start_date": started_at,
                 "end_date": finished_at if is_finished else None,
-                "notes": "Format: Audiobook (Audiobookshelf)",
             },
             self._parse_datetime(progress_entry.get("lastUpdate")),
         )
-        media, _ = app.models.Book.objects.update_or_create(
-            user=self.user,
-            item=item,
-            defaults=defaults,
+        # The format note only seeds a new entry; later syncs keep the user's notes.
+        media = save_tracked_entry(
+            app.models.Book,
+            self.user,
+            item,
+            existing,
+            defaults,
+            {**defaults, "notes": "Format: Audiobook (Audiobookshelf)"},
         )
         return stamp_entry_source(media, ENTRY_SOURCE)
 

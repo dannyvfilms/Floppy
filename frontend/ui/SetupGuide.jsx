@@ -139,7 +139,7 @@ function Parts({ parts, copy, colors, buttonPalette, labels, copyState, copyKey,
 
 function Steps({ steps = [], copy, colors, buttonPalette, labels, copyState, copyKey, onCopy, onOpenLink }) {
   const shared = { copy, colors, buttonPalette, labels, copyState, onCopy, onOpenLink };
-  return <View accessibilityRole="list" style={styles.steps}>
+  return <View role="list" style={styles.steps}>
     {steps.map((step, index) => {
       const parts = Array.isArray(step) ? step : step.parts || [];
       return <View key={index} role="listitem" style={styles.step}>

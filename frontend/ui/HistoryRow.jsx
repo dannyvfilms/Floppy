@@ -1,5 +1,7 @@
 import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Icon } from './Icon';
+import { actionIcons } from './actionIcons';
 import { ArtworkImage } from './ArtworkImage';
 import { getCardMenu } from './cardMenuHost';
 import { buildCardMenu } from './cardMenu';
@@ -41,7 +43,7 @@ export function historyRowText(entry) {
 function RowArtwork({ entry, title, palette }) {
   const poster = entry.image?.src || '';
   const wide = entry.landscape || (entry.mediaType === 'video' ? poster : '');
-  const wash = !wide && /^https?:/.test(poster);
+  const wash = !wide && Boolean(poster) && !poster.startsWith('data:');
   return <>
     {wash ? <Image source={{ uri: poster }} blurRadius={40} resizeMode="cover" accessible={false}
       style={[StyleSheet.absoluteFill, styles.wash]} /> : null}
@@ -51,8 +53,30 @@ function RowArtwork({ entry, title, palette }) {
   </>;
 }
 
-export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabel, width }) {
+export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabel, width, ranking }) {
   const { width: viewportWidth } = useWindowDimensions();
+  if (ranking) return <RowBody testID={entry.testID} style={[styles.rankingRow, ranking.style]}
+    onPress={onOpen ? () => onOpen(entry) : undefined} palette={palette}>
+    <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      style={[styles.thumbnail, styles.rankingThumbnail, {
+        width: ranking.narrow ? 104 : 116, backgroundColor: palette.surface,
+      }]}>
+      {entry.image?.src ? <RowArtwork entry={entry} title={entry.title} palette={palette} />
+        : <Icon spec={actionIcons[entry.typeIcon] || actionIcons.image} size={22} color={entry.typeColor} />}
+    </View>
+    <View style={styles.rankingCopy}>
+      <View style={styles.rankingTypeRow}>
+        {entry.typeIcon ? <Icon spec={actionIcons[entry.typeIcon]} size={13} color={entry.typeColor} /> : null}
+        <Text numberOfLines={1} style={[styles.rankingType, { color: entry.typeColor }]}>{entry.typeLabel}</Text>
+      </View>
+      <Text numberOfLines={1} style={[styles.rankingTitle, { color: palette.text }]}>{entry.title}</Text>
+      {entry.subtitle ? <Text numberOfLines={1} style={[styles.rankingType, { color: palette.textMuted }]}>
+        {entry.subtitle}
+      </Text> : null}
+    </View>
+    {ranking.accessory}
+  </RowBody>;
+
   const thumbnail = Math.round(Math.min(180, Math.max(120, viewportWidth * 0.3)));
   const { title, detail } = historyRowText(entry);
   const NativeCardMenu = getCardMenu();
@@ -94,8 +118,11 @@ function MenuTarget({ render, onLongPress }) {
   return render({ onLongPress });
 }
 
-function RowBody({ children, onPress, onLongPress, accessibilityLabel, actions = [], onAction, palette, width }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel}
+function RowBody({ children, onPress, onLongPress, accessibilityLabel, actions = [], onAction, palette, width, style, testID }) {
+  if (!onPress && !onLongPress && !actions.length) {
+    return <View testID={testID} style={[styles.row, { borderBottomColor: palette.border }, style]}>{children}</View>;
+  }
+  return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel}
     accessibilityActions={actions.map(action => ({ name: action.key, label: action.title }))}
     onAccessibilityAction={event => {
       const action = actions.find(item => item.key === event.nativeEvent.actionName);
@@ -103,13 +130,19 @@ function RowBody({ children, onPress, onLongPress, accessibilityLabel, actions =
     }}
     onPress={onPress} onLongPress={onLongPress}
     style={({ pressed }) => [styles.row, width ? { width } : null, { borderBottomColor: palette.border },
-      pressed && styles.pressed]}>
+      pressed && styles.pressed, style]}>
     {children}
   </Pressable>;
 }
 
 const styles = StyleSheet.create({
   row: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: GAP, paddingVertical: 12, borderBottomWidth: 1 },
+  rankingRow: { gap: 10 },
+  rankingThumbnail: { aspectRatio: 5 / 3, alignItems: 'center', justifyContent: 'center' },
+  rankingCopy: { flex: 1, minWidth: 0, gap: 1 },
+  rankingTypeRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  rankingType: { fontSize: 11, lineHeight: 15, flexShrink: 1 },
+  rankingTitle: { fontSize: 15, lineHeight: 18, fontWeight: '600' },
   pressed: { opacity: 0.7 },
   thumbnail: { aspectRatio: 16 / 9, borderRadius: 8, overflow: 'hidden' },
   // Scaled up so the blurred copy's soft edges fall outside the frame.

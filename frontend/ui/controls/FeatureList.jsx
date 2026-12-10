@@ -136,7 +136,7 @@ export function FeatureList({
       : null;
   }
 
-  return <View accessibilityRole="list" style={[styles.list, style]} testID={testID}>
+  return <View role="list" style={[styles.list, style]} testID={testID}>
     {rows.map((item, index) => {
       const status = item.status;
       const tone = normalizeTone(item.tone ?? (status ? 'success' : 'neutral'));

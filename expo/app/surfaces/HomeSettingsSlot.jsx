@@ -11,7 +11,7 @@ export const surface = {
   title: 'Home screen row editor',
   where: 'Settings home screen sections, rows, filters, sorts and chips',
   status: 'in_progress',
-  note: 'Sections, rows, sort choices, headers and media-type chips load from /api/v1/user/home-screen/ and save through PUT on the same route, which validates with save_home_screen_configuration like the web form. List suggestions load from /api/v1/user/home-screen/lists/ and each section\'s filter fields are fetched in the background from /filter-fields/ (the web page fetches them when a section opens). Browser and device runtime interaction were not exercised.',
+  note: 'Same editor component as the web page. Sections load from /api/v1/user/home-screen/ and save through PUT on the same route, which validates with save_home_screen_configuration like the web form. List suggestions load from /api/v1/user/home-screen/lists/ and each section\'s filter fields are fetched in the background from /filter-fields/ (the web page fetches them when a section opens). Rows reorder by their handle.',
 };
 
 function withFilterFields(sections, mediaType, fields) {
@@ -20,11 +20,10 @@ function withFilterFields(sections, mediaType, fields) {
     : section));
 }
 
-function HomeForm({ transport, payload, listChoices }) {
+function HomeForm({ transport, payload }) {
   const { settingsPalette, buttonPalette } = useSettingsPalettes();
   const [model, setModel] = useState(() => homeFromPayload(payload));
   const [values, setValues] = useState(model.values);
-  const [savedValues, setSavedValues] = useState(model.values);
 
   useEffect(() => {
     let active = true;
@@ -36,7 +35,6 @@ function HomeForm({ transport, payload, listChoices }) {
           if (!active) return;
           const fields = response?.filter_fields || [];
           setValues(current => ({ ...current, sections: withFilterFields(current.sections, section.media_type, fields) }));
-          setSavedValues(current => ({ ...current, sections: withFilterFields(current.sections, section.media_type, fields) }));
         } catch {
           // A section without filter fields still edits its other row options.
         }
@@ -50,38 +48,37 @@ function HomeForm({ transport, payload, listChoices }) {
     const next = homeFromPayload(response);
     setModel(next);
     setValues(next.values);
-    setSavedValues(next.values);
   }
 
   return <SettingsHomeView
     dragIcon={actionIcons.grip}
     heading={false}
     sections={values.sections}
-    initialSections={savedValues.sections}
-    listChoices={listChoices}
+    searchLists={async (mediaType, query) => (await transport.searchHomeLists({ q: query, mediaType }))?.results || []}
     mediaTypeChipStyles={model.mediaTypeChipStyles}
     showMediaTypeHeaders={values.showMediaTypeHeaders}
     mediaTypeChipsEnabled={values.mediaTypeChipsEnabled}
     mediaTypeChipStyle={values.mediaTypeChipStyle}
     onChange={setValues}
     onSave={save}
-    palette={{ ...settingsPalette, pageCards: true }}
-    labels={{ copy: 'These groups are the rows on the home screen. Drag to reorder, click to edit.' }}
+    palette={{
+      ...settingsPalette,
+      // The chosen menu option sits on accentStrong, so it takes that colour's text.
+      accentText: buttonPalette.primary.text,
+      panel: settingsPalette.surfaceStrong,
+      rowBackground: settingsPalette.surface,
+      editorBackground: settingsPalette.surface,
+      surfaceHover: settingsPalette.surfaceMuted,
+      pageBackground: settingsPalette.background || settingsPalette.surface,
+    }}
     buttonPalette={buttonPalette}
   />;
 }
 
 export default function HomeSettingsSlot() {
-  const resource = useSettingsResource(async transport => {
-    const [payload, lists] = await Promise.all([
-      transport.loadHomeScreen(),
-      transport.searchHomeLists({ q: '', mediaType: '' }).catch(() => ({ results: [] })),
-    ]);
-    return { payload, listChoices: lists?.results || [] };
-  });
+  const resource = useSettingsResource(async transport => ({ payload: await transport.loadHomeScreen() }));
   if (resource.state !== 'ready') {
     return <SettingsLoadState state={resource.state} message={resource.message} onRetry={resource.reload} />;
   }
-  return <HomeForm transport={resource.transport} payload={resource.data.payload}
-    listChoices={resource.data.listChoices} />;
+  return <HomeForm transport={resource.transport} payload={resource.data.payload} />;
 }

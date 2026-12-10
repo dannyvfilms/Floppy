@@ -26,6 +26,8 @@ const comparison = {
 const overview = {
   range: { range_name: 'Last 30 Days', start_date: '2026-10-11T00:00:00-05:00', end_date: '2026-11-09T23:59:59-06:00', label: 'Oct 11 - Nov 9' },
   building: true,
+  refreshing: true,
+  range_stale: true,
   comparison,
   media_types: { available: ['movie', 'tv'], selected: ['movie'] },
   statistics: { summary_stats_by_type: { all: { total: 5 }, movie: { total: 3 }, game: { total: 2 } } },
@@ -37,6 +39,8 @@ test('overview reads the server range, gate, comparison and building flag', () =
   assert.deepEqual(model.mediaTypeOptions.map(item => item.value), ['movie', 'tv']);
   assert.deepEqual(model.selectedMediaTypes, ['movie']);
   assert.equal(model.building, true);
+  assert.equal(model.refreshing, true);
+  assert.equal(model.rangeStale, true);
   assert.equal(model.comparison.selected, 'previous_period');
   assert.equal(model.comparison.rows[0].deltaLabel, '+33%');
   assert.equal(model.summary.comparison.label, '+20%');
@@ -56,15 +60,9 @@ test('without a server gate the summary keys offer the types and no comparison r
   assert.equal(model.range.name, '');
 });
 
-test('talent maps the web section models and drops studio colours', () => {
-  const talent = talentFromPayload({
-    talent: {
-      roleLeaders: { columns: [] },
-      studioFootprint: { studios: [{ name: 'A24', color: '#6366f1' }] },
-      tasteSignals: { sortOptions: [] },
-    },
-  });
-  assert.equal(talent.studioFootprint.studios[0].color, undefined);
+test('talent maps the web section models', () => {
+  const talent = talentFromPayload({ talent: { roleLeaders: { columns: [] } } });
+  assert.deepEqual(talent.roleLeaders.columns, []);
   assert.equal(talentFromPayload(null), null);
   assert.equal(talentFromPayload({ talent: 'nope' }), null);
 });
@@ -99,13 +97,11 @@ test('preferences and featured person use the /api/v1 statistics routes', async 
   await actions.saveMediaTypes({ mediaTypes: [] });
   await actions.saveCompareMode({ compareMode: 'none' });
   await actions.saveDefaultRange({ rangeName: 'This Month' });
-  await actions.saveGenreSort({ sortBy: 'plays' });
   await actions.selectFeaturedPerson({ source: 'tmdb', personId: '5', rangeName: 'This Month', sortBy: 'time' });
   assert.equal(calls[0].path, '/api/v1/statistics/preferences/');
   assert.deepEqual(calls[1].options, { method: 'PATCH', body: { media_types: [] } });
   assert.deepEqual(calls[2].options.body, { compare_mode: 'none' });
   assert.deepEqual(calls[3].options.body, { default_range: 'This Month' });
-  assert.deepEqual(calls[4].options.body, { genre_sort_by: 'plays' });
-  assert.equal(calls[5].path, '/api/v1/statistics/featured-person/');
-  assert.deepEqual(calls[5].options.body, { person_source: 'tmdb', person_id: '5', sort_by: 'time', range_name: 'This Month' });
+  assert.equal(calls[4].path, '/api/v1/statistics/featured-person/');
+  assert.deepEqual(calls[4].options.body, { person_source: 'tmdb', person_id: '5', sort_by: 'time', range_name: 'This Month' });
 });

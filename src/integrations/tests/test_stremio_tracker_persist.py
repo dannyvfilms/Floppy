@@ -543,19 +543,15 @@ class SessionLockTests(TestCase):
 
     def test_a_second_fold_waits_for_the_first_to_release(self):
         self.client.set(self.redis_key, "first", ex=60)
-        sleeps = []
 
-        def release_after_one_wait(seconds):
-            sleeps.append(seconds)
-            self.client.delete(self.redis_key)
+        # Replace the tracker's clock binding so other threads keep using time.sleep.
+        with patch.object(tracker, "time", wraps=tracker.time) as clock:
+            clock.sleep.side_effect = lambda seconds: self.client.delete(self.redis_key)
+            with tracker._session_lock(self.key):
+                self.assertIsNotNone(self._stored())
+                self.assertNotEqual(self._stored(), "first")
 
-        with (
-            patch.object(tracker.time, "sleep", side_effect=release_after_one_wait),
-            tracker._session_lock(self.key),
-        ):
-            self.assertNotEqual(self._stored(), "first")
-
-        self.assertEqual(len(sleeps), 1)
+        clock.sleep.assert_called_once_with(tracker._SESSION_LOCK_POLL_SECONDS)
         self.assertIsNone(self._stored())
 
     def test_a_stuck_holder_delays_the_fold_but_never_drops_it(self):

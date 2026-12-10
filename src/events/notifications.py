@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from app.models import TV, MediaTypes, Season
 from app.templatetags import app_tags
-from events.models import INACTIVE_TRACKING_STATUSES, Event
+from events.models import INACTIVE_TRACKING_STATUSES, Event, series_address
 
 logger = logging.getLogger(__name__)
 
@@ -316,7 +316,7 @@ def get_user_releases(users, target_events, skip_alerted_for_instant_users=False
         user_events = []
         enabled_types = user_enabled_types[user.id]
         excluded_items = user_exclusions.get(user.id, set())
-        hidden_item_ids = Event.objects.hidden_duplicate_item_ids(
+        hidden_item_ids = Event.objects.hidden_anime_item_ids(
             user,
             enabled_types,
         )
@@ -357,6 +357,13 @@ def get_user_releases(users, target_events, skip_alerted_for_instant_users=False
             ):
                 user_events.append(event)
 
+        if user_events and any(
+            event.item.media_type == MediaTypes.SEASON.value for event in user_events
+        ):
+            hidden = Event.objects.hidden_duplicate_release_ids(
+                user, Event.objects.filter(pk__in=[event.pk for event in user_events])
+            )
+            user_events = [event for event in user_events if event.pk not in hidden]
         if user_events:
             user_releases[user.id] = user_events
 
@@ -486,14 +493,18 @@ def build_tv_lookups(user_ids, media_ids, user_exclusions):
 
     # Build TV lookup
     for tv in tv_shows:
-        if tv.item.id not in user_exclusions.get(tv.user.id, set()):
-            key = (tv.user_id, tv.item.media_id)
+        if tv.item.id not in user_exclusions.get(tv.user_id, set()):
+            key = (tv.user_id, series_address(tv.item))
             tv_lookup[key] = tv
 
     # Build season lookup
     for season in seasons:
-        if season.item.id not in user_exclusions.get(season.user.id, set()):
-            key = (season.user_id, season.item.media_id)
+        if season.item.id not in user_exclusions.get(season.user_id, set()):
+            key = (
+                season.user_id,
+                series_address(season.item),
+                season.item.episode_order_id,
+            )
             if key not in season_lookup:
                 season_lookup[key] = []
             season_lookup[key].append(season)
@@ -527,8 +538,8 @@ def check_user_season_tracking(user_id, season_item, tv_lookup, season_lookup):
     Returns:
         bool: True if tracking, False if not tracking, None if no TV show found
     """
-    tv_key = (user_id, season_item.media_id)
-    season_key = (user_id, season_item.media_id)
+    tv_key = (user_id, series_address(season_item))
+    season_key = (user_id, series_address(season_item), season_item.episode_order_id)
 
     # Check if user has the TV show and it's active
     tv_show = tv_lookup.get(tv_key)

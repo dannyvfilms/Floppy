@@ -217,6 +217,20 @@ class MediaImportUnexpectedError(Exception):
     """Custom exception for unexpected import errors."""
 
 
+def save_tracked_entry(model, user, item, existing, defaults, create_defaults=None):
+    """Update ``existing``, or create the first entry, and return it.
+
+    A re-read gives one item several entries, so ``update_or_create`` on
+    ``(user, item)`` raises ``MultipleObjectsReturned``.
+    """
+    lookup = {"pk": existing.pk} if existing else {"user": user, "item": item}
+    return model.objects.update_or_create(
+        **lookup,
+        defaults=defaults,
+        create_defaults=create_defaults,
+    )[0]
+
+
 def retry_on_lock(func, max_retries=5, base_delay=0.1, backoff=2.0):
     """Retry the callable when SQLite reports a lock or disk I/O error."""
     outcome = run_retryable_db_operation(
@@ -516,6 +530,8 @@ def update_episode_references(episodes, user):
 
     # Update references
     for episode in episodes:
+        if episode.portable_play_id and episode.related_season_id:
+            continue
         season_key = (
             episode.item.media_id,
             episode.item.season_number,
@@ -853,7 +869,7 @@ def prepare_bulk_media(bulk_media_list, user, *, exclude_tv_ids=(), exclude_seas
     planned_seasons = {}
     for episode in bulk_media_list.get(MediaTypes.EPISODE.value, []):
         item = episode.item
-        if not active_shows or item.episode_order_id:
+        if not active_shows or item.episode_order_id or episode.portable_play_id:
             ordered_episodes.append(episode)
             continue
         targets = resolve_incoming(

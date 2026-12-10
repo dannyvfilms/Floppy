@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SettingsCard } from '../settings/SettingsCard';
 import { Badge } from './Badge';
 import { Button } from './Button';
-import { BulkActionDialog } from './BulkActions';
+import { CollectionExpandRow, CollectionGroup, CollectionRow } from './CollectionCopies';
 
 const FALLBACK_PALETTE = {
   background: '#18181b',
@@ -39,12 +39,12 @@ const FALLBACK_LABELS = {
   episodesHaveFiles: '%s of %s episodes have files',
   added: 'Added %s',
   request: 'Request',
-  requestAll: 'Request all missing seasons',
-  requestTitle: 'Request in Seerr',
-  status: 'Status',
-  openSeerr: 'Open in Seerr',
-  close: 'Close',
-  requesting: 'Requesting',
+  loading: 'Loading',
+  watchlist: 'Watchlist',
+  onWatchlist: 'On watchlist',
+  remove: 'Remove',
+  addToWatchlist: 'Add to watchlist',
+  removeFromWatchlist: 'Remove from watchlist',
   available: 'Available',
   partially_available: 'Partially available',
   processing: 'Processing',
@@ -372,42 +372,105 @@ export function SeerrStatusBadge({ status, labels, palette }) {
   return <StatusBadge label={view.label} tone={view.tone} colors={colors} />;
 }
 
-export function SeerrRequestDialog({
-  open = false,
-  summary,
-  error = '',
-  labels,
-  palette,
-  busy = false,
-  busySeason = null,
-  onRequestSeason,
-  onRequestAll,
-  onOpenSeerr,
-  onClose,
-}) {
+// Reads one platform's state when the panel opens (and again when refreshKey
+// changes), and runs its action. The adapter supplies the transport.
+function useRequestSource(source, refreshKey) {
+  const [state, setState] = useState({ data: null, error: '', busy: false });
+  const latest = useRef(0);
+  const ref = useRef(source);
+  ref.current = source;
+  const enabled = Boolean(source);
+  const run = useCallback(async action => {
+    const id = latest.current + 1;
+    latest.current = id;
+    setState(current => ({ ...current, error: '', busy: true }));
+    try {
+      const data = await action(ref.current);
+      if (latest.current === id) setState({ data, error: data?.error || '', busy: false });
+    } catch (error) {
+      if (latest.current === id) setState(current => ({ ...current, error: error?.message || '', busy: false }));
+    }
+  }, []);
+  useEffect(() => {
+    if (enabled) run(current => current.load());
+  }, [enabled, refreshKey, run]);
+  return [state, run];
+}
+
+function RequestRow({ error, colors, children }) {
+  return <View>
+    {children}
+    {error ? <Text accessibilityLiveRegion="assertive" style={[styles.requestError, { color: colors.danger }]}>{error}</Text> : null}
+  </View>;
+}
+
+// The logo and title open the title on that platform, once its address is known.
+function platformLink(url, app, copy, linkProps, onOpenUrl) {
+  if (!url) return undefined;
+  return { label: copy.openIn.replace('%s', app), ...(linkProps?.(url) || {}),
+    onPress: onOpenUrl ? () => onOpenUrl(url) : undefined };
+}
+
+function Busy({ colors, label }) {
+  return <ActivityIndicator size="small" color={colors.textMuted} accessibilityLabel={label} />;
+}
+
+/**
+ * The detail page's "Save for later" list: one row per connected platform, with
+ * its logo, name and one button. A show's Seerr row opens to its seasons.
+ *
+ * `plex` is `{ logo, load(), toggle() }` and `seerr` is `{ logo, load(),
+ * request(seasons) }`, each resolving to the API payload; leave one out when it
+ * is not available.
+ */
+export function RequestPanel({ plex, seerr, refreshKey = 0, labels, palette, variant = 'native', linkProps, onOpenUrl }) {
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
-  const seasons = summary?.seasons || [];
-  const confirmLabel = seasons.length ? copy.requestAll : copy.request;
-  return <BulkActionDialog open={open} title={copy.requestTitle} confirmLabel={confirmLabel}
-    cancelLabel={copy.close} labels={{ close: copy.close, cancelAction: copy.close }}
-    busy={busy} confirmDisabled={!summary?.requestable}
-    palette={colors} onConfirm={onRequestAll} onClose={onClose}>
-    <View style={styles.stack}>
-      {error ? <Text accessibilityLiveRegion="assertive" style={[styles.errorText, { color: colors.danger }]}>{error}</Text> : null}
-      {summary ? seasons.length ? seasons.map(season => <View key={season.number} style={[styles.seasonRow, { backgroundColor: colors.background }]}>
-        <Text numberOfLines={1} style={[styles.seasonName, { color: colors.text }]}>{season.name}</Text>
-        {season.requestable ? <Button label={busySeason === season.number ? copy.requesting : copy.request}
-          size="sm" disabled={busy} busy={busySeason === season.number} palette={buttonPalette(colors)}
-          onPress={() => onRequestSeason?.(season.number)} />
-          : <SeerrStatusBadge status={season.status} labels={copy} palette={colors} />}
-      </View>) : <View style={styles.movieStatus}>
-        <Text style={[styles.detailText, { color: colors.textSecondary }]}>{copy.status}</Text>
-        <SeerrStatusBadge status={summary.status} labels={copy} palette={colors} />
-      </View> : null}
-      {onOpenSeerr ? <Button label={copy.openSeerr} tone="surface" palette={buttonPalette(colors)} onPress={onOpenSeerr} /> : null}
-    </View>
-  </BulkActionDialog>;
+  const [watch, runPlex] = useRequestSource(plex, refreshKey);
+  const [media, runSeerr] = useRequestSource(seerr, refreshKey);
+  const listed = watch.data?.on_watchlist;
+  const summary = media.data;
+  const buttons = buttonPalette(colors);
+  const waiting = state => !state.data && !state.error;
+  const requestButton = (seasons, name) => <Button label={copy.request} size="sm" disabled={media.busy}
+    accessibilityLabel={name ? `${copy.request} ${name}` : undefined} palette={buttons}
+    onPress={() => runSeerr(current => current.request(seasons))} />;
+
+  let plexAction = null;
+  if (waiting(watch) || watch.busy) plexAction = <Busy colors={colors} label={copy.loading} />;
+  else if (listed === false) plexAction = <Button label={copy.watchlist} size="sm" palette={buttons}
+    accessibilityLabel={copy.addToWatchlist} onPress={() => runPlex(current => current.toggle())} />;
+  else if (listed === true) plexAction = <View style={styles.requestEnd}>
+    <Text style={[styles.detailText, { color: colors.textMuted }]}>{copy.onWatchlist}</Text>
+    <Button label={copy.remove} size="sm" tone="surface" palette={buttons}
+      accessibilityLabel={copy.removeFromWatchlist} onPress={() => runPlex(current => current.toggle())} />
+  </View>;
+
+  let seerrAction = null;
+  if (waiting(media) || media.busy) seerrAction = <Busy colors={colors} label={copy.loading} />;
+  else if (summary?.requestable) seerrAction = requestButton([]);
+  else if (summary) seerrAction = <SeerrStatusBadge status={summary.status} labels={copy} palette={colors} />;
+
+  return <CollectionGroup palette={colors} variant={variant}>
+    {plex ? <RequestRow key="plex" error={watch.error} colors={colors}>
+      <CollectionRow image={plex.logo} label="Plex" palette={colors}
+        link={platformLink(watch.data?.url, 'Plex', copy, linkProps, onOpenUrl)}>
+        {/* The button sets its own cross-axis position, so a row view keeps it centred. */}
+        <View style={styles.requestEnd}>{plexAction}</View>
+      </CollectionRow>
+    </RequestRow> : null}
+    {seerr ? <RequestRow key="seerr" error={media.error} colors={colors}>
+      <CollectionExpandRow image={seerr.logo} label="Seerr" palette={colors} action={seerrAction}
+        link={platformLink(summary?.seerr_url, 'Seerr', copy, linkProps, onOpenUrl)}>
+        {(summary?.seasons || []).map(season => <CollectionRow key={season.number} label={season.name} palette={colors}>
+          <View style={styles.requestEnd}>
+            {season.requestable ? requestButton([season.number], season.name)
+              : <SeerrStatusBadge status={season.status} labels={copy} palette={colors} />}
+          </View>
+        </CollectionRow>)}
+      </CollectionExpandRow>
+    </RequestRow> : null}
+  </CollectionGroup>;
 }
 
 const styles = StyleSheet.create({
@@ -458,7 +521,6 @@ const styles = StyleSheet.create({
   requestRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   requestBy: { fontSize: 13, minWidth: 72 },
   requestWhen: { fontSize: 11 },
-  seasonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 8 },
-  seasonName: { flex: 1, fontSize: 13 },
-  movieStatus: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  requestEnd: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  requestError: { fontSize: 13, lineHeight: 18, paddingBottom: 10 },
 });

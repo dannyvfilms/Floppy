@@ -783,23 +783,45 @@ class WorkflowTests(TestCase):
     def test_runs_on_events_not_only_on_the_schedule(self):
         """Approval, ready, push and close events advance the queue at once."""
         self.assertLessEqual(
-            {"push", "schedule", "pull_request_target", "workflow_dispatch"},
+            {"push", "schedule", "workflow_dispatch"},
             set(self.triggers),
         )
         self.assertEqual(self.triggers["workflow_run"]["types"], ["completed"])
         self.assertEqual(
             set(self.triggers["workflow_run"]["workflows"]),
-            {"App Tests", "Lint", "Migration Order"},
+            {"App Tests", "Lint", "Migration Order", "PR Signal"},
         )
         gate = self.workflow["jobs"]["merge-train"]["if"]
         self.assertIn("github.event.workflow_run.event == 'pull_request'", gate)
         self.assertNotIn("conclusion", gate)
-        self.assertIn(
-            "auto_merge_enabled", self.triggers["pull_request_target"]["types"]
+
+    def test_pull_request_changes_arrive_through_the_signal(self):
+        """GitHub refuses to start pull_request_target on a public repository."""
+        workflows = _SCRIPT.parents[1] / ".github" / "workflows"
+        loaded = {
+            path.name: yaml.safe_load(path.read_text(encoding="utf-8"))
+            for path in workflows.glob("*.yml")
+        }
+        for name, workflow in loaded.items():
+            self.assertNotIn("pull_request_target", workflow[True], name)
+
+        signal = loaded["pr-signal.yml"]
+        types = signal[True]["pull_request"]["types"]
+        for event in ("auto_merge_enabled", "auto_merge_disabled", "closed"):
+            self.assertIn(event, types)
+        # It runs the pull request's copy, so it must hold nothing worth taking.
+        self.assertEqual(signal["permissions"], {})
+        self.assertNotIn("secrets.", json.dumps(signal["jobs"]))
+        self.assertEqual(
+            loaded["auto-merge-label.yml"][True]["workflow_run"]["workflows"],
+            [signal["name"]],
         )
+        # A closed or unapproved head must still re-plan the queue.
+        env = self.workflow["jobs"]["merge-train"]["steps"][-1]["env"]
+        self.assertIn("workflow_run.name != 'PR Signal'", env["CI_HEAD"])
 
     def test_never_checks_out_pull_request_code(self):
-        """pull_request_target has secrets, so only latest's own code may run."""
+        """workflow_run has secrets, so only latest's own code may run."""
         steps = self.workflow["jobs"]["merge-train"]["steps"]
         for step in steps:
             if str(step.get("uses", "")).startswith("actions/checkout"):
