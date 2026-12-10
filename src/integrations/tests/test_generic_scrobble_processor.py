@@ -182,6 +182,31 @@ class GenericScrobbleHeuristicTests(TestCase):
             self.processor._get_media_type({"media_type": "unknown"}),
         )
 
+    def test_mal_provider_link_resolution_picks_the_cour_by_offset(self):
+        """Episodes resolve to the MAL entry whose season offset precedes them.
+
+        Two specials can share grouped season 0 at different offsets; the
+        resolver must not return the first cour for a later special (#2362).
+        """
+        for mal_id, offset in (("37078", 0), ("40080", 3)):
+            ItemProviderLink.objects.create(
+                item=Item.objects.create(
+                    media_id=mal_id,
+                    source=Sources.MAL.value,
+                    media_type=MediaTypes.ANIME.value,
+                    title=f"Special {mal_id}",
+                ),
+                provider=Sources.TVDB.value,
+                provider_media_id="326270",
+                provider_media_type=MediaTypes.TV.value,
+                season_number=0,
+                episode_offset=offset,
+            )
+
+        resolve = self.processor._get_mal_id_from_provider_links
+        self.assertEqual(resolve(Sources.TVDB.value, "326270", 0, 2), ("37078", 2))
+        self.assertEqual(resolve(Sources.TVDB.value, "326270", 0, 4), ("40080", 1))
+
     def test_extract_external_ids_reads_normalized_ids(self):
         """Ids are read straight through from the already-normalized payload."""
         ids = self.processor._extract_external_ids(

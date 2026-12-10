@@ -1781,7 +1781,7 @@ class BaseWebhookProcessor:
         ):
             return None, None
 
-        exact_link = (
+        exact_links = sorted(
             app.models.ItemProviderLink.objects.filter(
                 provider=provider,
                 provider_media_type=MediaTypes.TV.value,
@@ -1789,10 +1789,18 @@ class BaseWebhookProcessor:
                 season_number=season_number,
                 item__source=Sources.MAL.value,
                 item__media_type=MediaTypes.ANIME.value,
-            )
-            .select_related("item")
-            .first()
+            ).select_related("item"),
+            key=lambda link: (int(link.episode_offset or 0), link.item_id),
         )
+        # Several MAL entries can share one grouped season at different
+        # offsets; the episode belongs to the last entry whose offset
+        # precedes it. The caller still refuses episodes past that entry.
+        exact_link = None
+        for candidate in exact_links:
+            if int(candidate.episode_offset or 0) < episode_number:
+                exact_link = candidate
+        if exact_links and exact_link is None:
+            return None, None
         if exact_link is None:
             exact_link = (
                 app.models.ItemProviderLink.objects.filter(
