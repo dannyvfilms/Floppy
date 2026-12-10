@@ -702,6 +702,26 @@
         }
       }
     },
+    "frontend/ui/FloatingActionButton.jsx": {
+      "components": [
+        "FloatingActionButton"
+      ],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "The disc is the Statistics preferences trigger verified in Chromium (desktop, phone and modeled Duo geometry); extracting it from StatisticsPreferencesButton changed no rendering, classes or testID."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator captured the same button disc behind the Liquid Glass surface for Statistics preferences."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 rendered the conventional floating button for Statistics preferences."
+        }
+      }
+    },
     "frontend/ui/StatisticsPreferences.jsx": {
       "components": [
         "StatisticsPreferencesButton",
@@ -1122,6 +1142,27 @@
         "android": {
           "status": "unverified",
           "evidence": "Android reached the Lists hub, but the list detail header was not opened or confirmed."
+        }
+      }
+    },
+    "frontend/ui/ListInformation.jsx": {
+      "components": [
+        "ListInformationPanel",
+        "ListInformationModal"
+      ],
+      "register": "LISTS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium against the Django app: desktop title icon, mobile floating button, dropdown order and the Alpine panel (regular and smart lists); plus the Expo web export of the shared panel at desktop and phone widths."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Expo Go on the iPhone Duo simulator rendered list detail with the title information icon (level 1 header frame). Opening the panel was not tapped through on iOS: no idb installed and Maestro requires Java 17, which is unavailable; the same shared panel was opened on Android and Expo Web."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Android API 35 emulator in Expo Go: narrow-width floating information button visible, tapped open to the full List Information sheet (description, counts, completion bar, media types, visibility, people)."
         }
       }
     },
@@ -2121,6 +2162,7 @@
         "CollectionSeasonCascade",
         "CollectionCopyDialog",
         "CollectionContextCard",
+        "CollectionSummaryCard",
         "CollectionEntryGroup",
         "CollectionEpisodeList",
         "CollectionEpisodeToggle",
