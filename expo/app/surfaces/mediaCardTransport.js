@@ -1,6 +1,7 @@
 import { libraryTrackingPath } from '../data/libraryTransportCore.js';
-import { collectionCopySummary, episodeActionPath, mediaPath } from '../data/detailTransportCore.js';
+import { collectionCopySummary, episodeActionPath, floppyModel, mediaPath } from '../data/detailTransportCore.js';
 import { getActiveAuthSession } from '../data/authSession.js';
+import { detailEndpoint } from './detailIdentity.mjs';
 import { EDITION_REQUIRED_MESSAGE, resolveFloppyActionPath } from '../../../frontend/ui/floppyIdentity.js';
 import { criteriaBody } from '../../../frontend/ui/ratingScaleModel.js';
 
@@ -310,13 +311,29 @@ async function loadTagTab(identity) {
   };
 }
 
+// Only the detail endpoint reports the Floppy ID and metadata field sources.
+function identityDetailPath(identity) {
+  const { mediaType, seasonNumber, episodeNumber } = identity;
+  const detailType = identity.detailType || (['season', 'episode'].includes(mediaType) ? mediaType
+    : episodeNumber != null ? 'episode' : seasonNumber != null ? 'season' : null);
+  return detailEndpoint({
+    ...identity,
+    mediaType: ['season', 'episode'].includes(mediaType) ? 'tv' : mediaType,
+    ...(detailType ? { detailType } : {}),
+  });
+}
+
 async function loadMetadataTab(identity) {
-  const detail = await request(`${mediaPath(identity)}/`);
+  const [detail, full] = await Promise.all([
+    request(`${mediaPath(identity)}/`),
+    request(identityDetailPath(identity)).catch(() => null),
+  ]);
   return {
     fields: metadataFields(detail),
     imageUrl: detail.image || '',
     itemId: detail.id || null,
     canEditArtwork: Boolean(detail.tracked && detail.id),
+    floppy: full ? floppyModel(full, getActiveAuthSession()?.serverUrl) : null,
   };
 }
 

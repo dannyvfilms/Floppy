@@ -180,7 +180,7 @@ function RowLabel({ icon, image, label, palette, tone, after, link }) {
 
 // Label on the left, any control or value on the right; a value + onPress makes the row a
 // button, and chevron marks a row that opens something. `multiline` lets long values wrap.
-export function CollectionRow({ icon, image, link, tone, after, label, value, onPress, chevron = false, multiline = false, palette: suppliedPalette, children, accessibilityLabel }) {
+export function CollectionRow({ icon, image, link, tone, after, label, value, onPress, linkProps, expanded, chevron = false, multiline = false, palette: suppliedPalette, children, accessibilityLabel }) {
   const palette = mergePalette(suppliedPalette);
   const valueText = value !== undefined
     ? <Text style={[styles.rowValue, { color: palette.textSecondary }]}>{value}</Text>
@@ -194,8 +194,11 @@ export function CollectionRow({ icon, image, link, tone, after, label, value, on
     </View> : <>{valueText}{children}</>}
   </>;
   const rowStyle = [styles.groupRow, multiline && styles.groupRowMultiline];
-  if (!onPress) return <View style={rowStyle}>{content}</View>;
-  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel || label} onPress={onPress}
+  if (!onPress && !linkProps) return <View style={rowStyle}>{content}</View>;
+  // linkProps (web: href) keeps a row that navigates a real link.
+  return <Pressable accessibilityRole={linkProps ? 'link' : 'button'} accessibilityLabel={accessibilityLabel || label}
+    {...linkProps} aria-expanded={expanded} accessibilityState={expanded === undefined ? undefined : { expanded }}
+    onPress={onPress}
     style={({ pressed }) => [rowStyle, pressed && { opacity: 0.72 }]}>{content}</Pressable>;
 }
 
@@ -242,6 +245,19 @@ export function CollectionExpandRow({ icon, image, link, action, label, summary,
   </View>;
 }
 
+// A row that opens its own controls beneath itself, inside the same card.
+export function CollectionDisclosureRow({ icon, label, open, onPress, palette: suppliedPalette, children }) {
+  const palette = mergePalette(suppliedPalette);
+  return <View>
+    <CollectionRow icon={icon} label={label} expanded={open} onPress={onPress} palette={palette}>
+      <View style={open ? { transform: [{ rotate: '180deg' }] } : undefined}>
+        <Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} />
+      </View>
+    </CollectionRow>
+    {open ? <View style={[styles.disclosureBody, { borderColor: palette.border }]}>{children}</View> : null}
+  </View>;
+}
+
 export function CollectionSwitchRow({ icon, label, value, onValueChange, disabled = false, palette: suppliedPalette, variant = 'native' }) {
   const palette = mergePalette(suppliedPalette);
   const web = variant === 'web';
@@ -272,12 +288,22 @@ export function CollectionSelectRow({ icon, label, error, required = false, rend
   </View>;
 }
 
-export function CollectionTextRow({ icon, label, value, onChangeText, placeholder, keyboardType, editable = true, required = false, error, palette: suppliedPalette }) {
+// `multiline` stacks a growing text box under the label, for synopses and name lists.
+export function CollectionTextRow({ icon, label, value, onChangeText, onFocus, placeholder, keyboardType, maxLength, editable = true, required = false, multiline = false, error, palette: suppliedPalette }) {
   const palette = mergePalette(suppliedPalette);
+  if (multiline) return <View style={styles.rowStacked}>
+    <RowLabel icon={icon} label={required ? `${label} *` : label} palette={palette} />
+    <TextInput accessibilityLabel={label} editable={editable} multiline numberOfLines={3} maxLength={maxLength}
+      onChangeText={onChangeText} onFocus={onFocus} placeholder={placeholder}
+      placeholderTextColor={palette.textMuted} selectionColor={palette.accent}
+      value={value == null ? '' : String(value)}
+      style={[styles.rowArea, { color: palette.textSecondary, opacity: editable ? 1 : 0.6 }]} />
+    {error ? <Text accessibilityLiveRegion="polite" style={[styles.rowError, { color: palette.danger }]}>{error}</Text> : null}
+  </View>;
   return <View>
     <CollectionRow icon={icon} label={required ? `${label} *` : label} palette={palette}>
       <TextInput accessibilityLabel={label} aria-invalid={error ? true : undefined} editable={editable}
-        keyboardType={keyboardType} onChangeText={onChangeText} placeholder={placeholder}
+        keyboardType={keyboardType} maxLength={maxLength} onChangeText={onChangeText} onFocus={onFocus} placeholder={placeholder}
         placeholderTextColor={palette.textMuted} selectionColor={palette.accent}
         value={value == null ? '' : String(value)}
         style={[styles.rowInput, { color: palette.textSecondary, opacity: editable ? 1 : 0.6 }]} />
@@ -731,6 +757,9 @@ const styles = StyleSheet.create({
   rowLabelText: { ...cardTypography.title, flexShrink: 1 },
   rowValue: { fontSize: 16 },
   rowDivider: { height: 1, opacity: 0.4 },
+  rowStacked: { paddingVertical: 12, gap: 8 },
+  disclosureBody: { borderTopWidth: 1, paddingVertical: 12, gap: 12 },
+  rowArea: { minHeight: 66, fontSize: 16, lineHeight: 22, textAlignVertical: 'top' },
   rowInput: { flex: 1, minWidth: 80, fontSize: 16, textAlign: 'right', paddingVertical: 0 },
   rowError: { fontSize: 12, lineHeight: 17, paddingBottom: 8 },
   switchSlot: { height: 50, justifyContent: 'center', alignItems: 'center' },
