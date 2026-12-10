@@ -9,7 +9,7 @@ from celery.signals import before_task_publish, task_failure, task_success
 from django.apps import apps
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models.signals import (
     m2m_changed,
     post_delete,
@@ -82,7 +82,12 @@ def invalidate_video_watch_summary(sender, instance, signal, using, **kwargs):
     """Invalidate the viewer's Time Watched result when its inputs change."""
     if kwargs.get("raw"):
         return
-    if signal is post_delete or kwargs.get("created") or _VIDEO_WATCH_SUMMARY_FIELDS.intersection(instance.tracker.changed()):
+    changed = (
+        signal is post_delete
+        or kwargs.get("created")
+        or _VIDEO_WATCH_SUMMARY_FIELDS.intersection(instance.tracker.changed())
+    )
+    if changed and not note_batched_watch_summary(instance.user_id):
         youtube_game_watch.invalidate_watch_summaries(instance.user_id, using=using)
 
 
@@ -255,6 +260,116 @@ def deleting_account():
 def media_change_side_effects_suppressed() -> bool:
     """Return whether media-row side effects are suppressed for the current context."""
     return bool(_SUPPRESS_MEDIA_CHANGE_SIDE_EFFECTS.get())
+
+
+# Plays a bulk writer saves one by one (the YouTube history sync, a Takeout
+# re-import) used to announce each play on its own: retiring both History
+# eras, trying to schedule a refresh and marking a Statistics day per play,
+# inside the play's transaction (#2327). ``batch_video_play_changes`` collects
+# those announcements instead and flushes once per user per bound, so the
+# invalidation work scales with the unique days touched, not the play count.
+_VIDEO_PLAY_BATCH_LIMIT = 500
+_VIDEO_PLAY_BATCH: ContextVar[dict | None] = ContextVar(
+    "batch_video_play_changes", default=None
+)
+
+
+def _emit_video_play_batch(day_keys_by_user, play_counts, watch_users):
+    """Announce one collected set of video-play changes, once per user."""
+    token = _VIDEO_PLAY_BATCH.set(None)
+    try:
+        for user_id in sorted(watch_users):
+            youtube_game_watch.invalidate_watch_summaries(user_id)
+        for user_id in sorted(play_counts):
+            day_keys = sorted(day_keys_by_user.get(user_id, ()))
+            logger.info(
+                "video_play_history_batch user_id=%s plays=%s unique_days=%s",
+                user_id,
+                play_counts[user_id],
+                len(day_keys),
+            )
+            _handle_media_cache_change(
+                user_id,
+                MediaTypes.VIDEO.value,
+                reason="video_play_change",
+                history_specs=_history_specs(day_keys),
+                statistics_day_values=day_keys,
+            )
+    finally:
+        _VIDEO_PLAY_BATCH.reset(token)
+
+
+def _flush_video_play_batch(batch, *, final):
+    """Flush a batch snapshot; a final flush inside a transaction waits for commit."""
+    if not batch["play_counts"] and not batch["watch_users"]:
+        return
+    day_keys_by_user = batch["day_keys"]
+    play_counts = batch["play_counts"]
+    watch_users = batch["watch_users"]
+    batch["day_keys"] = {}
+    batch["play_counts"] = {}
+    batch["watch_users"] = set()
+    batch["plays"] = 0
+    if final and connection.in_atomic_block:
+        # Every play in the snapshot belongs to this transaction (the batch
+        # ends inside it): announce after commit, or not at all on rollback.
+        transaction.on_commit(
+            lambda: _emit_video_play_batch(
+                day_keys_by_user, play_counts, watch_users
+            )
+        )
+    else:
+        _emit_video_play_batch(day_keys_by_user, play_counts, watch_users)
+
+
+@contextmanager
+def batch_video_play_changes():
+    """Accumulate VideoPlay announcements and flush them deduplicated.
+
+    Wrap one bounded unit of bulk play writes (a sync page, an import
+    loop). Plays committed inside the block are announced once, when the
+    block exits or every ``_VIDEO_PLAY_BATCH_LIMIT`` plays, whichever comes
+    first; a block nested in another batch joins it. Exiting by exception
+    still announces the plays already written, and a block that ends inside
+    a transaction announces on commit, so a rollback announces nothing.
+    Concurrent batches in other tasks are unaffected: downstream History
+    scheduling dedupes by day set and the era retirements are race-safe.
+    """
+    if _VIDEO_PLAY_BATCH.get() is not None:
+        yield
+        return
+    batch = {"day_keys": {}, "play_counts": {}, "watch_users": set(), "plays": 0}
+    token = _VIDEO_PLAY_BATCH.set(batch)
+    try:
+        yield
+    finally:
+        _VIDEO_PLAY_BATCH.reset(token)
+        _flush_video_play_batch(batch, final=True)
+
+
+def note_batched_video_play(user_id: int, day_keys) -> bool:
+    """Record one play announcement in the active batch, if any."""
+    batch = _VIDEO_PLAY_BATCH.get()
+    if batch is None or not user_id:
+        return False
+    batch["plays"] += 1
+    batch["play_counts"][user_id] = batch["play_counts"].get(user_id, 0) + 1
+    batch["watch_users"].add(user_id)
+    batch["day_keys"].setdefault(user_id, set()).update(
+        day_key for day_key in day_keys if day_key
+    )
+    if batch["plays"] >= _VIDEO_PLAY_BATCH_LIMIT:
+        _flush_video_play_batch(batch, final=False)
+    return True
+
+
+def note_batched_watch_summary(user_id: int | None) -> bool:
+    """Record a watch-summary invalidation in the active batch, if any."""
+    batch = _VIDEO_PLAY_BATCH.get()
+    if batch is None or not user_id:
+        return False
+    batch["watch_users"].add(user_id)
+    return True
 
 
 def _is_tracked_task(task_name):
@@ -1578,21 +1693,67 @@ def remember_deleted_youtube_play(sender, instance, using, origin, **kwargs):
         )
 
 
+@receiver(pre_save, sender=VideoPlay)
+def remember_video_play_end_date(sender, instance, **kwargs):
+    """Keep the persisted end date so a moved play also refreshes its old day."""
+    if (
+        kwargs.get("raw")
+        or not instance.pk
+        or media_cache_change_signals_suppressed()
+        or media_change_side_effects_suppressed()
+    ):
+        return
+    update_fields = kwargs.get("update_fields")
+    if update_fields is not None and "end_date" not in update_fields:
+        return
+    instance._previous_end_date = (
+        sender.objects.filter(pk=instance.pk).values_list("end_date", flat=True).first()
+    )
+
+
 @receiver([post_save, post_delete], sender=VideoPlay)
 def refresh_history_cache_on_video_play_change(sender, instance, **kwargs):
-    """Schedule history cache refresh when a video play is saved or removed."""
-    if kwargs.get("raw"):
+    """Announce a saved or removed video play after commit, once per batch.
+
+    Inside ``batch_video_play_changes`` the announcement is collected and
+    flushed deduplicated by day; outside it, one play announces on commit
+    (as MoviePlay does) instead of doing cache work inside its transaction.
+    """
+    if (
+        kwargs.get("raw")
+        or media_cache_change_signals_suppressed()
+        or media_change_side_effects_suppressed()
+    ):
         return
-    user_id = instance.video.user_id
-    youtube_game_watch.invalidate_watch_summaries(user_id, using=kwargs.get("using"))
-    day_key = history_cache.history_day_key(instance.end_date)
-    _handle_media_cache_change(
-        user_id,
-        MediaTypes.VIDEO.value,
-        reason="video_play_change",
-        history_specs=_history_specs([day_key] if day_key else []),
-        statistics_day_values=[day_key] if day_key else [],
+    try:
+        user_id = instance.video.user_id
+    except ObjectDoesNotExist:
+        return
+    keys = sorted(
+        {
+            key
+            for when in (
+                instance.end_date,
+                instance.__dict__.pop("_previous_end_date", None),
+            )
+            if when and (key := history_cache.history_day_key(when))
+        }
     )
+    if note_batched_video_play(user_id, keys):
+        return
+    using = kwargs.get("using")
+
+    def announce():
+        youtube_game_watch.invalidate_watch_summaries(user_id, using=using)
+        _handle_media_cache_change(
+            user_id,
+            MediaTypes.VIDEO.value,
+            reason="video_play_change",
+            history_specs=_history_specs(keys),
+            statistics_day_values=keys,
+        )
+
+    transaction.on_commit(announce)
 
 
 @receiver([post_save, post_delete], sender=TV)
