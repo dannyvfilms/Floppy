@@ -4,12 +4,12 @@ import logging.handlers
 import time
 
 from config.runtime_profile import (
-    GUNICORN_WAITING_THREADS,
     PROFILE,
     by_tier,
     current_anon_rss_bytes,
     gunicorn_max_worker_memory_bytes,
     gunicorn_threads,
+    gunicorn_waiting_threads,
     web_concurrency,
     web_concurrency_warning,
 )
@@ -29,7 +29,7 @@ worker_class = "gthread"
 workers = web_concurrency()
 # The extra threads only wait: app.request_lanes caps how many reads do work at
 # once, and keeps these free for the writes a person is waiting on.
-threads = gunicorn_threads() + GUNICORN_WAITING_THREADS
+threads = gunicorn_threads() + gunicorn_waiting_threads()
 
 # gthread accepts up to worker_connections sockets whatever the thread count,
 # and hands each to a private queue in front of that worker's pool (gunicorn

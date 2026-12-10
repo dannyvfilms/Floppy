@@ -470,6 +470,7 @@ fi
 export FLOPPY_RESOURCE_TIER="${FLOPPY_RESOURCE_TIER:-standard}"
 export FLOPPY_CELERY_QUEUES="${FLOPPY_CELERY_QUEUES:-celery}"
 export FLOPPY_CELERY_ROLE="${FLOPPY_CELERY_ROLE:-background}"
+export FLOPPY_CELERY_POOL="${FLOPPY_CELERY_POOL:-prefork}"
 export FLOPPY_START_INTERACTIVE_WORKER="${FLOPPY_START_INTERACTIVE_WORKER:-true}"
 export FLOPPY_START_DISCOVER_WORKER="${FLOPPY_START_DISCOVER_WORKER:-true}"
 
@@ -489,7 +490,7 @@ if [ "$FLOPPY_START_DISCOVER_WORKER" = "true" ]; then
 else
     discover_topology="off(merged)"
 fi
-echo "[entrypoint] celery workers background=on(${FLOPPY_CELERY_QUEUES}) interactive=${interactive_topology} discover=${discover_topology}" >&2
+echo "[entrypoint] celery workers background=on(${FLOPPY_CELERY_QUEUES},pool=${FLOPPY_CELERY_POOL}) interactive=${interactive_topology} discover=${discover_topology}" >&2
 
 # Docker 25+ and recent containerd give a container an effectively unlimited
 # RLIMIT_NOFILE, so SC_OPEN_MAX inside it reads as 2147483584. Celery's

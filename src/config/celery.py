@@ -1,9 +1,14 @@
 import gc
+import logging
 import os
+import signal
+import threading
+import time
 
 from celery import Celery, Task, states
 from celery.exceptions import Ignore
 from celery.signals import (
+    task_postrun,
     task_prerun,
     worker_before_create_process,
     worker_init,
@@ -108,6 +113,12 @@ def _warm_database_on_start(**_kwargs):
     """
     if os.environ.get("FLOPPY_PROCESS_ROLE") == "interactive":
         return
+    from django.conf import settings
+
+    if not getattr(settings, "DB_WARM_ENABLED", True) or (
+        getattr(settings, "DB_WARM_MAX_MIB", 0) <= 0
+    ):
+        return
     import logging
 
     try:
@@ -198,3 +209,76 @@ def _measure_child_memory_without_page_cache(**_kwargs):
     import billiard.pool
 
     billiard.pool.mem_rss = _child_anon_rss_kib
+
+
+# Solo-pool self-recycling: Celery ignores worker_max_tasks_per_child and
+# worker_max_memory_per_child when running with --pool=solo because there is no
+# prefork child pool. Checking after each task and sending a single delayed
+# SIGTERM lets the task finish ACKing before a warm shutdown, after which
+# supervisord (autorestart=true) spawns a clean worker.
+_SOLO_MIN_UPTIME_SECONDS = 60
+_solo_started_at = time.monotonic()
+_solo_tasks_run = 0
+_solo_recycle_requested = False
+
+
+@worker_ready.connect
+def _record_solo_start(**_kwargs):
+    """Reset solo worker start time and counters on worker boot."""
+    global _solo_started_at, _solo_tasks_run, _solo_recycle_requested  # noqa: PLW0603
+
+    _solo_started_at = time.monotonic()
+    _solo_tasks_run = 0
+    _solo_recycle_requested = False
+
+
+def _trigger_solo_warm_shutdown():
+    """Initiate a clean warm shutdown of the solo worker process."""
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
+@task_postrun.connect
+def _recycle_solo_worker_if_needed(task=None, **_kwargs):
+    """Retire a solo-pool worker cleanly once it crosses its task or RSS cap."""
+    global _solo_tasks_run, _solo_recycle_requested  # noqa: PLW0603
+
+    if _solo_recycle_requested:
+        return
+    if os.environ.get("FLOPPY_CELERY_POOL", "").lower() != "solo":
+        return
+    request = getattr(task, "request", None)
+    if request is not None and getattr(request, "is_eager", False):
+        return
+
+    _solo_tasks_run += 1
+    if time.monotonic() - _solo_started_at < _SOLO_MIN_UPTIME_SECONDS:
+        return
+
+    from django.conf import settings
+
+    reason = None
+    max_tasks = getattr(settings, "CELERY_WORKER_MAX_TASKS_PER_CHILD", None)
+    if max_tasks and _solo_tasks_run >= max_tasks:
+        reason = f"tasks={_solo_tasks_run}>={max_tasks}"
+    else:
+        max_mem_kib = getattr(settings, "CELERY_WORKER_MAX_MEMORY_PER_CHILD", None)
+        if max_mem_kib:
+            gc.collect()
+            anon_bytes = current_anon_rss_bytes()
+            if anon_bytes is not None and anon_bytes >= max_mem_kib * 1024:
+                reason = (
+                    f"anon_rss={anon_bytes // (1024 * 1024)}MiB"
+                    f">={max_mem_kib // 1024}MiB"
+                )
+
+    if reason is None:
+        return
+
+    _solo_recycle_requested = True
+    logging.getLogger(__name__).info(
+        "[celery-solo] Recycling worker after task (%s)",
+        reason,
+    )
+    timer = threading.Timer(0.5, _trigger_solo_warm_shutdown)
+    timer.daemon = True
+    timer.start()

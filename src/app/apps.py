@@ -143,12 +143,16 @@ class AppConfig(AppConfig):
             self._schedule_history_day_coverage_warmup()
 
         if not settings.TESTING and not is_celery_worker and not is_runserver_parent:
-            self._schedule_imdb_game_person_profile_backfill()
+            minimal_services = getattr(settings, "FLOPPY_MINIMAL_SERVICES", False)
+            if not minimal_services:
+                self._schedule_imdb_game_person_profile_backfill()
             self._schedule_genre_backfill_reconcile()
-            self._schedule_trakt_popularity_reconcile()
+            if not minimal_services:
+                self._schedule_trakt_popularity_reconcile()
             self._schedule_igdb_rating_backfill_reconcile()
             self._schedule_provider_backfill_reconcile()
-            self._schedule_podcast_website_backfill_reconcile()
+            if not minimal_services:
+                self._schedule_podcast_website_backfill_reconcile()
             self._schedule_external_ids_backfill_reconcile()
             self._schedule_game_groups_backfill_reconcile()
             self._schedule_watch_state_repair()

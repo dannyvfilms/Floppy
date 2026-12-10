@@ -406,6 +406,8 @@ def web_concurrency_default(profile: ResourceProfile | None = None) -> int:
 # lane (app.request_lanes) never leave a write without a thread.
 GUNICORN_WAITING_THREADS = 8
 
+_VALID_CELERY_POOLS = ("prefork", "solo", "threads")
+
 
 def gunicorn_threads_default(profile: ResourceProfile | None = None) -> int:
     """Return the thread count this host's profile implies, ignoring the env."""
@@ -421,6 +423,39 @@ def _explicit_int(name: str) -> int | None:
         return max(1, int(explicit))
     except ValueError:
         return None
+
+
+def _explicit_non_negative_int(name: str) -> int | None:
+    """Return a non-negative int from the environment, or None if unusable."""
+    explicit = os.environ.get(name)
+    if explicit is None or not explicit.strip():
+        return None
+    try:
+        return max(0, int(explicit))
+    except ValueError:
+        return None
+
+
+def gunicorn_waiting_threads(profile: ResourceProfile | None = None) -> int:
+    """Return extra waiting threads per gunicorn worker, scaled to the host tier."""
+    explicit = _explicit_non_negative_int("FLOPPY_GUNICORN_WAITING_THREADS")
+    if explicit is not None:
+        return explicit
+    return by_tier(2, 4, GUNICORN_WAITING_THREADS, profile)
+
+
+def celery_pool(profile: ResourceProfile | None = None) -> str:
+    """Return the Celery execution pool for the primary worker.
+
+    On minimal hosts, ``solo`` runs tasks inside the main worker process rather
+    than spawning a prefork child process for concurrency=1, saving a full
+    resident Django import (~100-140 MiB). Explicit FLOPPY_CELERY_POOL wins.
+    """
+    explicit = (_env("CELERY_POOL") or "").lower()
+    if explicit in _VALID_CELERY_POOLS:
+        return explicit
+    resolved = profile or PROFILE
+    return "solo" if resolved.tier == TIER_MINIMAL else "prefork"
 
 
 def sizing_source(name: str) -> str:
@@ -524,8 +559,10 @@ def sizing_report(profile: ResourceProfile | None = None) -> dict:
         "gunicorn_threads": gunicorn_threads(resolved),
         "gunicorn_threads_default": gunicorn_threads_default(resolved),
         "gunicorn_threads_source": sizing_source("GUNICORN_THREADS"),
+        "gunicorn_waiting_threads": gunicorn_waiting_threads(resolved),
         "celery_queues": plan["queues"],
         "celery_role": plan["role"],
+        "celery_pool": celery_pool(resolved),
         "start_interactive_worker": plan["start_interactive"] == "true",
         "start_discover_worker": plan["start_discover"] == "true",
         "expected_programs": programs,
@@ -551,7 +588,7 @@ def gunicorn_max_worker_memory_bytes(profile: ResourceProfile | None = None) -> 
             return int(override)
         except ValueError:
             pass
-    return by_tier(250, 320, 400, profile) * 1024 * 1024
+    return by_tier(180, 320, 400, profile) * 1024 * 1024
 
 
 def web_concurrency_warning(profile: ResourceProfile | None = None) -> str:
@@ -588,6 +625,7 @@ def emit_env(profile: ResourceProfile | None = None) -> None:
         "FLOPPY_RESOURCE_TIER": resolved.tier,
         "FLOPPY_CELERY_QUEUES": plan["queues"],
         "FLOPPY_CELERY_ROLE": plan["role"],
+        "FLOPPY_CELERY_POOL": report["celery_pool"],
         "FLOPPY_START_INTERACTIVE_WORKER": plan["start_interactive"],
         "FLOPPY_START_DISCOVER_WORKER": plan["start_discover"],
         "WEB_CONCURRENCY": str(report["web_concurrency"]),
@@ -600,8 +638,9 @@ def emit_env(profile: ResourceProfile | None = None) -> None:
         print(f"export {key}='{value}'")  # noqa: T201  # this is the command's output
     summary = (
         f"[entrypoint] resources {resolved.describe()}"
-        f" -> gunicorn {exports['WEB_CONCURRENCY']}x{exports['GUNICORN_THREADS']},"
-        f' celery workers background=on({plan["queues"]})'
+        f" -> gunicorn {exports['WEB_CONCURRENCY']}x{exports['GUNICORN_THREADS']}"
+        f"(+{report['gunicorn_waiting_threads']}w),"
+        f' celery workers background=on({plan["queues"]},pool={exports["FLOPPY_CELERY_POOL"]})'
         f' interactive={"on(interactive)" if plan["start_interactive"] == "true" else "off(combined)"}'
         f' discover={"on(discover)" if plan["start_discover"] == "true" else "off(merged)"}'
     )

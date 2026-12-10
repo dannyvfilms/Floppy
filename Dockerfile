@@ -85,6 +85,7 @@ RUN printf 'VERSION=%s\nCOMMIT_SHA=%s\n' "$VERSION" "$COMMIT_SHA" > /etc/floppy-
 # entrypoint.sh overwrites them from the detected resource tier (issue #521).
 ENV FLOPPY_CELERY_ROLE=background
 ENV FLOPPY_CELERY_QUEUES=celery
+ENV FLOPPY_CELERY_POOL=prefork
 ENV FLOPPY_START_INTERACTIVE_WORKER=true
 ENV FLOPPY_START_DISCOVER_WORKER=true
 ENV FLOPPY_SUPERVISORD_LOG=AUTO

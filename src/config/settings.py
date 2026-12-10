@@ -603,7 +603,7 @@ else:
     # are upper bounds, not allocations: pages are cached only as they are read.
     SQLITE_CACHE_SIZE_MIB = config(
         "SQLITE_CACHE_SIZE_MIB",
-        default=by_tier(8, 24, 64),
+        default=by_tier(4, 24, 64),
         cast=int,
     )
     SQLITE_MMAP_SIZE_MIB = config(
@@ -611,7 +611,15 @@ else:
         default=by_tier(0, 256, 1024),
         cast=int,
     )
-    SQLITE_TEMP_STORE = config("SQLITE_TEMP_STORE", default="MEMORY")
+    SQLITE_TEMP_STORE = config(
+        "SQLITE_TEMP_STORE",
+        default=by_tier("FILE", "MEMORY", "MEMORY"),
+    )
+    SQLITE_CONN_MAX_AGE = config(
+        "SQLITE_CONN_MAX_AGE",
+        default=by_tier(30, 120, 600),
+        cast=int,
+    )
 
     DATABASES = {
         "default": {
@@ -630,7 +638,7 @@ else:
             # one (plus the PRAGMAs below) for every request. Idle autocommit
             # connections hold no read transaction, so WAL checkpoints are not
             # held back. Replacing db.sqlite3 already requires stopping Floppy.
-            "CONN_MAX_AGE": 600,
+            "CONN_MAX_AGE": SQLITE_CONN_MAX_AGE,
             "CONN_HEALTH_CHECKS": True,
         },
     }
@@ -1729,6 +1737,16 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 # situation, so giving up only turns a slow Redis into a crash loop.
 CELERY_BROKER_CONNECTION_MAX_RETRIES = None
 
+# Opt-in low-RAM diet for small deployments that only use Jellyfin, Seerr,
+# AniList, and core tracking: skips eager Celery imports, startup sweeps, and
+# scheduled Beat jobs for unused third-party services (Plex, Last.fm, Koito,
+# SIMKL, WeTrakr, MAL writeback, IMDB datasets, podcasts, OpenCritic, YouTube).
+FLOPPY_MINIMAL_SERVICES = config(
+    "FLOPPY_MINIMAL_SERVICES",
+    default=False,
+    cast=bool,
+)
+
 # ``integrations.tasks`` keeps its historical public re-exports lazy so web
 # workers do not load every importer while resolving URLs. Celery workers still
 # import every task implementation explicitly and retain the same task names.
@@ -1736,6 +1754,16 @@ if os.environ.get("FLOPPY_PROCESS_ROLE") == "interactive":
     CELERY_IMPORTS = (
         "app.tasks_interactive",
         "integrations.tasks._plex_sections",
+        "integrations.tasks._webhook",
+    )
+elif FLOPPY_MINIMAL_SERVICES:
+    CELERY_IMPORTS = (
+        "app.tasks_game_groups",
+        "integrations.tasks._change_log",
+        "integrations.tasks._jellyfin_pull",
+        "integrations.tasks._media_imports",
+        "integrations.tasks._receipts",
+        "integrations.tasks._state_sync",
         "integrations.tasks._webhook",
     )
 else:
@@ -2331,6 +2359,19 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": crontab(minute="*/20"),
     },
 }
+
+if not DB_WARM_ENABLED or DB_WARM_MAX_MIB <= 0:
+    CELERY_BEAT_SCHEDULE.pop("warm_database_page_cache", None)
+
+if FLOPPY_MINIMAL_SERVICES:
+    for _unused_schedule in (
+        "ensure_podcast_website_backfill_reconcile",
+        "sync_imdb_ratings",
+        "backfill_youtube_game_tags",
+        "sync_mal_ratings",
+        "backfill_opencritic_scores",
+    ):
+        CELERY_BEAT_SCHEDULE.pop(_unused_schedule, None)
 
 IS_PROD = not any(cmd in sys.argv for cmd in ("runserver", "test"))
 if IS_PROD:

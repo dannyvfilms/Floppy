@@ -1,0 +1,89 @@
+# Low-RAM WG deployment for Floppy (Jellyfin + Jellyseerr + AniList + Manga/Media)
+#
+# Quick start:
+#   echo "SECRET=$(openssl rand -hex 32)" > .env
+#   docker compose -f docker-compose.wg-low-ram.yml up -d --build
+#
+# Check actual RAM usage after boot:
+#   docker stats --no-stream floppy floppy-redis
+
+services:
+  floppy:
+    container_name: floppy
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: floppy:wg-low-ram
+    restart: unless-stopped
+    # Lets running Celery tasks and Gunicorn shut down cleanly so SQLite stays safe.
+    stop_grace_period: 150s
+    depends_on:
+      - redis
+    environment:
+      - TZ=Europe/Berlin
+      - SECRET=${SECRET:?Set SECRET in .env (run: echo "SECRET=$(openssl rand -hex 32)" > .env)}
+      - REDIS_URL=redis://redis:6379
+      - FLOPPY_REDIS_MAXMEMORY=64mb
+
+      # Core production flags
+      - DEBUG=False
+      - ADMIN_ENABLED=False
+      - DEMO_ACCOUNT_ENABLED=False
+      # Set to False once every roommate in your WG has registered an account:
+      - REGISTRATION=True
+      # Uncomment and set your public URL(s) if behind a reverse proxy (Caddy/NPM/Traefik):
+      # - URLS=https://floppy.your-wg-domain.de
+
+      # Low-RAM tuning (uses our wg-low-ram branch patches):
+      # - minimal tier disables celery-interactive (-2 Python processes), sets
+      #   SQLITE_MMAP_SIZE_MIB=0, SQLITE_CACHE_SIZE_MIB=4, SQLITE_TEMP_STORE=FILE,
+      #   SQLITE_CONN_MAX_AGE=30, Gunicorn 1x2 (+2 waiting) threads, and 180 MiB recycle cap.
+      - FLOPPY_RESOURCE_TIER=minimal
+      # Runs Celery in-process instead of spawning a prefork child (-1 Python process).
+      - FLOPPY_CELERY_POOL=solo
+      # Skips eager tasks & Beat schedules for unused services (Plex, Last.fm, Koito,
+      # SIMKL, WeTrakr, MAL writeback, IMDB dataset sync, podcasts, OpenCritic, YouTube).
+      # Keeps Jellyfin, Jellyseerr/Seerr, AniList, Discover, Lists, Calendar & CSV backups.
+      - FLOPPY_MINIMAL_SERVICES=True
+      - DB_WARM_ENABLED=False
+      # Retire solo Celery worker cleanly via supervisord after 15 tasks or 160 MiB anon RSS:
+      - CELERY_WORKER_MAX_TASKS_PER_CHILD=15
+      - CELERY_WORKER_MAX_MEMORY_PER_CHILD=163840
+
+      # Optional: only needed if importing a PRIVATE AniList profile via OAuth
+      # (public AniList username imports work without these):
+      # - ANILIST_ID=
+      # - ANILIST_SECRET=
+
+      # Optional: your own free API keys to avoid shared rate limits
+      # - TMDB_API=
+      # - HARDCOVER_API=
+    volumes:
+      - ./db:/floppy/db
+      - ./backups:/floppy/backups
+    ports:
+      - "8000:8000"
+    # Hard RAM cap so Floppy can never starve Jellyfin.
+    # If a huge week-1 import OOMs, bump temporarily to 768m, then lower back to 512m.
+    mem_limit: 512m
+    networks:
+      - floppy-net
+
+  redis:
+    container_name: floppy-redis
+    image: redis:8-alpine
+    restart: unless-stopped
+    # volatile-lru is required: evicts only cache keys (which have TTLs), never Celery queues.
+    command: redis-server --appendonly yes --save "" --maxmemory 64mb --maxmemory-policy volatile-lru
+    mem_limit: 96m
+    volumes:
+      - redis_data:/data
+    networks:
+      - floppy-net
+
+volumes:
+  redis_data:
+
+networks:
+  floppy-net:
+    driver: bridge

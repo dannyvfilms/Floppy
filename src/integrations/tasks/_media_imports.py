@@ -1,6 +1,7 @@
 import json
 import logging
 from datetime import timedelta
+from importlib import import_module
 
 from celery import current_task, shared_task
 from django.contrib.auth import get_user_model
@@ -14,51 +15,7 @@ from app.mixins import disable_fetch_releases
 from app.providers import credentials
 from app.services.watch_state import importing_watch_state
 from integrations import connection_health, import_progress
-from integrations.imports import (
-    anilist,
-    audiobookshelf,
-    bookorbit,
-    clz,
-    goodreads,
-    gpodder,
-    grouvee,
-    hardcover,
-    helpers,
-    hltb,
-    imdb,
-    jellyfin_playback_reporting,
-    kapowarr,
-    kavita,
-    kitsu,
-    komga,
-    koreader,
-    listenbrainz,
-    mal,
-    mangabaka,
-    mdblist,
-    mylar,
-    playnite,
-    plex,
-    pocketcasts,
-    psn,
-    radarr,
-    simkl,
-    sonarr,
-    steam,
-    storygraph,
-    storyteller,
-    stremio,
-    tautulli,
-    trakt,
-    trakt_collection,
-    trakt_export,
-    tvtime,
-    wetrakr,
-    xbox,
-    yamtrack,
-    youtube_history,
-    youtube_takeout,
-)
+from integrations.imports import helpers
 from integrations.jellyfin_client import JellyfinClientError
 from integrations.jellyfin_sync import (
     JELLYFIN_PUSH_TASK_NAME,
@@ -66,7 +23,6 @@ from integrations.jellyfin_sync import (
     format_jellyfin_push_message,
 )
 from integrations.models import ImportRun, YouTubeAccount
-from integrations.plex_watchlist import PlexWatchlistSyncService
 from integrations.tasks import _jellyfin_health
 from integrations.tasks._import_helpers import (
     GOODREADS_IMPORT_TASK_NAME,
@@ -89,9 +45,104 @@ from integrations.tasks._import_helpers import (
     has_imported_media,
     import_run_counts,
 )
-from integrations.tasks._plex_collection import update_collection_metadata_from_plex
 
 logger = logging.getLogger(__name__)
+
+_LAZY_IMPORTERS = frozenset(
+    {
+        "anilist",
+        "audiobookshelf",
+        "bookorbit",
+        "clz",
+        "goodreads",
+        "gpodder",
+        "grouvee",
+        "hardcover",
+        "hltb",
+        "imdb",
+        "jellyfin_playback_reporting",
+        "kapowarr",
+        "kavita",
+        "kitsu",
+        "komga",
+        "koreader",
+        "listenbrainz",
+        "mal",
+        "mangabaka",
+        "mdblist",
+        "mylar",
+        "playnite",
+        "plex",
+        "pocketcasts",
+        "psn",
+        "radarr",
+        "simkl",
+        "sonarr",
+        "steam",
+        "storygraph",
+        "storyteller",
+        "stremio",
+        "tautulli",
+        "trakt",
+        "trakt_collection",
+        "trakt_export",
+        "tvtime",
+        "wetrakr",
+        "xbox",
+        "yamtrack",
+        "youtube_history",
+        "youtube_takeout",
+    },
+)
+
+
+def _importer(name: str):
+    """Import an integrations.imports module on first use and cache it."""
+    module = import_module(f"integrations.imports.{name}")
+    globals()[name] = module
+    return module
+
+
+def _is_importer(func, module_suffix: str, attr: str = "importer") -> bool:
+    """Compare an importer function by (module, name) without importing it."""
+    return (
+        getattr(func, "__module__", None) == f"integrations.imports.{module_suffix}"
+        and getattr(func, "__name__", None) == attr
+    )
+
+
+def __getattr__(name: str):
+    """Keep legacy attribute access working without eager startup imports."""
+    if name in _LAZY_IMPORTERS:
+        return _importer(name)
+    if name == "PlexWatchlistSyncService":
+        from integrations.plex_watchlist import PlexWatchlistSyncService
+
+        globals()[name] = PlexWatchlistSyncService
+        return PlexWatchlistSyncService
+    if name == "update_collection_metadata_from_plex":
+        from integrations.tasks._plex_collection import (
+            update_collection_metadata_from_plex,
+        )
+
+        globals()[name] = update_collection_metadata_from_plex
+        return update_collection_metadata_from_plex
+    msg = f"module {__name__!r} has no attribute {name!r}"
+    raise AttributeError(msg)
+
+
+class _LazyImporterSet:
+    """Match importer functions by (module, name) without importing every module."""
+
+    def __init__(self, targets: frozenset[tuple[str, str]]):
+        self._targets = targets
+
+    def __contains__(self, func: object) -> bool:
+        return (
+            getattr(func, "__module__", None),
+            getattr(func, "__name__", None),
+        ) in self._targets
+
 
 # Importers whose every write either saves through the ORM (post_save marks
 # the day), goes through helpers.bulk_create_media, or is reported with
@@ -99,34 +150,38 @@ logger = logging.getLogger(__name__)
 # instead of the whole library. Left out: trakt (durable, resumable chunks),
 # and the one-off file importers, where a full refresh after a big upload is
 # what the user expects. See docs/architecture/statistics-sync.md.
-DAY_SCOPED_IMPORTERS = (
-    pocketcasts.importer,
-    gpodder.importer,
-    simkl.importer,
-    mal.importer,
-    anilist.importer,
-    kitsu.importer,
-    mangabaka.importer,
-    komga.importer,
-    bookorbit.importer,
-    kavita.importer,
-    storyteller.importer,
-    koreader.importer,
-    audiobookshelf.importer,
-    hardcover.sync_importer,
-    psn.importer,
-    steam.importer,
-    xbox.importer,
-    radarr.importer,
-    sonarr.importer,
-    mylar.importer,
-    kapowarr.importer,
-    plex.importer,
-    plex.mark_watched_importer,
-    mdblist.importer,
-    stremio.importer,
-    tautulli.importer,
-    youtube_history.importer,
+DAY_SCOPED_IMPORTERS = _LazyImporterSet(
+    frozenset(
+        {
+            ("integrations.imports.pocketcasts", "importer"),
+            ("integrations.imports.gpodder", "importer"),
+            ("integrations.imports.simkl", "importer"),
+            ("integrations.imports.mal", "importer"),
+            ("integrations.imports.anilist", "importer"),
+            ("integrations.imports.kitsu", "importer"),
+            ("integrations.imports.mangabaka", "importer"),
+            ("integrations.imports.komga", "importer"),
+            ("integrations.imports.bookorbit", "importer"),
+            ("integrations.imports.kavita", "importer"),
+            ("integrations.imports.storyteller", "importer"),
+            ("integrations.imports.koreader", "importer"),
+            ("integrations.imports.audiobookshelf", "importer"),
+            ("integrations.imports.hardcover", "sync_importer"),
+            ("integrations.imports.psn", "importer"),
+            ("integrations.imports.steam", "importer"),
+            ("integrations.imports.xbox", "importer"),
+            ("integrations.imports.radarr", "importer"),
+            ("integrations.imports.sonarr", "importer"),
+            ("integrations.imports.mylar", "importer"),
+            ("integrations.imports.kapowarr", "importer"),
+            ("integrations.imports.plex", "importer"),
+            ("integrations.imports.plex", "mark_watched_importer"),
+            ("integrations.imports.mdblist", "importer"),
+            ("integrations.imports.stremio", "importer"),
+            ("integrations.imports.tautulli", "importer"),
+            ("integrations.imports.youtube_history", "importer"),
+        },
+    ),
 )
 
 # A sync that dies leaves its lock behind; it expires on its own after this.
@@ -174,7 +229,7 @@ def import_media(
         mode = "new"
     import_run = None
     state = {}
-    if importer_func is trakt.importer:
+    if _is_importer(importer_func, "trakt"):
         from integrations.imports import durable
 
         # Credentials never participate in checkpoint storage. Public/OAuth
@@ -276,9 +331,9 @@ def import_media(
         except BaseException:
             ImportRun.objects.filter(pk=import_run.pk).update(status=ImportRun.Status.FAILED)
             raise
-    elif has_imported_media(imported_counts) and importer_func in (
-        gpodder.importer,
-        youtube_history.importer,
+    elif has_imported_media(imported_counts) and (
+        _is_importer(importer_func, "gpodder")
+        or _is_importer(importer_func, "youtube_history")
     ):
         # GPodder saves each play through the ORM, so post_save already marked
         # the touched history and statistics days (it is day scoped, so no
@@ -369,10 +424,12 @@ def _queue_post_import_collection_update(user_id, importer_func):
         importer_func: The importer function that was called
     """
     # Check if this is a media server import that supports collection updates
-    # Compare by function reference
-    import integrations.imports.plex as plex_import_module
+    # without eagerly importing plex on every unrelated import.
+    if _is_importer(importer_func, "plex"):
+        from integrations.tasks._plex_collection import (
+            update_collection_metadata_from_plex,
+        )
 
-    if importer_func == plex_import_module.importer:
         # Queue Plex collection update (run after calendar reload with a delay)
         update_collection_metadata_from_plex.apply_async(
             args=("all", user_id),
@@ -391,7 +448,7 @@ def import_trakt(user_id, mode, token=None, username=None, redirect_uri=None):
     Can import using either OAuth (token provided) or public username.
     """
     return import_media(
-        trakt.importer,
+        _importer("trakt").importer,
         token,
         user_id,
         mode,
@@ -413,7 +470,7 @@ def import_mdblist(user_id, mode, username=None):
         msg = "Connect your MDBList account before importing."
         raise helpers.MediaImportError(msg)
     api_key = helpers.decrypt_or_raise(account.api_key)
-    return import_media(mdblist.importer, api_key, user_id, mode)
+    return import_media(_importer("mdblist").importer, api_key, user_id, mode)
 
 
 @shared_task(name="Import from SIMKL")
@@ -432,7 +489,7 @@ def import_simkl(
     the parameter would break them on the next deploy.
     """
     return import_media(
-        simkl.importer,
+        _importer("simkl").importer,
         token,
         user_id,
         mode,
@@ -443,19 +500,19 @@ def import_simkl(
 @shared_task(name="Import from MyAnimeList")
 def import_mal(username, user_id, mode):
     """Celery task for importing anime and manga data from MyAnimeList."""
-    return import_media(mal.importer, username, user_id, mode)
+    return import_media(_importer("mal").importer, username, user_id, mode)
 
 
 @shared_task(name="Import from AniList")
 def import_anilist(user_id, mode, token=None, username=None):
     """Celery task for importing media data from AniList."""
-    return import_media(anilist.importer, token, user_id, mode, username)
+    return import_media(_importer("anilist").importer, token, user_id, mode, username)
 
 
 @shared_task(name="Import from Kitsu")
 def import_kitsu(username, user_id, mode):
     """Celery task for importing anime and manga data from Kitsu."""
-    return import_media(kitsu.importer, username, user_id, mode)
+    return import_media(_importer("kitsu").importer, username, user_id, mode)
 
 
 @shared_task(name="Import from MangaBaka")
@@ -465,15 +522,16 @@ def import_mangabaka(user_id, mode, token=None):
     The saved account's token is read at run time, so a schedule never stores
     it. ``token`` is the encrypted one-off token the JSON import API passes.
     """
+    mangabaka_mod = _importer("mangabaka")
     if token:
-        return import_media(mangabaka.importer, token, user_id, mode)
+        return import_media(mangabaka_mod.importer, token, user_id, mode)
     user = get_user_model().objects.get(id=user_id)
     account = getattr(user, "mangabaka_account", None)
     if account is None:
         msg = "Connect your MangaBaka account before importing."
         raise helpers.MediaImportError(msg)
     try:
-        result = import_media(mangabaka.importer, account.api_token, user_id, mode)
+        result = import_media(mangabaka_mod.importer, account.api_token, user_id, mode)
     except helpers.MediaImportError as error:
         connection_health.record_failure(
             account, error, auth=isinstance(error, helpers.ConnectionAuthError),
@@ -487,7 +545,7 @@ def import_mangabaka(user_id, mode, token=None):
 @shared_task(name="Import from Yamtrack")
 def import_yamtrack(file, user_id, mode):
     """Celery task for importing a Floppy backup or Yamtrack CSV."""
-    return _run_file_import(yamtrack.importer, file, user_id, mode)
+    return _run_file_import(_importer("yamtrack").importer, file, user_id, mode)
 
 
 @shared_task(name="Import from CLZ")
@@ -501,7 +559,7 @@ def import_clz(
 ):
     """Celery task for importing a CLZ (Collectorz) CSV or XML export."""
     return _run_file_import(
-        clz.importer,
+        _importer("clz").importer,
         file,
         user_id,
         mode,
@@ -514,26 +572,26 @@ def import_clz(
 @shared_task(name="Import from HowLongToBeat")
 def import_hltb(file, user_id, mode):
     """Celery task for importing media data from HowLongToBeat."""
-    return _run_file_import(hltb.importer, file, user_id, mode)
+    return _run_file_import(_importer("hltb").importer, file, user_id, mode)
 
 
 @shared_task(name="Import from Playnite")
 def import_playnite(file, user_id, mode):
     """Import game data from a Playnite library CSV backup."""
-    return _run_file_import(playnite.importer, file, user_id, mode)
+    return _run_file_import(_importer("playnite").importer, file, user_id, mode)
 
 
 @shared_task(name="Import from Grouvee")
 def import_grouvee(file, user_id, mode):
     """Celery task for importing game data from a Grouvee export (JSON or zip)."""
-    return _run_file_import(grouvee.importer, file, user_id, mode)
+    return _run_file_import(_importer("grouvee").importer, file, user_id, mode)
 
 
 @shared_task(name="Import Trakt collection CSV")
 def import_trakt_collection_csv(file, user_id, mode):
     """Celery task for importing collection ownership from a Trakt CSV export."""
     return _run_file_import(
-        trakt_collection.importer,
+        _importer("trakt_collection").importer,
         file,
         user_id,
         mode,
@@ -544,7 +602,7 @@ def import_trakt_collection_csv(file, user_id, mode):
 def import_trakt_export(file, user_id, mode):
     """Celery task for importing a Trakt data export archive."""
     return _run_file_import(
-        trakt_export.importer,
+        _importer("trakt_export").importer,
         file,
         user_id,
         mode,
@@ -558,7 +616,7 @@ def import_trakt_export(file, user_id, mode):
 )
 def import_wetrakr_export(file, user_id, mode):
     """Celery task for importing a WeTrakr data export archive."""
-    return _run_file_import(wetrakr.importer, file, user_id, mode)
+    return _run_file_import(_importer("wetrakr").importer, file, user_id, mode)
 
 
 @shared_task(
@@ -568,7 +626,7 @@ def import_wetrakr_export(file, user_id, mode):
 )
 def import_wetrakr(user_id, mode="new"):
     """Celery task for importing everything from a connected WeTrakr account."""
-    return import_media(wetrakr.account_importer, None, user_id, mode)
+    return import_media(_importer("wetrakr").account_importer, None, user_id, mode)
 
 
 @shared_task(
@@ -579,7 +637,7 @@ def import_wetrakr(user_id, mode="new"):
 def import_wetrakr_recurring(user_id, mode="new"):
     """Scheduled WeTrakr import: only what changed since the last one."""
     return import_media(
-        wetrakr.account_importer,
+        _importer("wetrakr").account_importer,
         None,
         user_id,
         mode,
@@ -632,9 +690,10 @@ def _run_tautulli_import(user_id, *, full=False):
         cache.set(again, 1, TAUTULLI_IMPORT_TIME_LIMIT)
         return "A Tautulli import is already running."
     try:
+        tautulli_mod = _importer("tautulli")
         return import_media(
-            tautulli.importer,
-            tautulli.FULL if full else None,
+            tautulli_mod.importer,
+            tautulli_mod.FULL if full else None,
             user_id,
             "new",
         )
@@ -734,9 +793,10 @@ def _run_youtube_history(user_id, *, full=False, scheduled=False):
             cache.set(again, 1, YOUTUBE_HISTORY_TIME_LIMIT)
         return "A YouTube sync is already running."
     try:
+        youtube_history_mod = _importer("youtube_history")
         return import_media(
-            youtube_history.importer,
-            youtube_history.FULL if full else None,
+            youtube_history_mod.importer,
+            youtube_history_mod.FULL if full else None,
             user_id,
             "new",
         )
@@ -776,19 +836,19 @@ def import_youtube_history_recurring(user_id):
 @shared_task(name="Import from Steam")
 def import_steam(username, user_id, mode):
     """Celery task for importing game data from Steam."""
-    return import_media(steam.importer, username, user_id, mode)
+    return import_media(_importer("steam").importer, username, user_id, mode)
 
 
 @shared_task(name="Import from Xbox")
 def import_xbox(user_id, mode="new"):
     """Celery task for importing game data from a connected Xbox account."""
-    return import_media(xbox.importer, None, user_id, mode)
+    return import_media(_importer("xbox").importer, None, user_id, mode)
 
 
 @shared_task(name="Import from Xbox (Recurring)")
 def import_xbox_recurring(user_id, mode="new"):
     """Recurring import task for Xbox."""
-    return import_media(xbox.importer, None, user_id, mode)
+    return import_media(_importer("xbox").importer, None, user_id, mode)
 
 
 def _run_psn_import(user_id, mode, *, on_cache_error):
@@ -808,7 +868,7 @@ def _run_psn_import(user_id, mode, *, on_cache_error):
         logger.info("psn_import status=already_running user_id=%s", user_id)
         return "Skipped: PlayStation sync already in progress"
     try:
-        return import_media(psn.importer, None, user_id, mode)
+        return import_media(_importer("psn").importer, None, user_id, mode)
     finally:
         cache_safety.release_lock(lock_key)
 
@@ -838,12 +898,12 @@ def import_psn_recurring(user_id, mode="new"):
 @shared_task(name="Import from IMDB")
 def import_imdb(file, user_id, mode):
     """Celery task for importing media data from IMDB."""
-    return _run_file_import(imdb.importer, file, user_id, mode)
+    return _run_file_import(_importer("imdb").importer, file, user_id, mode)
 
 
 def _run_goodreads_import(file, user_id, mode):
     """Execute the Goodreads CSV import for any registered task alias."""
-    return _run_file_import(goodreads.importer, file, user_id, mode)
+    return _run_file_import(_importer("goodreads").importer, file, user_id, mode)
 
 
 @shared_task(name=GOODREADS_IMPORT_TASK_NAME)
@@ -867,14 +927,14 @@ def import_goodreads_dotted(file, user_id, mode):
 @shared_task(name="Import from Hardcover")
 def import_hardcover(file, user_id, mode):
     """Celery task for importing media data from Hardcover."""
-    return _run_file_import(hardcover.importer, file, user_id, mode)
+    return _run_file_import(_importer("hardcover").importer, file, user_id, mode)
 
 
 @shared_task(name="Import from Hardcover Account")
 def import_hardcover_account(user_id, mode="new", username=None):
     """Sync the user's Hardcover library through its official API."""
     del username
-    return import_media(hardcover.sync_importer, None, user_id, mode)
+    return import_media(_importer("hardcover").sync_importer, None, user_id, mode)
 
 
 @shared_task(
@@ -884,7 +944,7 @@ def import_hardcover_account(user_id, mode="new", username=None):
 )
 def import_youtube_takeout(file, user_id, mode):
     """Celery task for importing YouTube watch history from Google Takeout."""
-    return _run_file_import(youtube_takeout.importer, file, user_id, mode)
+    return _run_file_import(_importer("youtube_takeout").importer, file, user_id, mode)
 
 
 @shared_task(
@@ -894,34 +954,34 @@ def import_youtube_takeout(file, user_id, mode):
 )
 def import_listenbrainz(file, user_id, mode):
     """Celery task for importing a ListenBrainz data export."""
-    return _run_file_import(listenbrainz.importer, file, user_id, mode)
+    return _run_file_import(_importer("listenbrainz").importer, file, user_id, mode)
 
 
 @shared_task(name="Import from StoryGraph")
 def import_storygraph(file, user_id, mode):
     """Celery task for importing media data from StoryGraph."""
-    return _run_file_import(storygraph.importer, file, user_id, mode)
+    return _run_file_import(_importer("storygraph").importer, file, user_id, mode)
 
 
 @shared_task(name="Import from TV Time (shows)")
 def import_tvtime_shows(file, user_id, mode):
     """Celery task for importing episode watch history from a TV Time CSV."""
-    return _run_file_import(tvtime.importer_shows, file, user_id, mode)
+    return _run_file_import(_importer("tvtime").importer_shows, file, user_id, mode)
 
 
 @shared_task(name="Import from TV Time (movies)")
 def import_tvtime_movies(file, user_id, mode):
     """Celery task for importing movie watch activity from a TV Time CSV."""
-    return _run_file_import(tvtime.importer_movies, file, user_id, mode)
+    return _run_file_import(_importer("tvtime").importer_movies, file, user_id, mode)
 
 
 @shared_task(name="Import from Plex")
 def import_plex(library, user_id, mode, username=None):
     """Celery task for importing media data from Plex."""
-    return import_media(plex.importer, library, user_id, mode)
+    return import_media(_importer("plex").importer, library, user_id, mode)
 
 
-@shared_task(name=plex.MARK_WATCHED_TASK_NAME)
+@shared_task(name="Sync Plex Watched Marks")
 def sync_plex_mark_watched(user_id):
     """Recurring poll of new Plex history, to catch items marked watched by hand."""
     user = get_user_model().objects.get(id=user_id)
@@ -932,7 +992,7 @@ def sync_plex_mark_watched(user_id):
     library = user.plex_webhook_libraries or ["all"]
     logger.info("Plex watched-mark poll starting for user %s", user_id)
     try:
-        return import_media(plex.mark_watched_importer, library, user_id, "new")
+        return import_media(_importer("plex").mark_watched_importer, library, user_id, "new")
     except helpers.MediaImportError as exc:
         logger.warning("Plex watched-mark sync failed for user %s: %s", user_id, exc)
         return f"Plex watched-mark sync failed: {exc}"
@@ -942,7 +1002,7 @@ def sync_plex_mark_watched(user_id):
 def import_jellyfin_playback_reporting(file, user_id, mode="new", account_id=None):
     """Import a Jellyfin Playback Reporting TSV backup into one connection."""
     return _run_file_import(
-        jellyfin_playback_reporting.importer,
+        _importer("jellyfin_playback_reporting").importer,
         file,
         user_id,
         mode,
@@ -955,7 +1015,7 @@ def import_radarr(user_id, mode="new", username=None, instance_id=None, attempt=
     """Celery task for importing movie collection data from Radarr."""
     return _run_arr_import(
         "Radarr",
-        radarr.importer,
+        _importer("radarr").importer,
         user_id,
         mode,
         instance_id=instance_id,
@@ -974,7 +1034,7 @@ def import_radarr_recurring(instance_id):
     )
     return _run_arr_import(
         "Radarr",
-        radarr.importer,
+        _importer("radarr").importer,
         user_id,
         "new",
         instance_id=instance_id,
@@ -987,7 +1047,7 @@ def import_mylar(user_id, mode="new", username=None, instance_id=None, attempt=0
     """Celery task for importing comic collection data from Mylar3."""
     return _run_arr_import(
         "Mylar3",
-        mylar.importer,
+        _importer("mylar").importer,
         user_id,
         mode,
         instance_id=instance_id,
@@ -1006,7 +1066,7 @@ def import_mylar_recurring(instance_id):
     )
     return _run_arr_import(
         "Mylar3",
-        mylar.importer,
+        _importer("mylar").importer,
         user_id,
         "new",
         instance_id=instance_id,
@@ -1019,7 +1079,7 @@ def import_kapowarr(user_id, mode="new", username=None, instance_id=None, attemp
     """Celery task for importing comic collection data from Kapowarr."""
     return _run_arr_import(
         "Kapowarr",
-        kapowarr.importer,
+        _importer("kapowarr").importer,
         user_id,
         mode,
         instance_id=instance_id,
@@ -1038,7 +1098,7 @@ def import_kapowarr_recurring(instance_id):
     )
     return _run_arr_import(
         "Kapowarr",
-        kapowarr.importer,
+        _importer("kapowarr").importer,
         user_id,
         "new",
         instance_id=instance_id,
@@ -1073,7 +1133,7 @@ def import_sonarr(user_id, mode="new", username=None, instance_id=None, attempt=
     """Celery task for importing TV collection data from Sonarr."""
     return _run_arr_import(
         "Sonarr",
-        sonarr.importer,
+        _importer("sonarr").importer,
         user_id,
         mode,
         instance_id=instance_id,
@@ -1092,7 +1152,7 @@ def import_sonarr_recurring(instance_id):
     )
     return _run_arr_import(
         "Sonarr",
-        sonarr.importer,
+        _importer("sonarr").importer,
         user_id,
         "new",
         instance_id=instance_id,
@@ -1104,6 +1164,7 @@ def import_sonarr_recurring(instance_id):
 def sync_plex_watchlist(user_id, mode="watchlist"):
     """Celery task for syncing Plex Discover watchlist items."""
     from integrations.models import PlexAccount
+    from integrations.plex_watchlist import PlexWatchlistSyncService
 
     user = get_user_model().objects.get(id=user_id)
     account = getattr(user, "plex_account", None)
@@ -1189,70 +1250,68 @@ def push_jellyfin_watched(self, user_id, account_id=None):
 @shared_task(name="Import from Audiobookshelf")
 def import_audiobookshelf(user_id, mode="new"):
     """Celery task for importing audiobook progress from Audiobookshelf."""
-    return import_media(audiobookshelf.importer, None, user_id, mode)
+    return import_media(_importer("audiobookshelf").importer, None, user_id, mode)
 
 
 @shared_task(name="Import from Audiobookshelf (Recurring)")
 def import_audiobookshelf_recurring(user_id):
     """Recurring import task for Audiobookshelf."""
-    return import_media(audiobookshelf.importer, None, user_id, "new")
+    return import_media(_importer("audiobookshelf").importer, None, user_id, "new")
 
 
 @shared_task(name="Import from Kavita")
 def import_kavita(user_id, mode="new"):
     """Celery task for importing manga, comic and book progress from Kavita."""
-    return import_media(kavita.importer, None, user_id, mode)
+    return import_media(_importer("kavita").importer, None, user_id, mode)
 
 
 @shared_task(name="Import from Kavita (Recurring)")
 def import_kavita_recurring(user_id):
     """Recurring import task for Kavita."""
-    return import_media(kavita.importer, None, user_id, "new")
+    return import_media(_importer("kavita").importer, None, user_id, "new")
 
 
 @shared_task(name="Import from BookOrbit")
 def import_bookorbit(user_id, mode="new"):
     """Celery task for importing reading data from BookOrbit."""
-    return import_media(bookorbit.importer, None, user_id, mode)
+    return import_media(_importer("bookorbit").importer, None, user_id, mode)
 
 
 @shared_task(name="Import from BookOrbit (Recurring)")
 def import_bookorbit_recurring(user_id):
     """Recurring import task for BookOrbit."""
-    return import_media(bookorbit.importer, None, user_id, "new")
+    return import_media(_importer("bookorbit").importer, None, user_id, "new")
 
 
 @shared_task(name="Import from Komga")
 def import_komga(user_id, mode="new"):
     """Celery task for importing book and comic reading progress from Komga."""
-    return import_media(komga.importer, None, user_id, mode)
+    return import_media(_importer("komga").importer, None, user_id, mode)
 
 
 @shared_task(name="Import from Komga (Recurring)")
 def import_komga_recurring(user_id):
     """Recurring import task for Komga."""
-    return import_media(komga.importer, None, user_id, "new")
+    return import_media(_importer("komga").importer, None, user_id, "new")
 
 
 @shared_task(name="Import from Storyteller")
 def import_storyteller(user_id, mode="new"):
     """Celery task for importing book reading progress from Storyteller."""
-    return import_media(storyteller.importer, None, user_id, mode)
+    return import_media(_importer("storyteller").importer, None, user_id, mode)
 
 
 @shared_task(name="Import from Storyteller (Recurring)")
 def import_storyteller_recurring(user_id):
     """Recurring import task for Storyteller."""
-    return import_media(storyteller.importer, None, user_id, "new")
+    return import_media(_importer("storyteller").importer, None, user_id, "new")
 
 
 @shared_task(name="Import from KOReader")
 def import_koreader(user_id, mode="new", username=None):
     """Celery task for importing book reading progress from KOReader."""
     del username
-    from integrations.imports import koreader
-
-    return import_media(koreader.importer, None, user_id, mode)
+    return import_media(_importer("koreader").importer, None, user_id, mode)
 
 
 def _run_stremio_import(user_id, mode, *, on_cache_error):
@@ -1268,7 +1327,7 @@ def _run_stremio_import(user_id, mode, *, on_cache_error):
         logger.info("stremio_import status=already_running user_id=%s", user_id)
         return "Skipped: Stremio import already in progress"
     try:
-        return import_media(stremio.importer, None, user_id, mode)
+        return import_media(_importer("stremio").importer, None, user_id, mode)
     finally:
         cache_safety.release_lock(lock_key)
 
@@ -1323,7 +1382,7 @@ def import_pocketcasts(user_id, mode="new"):
         )
         return "Skipped: import already in progress"
     try:
-        return import_media(pocketcasts.importer, None, user_id, mode)
+        return import_media(_importer("pocketcasts").importer, None, user_id, mode)
     finally:
         cache_safety.release_lock(lock_key)
 
@@ -1360,7 +1419,7 @@ def import_pocketcasts_history(user_id):
         )
         return "Skipped: import already in progress"
     try:
-        return import_media(pocketcasts.importer, None, user_id, "new")
+        return import_media(_importer("pocketcasts").importer, None, user_id, "new")
     finally:
         cache_safety.release_lock(lock_key)
 
@@ -1381,7 +1440,7 @@ def import_gpodder(user_id, mode="new"):
         logger.info("GPodder import already running for user %s, skipping", user_id)
         return "Skipped: import already in progress"
     try:
-        return import_media(gpodder.importer, None, user_id, mode)
+        return import_media(_importer("gpodder").importer, None, user_id, mode)
     finally:
         cache_safety.release_lock(lock_key)
 
@@ -1400,6 +1459,6 @@ def import_gpodder_recurring(user_id):
         logger.info("GPodder import already running for user %s, skipping", user_id)
         return "Skipped: import already in progress"
     try:
-        return import_media(gpodder.importer, None, user_id, "new")
+        return import_media(_importer("gpodder").importer, None, user_id, "new")
     finally:
         cache_safety.release_lock(lock_key)
