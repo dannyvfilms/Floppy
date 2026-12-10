@@ -1695,7 +1695,7 @@ def media_details(
             ),
         )
         if user_medias:
-            user_medias.sort(key=helpers.entry_activity_key, reverse=True)
+            user_medias.sort(key=helpers.current_entry_key, reverse=True)
         current_instance = user_medias[0] if user_medias else None
 
     if current_instance is not None:
@@ -1716,7 +1716,12 @@ def media_details(
     ):
         runtime_media = current_instance
         if runtime_media is None and detail_item is not None:
-            runtime_model = apps.get_model(app_label="app", model_name=media_type)
+            # Grouped anime is a show row under an anime route, so the
+            # wrapper follows the item's type.
+            runtime_model = apps.get_model(
+                app_label="app",
+                model_name=detail_item.media_type,
+            )
             runtime_media = runtime_model(item=detail_item)
 
         if runtime_media is not None and isinstance(media_metadata, dict):
@@ -2136,6 +2141,7 @@ def media_details(
             and detail_item.media_type == MediaTypes.ANIME.value
             and display_provider in {Sources.TMDB.value, Sources.TVDB.value}
             and grouped_preview
+            and (grouped_preview_target or {}).get("season_number") is not None
             and Anime.objects.filter(user=request.user, item=detail_item).exists()
         )
 

@@ -1,13 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
-import {
-  StatisticsMediaTypeOverview,
-  StatisticsStudioFootprint,
-  StatisticsTasteSignals,
-} from './StatisticsSections';
+import { StatisticsMediaTypeOverview } from './StatisticsSections';
 import { rootStyle } from './rootStyle.web';
-
-const CSRF_COOKIE = 'csrftoken';
 
 function themeRadius(css) {
   const value = parseFloat(css.getPropertyValue('--theme-radius'));
@@ -50,45 +44,8 @@ function readPalette() {
   };
 }
 
-function readCookie(name) {
-  const row = document.cookie
-    .split('; ')
-    .find(cookie => cookie.startsWith(`${name}=`));
-  return row ? decodeURIComponent(row.slice(name.length + 1)) : '';
-}
-
-function mediaTypeParam() {
-  return new URLSearchParams(window.location.search).get('media-type') || '';
-}
-
-async function postSection(url, fields, query) {
-  const body = new URLSearchParams();
-  Object.entries({ ...query, ...fields }).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && value !== '') {
-      body.set(key, value);
-    }
-  });
-  const response = await fetch(url, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/x-www-form-urlencoded',
-      'X-CSRFToken': readCookie(CSRF_COOKIE),
-      'X-Requested-With': 'XMLHttpRequest',
-    },
-    body: body.toString(),
-  });
-  const data = await response.json().catch(() => null);
-  if (!response.ok || !data?.success) {
-    throw new Error(data?.error || 'The server could not refresh this section.');
-  }
-  return data;
-}
-
-function Adapter({ host, props }) {
+function Adapter({ props }) {
   const [palette, setPalette] = useState(readPalette);
-  const [model, setModel] = useState(props);
 
   useEffect(() => {
     const update = () => setPalette(readPalette());
@@ -105,88 +62,7 @@ function Adapter({ host, props }) {
     };
   }, []);
 
-  const section = host.dataset.section || 'overview';
-  const updateUrl = host.dataset.updateUrl || '';
-  const query = useMemo(() => ({
-    range_name: host.dataset.rangeName || '',
-    start_date: host.dataset.startDate || '',
-    end_date: host.dataset.endDate || '',
-  }), [host]);
-
-  const selectedSort = useRef(model.selected);
-  useEffect(() => {
-    selectedSort.current = model.selected;
-  }, [model.selected]);
-  useEffect(() => setModel(props), [props]);
-
-  useEffect(() => {
-    if (!updateUrl || (section !== 'studioFootprint' && section !== 'tasteSignals')) {
-      return undefined;
-    }
-    let cancelled = false;
-    const refreshForMediaTypes = async () => {
-      try {
-        const data = await postSection(
-          updateUrl,
-          { sort_by: selectedSort.current, media_type: mediaTypeParam() },
-          query,
-        );
-        if (cancelled) return;
-        const next = section === 'studioFootprint'
-          ? data.studio_footprint
-          : data.taste_signals;
-        if (next) setModel(next);
-      } catch (error) {
-        console.error('Statistics section could not refresh', error);
-      }
-    };
-    window.addEventListener('stats-media-type-changed', refreshForMediaTypes);
-    return () => {
-      cancelled = true;
-      window.removeEventListener('stats-media-type-changed', refreshForMediaTypes);
-    };
-  }, [query, section, updateUrl]);
-
-  function openItem(item) {
-    if (item?.href) window.location.assign(item.href);
-  }
-
-  async function changeSort(sortBy) {
-    if (!updateUrl) return;
-    const previous = model;
-    setModel({ ...model, selected: sortBy });
-    try {
-      const data = await postSection(
-        updateUrl,
-        { sort_by: sortBy, media_type: mediaTypeParam() },
-        query,
-      );
-      const next = section === 'studioFootprint'
-        ? data.studio_footprint
-        : data.taste_signals;
-      if (next) setModel(next);
-    } catch (error) {
-      setModel(previous);
-      console.error('Statistics section sort could not be saved', error);
-    }
-  }
-
-  if (section === 'studioFootprint') {
-    return <StatisticsStudioFootprint
-      model={model}
-      palette={palette}
-      onSortChange={changeSort} bare />;
-  }
-  if (section === 'tasteSignals') {
-    return <StatisticsTasteSignals
-      model={model}
-      palette={palette}
-      onSortChange={changeSort} bare />;
-  }
-  return <StatisticsMediaTypeOverview
-    model={model}
-    palette={palette}
-    onSelectItem={openItem} />;
+  return <StatisticsMediaTypeOverview model={props} palette={palette} />;
 }
 
 export function mountStatisticsSections(host, props) {
@@ -196,5 +72,5 @@ export function mountStatisticsSections(host, props) {
     host.style.display = 'none';
     return null;
   }
-  return mountRoot(host, <Adapter host={host} props={props} />);
+  return mountRoot(host, <Adapter props={props} />);
 }

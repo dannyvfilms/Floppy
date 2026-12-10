@@ -104,6 +104,23 @@ class BookOrbitImporterTests(TestCase):
     def _entry(self, title):
         return Book.objects.get(user=self.user, item__title=title)
 
+    def test_a_reread_book_updates_only_its_newest_entry(self):
+        self._sync(_book(1, "read"))
+        first = self._entry("Book 1")
+        second = Book.objects.create(
+            user=self.user,
+            item=first.item,
+            status=Status.IN_PROGRESS.value,
+        )
+
+        self._sync(_book(1, "reading", progress=50))
+
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(second.progress, 100)
+        self.assertEqual(first.status, Status.COMPLETED.value)
+        self.assertEqual(Book.objects.filter(user=self.user).count(), 2)
+
     def test_query_asks_for_every_status_with_the_bearer_key(self):
         self._sync(_book(1, "want_to_read"))
 
@@ -235,6 +252,77 @@ class BookOrbitImporterTests(TestCase):
         self.assertEqual(entry.item.media_id, "OL1M")
         self.assertEqual(entry.item.source, Sources.OPENLIBRARY.value)
         self.assertEqual(entry.progress, 180)
+
+    def test_openlibrary_aiohttp_outage_skips_book_instead_of_failing_import(self):
+        """An Open Library aiohttp disconnect skips only that book and continues."""
+        import aiohttp
+
+        session = MagicMock()
+        session.__aenter__.return_value = session
+        session.__aexit__.return_value = None
+        session.get.side_effect = aiohttp.ClientConnectorError(
+            MagicMock(),
+            OSError("Connection reset by peer"),
+        )
+
+        def fake_search(media_type, query, page, source):
+            if source == Sources.OPENLIBRARY.value:
+                if "Book 1" in query or "9780000000001" in query:
+                    return {
+                        "results": [
+                            {
+                                "media_id": "OL1M",
+                                "source": Sources.OPENLIBRARY.value,
+                                "title": "Book 1",
+                            },
+                        ],
+                    }
+                return {"results": []}
+            raise bookorbit.services.ProviderAPIError(
+                source,
+                RuntimeError("Provider unavailable"),
+            )
+
+        def fake_api_request(provider, method, url, **kwargs):
+            if provider == Sources.OPENLIBRARY.value:
+                if url.endswith("/books/OL1M.json"):
+                    return {"title": "Book 1", "works": [{"key": "/works/OL1W"}]}
+                if url.endswith("/works/OL1W.json"):
+                    return {"key": "/works/OL1W"}
+            raise AssertionError(f"Unexpected call: {provider} {method} {url}")
+
+        with (
+            patch.object(
+                bookorbit.BookOrbitImporter,
+                "__init__",
+                autospec=True,
+                side_effect=_with_enrichment,
+            ),
+            patch(
+                "integrations.imports.storygraph.BOOK_METADATA_PROVIDER_ORDER",
+                (Sources.OPENLIBRARY.value,),
+            ),
+            patch("app.providers.services.search", side_effect=fake_search),
+            patch("app.providers.openlibrary.cache.get", return_value=None),
+            patch("app.providers.openlibrary.cache.set"),
+            patch(
+                "app.providers.openlibrary.services.api_request",
+                side_effect=fake_api_request,
+            ),
+            patch("aiohttp.ClientSession", return_value=session),
+        ):
+            counts, _ = self._sync(
+                _book(1, "reading", progress=25, isbn13="9780000000001"),
+                _book(2, "reading", progress=50, title="Book 2", isbn13=None),
+            )
+
+        self.assertEqual(counts["created"], 1)
+        self.assertFalse(
+            Book.objects.filter(user=self.user, item__title="Book 1").exists(),
+        )
+        self.assertTrue(
+            Book.objects.filter(user=self.user, item__title="Book 2").exists(),
+        )
 
     def test_audiobook_counts_minutes_and_imports_listening_sessions(self):
         """An audio copy is its own item, apart from the ebook of the same title."""

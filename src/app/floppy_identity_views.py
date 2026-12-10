@@ -24,6 +24,7 @@ from app.services.floppy_identity import (
     can_view_identity,
     can_view_private_item,
     identity_controls,
+    record_key,
     resolve_identity,
     set_relationship,
     source_identities,
@@ -216,6 +217,14 @@ def detail(request, kind, public_id):
             )
         elif viewer and model.get("metadata_field_url_template"):
             props["csrf"] = get_token(request)
+        if item := identity.item:
+            props["record"] = record_key(
+                item.source,
+                identity.kind,
+                item.media_id,
+                item.season_number,
+                item.episode_number,
+            )
         request.floppy_controls = props
     if not identity.item_id:
         return render(

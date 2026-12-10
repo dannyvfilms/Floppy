@@ -8,8 +8,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { MediaCard } from './MediaCard';
-import { rankedRowModel } from './cardModels';
 import { Title } from './Title';
 import { StatisticsState } from './StatisticsSummary';
 import { StatisticsHoursChart } from './StatisticsCharts';
@@ -77,15 +75,16 @@ function mergeLabels(labels) {
 }
 
 function mergePalette(palette) {
-  return { ...DEFAULT_PALETTE, ...(palette || {}) };
+  const merged = { ...DEFAULT_PALETTE, ...(palette || {}) };
+  // Neither host passes menu colors, so follow its page and border colors
+  // rather than leaving the sort control dark on a light theme.
+  merged.menuSurface = palette?.menuSurface || merged.background;
+  merged.menuBorder = palette?.menuBorder || merged.border;
+  return merged;
 }
 
 function text(value) {
   return value === null || value === undefined ? '' : String(value);
-}
-
-function plural(count, one, many) {
-  return Number(count) === 1 ? one : many;
 }
 
 export function SortMenu({ options = [], selected, palette, onChange, label, bare = false }) {
@@ -150,27 +149,6 @@ function SectionCard({ title, copy, palette, headerRight, children, padding }) {
       <SectionHeader title={title} copy={copy} palette={palette} headerRight={headerRight} />
     </View>
     {children}
-  </View>;
-}
-
-function SubHeader({ icon, iconColor, label, palette }) {
-  return <View style={styles.subHeader}>
-    <Text style={[styles.subHeaderIcon, { color: iconColor }]}>{icon}</Text>
-    <Text style={[styles.subHeaderLabel, { color: palette.text }]}>{label}</Text>
-  </View>;
-}
-
-function RankedBarRow({
-  rank, label, labelWidth, percent, color, value, valueWidth, palette,
-}) {
-  return <View accessible accessibilityLabel={`${label} ${value} ${percent}%`} style={styles.rankedRow}>
-    <Text style={[styles.rank, { color: palette.textMuted }]}>{rank}</Text>
-    <Text numberOfLines={1} style={[styles.rankedName, { color: palette.text, width: labelWidth }]}>{label}</Text>
-    <View style={[styles.metricTrack, { backgroundColor: 'rgba(255,255,255,0.07)' }]}>
-      <View style={[styles.metricFill, { width: `${Math.max(0, Math.min(100, percent))}%`, backgroundColor: color }]} />
-    </View>
-    <Text numberOfLines={1} style={[styles.rankedValue, { color: palette.text, minWidth: valueWidth }]}>{value}</Text>
-    <Text style={[styles.rankedPercent, { color: palette.textMuted }]}>{percent}%</Text>
   </View>;
 }
 
@@ -287,208 +265,30 @@ export function StatisticsRoleLeaders({
   </SectionCard>;
 }
 
-export function StatisticsStudioFootprint({
-  model = {},
-  labels,
-  palette,
-  onSortChange,
-  bare = false,
-}) {
-  const copy = mergeLabels(labels);
-  const colors = mergePalette(palette);
-  const { width } = useWindowDimensions();
-  const studios = model.studios || [];
-  const options = model.sortOptions || [
-    { value: 'plays', label: copy.plays },
-    { value: 'time', label: copy.time },
-  ];
-  const summary = studios.map(studio => `${studio.name} ${studio.pct} percent, ${studio.metricLabel}`).join('. ');
-  return <View style={[styles.card, !bare && {
-    backgroundColor: colors.surface,
-    borderRadius: colors.radius,
-    padding: width >= 640 ? 24 : 16,
-  }]}>
-    <View style={styles.cardHeaderSpacing}>
-      <SectionHeader title={model.title || copy.studioTitle}
-        copy={model.copy || copy.studioCopy} palette={colors}
-        headerRight={<SortMenu options={options} selected={model.selected} palette={colors}
-          onChange={onSortChange} label={copy.studioTitle} />} />
-    </View>
-    {model.delta ? <View style={styles.studioDelta}>
-      <Text style={[styles.studioDeltaText, {
-        color: model.delta.state === 'down' ? colors.danger : colors.success,
-      }]}>{model.delta.label}</Text>
-      {model.delta.copy ? <Text style={[styles.studioDeltaCopy, { color: colors.textMuted }]}>{model.delta.copy}</Text> : null}
-    </View> : null}
-    <SubHeader icon={'\u25A3'} iconColor={colors.link} label={copy.studioTop} palette={colors} />
-    {!studios.length
-      ? <Text style={[styles.emptyCopy, { color: colors.textMuted }]}>{model.emptyCopy || copy.studioEmpty}</Text>
-      : <View accessibilityLabel={summary} style={styles.rankedList}>
-        {studios.map((studio, index) => <RankedBarRow key={studio.name || index}
-          rank={index + 1} label={studio.name} labelWidth={160} percent={studio.pct}
-          color={studio.color || colors.accent} value={studio.metricLabel}
-          valueWidth={64} palette={colors} />)}
-      </View>}
-  </View>;
-}
-
-function TastePanel({ title, icon, iconColor, rows, palette, emptyCopy, emptyCentered }) {
-  const summary = (rows || []).map(row => (
-    `${row.name || row.label} ${row.formattedDuration || `${row.plays} ${plural(row.plays, 'play', 'plays')}`}, ${row.pct} percent`
-  )).join('. ');
-  return <View style={styles.tastePanel}>
-    <SubHeader icon={icon} iconColor={iconColor} label={title} palette={palette} />
-    {!(rows || []).length
-      ? <Text style={[styles.tasteEmpty, { color: palette.textMuted }, emptyCentered && styles.centerText]}>{emptyCopy}</Text>
-      : <ScrollView style={styles.tasteScroll} showsVerticalScrollIndicator={false}>
-        <View accessibilityLabel={summary} style={styles.rankedList}>
-          {(rows || []).map((row, index) => <RankedBarRow key={`${row.name || row.label}-${index}`}
-            rank={index + 1}
-            label={row.name || row.label}
-            labelWidth={88}
-            percent={row.pct}
-            color={row.color || (title === DEFAULT_LABELS.erasTitle ? palette.eraAccent : palette.accent)}
-            value={row.formattedDuration || `${row.plays} ${plural(row.plays, 'play', 'plays')}`}
-            valueWidth={60}
-            palette={palette} />)}
-        </View>
-      </ScrollView>}
-  </View>;
-}
-
-export function StatisticsTasteSignals({
-  model = {},
-  labels,
-  palette,
-  onSortChange,
-  bare = false,
-}) {
-  const copy = mergeLabels(labels);
-  const colors = mergePalette(palette);
-  const { width } = useWindowDimensions();
-  const options = model.sortOptions || [
-    { value: 'time', label: copy.time },
-    { value: 'plays', label: copy.plays },
-  ];
-  return <View style={[styles.card, !bare && {
-    backgroundColor: colors.surface,
-    borderRadius: colors.radius,
-    padding: width >= 640 ? 24 : 16,
-  }]}>
-    <View style={styles.cardHeaderSpacing}>
-      <SectionHeader title={model.title || copy.tasteTitle}
-        copy={model.copy || copy.tasteCopy} palette={colors}
-        headerRight={<SortMenu options={options} selected={model.selected} palette={colors}
-          onChange={onSortChange} label={copy.tasteTitle} />} />
-    </View>
-    <View style={[styles.tasteGrid, width < 640 && styles.tasteGridStacked]}>
-      <View style={styles.tasteColumn}>
-        <TastePanel title={model.genresTitle || copy.genresTitle} icon={'\u25C7'} iconColor={colors.link}
-          rows={model.genres} palette={colors} emptyCopy={model.genresEmpty || copy.genresEmpty} />
-      </View>
-      <View style={styles.tasteColumn}>
-        <TastePanel title={model.erasTitle || copy.erasTitle} icon={'\u25D4'} iconColor={colors.eraIcon}
-          rows={model.eras} palette={colors} emptyCopy={model.erasEmpty || copy.erasEmpty} />
-      </View>
-    </View>
-  </View>;
-}
-
 export function StatisticsTalentSection({
   model = {},
   labels,
   palette,
   onRoleSortChange,
-  onStudioSortChange,
-  onTasteSortChange,
   onSelectPerson,
 }) {
-  const colors = mergePalette(palette);
-  const { width } = useWindowDimensions();
-  const primaryWidth = width >= 1024 ? '60%' : '100%';
-  const secondaryWidth = width >= 1024 ? '38.5%' : '100%';
-  return <View style={styles.talentGrid}>
-    <View style={{ width: primaryWidth }}>
-      <StatisticsRoleLeaders model={model.roleLeaders} labels={labels} palette={colors}
-        onSortChange={onRoleSortChange} onSelectPerson={onSelectPerson} />
-    </View>
-    <View style={{ width: secondaryWidth }}>
-      <StatisticsStudioFootprint model={model.studioFootprint} labels={labels}
-        palette={colors} onSortChange={onStudioSortChange} />
-    </View>
-    <View style={styles.talentFull}>
-      <StatisticsTasteSignals model={model.tasteSignals} labels={labels}
-        palette={colors} onSortChange={onTasteSortChange} />
-    </View>
-  </View>;
+  return <StatisticsRoleLeaders model={model.roleLeaders} labels={labels} palette={mergePalette(palette)}
+    onSortChange={onRoleSortChange} onSelectPerson={onSelectPerson} />;
 }
 
-function OverviewPanel({ panel, palette, onSelectItem }) {
-  const items = panel.items || [];
-  const summary = items.map(item => `${item.title} ${item.subtitle || item.value || ''}`.trim()).join('. ');
-  return <View testID="statistics-overview-panel" style={[styles.overviewPanel, { backgroundColor: palette.surfaceStrong, borderRadius: palette.radius }]}>
-    <Text style={[styles.overviewPanelTitle, { color: palette.textSecondary }]}>{panel.title}</Text>
-    {!items.length
-      ? <View style={styles.overviewPanelEmpty}>
-        <Text style={[styles.overviewPanelEmptyText, { color: palette.textMuted }]}>
-          {panel.empty || DEFAULT_LABELS.noRatings}
-        </Text>
-      </View>
-      : <ScrollView style={styles.overviewPanelScroll} showsVerticalScrollIndicator={false}>
-        <View accessibilityLabel={summary}>
-          {items.map((item, index) => <MediaCard key={`${item.key || item.title}:${index}`} variant="grid"
-            model={rankedRowModel(item, index, { round: Boolean(panel.roundImages) })}
-            palette={{ ...palette, card: palette.surfaceStrong }}
-            onOpen={onSelectItem && (item.href || item.onPress) ? () => onSelectItem(item) : undefined} />)}
-        </View>
-      </ScrollView>}
-  </View>;
-}
-
-const RATED_OVERVIEW_TYPES = ['tv', 'anime', 'movie'];
-const EMPTY_PLAYED_COPY = {
-  tv: 'No TV show data available.',
-  anime: 'No anime data available.',
-  movie: 'No movie data available.',
-};
-
+// Video games are the one type with charts of their own; every other
+// per-type figure lives in the rankings and insight sheets.
 export function StatisticsMediaTypeOverview({
   model = {},
   labels,
   palette,
-  onSelectItem,
   bare = false,
 }) {
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
   const { width } = useWindowDimensions();
-  const charts = model.charts || [];
-  const providedPanels = model.panels || [];
-  const panels = providedPanels.slice();
-  // Release always shows the Most Played / Top Rated pair for rated types.
-  if (RATED_OVERVIEW_TYPES.includes(model.typeValue)
-    && !panels.some(panel => panel.key === `${model.typeValue}-top-rated`)) {
-    panels.push({
-      key: `${model.typeValue}-top-rated`,
-      title: 'Top Rated',
-      items: [],
-      empty: copy.noRatings,
-    });
-  }
-  if (RATED_OVERVIEW_TYPES.includes(model.typeValue)
-    && !panels.some(panel => panel.key === `${model.typeValue}-most-played`)) {
-    panels.unshift({
-      key: `${model.typeValue}-most-played`,
-      title: 'Most Played',
-      items: [],
-      empty: EMPTY_PLAYED_COPY[model.typeValue] || copy.overviewEmpty,
-    });
-  }
-  const facts = model.facts || [];
-  const hasContent = charts.some(chart => (chart.labels || []).length)
-    || panels.some(panel => (panel.items || []).length)
-    || facts.length;
-  const stacked = width < 768;
+  const charts = (model.charts || []).filter(chart => (chart.labels || []).length);
+  if (!charts.length) return null;
   return <View style={[styles.overviewCard, !bare && {
     backgroundColor: colors.surface,
     borderRadius: colors.radius,
@@ -499,45 +299,22 @@ export function StatisticsMediaTypeOverview({
       <Title size="bar" color={colors.text} style={styles.overviewHeading}>{model.title || copy.overviewTitle}</Title>
       {model.rangeLabel ? <Text style={[styles.overviewRange, { color: colors.textMuted }]}>{model.rangeLabel}</Text> : null}
     </View>
-    {!hasContent
-      ? <Text style={[styles.emptyCopy, { color: colors.textMuted }]}>{model.emptyCopy || copy.overviewEmpty}</Text>
-      : <View style={styles.overviewBody}>
-        {facts.length ? <View style={[styles.factGrid, stacked && styles.factGridStacked]}>
-          {facts.map(fact => <View key={fact.key || fact.label}
-            accessible accessibilityLabel={`${fact.label}: ${fact.value}`}
-            style={[styles.factCard, { backgroundColor: colors.surfaceStrong, borderRadius: colors.radius }]}>
-            <Text style={[styles.factLabel, { color: colors.textSecondary }]}>{fact.label}</Text>
-            <Text style={[styles.factValue, { color: colors.text }]}>{fact.value}</Text>
-            {fact.copy ? <Text style={[styles.factCopy, { color: colors.textMuted }]}>{fact.copy}</Text> : null}
-          </View>)}
-        </View> : null}
-        {charts.map(chart => <View key={chart.key || chart.title}
-          style={[styles.overviewChartPanel, { backgroundColor: colors.surfaceStrong, borderRadius: colors.radius }]}>
-          <Text style={[styles.overviewPanelTitle, { color: colors.textSecondary }]}>{chart.title}</Text>
-          <StatisticsHoursChart chart={chart} labels={labels} palette={colors} flat />
-        </View>)}
-        {panels.length ? <View style={[styles.panelGrid, stacked && styles.panelGridStacked]}>
-          {panels.map(panel => <View key={panel.key || panel.title} style={[styles.panelCell, stacked && styles.panelCellStacked]}>
-            <OverviewPanel panel={panel} palette={colors} onSelectItem={onSelectItem} />
-          </View>)}
-        </View> : null}
-      </View>}
+    <View style={styles.overviewBody}>
+      {charts.map(chart => <View key={chart.key || chart.title}
+        style={[styles.overviewChartPanel, { backgroundColor: colors.surfaceStrong, borderRadius: colors.radius }]}>
+        <Text style={[styles.overviewPanelTitle, { color: colors.textSecondary }]}>{chart.title}</Text>
+        <StatisticsHoursChart chart={chart} labels={labels} palette={colors} flat />
+      </View>)}
+    </View>
   </View>;
 }
 
-export function StatisticsMediaTypeOverviews({
-  model = {},
-  labels,
-  palette,
-  onSelectItem,
-}) {
+export function StatisticsMediaTypeOverviews({ model = {}, labels, palette }) {
   const overviews = model.items || [];
-  if (!overviews.length) {
-    return <StatisticsState kind="empty" labels={model.stateLabels} palette={mergePalette(palette)} />;
-  }
+  if (!overviews.length) return null;
   return <View style={styles.overviewList}>
     {overviews.map(overview => <StatisticsMediaTypeOverview key={overview.id || overview.typeLabel}
-      model={overview} labels={labels} palette={palette} onSelectItem={onSelectItem} />)}
+      model={overview} labels={labels} palette={palette} />)}
   </View>;
 }
 

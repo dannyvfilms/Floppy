@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { HistoryRow } from './HistoryRow';
 import { Icon } from './Icon';
@@ -9,7 +9,7 @@ import { ToolbarMenu } from './StatisticsToolbar';
 
 const ROW_HEIGHT = 76;
 const VISIBLE_ROWS = 6;
-const CONTENT_MODES = { overall: 'Highlight', time: 'Combined', rated: 'Rated' };
+const CONTENT_MODES = { overall: 'Highlight', time: 'Combined', rated: 'Rated', types: 'Media Types' };
 const TYPE_COLORS = {
   movie: 'warning', tv: 'success', anime: 'link', game: 'ratingStar',
   podcast: 'link', music: 'streak', book: 'success', manga: 'streak',
@@ -24,7 +24,7 @@ const TYPE_ICONS = {
   podcast: 'audioLines', music: 'disc', book: 'book', manga: 'book', comic: 'book',
 };
 const INTEREST_LABELS = {
-  genres: 'Genre', tags: 'Tag', years: 'Release Year', countries: 'Country',
+  genres: 'Genre', tags: 'Tag', studios: 'Studio', authors: 'Author', years: 'Release Year', decades: 'Decade', countries: 'Country',
   languages: 'Language', platforms: 'Platform', artists: 'Artist', albums: 'Album',
 };
 const INTEREST_UNITS = { platforms: 'game', artists: 'track', albums: 'track' };
@@ -79,6 +79,27 @@ function interestRows(groups, kinds, contributors) {
     return { ...row, landscape: selected?.landscape, artworkTypeLabel: selected?.typeLabel,
       artworkKind: selected?.kind };
   });
+}
+
+// One row per media type, from complete totals rather than the ranked titles.
+function mediaTypeRows(data, kinds) {
+  return kinds.filter(kind => data.totals?.[kind] > 0).map(kind => {
+    const leaders = data.content?.[kind] || [];
+    const art = leaders.find(row => row.image);
+    const label = data.typeLabels?.[kind] || leaders[0]?.typeLabel || kind;
+    const total = data.counts?.[kind];
+    return {
+      key: `type:${kind}`,
+      kind,
+      title: label,
+      typeLabel: 'Media Type',
+      minutes: data.totals[kind],
+      count: total?.count || 0,
+      unit: total?.count === 1 ? total.unit.replace(/s$/, '') : total?.unit,
+      image: art?.image,
+      landscape: art?.landscape,
+    };
+  }).sort(timeOrder);
 }
 
 function supportingText(row) {
@@ -150,7 +171,10 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
     overall: overallRows.sort(timeOrder),
     time: timeRows.sort(timeOrder).slice(0, 20),
     rated: ratedRows.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)).slice(0, 20),
+    types: mediaTypeRows(data, kinds),
   };
+  // One selected type has nothing to compare.
+  if (content.types.length < 2) content.types = [];
   const contentKeys = Object.keys(CONTENT_MODES).filter(key => content[key]?.length);
   const interestKeys = Object.keys(data.interestModes || {}).filter(key =>
     kinds.some(kind => data.interests?.[key]?.[kind]?.length));
@@ -176,11 +200,16 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
     onDismissed: () => { if (!detailOpen) setDetail(null); },
     children: <>
       {detail.summary ? <Text style={[styles.detailTotal, { color: palette.link }]}>{detail.summary}</Text> : null}
-      <Text accessibilityRole="header" style={[styles.headingTitle, { color: palette.text }]}>{detail.heading}</Text>
+      {detail.person && onOpenItem ? <Pressable testID="stats-author-profile" accessibilityRole="link"
+        onPress={() => { setDetailOpen(false); onOpenItem({ person: detail.person, href: detail.person.href }); }}>
+        <Text style={[styles.profileLink, { color: palette.link }]}>View author {'\u2192'}</Text>
+      </Pressable> : null}
+      {detail.rows.length ? <Text accessibilityRole="header"
+        style={[styles.headingTitle, { color: palette.text }]}>{detail.heading}</Text> : null}
       <RankedRows rows={detail.rows} palette={palette} narrow testID="stats-ranking-detail" limit={false}
         denominator={detail.denominator} onSelect={onOpenItem && (row => { setDetailOpen(false); onOpenItem(row); })} />
       {detail.count > detail.rows.length ? <Text style={{ color: palette.textMuted }}>
-        {detail.count.toLocaleString()} contributing titles
+        {detail.count.toLocaleString()} contributing {detail.count === 1 ? 'title' : 'titles'}
       </Text> : null}
     </>,
   };
@@ -191,7 +220,14 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
         icon="trophy" tint={palette.ratingStar} palette={palette}
         menu={modeMenu('top-content', contentTitle, CONTENT_MODES, contentKeys, activeContent, setContentMode)} />
       <RankedRows rows={content[activeContent]} palette={palette} narrow={narrow} testID="stats-top-content"
-        denominator={total} onSelect={row => openDetail({
+        denominator={total} onSelect={row => openDetail(activeContent === 'types' ? {
+          title: row.title,
+          heading: 'Top contributing content',
+          subtitle: rangeLabel,
+          summary: supportingText(row),
+          rows: data.content?.[row.kind] || [],
+          denominator: row.minutes,
+        } : {
           title: row.typeLabel,
           heading: 'Top ranked content',
           subtitle: [CONTENT_MODES[activeContent], rangeLabel].filter(Boolean).join(' · '),
@@ -213,9 +249,10 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
           title: row.title,
           heading: 'Top contributing content',
           subtitle: [row.typeLabel, rangeLabel].filter(Boolean).join(' · '),
-          summary: duration(row.minutes),
+          summary: row.minutes > 0 ? duration(row.minutes) : '',
           count: row.count,
           rows: row.rows,
+          person: row.person,
         })} />
     </View> : null}
     {sheet ? (renderSheet ? renderSheet(sheet) : <RatingSheet open={sheet.open} title={sheet.title} subtitle={sheet.subtitle}
@@ -239,4 +276,5 @@ const styles = StyleSheet.create({
   metricValue: { fontSize: 15, lineHeight: 18, fontWeight: '700' },
   track: { width: '100%', height: 5, borderRadius: 3 },
   detailTotal: { fontSize: 26, lineHeight: 30, fontWeight: '700' },
+  profileLink: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
 });

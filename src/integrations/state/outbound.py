@@ -59,6 +59,7 @@ from integrations.state.adapters.base import (
     TerminalAdapterError,
     TransientAdapterError,
 )
+from integrations.state.adapters.jellyfin import JellyfinStateAdapter
 
 logger = logging.getLogger(__name__)
 
@@ -558,6 +559,14 @@ def run_delivery(delivery_id):
             OutboundDeliveryStatus.SKIPPED.value,
             error="No adapter available for this binding",
         )
+
+    if (
+        delivery.operation == "watched"
+        and delivery.intent
+        and isinstance(adapter, JellyfinStateAdapter)
+        and adapter.has_current_movie_unplayed_mark(delivery.item)
+    ):
+        return _finish(delivery, OutboundDeliveryStatus.SUPERSEDED.value)
 
     if _is_batch(adapter):
         _send_batch(binding, adapter, [delivery])
