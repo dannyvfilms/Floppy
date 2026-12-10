@@ -68,6 +68,13 @@ def _viewer_generation_key(user_id):
 
 def invalidate_watch_summaries(user_id=None, *, using=None):
     """After commit, invalidate the viewer's summaries or those using shared tags."""
+    if user_id is not None:
+        # A bulk writer collecting announcements (app.signals) invalidates
+        # once per user when it flushes, not once per write (#2327).
+        from app.signals import note_batched_watch_summary
+
+        if note_batched_watch_summary(user_id):
+            return
     key = TAG_GENERATION_KEY if user_id is None else _viewer_generation_key(user_id)
     transaction.on_commit(
         lambda: cache.set(key, uuid4().hex, GENERATION_TTL), using=using, robust=True,

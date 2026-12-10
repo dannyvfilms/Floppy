@@ -229,6 +229,35 @@ class YouTubeTakeoutImportTests(TestCase):
         self.assertNotIn("created", counts)
         self.assertNotIn("updated", counts)
 
+    def test_reimport_updating_many_plays_announces_once(self):
+        """Plays updated by save() during one import batch their announcement (#2327)."""
+        records = [
+            watch(f"vid{index:08d}", f"2026-03-0{day}T10:00:00Z")
+            for index in range(20)
+            for day in (1, 2)
+        ]
+        self.run_import(records)
+        self.assertEqual(VideoPlay.objects.count(), 40)
+        # Force the re-import down the per-play save path, as a file with
+        # fuller evidence for already-imported days would.
+        VideoPlay.objects.all().update(takeout_times=[], from_takeout=False)
+
+        with patch("app.signals._handle_media_cache_change") as announce:
+            with self.captureOnCommitCallbacks(execute=True):
+                self.run_import(records)
+            play_announcements = [
+                call
+                for call in announce.call_args_list
+                if call.kwargs.get("reason") == "video_play_change"
+            ]
+            self.assertEqual(len(play_announcements), 1)
+            announced = {
+                day
+                for day_keys, _styles in play_announcements[0].kwargs["history_specs"]
+                for day in day_keys
+            }
+            self.assertEqual(len(announced), 2)
+
     def test_new_plays_on_a_tracked_video_are_added(self):
         """A later export adds plays without touching the video's status or rating."""
         self.run_import([watch("vidAAAAAAAA", "2026-03-01T10:00:00Z")])
