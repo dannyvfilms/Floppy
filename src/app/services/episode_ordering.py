@@ -180,10 +180,59 @@ def preview_change(tv, order):
             "suggestions": suggestions, "watches": _review_rows(state, rows)}
 
 
+def _destinations(tv, order, catalogue, identities):
+    """Return each destination's season and episode item, reading each only once.
+
+    A long series has over a thousand destinations; looking each one up
+    separately is what made a remap outlast a web server's timeout.
+    """
+    lookup = {"media_id": order.media_id, "source": order.provider}
+    existing = {
+        (item.season_number, item.episode_number): item
+        for item in Item.objects.filter(media_type="episode", **lookup)
+    }
+    seasons, destinations = {}, {}
+    for identity in identities:
+        metadata = catalogue[identity]
+        number = metadata["season_number"]
+        if number not in seasons:
+            season_item, _ = Item.objects.get_or_create(
+                media_type="season", season_number=number, episode_number=None, **lookup,
+                defaults={"episode_order": order, "title": tv.item.title, "image": tv.item.image},
+            )
+            season = Season.all_objects.filter(related_tv=tv, item=season_item).first()
+            if season is None:
+                season = Season(related_tv=tv, item=season_item, user=tv.user, status=tv.status)
+                Season.all_objects.bulk_create([season])
+            seasons[number] = season
+        item = existing.get((number, metadata["episode_number"]))
+        if item is None:
+            item, _ = Item.objects.get_or_create(
+                media_type="episode", season_number=number,
+                episode_number=metadata["episode_number"], **lookup,
+                defaults={"episode_order": order, "provider_episode_id": identity,
+                          "title": metadata["title"], "image": metadata.get("image") or "",
+                          "runtime_minutes": metadata.get("runtime")},
+            )
+        destinations[identity] = (seasons[number], item)
+    Season.all_objects.filter(pk__in=[season.pk for season in seasons.values()]).update(
+        order_archived=False,
+    )
+    return destinations
+
+
+def _move_watches(watches):
+    """Save relocated viewings in batches."""
+    Episode.all_objects.bulk_update(
+        watches, ["item", "related_season", "order_archived", *WATCH_FIELDS], batch_size=200,
+    )
+
+
 @transaction.atomic
 def apply_change(tv, order, *, token, resolutions):
     """Apply a fully resolved preview without emitting external watch decisions."""
-    from app.services.watch_state import project_watch_state
+    from app.services.sync_lock import tracking_mutation
+    from app.services.watch_state import project_watch_states_bulk
 
     tv = TV.objects.select_for_update().get(pk=tv.pk, user_id=tv.user_id)
     order = EpisodeOrder.objects.select_for_update().get(pk=order.pk)
@@ -218,47 +267,41 @@ def apply_change(tv, order, *, token, resolutions):
                 raise ValueError(f"Explicitly resolve conflicting {field}")
     if seen != by_id.keys():
         raise ValueError("Every watch must be resolved exactly once")
-    Episode.all_objects.filter(pk__in=by_id).update(order_archived=True)
-    Season.all_objects.filter(related_tv=tv).update(order_archived=True)
     touched = {row.item_id for row in rows}
-    created = []
-    for resolution in resolutions:
-        if resolution.get("archive"):
-            continue
-        source = by_id[resolution["watch_ids"][0]]
-        values = {field: getattr(source, field) for field in WATCH_FIELDS}
-        values.update(resolution.get("fields", {}))
-        for index, identity in enumerate(resolution["episode_ids"]):
-            metadata = catalogue[identity]
-            season_item, _ = Item.objects.get_or_create(
-                media_id=order.media_id, source=order.provider, media_type="season",
-                season_number=metadata["season_number"], episode_number=None,
-                defaults={"episode_order": order, "title": tv.item.title, "image": tv.item.image},
-            )
-            season = Season.all_objects.filter(related_tv=tv, item=season_item).first()
-            if season is None:
-                season = Season(related_tv=tv, item=season_item, user=tv.user, status=tv.status)
-                Season.all_objects.bulk_create([season])
-            Season.all_objects.filter(pk=season.pk).update(order_archived=False)
-            item, _ = Item.objects.get_or_create(
-                media_id=order.media_id, source=order.provider, media_type="episode",
-                season_number=metadata["season_number"], episode_number=metadata["episode_number"],
-                defaults={"episode_order": order, "provider_episode_id": identity,
-                          "title": metadata["title"], "image": metadata.get("image") or "",
-                          "runtime_minutes": metadata.get("runtime")},
-            )
-            touched.add(item.pk)
-            if index == 0:
-                Episode.all_objects.filter(pk=source.pk).update(
-                    item=item, related_season=season, order_archived=False, **values,
-                )
-            else:
-                clone = Episode(item=item, related_season=season, **values)
-                clone.full_clean(exclude=["watch_operation_id"])
-                Episode.all_objects.bulk_create([clone])
-                created.append(clone.pk)
-                Episode.objects.filter(pk=clone.pk).update(created_at=source.created_at)
-    TV.objects.filter(pk=tv.pk).update(active_episode_order=order)
+    moved_days = [row.end_date for row in rows]
+    created, moved = [], []
+    # One publish boundary for the whole remap, so sync connections receive the
+    # result once instead of after every row.
+    with tracking_mutation(Episode.all_objects.filter(related_season__related_tv=tv)):
+        Episode.all_objects.filter(pk__in=by_id).update(order_archived=True)
+        Season.all_objects.filter(related_tv=tv).update(order_archived=True)
+        destinations = _destinations(tv, order, catalogue, [
+            identity for resolution in resolutions if not resolution.get("archive")
+            for identity in resolution["episode_ids"]
+        ])
+        for resolution in resolutions:
+            if resolution.get("archive"):
+                continue
+            source = by_id[resolution["watch_ids"][0]]
+            values = {field: getattr(source, field) for field in WATCH_FIELDS}
+            values.update(resolution.get("fields", {}))
+            for index, identity in enumerate(resolution["episode_ids"]):
+                season, item = destinations[identity]
+                touched.add(item.pk)
+                if index == 0:
+                    source.item, source.related_season = item, season
+                    source.order_archived = False
+                    for field, value in values.items():
+                        setattr(source, field, value)
+                    moved.append(source)
+                else:
+                    clone = Episode(item=item, related_season=season, **values)
+                    clone.full_clean(exclude=["watch_operation_id"])
+                    Episode.all_objects.bulk_create([clone])
+                    created.append(clone.pk)
+                    Episode.objects.filter(pk=clone.pk).update(created_at=source.created_at)
+        _move_watches(moved)
+        TV.objects.filter(pk=tv.pk).update(active_episode_order=order)
     journal = EpisodeOrderChange.objects.create(
         user=tv.user, tv=tv, order=order,
         # A combination carries the kept viewing's dates and scores.
@@ -267,13 +310,14 @@ def apply_change(tv, order, *, token, resolutions):
             {**before, "created_watch_ids": created}, cls=DjangoJSONEncoder,
         )),
     )
-    for item in Item.objects.filter(pk__in=touched):
-        project_watch_state(tv.user, item, record_changes=False)
+    project_watch_states_bulk(
+        tv.user, Item.objects.filter(pk__in=touched), record_changes=False,
+    )
     journal.before_state = {**journal.before_state, "after_watches": {
         str(row.pk): _watch_values(row) for row in _watches(tv)
     }}
     journal.save(update_fields=["before_state"])
-    moved_days = [row.end_date for row in rows] + [
+    moved_days += [
         resolution.get("fields", {}).get("end_date") for resolution in resolutions
     ]
     _announce_order_change(tv, moved_days)
@@ -348,7 +392,8 @@ def revert_change(tv):
     """Undo the latest order change, refusing once newer viewings depend on it."""
     from django.utils.dateparse import parse_datetime
 
-    from app.services.watch_state import project_watch_state
+    from app.services.sync_lock import tracking_mutation
+    from app.services.watch_state import project_watch_states_bulk
 
     tv = TV.objects.select_for_update().get(pk=tv.pk, user_id=tv.user_id)
     change = latest_reversible_change(tv)
@@ -363,30 +408,36 @@ def revert_change(tv):
         raise ValueError(blocker)
     touched = {row.item_id for row in current}
     moved_days = [row.end_date for row in current]
-    Episode.all_objects.filter(pk__in=created).delete()
-    for watch_id, row in restored.items():
-        values = {field: row[field] for field in WATCH_FIELDS}
-        for field in ("start_date", "end_date"):
-            if isinstance(values[field], str):
-                values[field] = parse_datetime(values[field])
-        Episode.all_objects.filter(pk=watch_id).update(
-            item_id=row["item_id"], related_season_id=row["related_season_id"],
-            order_archived=False, **values,
-        )
-        touched.add(row["item_id"])
-        moved_days.append(values["end_date"])
     previous = before["active_order"]
-    Season.all_objects.filter(related_tv=tv, item__episode_order_id=change.order_id).update(
-        order_archived=True,
-    )
-    Season.all_objects.filter(related_tv=tv).filter(
-        Q(pk__in={row["related_season_id"] for row in restored.values()})
-        | Q(item__episode_order_id=previous),
-    ).update(order_archived=False)
-    TV.objects.filter(pk=tv.pk).update(active_episode_order=previous)
+    with tracking_mutation(Episode.all_objects.filter(related_season__related_tv=tv)):
+        Episode.all_objects.filter(pk__in=created).delete()
+        watches = Episode.all_objects.in_bulk(restored)
+        for watch_id, watch in watches.items():
+            row = restored[watch_id]
+            values = {field: row[field] for field in WATCH_FIELDS}
+            for field in ("start_date", "end_date"):
+                if isinstance(values[field], str):
+                    values[field] = parse_datetime(values[field])
+            watch.item_id = row["item_id"]
+            watch.related_season_id = row["related_season_id"]
+            watch.order_archived = False
+            for field, value in values.items():
+                setattr(watch, field, value)
+            touched.add(row["item_id"])
+            moved_days.append(values["end_date"])
+        _move_watches(list(watches.values()))
+        Season.all_objects.filter(related_tv=tv, item__episode_order_id=change.order_id).update(
+            order_archived=True,
+        )
+        Season.all_objects.filter(related_tv=tv).filter(
+            Q(pk__in={row["related_season_id"] for row in restored.values()})
+            | Q(item__episode_order_id=previous),
+        ).update(order_archived=False)
+        TV.objects.filter(pk=tv.pk).update(active_episode_order=previous)
     change.before_state = {**before, "reverted": True}
     change.save(update_fields=["before_state"])
-    for item in Item.objects.filter(pk__in=touched):
-        project_watch_state(tv.user, item, record_changes=False)
+    project_watch_states_bulk(
+        tv.user, Item.objects.filter(pk__in=touched), record_changes=False,
+    )
     _announce_order_change(tv, moved_days)
     return change
