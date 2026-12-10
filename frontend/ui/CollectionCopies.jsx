@@ -531,10 +531,10 @@ function collectionResolution(value) {
 
 // Props-only presentation shared by native and web adapters.
 // The Collection Summary card: a title, a segmented bar, one line under it and a breakdown
-// that opens. The Statistics insight sheets draw each of their sections with it.
-// `segments={null}` leaves the bar out for a section with nothing to split.
-export function CollectionSummaryCard({ title, meta, segments = [], fill = 100, caption, label, palette: suppliedPalette, variant = 'native', children }) {
-  const [expanded, setExpanded] = useState(false);
+// that opens. The Statistics insight sheets and the List Information panel draw their
+// sections with it. `segments={null}` leaves the bar out for a section with nothing to split.
+export function CollectionSummaryCard({ title, meta, segments = [], fill = 100, caption, label, defaultExpanded = false, palette: suppliedPalette, variant = 'native', children }) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const palette = mergePalette(suppliedPalette);
   return <CollectionCardSurface palette={palette} variant={variant}>
     <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded}
