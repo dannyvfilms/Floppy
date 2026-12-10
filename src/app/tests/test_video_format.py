@@ -223,3 +223,36 @@ class BackfillMigrationTests(TestCase):
                 (item.video_format, item.video_format_source), (fmt, source),
                 item.media_id,
             )
+
+
+class FilterBarSectionTests(TestCase):
+    """The web library's shared FilterBar gains the Format section."""
+
+    def test_video_format_section_carries_options_and_state(self):
+        from app.filter_bar import build_filter_bar_props
+
+        context = {
+            "media_type": "video",
+            "filter_data": {
+                "show_video_formats": True,
+                "video_formats": [
+                    {"value": "short", "label": "Short-form"},
+                    {"value": "unknown", "label": "Unknown"},
+                ],
+                "sources": [],
+                "genres": [],
+            },
+            "media_list_filter_state": {"video_format": "short"},
+        }
+        props = build_filter_bar_props(
+            context, endpoint="/medialist/video", target="#items",
+            form_id="filter-form", surface="library",
+        )
+        section = next(
+            s for s in props["options"]["sections"] if s["key"] == "video_format"
+        )
+        self.assertEqual(section["label"], "Format")
+        self.assertEqual(
+            [o["value"] for o in section["options"]], ["short", "unknown"],
+        )
+        self.assertEqual(props["filters"]["fields"]["video_format"], "short")
