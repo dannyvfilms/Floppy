@@ -420,6 +420,7 @@ Floppy is a Django 5.2 app for self-hosted media tracking with Celery workers an
 - `upstream` (formerly named `dev` in this fork) must be an exact mirror of `FuzzyGrim/Yamtrack:dev`. Never commit to it, target it with a PR, or add fork-only edits. Refresh it only by exact fast-forward/reset to the upstream remote.
 - `latest` is the fork integration branch for day-to-day work and semantic upstream ports. Do not merge or rebase `upstream` into `latest`.
 - Keep the main `app` workspace checked out on `latest`; use separate worktrees for other branches. Preserve uncommitted work before switching branches.
+- Clean up `trees/<name>` worktrees automatically once their work is done (the full rule is in the workspace `AGENTS.md`): a tree directly under `trees/` whose status is clean, whose related PRs are all closed, and whose tip is an ancestor of `origin/latest` is removed with `git worktree remove` before the task ends, followed by safe local-branch deletion only. Dirty, detached, PR-less, or local-only-commit trees are left in place, with the reason reported.
 - Serve `latest` on Django `0.0.0.0:8000` and Expo/Metro port `8081` for local development. Ensure both services use the `latest` checkout and the intended local database.
 - `release` is for versioned release/container publication flow, not the primary integration branch.
 
