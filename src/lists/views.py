@@ -515,6 +515,7 @@ def list_detail(request, list_reference):
                 },
                 "completion_percent": completion_percent,
                 "completed_count": completed_count,
+                "remaining_count": total_items_count - completed_count,
                 "media_type_breakdown": media_type_breakdown,
                 "list_filter_data": smart_rules.build_filter_data_for_items(
                     media_user,
