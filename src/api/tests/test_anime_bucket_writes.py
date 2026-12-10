@@ -2,7 +2,19 @@
 
 from unittest.mock import patch
 
-from app.models import TV, Episode, Item, MediaTypes, Season, Sources, Status
+from django.urls import reverse
+
+from app.models import (
+    TV,
+    Anime,
+    Episode,
+    Item,
+    MediaTypes,
+    Movie,
+    Season,
+    Sources,
+    Status,
+)
 from lists.models import CustomList
 
 from .base import FloppyApiTestCase
@@ -168,3 +180,127 @@ class AnimeBucketWriteTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, 200)
         list_ids = [entry["list_id"] for entry in response.json()["lists"]]
         self.assertEqual(list_ids, [favorites.id])
+
+
+class MovieAnimeFilmTests(FloppyApiTestCase):
+    """An anime film tracked through the Movie API stays a Movie (#2284)."""
+
+    def setUp(self):
+        """Patch provider metadata; each test sets ``self.metadata``."""
+        super().setUp()
+        self.metadata = {}
+        patcher = patch(
+            "api.consumption_create.services.get_media_metadata",
+            side_effect=lambda *args, **kwargs: dict(self.metadata),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _movie_metadata(self, **extra):
+        metadata = {
+            "media_id": MEDIA_ID,
+            "source": Sources.TMDB.value,
+            "media_type": MediaTypes.MOVIE.value,
+            "title": "Your Name.",
+            "image": "https://example.com/your-name.jpg",
+            "max_progress": 1,
+            "genres": ["Animation", "Drama"],
+            "related": {},
+        }
+        metadata.update(extra)
+        return metadata
+
+    def _post_movie(self):
+        return self.call_api(
+            "post",
+            "api_media_type_list",
+            args=(MediaTypes.MOVIE.value,),
+            payload={
+                "source": Sources.TMDB.value,
+                "media_id": MEDIA_ID,
+                "status": "Planning",
+            },
+            headers=self.auth_headers,
+        )
+
+    def _list_media_ids(self, media_type):
+        response = self.call_api(
+            "get",
+            "api_media_type_list",
+            args=(media_type,),
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, 200)
+        return [
+            str(entry["item"]["media_id"])
+            for entry in response.json()["results"]
+            if str(entry["item"]["media_id"]) == MEDIA_ID
+        ]
+
+    def test_anime_classified_metadata_does_not_rebucket_a_movie(self):
+        """Provider metadata naming the Anime bucket cannot move a Movie."""
+        self.metadata = self._movie_metadata(library_media_type=ANIME)
+
+        response = self._post_movie()
+
+        self.assertEqual(response.status_code, 201, response.content[:300])
+        item = Item.objects.get(media_id=MEDIA_ID)
+        self.assertEqual(item.media_type, MediaTypes.MOVIE.value)
+        self.assertEqual(item.library_media_type, MediaTypes.MOVIE.value)
+        self.assertEqual(
+            Movie.objects.filter(user=self.user1, item=item).count(),
+            1,
+        )
+        self.assertFalse(
+            Anime.objects.filter(user=self.user1, item__media_id=MEDIA_ID).exists()
+        )
+        self.assertEqual(self._list_media_ids(MediaTypes.MOVIE.value), [MEDIA_ID])
+        self.assertEqual(self._list_media_ids(MediaTypes.ANIME.value), [])
+        self.client.force_login(self.user1)
+        web_anime = self.client.get(reverse("medialist", args=[ANIME]))
+        self.assertNotContains(web_anime, "Your Name")
+
+    def test_ordinary_movie_metadata_stays_a_movie(self):
+        """A plain movie takes the same path and the same bucket."""
+        self.metadata = self._movie_metadata(genres=["Drama"])
+
+        response = self._post_movie()
+
+        self.assertEqual(response.status_code, 201, response.content[:300])
+        item = Item.objects.get(media_id=MEDIA_ID)
+        self.assertEqual(item.library_media_type, MediaTypes.MOVIE.value)
+        self.assertEqual(self._list_media_ids(MediaTypes.MOVIE.value), [MEDIA_ID])
+        self.assertEqual(self._list_media_ids(MediaTypes.ANIME.value), [])
+
+    def test_repeated_movie_post_reuses_the_one_item(self):
+        """Repeating the request appends a consumption, not a second item."""
+        self.metadata = self._movie_metadata(library_media_type=ANIME)
+
+        self.assertEqual(self._post_movie().status_code, 201)
+        self.assertEqual(self._post_movie().status_code, 201)
+
+        self.assertEqual(Item.objects.filter(media_id=MEDIA_ID).count(), 1)
+        self.assertEqual(
+            Movie.objects.filter(user=self.user1, item__media_id=MEDIA_ID).count(),
+            2,
+        )
+
+    def test_batch_plan_resolves_the_movie_item_not_an_anime_bucket(self):
+        """Dry-run planning follows the same bucket rule as creation."""
+        from api.consumption_create import plan_consumption
+
+        self.metadata = self._movie_metadata(library_media_type=ANIME)
+        self.assertEqual(self._post_movie().status_code, 201)
+
+        plan = plan_consumption(
+            self.user1,
+            {
+                "media_type": MediaTypes.MOVIE.value,
+                "source": Sources.TMDB.value,
+                "media_id": MEDIA_ID,
+                "status": "Planning",
+            },
+        )
+
+        self.assertEqual(plan.outcome, "would_append")
+        self.assertEqual(plan.item.library_media_type, MediaTypes.MOVIE.value)
