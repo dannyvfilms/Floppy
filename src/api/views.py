@@ -3331,7 +3331,42 @@ class MediaSeasonEpisodesView(drf_views.APIView):
         if "episodes" in media_metadata and media_metadata["episodes"] is not None:
             episodes = media_metadata["episodes"]
 
+        # Child sort (issue #1958): the shared catalog, catalog sorts only —
+        # tracked-episode enrichment happens per page below, so viewer
+        # sorts are not advertised here. No sort requested keeps the
+        # provider's canonical episode order.
+        from django.utils.translation import gettext_lazy
+
+        from app.library_query.sorts import (
+            CHILD_CATALOG_SORT_KEYS,
+            child_sort_options,
+            resolve_child_sort,
+            sort_child_dicts,
+        )
+
+        sort_options = child_sort_options(
+            CHILD_CATALOG_SORT_KEYS,
+            media_type=media_type,
+            number_label=gettext_lazy("Episode Number"),
+            release_label=gettext_lazy("Air Date"),
+        )
+        sort_param = request.query_params.get("sort") or request.query_params.get("episode_sort")
+        resolved_sort = None
+        resolved_direction = None
+        if sort_param:
+            resolved_sort, resolved_direction = resolve_child_sort(
+                sort_param,
+                request.query_params.get("direction") or request.query_params.get("episode_direction"),
+                CHILD_CATALOG_SORT_KEYS,
+                default_key="number",
+                default_direction="asc",
+            )
+            episodes = sort_child_dicts(episodes, resolved_sort, resolved_direction)
+
         paginated = paginate_data(request, episodes, limit, offset)
+        paginated["sorts"] = sort_options
+        paginated["sort"] = resolved_sort
+        paginated["direction"] = resolved_direction
         compact = request.query_params.get("representation") == "sync"
 
         # TODO: see if lists infos can be saved in the `episodes` object to avoid using `context` to pass additional parameters

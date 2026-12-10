@@ -1909,7 +1909,39 @@ class MediaIssuesView(drf_views.APIView):
             return Response({"detail": "limit and offset must be integers."}, status=HTTP.BAD_REQUEST)
         metadata = services.get_media_metadata(media_type, media_id, source)
         issues = _enrich_comic_issues(metadata.get("issues") or [], request.user, source)
+        # Child sort (issue #1958): catalog sorts over the full issue
+        # list before slicing; limit/offset URLs keep the sort params.
+        from django.utils.translation import gettext_lazy
+
+        from app.library_query.sorts import (
+            CHILD_CATALOG_SORT_KEYS,
+            child_sort_options,
+            resolve_child_sort,
+            sort_child_dicts,
+        )
+
+        issue_sort_keys = CHILD_CATALOG_SORT_KEYS - {"runtime"}
+        sort_param = request.query_params.get("sort") or request.query_params.get("episode_sort")
+        resolved_sort = None
+        resolved_direction = None
+        if sort_param:
+            resolved_sort, resolved_direction = resolve_child_sort(
+                sort_param,
+                request.query_params.get("direction") or request.query_params.get("episode_direction"),
+                issue_sort_keys,
+                default_key="number",
+                default_direction="asc",
+            )
+            issues = sort_child_dicts(issues, resolved_sort, resolved_direction)
         return Response({
+            "sorts": child_sort_options(
+                issue_sort_keys,
+                media_type=MediaTypes.COMIC.value,
+                number_label=gettext_lazy("Issue Number"),
+                release_label=gettext_lazy("Release Date"),
+            ),
+            "sort": resolved_sort,
+            "direction": resolved_direction,
             "pagination": {"total": len(issues), "limit": limit, "offset": offset},
             "results": [
                 {
@@ -1935,6 +1967,12 @@ class MediaAnimeEpisodesView(drf_views.APIView):
         from django.db.models import OuterRef, Q, Subquery
 
         from app.activity_builders import _paginate_detail_episodes
+        from app.library_query.sorts import (
+            CHILD_CATALOG_SORT_KEYS,
+            child_sort_options,
+            resolve_child_sort,
+            sort_child_dicts,
+        )
         from app.metadata_sync_views import _build_flat_anime_episode_preview
         from app.models import BasicMedia, Episode
         from app.providers import services
@@ -1958,6 +1996,23 @@ class MediaAnimeEpisodesView(drf_views.APIView):
                 media_id=media_id, base_metadata=metadata, metadata_resolution_result=resolved,
             ) or []
         total = len(rows)
+        # Child sort (issue #1958): catalog sorts over the full preview
+        # list before batching; the load-more querystring carries the
+        # sort params to the next batch.
+        from django.utils.translation import gettext_lazy
+
+        sort_param = request.query_params.get("sort") or request.query_params.get("episode_sort")
+        resolved_sort = None
+        resolved_direction = None
+        if sort_param:
+            resolved_sort, resolved_direction = resolve_child_sort(
+                sort_param,
+                request.query_params.get("direction") or request.query_params.get("episode_direction"),
+                CHILD_CATALOG_SORT_KEYS,
+                default_key="number",
+                default_direction="asc",
+            )
+            rows = sort_child_dicts(rows, resolved_sort, resolved_direction)
         rows, load_more = _paginate_detail_episodes(request, rows)
         # A rating without a watch is deliberately absent from Episode.objects
         # and the web preview's history. Resolve only this page's identities,
@@ -1989,6 +2044,13 @@ class MediaAnimeEpisodesView(drf_views.APIView):
         token = request.auth
         can_write = not hasattr(token, "has_scope") or token.has_scope("watchlist:write")
         return Response({"pagination": {"total": total}, "load_more": load_more,
+                         "sorts": child_sort_options(
+                             CHILD_CATALOG_SORT_KEYS,
+                             media_type=MediaTypes.ANIME.value,
+                             number_label=gettext_lazy("Episode Number"),
+                             release_label=gettext_lazy("Air Date"),
+                         ),
+                         "sort": resolved_sort, "direction": resolved_direction,
                          "related": related, "results": [
             {
                 "item": {

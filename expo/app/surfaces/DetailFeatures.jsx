@@ -163,7 +163,7 @@ const formPalette = { ...palette, ...palette.mediaCard, radius: 8, focusStyle: {
 formPalette.accentBright = brightAccent(formPalette.accent);
 
 const EMPTY_TRACK = { open: false, status: 'ready', model: null, tabs: [], values: {}, tracked: false, busy: false, serverError: '' };
-const EMPTY_EPISODES = { rows: [], status: 'idle', error: '', order: 'asc' };
+const EMPTY_EPISODES = { rows: [], status: 'idle', error: '', sort: null, direction: null, sorts: [] };
 const NO_DIALOG = { kind: '', busy: false, error: '', data: null };
 const NO_TRACKING = { catalogItemId: null, tracked: false, tracking: null, score: null, plays: 0, notes: [], history: [], sourceUrl: '', sourceName: '' };
 
@@ -408,7 +408,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   const [seerrFound, setSeerrFound] = useState(false);
   const [loadedEpisodes, setEpisodes] = useState(EMPTY_EPISODES);
   const episodes = loadedEpisodes.identityKey === identityKey ? loadedEpisodes : EMPTY_EPISODES;
-  const [issues, setIssues] = useState({ rows: [], total: 0, status: 'idle', error: '', layout: 'grid' });
+  const [issues, setIssues] = useState({ rows: [], total: 0, status: 'idle', error: '', layout: 'grid', sort: null, direction: null, sorts: [] });
   const [siblings, setSiblings] = useState([]);
   // Each part of the page reloads on its own; an action reloads only the parts it changes.
   const [stamps, setStamps] = useState({ header: 0, collection: 0, episodes: 0 });
@@ -523,24 +523,32 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   }, [reload]);
   const episodesRef = useRef(episodes);
   episodesRef.current = episodes;
-  const loadEpisodes = useCallback(async (more = false) => {
+  const loadEpisodes = useCallback(async (more = false, sortOverride = null) => {
     if (!enabled || (!isFlatAnime && !isSeason)) return;
     if (more && episodesRef.current.status === 'loading') return;
     // A newer load or episode tap makes this answer stale.
     const token = episodesGate.current.begin();
+    // The sort is the server's job (issue #1958): rows arrive in the
+    // requested global order, so paging never re-sorts a partial page.
+    const wanted = sortOverride || { sort: episodesRef.current.sort, direction: episodesRef.current.direction };
     setEpisodes(current => current.identityKey === identityKey
       ? { ...current, status: more || !current.rows.length ? 'loading' : 'ready', error: '' }
       : { ...EMPTY_EPISODES, identityKey, status: 'loading' });
     try {
-      const next = isSeason ? await loadSeasonEpisodes(identity, identity.seasonNumber, { withPage: true, offset: more ? episodesRef.current.loadMore?.offset || 0 : 0 })
-        : await loadAnimeEpisodes(identity, more ? episodesRef.current.loadMore?.querystring : '');
+      const next = isSeason ? await loadSeasonEpisodes(identity, identity.seasonNumber, { withPage: true, offset: more ? episodesRef.current.loadMore?.offset || 0 : 0, sort: wanted.sort, direction: wanted.direction })
+        : await loadAnimeEpisodes(identity, more ? episodesRef.current.loadMore?.querystring : '', more ? {} : wanted);
       if (!episodesGate.current.isLatest(token)) return;
-      setEpisodes(current => ({ ...current, rows: more ? [...current.rows, ...next.rows] : next.rows, loadMore: next.loadMore, total: next.total, status: 'ready', error: '' }));
+      setEpisodes(current => ({ ...current, rows: more ? [...current.rows, ...next.rows] : next.rows, loadMore: next.loadMore, total: next.total, sorts: next.sorts?.length ? next.sorts : current.sorts, sort: next.sort ?? wanted.sort ?? current.sort, direction: next.direction ?? wanted.direction ?? current.direction, status: 'ready', error: '' }));
     } catch (cause) {
       if (!episodesGate.current.isLatest(token)) return;
       setEpisodes(current => ({ ...current, status: 'error', error: cause?.message || 'Episodes could not be loaded.' }));
     }
   }, [enabled, identity, identityKey, isFlatAnime, isSeason, episodesStamp]);
+
+  const changeEpisodeSort = useCallback((sort, direction) => {
+    setEpisodes(current => ({ ...current, sort, direction, rows: [], loadMore: null, total: 0 }));
+    loadEpisodes(false, { sort, direction });
+  }, [loadEpisodes]);
 
   /** Changes episode rows on screen now; returns a revert that applies while still the latest change. */
   const patchEpisodes = useCallback((change, undo) => {
@@ -559,17 +567,23 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   // A comic volume lists its issues, twenty at a time.
   const issuesRef = useRef(issues);
   issuesRef.current = issues;
-  const loadMoreIssues = useCallback(async (reset = false) => {
+  const loadMoreIssues = useCallback(async (reset = false, sortOverride = null) => {
     if (!enabled || !isComic) return;
+    const wanted = sortOverride || { sort: issuesRef.current.sort, direction: issuesRef.current.direction };
     setIssues(current => ({ ...current, status: 'loading', error: '', ...(reset ? { rows: [], total: 0 } : {}) }));
     try {
-      const page = await loadIssues(identity, reset ? 0 : issuesRef.current.rows.length);
-      setIssues(current => ({ ...current, rows: reset ? page.rows : [...current.rows, ...page.rows], total: page.total, status: 'ready' }));
+      const page = await loadIssues(identity, reset ? 0 : issuesRef.current.rows.length, 20, wanted);
+      setIssues(current => ({ ...current, rows: reset ? page.rows : [...current.rows, ...page.rows], total: page.total, sorts: page.sorts?.length ? page.sorts : current.sorts, sort: page.sort ?? wanted.sort ?? current.sort, direction: page.direction ?? wanted.direction ?? current.direction, status: 'ready' }));
     } catch (cause) {
       setIssues(current => ({ ...current, status: 'error', error: cause?.message || 'Issues could not be loaded.' }));
     }
   }, [enabled, identity, isComic]);
   useEffect(() => { loadMoreIssues(true); }, [loadMoreIssues]);
+
+  const changeIssuesSort = useCallback((sort, direction) => {
+    setIssues(current => ({ ...current, sort, direction, rows: [], total: 0 }));
+    loadMoreIssues(true, { sort, direction });
+  }, [loadMoreIssues]);
 
   // The episode page steps to the previous and next episode of its season.
   useEffect(() => {
@@ -1146,8 +1160,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   const sectionSlots = { collection: collectionSlot, notes: notesSlot, history: historySlot };
   const sectionsSlot = <>{collectionSlot}{notesSlot}{noticeSlot}</>;
 
-  const sortedEpisodes = [...episodes.rows]
-    .sort((left, right) => (episodes.order === 'desc' ? -1 : 1) * ((Number(left.number) || 0) - (Number(right.number) || 0)))
+  const sortedEpisodes = episodes.rows
     .map(row => ({ ...row, actions: isFlatAnime ? [{ key: 'track', label: 'Track Episode' }] : [
       row.canWatch ? { key: row.watched ? 'unwatch' : 'watch', label: row.watched ? 'Mark unwatched' : 'Mark watched' } : null,
       row.canCollect ? { key: 'collection', label: row.collected ? 'Collected' : 'Uncollected' } : null,
@@ -1174,7 +1187,8 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     layout={issues.layout} onLayout={layout => setIssues(current => ({ ...current, layout }))}
     onOpen={openChild} onTrack={issue => openTrack(false, issue.identity)}
     onLists={issue => openLists(issue.identity, issue.title)}
-    onMore={() => loadMoreIssues(false)} palette={palette} />
+    onMore={() => loadMoreIssues(false)} palette={palette}
+    sortOptions={issues.sorts} sort={issues.sort} direction={issues.direction} onSortChange={changeIssuesSort} />
     : null;
   const episodesSlot = (isFlatAnime || isSeason) && !savedEpisodes && (episodes.rows.length || episodes.error) ? <View style={styles.children}>
       {episodeError}
@@ -1185,9 +1199,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
         loadingMore={episodes.status === 'loading'}
         title="Episodes"
         count={episodes.total || sortedEpisodes.length}
-        order={episodes.order}
-        orderLabel={episodes.order === 'desc' ? 'Newest first' : 'Oldest first'}
-        onOrderChange={() => setEpisodes(current => ({ ...current, order: current.order === 'asc' ? 'desc' : 'asc' }))}
+        sortOptions={episodes.sorts} sort={episodes.sort} direction={episodes.direction} onSortChange={changeEpisodeSort}
         episodes={sortedEpisodes}
         labels={{ rate: 'Rate' }}
         palette={palette}
