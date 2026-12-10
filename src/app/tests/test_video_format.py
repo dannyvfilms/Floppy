@@ -207,7 +207,7 @@ class BackfillMigrationTests(TestCase):
             tag_format="unknown",
         )
 
-        migration = import_module("app.migrations.0243_item_video_format")
+        migration = import_module("app.migrations.0244_item_video_format")
         migration.backfill_video_formats(
             apps, connection.schema_editor(atomic=False),
         )
