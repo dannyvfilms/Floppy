@@ -4493,6 +4493,24 @@
         }
       }
     },
+    "frontend/ui/statisticsInterestRows.js": {
+      "components": ["interestRows", "timeOrder"],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium against a seeded local server: Example Blockbuster's three credited studios collapsed to Northlight Pictures labelled 3 Studios at the original 4h 02min and 1 title, a two-studio pair collapsed to 2 Studios, single studios kept the Studio label, and the drill-down listed all grouped names with the title once. scripts/statisticsInterestRows.test.mjs covers the grouping rules."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16e Simulator rendered the same shared StatisticsRankings through a temporary no-auth preview route (removed after capture) with a fixture rankings payload; grouped rows showed 3 Studios and 2 Studios labels. The signed-in Statistics screen was not driven on iOS for this change."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not rerun on an Android emulator for this change; the same shared module renders through StatisticsRankings on Android, and the JavaScript logic tests pass."
+        }
+      }
+    },
     "frontend/settings/statusTones.js": {
       "components": [
         "isLightTheme",
