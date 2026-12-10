@@ -9,7 +9,7 @@ from app.migration_operations import AddFieldIfNotExists
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("app", "0242_recheck_youtube_missing_lengths"),
+        ("app", "0243_alter_itemproviderlink_options_and_more"),
         ("integrations", "0021_importrun"),
     ]
 
