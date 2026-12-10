@@ -112,6 +112,7 @@ docs) or run `uvicorn floppy_mcp.server:mcp.streamable_http_app`.
 | `track_media` | Start or update tracking (status/score/progress/dates) |
 | `untrack_media` | Remove a tracked item (or season/episode) |
 | `update_progress` | Increase/decrease progress by one unit |
+| `manage_rewatch` | Read a show/season rewatch run, or start/stop/cancel it by `run_key` |
 | `log_episode_play` | Record a TV episode watch |
 | `log_song_play` | Record a music listen |
 | `log_podcast_play` | Record a podcast episode play |
