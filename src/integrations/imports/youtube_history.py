@@ -37,6 +37,7 @@ from app.models import (
     VideoPlay,
 )
 from app.models.video import COMPLETED_RATIO, DeletedYouTubePlay
+from app.signals import batch_video_play_changes
 from app.video_helpers import approved_thumbnail_url, set_channel_as_author
 from integrations import connection_health, import_progress, youtube_history_api
 from integrations.imports import helpers
@@ -260,18 +261,21 @@ class YouTubeHistorySync:
                 key__in=[f"{entry.video_id}:{day}" for entry, day in dated],
             ).values_list("key", flat=True),
         )
-        for entry, day in dated:
-            self.provider_order += 1
-            key = f"{entry.video_id}:{day}"
-            video = videos.get(entry.video_id)
-            existing_play = _play_for_day(video, entry.video_id, day) if video else None
-            needs_order = existing_play is not None and existing_play.history_day is None
-            if key in seen and not needs_order and not self._may_have_moved(video, entry, day):
-                continue
-            videos[entry.video_id] = self._store_view(entry, day, key in seen)
-            if key not in seen:
-                YouTubeSeenPlay.objects.get_or_create(account=self.account, key=key)
-                seen.add(key)
+        # One bounded page: the plays it creates announce History and
+        # Statistics once for the page's days, not once per play (#2327).
+        with batch_video_play_changes():
+            for entry, day in dated:
+                self.provider_order += 1
+                key = f"{entry.video_id}:{day}"
+                video = videos.get(entry.video_id)
+                existing_play = _play_for_day(video, entry.video_id, day) if video else None
+                needs_order = existing_play is not None and existing_play.history_day is None
+                if key in seen and not needs_order and not self._may_have_moved(video, entry, day):
+                    continue
+                videos[entry.video_id] = self._store_view(entry, day, key in seen)
+                if key not in seen:
+                    YouTubeSeenPlay.objects.get_or_create(account=self.account, key=key)
+                    seen.add(key)
         return min(day for _entry, day in dated)
 
     def _may_have_moved(self, video, entry, day):
