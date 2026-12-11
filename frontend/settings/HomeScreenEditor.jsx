@@ -10,8 +10,8 @@ import { HomeColorInput } from './HomeColorInput';
 import { HomeReorderList } from './HomeReorderList';
 import {
   applyFilter, autoTitle, chooseSort, clearFilters, fieldSelectionLabel, filterMenuFields, filterPills, format,
-  hasFilters, isOptionSelected, isStatusSelected, mediaSubviewLabel, newRow, nextTagMode, rowPlaceholder,
-  savePayload, sectionPreview, sortChoices, toggleStatus,
+  hasFilters, isOptionSelected, mediaSubviewLabel, newRow, nextTagMode, rowPlaceholder,
+  savePayload, sectionPreview, sortChoices,
 } from './homeScreenModel';
 
 const defaultPalette = {
@@ -34,7 +34,7 @@ const defaultLabels = {
   copy: 'These groups are the rows on the home screen. Drag to reorder, click to edit.',
   expand: 'Expand section', collapse: 'Collapse section', reorderSection: 'Reorder section', reorderRow: 'Reorder row',
   labelColor: 'label color', noRows: 'No Home rows configured yet for this library.',
-  rowName: 'Row name', allItems: 'All items', filter: 'Filter', status: 'Status', sort: 'Sort',
+  rowName: 'Row name', allItems: 'All items', filter: 'Filter', sort: 'Sort', sortA11y: 'Sort: %s',
   all: 'All', active: 'Active', any: 'Any', none: 'None', back: 'Back', closeMenu: 'Close menu',
   searchField: 'Search %s...', displayLevel: 'Display level for %s', mediaTypes: 'Media types', noMedia: 'No media',
   library: 'Library', listRow: 'List / Smart List', recentlyUnrated: 'Recently Played - Not Rated',
@@ -57,7 +57,7 @@ const defaultLabels = {
   listError: 'Choose a list for each List row.',
 };
 
-const MENU_WIDTHS = { filter: 240, status: 192, sort: 192, recent: 224, add: 208 };
+const MENU_WIDTHS = { filter: 240, sort: 192, recent: 224, add: 208 };
 const CARET_DOWN = { viewBox: '0 0 20 20', root: { fill: 'currentColor' }, children: [{ tag: 'path', attrs: { d: 'M10 14 L4.5 7 H15.5 Z' }, children: [] }] };
 const caret = d => ({ ...CARET_DOWN, children: [{ tag: 'path', attrs: { d }, children: [] }] });
 const SORT_ASC = caret('M10 5 L16 15 H4 Z');
@@ -252,11 +252,11 @@ export function HomeScreenEditor({
   function renderControls(section, row) {
     const sortLabel = sortChoices(section, row).find(choice => choice.value === row.sort_by)?.label || copy.sort;
     return <>
-      {row.row_type === 'library_query' ? <>
-        {menuChip(section, row, 'filter', copy.filter)}
-        {menuChip(section, row, 'status', copy.status)}
-      </> : null}
-      {row.row_type !== 'recently_unrated' ? menuChip(section, row, 'sort', sortLabel, { icon: row.direction === 'asc' ? SORT_ASC : SORT_DESC }) : null}
+      {row.row_type === 'library_query' ? menuChip(section, row, 'filter', copy.filter) : null}
+      {row.row_type !== 'recently_unrated' ? menuChip(section, row, 'sort', sortLabel, {
+        icon: row.direction === 'asc' ? SORT_ASC : SORT_DESC,
+        accessibilityLabel: format(copy.sortA11y, sortLabel),
+      }) : null}
       {row.row_type === 'up_next' ? chip(`${row.client_id}:caughtUp`, row.hide_caught_up === true ? copy.hideCaughtUp : copy.showCaughtUp, {
         icon: null,
         hint: copy.hideCaughtUpHelp,
@@ -420,10 +420,12 @@ export function HomeScreenEditor({
 
   function renderFilterMenu() {
     const apply = (key, value) => {
-      let close = false;
-      updateRow(menu.mediaType, menu.clientId, row => { close = applyFilter(row, key, value); });
-      // Single-value fields close the menu; multi-value levels stay open.
-      if (close) closeMenu();
+      let back = false;
+      updateRow(menu.mediaType, menu.clientId, row => { back = applyFilter(row, key, value); });
+      // A completed single-value choice returns to the field list, where the
+      // active conditions stay visible and another can be added or changed;
+      // multi-value levels stay open for more toggles.
+      if (back) goTo('root');
     };
     if (!field) {
       return <>
@@ -497,11 +499,6 @@ export function HomeScreenEditor({
     }
     if (!menuRow) return null;
     if (menu.kind === 'filter') return renderFilterMenu();
-    if (menu.kind === 'status') {
-      const options = (menuSection.filter_fields || []).find(entry => entry.key === 'status')?.options || [];
-      return options.map(option => choice(option.value, option.label, isStatusSelected(menuRow, option.value),
-        () => updateRow(menu.mediaType, menu.clientId, row => toggleStatus(row, option.value))));
-    }
     if (menu.kind === 'sort') {
       return sortChoices(menuSection, menuRow).map(option => choice(option.value, option.label, menuRow.sort_by === option.value, () => {
         updateRow(menu.mediaType, menu.clientId, row => chooseSort(row, option.value));
