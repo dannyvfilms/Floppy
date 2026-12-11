@@ -248,12 +248,25 @@ class PublishGateNeedsNothingThePullRequestSkippedTests(unittest.TestCase):
                             f"requests skip, but the gate excludes none of {tags}",
                         )
 
-    def test_the_tag_scan_sees_the_known_exclusion(self):
+    def test_the_tag_scan_sees_playwright_tests(self):
         # Guards the scan itself: if it found nothing it would pass vacuously.
-        found = dict(tagged_tests("flaky_alphabet_rail"))
-        self.assertTrue(found, "no test is tagged flaky_alphabet_rail any more")
-        for tags in found.values():
-            self.assertIn("playwright", tags)
+        found = dict(tagged_tests("playwright"))
+        self.assertTrue(found, "no test is tagged playwright any more")
+        self.assertIn(
+            "src/app/tests/test_alphabet_filter_browser.py::AlphabetBrowserTests",
+            found,
+        )
+
+    def test_pull_request_selection_matches_full_selection(self):
+        # A pull request now runs the full non-network contract, so an edit
+        # that narrows it again fails here rather than shrinking coverage.
+        job = shard_job()
+        step = selection_step(job)
+        for shard in job["strategy"]["matrix"]["include"]:
+            with self.subTest(suite=shard["suite"]):
+                pull = invocations(step, event="pull_request", shard=shard, release=False)
+                full = invocations(step, event="push", shard=shard, release=False)
+                self.assertEqual(pull, full, shard["suite"])
 
     def test_the_shard_job_reads_nothing_that_differs_by_event(self):
         # Outside the selection step, a shard must behave the same on a pull
