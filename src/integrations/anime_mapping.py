@@ -470,11 +470,6 @@ def cached_mapping_snapshot() -> AnimeMappingSnapshot | None:
     """
     global _IN_MEMORY_SNAPSHOT  # noqa: PLW0603 - process-local memo of the active snapshot
 
-    # Tests load a local fixture rather than the network, so the full path is
-    # still deterministic and cheap there.
-    if settings.TESTING:
-        return load_mapping_snapshot()
-
     revision, digest = APPROVED_REVISION, APPROVED_DIGEST
     cache_key = _snapshot_cache_key(revision, digest)
     if _IN_MEMORY_SNAPSHOT is not None and _IN_MEMORY_SNAPSHOT[0] == cache_key:
@@ -580,9 +575,25 @@ def resolve_provider_id(
     media_type: str | None = None,
 ) -> str | None:
     """Resolve one unambiguous provider ID for a MAL title."""
-    return _provider_id_from_snapshot(
-        load_mapping_snapshot(), mal_id, provider, media_type=media_type
-    )
+    fields = {
+        "tvdb": ("tvdb_id",),
+        "imdb": ("imdb_id",),
+        "tmdb": (
+            ("tmdb_movie_id",)
+            if media_type == "movie"
+            else ("tmdb_show_id", "tmdb_id", "tmdb_tv_id")
+        ),
+    }.get(provider)
+    if not fields:
+        return None
+
+    provider_ids = {
+        provider_id
+        for entry in find_entries_for_mal_id(mal_id)
+        for field in fields
+        for provider_id in _normalize_ids(entry.get(field))
+    }
+    return provider_ids.pop() if len(provider_ids) == 1 else None
 
 
 def resolve_provider_series_id(
