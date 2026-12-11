@@ -45,7 +45,7 @@ const DEFAULT_LABELS = {
   retry: 'Try again',
   emptyTitle: 'Nothing is configured for Home yet',
   emptyHint: 'Add or enable rows from the Home Screen settings page to populate this view.',
-  openSettings: 'Open Home Screen Settings',
+  openSettings: 'Configure Home Screen',
 };
 
 function mergePalette(palette) {
