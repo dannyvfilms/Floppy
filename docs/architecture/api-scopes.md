@@ -282,6 +282,7 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/imports/{service}/` | POST | `imports:write` |
 | `/api/v1/library/activity/` | GET | `watchlist:read` |
 | `/api/v1/library/bulk/collection/` | POST | `watchlist:write` |
+| `/api/v1/library/bulk/delete/` | POST | `watchlist:write` |
 | `/api/v1/library/bulk/plays/` | POST | `watchlist:write` |
 | `/api/v1/library/bulk/plays/{operation_id}/` | GET | `watchlist:read` |
 | `/api/v1/library/bulk/status/` | POST | `watchlist:write` |

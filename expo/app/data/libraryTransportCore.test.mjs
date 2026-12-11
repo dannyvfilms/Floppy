@@ -83,10 +83,12 @@ test('native library writes use scoped bulk endpoints and preserve item identity
   await transport.bulkCollection({ rows });
   await transport.bulkAddToList({ listId: 12, rows });
   await transport.startBulkPlays({ rows, options: { scope: 'aired' }, dryRun: true });
+  await transport.bulkDelete({ rows: [...rows, { identity: {} }] });
   assert.deepEqual(calls.map(call => [call.path, call.options.json]), [
     ['/api/v1/library/bulk/collection/', { item_ids: [7, 9] }],
     ['/api/v1/lists/12/items/bulk/', { item_ids: [7, 9] }],
     ['/api/v1/library/bulk/plays/', { item_ids: [7, 9], options: { scope: 'aired' }, dry_run: true }],
+    ['/api/v1/library/bulk/delete/', { item_ids: [7, 9] }],
   ]);
 });
 

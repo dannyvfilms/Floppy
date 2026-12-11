@@ -23,6 +23,7 @@ const iconFor = {
   collection: 'cube',
   tag: 'tag',
   more: 'ellipsis',
+  trash: 'trash',
 };
 
 export function BulkActionBar({ count, actions = [], disabled = false, deselectDisabled = false, onDeselect,

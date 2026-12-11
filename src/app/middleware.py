@@ -641,6 +641,8 @@ class DemoAccountGuardMiddleware:
             "jellyfin_settings",
             "update_jellyseerr_settings",
             "update_plex_usernames",
+            "bulk_delete",
+            "api_library_bulk_delete",
             "bulk_delete_by_import_source",
             "bulk_delete_by_media_type",
             "rollback_import_run",

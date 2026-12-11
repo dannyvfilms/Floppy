@@ -75,6 +75,7 @@ from app.activity_builders import (
 )
 from app.bulk_action_views import (
     bulk_collection_quick_add,
+    bulk_delete,
     bulk_show_plays_start,
     bulk_show_plays_status,
     bulk_status_update,
@@ -2147,6 +2148,7 @@ __all__ = [
     "artist_save",
     "artist_track_modal",
     "bulk_collection_quick_add",
+    "bulk_delete",
     "bulk_episode_tracking",
     "bulk_music_tracking",
     "bulk_show_plays_start",
