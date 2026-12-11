@@ -690,8 +690,9 @@ export const MediaCard = React.memo(function MediaCard({
       className="absolute inset-0 h-full w-full object-contain" />
   </span> : <img decoding="sync" loading="lazy" alt={model.title} className={imgClass} style={aspectStyle} src={art.src}
     data-image-source={art.source} {...(model.video ? { 'data-image-fallback': art.fallback, 'data-image-fallback-on-small': 'true' } : {})} />;
-  const bar = model.progressBar;
-  const lineNodes = (model.lines || []).map((line, index) => <Line key={index} line={line} />);
+  const bar = live && 'progressBar' in live ? live.progressBar : model.progressBar;
+  const lineNodes = (((live && 'lines' in live) ? live.lines : model.lines) || [])
+    .map((line, index) => <Line key={index} line={line} />);
   const card = <>
     <div ref={visualRef} className={`media-card-visual relative${quickActive || quickOpen ? ' media-quick-status-active' : ''}`}>
       {model.recommend ? <div className="cursor-pointer">{art.src ? artwork : <div className={imgClass} style={aspectStyle} />}</div> : <a href={model.href} {...(model.boost ? { 'hx-boost': 'true' } : {})} {...(model.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})} onClick={(event) => {
