@@ -9,7 +9,7 @@ from app.migration_operations import AddFieldIfNotExists
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("app", "0243_alter_itemproviderlink_options_and_more"),
+        ("app", "0244_item_video_format"),
         ("integrations", "0021_importrun"),
     ]
 

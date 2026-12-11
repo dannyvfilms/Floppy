@@ -505,8 +505,45 @@ class TV(Media):
 
         return None
 
+    def _season_catalogue_identity(self):
+        """Identify the active season catalogue and library bucket."""
+        return (
+            self.tracking_source,
+            self.tracking_media_id,
+            self.active_episode_order_id,
+            (
+                MediaTypes.ANIME.value
+                if self.item.library_media_type == MediaTypes.ANIME.value
+                else MediaTypes.SEASON.value
+            ),
+        )
+
+    def _released_untracked_season_events(
+        self, tracked_numbers, *, after=0, before=None,
+    ):
+        """Return released events from eligible untracked seasons."""
+        from events.models import Event, released_q
+
+        source, media_id, order_id, library_type = self._season_catalogue_identity()
+        events = (
+            Event.objects.filter(
+                item__media_type=MediaTypes.SEASON.value,
+                item__media_id=media_id,
+                item__source=source,
+                item__episode_order_id=order_id,
+                item__library_media_type=library_type,
+                item__season_number__gt=after,
+                content_number__isnull=False,
+            )
+            .filter(released_q("datetime", timezone.now()))
+            .exclude(item__season_number__in=tracked_numbers)
+        )
+        if before is not None:
+            events = events.filter(item__season_number__lt=before)
+        return events.order_by("item__season_number", "content_number", "datetime")
+
     def next_episode_target(self, *, episode_numbers_by_season=None):
-        """Return the first tracked season and episode that can be watched next."""
+        """Return the next tracked target, or None if continuation is untracked."""
         seasons = sorted(
             (season for season in self.seasons.all() if season.item.season_number != 0),
             key=lambda season: season.item.season_number,
@@ -541,7 +578,11 @@ class TV(Media):
                 has_caught_up_season = False
                 continue
 
-            if season.progress > 0 or season.status == Status.IN_PROGRESS.value:
+            if (
+                season.progress > 0
+                or season.status == Status.IN_PROGRESS.value
+                or season.is_rewatching
+            ):
                 return season, next_episode_number
 
             if (
@@ -552,6 +593,33 @@ class TV(Media):
                 planning_continuation = season, next_episode_number
 
             has_caught_up_season = False
+
+        if planning_continuation is not None:
+            number = planning_continuation[0].item.season_number
+            tracked_numbers = {
+                season.item.season_number for season in seasons
+            }
+            earlier_tracked = sum(
+                0 < tracked < number for tracked in tracked_numbers
+            )
+            if earlier_tracked < number - 1:
+                if episode_numbers_by_season is not None:
+                    earlier_untracked = any(
+                        episodes
+                        and 0 < season_number < number
+                        and season_number not in tracked_numbers
+                        for season_number, episodes
+                        in episode_numbers_by_season.items()
+                    )
+                else:
+                    earlier_untracked = self._released_untracked_season_events(
+                        tracked_numbers, before=number,
+                    ).exists()
+
+                if earlier_untracked:
+                    # No persisted tracker represents the correct target yet.
+                    # Read-only callers must not create one.
+                    return None
 
         return planning_continuation or paused_continuation
 
@@ -971,6 +1039,16 @@ class TV(Media):
             and season.status not in USER_HELD_STATUSES
         ]
 
+        candidates.sort(
+            key=lambda season: (
+                not (
+                    season.status == Status.IN_PROGRESS.value
+                    or season.progress > 0
+                    or season.is_rewatching
+                ),
+                season.item.season_number,
+            ),
+        )
         next_unwatched_season = None
         unaired_candidates = []
         for season in candidates:
@@ -1011,7 +1089,14 @@ class TV(Media):
                     continue
                 related_by_number.setdefault(season_number, season_data)
 
-        if next_unwatched_season is None and unaired_candidates:
+        if unaired_candidates and (
+            next_unwatched_season is None
+            or (
+                next_unwatched_season.status != Status.IN_PROGRESS.value
+                and next_unwatched_season.progress == 0
+                and not next_unwatched_season.is_rewatching
+            )
+        ):
             # A planning season with no local history is only promoted when
             # the provider says its first episode has already aired.
             load_tv_related_seasons()
@@ -1022,6 +1107,61 @@ class TV(Media):
                 ):
                     next_unwatched_season = season
                     break
+
+        existing_season_numbers = {
+            season.item.season_number for season in all_seasons
+        }
+        untracked_candidates = []
+        if next_unwatched_season is None:
+            search_untracked = True
+        else:
+            number = next_unwatched_season.item.season_number
+            earlier_tracked = sum(
+                min_season_number < tracked < number
+                for tracked in existing_season_numbers
+            )
+            search_untracked = (
+                next_unwatched_season.status == Status.PLANNING.value
+                and next_unwatched_season.progress == 0
+                and not next_unwatched_season.is_rewatching
+                and earlier_tracked < number - min_season_number - 1
+            )
+
+        if search_untracked:
+            load_tv_related_seasons()
+            upper_bound = (
+                next_unwatched_season.item.season_number
+                if next_unwatched_season is not None
+                else None
+            )
+            untracked_by_number = {
+                number: season_data
+                for number, season_data in related_by_number.items()
+                if number > min_season_number
+                and number not in existing_season_numbers
+                and (upper_bound is None or number < upper_bound)
+                and self._first_air_date_has_passed(
+                    season_data.get("first_air_date"),
+                )
+            }
+            local_numbers = set(
+                self._released_untracked_season_events(
+                    existing_season_numbers,
+                    after=min_season_number,
+                    before=upper_bound,
+                ).values_list("item__season_number", flat=True)
+            )
+            for number in local_numbers:
+                untracked_by_number.setdefault(
+                    number,
+                    related_by_number.get(number, {"season_number": number}),
+                )
+            untracked_candidates = [
+                untracked_by_number[number]
+                for number in sorted(untracked_by_number)
+            ]
+            if untracked_candidates:
+                next_unwatched_season = None
 
         season_started = False
 
@@ -1036,33 +1176,10 @@ class TV(Media):
                 )
             season_started = True
         else:
-            # If all existing seasons are watched, start the next one the
-            # provider confirms has aired. Future/undated seasons stay
-            # planning: completing season N must not create a phantom
-            # in-progress season N+1.
-            load_tv_related_seasons()
-            existing_season_numbers = {
-                season.item.season_number for season in all_seasons
-            }
-
-            for season_data in related_seasons:
-                if not isinstance(season_data, dict):
-                    continue
-                season_number = season_data.get("season_number")
-                if season_number is None:
-                    continue
-                try:
-                    season_number = int(season_number)
-                except (TypeError, ValueError):
-                    continue
-                if (
-                    season_number <= min_season_number
-                    or season_number in existing_season_numbers
-                    or not self._first_air_date_has_passed(
-                        season_data.get("first_air_date"),
-                    )
-                ):
-                    continue
+            # Create only a released, eligible untracked season, using
+            # chronological order rather than provider response order.
+            for season_data in untracked_candidates:
+                season_number = int(season_data["season_number"])
 
                 # Use season poster if available, otherwise fallback to TV show poster
                 season_image = season_data.get("image") or self.item.image
