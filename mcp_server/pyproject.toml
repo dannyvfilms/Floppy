@@ -6,6 +6,7 @@ requires-python = ">=3.11"
 dependencies = [
     "mcp>=1.28.0,<2.0.0",
     "httpx>=0.28.0",
+    "starlette>=0.37",
 ]
 
 [project.optional-dependencies]
