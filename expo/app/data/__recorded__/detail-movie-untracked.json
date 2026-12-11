@@ -103,6 +103,11 @@
       "value": "2010-01-01"
     }
   ],
+  "favorite": {
+    "enabled": true,
+    "item_id": 8,
+    "value": false
+  },
   "field_selection": {
     "backdrop": {
       "language": null,
