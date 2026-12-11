@@ -2831,12 +2831,16 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         def annotate_from_season_lookup(season):
             item = season.item
             try:
-                season_metadata = services.get_media_metadata(
-                    MediaTypes.SEASON.value,
-                    item.media_id,
-                    item.source,
-                    [item.season_number],
-                )
+                # Season lists render while the viewer waits. Cap the provider
+                # wait and let a timeout trip the circuit breaker so the rest
+                # of the list falls back to stored counts quickly (#2273).
+                with services.interactive_request_scope():
+                    season_metadata = services.get_media_metadata(
+                        MediaTypes.SEASON.value,
+                        item.media_id,
+                        item.source,
+                        [item.season_number],
+                    )
             except Exception:
                 fallback.append(season)
                 return
@@ -2860,12 +2864,13 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                 continue
             season_numbers = sorted({season.item.season_number for season in seasons})
             try:
-                bundle = services.get_media_metadata(
-                    "tv_with_seasons",
-                    media_id,
-                    source,
-                    season_numbers,
-                )
+                with services.interactive_request_scope():
+                    bundle = services.get_media_metadata(
+                        "tv_with_seasons",
+                        media_id,
+                        source,
+                        season_numbers,
+                    )
             except Exception:
                 cache.set(failed_key, True, SEASON_MAX_PROGRESS_RETRY_SECONDS)
                 fallback.extend(seasons)
