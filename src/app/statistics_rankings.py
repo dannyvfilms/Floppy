@@ -4,6 +4,7 @@ from collections import defaultdict
 from itertools import islice
 
 from django.conf import settings
+from django.db.models import F
 from django.urls import reverse
 from django.utils.text import slugify
 from django.utils.translation import gettext
@@ -94,6 +95,13 @@ def _ordinary_rows(acc, items, tags, studios, authors):
             elif kind == "game":
                 unit = "sessions"
             href = app_tags.media_url({**item, "media_type": kind})
+            # Credit order is the only primary-studio signal ItemStudioCredit
+            # keeps: there is no developer/publisher role field, and providers
+            # store a list index (IGDB) or nothing (TMDB, now name-ordered).
+            studio_ranks = {}
+            for index, name in enumerate(studios.get(item["id"], [])):
+                if name:
+                    studio_ranks.setdefault(str(name).strip().casefold(), index)
             row = _entry(
                 kind,
                 item["title"],
@@ -103,6 +111,7 @@ def _ordinary_rows(acc, items, tags, studios, authors):
                 count,
                 unit,
                 _artItem={**item, "media_type": kind},
+                _studioRanks=studio_ranks,
                 channel=activity.get("channel", ""),
             )
             release = item["release_datetime"]
@@ -128,12 +137,19 @@ def _decade(year):
 
 
 def _read_studios(item_ids):
-    """Studio names per item, one batched query for the ranked items."""
+    """Studio names per item in credit order, one batched query."""
     studios = defaultdict(list)
     for batch in _batches(item_ids):
-        for item_id, name in ItemStudioCredit.objects.filter(item_id__in=batch).values_list(
-            "item_id", "studio__name"
-        ):
+        rows = (
+            ItemStudioCredit.objects.filter(item_id__in=batch)
+            .order_by(
+                "item_id",
+                F("sort_order").asc(nulls_last=True),
+                "studio__name",
+            )
+            .values_list("item_id", "studio__name")
+        )
+        for item_id, name in rows:
             studios[item_id].append(name)
     return studios
 
@@ -338,6 +354,21 @@ def build_statistics_rankings(acc, user, platforms, start, end, reading=None):
                     bucket["minutes"] += row["minutes"]
                     bucket["count"] += 1
                     bucket["rows"].append(row)
+                    if dimension == "studios":
+                        # The full canonical title set and best credit rank let
+                        # the shared ranking merge collapse studios whose
+                        # contribution is exactly identical. Leaders alone
+                        # cannot prove that once a bucket passes the limit.
+                        rank = row.get("_studioRanks", {}).get(key)
+                        if rank is not None:
+                            bucket["creditRank"] = min(
+                                bucket.get("creditRank", rank), rank
+                            )
+                        item_id = (row.get("_artItem") or {}).get("id")
+                        canonical = (
+                            f"{kind}:{item_id}" if item_id is not None else row["key"]
+                        )
+                        bucket.setdefault("titleKeys", set()).add(canonical)
 
     for (_, key), bucket in buckets["authors"].items():
         if key in author_profiles:
@@ -378,14 +409,15 @@ def build_statistics_rankings(acc, user, platforms, start, end, reading=None):
         for (kind, key), group in groups.items():
             leaders = sorted(group["rows"], key=_rank, reverse=True)[:RANKING_LIMIT]
             contributor_rows.update((row["key"], row) for row in leaders)
-            by_kind[kind].append(
-                {
-                    "kind": kind,
-                    "group": key,
-                    **group,
-                    "rows": [row["key"] for row in leaders],
-                }
-            )
+            entry = {
+                "kind": kind,
+                "group": key,
+                **group,
+                "rows": [row["key"] for row in leaders],
+            }
+            if isinstance(entry.get("titleKeys"), set):
+                entry["titleKeys"] = sorted(entry["titleKeys"])
+            by_kind[kind].append(entry)
         # Retain group totals so filters can rank a category shared by multiple
         # types, even when it wasn't a leader in any one type.
         interests[dimension] = dict(by_kind)
@@ -423,6 +455,7 @@ def build_statistics_rankings(acc, user, platforms, start, end, reading=None):
     retained.extend(contributor_rows.values())
     art_entries = []
     for row in retained:
+        row.pop("_studioRanks", None)
         item = row.pop("_artItem", None)
         if item:
             row["artItemId"] = item["id"]

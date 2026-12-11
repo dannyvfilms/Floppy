@@ -5,7 +5,7 @@ import { SettingsPage } from './SettingsView';
 
 export const settingsHomeCopy = {
   title: 'Home Screen',
-  copy: 'These groups are the rows on the home screen. Drag to reorder, click to edit.',
+  copy: 'These are the rows on the home screen, in order. Drag to reorder, click to edit.',
 };
 
 // Page framing for the shared Home row editor. The browser keeps the Django
