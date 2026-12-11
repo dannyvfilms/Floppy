@@ -119,7 +119,7 @@ docs) or run `uvicorn floppy_mcp.server:mcp.streamable_http_app`.
 | `manage_list` | Create/rename/delete lists; add/remove tracked items |
 | `manage_tags` | Create/rename/delete tags; tag/untag items |
 | `get_history` | Day-grouped consumption timeline |
-| `get_statistics` | Full statistics dashboard for a date range |
+| `get_statistics` | Full statistics dashboard for a date range, optionally one `media_type` |
 | `run_import` | Queue a one-off library import (mal/anilist/kitsu/steam) |
 | `get_task_status` | Poll a background task (import, bulk play, sync, ...) |
 | `manage_settings` | Read/update user preferences |
