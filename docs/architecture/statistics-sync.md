@@ -446,7 +446,9 @@ The range snapshot contains the Top Content and Top Interests rankings. Content
 uses the same merged activity totals as the charts and applies the range to
 rating dates. Interest totals retain per-type membership for media filters,
 with up to 20 ranked contributors per group referenced through a shared row
-table. Personal tag assignments, renames and removals mark the range aggregates
+table. Studio groups also carry their full canonical title set and best credit
+rank, so the shared client merge can collapse studios with identical
+contributions without trusting the truncated contributor list. Personal tag assignments, renames and removals mark the range aggregates
 without rebuilding day rows.
 
 Signals (`app/signals.py`, `_handle_media_cache_change`) mark the days a media
