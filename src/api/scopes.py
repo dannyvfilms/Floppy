@@ -240,6 +240,10 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     },
     "api.fork_views_podcast.PodcastEpisodeScoreView": {"PATCH": "podcasts:write"},
     "api.fork_views_scrobble.ScrobbleView": {"POST": "scrobble:write"},
+    "api.fork_views_scrobble.CompletionView": {
+        "GET": "scrobble:write",
+        "POST": "scrobble:write",
+    },
     "api.fork_views_statistics.StatisticsOverviewView": {"GET": "statistics:read"},
     "api.fork_views_statistics.StatisticsRefreshView": {"GET": "statistics:read", "POST": "statistics:write"},
     "api.fork_views_statistics.StatisticsPreferencesView": {
@@ -300,6 +304,8 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_detail.MediaSeasonCollectionEntriesView": {"GET": _R},
     "api.fork_views_detail.MediaEpisodeCollectionEntriesView": {"GET": _R},
     "api.fork_views_detail.MediaProgressCardView": {"GET": _R},
+    "api.fork_views_detail.MediaRewatchView": {"GET": _R, "POST": _W},
+    "api.fork_views_detail.MediaSeasonRewatchView": {"GET": _R, "POST": _W},
     "api.fork_views_detail.MediaActivityTimelineView": {"GET": _R},
     "api.fork_views_detail.MediaSeasonActivityTimelineView": {"GET": _R},
     "api.fork_views_detail.MediaEpisodeActivityTimelineView": {"GET": _R},
@@ -429,6 +435,7 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.listenbrainz_views.UserGenreActivityView": {"GET": "music:read"},
     # A client must be able to check its own credential before it knows its grants.
     "api.listenbrainz_views.ValidateTokenView": {"GET": ANY_SCOPE},
+    "api.fork_views_capabilities.CapabilitiesView": {"GET": ANY_SCOPE},
     "api.schema.LiveSchemaView": {"GET": ANY_SCOPE},
     "api.views.HealthView": {"GET": ANY_SCOPE},
     "api.views.InfoView": {"GET": ANY_SCOPE},

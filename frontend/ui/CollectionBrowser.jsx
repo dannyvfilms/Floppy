@@ -269,7 +269,9 @@ function TableView({ items, labels, palette, columns, onOpenCopy, onOpenItem }) 
 }
 
 // A host that opens detail pages (onOpenItem) keeps the copy dialog behind a
-// card action; otherwise a card tap opens the copy dialog.
+// card action; otherwise a card tap opens the copy dialog. Hosts that render
+// their own card (renderCard) receive these handlers as the second argument
+// so grid and rows get the same primary action as the table.
 function cardHandlers(item, labels, onOpenCopy, onOpenItem) {
   if (!onOpenItem) return { onOpen: () => onOpenCopy?.(item) };
   return {
@@ -287,7 +289,7 @@ function cardHandlers(item, labels, onOpenCopy, onOpenItem) {
 function GridView({ items, labels, palette, onOpenCopy, onOpenItem, renderCard }) {
   return <View style={styles.grid} testID="collection-grid">
     {items.map(item => <View key={item.id} style={styles.gridItem} testID="collection-grid-item">
-      {renderCard ? renderCard(item) : <MediaCard model={cardModel(item)} width={164} palette={{
+      {renderCard ? renderCard(item, cardHandlers(item, labels, onOpenCopy, onOpenItem)) : <MediaCard model={cardModel(item)} width={164} palette={{
         ...palette,
         card: palette.surface,
         link: '#818cf8',
@@ -331,7 +333,7 @@ function RowView({ items, groups, labels, palette, onOpenCopy, onOpenItem, onLoa
           onLoadMore={onLoadMoreGroup ? () => onLoadMoreGroup(group) : undefined}
           loadingLabel={labels.loadingMore}
           palette={{ ...palette, arrow: palette.textSecondary }}
-          renderItem={item => (renderCard ? renderCard(item) : <MediaCard model={cardModel(item)} width={164} palette={{
+          renderItem={item => (renderCard ? renderCard(item, cardHandlers(item, labels, onOpenCopy, onOpenItem)) : <MediaCard model={cardModel(item)} width={164} palette={{
             ...palette,
             card: palette.surface,
             link: '#818cf8',

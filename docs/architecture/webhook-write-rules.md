@@ -126,6 +126,8 @@ A missing or malformed plugin row ID stays a separate uncertain observation.
 A standalone movie played through a media server can also bind a completed
 flat anime entry when MyAnimeList identifies it as a movie. A grouped or
 untyped mapping cannot establish which episodes of a show were watched.
+If the viewer already tracks the title as a movie, the play stays with
+that Movie entry instead of opening a second Anime record (#2284).
 
 Trakt history IDs distinguish individual plays within the connected profile.
 If Trakt supplies its unknown-date marker, Floppy preserves the original
