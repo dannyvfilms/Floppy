@@ -579,6 +579,7 @@ EXPECTED_SCHEMA_ERRORS: frozenset[SchemaFinding] = frozenset(
         ("api.fork_views_lists.ListRecommendationsView", "serializer-unresolved"),
         ("api.fork_views_lists.ListSmartRulesView", "serializer-unresolved"),
         ("api.fork_views_lists.ListSmartSyncView", "serializer-unresolved"),
+        ("api.fork_views_lists.ListSortDefaultView", "serializer-unresolved"),
         ("api.fork_views_metadata.ItemImageView", "serializer-unresolved"),
         ("api.fork_views_metadata.ItemMetadataView", "serializer-unresolved"),
         ("api.fork_views_metadata.MediaEpisodeScoreView", "serializer-unresolved"),
