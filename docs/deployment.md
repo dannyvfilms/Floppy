@@ -154,7 +154,7 @@ user creates a schedule.
 | --- | --- | --- | --- |
 | Raw SQLite snapshot | `BACKUP_DIR/database/*.sqlite3`, mode 0600 | Verified, atomically published copy of the live database. A same-host recovery point only. SQLite only. | Daily from Celery beat at 02:37 in `TZ` (`DB_SNAPSHOT_HOUR`, `DB_SNAPSHOT_MINUTE`), plus a startup snapshot before pending migrations. Seven completed files are kept by default (`DB_SNAPSHOT_RETENTION_COUNT`). |
 | Verification copy | `BACKUP_DIR/verification/*.sqlite3`, mode 0600 | Temporary private copy the integrity check reads instead of the live database. Same contents as a snapshot, but not a restore source; Floppy prunes it itself. | When startup takes a recovery snapshot before pending migrations, and during explicit `sqlite_startup` maintenance. Up to seven files are kept. |
-| CSV export | `BACKUP_DIR/<username>/floppy_*.csv` | Portable media, ratings and lists. Not accounts, credentials or settings. | Only when a user schedules exports in **Settings → Export**. Manual exports download in the browser and do not write here. |
+| CSV export | `BACKUP_DIR/<username>/floppy_*.csv.gz` | Gzip-compressed portable media, ratings and lists. Not accounts, credentials or settings. | Only when a user schedules exports in **Settings → Export**. Manual exports download in the browser and do not write here. |
 | PostgreSQL | operator-managed | Floppy does not back up PostgreSQL. Use `pg_dump` or your platform's backup. | Never. |
 
 Both schedules need Celery beat, a live worker, a reachable Redis, writable
@@ -170,7 +170,7 @@ much space is free. That check says a write could succeed now; it does not
 certify that any backup is current. A disabled snapshot schedule and a
 PostgreSQL deployment are reported as such rather than as healthy. CSVs are
 written to a hidden staging file and renamed only when complete, so an
-interrupted export never leaves a partial `floppy_*.csv`; stale staging files
+interrupted export never leaves a partial `floppy_*.csv.gz`; stale staging files
 are removed on the next export.
 
 **Off-host and encrypted copies.** Copy `BACKUP_DIR` off the machine on your
@@ -306,9 +306,10 @@ the separate `postgres_data` volume.
 `BACKUP_DIR` holds two different things, and only one of them can replace a
 damaged `db.sqlite3`:
 
-- `BACKUP_DIR/<username>/floppy_<date>.csv` &mdash; scheduled CSV data
-  exports from Settings → Export. These restore media, ratings, and lists via
-  **Settings → Import**, but only into an already-working install; they do
+- `BACKUP_DIR/<username>/floppy_<date>.csv.gz` &mdash; scheduled CSV data
+  exports from Settings → Export, gzip-compressed. These restore media,
+  ratings, and lists via **Settings → Import** (compressed or older plain
+  `.csv` files), but only into an already-working install; they do
   not restore accounts, integration credentials, or preferences, and they
   cannot replace the database file itself.
 - `BACKUP_DIR/database/` &mdash; a verified raw snapshot of `db.sqlite3`,
