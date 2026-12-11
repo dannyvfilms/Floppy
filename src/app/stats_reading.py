@@ -139,6 +139,19 @@ def _extract_cached_item_authors(item):
     return _normalize_item_author_names(cached.get("authors_full"))
 
 
+# Columns the reading rollups read from a fetched item: the author payload,
+# the release date, and the fields the cached-metadata author fallback keys on.
+# Everything else, notably the wide provider JSON, stays out of the query.
+_READING_ITEM_FIELDS = (
+    "id",
+    "authors",
+    "release_datetime",
+    "source",
+    "media_type",
+    "media_id",
+)
+
+
 def _fetch_reading_items_with_authors(item_ids):
     """Fetch Item objects with author credits prefetched for reading rollups."""
     if not item_ids:
@@ -154,9 +167,9 @@ def _fetch_reading_items_with_authors(item_ids):
     )
     return {
         item.id: item
-        for item in Item.objects.filter(id__in=item_ids).prefetch_related(
-            author_credit_prefetch
-        )
+        for item in Item.objects.filter(id__in=item_ids)
+        .only(*_READING_ITEM_FIELDS)
+        .prefetch_related(author_credit_prefetch)
     }
 
 
