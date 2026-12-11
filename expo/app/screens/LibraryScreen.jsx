@@ -55,6 +55,7 @@ const SORTS = [
   { value: 'author', label: 'Author' },
   { value: 'popularity', label: 'Popularity' },
   { value: 'next_episode_air_date', label: 'Episode air date' },
+  { value: 'activity_or_release', label: 'Activity & Releases' },
   { value: 'time_left', label: 'Time left' },
 ];
 const RANGE_UNITS = [

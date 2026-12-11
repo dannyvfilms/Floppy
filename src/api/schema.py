@@ -436,6 +436,7 @@ MEDIA_LIST_FILTER_PARAMS = [
             "end_date",
             "last_watched",
             "next_episode_air_date",
+            "activity_or_release",
             "time_left",
             "added",
             "updated",

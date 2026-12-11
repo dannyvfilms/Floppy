@@ -975,6 +975,32 @@ def _sort_value(entry, sort, next_episode):
             or getattr(media, "end_date", None)
             or helpers.progress_activity(media)
         )
+    if sort == "activity_or_release":
+        activity = (
+            getattr(media, "aggregated_last_watched", None)
+            or getattr(media, "end_date", None)
+            or helpers.progress_activity(media)
+        )
+        # The scan paths price episodes in bulk (``activity_or_release_values``);
+        # this reads the projection when one is already attached.
+        release = None
+        projection = getattr(media, "next_episode_queue", None)
+        if isinstance(projection, dict):
+            release = projection.get("latest_eligible_release_date")
+        if release is None and getattr(item, "media_type", None) not in (
+            MediaTypes.TV.value,
+            MediaTypes.SEASON.value,
+        ):
+            from events.models import MIN_VALID_RELEASE_DATETIME, is_released_datetime
+
+            candidate = getattr(item, "release_datetime", None)
+            if (
+                candidate is not None
+                and getattr(candidate, "year", 0) >= MIN_VALID_RELEASE_DATETIME.year
+                and is_released_datetime(candidate)
+            ):
+                release = candidate
+        return max(filter(None, (activity, release)), default=None)
     if sort in {"updated", "progressed_at"}:
         return getattr(media, "progressed_at", None)
     if sort == "next_episode_air_date":

@@ -46,6 +46,7 @@ LIBRARY_SORTS = (
     "time_left",
     "runtime",
     "time_watched",
+    "activity_or_release",
 )
 NEEDS = {
     filter_registry.NEEDS_MEDIA,

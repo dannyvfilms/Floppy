@@ -33,8 +33,9 @@ from django.db.models import (
     When,
 )
 from django.db.models.fields.json import KeyTextTransform, KeyTransform
-from django.db.models.functions import Coalesce, Lower, NullIf
+from django.db.models.functions import Coalesce, Greatest, Lower, NullIf
 from django.db.models.lookups import Exact, IsNull
+from django.utils import timezone
 
 from app.library_query.filters import (
     NEEDS_MAX_PROGRESS,
@@ -372,6 +373,100 @@ MEASURED_SORT_KEYS = frozenset({"runtime", "time_watched", "time_to_beat"})
 EMPTY_IS_UNKNOWN_SORT_KEYS = MEASURED_SORT_KEYS | {"author"}
 
 
+def _activity_or_release(ctx: TypeContext, seed: int):
+    """MAX(last activity, already-released release date) for one context.
+
+    Activity is the Last Watched value (``_tracker_aggregate``'s notion). The
+    release term is the item's own release date, counted only once released
+    (``events.models.released_q``: date-only releases count after their local
+    date ends). Types whose dates are derived in Python (TV, Season) and
+    identity-based sources (music albums, podcast shows) return ``None`` so
+    the query scans and ``batch_values`` prices them. The release term is
+    gated on this context's media type: in a mixed-type query the executor
+    coalesces the per-type expressions, and an ungated term would leak one
+    type's release date into another type's rows.
+    """
+    from app.library_query.trackers import AlbumSource, PodcastShowSource
+    from app.models import BasicMedia
+    from events.models import released_q
+
+    now = timezone.now()
+    release = Case(
+        When(
+            Q(media_type=ctx.media_type) & released_q("release_datetime", now),
+            then=F("release_datetime"),
+        ),
+        output_field=DateTimeField(),
+    )
+    subqueries = []
+    for source in ctx.sources:
+        if isinstance(source, (AlbumSource, PodcastShowSource)):
+            return None
+        if source.is_episode:
+            activity = Subquery(
+                source.item_rows(ctx.user).order_by().values("item_id")
+                .annotate(value=Max(Coalesce(
+                    "end_date",
+                    Case(When(status=Status.IN_PROGRESS.value, then=F("start_date"))),
+                ))).values("value")[:1],
+            )
+        else:
+            if not source.has_field("end_date"):
+                return None
+            activity = BasicMedia.objects._aggregated_sort_subquery(
+                source.model,
+                ctx.user,
+                source.model._meta.model_name,
+                "last_watched",
+                outer_ref="pk",
+            )
+            if activity is None:
+                return None
+        # Greatest ignores nulls on Postgres but returns null when either
+        # side is null on SQLite; coalescing each side with the other makes
+        # the maximum portable, and null when neither is known.
+        combined = Greatest(Coalesce(activity, release), Coalesce(release, activity))
+        subqueries.append(ExpressionWrapper(combined, output_field=DateTimeField()))
+    if not subqueries:
+        return Value(None, output_field=DateTimeField())
+    return subqueries[0] if len(subqueries) == 1 else Coalesce(*subqueries)
+
+
+def _activity_or_release_values(user, candidates, direction):
+    """Return each candidate's Activity & Releases value, reading episodes in bulk."""
+    from app.models import BasicMedia
+    from events.models import MIN_VALID_RELEASE_DATETIME, is_released_datetime
+
+    medias = [candidate.media for candidate in candidates if candidate.media is not None]
+    values_by_id = {}
+    if medias:
+        values_by_id = {
+            id(media): value
+            for media, value in zip(
+                medias,
+                BasicMedia.objects.activity_or_release_values(medias),
+                strict=True,
+            )
+        }
+    now = timezone.now()
+    values = []
+    for candidate in candidates:
+        if candidate.media is not None:
+            values.append(values_by_id[id(candidate.media)])
+            continue
+        # No tracker row: no activity, but a released item still ranks by
+        # its release, exactly as the SQL expression reads it.
+        release = getattr(candidate.item, "release_datetime", None)
+        values.append(
+            release
+            if release is not None
+            and release.year >= MIN_VALID_RELEASE_DATETIME.year
+            and is_released_datetime(release, now)
+            else None
+        )
+    return values
+
+
 def _next_episode_air_date_values(user, candidates, direction):
     """Return each candidate's next-episode air date, reading events per batch."""
     from app.models import BasicMedia
@@ -441,6 +536,17 @@ SORTS: tuple[SortDef, ...] = (
         ("next_episode_air_date",),
         needs=_MEDIA,
         batch_values=_next_episode_air_date_values,
+    ),
+    # The most recent of last activity and the latest eligible release that
+    # has already occurred. SQL for types that store their dates; TV and
+    # seasons price their episodes in ``batch_values``.
+    SortDef(
+        ("activity_or_release",),
+        sql=_activity_or_release,
+        needs=_MEDIA,
+        tracker=True,
+        tv_facts=True,
+        batch_values=_activity_or_release_values,
     ),
 )
 
