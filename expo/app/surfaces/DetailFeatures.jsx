@@ -67,6 +67,7 @@ import {
   emptyCopyValues,
 } from '../data/collectionTransport';
 import {
+  cancelRewatch,
   deleteHistoryEntry,
   loadActivityTimeline,
   loadActivitySessions,
@@ -399,7 +400,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   const [notice, setNotice] = useState('');
   const [collection, setCollection] = useState({ status: 'loading', entries: [], counts: [], error: '' });
   const [copy, setCopy] = useState({ open: false, values: {}, errors: {}, busy: false });
-  const [progress, setProgress] = useState({ data: null, open: false });
+  const [progress, setProgress] = useState({ data: null, open: false, cancelling: false });
   const [scores, setScores] = useState({ chips: [], graphs: {}, gameLengths: null });
   const [checkin, setCheckin] = useState([]);
   const [checkinBusy, setCheckinBusy] = useState(false);
@@ -477,6 +478,21 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       }
     }
   }, [reload]);
+
+  const cancelProgressRewatch = useCallback(async () => {
+    const runKey = progress.data?.model?.runKey;
+    if (!runKey) return;
+    setProgress(current => ({ ...current, cancelling: true }));
+    try {
+      await cancelRewatch(identity, runKey);
+    } catch {
+      // A stale key (409) or a failed write: the fresh card below shows the
+      // run the server kept, and the dialog re-offers cancel for that run.
+    }
+    let fresh = null;
+    try { fresh = await loadProgressCard(identity); } catch { fresh = null; }
+    setProgress(current => ({ ...current, data: fresh ?? current.data, cancelling: false }));
+  }, [identity, progress.data]);
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -1323,6 +1339,8 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       model={progress.data.model}
       labels={progress.data.model?.labels}
       palette={progressDetailPalette}
+      cancelling={Boolean(progress.cancelling)}
+      onCancelRewatch={cancelProgressRewatch}
       onClose={() => setProgress(current => ({ ...current, open: false }))}
       onOpenSeason={href => { setProgress(current => ({ ...current, open: false })); navigate?.('Detail', { href }); }}
       onOpenEpisode={href => { setProgress(current => ({ ...current, open: false })); navigate?.('Detail', { href }); }} /> : null}
