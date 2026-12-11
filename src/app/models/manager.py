@@ -1534,12 +1534,22 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                 for coordinate in eligible
                 if is_released_datetime(episodes[coordinate]["air_date"], now)
             ]
-            # Preserve the model's paused/planning-season policy when it found
-            # a tracked target; an earlier untracked season still takes priority.
+            # An explicitly started season takes priority over unstarted
+            # seasons. Otherwise preserve chronological continuation.
             if target:
-                coordinate = (target[0].item.season_number, target[1])
+                season, episode_number = target
+                coordinate = (season.item.season_number, episode_number)
                 if coordinate in released:
-                    released = [coordinate] + [c for c in released if c[0] not in seasons]
+                    if season.status != Status.PAUSED.value and (
+                        season.status == Status.IN_PROGRESS.value
+                        or season.progress > 0
+                        or season.is_rewatching
+                    ):
+                        released = [coordinate]
+                    else:
+                        released = [coordinate] + [
+                            c for c in released if c[0] not in seasons
+                        ]
             coordinate = min(released, default=None)
             if coordinate is None:
                 coordinate = min(

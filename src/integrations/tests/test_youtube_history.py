@@ -475,6 +475,43 @@ class SyncTests(SyncTestCase):
             3,
         )
 
+    def test_a_page_of_plays_announces_once_and_a_noop_sync_never(self):
+        """A sync page's plays batch their History announcement (#2327)."""
+        ids = [f"{index:011d}" for index in range(40)]
+        self.youtube.first = page(
+            ("Today", [video(video_id) for video_id in ids]),
+            ("Yesterday", [video(f"yesterday{i:02d}") for i in range(5)]),
+        )
+
+        with patch("app.signals._handle_media_cache_change") as announce:
+            with self.captureOnCommitCallbacks(execute=True):
+                self.sync()
+            self.assertEqual(VideoPlay.objects.count(), 45)
+            play_announcements = [
+                call
+                for call in announce.call_args_list
+                if call.kwargs.get("reason") == "video_play_change"
+            ]
+            self.assertEqual(len(play_announcements), 1)
+            announced = {
+                day
+                for day_keys, _styles in play_announcements[0].kwargs["history_specs"]
+                for day in day_keys
+            }
+            self.assertEqual(len(announced), 2)
+
+            announce.reset_mock()
+            with self.captureOnCommitCallbacks(execute=True):
+                self.sync()
+            self.assertEqual(
+                [
+                    call
+                    for call in announce.call_args_list
+                    if call.kwargs.get("reason") == "video_play_change"
+                ],
+                [],
+            )
+
     def test_position_never_moves_back(self):
         """Seeking back, or a vanished progress bar, changes nothing."""
         self.sync()
