@@ -286,6 +286,28 @@ class Item(CalendarTriggerMixin, models.Model):
     format = models.CharField(
         max_length=100, blank=True, default="", help_text="Media format type"
     )
+    # Provider-neutral class of a video item, shared by every viewer. Blank
+    # means unclassified: absence of evidence is never read as "regular".
+    # Distinct from ``format`` above (a collected copy's format) so the two
+    # never match each other's filter.
+    video_format = models.CharField(
+        max_length=16,
+        blank=True,
+        default="",
+        choices=(
+            ("short", "Short-form"),
+            ("regular", "Regular video"),
+            ("live", "Livestream"),
+            ("archive", "Livestream replay"),
+        ),
+        help_text="Video format class (videos only); blank is unclassified",
+    )
+    video_format_source = models.CharField(
+        max_length=32,
+        blank=True,
+        default="",
+        help_text="How video_format was classified (shorts_url, player_response, ...)",
+    )
     status = models.CharField(
         max_length=100, blank=True, default="", help_text="Production status"
     )
