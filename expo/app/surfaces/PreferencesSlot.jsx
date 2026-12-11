@@ -157,6 +157,11 @@ const baseSections = [
         ],
       },
       {
+        name: 'show_library_progress_controls', type: 'toggle', label: 'Library Buttons',
+        help: 'Show quick progress buttons under TV and Season cards in your libraries.',
+        offLabel: 'Disabled - hide library progress buttons', onLabel: 'Enabled - show library progress buttons',
+      },
+      {
         name: 'game_logging_style', label: 'Game Logging', help: 'Game history style.', type: 'select',
         options: [
           { value: 'sessions', label: 'Sessions: new entry per play; exact history' },

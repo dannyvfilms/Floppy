@@ -165,7 +165,89 @@ class StatisticsRankingTests(SimpleTestCase):
         studio = rankings["interests"]["studios"]["movie"]
         self.assertEqual(len(studio), 1)
         self.assertEqual((studio[0]["minutes"], studio[0]["count"]), (120, 1))
+        self.assertEqual(studio[0]["titleKeys"], ["movie:1"])
+        self.assertEqual(studio[0]["creditRank"], 0)
+        for row in rankings["contributorRows"].values():
+            self.assertNotIn("_studioRanks", row)
         self.assertEqual(rankings["counts"]["movie"], {"count": 2, "unit": "plays"})
         self.assertEqual(rankings["counts"]["music"], {"count": 1, "unit": "plays"})
         self.assertIn("decades", rankings["interestModes"])
         self.assertIn("studios", rankings["interestModes"])
+
+    def _studio_rankings(self, titles):
+        """Build rankings for movies given as (item_id, minutes, studio names)."""
+        items = {
+            item_id: {
+                "id": item_id,
+                "title": f"Movie {item_id}",
+                "source": "tmdb",
+                "media_id": str(item_id),
+                "image": "",
+                "genres": [],
+                "release_datetime": None,
+                "country": "",
+                "languages": [],
+            }
+            for item_id, _minutes, _studios in titles
+        }
+        self.studios.return_value = {
+            item_id: studios for item_id, _minutes, studios in titles
+        }
+        acc = SimpleNamespace(
+            top_played_by_type={
+                "movie": {
+                    item_id: {"item_id": item_id, "minutes": minutes, "plays": 1}
+                    for item_id, minutes, _studios in titles
+                }
+            },
+            music_rollups={"tracks": {}},
+            podcast_rollups={"shows": {}},
+            minutes_by_type={"movie": sum(minutes for _, minutes, _ in titles)},
+        )
+        user = Mock(rating_scale_max=10)
+        user.get_enabled_media_types.return_value = ["movie"]
+        with (
+            patch(
+                "app.statistics_rankings._read_metadata",
+                return_value=(items, {item_id: [] for item_id in items}),
+            ),
+            patch("app.statistics_rankings._rated_titles", return_value=[]),
+            patch("app.statistics_rankings.attach_list_art"),
+        ):
+            return build_statistics_rankings(acc, user, [], None, None)
+
+    def test_studio_buckets_carry_full_title_sets_and_best_credit_ranks(self):
+        rankings = self._studio_rankings(
+            [
+                (1, 60, ["Alpha Studio", "Beta Studio"]),
+                (2, 90, ["Beta Studio", "Alpha Studio"]),
+                (3, 60, ["Gamma Studio"]),
+            ]
+        )
+        studios = {
+            row["title"]: row for row in rankings["interests"]["studios"]["movie"]
+        }
+        self.assertEqual(studios["Alpha Studio"]["titleKeys"], ["movie:1", "movie:2"])
+        self.assertEqual(studios["Beta Studio"]["titleKeys"], ["movie:1", "movie:2"])
+        self.assertEqual(studios["Alpha Studio"]["creditRank"], 0)
+        self.assertEqual(studios["Beta Studio"]["creditRank"], 0)
+        self.assertEqual(studios["Gamma Studio"]["titleKeys"], ["movie:3"])
+        self.assertEqual(studios["Gamma Studio"]["creditRank"], 0)
+        self.assertEqual(studios["Alpha Studio"]["minutes"], 150)
+        self.assertEqual(studios["Alpha Studio"]["count"], 2)
+
+    def test_studio_title_keys_keep_kinds_and_raw_minutes_apart(self):
+        rankings = self._studio_rankings(
+            [
+                (1, 60, ["Alpha Studio"]),
+                (2, 60, ["Beta Studio"]),
+                (3, 60.4, ["Alpha Studio", "Delta Studio"]),
+            ]
+        )
+        studios = {
+            row["title"]: row for row in rankings["interests"]["studios"]["movie"]
+        }
+        self.assertEqual(studios["Beta Studio"]["titleKeys"], ["movie:2"])
+        self.assertEqual(studios["Delta Studio"]["titleKeys"], ["movie:3"])
+        self.assertEqual(studios["Alpha Studio"]["titleKeys"], ["movie:1", "movie:3"])
+        self.assertEqual(studios["Alpha Studio"]["minutes"], 120.4)

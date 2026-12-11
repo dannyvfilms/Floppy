@@ -263,10 +263,12 @@ class HomeViewTests(TestCase):
         # Trigger row creation, then flip one row's direction away from its
         # default so a stale/omitted value would be caught either way.
         self.client.get(reverse("home"))
-        row = HomeScreenRow.objects.get(
-            user=self.user,
-            media_type=MediaTypes.SEASON.value,
-            position=0,
+        row = (
+            HomeScreenRow.objects.filter(
+                user=self.user, media_type=MediaTypes.SEASON.value
+            )
+            .order_by("position", "id")
+            .first()
         )
         row.direction = (
             DirectionChoices.DESC
@@ -358,11 +360,14 @@ class HomeViewTests(TestCase):
         )
 
         self.client.get(reverse("home"))
-        movie_row = HomeScreenRow.objects.get(
-            user=self.user,
-            media_type=MediaTypes.MOVIE.value,
-            row_type="library_query",
-            position=0,
+        movie_row = (
+            HomeScreenRow.objects.filter(
+                user=self.user,
+                media_type=MediaTypes.MOVIE.value,
+                row_type="library_query",
+            )
+            .order_by("position", "id")
+            .first()
         )
         movie_row.filters = {
             **(movie_row.filters or {}),
@@ -515,11 +520,14 @@ class HomeViewTests(TestCase):
     def test_home_view_shows_filter_suffix_in_inline_title(self):
         """Filtered rows should keep the filter summary beside the main title."""
         self.client.get(reverse("home"))
-        row = HomeScreenRow.objects.get(
-            user=self.user,
-            media_type=MediaTypes.SEASON.value,
-            row_type="library_query",
-            position=0,
+        row = (
+            HomeScreenRow.objects.filter(
+                user=self.user,
+                media_type=MediaTypes.SEASON.value,
+                row_type="library_query",
+            )
+            .order_by("position", "id")
+            .first()
         )
         row.filters = {
             **row.filters,
@@ -539,11 +547,14 @@ class HomeViewTests(TestCase):
     def test_home_view_accepts_legacy_in_progress_status_alias(self):
         """Legacy seeded Home rows using the old status label should still render."""
         self.client.get(reverse("home"))
-        row = HomeScreenRow.objects.get(
-            user=self.user,
-            media_type=MediaTypes.SEASON.value,
-            row_type="library_query",
-            position=0,
+        row = (
+            HomeScreenRow.objects.filter(
+                user=self.user,
+                media_type=MediaTypes.SEASON.value,
+                row_type="library_query",
+            )
+            .order_by("position", "id")
+            .first()
         )
         row.filters = {
             **row.filters,
@@ -828,11 +839,14 @@ class HomeViewTests(TestCase):
             )
 
         self.client.get(reverse("home"))  # seed the default row configuration
-        row_config = HomeScreenRow.objects.get(
-            user=self.user,
-            media_type=MediaTypes.SEASON.value,
-            row_type="library_query",
-            position=0,
+        row_config = (
+            HomeScreenRow.objects.filter(
+                user=self.user,
+                media_type=MediaTypes.SEASON.value,
+                row_type="library_query",
+            )
+            .order_by("position", "id")
+            .first()
         )
         row_config.filters = {**row_config.filters, "release": "not_released"}
         row_config.save(update_fields=["filters"])

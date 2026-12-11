@@ -1422,6 +1422,10 @@ class User(AbstractUser):
         choices=QuickSeasonUpdateChoices.choices,
         help_text="Controls quick season update buttons and next-episode pill on home screen cards",
     )
+    show_library_progress_controls = models.BooleanField(
+        default=False,
+        help_text="Show quick -/+ progress buttons under TV and Season cards on library pages",
+    )
     show_planned_on_home = models.CharField(
         max_length=20,
         default=PlannedHomeDisplayChoices.DISABLED,
@@ -2669,7 +2673,9 @@ class HomeScreenRow(models.Model):
     class Meta:
         """Model and field configuration."""
 
-        ordering = ["media_type", "position", "id"]
+        # `position` is the row's place in the user's whole Home layout, so
+        # rows of different media types can interleave (#2356).
+        ordering = ["position", "id"]
         constraints = [
             models.CheckConstraint(
                 name="home_screen_row_media_type_valid",
@@ -2685,7 +2691,7 @@ class HomeScreenRow(models.Model):
             ),
         ]
         indexes = [
-            models.Index(fields=["user", "media_type", "position"]),
+            models.Index(fields=["user", "position"]),
             models.Index(fields=["user", "enabled"]),
         ]
 
