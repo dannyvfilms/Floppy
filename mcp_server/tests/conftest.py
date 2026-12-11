@@ -7,6 +7,8 @@ def _floppy_env(monkeypatch):
     """Point every test at a fake instance; respx intercepts the requests."""
     monkeypatch.setenv("FLOPPY_URL", "https://floppy.test")
     monkeypatch.setenv("FLOPPY_TOKEN", "test-token")
+    monkeypatch.delenv("FLOPPY_MCP_HOSTED", raising=False)
+    monkeypatch.delenv("FLOPPY_MCP_API_URL", raising=False)
     # Force a fresh client per test since the module caches one globally.
     import floppy_mcp.client as client_module
 

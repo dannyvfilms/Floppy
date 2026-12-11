@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   libraryPath,
+  libraryProgressFromRow,
   libraryQuery,
   mediaCardModelFromRow,
   mediaRowsFromPayload,
@@ -63,6 +64,37 @@ test('payload rows retain real tracker identity and map to card shapes', () => {
   assert.equal(card.title, 'The Quiet Orbit');
   assert.equal(card.progressBar.percent, 40);
   assert.equal(card.rating.value, 8);
+});
+
+test('library progress changer reads episode counts from the loaded row', () => {
+  const seasonRow = {
+    progress: 1, episodes_left: 1, progress_unit: 'episodes',
+    item: { media_type: 'season', season_number: 2 },
+  };
+  assert.deepEqual(libraryProgressFromRow(seasonRow), {
+    value: '1', max: '2', unit: 'Episodes', showMax: true,
+    canDecrease: true, canIncrease: true,
+    decreaseLabel: 'Decrease progress', increaseLabel: 'Increase progress',
+  });
+  const completeRow = { ...seasonRow, progress: 2, episodes_left: 0 };
+  assert.equal(libraryProgressFromRow(completeRow).canIncrease, false);
+  assert.equal(libraryProgressFromRow({ ...seasonRow, progress: 0 }).canDecrease, false);
+  assert.equal(libraryProgressFromRow({ ...seasonRow, progress: 1 }).unit, 'Episodes');
+  assert.equal(libraryProgressFromRow({
+    progress: 1, episodes_left: 0, item: { media_type: 'tv' },
+  }).unit, 'Episode');
+  assert.equal(libraryProgressFromRow({ progress: 1, item: { media_type: 'anime' } }), null);
+  assert.equal(libraryProgressFromRow({ progress: null, item: { media_type: 'tv' } }), null);
+});
+
+test('season rows carry their season number in the library identity', () => {
+  const [row] = mediaRowsFromPayload({ results: [{
+    id: 7, status: 'In progress', progress: 1, episodes_left: 2,
+    item: { media_type: 'season', library_media_type: 'season', source: 'tmdb',
+      media_id: '99', season_number: 3, title: 'Show · Season 3' },
+  }] });
+  assert.equal(row.identity.seasonNumber, 3);
+  assert.equal(row.identity.mediaType, 'season');
 });
 
 test('card projection keeps missing artwork, score and progress nullable', () => {
