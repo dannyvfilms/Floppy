@@ -70,6 +70,10 @@ from app.statistics import (
     get_timeline,
     get_user_media,
 )
+from app.statistics_scope import (
+    InvalidStatisticsMediaTypeError,
+    resolve_statistics_media_type,
+)
 from events import tasks
 from events.models import Event
 from integrations.oauth_scope_info import has_full_account_access
@@ -145,6 +149,7 @@ from .schema import (
     MEDIA_LIST_ROOT_PARAMS,
     MEDIA_TYPE_COMPLETE_PARAM,
     MEDIA_TYPE_PARAM,
+    STATISTICS_MEDIA_TYPE_PARAM,
 )
 from .serializers import (
     ChangesHistoryEntrySerializer,
@@ -5547,9 +5552,24 @@ class SearchProviderView(drf_views.APIView):
 class StatisticsView(drf_views.APIView):
     """Statistics view."""
 
+    @extend_schema(
+        operation_id="getStatistics",
+        parameters=[
+            STATISTICS_MEDIA_TYPE_PARAM,
+            OpenApiParameter("start_date", str, description="YYYY-MM-DD or 'all'."),
+            OpenApiParameter("end_date", str, description="YYYY-MM-DD or 'all'."),
+        ],
+    )
     def get(self, request):
         """Retrieve statistics for the authenticated user."""
         # TODO: Possibly don't use WebUI needed statistics but compute them for API
+        try:
+            media_type = resolve_statistics_media_type(request.GET.get("media_type"))
+        except InvalidStatisticsMediaTypeError as exc:
+            return Response(
+                {"detail": exc.detail, "valid_values": exc.valid_values},
+                status=HTTP.BAD_REQUEST,
+            )
         timeformat = "%Y-%m-%d"
         today = localdate()
         one_year_ago = today.replace(year=today.year - 1).strftime(timeformat)
@@ -5588,6 +5608,16 @@ class StatisticsView(drf_views.APIView):
             start_date,
             end_date,
         )
+        if media_type:
+            # Only this bucket's rows and counts; grouped anime already lives
+            # in its bucket, so the TV/anime split is preserved.
+            user_media = {
+                key: value for key, value in user_media.items() if key == media_type
+            }
+            type_count = int(media_count.get(media_type) or 0)
+            media_count = {"total": type_count}
+            if type_count:
+                media_count[media_type] = type_count
         media_type_distribution = get_media_type_distribution(
             media_count,
         )
@@ -5601,7 +5631,12 @@ class StatisticsView(drf_views.APIView):
             status_distribution,
         )
         timeline = get_timeline(user_media)
-        activity_data = get_activity_data(request.user, start_date, end_date)
+        activity_data = get_activity_data(
+            request.user,
+            start_date,
+            end_date,
+            media_types=[media_type] if media_type else None,
+        )
 
         statistics = {
             "start_date": start_date,
