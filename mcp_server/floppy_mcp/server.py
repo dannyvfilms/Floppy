@@ -31,6 +31,11 @@ _allowed_hosts = [
     for host in os.environ.get("FLOPPY_MCP_ALLOWED_HOSTS", "").split(",")
     if host.strip()
 ]
+_allowed_origins = [
+    origin.strip()
+    for origin in os.environ.get("FLOPPY_MCP_ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
 
 mcp = FastMCP(
     name="floppy",
@@ -41,9 +46,16 @@ mcp = FastMCP(
         "search_media before track_media when you don't already have a "
         "known source/media_id — track_media requires exact identifiers."
     ),
+    # Hosted HTTP requests are independent and carry their own bearer token
+    # (see hosted.py); a fresh server per request keeps sessions from being
+    # shared between accounts. Stdio ignores this setting.
+    stateless_http=True,
     transport_security=(
-        TransportSecuritySettings(allowed_hosts=_allowed_hosts)
-        if _allowed_hosts
+        TransportSecuritySettings(
+            allowed_hosts=_allowed_hosts,
+            allowed_origins=_allowed_origins,
+        )
+        if (_allowed_hosts or _allowed_origins)
         else None
     ),
 )
