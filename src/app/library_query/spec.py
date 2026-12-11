@@ -77,6 +77,9 @@ class FilterValues:
     platforms: tuple[str, ...] = ()
     platform_mode: str = "or"
     format: str = ""
+    # Video format class (short/regular/live/archive/unknown); videos only.
+    # Separate from ``format`` so a collected copy's format never matches.
+    video_format: str = ""
     author: str = ""
     provider: str = ""
     tags: tuple[str, ...] = ()

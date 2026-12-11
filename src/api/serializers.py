@@ -232,6 +232,9 @@ class ItemSerializer(serializers.ModelSerializer):
             "provider_episode_count",
             "imdb_rating_tconst",
             "imdb_rating_match",
+            # Classification provenance is internal bookkeeping; the class
+            # itself (video_format) is part of the item payload.
+            "video_format_source",
         )
 
 
