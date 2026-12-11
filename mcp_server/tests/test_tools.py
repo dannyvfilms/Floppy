@@ -562,8 +562,11 @@ async def test_get_history(api_base_url):
 async def test_get_statistics(api_base_url):
     with respx.mock:
         route = respx.get(f"{api_base_url}/statistics/overview").mock(return_value=ok())
-        await server.get_statistics(start_date="all", end_date="all")
+        await server.get_statistics(
+            start_date="all", end_date="all", media_type="movie"
+        )
         assert route.calls.last.request.url.params["start_date"] == "all"
+        assert route.calls.last.request.url.params["media_type"] == "movie"
 
 
 async def test_run_import(api_base_url):
