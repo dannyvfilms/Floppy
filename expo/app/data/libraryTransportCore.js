@@ -250,6 +250,7 @@ export function libraryQuery({
     'rating', 'rating_min', 'rating_max', 'collection', 'progress', 'genre',
     'implied_genre', 'year', 'release', 'source', 'media_status', 'language',
     'country', 'platform', 'platform_mode', 'platforms', 'origin', 'format',
+    'video_format',
     'author', 'provider', 'provider_region', 'pinned_providers', 'tags', 'tag_mode',
     'exclude', 'media_type', 'group_by', 'group', 'subview', 'initial',
     'layout', 'separate_entries',
@@ -423,6 +424,7 @@ export function libraryFilterSections(data) {
     }));
   }
   if (info.show_formats) sections.push(optionSection('format', 'Format', info.formats));
+  if (info.show_video_formats) sections.push(optionSection('video_format', 'Format', info.video_formats));
   if (info.show_authors) {
     sections.push(optionSection('author', info.author_is_channel ? 'Channel' : 'Author', info.authors));
   }

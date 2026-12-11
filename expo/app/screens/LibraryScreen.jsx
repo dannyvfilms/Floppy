@@ -142,7 +142,7 @@ export function filtersFromQuery(params, current) {
     fields: { ...current.fields, genre: params.get('genre') || '', year: params.get('year') || '',
       rating: params.get('rating') || 'all', collection: params.get('collection') || 'all',
       progress: params.get('progress') || 'all', release: params.get('release') || 'all',
-      ...Object.fromEntries(['implied_genre', 'source', 'media_status', 'language', 'country', 'format', 'author', 'provider', 'title']
+      ...Object.fromEntries(['implied_genre', 'source', 'media_status', 'language', 'country', 'format', 'video_format', 'author', 'provider', 'title']
         .map(key => [key, params.get(key) || ''])),
       platform: params.getAll('platform'),
       tags: [...params.getAll('tag'), ...params.getAll('tags')] },

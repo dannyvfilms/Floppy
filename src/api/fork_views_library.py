@@ -90,6 +90,7 @@ class LibraryFilterOptionsSerializer(serializers.Serializer):
     countries = serializers.ListField(child=serializers.DictField())
     platforms = serializers.ListField(child=serializers.DictField())
     formats = serializers.ListField(child=serializers.DictField())
+    video_formats = serializers.ListField(child=serializers.DictField())
     authors = serializers.ListField(child=serializers.DictField())
     providers = serializers.ListField(child=serializers.DictField())
     media_statuses = serializers.ListField(child=serializers.DictField())
@@ -98,6 +99,7 @@ class LibraryFilterOptionsSerializer(serializers.Serializer):
     show_countries = serializers.BooleanField()
     show_platforms = serializers.BooleanField()
     show_formats = serializers.BooleanField()
+    show_video_formats = serializers.BooleanField()
     show_authors = serializers.BooleanField()
     author_is_channel = serializers.BooleanField()
     title_modes = serializers.ListField(child=serializers.DictField())
@@ -214,6 +216,7 @@ class LibraryFilterOptionsView(drf_views.APIView):
             progress="all",
             author="",
             format="",
+            video_format="",
             provider="",
             platforms=() if media_type == MediaTypes.GAME.value else filters.platforms,
             tags=(),
@@ -283,6 +286,7 @@ class LibraryFilterOptionsView(drf_views.APIView):
             "countries": data["countries"],
             "platforms": data["platforms"],
             "formats": data["formats"],
+            "video_formats": data.get("video_formats", []),
             "authors": data["authors"],
             "providers": providers if has_providers else [],
             "media_statuses": data["media_statuses"],
@@ -291,6 +295,7 @@ class LibraryFilterOptionsView(drf_views.APIView):
             "show_countries": media_type in TEXT_FILTER_TYPES,
             "show_platforms": media_type == MediaTypes.GAME.value,
             "show_formats": media_type in AUTHOR_MEDIA_TYPES,
+            "show_video_formats": media_type == MediaTypes.VIDEO.value,
             "show_authors": media_type in AUTHOR_FILTER_MEDIA_TYPES,
             "author_is_channel": media_type == MediaTypes.VIDEO.value,
             "title_modes": title_filter_modes() if media_type == MediaTypes.VIDEO.value else [],
