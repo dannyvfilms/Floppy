@@ -18,6 +18,7 @@ import {
   emptyCopyValues,
   entryPayload,
   addressedEntryPayload,
+  gamePlatformOptionsFromPayload,
   hasMoreFromPayload,
   totalFromPayload,
 } from './collectionTransportCore.js';
@@ -238,6 +239,22 @@ test('copyFieldsFor mirrors the server per-type catalogs', () => {
   assert.equal(copyFieldsFor('podcast'), copyFieldsFor('movie'));
   assert.equal(copyFieldsFor('music').length, 7);
   assert.equal(copyFieldsFor('boardgame').length, 4);
+});
+
+test('game platforms from the fields payload ride on the Platform field', () => {
+  assert.deepEqual(gamePlatformOptionsFromPayload({ game_platforms: ['Dreamcast', 42, ''] }),
+    ['Dreamcast', '42']);
+  assert.deepEqual(gamePlatformOptionsFromPayload({}), []);
+
+  const games = copyFieldsFor('game', ['Dreamcast', 'NES']);
+  const platform = games.find(field => field.name === 'resolution');
+  assert.deepEqual(platform.customOptions,
+    [{ value: 'Dreamcast', label: 'Dreamcast' }, { value: 'NES', label: 'NES' }]);
+  // Without a payload the static catalog is shared unchanged, and other
+  // media types never gain a platform list.
+  assert.equal(copyFieldsFor('game'), copyFieldsFor('game'));
+  assert.equal(copyFieldsFor('game')[0].customOptions, undefined);
+  assert.equal(copyFieldsFor('movie', ['Dreamcast']), copyFieldsFor('movie'));
 });
 
 test('emptyCopyValues resets every field', () => {

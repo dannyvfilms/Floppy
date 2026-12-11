@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dropdownPlacement, toggleDropdownSelection } from '../../../frontend/ui/dropdownMetrics.js';
+import { dropdownPlacement, filterDropdownOptions, toggleDropdownSelection } from '../../../frontend/ui/dropdownMetrics.js';
 
 test('positions the menu relative to its sheet and flips near the bottom', () => {
   const bounds = { x: 100, y: 300, width: 400, height: 500 };
@@ -42,4 +42,21 @@ test('multi-select adds and removes choices without mutating the original', () =
   assert.deepEqual(toggleDropdownSelection(selected, 'two'), ['one', 'two']);
   assert.deepEqual(toggleDropdownSelection(selected, 'one'), []);
   assert.deepEqual(selected, ['one']);
+});
+
+test('the Custom search matches case-insensitively and sorts alphabetically', () => {
+  const options = [
+    { value: 'PlayStation 5', label: 'PlayStation 5' },
+    { value: 'Dreamcast', label: 'Dreamcast' },
+    { value: 'NES', label: 'NES' },
+    { value: 'Sega Saturn', label: 'Sega Saturn' },
+  ];
+  assert.deepEqual(filterDropdownOptions(options, '').map(option => option.value),
+    ['Dreamcast', 'NES', 'PlayStation 5', 'Sega Saturn']);
+  assert.deepEqual(filterDropdownOptions(options, 'seg').map(option => option.value), ['Sega Saturn']);
+  assert.deepEqual(filterDropdownOptions(options, '  DREAM ').map(option => option.value), ['Dreamcast']);
+  assert.deepEqual(filterDropdownOptions(options, 'atari'), []);
+  // The caller's list order is untouched.
+  assert.deepEqual(options.map(option => option.value),
+    ['PlayStation 5', 'Dreamcast', 'NES', 'Sega Saturn']);
 });

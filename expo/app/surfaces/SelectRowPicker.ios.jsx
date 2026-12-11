@@ -3,11 +3,22 @@ import { Host, HStack, Image, Menu, Picker, Text, Toggle } from '@expo/ui/swift-
 import {
   buttonStyle, font, foregroundStyle, frame, lineLimit, menuActionDismissBehavior, minimumScaleFactor, pickerStyle, tag,
 } from '@expo/ui/swift-ui/modifiers';
+import { SelectField } from '../../../frontend/ui/SelectField';
 
 // The iOS select for grouped rows (Calendar Links, Add Copy): a system Menu so the closed row can say "Upcoming" while the Liquid Glass menu
 // lists the full names with the current one checked. A Picker alone can only show
 // the selected item's own label.
-export function renderSelectRowPicker({ label = 'Calendar Type', value, options, onChange, palette }) {
+export function renderSelectRowPicker({ label = 'Calendar Type', value, options, onChange, palette, customOptions, customLabel, searchPlaceholder }) {
+  // A searchable Custom submenu cannot live in the system menu, so fields
+  // that carry one (a game's Platform) use the shared dropdown instead.
+  if (customOptions?.length) {
+    return <SelectField label={label} labelHidden value={value} options={options}
+      customOptions={customOptions} customLabel={customLabel} searchPlaceholder={searchPlaceholder}
+      palette={palette} popover
+      onChange={event => onChange(event.target.value)}
+      triggerStyle={{ borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 }}
+      triggerTextStyle={{ color: palette.textSecondary, fontSize: 16 }} />;
+  }
   const selected = options.find(option => option.value === value);
   const shown = selected?.displayLabel ?? (selected?.value ? selected.label : 'Select');
   return <Host matchContents>

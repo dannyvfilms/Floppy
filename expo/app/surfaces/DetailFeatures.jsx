@@ -65,6 +65,7 @@ import {
   copyValuesFromCopy,
   createCollectionTransport,
   emptyCopyValues,
+  gamePlatformOptionsFromPayload,
 } from '../data/collectionTransport';
 import {
   cancelRewatch,
@@ -854,12 +855,21 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   }, [patchEpisodes, runOptimistic]);
 
   function openCopyDialog(target = identity, itemTitle = title) {
-    setCopy({ open: true, target, title: itemTitle, context: null, values: emptyCopyValues(copyFieldsFor(target.mediaType)), errors: {}, busy: false });
+    setCopy({ open: true, target, title: itemTitle, context: null, values: emptyCopyValues(copyFieldsFor(target.mediaType)), errors: {}, busy: false, gamePlatforms: [] });
     loadCollectionEntries(target).then(loaded => {
       setCopy(current => current.open && current.target === target ? { ...current, context: loaded.context } : current);
     }).catch(() => {
       setCopy(current => current.open && current.target === target ? { ...current, context: { error: true } } : current);
     });
+    // Loaded once when the editor opens; the Custom search only filters it.
+    if (target.mediaType === 'game') {
+      createCollectionTransport().loadFields()
+        .then(payload => {
+          const platforms = gamePlatformOptionsFromPayload(payload);
+          setCopy(current => current.open && current.target === target ? { ...current, gamePlatforms: platforms } : current);
+        })
+        .catch(() => {});
+    }
   }
 
   async function saveCopy() {
@@ -1373,7 +1383,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       editingId={copy.editingId}
       onEdit={editCollectionCopy}
       onRemove={removeCollectionCopy}
-      fields={copyFieldsFor(copy.target?.mediaType).filter(field => copy.editingKind !== 'season' || !['purchasePrice', 'purchaseLocation', 'collectedAt'].includes(field.name))}
+      fields={copyFieldsFor(copy.target?.mediaType, copy.gamePlatforms).filter(field => copy.editingKind !== 'season' || !['purchasePrice', 'purchaseLocation', 'collectedAt'].includes(field.name))}
       values={copy.values}
       errors={copy.errors}
       palette={palette}
