@@ -234,6 +234,61 @@ def _inferred_run(seasons, keys, tracked, *, include_candidates=False):
     return _infer_runs(keys, rows, include_candidates=include_candidates)
 
 
+def rewatch_state_payload(breakdown, *, season=None):
+    """Project a breakdown onto the public rewatch state shape.
+
+    One projection for the rewatch endpoints and the progress-card read, so
+    both agree. ``season`` scopes the answer to that season's tracker: a run
+    belonging to a sibling season reads as inactive here, and an explicit
+    pass reports that season's own start rather than the show's earliest.
+    Percent is null when the catalogue cannot supply a total.
+    """
+    run = breakdown.rewatch_run
+    active = run is not None
+    if active and season is not None:
+        season_number = season.item.season_number
+        active = season_number in {key[0] for key in run.keys} or (
+            run.explicit and season.is_rewatching
+        )
+    catalogue_unavailable = breakdown.catalogue_unavailable or any(
+        row.catalogue_missing and not row.is_specials and not row.dropped
+        for row in breakdown.seasons
+    )
+    lifetime = {
+        "watched": breakdown.watched,
+        "total": breakdown.total,
+        "percent": breakdown.percent,
+    }
+    if not active:
+        return {
+            "active": False,
+            "kind": None,
+            "started_at": None,
+            "run_key": None,
+            "season_numbers": [],
+            "rewatch": None,
+            "lifetime": lifetime,
+            "catalogue_unavailable": catalogue_unavailable,
+        }
+    started_at = run.anchor
+    if run.explicit and season is not None and season.rewatch_started_at is not None:
+        started_at = season.rewatch_started_at
+    return {
+        "active": True,
+        "kind": "explicit" if run.explicit else "inferred",
+        "started_at": started_at.isoformat() if started_at is not None else None,
+        "run_key": run.key,
+        "season_numbers": sorted({key[0] for key in run.keys}),
+        "rewatch": {
+            "watched": breakdown.rewatch_watched,
+            "total": breakdown.rewatch_total,
+            "percent": breakdown.rewatch_percent,
+        },
+        "lifetime": lifetime,
+        "catalogue_unavailable": catalogue_unavailable,
+    }
+
+
 def cancel_run(tv, run):
     """Save a run interpretation, never delete plays or alter inferred status."""
     return RewatchCancellation.objects.get_or_create(
