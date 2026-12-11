@@ -39,7 +39,12 @@ class ItemProviderLink(models.Model):
             "provider_media_type",
             "provider_media_id",
             "season_number",
+            "episode_offset",
         ]
+        # Several flat MAL entries can occupy one grouped season at different
+        # episode offsets (e.g. specials in season 0), so the provider lookup
+        # key includes the offset. Season-item links carry no offset and must
+        # stay unique per season regardless, hence the conditional constraint.
         constraints = [
             UniqueConstraint(
                 fields=["item", "provider", "provider_media_type", "season_number"],
@@ -51,8 +56,21 @@ class ItemProviderLink(models.Model):
                     "provider_media_type",
                     "provider_media_id",
                     "season_number",
+                    "episode_offset",
                 ],
                 name="%(app_label)s_%(class)s_unique_provider_lookup",
+            ),
+            UniqueConstraint(
+                fields=[
+                    "provider",
+                    "provider_media_type",
+                    "provider_media_id",
+                    "season_number",
+                ],
+                condition=models.Q(
+                    provider_media_type=MediaTypes.SEASON.value,
+                ),
+                name="%(app_label)s_%(class)s_unique_provider_lookup_season",
             ),
         ]
         indexes = [

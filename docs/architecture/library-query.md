@@ -34,6 +34,13 @@ The engine also pages separate entries by tracker row. Several specialized surfa
   title without regard to case. The results and Select all matching combine
   Title with Channel and the other filters. The existing `search` parameter
   still searches across titles and provider IDs.
+- **Video format is its own filter.** `video_format` matches the shared
+  item's canonical class (`short`, `regular`, `live`, `archive`) from
+  `app.services.video_format`; `unknown` matches videos with no class yet
+  (blank on the item), never other media types. It is separate from
+  `format`, which matches a collected copy's format, so the two never
+  cross-match. The filter is SQL, so it applies before pagination on the
+  web list, the API and smart-list membership alike.
 
 - **Alphabet selection is web view state.** The optional `initial` URL parameter
   selects an ASCII letter, `0-9`, or `other`; empty/invalid values mean All. SQL
