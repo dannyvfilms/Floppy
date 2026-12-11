@@ -107,6 +107,7 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_integrations.ImportDispatchView": {"POST": "imports:write"},
     "api.fork_views_integrations.ImportActivityView": {"GET": "imports:read", "POST": NEVER},
     "api.fork_views_integrations.ExportCsvView": {"GET": "exports:read"},
+    "api.fork_views_integrations.ExportPortableView": {"GET": "exports:read"},
     "api.fork_views_integrations.ExportTemplateView": {"GET": "exports:read"},
     "api.fork_views_lists.ListSmartRulesView": {
         "GET": "lists:read",

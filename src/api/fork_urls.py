@@ -1051,6 +1051,11 @@ urlpatterns = [
         name="api_export_csv",
     ),
     re_path(
+        r"^export/portable/?$",
+        fork_views_integrations.ExportPortableView.as_view(),
+        name="api_export_portable",
+    ),
+    re_path(
         r"^export/template/?$",
         fork_views_integrations.ExportTemplateView.as_view(),
         name="api_export_template",
