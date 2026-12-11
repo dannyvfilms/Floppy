@@ -2242,6 +2242,7 @@ paths:
         schema:
           type: string
           enum:
+          - activity_or_release
           - added
           - author
           - critic_rating
@@ -2626,6 +2627,7 @@ paths:
         schema:
           type: string
           enum:
+          - activity_or_release
           - added
           - author
           - critic_rating

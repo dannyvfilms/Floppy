@@ -47,6 +47,7 @@ from integrations import (
     lastfm_api,
     pending_auth,
     pocketcasts_api,
+    portable_export,
     psn_api,
     seerr_api,
     tasks,
@@ -4661,6 +4662,23 @@ def export_csv(request):
         headers={"Content-Disposition": f'attachment; filename="floppy_{now}.csv"'},
     )
     logger.info("User %s started CSV export", request.user.username)
+    return response
+
+
+@require_GET
+def export_portable(request):
+    """Download a read-only ZIP of concept-specific, human-readable CSVs."""
+    now = timezone.localtime()
+    response = StreamingHttpResponse(
+        streaming_content=portable_export.export_archive(request.user),
+        content_type="application/zip",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="floppy_portable_{now:%Y-%m-%d_%H%M%S}.zip"'
+            ),
+        },
+    )
+    logger.info("User %s started portable export", request.user.username)
     return response
 
 
