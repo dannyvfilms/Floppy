@@ -5,7 +5,7 @@ from app.migration_operations import AddFieldIfNotExists
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("users", "0160_metadata_field_preferences"),
+        ("users", "0161_home_row_global_position"),
     ]
 
     operations = [
