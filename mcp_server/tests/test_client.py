@@ -129,3 +129,24 @@ async def test_none_params_are_dropped(api_base_url):
         request_url = route.calls.last.request.url
         assert "media_type" not in request_url.params
         assert request_url.params["status"] == "Completed"
+
+
+def test_server_lifespan_closes_and_recreates_the_shared_client():
+    """A server shutdown closes the pool; the next start gets a fresh one."""
+    from starlette.testclient import TestClient
+
+    import floppy_mcp.client as client_module
+    from floppy_mcp import server
+
+    client = client_module.get_client()
+    first = client._ensure_client()
+
+    with TestClient(server.create_app()):
+        assert not first.is_closed
+
+    assert client._client is None
+    assert first.is_closed
+
+    second = client._ensure_client()
+    assert second is not first
+    assert not second.is_closed

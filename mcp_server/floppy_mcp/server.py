@@ -10,12 +10,15 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import AsyncIterator  # noqa: TC003 - lifespan annotation.
+from contextlib import asynccontextmanager
 from datetime import datetime
+from importlib.metadata import PackageNotFoundError, version
 from typing import Any, Literal
-from uuid import UUID  # noqa: TC003 - FastMCP resolves tool annotations at runtime.
+from uuid import UUID  # noqa: TC003 - MCPServer resolves tool annotations at runtime.
 
 import httpx
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 
 from .client import (
@@ -26,14 +29,45 @@ from .client import (
 )
 from .resolve import resolve_candidates
 
-_allowed_hosts = [
-    host.strip()
-    for host in os.environ.get("FLOPPY_MCP_ALLOWED_HOSTS", "").split(",")
-    if host.strip()
-]
 
-mcp = FastMCP(
+def _allowed_hosts() -> list[str]:
+    """Return the HTTP Host authorities accepted by host validation."""
+    return [
+        host.strip()
+        for host in os.environ.get("FLOPPY_MCP_ALLOWED_HOSTS", "").split(",")
+        if host.strip()
+    ]
+
+
+def _transport_security() -> TransportSecuritySettings | None:
+    """Build HTTP transport security from the environment, when configured.
+
+    Returned ``None`` lets the SDK apply its loopback-only defaults, so stdio
+    and unconfigured HTTP servers stay protected.
+    """
+    hosts = _allowed_hosts()
+    return TransportSecuritySettings(allowed_hosts=hosts) if hosts else None
+
+
+def _package_version() -> str:
+    try:
+        return version("floppy-mcp")
+    except PackageNotFoundError:
+        return "0.0.0"
+
+
+@asynccontextmanager
+async def _lifespan(_server: MCPServer) -> AsyncIterator[None]:
+    """Close the process-wide REST client when the server stops."""
+    try:
+        yield
+    finally:
+        await get_client().aclose()
+
+
+mcp = MCPServer(
     name="floppy",
+    version=_package_version(),
     instructions=(
         "Tools for tracking movies, TV, anime, manga, books, comics, games, "
         "board games, music, and podcasts in a user's Floppy library, plus "
@@ -41,11 +75,7 @@ mcp = FastMCP(
         "search_media before track_media when you don't already have a "
         "known source/media_id — track_media requires exact identifiers."
     ),
-    transport_security=(
-        TransportSecuritySettings(allowed_hosts=_allowed_hosts)
-        if _allowed_hosts
-        else None
-    ),
+    lifespan=_lifespan,
 )
 
 
@@ -111,7 +141,8 @@ def _status_code(status: str | None) -> int | None:
 
 @mcp.tool()
 async def get_floppy_identity(
-    kind: Literal["movie", "show", "season", "episode"], public_id: UUID,
+    kind: Literal["movie", "show", "season", "episode"],
+    public_id: UUID,
 ) -> Any:
     """Read title details, available editions and actions by permanent Floppy ID."""
     return await _call("get", f"floppy/{kind}/{public_id}/")
@@ -410,12 +441,7 @@ def _validate_track_input(
         end = _parse_when("end_date", end_date) if end_date else None
     except ValueError as exc:
         return str(exc)
-    if (
-        start
-        and end
-        and (start.tzinfo is None) == (end.tzinfo is None)
-        and start > end
-    ):
+    if start and end and (start.tzinfo is None) == (end.tzinfo is None) and start > end:
         return f"start_date {start_date!r} is after end_date {end_date!r}"
     if progress is not None and progress < 0:
         return f"progress must be >= 0, got {progress}"
@@ -1026,6 +1052,21 @@ async def manage_settings(action: str, fields: dict[str, Any] | None = None) -> 
     if action == "update":
         return await _call("patch", "user/preferences", json=fields or {})
     return {"error": True, "detail": f"Unknown action: {action}"}
+
+
+def create_app() -> Any:
+    """Return the Streamable HTTP ASGI app with host validation applied.
+
+    ``FLOPPY_MCP_ALLOWED_HOSTS`` is read here rather than at import so the
+    app factory and ``run_http`` share the same contract. Leave it unset to
+    keep the SDK's loopback-only defaults.
+    """
+    return mcp.streamable_http_app(transport_security=_transport_security())
+
+
+def run_http() -> None:
+    """Run Streamable HTTP with the environment's host validation settings."""
+    mcp.run(transport="streamable-http", transport_security=_transport_security())
 
 
 def main() -> None:
