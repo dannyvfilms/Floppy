@@ -102,7 +102,7 @@
 
 {% if has_more|default:False and next_page|default:None %}
   {# Infinite scroll trigger for next page #}
-  <div hx-get="{% url 'podcast_episodes_api' show_id %}?page={{ next_page }}&page_size=20&format=html"
+  <div hx-get="{% url 'podcast_episodes_api' show_id %}?page={{ next_page }}&page_size=20&format=html{% if episode_sort %}&episode_sort={{ episode_sort }}&episode_direction={{ episode_direction }}{% endif %}"
        hx-trigger="revealed threshold:200px"
        hx-target="#episodes-list"
        hx-swap="beforeend"

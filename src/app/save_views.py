@@ -2,7 +2,7 @@ import contextlib
 import json
 import logging
 import re
-from datetime import datetime, time, timedelta
+from datetime import timedelta
 from urllib.parse import quote, urlparse
 from uuid import uuid4
 
@@ -16,7 +16,6 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.dateparse import parse_date, parse_datetime
 from django.utils.translation import gettext, pgettext
 from django.views.decorators.http import require_GET, require_POST
 
@@ -42,7 +41,7 @@ from app.models import (
 )
 from app.providers import services
 from app.request_timing import boundary
-from app.services import metadata_resolution
+from app.services import metadata_resolution, rewatch_actions
 from app.services.episode_coordinates import (
     InvalidEpisodeCoordinateError,
     cleanup_episode_history_for_route,
@@ -840,29 +839,6 @@ def media_delete(request):
     return redirect_response
 
 
-def _parse_rewatch_start(raw_value):
-    """Return an aware datetime for a pass start, defaulting to now.
-
-    Raises ValueError for anything unparseable or in the future, since a pass
-    starting later than now would hide every play the user logs today.
-    """
-    value = (raw_value or "").strip()
-    if not value:
-        return timezone.now()
-
-    parsed = parse_datetime(value)
-    if parsed is None:
-        parsed_date = parse_date(value)
-        if parsed_date is None:
-            raise ValueError(value)
-        parsed = datetime.combine(parsed_date, time.min)
-    if timezone.is_naive(parsed):
-        parsed = timezone.make_aware(parsed)
-    if parsed > timezone.now():
-        raise ValueError(value)
-    return parsed
-
-
 @require_POST
 def media_rewatch(request):
     """Start or stop a rewatch pass for a show or season."""
@@ -877,27 +853,21 @@ def media_rewatch(request):
 
     model = apps.get_model(app_label="app", model_name=media_type)
     media = get_object_or_404(model, pk=instance_id, user=request.user)
+    tv = media if media_type == MediaTypes.TV.value else media.related_tv
+    season = media if media_type == MediaTypes.SEASON.value else None
 
     if action == "stop":
-        from app.services.progress_breakdown import build_progress_breakdown
-        from app.services.rewatch_progress import cancel_run, resolve_rewatch
-
-        tv = media if media_type == MediaTypes.TV.value else media.related_tv
-        breakdown = build_progress_breakdown(tv=tv)
-        inferred = resolve_rewatch(tv, breakdown.seasons, include_explicit=False, include_candidates=True)
-        if inferred is not None:
-            cancel_run(tv, inferred)
-        # Each model resolves its own season(s) against their own episode
-        # counts — a show's seasons can have different lengths.
-        media.stop_rewatch()
+        rewatch_actions.stop_rewatch(tv, season=season)
         logger.info("Rewatch of %s ended.", media)
     else:
         try:
-            started_at = _parse_rewatch_start(request.POST.get("rewatch_started_at"))
+            result = rewatch_actions.start_rewatch(
+                tv,
+                season=season,
+                started_at_raw=request.POST.get("rewatch_started_at"),
+            )
         except ValueError:
             return HttpResponseBadRequest("Enter a rewatch start date in the past.")
-        try:
-            skipped_seasons = media.start_rewatch(started_at=started_at) or []
         except RewatchAlreadyCompleteError as error:
             # htmx doesn't swap a non-2xx response, so without an explicit
             # trigger the button click would just silently do nothing.
@@ -906,6 +876,8 @@ def media_rewatch(request):
                 {"showToast": {"message": error.message, "type": "error"}},
             )
             return response
+        skipped_seasons = result.skipped_seasons
+        started_at = result.started_at
         if skipped_seasons:
             # A show-level start only raises when *every* season would be a
             # no-op; a partial skip otherwise succeeds with no other signal

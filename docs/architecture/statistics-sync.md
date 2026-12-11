@@ -385,6 +385,37 @@ listening minutes, so a prefetched day issues no query of its own. Tests that ex
 `app.tasks_interactive.statistics_sync_task.apply_async`
 (`app/tests/test_statistics_sync.py`).
 
+### Media-type scoped API reads
+
+Both `GET /api/statistics/` (legacy) and
+`GET /api/v1/statistics/overview/` accept an optional `media_type` query
+parameter: one statistics bucket (`tv`, `movie`, `anime`, `manga`, `game`,
+`boardgame`, `podcast`, `video`, `music`, `book`, `comic`). Omitted means every
+type and ignores the saved Statistics filter; an unknown, comma-separated or
+empty value returns 400 with `valid_values`. The parameter is request-scoped
+and never written as a preference.
+
+The legacy view filters its `get_user_media` buckets before building counts,
+charts, ratings and the timeline, and passes the bucket to
+`get_filtered_historical_data` so activity counts only that type's history
+(TV-backed anime follows the grouped-anime and configured split rules). The
+overview projects the already-loaded range payload with
+`app/statistics_scope.py`: per-type buckets are reduced, combined entries are
+replaced by the selected type's values, and sections for other types are
+emptied. Aggregates the payload only stores cross-type are rebuilt from the
+same inputs the page uses: talent is re-aggregated with
+`_aggregate_top_talent(media_type=...)`, goals are limited with
+`build_goal_cards(..., media_types=[type])`, and attribution uses the shared
+per-type history, summary, score and ranking buckets. The published snapshot is
+not mutated and range cache keys do not change, so an unfiltered request after
+a filtered one still returns the full payload. Example:
+`/api/v1/statistics/overview/?start_date=all&end_date=all&media_type=movie`
+returns only movie distribution, score, ranking, heatmap, consumption, goal
+and insight entries; `media_types.selected` still reports the saved UI filter.
+The MCP `get_statistics` tool forwards the same parameter. The separate
+`/api/v1/statistics/talent/` fragment still serves its all-media talent
+section; a filtered overview is the scoped talent source.
+
 ### Person pages
 
 A person page shows "N tracked plays" and the time watched per title. Those
