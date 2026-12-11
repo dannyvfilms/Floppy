@@ -5,6 +5,7 @@ from django.urls import path, re_path
 from . import (
     fork_views,
     fork_views_calendar,
+    fork_views_capabilities,
     fork_views_collection,
     fork_views_consumption_batch,
     fork_views_detail,
@@ -78,6 +79,7 @@ priority_urlpatterns = [
 ]
 
 urlpatterns = [
+    path("capabilities/", fork_views_capabilities.CapabilitiesView.as_view(), name="api_capabilities"),
     path("floppy/<str:kind>/<uuid:public_id>/", fork_views_identity.FloppyIdentityView.as_view(), name="api_floppy_identity"),
     path("floppy/<str:kind>/<uuid:public_id>/fields/<str:field>/", fork_views_metadata.FloppyMetadataFieldView.as_view(), name="api_floppy_metadata_field"),
     path("floppy/<str:kind>/<uuid:public_id>/link/", fork_views_identity.FloppyRelationshipView.as_view(),
@@ -288,6 +290,16 @@ urlpatterns = [
         r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/(?P<season_number>\d+)/progress-card/?$",
         fork_views_detail.MediaSeasonProgressCardView.as_view(),
         name="api_media_season_progress_card",
+    ),
+    re_path(
+        r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/rewatch/?$",
+        fork_views_detail.MediaRewatchView.as_view(),
+        name="api_media_rewatch",
+    ),
+    re_path(
+        r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/(?P<season_number>\d+)/rewatch/?$",
+        fork_views_detail.MediaSeasonRewatchView.as_view(),
+        name="api_media_season_rewatch",
     ),
     re_path(
         r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/collect/?$",
