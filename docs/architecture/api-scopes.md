@@ -331,6 +331,7 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/media/{media_type}/{source}/{media_id}/progress/` | POST | `progress:write` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/provider-preference/` | GET PUT | GET `metadata:read`; PUT `metadata:write` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/request/` | GET POST | GET `catalog:read`; POST `catalog:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/rewatch/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/scores/` | GET | `watchlist:read` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/state/` | GET | `watchlist:read` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/tags/` | GET PUT | GET `watchlist:read`; PUT `watchlist:write` |
@@ -346,6 +347,7 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/metadata/` | GET | `metadata:read` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/progress-card/` | GET | `watchlist:read` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/progress/` | POST | `progress:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/rewatch/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/scores/` | GET | `watchlist:read` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/state/` | GET | `watchlist:read` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/{episode_number}/activity-timeline/` | GET | `watchlist:read` |
@@ -414,6 +416,7 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/providers/{slug}/test/` | POST | NEVER |
 | `/api/v1/recommendations/` | GET | `catalog:read` |
 | `/api/v1/scrobble/` | POST | `scrobble:write` |
+| `/api/v1/scrobble/completions/v1/` | GET, POST | `scrobble:write` |
 | `/api/v1/search/manual-entry/` | GET POST | GET `catalog:read`; POST NEVER |
 | `/api/v1/search/music/create/` | POST | `music:write` |
 | `/api/v1/search/parents/` | GET | `catalog:read` |

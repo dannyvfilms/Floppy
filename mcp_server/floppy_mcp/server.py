@@ -325,6 +325,52 @@ async def get_media_state(
 
 
 @mcp.tool()
+async def manage_rewatch(
+    media_type: str,
+    source: str,
+    media_id: str,
+    action: str | None = None,
+    season_number: int | None = None,
+    rewatch_started_at: str | None = None,
+    run_key: str | None = None,
+) -> Any:
+    """Read or change a tracked show's or season's rewatch state.
+
+    Without ``action`` this reads the current run: ``kind`` is ``explicit``
+    for a pass opened by a start action, ``inferred`` for a replay
+    recognised from repeat plays, or null when no run is active, with the
+    run's progress kept separate from lifetime progress. ``start`` opens a
+    pass (optional ``rewatch_started_at`` date or timestamp; a retry keeps
+    the original cutoff), ``stop`` closes it, and ``cancel`` suppresses the
+    displayed run and needs its ``run_key`` from a prior read — a stale key
+    is a 409 error, after which the caller should re-read. Repeat plays
+    alone never open an explicit pass. Pass ``season_number`` for one
+    season of the show.
+    """
+    if action is None:
+        if season_number is not None:
+            return await _call(
+                "get",
+                f"media/{media_type}/{source}/{media_id}/{season_number}/rewatch",
+            )
+        return await _call("get", f"media/{media_type}/{source}/{media_id}/rewatch")
+    body: dict[str, Any] = {"action": action}
+    if rewatch_started_at is not None:
+        body["rewatch_started_at"] = rewatch_started_at
+    if run_key is not None:
+        body["run_key"] = run_key
+    if season_number is not None:
+        return await _call(
+            "post",
+            f"media/{media_type}/{source}/{media_id}/{season_number}/rewatch",
+            json=body,
+        )
+    return await _call(
+        "post", f"media/{media_type}/{source}/{media_id}/rewatch", json=body,
+    )
+
+
+@mcp.tool()
 async def list_tracked_media(
     media_type: str | None = None,
     status: str | None = None,
@@ -970,16 +1016,23 @@ async def get_history(
 async def get_statistics(
     start_date: str | None = None,
     end_date: str | None = None,
+    media_type: str | None = None,
 ) -> Any:
     """Return the full statistics dashboard payload for a date range.
 
     Pass start_date="all" and end_date="all" for All Time. Omit both to use
-    the user's preferred default range.
+    the user's preferred default range. Pass media_type (one of tv, movie,
+    anime, manga, game, boardgame, podcast, video, music, book, comic) to
+    return only that type's statistics; omit it for every type.
     """
     return await _call(
         "get",
         "statistics/overview",
-        params={"start_date": start_date, "end_date": end_date},
+        params={
+            "start_date": start_date,
+            "end_date": end_date,
+            "media_type": media_type,
+        },
     )
 
 

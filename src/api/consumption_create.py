@@ -71,7 +71,12 @@ def _fetch_metadata(user, media_type, body):
     )
 
 
-def _library_media_type(body, metadata):
+def _library_media_type(media_type, body, metadata):
+    # An explicitly typed Movie request keeps the Movie bucket unless the
+    # caller addressed another bucket: provider classification (for
+    # example an anime film) must not re-bucket it into Anime (#2284).
+    if media_type == MediaTypes.MOVIE.value:
+        return body.get("library_media_type") or None
     return body.get("library_media_type") or metadata.get("library_media_type") or None
 
 
@@ -102,7 +107,7 @@ def create_provider_consumption(user, media_type, body):
     # get_or_create on media_id/source/media_type can match the wrong
     # library bucket (grouped anime) or raise MultipleObjectsReturned, and
     # raw title/image defaults would drop original/localized titles.
-    library_media_type = _library_media_type(body, metadata)
+    library_media_type = _library_media_type(media_type, body, metadata)
     item = resolve_item_queryset(
         media_id,
         body["source"],
@@ -214,7 +219,7 @@ def plan_consumption(user, spec):
             source,
             media_type,
             season_number=body.get("season_number"),
-            library_media_type=_library_media_type(body, metadata),
+            library_media_type=_library_media_type(media_type, body, metadata),
         )[:2],
     )
     if len(items) > 1:

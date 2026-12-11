@@ -290,6 +290,16 @@ urlpatterns = [
         name="api_media_season_progress_card",
     ),
     re_path(
+        r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/rewatch/?$",
+        fork_views_detail.MediaRewatchView.as_view(),
+        name="api_media_rewatch",
+    ),
+    re_path(
+        r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/(?P<season_number>\d+)/rewatch/?$",
+        fork_views_detail.MediaSeasonRewatchView.as_view(),
+        name="api_media_season_rewatch",
+    ),
+    re_path(
         r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/collect/?$",
         fork_views_detail.MediaShowCollectView.as_view(),
         name="api_media_show_collect",
@@ -1074,6 +1084,11 @@ urlpatterns = [
         r"^scrobble/?$",
         fork_views_scrobble.ScrobbleView.as_view(),
         name="api_scrobble",
+    ),
+    re_path(
+        r"^scrobble/completions/v1/?$",
+        fork_views_scrobble.CompletionView.as_view(),
+        name="api_scrobble_movie_completion_v1",
     ),
     re_path(
         r"^statistics/overview/?$",

@@ -12,11 +12,14 @@ are left out.
 
 # ruff: noqa: T201
 import json
+from datetime import UTC, datetime, timedelta
 
 from django.contrib.auth import get_user_model
 from django.urls import NoReverseMatch, reverse
 from django.utils.text import slugify
 from shots_library import build_sample_library
+
+from app.models import PodcastEpisode, PodcastShow, Sources
 
 USERNAME = "shots"
 PASSWORD = "shots-pass-12345"  # noqa: S105 - throwaway local database
@@ -47,6 +50,35 @@ album_kwargs = {
     "album_id": album.id,
     "album_slug": slugify(album.title),
 }
+
+# A manual podcast show with a long episode catalogue (#1958): the
+# detail page's sort form and oldest-first order are the screenshot
+# subject, and the manual source needs no provider call on any commit.
+podcast_show, _ = PodcastShow.objects.get_or_create(
+    podcast_uuid="shots-podcast-show",
+    defaults={
+        "title": "Screenshot Podcast",
+        "source": Sources.MANUAL.value,
+        "description": "A seeded show for detail-page screenshots.",
+    },
+)
+for number in range(1, 26):
+    PodcastEpisode.objects.get_or_create(
+        show=podcast_show,
+        episode_uuid=f"shots-episode-{number}",
+        defaults={
+            "title": f"Episode {number:02d}",
+            "published": datetime(2024, 1, 1, tzinfo=UTC) + timedelta(days=number),
+            "episode_number": number,
+            "duration": 1800 + number * 60,
+        },
+    )
+podcast_kwargs = {
+    "source": Sources.MANUAL.value,
+    "media_type": "podcast",
+    "media_id": podcast_show.podcast_uuid,
+    "title": slugify(podcast_show.title),
+}
 paths = {
     "home": resolve("home"),
     "library": resolve("medialist", media_type="movie"),
@@ -65,6 +97,13 @@ paths = {
         **album_kwargs,
         track_id=first_track.id,
         track_slug=slugify(first_track.title),
+    ),
+    "podcast-detail": resolve("media_details", **podcast_kwargs),
+    "podcast-detail-oldest": (
+        resolve("media_details", **podcast_kwargs)
+        + "?episode_sort=release_date&episode_direction=asc"
+        if resolve("media_details", **podcast_kwargs)
+        else None
     ),
 }
 print("SHOTS_PATHS=" + json.dumps({k: v for k, v in paths.items() if v}))
