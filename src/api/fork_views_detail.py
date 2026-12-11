@@ -1826,11 +1826,11 @@ class MediaRewatchView(MediaProgressCardView):
                 {"detail": "This section is view-only for demo accounts."},
                 status=HTTP.FORBIDDEN,
             )
-        data = request.data if isinstance(request.data, dict) else {}
+        data = request.data
         action = data.get("action")
         if action not in ("start", "stop", "cancel"):
             return Response(
-                {"detail": "action must be 'start', 'stop', or 'cancel'.", "code": "invalid_action"},
+                {"detail": "action must be 'start', 'stop', or 'cancel'.", "code": "invalid_rewatch_action"},
                 status=HTTP.BAD_REQUEST,
             )
         instance = self._resolve(request, media_type, source, media_id, season_number)
@@ -1848,7 +1848,7 @@ class MediaRewatchView(MediaProgressCardView):
             else:
                 if not data.get("run_key"):
                     return Response(
-                        {"detail": "run_key is required to cancel a rewatch run.", "code": "run_key_required"},
+                        {"detail": "run_key is required to cancel a rewatch run.", "code": "rewatch_run_key_required"},
                         status=HTTP.BAD_REQUEST,
                     )
                 result = rewatch_actions.cancel_rewatch_run(

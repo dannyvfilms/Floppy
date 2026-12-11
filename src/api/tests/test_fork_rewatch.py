@@ -242,6 +242,72 @@ class MediaRewatchTests(FloppyApiTestCase):
         self.seasons[1].refresh_from_db()
         self.assertEqual(self.seasons[1].rewatch_started_at, cutoff)
 
+    def test_show_start_retry_keeps_every_open_cutoff(self):
+        """Repeating a show start is a no-op across its seasons."""
+        self._post(
+            self.show_path,
+            {"action": "start", "rewatch_started_at": "2026-08-01"},
+        )
+        cutoffs = {}
+        for number, season in self.seasons.items():
+            season.refresh_from_db()
+            cutoffs[number] = season.rewatch_started_at
+
+        retry = self._post(
+            self.show_path,
+            {"action": "start", "rewatch_started_at": "2026-08-05"},
+        )
+        self.assertEqual(retry.status_code, HTTP.OK)
+        self.assertTrue(retry.json()["already_active"])
+        for number, season in self.seasons.items():
+            season.refresh_from_db()
+            self.assertEqual(season.rewatch_started_at, cutoffs[number])
+
+    def test_stop_one_season_leaves_its_sibling_pass_open(self):
+        """A season stop closes only that season's pass, not its sibling's."""
+        self._post(self.show_path, {"action": "start"})
+        self.seasons[1].refresh_from_db()
+        self.seasons[2].refresh_from_db()
+        cutoff = self.seasons[2].rewatch_started_at
+
+        response = self._post(self.season_paths[1], {"action": "stop"})
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        self.seasons[1].refresh_from_db()
+        self.seasons[2].refresh_from_db()
+        self.assertIsNone(self.seasons[1].rewatch_started_at)
+        self.assertEqual(self.seasons[1].status, Status.COMPLETED.value)
+        self.assertEqual(self.seasons[2].rewatch_started_at, cutoff)
+        self.assertEqual(self.seasons[2].status, Status.IN_PROGRESS.value)
+
+        shown = self._get(self.show_path)
+        self.assertTrue(shown["active"])
+        self.assertEqual(shown["kind"], "explicit")
+        self.assertEqual(shown["season_numbers"], [2])
+        self.assertFalse(self._get(self.season_paths[1])["active"])
+
+    def test_stop_one_season_leaves_a_sibling_inferred_run_untouched(self):
+        """A season stop only suppresses a candidate that includes it."""
+        self._post(self.season_paths[1], {"action": "start"})
+        self._replay(2, (1, 2))
+
+        response = self._post(self.season_paths[1], {"action": "stop"})
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        self.assertFalse(RewatchCancellation.objects.exists())
+
+        shown = self._get(self.show_path)
+        self.assertTrue(shown["active"])
+        self.assertEqual(shown["kind"], "inferred")
+        self.assertEqual(shown["season_numbers"], [2])
+
+    def test_form_encoded_actions_are_accepted(self):
+        """The action body works as form fields, like the web form's POST."""
+        response = self.client.post(
+            self.season_paths[1],
+            {"action": "start", "rewatch_started_at": "2026-08-01"},
+        )
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        self.assertEqual(response.json()["kind"], "explicit")
+
     def test_fully_replayed_backdated_start_is_refused(self):
         """A date that leaves nothing to rewatch is a 400, not a closed pass."""
         self._replay(1, (1, 2, 3))
@@ -348,7 +414,7 @@ class MediaRewatchTests(FloppyApiTestCase):
 
         missing = self._post(self.show_path, {"action": "cancel"})
         self.assertEqual(missing.status_code, HTTP.BAD_REQUEST)
-        self.assertEqual(missing.json()["code"], "run_key_required")
+        self.assertEqual(missing.json()["code"], "rewatch_run_key_required")
 
     def test_plays_advance_the_pass_and_close_it(self):
         """Logging the pass's episodes moves progress and finishes the pass."""
@@ -389,7 +455,7 @@ class MediaRewatchTests(FloppyApiTestCase):
         """Validation, demo view-only and the write scope are enforced."""
         refused = self._post(self.show_path, {"action": "explode"})
         self.assertEqual(refused.status_code, HTTP.BAD_REQUEST)
-        self.assertEqual(refused.json()["code"], "invalid_action")
+        self.assertEqual(refused.json()["code"], "invalid_rewatch_action")
 
         _token, raw = IntegrationToken.generate(
             user=self.user1, name="rewatch read only", scopes=["watchlist:read"],

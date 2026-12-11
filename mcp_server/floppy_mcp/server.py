@@ -350,7 +350,8 @@ async def manage_rewatch(
     if action is None:
         if season_number is not None:
             return await _call(
-                "get", f"media/{media_type}/{source}/{media_id}/{season_number}/rewatch",
+                "get",
+                f"media/{media_type}/{source}/{media_id}/{season_number}/rewatch",
             )
         return await _call("get", f"media/{media_type}/{source}/{media_id}/rewatch")
     body: dict[str, Any] = {"action": action}
