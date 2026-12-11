@@ -542,6 +542,11 @@ class PlaybackEventTests(TransactionTestCase):
         self.user.anime_enabled = True
         self.user.group_scrobbled_anime = False
         self.user.save(update_fields=["anime_enabled", "group_scrobbled_anime"])
+        # The shared fixture's shell Movie row would now claim this play
+        # (#2284: existing Movie tracking beats MAL classification). This
+        # helper exercises untracked-as-movie diversion, so drop the row;
+        # its item stays as the later rebind target.
+        Movie.objects.filter(pk=self.movie.pk).delete()
         mappings = "integrations.webhooks.base.anime_mappings"
         self.enterContext(patch(f"{mappings}.fetch_mapping_data", return_value=[]))
         self.enterContext(
@@ -671,6 +676,11 @@ class PlaybackEventTests(TransactionTestCase):
             runtime_minutes=75,
         )
         self._watch_flat_anime_movie()
+        # The rebind target needs its tracking row for the non-mutation
+        # assertions below; recreating it now cannot reroute the play.
+        self.movie = Movie.objects.create(
+            item=self.movie.item, user=self.user, status="In progress"
+        )
         receipt = SourcePlaybackEvent.objects.get()
         play = receipt.anime_play
         Item.objects.filter(pk=self.movie.item_id).update(
