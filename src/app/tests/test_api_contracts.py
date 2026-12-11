@@ -1047,7 +1047,7 @@ class SchemaFindingContractTests(SimpleTestCase):
         self.assertIn(SCHEMA_REGENERATION_COMMAND, message)
 
     def test_reviewed_baseline_has_expected_unique_counts(self):
-        self.assertEqual(len(EXPECTED_SCHEMA_ERRORS), 82)
+        self.assertEqual(len(EXPECTED_SCHEMA_ERRORS), 83)
         self.assertEqual(len(EXPECTED_SCHEMA_WARNINGS), 18)
 
     def test_generated_schema_findings_match_reviewed_baseline(self):
@@ -1225,7 +1225,7 @@ async def exact_template():
     def test_manifest_covers_all_current_http_branches(self):
         routes = self._routes_from_source(inspect.getsource(mcp_server))
 
-        self.assertEqual(len(MCP_HTTP_MANIFEST), 48)
+        self.assertEqual(len(MCP_HTTP_MANIFEST), 52)
         self.assertEqual(len(MCP_HTTP_MANIFEST), len(set(MCP_HTTP_MANIFEST)))
         self.assertEqual(set(routes), set(MCP_HTTP_MANIFEST))
         self.assertTrue(
