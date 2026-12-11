@@ -1,4 +1,5 @@
 """Verify each MCP tool issues the correct HTTP request against the API."""
+
 import json
 from uuid import uuid4
 
@@ -706,7 +707,7 @@ async def test_every_public_tool_is_registered_on_the_dispatcher():
     # cannot build is as unusable as a missing registration.
     for tool in await server.mcp.list_tools():
         assert tool.name
-        assert tool.inputSchema, tool.name
+        assert tool.input_schema, tool.name
 
 
 async def test_get_media_state(api_base_url):
@@ -920,6 +921,7 @@ async def test_track_media_omits_idempotency_header_by_default(api_base_url):
         await server.track_media("game", "igdb", "7")
     assert "Idempotency-Key" not in post.calls.last.request.headers
 
+
 async def test_permanent_watch_and_relationship_routes(api_base_url):
     a, b, op = uuid4(), uuid4(), uuid4()
     resource = f"{api_base_url}/floppy/movie/{a}/"
@@ -934,7 +936,12 @@ async def test_permanent_watch_and_relationship_routes(api_base_url):
             "play_type": "movieplay",
         }
         await server.set_floppy_relationship(
-            "movie", a, b, "link", "edition", "personal",
+            "movie",
+            a,
+            b,
+            "link",
+            "edition",
+            "personal",
         )
         assert json.loads(watch.calls.last.request.content) == {
             "operation_id": str(op),
