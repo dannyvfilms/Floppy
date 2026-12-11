@@ -699,6 +699,23 @@ class Item(CalendarTriggerMixin, models.Model):
                 ],
                 name="app_item_type_lookup_idx",
             ),
+            # The calendar's duplicate pass walks season and episode candidates
+            # by media_type + media_id and reads source, the library bucket,
+            # season/episode numbers and the episode order without touching the
+            # (wide) item row. On a slow disk that turns thousands of scattered
+            # item reads into ordered index reads.
+            models.Index(
+                fields=[
+                    "media_type",
+                    "media_id",
+                    "season_number",
+                    "episode_number",
+                    "episode_order",
+                    "source",
+                    "library_media_type",
+                ],
+                name="app_item_dedupe_cover_idx",
+            ),
         ]
         ordering = ["media_id"]
 

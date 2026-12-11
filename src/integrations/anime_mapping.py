@@ -460,6 +460,44 @@ def load_mapping_snapshot(
     return snapshot
 
 
+def cached_mapping_snapshot() -> AnimeMappingSnapshot | None:
+    """Return the active snapshot only when it is already available.
+
+    The calendar's duplicate pass and other read paths use this: on a cold
+    cache they answer with what they can decide without the mapping instead of
+    downloading the multi-MB Anime-IDs file inside the request (and failing the
+    request with a 503 when that download does not complete).
+    """
+    global _IN_MEMORY_SNAPSHOT  # noqa: PLW0603 - process-local memo of the active snapshot
+
+    # Tests load a local fixture rather than the network, so the full path is
+    # still deterministic and cheap there.
+    if settings.TESTING:
+        return load_mapping_snapshot()
+
+    revision, digest = APPROVED_REVISION, APPROVED_DIGEST
+    cache_key = _snapshot_cache_key(revision, digest)
+    if _IN_MEMORY_SNAPSHOT is not None and _IN_MEMORY_SNAPSHOT[0] == cache_key:
+        return _IN_MEMORY_SNAPSHOT[1]
+    for key in (cache_key, LAST_GOOD_CACHE_KEY):
+        cached = cache.get(key)
+        if not isinstance(cached, dict):
+            continue
+        try:
+            snapshot = _snapshot_from_cache(cached)
+        except (KeyError, TypeError, ValueError):
+            logger.warning(
+                "anime_mapping_snapshot_cache_invalid revision=%s digest=%s",
+                revision,
+                digest,
+            )
+            continue
+        if key == cache_key:
+            _IN_MEMORY_SNAPSHOT = (cache_key, snapshot)
+        return snapshot
+    return None
+
+
 def refresh_mapping_snapshot(
     revision: str,
     *,
@@ -506,13 +544,14 @@ def find_entries_for_mal_id(mal_id: str | int) -> list[dict[str, Any]]:
     return list(load_mapping_snapshot().mal_index.get(normalized, ()))
 
 
-def resolve_provider_id(
+def _provider_id_from_snapshot(
+    snapshot: AnimeMappingSnapshot,
     mal_id: str | int,
     provider: str,
     *,
     media_type: str | None = None,
 ) -> str | None:
-    """Resolve one unambiguous provider ID for a MAL title."""
+    """Return one unambiguous provider ID from a compiled snapshot."""
     fields = {
         "tvdb": ("tvdb_id",),
         "imdb": ("imdb_id",),
@@ -527,13 +566,37 @@ def resolve_provider_id(
 
     provider_ids = {
         provider_id
-        for entry in find_entries_for_mal_id(mal_id)
+        for entry in snapshot.mal_index.get(str(mal_id), ())
         for field in fields
         for provider_id in _normalize_ids(entry.get(field))
     }
     return provider_ids.pop() if len(provider_ids) == 1 else None
 
 
-def resolve_provider_series_id(mal_id: str | int, provider: str) -> str | None:
-    """Resolve a grouped-provider series ID for a MAL title."""
-    return resolve_provider_id(mal_id, provider, media_type="tv")
+def resolve_provider_id(
+    mal_id: str | int,
+    provider: str,
+    *,
+    media_type: str | None = None,
+) -> str | None:
+    """Resolve one unambiguous provider ID for a MAL title."""
+    return _provider_id_from_snapshot(
+        load_mapping_snapshot(), mal_id, provider, media_type=media_type
+    )
+
+
+def resolve_provider_series_id(
+    mal_id: str | int,
+    provider: str,
+    *,
+    allow_download: bool = True,
+) -> str | None:
+    """Resolve a grouped-provider series ID for a MAL title.
+
+    ``allow_download=False`` answers from an already loaded snapshot only, so a
+    request that must stay fast (the calendar) never waits on the download.
+    """
+    snapshot = load_mapping_snapshot() if allow_download else cached_mapping_snapshot()
+    if snapshot is None:
+        return None
+    return _provider_id_from_snapshot(snapshot, mal_id, provider, media_type="tv")

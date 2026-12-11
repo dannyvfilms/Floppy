@@ -1600,7 +1600,7 @@ class CrossBucketAnimeNotificationTests(TestCase):
 
         with patch(
             "events.models.resolve_provider_series_id",
-            side_effect=lambda mal_id, provider: (
+            side_effect=lambda mal_id, provider, **_: (
                 "1396" if provider == "tmdb" else None
             ),
         ):

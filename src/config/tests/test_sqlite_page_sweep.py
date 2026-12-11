@@ -66,6 +66,14 @@ class PageSweepTests(TestCase):
                     self.addCleanup(shutil.rmtree, path.parent, True)
                     self.assertEqual(sweep.sweep(str(path))["problems"], [])
 
+    def test_on_batch_runs_once_per_chunk(self):
+        path = build(4096, 0)
+        self.addCleanup(shutil.rmtree, path.parent, True)
+        pages = path.stat().st_size // 4096
+        batches = []
+        sweep.sweep(str(path), on_batch=lambda: batches.append(1))
+        self.assertEqual(len(batches), -(-pages // sweep._CHUNK_PAGES))
+
     @unittest.skipUnless(_has_dbstat(), "This SQLite build has no dbstat table.")
     def test_truncation_zeroed_and_clobbered_pages_are_found(self):
         path = build(4096, 0)

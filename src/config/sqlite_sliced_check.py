@@ -24,6 +24,7 @@ import fcntl
 import json
 import os
 import sqlite3
+import tempfile
 import threading
 import time
 from contextlib import closing, contextmanager
@@ -39,6 +40,7 @@ DAILY_BUDGET_SECONDS = float(
 )
 UNIT_SECONDS = float(os.environ.get("FLOPPY_SQLITE_VERIFY_UNIT_SECONDS", "150"))
 SWEEP_SECONDS = float(os.environ.get("FLOPPY_SQLITE_VERIFY_SWEEP_SECONDS", "1800"))
+YIELD_SECONDS = float(os.environ.get("FLOPPY_SQLITE_VERIFY_YIELD_SECONDS", "30"))
 REVERIFY_SECONDS = 7 * 86400.0
 DEEP_SECONDS = 30 * 86400.0
 _CHUNK_BYTES = 8 * 1024 * 1024
@@ -46,10 +48,46 @@ _DAY = 86400.0
 _MIN_BUDGET = 5.0
 _PAGES = "__pages__"
 _PROGRESS_INSTRUCTIONS = 100_000
+_POLL_SECONDS = 0.05
+_FOREGROUND_MARKER = "floppy-foreground.lock"
 
 
 class _Expired(Exception):  # noqa: N818 - control flow, not an error
     """The unit or slice deadline passed; the work interrupted is retried."""
+
+
+def _foreground_marker() -> Path:
+    """Return the request marker ``app.request_lanes`` uses.
+
+    This module runs without Django (the idle verifier), so it reads the same
+    ``REQUEST_PRIORITY_DIR`` setting from the environment and probes the same
+    file, rather than importing the request app.
+    """
+    directory = os.environ.get("REQUEST_PRIORITY_DIR") or tempfile.gettempdir()
+    return Path(directory) / _FOREGROUND_MARKER
+
+
+def _request_running() -> bool:
+    """Return whether any request currently holds the foreground marker."""
+    try:
+        descriptor = os.open(_foreground_marker(), os.O_RDWR | os.O_CREAT, 0o666)
+    except OSError:
+        return False
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    finally:
+        os.close(descriptor)
+    return False
+
+
+def _wait_for_requests(max_seconds: float) -> float:
+    """Pause verification while requests run; give up after ``max_seconds``."""
+    started = time.monotonic()
+    while time.monotonic() - started < max_seconds and _request_running():
+        time.sleep(_POLL_SECONDS)
+    return time.monotonic() - started
 
 
 def _path(db_path: str) -> Path:
@@ -136,8 +174,18 @@ def _fail(db_path: str, error: sqlite3.DatabaseError) -> bool:
 def _scan_pages(db_path: str, unit: dict, deadline: float) -> bool:
     """Whole-file structural sweep in physical order; True when it passed."""
     del unit
+    remaining_yield = [YIELD_SECONDS]
+
+    def yield_to_requests() -> None:
+        if remaining_yield[0] > 0:
+            remaining_yield[0] -= _wait_for_requests(remaining_yield[0])
+
     try:
-        result = page_sweep.sweep(db_path, deadline=deadline)
+        result = page_sweep.sweep(
+            db_path,
+            deadline=deadline,
+            on_batch=yield_to_requests,
+        )
     except page_sweep.SweepExpiredError:
         return False
     except page_sweep.SweepUnavailableError:
@@ -315,6 +363,17 @@ def run_slice(db_path: str) -> dict:
                     key=lambda n: (-_age(units[n]), n != _PAGES, n),
                 )
                 for name in due:
+                    if time.monotonic() >= slice_deadline:
+                        break
+                    # Verification runs without Django; pause between units
+                    # while a request is using the disk, then continue so a
+                    # busy server cannot starve it forever.
+                    _wait_for_requests(
+                        min(
+                            YIELD_SECONDS,
+                            max(slice_deadline - time.monotonic(), 0.0),
+                        )
+                    )
                     if time.monotonic() >= slice_deadline:
                         break
                     unit = units[name]
