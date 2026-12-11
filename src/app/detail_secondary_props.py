@@ -92,6 +92,11 @@ def sidebar_labels():
         "noDetails": gettext("No details available"),
         "streaming": gettext("STREAMING"),
         "noWatchProviders": gettext("No watch providers"),
+        "franchise": gettext("FRANCHISE"),
+        "franchises": gettext("Franchises"),
+        "collection": gettext("COLLECTION"),
+        "collections": gettext("Series"),
+        "series": gettext("Series"),
     }
 
 
@@ -145,6 +150,87 @@ def project_details(metadata_details, media_type, viewer):
             display = display_details.get(key, value)
         field["display_value"] = primitive(display)
     return details, display_details, promotion
+
+
+def game_group_links(item=None, metadata=None, *, source=None):
+    """Return structured IGDB franchise/collection refs for a game detail.
+
+    Stored Item memberships lead (they survive a provider outage); live
+    provider metadata fills in anything stored rows lack, including games the
+    viewer has never tracked. Each ref is provider-qualified so a name shared
+    by a franchise and a collection never merges the two.
+    """
+    from django.urls import reverse
+    from django.utils.text import slugify
+
+    refs = {"franchise": {}, "collection": {}}
+
+    def add(kind, group_id, name):
+        group_id = str(group_id or "").strip()
+        if not group_id.isdigit():
+            return
+        name = str(name or "").strip()
+        existing = refs[kind].get(group_id)
+        if existing is None:
+            refs[kind][group_id] = {"id": group_id, "name": name}
+        elif name and not existing["name"]:
+            existing["name"] = name
+
+    def add_payload(kind, payload):
+        if isinstance(payload, dict):
+            add(kind, payload.get("id"), payload.get("name"))
+        elif payload not in (None, ""):
+            add(kind, payload, "")
+
+    if (
+        item is not None
+        and getattr(item, "source", None) == "igdb"
+        and getattr(item, "media_type", None) == "game"
+    ):
+        add("franchise", item.provider_franchise_id, item.provider_franchise_name)
+        for ref in item.provider_franchise_ids or []:
+            add_payload("franchise", ref)
+        add("collection", item.provider_collection_id, item.provider_collection_name)
+        for ref in item.provider_collection_ids or []:
+            add_payload("collection", ref)
+
+    if isinstance(metadata, dict) and source == "igdb":
+        add(
+            "franchise",
+            metadata.get("provider_franchise_id"),
+            metadata.get("provider_franchise_name"),
+        )
+        for ref in metadata.get("provider_franchise_ids") or []:
+            add_payload("franchise", ref)
+        add(
+            "collection",
+            metadata.get("provider_collection_id"),
+            metadata.get("provider_collection_name"),
+        )
+        for ref in metadata.get("provider_collection_ids") or []:
+            add_payload("collection", ref)
+
+    linked = {}
+    for kind, by_id in refs.items():
+        route = "franchise_detail" if kind == "franchise" else "collection_detail"
+        linked[kind] = [
+            {
+                "kind": kind,
+                "source": "igdb",
+                "id": ref["id"],
+                "name": ref["name"],
+                "href": reverse(
+                    route,
+                    kwargs={
+                        "source": "igdb",
+                        "group_id": ref["id"],
+                        "name": slugify(ref["name"]) or ref["id"],
+                    },
+                ),
+            }
+            for ref in by_id.values()
+        ]
+    return linked
 
 
 def web_sidebar_payload(context, kind, title=""):
@@ -238,6 +324,8 @@ def web_sidebar_payload(context, kind, title=""):
             "labels": sidebar_labels(),
             "authors_linked": authors,
             "studios_linked": studios,
+            "franchises_linked": context.get("franchises_linked") or [],
+            "collections_linked": context.get("collections_linked") or [],
             "author_detail_keys": ["author", "authors", "people"],
             "studio_detail_keys": ["studios", "companies"],
             "book_formats_replaces": "format" if context.get("book_formats") else "",

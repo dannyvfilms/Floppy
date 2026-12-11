@@ -93,6 +93,23 @@ export function DetailWatchProviders({ providers, region, title = 'Streaming', e
   </CollectionGroup>;
 }
 
+// Provider franchise/collection memberships, each row opening the shared
+// catalogue page for that entity; native apps intercept via `onOpenGameGroup`.
+export function DetailGameGroups({ franchises = [], collections = [], franchiseTitle = 'Franchises',
+  collectionTitle = 'Series', palette, onOpenLink, onOpenGameGroup, variant = 'native' }) {
+  if (!franchises.length && !collections.length) return null;
+  const group = (items, title, icon) => items.length ? <CollectionGroup key={title} title={title} palette={palette} variant={variant}>
+    {items.map((entry, index) => <CollectionRow key={`${entry.kind}-${entry.id || index}`} icon={icon}
+      label={entry.label || entry.name || 'Unknown'} palette={palette}
+      onPress={onOpenGameGroup ? () => onOpenGameGroup(entry) : entry.href && onOpenLink ? () => onOpenLink(entry.href, entry) : undefined}
+      chevron={!!(onOpenGameGroup || (entry.href && onOpenLink))} />)}
+  </CollectionGroup> : null;
+  return <View style={styles.stack}>
+    {group(franchises, franchiseTitle, actionIcons.layers)}
+    {group(collections, collectionTitle, actionIcons.grid)}
+  </View>;
+}
+
 // Native apps open a studio in their own screen (`onOpenStudio`); the browser follows the href.
 export function DetailStudios({ studios = [], title = 'Studios', palette, onOpenLink, onOpenStudio, variant = 'native' }) {
   if (!studios.length) return null;
@@ -157,7 +174,7 @@ export function DetailTrackingHistory({ entries = [], count = entries.length + 1
 
 /** Section slots keep requests, permissions and editable content in their adapters. */
 export function DetailSecondary({ model = {}, sections = {}, layout = model.layout,
-  palette, onOpenLink, onOpenPerson, onOpenStudio, promote = false, variant = 'native', collectedPlatforms = [] }) {
+  palette, onOpenLink, onOpenPerson, onOpenStudio, onOpenGameGroup, promote = false, variant = 'native', collectedPlatforms = [] }) {
   const { width } = useWindowDimensions();
   const wide = width >= 768;
   const promoted = promote && width >= 600 && model.promoted?.length > 0;
@@ -171,6 +188,10 @@ export function DetailSecondary({ model = {}, sections = {}, layout = model.layo
     genres: model.genres?.length && !(wide && promote && !model.publicView)
       ? <DetailGenres genres={model.genres} palette={palette} onOpenLink={onOpenLink} variant={variant} /> : null,
     studios: model.studios?.length ? <DetailStudios studios={model.studios} palette={palette} onOpenLink={onOpenLink} onOpenStudio={onOpenStudio} variant={variant} /> : null,
+    game_groups: (model.franchises?.length || model.collections?.length)
+      ? <DetailGameGroups franchises={model.franchises} collections={model.collections}
+        franchiseTitle={model.labels?.franchises} collectionTitle={model.labels?.series || model.labels?.collections}
+        palette={palette} onOpenLink={onOpenLink} onOpenGameGroup={onOpenGameGroup} variant={variant} /> : null,
     // One Time card holds played, watched and time to beat; the youtube_watch slot folds into it.
     game_lengths: model.gameLengths || model.youtubeWatch || model.playedLabel
       ? <DetailMediumExtras gameLengths={model.gameLengths} youtubeWatch={model.youtubeWatch} playedLabel={model.playedLabel}
@@ -183,7 +204,7 @@ export function DetailSecondary({ model = {}, sections = {}, layout = model.layo
   const railSections = ['seasons', 'cast', 'crew', 'recommendations'];
   const rows = (keys, compact = false, gap = 32) => keys.map((key, index) => <View key={key}
     style={[
-      compact ? (['genres', 'studios', 'collection'].includes(key) ? styles.compactSection : styles.fullSection) : undefined,
+      compact ? (['genres', 'studios', 'game_groups', 'collection'].includes(key) ? styles.compactSection : styles.fullSection) : undefined,
       railSections.includes(key) && railSections.includes(keys[index - 1]) ? { marginTop: 12 - gap } : undefined,
     ]}>{slots[key]}</View>);
   return <View style={styles.secondary}>

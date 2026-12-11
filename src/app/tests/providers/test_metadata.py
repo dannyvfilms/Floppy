@@ -1853,6 +1853,14 @@ class Metadata(TestCase):
             response["provider_collection_name"], "The Witcher Series"
         )
         self.assertEqual(
+            response["provider_franchise_ids"],
+            [{"id": "10", "name": "The Witcher"}],
+        )
+        self.assertEqual(
+            response["provider_collection_ids"],
+            [{"id": "20", "name": "The Witcher Series"}],
+        )
+        self.assertEqual(
             response["details"]["themes"],
             ["Action", "Fantasy", "Open world"],
         )
@@ -1934,6 +1942,116 @@ class Metadata(TestCase):
         )
         self.assertEqual(response["games"][0]["role"], "Publisher")
         self.assertEqual(response["games"][1]["role"], "Developer, Publisher")
+
+    def test_get_group_fields_collects_every_membership(self):
+        """Multi-membership keeps each id once, named refs filling bare ids."""
+        response = {
+            "franchise": 10,
+            "franchises": [
+                {"id": 10, "name": "The Witcher"},
+                {"id": 30, "name": "CD Projekt"},
+                40,
+                {"id": 30, "name": "Duplicate"},
+                None,
+                "",
+            ],
+            "collections": [{"id": 20, "name": "The Witcher Series"}],
+        }
+
+        self.assertEqual(
+            igdb.get_group_fields(response, "franchise", "franchises"),
+            [
+                {"id": "10", "name": ""},
+                {"id": "30", "name": "CD Projekt"},
+                {"id": "40", "name": ""},
+            ],
+        )
+        self.assertEqual(
+            igdb.get_group_fields(response, "collections"),
+            [{"id": "20", "name": "The Witcher Series"}],
+        )
+        # The primary (singular) fields keep their first-named-ref behaviour.
+        self.assertEqual(
+            igdb.get_group_field(response, "franchise", "franchises"),
+            ("10", "The Witcher"),
+        )
+
+    @patch("app.providers.igdb.services.api_request")
+    @patch("app.providers.igdb.get_access_token", return_value="test-access-token")
+    def test_game_group_profile(self, _mock_get_access_token, mock_api_request):
+        """A franchise entity hydrates its games list, oldest release first."""
+        igdb.cache.clear()
+        calls = []
+
+        def _mock_api_request(
+            source, _method, url, data=None, params=None, headers=None
+        ):
+            calls.append(url)
+            if source == Sources.IGDB.value and url.endswith("/franchises"):
+                self.assertIn("fields name,slug,url,games;", data)
+                self.assertIn("where id = 10;", data)
+                return [
+                    {
+                        "id": 10,
+                        "name": "The Witcher",
+                        "slug": "the-witcher",
+                        "url": "https://www.igdb.com/franchises/the-witcher",
+                        "games": [1942, 3989],
+                    }
+                ]
+            if source == Sources.IGDB.value and url.endswith("/games"):
+                self.assertIn("where id = (1942,3989);", data)
+                return [
+                    {
+                        "id": 1942,
+                        "name": "The Witcher 3: Wild Hunt",
+                        "cover": {"image_id": "abcd1234"},
+                        "first_release_date": 1431993600,
+                    },
+                    {
+                        "id": 3989,
+                        "name": "The Witcher",
+                        "cover": {"image_id": "efgh5678"},
+                        "first_release_date": 1318963200,
+                    },
+                ]
+            raise AssertionError(f"Unexpected request in test: {source} {url}")
+
+        mock_api_request.side_effect = _mock_api_request
+
+        response = igdb.game_group_profile("franchise", "10")
+        self.assertIsNotNone(response)
+        self.assertEqual(response["kind"], "franchise")
+        self.assertEqual(response["name"], "The Witcher")
+        self.assertEqual(response["slug"], "the-witcher")
+        self.assertEqual(
+            response["source_url"], "https://www.igdb.com/franchises/the-witcher"
+        )
+        self.assertEqual(
+            [game["title"] for game in response["games"]],
+            ["The Witcher", "The Witcher 3: Wild Hunt"],
+        )
+        self.assertEqual(response["games"][0]["release_date"], "2011-10-18")
+        self.assertEqual(response["details"]["games_count"], 2)
+
+        # The cached entity answers without another provider round trip.
+        again = igdb.game_group_profile("franchise", "10")
+        self.assertEqual(again["games"], response["games"])
+        self.assertEqual(len(calls), 2)
+
+    @patch("app.providers.igdb.services.api_request")
+    @patch("app.providers.igdb.get_access_token", return_value="test-access-token")
+    def test_game_group_profile_rejects_bad_ids_and_missing_entities(
+        self, _mock_get_access_token, mock_api_request
+    ):
+        """Non-numeric ids never reach IGDB; an empty answer means no entity."""
+        igdb.cache.clear()
+        self.assertIsNone(igdb.game_group_profile("franchise", "10; drop"))
+        self.assertIsNone(igdb.game_group_profile("studio", "10"))
+        mock_api_request.assert_not_called()
+
+        mock_api_request.return_value = []
+        self.assertIsNone(igdb.game_group_profile("collection", "99999"))
 
     @patch("app.providers.igdb.requests.get")
     def test_get_steam_dlcs(self, mock_get):

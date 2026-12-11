@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   appendCreditPage,
+  appendTitlesPage,
   creditPageQuery,
   createRemotePeopleActions,
   keepLoadedCredits,
@@ -37,6 +38,29 @@ test('appendCreditPage adds the next page below, once, and moves the cursor', ()
   assert.deepEqual(next.watched, current.watched);
   assert.equal(appendCreditPage(null, {}, 'filmography'), null);
   assert.equal(appendCreditPage(current, {}, 'cast'), current);
+});
+
+test('loadGameGroup sends the typed catalogue path and page', async () => {
+  const calls = [];
+  const actions = createRemotePeopleActions((path, options) => {
+    calls.push({ path, options });
+    return Promise.resolve({ kind: 'franchise' });
+  });
+  await actions.loadGameGroup({ kind: 'franchise', source: 'igdb', groupId: '1021' });
+  assert.equal(calls[0].path, '/api/v1/franchises/igdb/1021/');
+  assert.deepEqual(calls[0].options.query, {});
+  await actions.loadGameGroup({ kind: 'collection', source: 'igdb', groupId: '888', page: 2 });
+  assert.equal(calls[1].path, '/api/v1/collections/igdb/888/');
+  assert.deepEqual(calls[1].options.query, { page: 2 });
+});
+
+test('appendTitlesPage adds the next catalogue page below, once', () => {
+  const current = { kind: 'franchise', titles: [credit(1), credit(2)], titlesNextPage: 2, titlesTotal: 4 };
+  const next = appendTitlesPage(current, { kind: 'franchise', titles: [credit(2), credit(3), credit(4)], titlesNextPage: null, titlesTotal: 4 });
+  assert.deepEqual(ids(next.titles), ['movie:1', 'movie:2', 'movie:3', 'movie:4']);
+  assert.equal(next.titlesNextPage, null);
+  assert.equal(next.titlesTotal, 4);
+  assert.equal(appendTitlesPage(null, {}), null);
 });
 
 test('keepLoadedCredits keeps scrolled pages under a refreshed first page', () => {

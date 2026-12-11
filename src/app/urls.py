@@ -6,6 +6,7 @@ from app import (
     cover_views,
     episode_order_views,
     floppy_identity_views,
+    game_group_views,
     history_views,
     media_details_views,
     progress_views,
@@ -355,6 +356,18 @@ urlpatterns = [
         "studio/<source:source>/<str:studio_id>/<slug:name>",
         views.studio_detail,
         name="studio_detail",
+    ),
+    path(
+        "franchise/<source:source>/<str:group_id>/<slug:name>",
+        game_group_views.game_group_detail,
+        {"kind": "franchise"},
+        name="franchise_detail",
+    ),
+    path(
+        "collection/<source:source>/<str:group_id>/<slug:name>",
+        game_group_views.game_group_detail,
+        {"kind": "collection"},
+        name="collection_detail",
     ),
     path(
         "api/trakt-series-graph/<str:source>/<str:media_id>/",

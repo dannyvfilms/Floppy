@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 BACKGROUND_TASK_PRIORITY = getattr(settings, "CELERY_TASK_PRIORITY_BACKGROUND", 9)
 
-GAME_GROUPS_BACKFILL_VERSION = 1
+GAME_GROUPS_BACKFILL_VERSION = 2
 GAME_GROUPS_BACKFILL_QUEUE_TTL = 60 * 60  # 1 hour
 GAME_GROUPS_BACKFILL_ITEMS_QUEUE_KEY = "game_groups_backfill_items_queue"
 GAME_GROUPS_BACKFILL_ITEMS_SCHEDULED_KEY = "game_groups_backfill_items_scheduled"
@@ -45,7 +45,10 @@ def _game_group_items_queryset():
         source=Sources.IGDB.value,
         media_type=MediaTypes.GAME.value,
     ).filter(
-        Q(provider_franchise_name="") | Q(provider_collection_name=""),
+        Q(provider_franchise_name="")
+        | Q(provider_collection_name="")
+        | Q(provider_franchise_ids=[])
+        | Q(provider_collection_ids=[]),
     )
     queryset = _apply_backfill_state_filters(
         queryset, MetadataBackfillField.GAME_GROUPS

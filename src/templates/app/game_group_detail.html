@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% load app_tags %}
+{% load user_tags %}
+
+{% block title %}
+  {% if entity %}{{ entity.name }} - {% if is_franchise %}{% translate "Franchise" %}{% else %}{% translate "Series" %}{% endif %} - Floppy{% else %}{% translate "Franchise" %} - Floppy{% endif %}
+{% endblock title %}
+
+{% block content %}
+  {% if entity %}
+    <div class="mb-8">
+      <p class="text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-wide">
+        {% if is_franchise %}{% translate "Franchise" %}{% else %}{% translate "Series" %}{% endif %} · {{ source|source_readable }}
+      </p>
+      <h1 class="text-3xl font-bold mt-2">{{ entity.name }}</h1>
+      <div class="flex flex-wrap gap-2 mt-3">
+        <span class="px-3 py-1 bg-indigo-600 text-white rounded-full text-sm">
+          {% blocktranslate trimmed with value_1=entity.games_count count count=entity.games_count %}{{ value_1 }} game{% plural %}{{ value_1 }} games{% endblocktranslate %}
+        </span>
+        <span class="px-3 py-1 bg-[var(--color-surface)] text-[var(--color-text-secondary)] rounded-full text-sm">
+          {% blocktranslate trimmed with value_1=entity.library_count count count=entity.library_count %}{{ value_1 }} in your library{% plural %}{{ value_1 }} in your library{% endblocktranslate %}
+        </span>
+        {% if entity.source_url %}
+          <a href="{{ entity.source_url }}" target="_blank" rel="noopener noreferrer"
+             class="px-3 py-1 bg-[var(--color-surface)] text-[var(--color-text-secondary)] rounded-full text-sm hover:text-indigo-500">
+            {% translate "IGDB" %}
+          </a>
+        {% endif %}
+      </div>
+      {% if not catalogue_available %}
+        <p class="text-sm text-[var(--color-text-muted)] mt-3">
+          {% translate "The full catalogue is unavailable right now; showing the games in your library for this group." %}
+        </p>
+      {% endif %}
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 mb-6">
+      {% for value, label in sort_choices %}
+        <a href="?sort={{ value }}{% if library_only %}&library_only=1{% endif %}"
+           class="px-3 py-1 rounded-full text-sm {% if sort == value %}bg-indigo-600 text-white{% else %}bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:text-indigo-500{% endif %}">
+          {{ label }}
+        </a>
+      {% endfor %}
+      <a href="?sort={{ sort }}{% if not library_only %}&library_only=1{% endif %}"
+         class="px-3 py-1 rounded-full text-sm {% if library_only %}bg-indigo-600 text-white{% else %}bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:text-indigo-500{% endif %}">
+        {% translate "In your library only" %}
+      </a>
+    </div>
+
+    <section>
+      {% if entries %}
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4">
+          {% for entry in entries %}
+            {% media_card "credit" item=entry.card_item media=entry.media title=entry.title card_media_type=entry.media_type credit=entry %}
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="bg-[var(--color-surface)] p-6 rounded-lg text-center">
+          <p class="text-[var(--color-text-muted)]">{% translate "No games found." %}</p>
+        </div>
+      {% endif %}
+
+      {% if pagination.pages > 1 %}
+        <nav class="flex items-center justify-center gap-3 mt-8" aria-label="{% translate 'Pages' %}">
+          {% if pagination.prev %}
+            <a class="px-3 py-1 bg-[var(--color-surface)] rounded-md text-sm text-[var(--color-text-secondary)] hover:text-indigo-500"
+               href="?page={{ pagination.prev }}&sort={{ sort }}{% if library_only %}&library_only=1{% endif %}">{% translate "Previous" %}</a>
+          {% endif %}
+          <span class="text-sm text-[var(--color-text-muted)]">
+            {% blocktranslate trimmed with page=pagination.page pages=pagination.pages %}Page {{ page }} of {{ pages }}{% endblocktranslate %}
+          </span>
+          {% if pagination.next %}
+            <a class="px-3 py-1 bg-[var(--color-surface)] rounded-md text-sm text-[var(--color-text-secondary)] hover:text-indigo-500"
+               href="?page={{ pagination.next }}&sort={{ sort }}{% if library_only %}&library_only=1{% endif %}">{% translate "Next" %}</a>
+          {% endif %}
+        </nav>
+      {% endif %}
+    </section>
+  {% else %}
+    <div class="bg-[var(--color-surface)] p-6 rounded-lg text-center">
+      <h1 class="text-2xl font-bold mb-2">
+        {% if group_kind == "franchise" %}{% translate "Franchise unavailable" %}{% else %}{% translate "Series unavailable" %}{% endif %}
+      </h1>
+      <p class="text-[var(--color-text-secondary)]">{{ error }}</p>
+      {% if provider %}
+        <p class="mt-4">
+          <a class="text-indigo-500 hover:text-indigo-400" href="{% url 'provider_detail' slug=provider %}">
+            {% blocktranslate with provider_label=provider_label %}Open {{ provider_label }} settings{% endblocktranslate %}
+          </a>
+        </p>
+      {% endif %}
+    </div>
+  {% endif %}
+{% endblock content %}

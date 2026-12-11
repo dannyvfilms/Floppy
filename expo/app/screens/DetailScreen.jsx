@@ -348,6 +348,12 @@ export default function DetailScreen({ params, onBack, navigate }) {
     });
   }
 
+  function openGameGroup(group) {
+    navigate?.('People', {
+      identity: { kind: group.kind, source: group.source, groupId: group.id },
+    });
+  }
+
   const canonicalUrl = model?.floppy?.canonical_url;
   const serverUrl = getActiveAuthSession()?.serverUrl;
   return <Screen onBack={onBack} chrome={false} artworkBleed
@@ -375,6 +381,7 @@ export default function DetailScreen({ params, onBack, navigate }) {
       onRateMain={rateMain}
       onOpenPerson={model?.identity?.source ? openPerson : undefined}
       onOpenStudio={openStudio}
+      onOpenGameGroup={openGameGroup}
       actionsSlot={features.actionsSlot}
       scoreSlot={features.headerSlot || features.scoreSlot || model?.floppy?.metadata_archived
         ? <>{features.headerSlot}{features.scoreSlot}{model?.floppy?.metadata_archived ? <FloppyIdentityControls

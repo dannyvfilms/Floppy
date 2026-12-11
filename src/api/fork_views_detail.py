@@ -36,6 +36,7 @@ from app.detail_builders import (
 )
 from app.detail_related import enrich_detail_related_cards, enrich_detail_seasons
 from app.detail_secondary_props import (
+    game_group_links,
     genre_library_counts,
     nonempty_list,
     platform_collection_counts,
@@ -328,12 +329,19 @@ def _secondary_detail(
             watch_providers = sorted(merged.values(), key=lambda provider: provider.get("display_priority", 999))
 
     details, display_details, promotion = project_details(metadata.get("details"), media_type, viewer)
+    groups = (
+        game_group_links(item, metadata, source=source)
+        if media_type == "game"
+        else {"franchise": [], "collection": []}
+    )
     return {
         "details": _primitive(details),
         "display_details": display_details,
         "labels": sidebar_labels(),
         "authors_linked": authors,
         "studios_linked": studios,
+        "franchises_linked": groups["franchise"],
+        "collections_linked": groups["collection"],
         "author_detail_keys": ["author", "authors", "people"],
         "studio_detail_keys": ["studios", "companies"],
         "book_formats_replaces": "format" if book_formats else "",

@@ -464,6 +464,16 @@ class Item(CalendarTriggerMixin, models.Model):
         default="",
         help_text="Provider franchise name",
     )
+    provider_franchise_ids = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Every provider franchise this game belongs to, as {id, name} refs",
+    )
+    provider_collection_ids = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Every provider collection/series this game belongs to, as {id, name} refs",
+    )
     # When provider metadata was last written to this row. Null means it has
     # not been refreshed since this field existed, which is a different claim
     # from "refreshed long ago" and is reported as such.

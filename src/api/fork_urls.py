@@ -9,6 +9,7 @@ from . import (
     fork_views_consumption_batch,
     fork_views_detail,
     fork_views_discover,
+    fork_views_game_groups,
     fork_views_history,
     fork_views_identity,
     fork_views_integrations,
@@ -773,6 +774,26 @@ urlpatterns = [
         r"^studios/(?P<source>[^/]+)/(?P<studio_id>[^/]+)/?$",
         fork_views_people.StudioView.as_view(),
         name="api_studio",
+    ),
+    re_path(
+        r"^franchises/(?P<source>[^/]+)/(?P<group_id>[^/]+)/?$",
+        fork_views_game_groups.FranchiseView.as_view(),
+        name="api_franchise",
+    ),
+    re_path(
+        r"^franchises/(?P<source>[^/]+)/(?P<group_id>[^/]+)/games/?$",
+        fork_views_game_groups.FranchiseGamesView.as_view(),
+        name="api_franchise_games",
+    ),
+    re_path(
+        r"^collections/(?P<source>[^/]+)/(?P<group_id>[^/]+)/?$",
+        fork_views_game_groups.CollectionView.as_view(),
+        name="api_game_collection",
+    ),
+    re_path(
+        r"^collections/(?P<source>[^/]+)/(?P<group_id>[^/]+)/games/?$",
+        fork_views_game_groups.CollectionGamesView.as_view(),
+        name="api_game_collection_games",
     ),
     re_path(
         r"^discover/status/?$",

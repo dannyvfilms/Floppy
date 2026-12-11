@@ -121,6 +121,7 @@ export function DetailView({
   ratingInScoreRow = false,
   onOpenPerson,
   onOpenStudio,
+  onOpenGameGroup,
   onOpenMetadata,
   children,
   heroViewport,
@@ -205,7 +206,7 @@ export function DetailView({
       {model.secondary ? <>
         {noticeSlot}
         <DetailSecondary model={model.secondary} sections={secondarySections} palette={palette} collectedPlatforms={collectedPlatforms}
-          onOpenPerson={onOpenPerson} onOpenStudio={onOpenStudio}
+          onOpenPerson={onOpenPerson} onOpenStudio={onOpenStudio} onOpenGameGroup={onOpenGameGroup}
           onOpenLink={onOpenMetadata || onOpenExternal} promote={Boolean(model.artwork?.backdrop || model.artwork?.gallery?.photos?.length)} />
       </> : <>
       {hasSections ? sections.map(section => {

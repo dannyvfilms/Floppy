@@ -732,6 +732,22 @@ component is shared React-owned; the surrounding detail page remains partial.
 The PWA mobile backdrop mounts shared `DetailBackdrop` via `mountDetailBackdrop`;
 the server image remains its loading and no-JavaScript fallback. The surrounding
 PWA hero and desktop carousel remain server-owned, so ownership is partial.
+Game detail carries IGDB franchise/series memberships as shared
+`DetailGameGroups` rows in the `game_groups` sidebar slot after Studios
+(#2260): `game_group_links` (`src/app/detail_secondary_props.py`) merges
+stored Item refs (the primary columns plus the
+`provider_franchise_ids`/`provider_collection_ids` lists) with live provider
+metadata, so tracked and untracked games both link to the same catalogue
+page. Web uses the React sidebar card with the Django card as its fallback;
+Expo intercepts through `onOpenGameGroup` into the People screen's
+franchise/collection identities, which load the same
+`game_group_views` contract as the API. Verification: web runtime (game
+detail sidebar cards and the franchise page at desktop and phone widths,
+seeded local games, provider catalogue unavailable so the library fallback
+shows); Expo Web rendering of the franchise identity; iOS Simulator runtime
+of the same screen in Expo Go via the review preview route (fixture profile
+in the API contract shape). Live IGDB catalogue and Android runtime not
+verified.
 `detailSecondaryModel` and `detailSecondaryOrder` project ordered sections.
 The Companies and Tags facts in `DetailMetadata` fold into a list with
 `CollectionExpandRow`, like Platform, for every provider that sends them (PWA,

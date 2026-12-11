@@ -125,6 +125,7 @@ DETAIL_LAYOUT_FAMILIES = {
                 ("details", "Details"),
                 ("genres", "Genres"),
                 ("studios", "Studios"),
+                ("game_groups", "Franchises & series"),
                 ("collection", "Collection"),
             ),
             "content": _zone(

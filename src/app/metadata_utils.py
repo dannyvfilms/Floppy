@@ -243,6 +243,30 @@ def _coerce_episode_count(value):
     return count if count >= 0 else None
 
 
+def normalize_provider_group_refs(value) -> list[dict]:
+    """Return provider franchise/collection refs as ``[{"id", "name"}]``.
+
+    Accepts the provider payload shapes (dicts, bare ids); ids without a name
+    stay name-less so the browse link can still resolve them by id.
+    """
+    refs = []
+    seen = set()
+    for entry in value if isinstance(value, (list, tuple)) else []:
+        if isinstance(entry, dict):
+            group_id = str(entry.get("id") or "").strip()
+            name = str(entry.get("name") or "").strip()
+        elif entry not in (None, ""):
+            group_id = str(entry).strip()
+            name = ""
+        else:
+            continue
+        if not group_id or group_id in seen:
+            continue
+        seen.add(group_id)
+        refs.append({"id": group_id, "name": name})
+    return refs
+
+
 def extract_item_metadata_values(metadata: dict | None) -> dict[str, object]:
     """Return normalized metadata values used on the Item model."""
     payload = metadata if isinstance(metadata, dict) else {}
@@ -424,6 +448,17 @@ def apply_item_metadata(
         for field_name in PROVIDER_METADATA_FIELDS:
             if getattr(item, field_name) != values[field_name]:
                 setattr(item, field_name, values[field_name])
+                update_fields.append(field_name)
+        # Multi-membership lists apply only when the payload carries them, so
+        # a payload without game-group data (TMDB movies, other providers)
+        # cannot wipe IGDB memberships already stored.
+        payload = metadata if isinstance(metadata, dict) else {}
+        for field_name in ("provider_franchise_ids", "provider_collection_ids"):
+            if field_name not in payload:
+                continue
+            refs = normalize_provider_group_refs(payload.get(field_name))
+            if getattr(item, field_name, []) != refs:
+                setattr(item, field_name, refs)
                 update_fields.append(field_name)
         update_fields.extend(apply_provider_episode_count(item, metadata))
 

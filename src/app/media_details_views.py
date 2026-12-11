@@ -2209,6 +2209,13 @@ def media_details(
         media_id,
         secondary=render_secondary_only,
     )
+    from app.detail_secondary_props import game_group_links
+
+    _game_groups = (
+        game_group_links(detail_item, media_metadata, source=source)
+        if media_type == MediaTypes.GAME.value and isinstance(media_metadata, dict)
+        else {"franchise": [], "collection": []}
+    )
     context = {
         "user": request.user,
         "media": media_metadata,
@@ -2224,6 +2231,8 @@ def media_details(
         ),
         "author_detail_keys": author_detail_keys,
         "studios_linked": studios_linked,
+        "franchises_linked": _game_groups["franchise"],
+        "collections_linked": _game_groups["collection"],
         "studio_detail_keys": studio_detail_keys,
         "user_medias": user_medias,
         "current_instance": current_instance,

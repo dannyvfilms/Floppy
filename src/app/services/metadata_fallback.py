@@ -31,6 +31,12 @@ def stored_metadata_fallback(item, *, include_children=False):
         # them a synced item loses its rating chip and book series line (#1077).
         "score": item.provider_rating,
         "score_count": item.provider_rating_count,
+        "provider_franchise_id": item.provider_franchise_id,
+        "provider_franchise_name": item.provider_franchise_name,
+        "provider_franchise_ids": list(item.provider_franchise_ids or []),
+        "provider_collection_id": item.provider_collection_id,
+        "provider_collection_name": item.provider_collection_name,
+        "provider_collection_ids": list(item.provider_collection_ids or []),
         "series_name": item.series_name,
         "series_position": item.series_position,
         "max_progress": item.book_max_progress,
