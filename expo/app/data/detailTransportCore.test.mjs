@@ -5,6 +5,8 @@ import {
   activitySessionQuery,
   activityLine,
   activityLineWithWatched,
+  childSortFromPayload,
+  childSortParams,
   detailHeaderText,
   detailModelFromPayloads,
   detailRows,
@@ -15,6 +17,7 @@ import {
   identityKey,
   mediaPath,
   notesFromConsumptions,
+  rewatchActionPath,
   statusLabel,
   detailArtworkUri,
   detailSynopsisFromPayload,
@@ -260,6 +263,21 @@ test('mediaPath builds tv routes for seasons and episodes', () => {
   assert.equal(
     episodeActionPath({ source: 'tmdb', mediaId: '7', seasonNumber: 2, episodeNumber: 4 }, 'watch'),
     '/api/v1/media/tv/tmdb/7/2/episodes/4/watch/',
+  );
+});
+
+test('rewatchActionPath mirrors the progress-card routes', () => {
+  assert.equal(
+    rewatchActionPath({ mediaType: 'tv', source: 'tmdb', mediaId: '7' }),
+    '/api/v1/media/tv/tmdb/7/rewatch/',
+  );
+  assert.equal(
+    rewatchActionPath({ mediaType: 'season', source: 'tmdb', mediaId: '7', seasonNumber: 2 }),
+    '/api/v1/media/tv/tmdb/7/2/rewatch/',
+  );
+  assert.equal(
+    rewatchActionPath({ mediaType: 'season', libraryMediaType: 'anime', source: 'tmdb', mediaId: '7', seasonNumber: 2 }),
+    '/api/v1/media/tv/tmdb/7/2/rewatch/?library_media_type=anime',
   );
 });
 
