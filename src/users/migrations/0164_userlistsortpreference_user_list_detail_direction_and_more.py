@@ -14,10 +14,10 @@ from app.migration_operations import (
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("app", "0242_recheck_youtube_missing_lengths"),
+        ("app", "0244_item_video_format"),
         ("auth", "0012_alter_user_first_name_max_length"),
         ("lists", "0019_customlistperson"),
-        ("users", "0162_user_show_library_progress_controls"),
+        ("users", "0163_remove_user_tv_sort_valid_and_more"),
     ]
 
     operations = [

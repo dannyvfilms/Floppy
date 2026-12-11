@@ -115,6 +115,7 @@ class MediaSortChoices(models.TextChoices):
     START_DATE = "start_date", _("Start Date")
     END_DATE = "end_date", _("Last Watched")
     NEXT_EPISODE_AIR_DATE = "next_episode_air_date", _("Episode Air Date")
+    ACTIVITY_OR_RELEASE = "activity_or_release", _("Activity & Releases")
     TIME_LEFT = "time_left", _("Time Left")
 
 

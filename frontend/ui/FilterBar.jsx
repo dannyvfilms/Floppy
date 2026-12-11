@@ -226,8 +226,10 @@ function filterSummary(filters, options, copy = defaultLabels) {
   return parts.length === 1 ? parts[0] : `${parts[0]} +${parts.length - 1}`;
 }
 
-// The sorts that order by a date (date added, release date, start, end and air dates).
-const isDateSort = (option) => /date/.test(String(option.value));
+// The sorts that order by a date (date added, release date, start, end and air dates,
+// plus Activity & Releases, whose value is the later of activity and release dates).
+const isDateSort = (option) =>
+  /date/.test(String(option.value)) || option.value === 'activity_or_release';
 
 function optionLabel(options, value) {
   const match = (options || []).find((item) => item.value === value);
