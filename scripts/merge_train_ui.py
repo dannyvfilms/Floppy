@@ -95,6 +95,7 @@ def merge_heads(repo: Path, head: str, base: str) -> str:
     git(repo, "checkout", "-q", "--detach", head)
     status = git(
         repo,
+        *BOT,
         "merge",
         "--no-commit",
         "--no-ff",
@@ -230,7 +231,7 @@ def _gh_json(*args: str) -> dict:
 
 def check_current(repo_name: str, entry: dict) -> None:
     """Fail unless the PR is still eligible and both SHAs are still current."""
-    owner = repo_name.split("/")[0]
+    owner = repo_name.split("/", 1)[0]
     pull = _gh_json("api", f"repos/{repo_name}/pulls/{entry['number']}")
     problems = []
     if pull.get("state") != "open" or pull.get("draft") or not pull.get("auto_merge"):
