@@ -5,7 +5,6 @@ public RSS feeds to get the complete episode list, not just what's in
 Pocket Casts history.
 """
 
-import contextlib
 import logging
 import re
 from datetime import datetime
@@ -241,6 +240,21 @@ def fetch_feed_from_rss(
     return metadata, episodes
 
 
+def _parse_non_negative_int(value: str) -> int | None:
+    """Parse a season/episode number from a feed.
+
+    PodcastEpisode.season_number/episode_number are PositiveIntegerFields,
+    so a negative value in a feed (or a non-numeric one) means "unknown"
+    rather than a number to store. Storing it would abort the whole import
+    on the database CHECK constraint (#2364).
+    """
+    try:
+        number = int(value)
+    except ValueError:
+        return None
+    return number if number >= 0 else None
+
+
 def _parse_rss_feed(root: Element, limit: int | None) -> list[dict]:
     """Parse RSS 2.0 format feed."""
     episodes = []
@@ -296,14 +310,16 @@ def _parse_rss_feed(root: Element, limit: int | None) -> list[dict]:
         # Episode number (iTunes)
         episode_elem = item.find("itunes:episode", namespaces)
         if episode_elem is not None and episode_elem.text:
-            with contextlib.suppress(ValueError):
-                episode["episode_number"] = int(episode_elem.text.strip())
+            episode_number = _parse_non_negative_int(episode_elem.text.strip())
+            if episode_number is not None:
+                episode["episode_number"] = episode_number
 
         # Season number (iTunes)
         season_elem = item.find("itunes:season", namespaces)
         if season_elem is not None and season_elem.text:
-            with contextlib.suppress(ValueError):
-                episode["season_number"] = int(season_elem.text.strip())
+            season_number = _parse_non_negative_int(season_elem.text.strip())
+            if season_number is not None:
+                episode["season_number"] = season_number
 
         # Description
         description_elem = item.find("description")
@@ -389,14 +405,16 @@ def _parse_atom_feed(root: Element, limit: int | None) -> list[dict]:
         # Episode number (iTunes)
         episode_elem = entry.find("itunes:episode", namespaces)
         if episode_elem is not None and episode_elem.text:
-            with contextlib.suppress(ValueError):
-                episode["episode_number"] = int(episode_elem.text.strip())
+            episode_number = _parse_non_negative_int(episode_elem.text.strip())
+            if episode_number is not None:
+                episode["episode_number"] = episode_number
 
         # Season number (iTunes)
         season_elem = entry.find("itunes:season", namespaces)
         if season_elem is not None and season_elem.text:
-            with contextlib.suppress(ValueError):
-                episode["season_number"] = int(season_elem.text.strip())
+            season_number = _parse_non_negative_int(season_elem.text.strip())
+            if season_number is not None:
+                episode["season_number"] = season_number
 
         # Description/Summary
         summary_elem = entry.find("{http://www.w3.org/2005/Atom}summary")
@@ -471,11 +489,16 @@ def _parse_duration(duration_str: str) -> int | None:
     if not duration_str:
         return None
 
-    # Try simple integer (seconds)
+    # Try simple integer (seconds). A negative duration is meaningless and
+    # would fail PodcastEpisode.duration's PositiveIntegerField CHECK
+    # constraint just like a negative season/episode number (#2364), so it
+    # reads as unknown.
     try:
-        return int(duration_str)
+        seconds = int(duration_str)
     except ValueError:
         pass
+    else:
+        return seconds if seconds >= 0 else None
 
     # Try MM:SS or HH:MM:SS format
     parts = duration_str.split(":")
@@ -484,18 +507,22 @@ def _parse_duration(duration_str: str) -> int | None:
         try:
             minutes = int(parts[0])
             seconds = int(parts[1])
-            return minutes * 60 + seconds
+            total = minutes * 60 + seconds
         except ValueError:
             pass
+        else:
+            return total if total >= 0 else None
     elif len(parts) == DURATION_PARTS_HH_MM_SS:
         # HH:MM:SS
         try:
             hours = int(parts[0])
             minutes = int(parts[1])
             seconds = int(parts[2])
-            return hours * 3600 + minutes * 60 + seconds
+            total = hours * 3600 + minutes * 60 + seconds
         except ValueError:
             pass
+        else:
+            return total if total >= 0 else None
 
     logger.debug("Failed to parse duration: %s", duration_str)
     return None
