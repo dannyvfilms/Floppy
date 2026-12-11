@@ -412,7 +412,9 @@ a filtered one still returns the full payload. Example:
 `/api/v1/statistics/overview/?start_date=all&end_date=all&media_type=movie`
 returns only movie distribution, score, ranking, heatmap, consumption, goal
 and insight entries; `media_types.selected` still reports the saved UI filter.
-The MCP `get_statistics` tool forwards the same parameter.
+The MCP `get_statistics` tool forwards the same parameter. The separate
+`/api/v1/statistics/talent/` fragment still serves its all-media talent
+section; a filtered overview is the scoped talent source.
 
 ### Person pages
 
