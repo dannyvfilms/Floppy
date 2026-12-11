@@ -746,109 +746,11 @@ def media_details(
                 # Get all Podcast entries for this episode to aggregate history
                 all_podcasts = podcasts_by_episode.get(episode_obj.id, [])
 
-                # Create a wrapper object that aggregates history from all podcast entries
                 if all_podcasts:
-                    # Aggregate all history records from all podcast entries
-                    # Only include history records with end_date (completed plays)
-                    all_history = []
-                    for podcast in all_podcasts:
-                        # Only include history records with end_date (completed plays)
-                        all_history.extend(history_by_podcast_id.get(podcast.id, []))
-
-                    # Sort by end_date descending (most recent first) for display
-                    all_history.sort(
-                        key=lambda x: (
-                            x.end_date
-                            or timezone.datetime.min.replace(tzinfo=timezone.utc)
-                        ),
-                        reverse=True,
-                    )
-
-                    class PodcastHistoryWrapper:
-                        """Wrapper to aggregate history from multiple Podcast entries."""
-
-                        def __init__(self, podcasts, item, history_list):
-                            self.item = item
-                            self.id = podcasts[0].id if podcasts else 0
-                            self._podcasts = podcasts
-                            self._history_list = history_list
-                            in_progress_entry = next(
-                                (entry for entry in podcasts if not entry.end_date),
-                                None,
-                            )
-                            self.in_progress_instance_id = (
-                                in_progress_entry.id if in_progress_entry else None
-                            )
-
-                        @property
-                        def completed_play_count(self):
-                            """Return count of completed plays (history records with end_date)."""
-                            # Since we already filtered all_history to only include records with end_date,
-                            # we can just count the length of the filtered history_list
-                            return len(self._history_list)
-
-                        @property
-                        def has_in_progress_entry(self):
-                            return bool(self.in_progress_instance_id)
-
-                        @property
-                        def history(self):
-                            """Return a queryset-like object that aggregates all history."""
-
-                            class HistoryProxy:
-                                def __init__(self, history_list):
-                                    self._history = history_list
-
-                                def all(self):
-                                    return self._history
-
-                                def count(self):
-                                    return len(self._history)
-
-                                def filter(self, **kwargs):
-                                    # Simple filtering for history_user
-                                    if "history_user" in kwargs:
-                                        user = kwargs["history_user"]
-                                        filtered = [
-                                            h
-                                            for h in self._history
-                                            if getattr(h, "history_user", None) == user
-                                            or getattr(h, "history_user", None) is None
-                                        ]
-                                        return HistoryProxy(filtered)
-                                    return self
-
-                                def order_by(self, order):
-                                    # Re-sort based on order string (e.g., 'end_date' or '-end_date')
-                                    if order == "end_date":
-                                        sorted_list = sorted(
-                                            self._history,
-                                            key=lambda x: (
-                                                x.end_date
-                                                or timezone.datetime.min.replace(
-                                                    tzinfo=timezone.utc
-                                                )
-                                            ),
-                                        )
-                                    elif order == "-end_date":
-                                        sorted_list = sorted(
-                                            self._history,
-                                            key=lambda x: (
-                                                x.end_date
-                                                or timezone.datetime.min.replace(
-                                                    tzinfo=timezone.utc
-                                                )
-                                            ),
-                                            reverse=True,
-                                        )
-                                    else:
-                                        sorted_list = self._history
-                                    return HistoryProxy(sorted_list)
-
-                            return HistoryProxy(self._history_list)
-
-                    podcast_wrapper = PodcastHistoryWrapper(
-                        all_podcasts, enriched["item"], all_history
+                    podcast_wrapper = podcast_views.podcast_history_wrapper(
+                        all_podcasts,
+                        enriched["item"],
+                        history_by_podcast_id,
                     )
                 else:
                     podcast_wrapper = _DummyPodcastWrapper(enriched["item"])

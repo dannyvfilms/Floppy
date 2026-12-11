@@ -160,6 +160,7 @@ class PodcastEpisodeAdapter:
         self.description = episode.description or ""
         self.track_number = episode.episode_number
         self.duration_formatted = episode.duration_formatted
+        self.runtime_minutes = episode.duration // 60 if episode.duration else ""
         self.musicbrainz_recording_id = None
         self.id = episode.id
         self.published = episode.published
@@ -190,14 +191,27 @@ class _HistoryListProxy:
 
 
 class PodcastHistoryWrapper:
-    """One listen of an episode with its completed plays, for the track modal."""
+    """One or more tracked listens of an episode, for the track modal.
 
-    def __init__(self, podcast, item, history_list):
-        """Wrap ``podcast`` with its ``item`` and newest-first plays."""
+    ``podcasts`` is every tracking row for the episode, newest first. The
+    first row supplies the instance id the delete control names, and an
+    unfinished row anywhere makes the in-progress control show. ``history_list``
+    is their completed plays, also newest first.
+    """
+
+    def __init__(self, podcasts, item, history_list):
+        """Wrap ``podcasts`` with their ``item`` and newest-first plays."""
+        if not isinstance(podcasts, (list, tuple)):
+            podcasts = [podcasts]
         self.item = item
-        self.id = podcast.id
+        self.id = podcasts[0].id if podcasts else 0
+        self._podcasts = podcasts
         self._history_list = history_list
-        self.in_progress_instance_id = podcast.id if not podcast.end_date else None
+        in_progress = next(
+            (podcast for podcast in podcasts if not podcast.end_date),
+            None,
+        )
+        self.in_progress_instance_id = in_progress.id if in_progress else None
 
     @property
     def completed_play_count(self):
@@ -244,6 +258,55 @@ def completed_plays_by_podcast_id(podcast_ids, limit=None):
     for play in plays.order_by("-end_date", "-id"):
         by_podcast[play.podcast_id].append(play)
     return by_podcast
+
+
+def podcast_history_wrapper(podcasts, item, plays_by_podcast_id):
+    """Return the track-modal wrapper for one episode's tracked listens.
+
+    ``plays_by_podcast_id`` is the mapping from
+    :func:`completed_plays_by_podcast_id`; its lists are newest first, so the
+    union is sorted the same way rather than trusting the tracking-row order.
+    """
+    podcasts = list(podcasts)
+    history = [
+        play
+        for podcast in podcasts
+        for play in plays_by_podcast_id.get(podcast.id, [])
+    ]
+    history.sort(key=lambda play: (play.end_date, play.id), reverse=True)
+    return PodcastHistoryWrapper(podcasts, item, history)
+
+
+def podcast_episode_row(
+    episode,
+    *,
+    show,
+    item,
+    media,
+    episode_uuid,
+    history,
+    history_wrapper,
+):
+    """Return one episode row for ``podcast_episode_list.html``."""
+    return {
+        "title": episode.title,
+        "description": episode.description or "",
+        "episode_number": episode.episode_number or 0,
+        "image": episode.image or show.image or settings.IMG_NONE,
+        "air_date": episode.published,
+        "runtime": helpers.seconds_to_hm(episode.duration),
+        "overview": episode.description or "",
+        "website_url": episode.website_url,
+        "history": history,
+        "media": media,
+        "item": item,
+        "media_id": episode_uuid,
+        "source": show.source,
+        "media_type": MediaTypes.PODCAST.value,
+        "track_adapter": PodcastEpisodeAdapter(episode),
+        "album_adapter": PodcastShowAdapter(show),
+        "music_wrapper": history_wrapper,
+    }
 
 
 def manual_show_for_user_or_404(request, show_id):
@@ -604,38 +667,29 @@ def podcast_episodes_api(request, show_id):
             item = enriched["item"] if enriched else episode_items_map.get(
                 episode_obj.episode_uuid,
             )
-            duration_str = helpers.seconds_to_hm(episode_obj.duration)
 
             user_podcast = episode_podcast_map.get(episode_obj.id)
             all_history = []
             if user_podcast:
                 all_history = completed_plays.get(user_podcast.id, [])
-                podcast_wrapper = PodcastHistoryWrapper(user_podcast, item, all_history)
+                podcast_wrapper = podcast_history_wrapper(
+                    [user_podcast],
+                    item,
+                    completed_plays,
+                )
             else:
                 podcast_wrapper = _DummyPodcastWrapper(item)
 
             episode_list.append(
-                {
-                    "title": episode_obj.title,
-                    "description": episode_obj.description or "",
-                    "episode_number": episode_obj.episode_number or 0,
-                    "image": episode_obj.image
-                    or show.image
-                    or settings.IMG_NONE,
-                    "air_date": episode_obj.published,
-                    "runtime": duration_str,
-                    "overview": episode_obj.description or "",
-                    "website_url": episode_obj.website_url,
-                    "history": all_history,
-                    "media": enriched["media"] if enriched else None,
-                    "item": item,
-                    "media_id": episode_obj.episode_uuid,
-                    "source": show.source,
-                    "media_type": MediaTypes.PODCAST.value,
-                    "track_adapter": PodcastEpisodeAdapter(episode_obj),
-                    "album_adapter": PodcastShowAdapter(show),
-                    "music_wrapper": podcast_wrapper,
-                }
+                podcast_episode_row(
+                    episode_obj,
+                    show=show,
+                    item=item,
+                    media=enriched["media"] if enriched else None,
+                    episode_uuid=episode_obj.episode_uuid,
+                    history=all_history,
+                    history_wrapper=podcast_wrapper,
+                )
             )
 
         html = render_to_string(
@@ -956,89 +1010,31 @@ def podcast_save(request):
             else {"item": {"media_id": episode_obj.episode_uuid}, "media": None}
         )
 
-        duration_str = helpers.seconds_to_hm(episode_obj.duration)
-
-        all_history = []
+        plays_by_podcast_id = completed_plays_by_podcast_id(
+            {user_podcast.id} if user_podcast else set(),
+            limit=10,
+        )
+        all_history = (
+            plays_by_podcast_id.get(user_podcast.id, []) if user_podcast else []
+        )
         if user_podcast:
-            all_history = list(
-                user_podcast.plays.filter(end_date__isnull=False).order_by(
-                    "-end_date",
-                    "-id",
-                )[:10]
+            podcast_wrapper = podcast_history_wrapper(
+                [user_podcast],
+                item,
+                plays_by_podcast_id,
             )
-
-            class PodcastHistoryWrapper:
-                def __init__(self, podcast, item, history_list):
-                    self.item = item
-                    self.id = podcast.id
-                    self._history_list = history_list
-                    self.in_progress_instance_id = (
-                        podcast.id if not podcast.end_date else None
-                    )
-
-                @property
-                def completed_play_count(self):
-                    return len(self._history_list)
-
-                @property
-                def history(self):
-                    class HistoryProxy:
-                        def __init__(self, history_list):
-                            self._history = history_list
-
-                        def all(self):
-                            return self._history
-
-                        def count(self):
-                            return len(self._history)
-
-                    return HistoryProxy(self._history_list)
-
-                @property
-                def has_in_progress_entry(self):
-                    return bool(self.in_progress_instance_id)
-
-            podcast_wrapper = PodcastHistoryWrapper(user_podcast, item, all_history)
         else:
             podcast_wrapper = _DummyPodcastWrapper(item)
 
-        class PodcastEpisodeAdapter:
-            def __init__(self, episode):
-                self.title = episode.title
-                self.track_number = episode.episode_number
-                self.duration_formatted = (
-                    helpers.seconds_to_clock(episode.duration)
-                    if episode.duration
-                    else None
-                )
-                self.musicbrainz_recording_id = None
-                self.id = episode.id
-                self.published = episode.published
-                self.episode_uuid = episode.episode_uuid
-
-        class PodcastShowAdapter:
-            def __init__(self, show):
-                self.image = show.image or settings.IMG_NONE
-                self.id = show.id
-
-        episode_data = {
-            "title": episode_obj.title,
-            "episode_number": episode_obj.episode_number or 0,
-            "image": show.image or settings.IMG_NONE,
-            "air_date": episode_obj.published,
-            "runtime": duration_str,
-            "overview": "",
-            "website_url": episode_obj.website_url,
-            "history": all_history,
-            "media": enriched["media"] if enriched else None,
-            "item": item,
-            "media_id": episode_obj.episode_uuid,
-            "source": show.source,
-            "media_type": MediaTypes.PODCAST.value,
-            "track_adapter": PodcastEpisodeAdapter(episode_obj),
-            "album_adapter": PodcastShowAdapter(show),
-            "music_wrapper": podcast_wrapper,
-        }
+        episode_data = podcast_episode_row(
+            episode_obj,
+            show=show,
+            item=item,
+            media=enriched["media"] if enriched else None,
+            episode_uuid=episode_obj.episode_uuid,
+            history=all_history,
+            history_wrapper=podcast_wrapper,
+        )
 
         html = render_to_string(
             "app/components/podcast_episode_list.html",
