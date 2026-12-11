@@ -5,6 +5,8 @@ import {
   activitySessionQuery,
   activityLine,
   activityLineWithWatched,
+  childSortFromPayload,
+  childSortParams,
   detailHeaderText,
   detailModelFromPayloads,
   detailRows,
