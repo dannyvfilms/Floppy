@@ -42,6 +42,7 @@ function ReorderRow({ children, label, index, count, positions, onMove, icon, pa
     aria-keyshortcuts="ArrowUp ArrowDown"
     // Web without a drag adapter (Expo Web) still reorders from the keyboard.
     onKeyDown={event => {
+      if (disabled) return;
       const key = event?.nativeEvent?.key || event?.key;
       if (key !== 'ArrowUp' && key !== 'ArrowDown') return;
       event.preventDefault?.();

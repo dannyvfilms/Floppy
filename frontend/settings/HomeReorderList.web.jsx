@@ -48,6 +48,7 @@ export function HomeReorderList({ items, keyForItem, labelForItem, renderItem, o
   const handle = index => <View role="button" tabIndex={0} aria-keyshortcuts="ArrowUp ArrowDown"
     aria-label={`${handleLabel}: ${labelForItem(items[index])}`}
     onKeyDown={event => {
+      if (disabled) return;
       const key = event?.nativeEvent?.key || event?.key;
       if (key !== 'ArrowUp' && key !== 'ArrowDown') return;
       event.preventDefault?.();
