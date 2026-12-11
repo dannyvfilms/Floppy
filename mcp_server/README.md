@@ -115,6 +115,33 @@ The MCP endpoint is served at `/mcp`. Host validation is not authentication
 or TLS: do not expose a server holding a user's API token to untrusted clients
 just because its Host is allowed.
 
+## Agent Skill
+
+The server ships one first-party skill, `floppy-history`, for carefully
+reconstructing historical plays (especially games) without guessing editions,
+inventing dates or duplicating an existing play. Its instructions live in
+`floppy_mcp/skills/floppy-history/SKILL.md` and are served at
+`skill://floppy-history/SKILL.md`.
+
+There are two ways to get it, and neither changes the normal tool list:
+
+- **Skills extension (SEP-2640).** A client that supports
+  `io.modelcontextprotocol/skills` sees the extension in the server
+  capabilities and can call `skills/list` and `skills/get`. The manifest gives
+  the skill's `SKILL.md` URI with its SHA-256 digest and byte size; the file
+  itself is read with ordinary `resources/read`. Clients that do not implement
+  the extension ignore it and keep using the tools.
+- **Manual fallback.** Any client, or a person, can read the same packaged
+  `SKILL.md` from the source tree or the Docker image
+  (`/floppy/mcp_server/floppy_mcp/skills/floppy-history/SKILL.md`) and install
+  it as a local Agent Skill. Pair manual copies with a release tag rather than
+  a moving checkout.
+
+Discovery is progressive: the skill is not injected into the tool list or the
+default conversation. A host decides when to fetch it. The skill only names
+delivered tools such as `resolve_game`, `get_media_state` and `track_media`,
+and tells an agent to fall back or stop when an older instance lacks them.
+
 ## Tools
 
 | Tool | Purpose |
