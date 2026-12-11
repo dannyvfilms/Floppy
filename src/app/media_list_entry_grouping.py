@@ -28,7 +28,9 @@ _ENTRY_GROUPING_MODE: ContextVar[bool | None] = ContextVar(
     "media_list_entry_grouping_mode",
     default=None,
 )
-_POST_SORT_KEYS = frozenset({"progress", "plays", "next_episode_air_date"})
+_POST_SORT_KEYS = frozenset(
+    {"progress", "plays", "next_episode_air_date", "activity_or_release"}
+)
 
 def preference_field(media_type: str) -> str | None:
     """Return the saved preference field for a supported media type."""
