@@ -18,6 +18,7 @@ const PREFERENCE_FIELDS = [
   'show_planned_on_home',
   'anime_library_mode',
   'quick_season_update_mobile',
+  'show_library_progress_controls',
   'session_duration',
   'hide_completed_recommendations',
   'hide_zero_rating',
