@@ -136,7 +136,7 @@ export function FeatureList({
       : null;
   }
 
-  return <View accessibilityRole="list" style={[styles.list, style]} testID={testID}>
+  return <View role="list" style={[styles.list, style]} testID={testID}>
     {rows.map((item, index) => {
       const status = item.status;
       const tone = normalizeTone(item.tone ?? (status ? 'success' : 'neutral'));
@@ -158,7 +158,7 @@ export function FeatureList({
       </>;
 
       if (!interactive) {
-        return <View key={item.key ?? index} accessibilityRole="listitem" testID="feature-row" style={styles.row}>
+        return <View key={item.key ?? index} role="listitem" testID="feature-row" style={styles.row}>
           {body}
         </View>;
       }

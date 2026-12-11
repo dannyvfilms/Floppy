@@ -32,7 +32,9 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         super().setUpClass()
         cls.playwright = sync_playwright().start()
         # use headless=False, slow_mo=200 to see the browser
-        cls.browser = cls.playwright.chromium.launch()
+        cls.browser = cls.playwright.chromium.launch(
+            executable_path=os.environ.get("FLOPPY_TEST_CHROMIUM") or None,
+        )
         # CI runners for this repo's full test suite (~2900 tests including
         # heavy benchmarks) get slow enough under load that the default 5s
         # expect() timeout occasionally races a real HTMX swap/navigation
@@ -286,6 +288,7 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         try:
             page = touch_context.new_page()
             page.goto(self.live_server_url + "/")
+            page.wait_for_load_state("networkidle")
             card = page.locator(".media-card").first
             expect(card).to_be_visible()
             card.locator("img.media-card-poster").first.tap()
@@ -426,6 +429,60 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
                     expect(modal).to_be_visible()
                     self.page.keyboard.press("Escape")
                     expect(modal).to_have_count(0)
+
+    def test_episode_start_now_receives_delayed_runtime(self):
+        """A late runtime updates the preset without changing the start time."""
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.page.add_init_script("""(() => {
+            const fetchOriginal = window.fetch.bind(window);
+            window.fetch = (url, options) => String(url).includes('/runtime')
+                ? new Promise(resolve => { window.resolveEpisodeRuntime = minutes => resolve(new Response(JSON.stringify({runtime_minutes: minutes}), {status: 200, headers: {'Content-Type': 'application/json'}})); })
+                : fetchOriginal(url, options);
+        })()""")
+        self.page.goto(self.live_server_url + reverse("episode_details", kwargs={
+            "source": "tmdb", "media_id": "1396", "title": "breaking-bad",
+            "season_number": 1, "episode_number": 1,
+        }))
+        self.assertEqual(self.page.locator("[data-episode-runtime-url]").count(), 1)
+        self.page.wait_for_function("() => window.floppyEpisodeRuntime")
+        self.page.wait_for_function("() => window.resolveEpisodeRuntime", timeout=5000)
+        self.page.get_by_role("button", name="Mark Watched").click()
+        modal = self.page.get_by_role("dialog", name="Episode 1")
+        expect(modal).to_be_visible()
+        modal.get_by_role("button", name=re.compile(r"^Presets:")).click()
+        self.page.get_by_role("radio", name="Start Now", exact=True).click()
+        starts = modal.get_by_role("button", name=re.compile(r"^Start:"))
+        ends = modal.get_by_role("button", name=re.compile(r"^End:"))
+        output = os.environ.get("FLOPPY_RUNTIME_SHOTS")
+        expect(starts).to_have_count(2)
+        expect(ends).to_have_count(2)
+        start = starts.nth(1).get_attribute("aria-label").split(": ", 1)[1]
+        initial_end = ends.nth(1).get_attribute("aria-label").split(": ", 1)[1]
+        self.assertEqual(start, initial_end)
+        if output:
+            self.page.screenshot(path=f"{output}/before.png")
+        self.page.evaluate("() => window.resolveEpisodeRuntime(42)")
+        expect(ends.nth(1)).not_to_have_attribute("aria-label", re.compile(re.escape(initial_end)))
+        self.assertTrue(starts.nth(1).get_attribute("aria-label").endswith(start))
+        end = ends.nth(1).get_attribute("aria-label").split(": ", 1)[1]
+        start_dt = datetime.strptime(start, "%I:%M %p")
+        end_dt = datetime.strptime(end, "%I:%M %p")
+        self.assertEqual((end_dt - start_dt).total_seconds() % 86400, 42 * 60)
+        if output:
+            self.page.screenshot(path=f"{output}/after.png")
+
+        modal.get_by_role("button", name="Close", exact=True).click()
+        self.page.reload()
+        self.page.wait_for_function("() => window.resolveEpisodeRuntime")
+        self.page.get_by_role("button", name="Mark Watched").click()
+        modal = self.page.get_by_role("dialog", name="Episode 1")
+        expect(modal).to_be_visible()
+        modal.get_by_role("button", name=re.compile(r"^Presets:")).click()
+        self.page.get_by_role("radio", name="Start Now", exact=True).click()
+        modal.get_by_role("button", name=re.compile(r"^End:")).first.click()
+        modal.get_by_role("button", name="End: Clear").click()
+        self.page.evaluate("() => window.resolveEpisodeRuntime(42)")
+        expect(modal.get_by_role("button", name="End: Not set")).to_be_visible()
 
     SHARED_MONTHS = (
         "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -1418,7 +1475,7 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
             runtime_minutes=95,
         )
 
-    def _save_movie(self, modal, item):
+    def _save_movie(self, modal, item, *, addressed_watch=False):
         """Click Add and return the saved Movie once the server has answered.
 
         The test must not read app_movie while the save request is still
@@ -1431,7 +1488,12 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
             ),
         ) as save_response:
             modal.get_by_role("button", name="Add", exact=True).click()
-        self.assertEqual(save_response.value.status, 200)
+        self.assertEqual(save_response.value.status, 204 if addressed_watch else 200)
+        if addressed_watch:
+            self.assertEqual(
+                save_response.value.headers["hx-redirect"],
+                reverse("floppy_identity_detail", args=["movie", item.floppy_identity.pk]),
+            )
         expect(self.page.get_by_role("dialog")).to_have_count(0)
         return Movie.objects.filter(item=item, user=self.user).first()
 
@@ -1519,7 +1581,7 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         modal = self._open_new_movie_tracker(Status.COMPLETED.value)
         expect(modal.get_by_role("button", name="Just Finished")).to_be_visible()
         before = timezone.now()
-        movie = self._save_movie(modal, item)
+        movie = self._save_movie(modal, item, addressed_watch=True)
         self.assertIsNotNone(movie)
         self.assertIsNotNone(movie.end_date)
         self.assertGreaterEqual(movie.end_date, before - timedelta(minutes=1))
@@ -1535,6 +1597,7 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         movie = self._save_movie(modal, item)
         self.assertIsNotNone(movie)
         self.assertIsNone(movie.end_date)
+        self.assertFalse(movie.plays.exists())
 
     @patch("app.models.Item.fetch_releases")
     @patch("app.views._should_queue_game_lengths_refresh", return_value=False)
@@ -1599,8 +1662,8 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         self.assertLessEqual(end_ms, after + 1000)
         self.assertEqual(end_dt - start_dt, timedelta(minutes=90))
 
-    def test_statistics_status_composition_legend_scrolls_without_page_overflow(self):
-        """Status legend scrolls inside its card at responsive widths."""
+    def test_statistics_completion_legend_fits_on_a_phone(self):
+        """Every status stays readable in the Completion sheet."""
         statuses = (
             Status.COMPLETED.value,
             Status.IN_PROGRESS.value,
@@ -1622,94 +1685,27 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
                 progress=1 if status == Status.COMPLETED.value else 0,
             )
 
-        # Wider layouts give the legend the card's full width; a phone keeps it
-        # beside the chart, where five statuses still need to scroll.
         self.page.set_viewport_size({"width": 390, "height": 844})
         self.page.goto(
             self.live_server_url
             + reverse("statistics")
             + "?start-date=all&end-date=all&compare=none",
         )
+        self.page.get_by_role(
+            "button", name=re.compile(r"^Completion.*Show details$")
+        ).click()
 
-        legend = self.page.locator('[data-testid="status-composition-legend"]')
-        expect(legend).to_be_visible()
-        expect(legend.locator('[data-testid="statistics-legend-row"]')).to_have_count(5)
-
-        layout = legend.evaluate(
-            """element => ({
-                overflowX: getComputedStyle(element).overflowX,
-                overflowY: getComputedStyle(element).overflowY,
-                clientWidth: element.clientWidth,
-                scrollWidth: element.scrollWidth,
-            })""",
-        )
-        self.assertIn(layout["overflowX"], ("auto", "scroll"))
-        self.assertEqual(layout["overflowY"], "hidden")
-
-        page_layout = self.page.evaluate(
-            """() => ({
-                viewportWidth: window.innerWidth,
-                documentWidth: document.documentElement.scrollWidth,
-                bodyWidth: document.body.scrollWidth,
-                chartWidth: document.querySelector('[data-testid="status-composition-chart"]')
-                    ?.getBoundingClientRect().width,
-            })""",
-        )
-        self.assertLessEqual(page_layout["documentWidth"], page_layout["viewportWidth"])
-        self.assertLessEqual(page_layout["bodyWidth"], page_layout["viewportWidth"])
-        self.assertEqual(page_layout["chartWidth"], 150)
-
-        self.page.get_by_role("button", name="All media", exact=True).click()
-        self.page.get_by_role("button", name="Movies", exact=True).click()
-        # The chart's accessible summary replaces the retired subtitle.
-        expect(self.page.locator('[data-testid="status-composition-chart"]')).to_have_attribute(
-            "aria-label", re.compile(r"^Status Composition\. Total "),
-        )
-        self.assertIn("media-type=movie", self.page.url)
-        filtered_layout = legend.evaluate(
-            """element => ({
-                overflowX: getComputedStyle(element).overflowX,
-                overflowY: getComputedStyle(element).overflowY,
-                clientWidth: element.clientWidth,
-                scrollWidth: element.scrollWidth,
-            })""",
-        )
-        self.assertEqual(filtered_layout["overflowX"], "auto")
-        self.assertEqual(filtered_layout["overflowY"], "hidden")
-        # A wider card may fit every row. Constrain the legend to exercise
-        # horizontal scrolling without depending on sidebar/card breakpoints.
-        legend.evaluate("element => element.style.maxWidth = '180px'")
-        self.assertTrue(
-            legend.evaluate("element => element.scrollWidth > element.clientWidth")
-        )
-        legend.evaluate("element => element.style.removeProperty('max-width')")
-
-        self.page.set_viewport_size({"width": 390, "height": 774})
-        mobile_layout = self.page.evaluate(
-            """() => ({
-                viewportWidth: window.innerWidth,
-                documentWidth: document.documentElement.scrollWidth,
-                bodyWidth: document.body.scrollWidth,
-            })""",
-        )
+        sheet = self.page.get_by_role("dialog")
+        sheet.get_by_role("button", name=re.compile("expand statuses")).click()
+        for label in ("Completed", "In progress", "Planning", "Paused", "Dropped"):
+            row = sheet.get_by_text(label, exact=True)
+            expect(row).to_be_visible()
+            box = row.bounding_box()
+            self.assertGreaterEqual(box["x"], 0)
+            self.assertLessEqual(box["x"] + box["width"], 390)
         self.assertLessEqual(
-            mobile_layout["documentWidth"], mobile_layout["viewportWidth"]
+            self.page.evaluate("document.documentElement.scrollWidth"), 390
         )
-        self.assertLessEqual(mobile_layout["bodyWidth"], mobile_layout["viewportWidth"])
-
-        self.page.set_viewport_size({"width": 1440, "height": 774})
-        desktop_layout = self.page.evaluate(
-            """() => ({
-                viewportWidth: window.innerWidth,
-                documentWidth: document.documentElement.scrollWidth,
-                chartWidth: document.querySelector('[data-testid="status-composition-chart"]')
-                    ?.getBoundingClientRect().width,
-            })""",
-        )
-        self.assertLessEqual(
-            desktop_layout["documentWidth"], desktop_layout["viewportWidth"]
-        )
-        self.assertEqual(desktop_layout["chartWidth"], 150)
 
     @patch("app.discover_views.discover.get_discover_rows")
     def test_discover_match_signal_wraps_without_page_overflow(

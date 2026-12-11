@@ -5,6 +5,27 @@ had in production. This records what the cost actually was, what removed it,
 which history paths are still proportional to the history rather than to the
 response, and how index invalidation stays correct under concurrency.
 
+## History genre filters
+
+`GET /api/v1/history/genres/` includes `genre_groups`, a map from media type to
+the explicit and implied genre names associated with the viewer’s tracked
+items. The endpoint still returns the flat `genres` and `implied_genres` lists
+used by older clients.
+
+Django web and Expo send combined selections in `genre_any`. Any comma-separated name can
+match either genre field, case-insensitively. The activity feed, day overflow,
+release-date feed and saved History views use the same filter key. Existing
+`genre` and `implied_genre` parameters keep their field-specific semantics.
+
+## Django History refresh
+
+The mounted web feed requests the same History route with `format=json` after a
+filter is applied. The response preserves the server's pagination and long-day row
+limits. Only List requests and resolves wide artwork for its visible entries and
+subsequent day pages. Grid uses the existing responsive card markup. Browser
+navigation URLs omit the transport parameter, and the server still renders the
+grid and filter when the React feed cannot mount.
+
 ## Index invalidation and the era token
 
 Typed indexes (history narrowed to media types) used to be tracked in a
@@ -267,6 +288,22 @@ It deliberately does not warm up the scenario it measures. glibc keeps a grown
 arena, so a warm-up request moves the whole cost into an unmeasured call and
 leaves every later delta reading ~0 -- which is exactly how this cost stayed
 invisible in earlier aging runs.
+
+## Episode activity calendars
+
+A published episode address in a season card or History opens the signed-in viewer's completed watches across its current linked titles. The web calendar and the API use the same dates, notes and physical play IDs. Older clients can supply an exact provider episode coordinate. When multiple retained source records match that coordinate, the service requests the permanent address. The separate change log preserves the original tracking operations.
+
+## Movie rewatches
+
+The day index and range builder count each dated movie play once. A tracker with no play rows uses its own date. The owner, title and child dates are selected together, including for rewatches with the same timestamp. Moving or deleting a watch refreshes the affected dates in both History views. The global History API returns negative `instance_id` values for concrete movie plays and positive ones for legacy trackers. Send the returned value unchanged when editing or deleting an entry. The API also returns `record_type` and accepts a positive physical play ID with `record_type=movie_play`. Rating and status belong to the tracker.
+
+A completed flat anime movie with an individually addressed watch or a bound
+server play appears once on its watch date. The API returns `media_type=anime`
+and `record_type=anime_movie_play` for its date, rating and delete actions. A
+viewer's private server correction changes the displayed title. Unlinking the
+source leaves the viewing minutes on that day, labeled "Unlinked watch". The
+watch ID and runtime continue to identify the original play. Other flat anime
+entries still expand progress into episodes dated by their change log.
 
 ## The same columns in the import preload
 

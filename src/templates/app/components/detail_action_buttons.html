@@ -57,59 +57,54 @@
 
           {% detail_action_row media media_type as row %}
           <div class="flex w-full flex-wrap items-center gap-2 md:w-auto">
-            {% if row.link %}
-              <div x-data="{ linksOpen: false, linksPinned: false }"
-                   class="relative z-40 flex-1 md:flex-none"
-                   @mouseenter="linksOpen = true"
-                   @mouseleave="if (!linksPinned) linksOpen = false"
-                   @keydown.escape.window="linksOpen = false; linksPinned = false"
-                   @click.outside="linksOpen = false; linksPinned = false">
-                <button class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
-                        title="{% translate "View source and external links" %}"
-                        aria-haspopup="true"
-                        :aria-expanded="linksOpen.toString()"
-                        @click="linksPinned = !linksPinned; linksOpen = linksPinned">
-                  {% include "app/icons/link.svg" with classes="w-4 h-4" %}
-                </button>
+            {% if row.request %}
+              <div x-data="{ requestOpen: false, requestLoaded: false }" class="flex-1 md:flex-none">
+                <button type="button"
+                        id="detail-action-request"
+                        class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
+                        title="{% translate "Save for later" %}"
+                        aria-label="{% translate "Save for later" %}"
+                        aria-haspopup="dialog"
+                        @click="requestOpen = true; requestLoaded = true">{% include "app/icons/bookmark.svg" with classes="w-4 h-4" %}</button>
 
-                <div x-show="linksOpen"
+                {% component_id 'request-props' media as request_props_id %}
+                <template x-teleport="body">
+                <div x-show="requestOpen"
+                @mousedown.self="requestOpen = false"
                      x-cloak
-                     x-transition:enter="transition ease-out duration-150"
-                     x-transition:enter-start="opacity-0 -translate-y-1"
-                     x-transition:enter-end="opacity-100 translate-y-0"
-                     x-transition:leave="transition ease-in duration-100"
-                     x-transition:leave-start="opacity-100 translate-y-0"
-                     x-transition:leave-end="opacity-0 -translate-y-1"
-                     class="absolute left-0 top-full z-20 mt-3 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] p-3 shadow-2xl">
-                  {% for detail_link_section in detail_link_sections %}
-                    <div class="{% if not forloop.first %}mt-3 border-t border-[var(--color-surface-border)] pt-3{% endif %}">
-                      <div class="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">
-                        {% translate detail_link_section.title %}
+                     @keydown.escape.window="requestOpen = false"
+                     class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+                  <div class="w-96 max-h-[90dvh] px-4 md:px-0 relative z-60">
+                    <div class="bg-[var(--color-surface)] p-6 rounded-lg max-h-[70svh] overflow-y-auto"
+                         role="dialog"
+                         aria-modal="true"
+                         aria-label="{% translate "Save for later" %}">
+                      <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-2xl font-bold text-[var(--color-text)]">{% translate "Save for later" %}</h2>
+                        <button type="button"
+                                class="text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer"
+                                aria-label="{% translate "Close" %}"
+                                @click="requestOpen = false">{% include "app/icons/x.svg" with classes="w-6 h-6" %}</button>
                       </div>
-                      <div class="flex flex-wrap gap-2">
-                        {% for detail_link in detail_link_section.entries %}
-                          <a href="{{ detail_link.url }}"
-                             target="_blank"
-                             rel="noreferrer"
-                             class="inline-flex h-8 items-center gap-2 rounded-full border {{ detail_link.chip_classes }} pl-0 pr-3 text-sm text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:brightness-110">
-                            <span class="-my-px -ml-px flex h-8 w-8 shrink-0 items-center justify-center rounded-full border {{ detail_link.badge_classes }}">
-                              {% if detail_link.logo_src %}
-                                <img src="{{ detail_link.logo_src|image_url }}"
-                                     alt=""
-                                     aria-hidden="true"
-                                     class="h-4 w-4 object-contain">
-                              {% else %}
-                                <span class="text-[9px] font-black tracking-[0.12em] {{ detail_link.accent_classes }}">{{ detail_link.fallback_text|slice:":4" }}</span>
-                              {% endif %}
-                            </span>
-                            <span class="text-sm font-medium text-[var(--color-text)]">{{ detail_link.label }}</span>
-                          </a>
-                        {% endfor %}
+                      {# The island reads its props from a sibling script. #}
+                      <div>
+                        {{ row.request_props|json_script:request_props_id }}
+                        {# Mounted on first open; each later open asks it to read the state again. #}
+                        <template x-if="requestLoaded">
+                          <div data-request-panel-root
+                               data-props-id="{{ request_props_id }}"
+                               x-init="$watch('requestOpen', open => open && $el.dispatchEvent(new CustomEvent('request-panel-refresh')))"></div>
+                        </template>
                       </div>
                     </div>
-                  {% endfor %}
+                  </div>
                 </div>
+                </template>
               </div>
+            {% endif %}
+
+            {% if row.link %}
+              {% include "app/components/detail_link_menu.html" %}
             {% endif %}
 
             {% component_id 'tag-preview' media as detail_tag_preview_id %}
@@ -165,63 +160,12 @@
               </template>
             </div>
 
-            {% if row.notes %}
-              <div x-data="{ trackOpen: false }" class="flex-1 md:flex-none">
-                <button type="button"
-                        class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
-                        title="{% translate "Add or edit notes" %}"
-                        aria-label="{% translate "Add or edit notes" %}"
-                        hx-get="{% media_view_url 'track_modal' media %}"
-                        hx-vals='{"return_url": "{{ request.get_full_path|urlencode }}", "focus": "notes", "track_action_update": "1"{% if hardcover_edition_id %}, "edition_id": "{{ hardcover_edition_id }}"{% endif %}}'
-                        hx-target="#{% component_id 'notes-track' media %}"
-                        hx-trigger="click"
-                        @click="trackOpen = true">{% include "app/icons/page.svg" with classes="w-4 h-4" %}</button>
-
-                <template x-teleport="body">
-                <div x-show="trackOpen"
-                @mousedown.self="trackOpen = false"
-                     x-cloak
-                     @keydown.escape.window="trackOpen = false"
-                     class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-                  <div class="modal-max-height overflow-y-auto px-4 md:px-0 relative z-60 w-full"
-                       style="width: min(96vw, 72rem)"
-                       @click.stop>
-                    <div id="{% component_id 'notes-track' media %}"></div>
-                  </div>
-                </div>
-                </template>
-              </div>
-            {% endif %}
-
             <div class="flex-1 md:flex-none">
               <button class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
                       title="{% translate "Add to custom lists" %}"
                       {% lists_modal_click media request.get_full_path %}>{% include "app/icons/list-add.svg" with classes="w-4 h-4" %}</button>
 
             </div>
-
-            {% if row.seerr %}
-              <div x-data="{ seerrOpen: false }" class="flex-1 md:flex-none{% if "seerr" in row.overflow %} max-[400px]:hidden{% endif %}">
-                <button id="detail-action-seerr" class="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer md:size-11 md:w-11"
-                        title="{% translate "Request in Seerr" %}"
-                        hx-get="{% url 'seerr_request' media_type media.media_id %}"
-                        hx-target="#{% component_id 'seerr' media %}"
-                        hx-trigger="click"
-                        @click="seerrOpen = true">{% include "app/icons/download.svg" with classes="w-4 h-4" %}</button>
-
-                <template x-teleport="body">
-                <div x-show="seerrOpen"
-                @mousedown.self="seerrOpen = false"
-                     x-cloak
-                     @keydown.escape.window="seerrOpen = false"
-                     class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-                  <div class="w-96 max-h-[90dvh] px-4 md:px-0 relative z-60">
-                    <div id="{% component_id 'seerr' media %}"></div>
-                  </div>
-                </div>
-                </template>
-              </div>
-            {% endif %}
 
             <button type="button"
                     id="detail-action-history"
@@ -286,9 +230,6 @@
                       {% if key == "history" %}
                         {% include "app/icons/history.svg" with classes="w-4 h-4 shrink-0" %}
                         {% translate "View history" %}
-                      {% elif key == "seerr" %}
-                        {% include "app/icons/download.svg" with classes="w-4 h-4 shrink-0" %}
-                        {% translate "Request in Seerr" %}
                       {% elif key == "sync" %}
                         {% include "app/icons/circle-spinning-clockwise.svg" with classes="w-4 h-4 shrink-0" %}
                         {% translate "Sync metadata" %}
@@ -303,4 +244,12 @@
           </div>
         {% endif %}
       </div>
-    {% endif %}
+{% else %}
+  {# Public page: only the links menu is public (the Plex catalog chip lives there). #}
+  {% detail_action_row media media_type as row %}
+  {% if row.link %}
+    <div class="mt-4 flex flex-wrap items-center gap-2">
+      {% include "app/components/detail_link_menu.html" %}
+    </div>
+  {% endif %}
+{% endif %}

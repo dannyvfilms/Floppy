@@ -15,29 +15,44 @@ Django apps live under `src/`. Paths below are repository-relative.
 
 | Subject | Owning modules | Governing document |
 |---|---|---|
-| Models and their querysets | `src/app/models/` (one file per subject; `src/app/models/manager.py` holds the per-row hydration and progress annotations shared by detail, Home and list pages) | `docs/agents/domain_model.md` |
+| Models and their querysets | `src/app/models/` (one file per subject; `src/app/models/item.py` scopes catalog rows to a series, library and episode order for detail and Collection; `src/app/models/manager.py` holds the per-row hydration and progress annotations shared by detail, Home and list pages) | `docs/agents/domain_model.md` |
 | List-shaped pages (media list, list pages, Home shelves, list API) | `src/app/library_query/` decides which rows and in what order; `src/app/media_list_views.py` renders one page of them; `src/app/media_list_filters.py` is the API entry | `docs/architecture/library-query.md` |
-| Detail pages | `src/app/media_details_views.py`, `src/app/detail_secondary_props.py` (sidebar fact formatting shared with the API), `src/app/season_details_views.py`, `src/app/detail_builders.py`, `src/app/detail_related.py`; music pages in `src/app/music_views.py`, with the artist page's albums and totals (shared with the artist API) in `src/app/music_artist_page.py` | `docs/architecture/media-card.md` |
-| History | `src/app/history_views.py`, `src/app/history_processor.py`, `src/app/history_cache*.py` | `docs/architecture/history-memory.md` |
+| Detail pages | `src/app/floppy_identity_views.py` (permanent bookmarks, legacy redirects and signed forms), `src/app/identity_track_forms.py` (explicit edition and addressed play creation in the ordinary tracker dialog), `src/app/metadata_panel.py` (props for the Track window's Metadata tab sections, drawn by `frontend/ui/MetadataPanel.jsx` over the server forms), `src/app/services/floppy_identity.py` (viewer and public-list access shared with the API), `src/app/media_details_views.py`, `src/app/detail_secondary_props.py` (sidebar fact formatting shared with the API), `src/app/season_details_views.py`, `src/app/detail_builders.py`, `src/app/detail_related.py`; music pages in `src/app/music_views.py`, with the artist page's albums and totals (shared with the artist API) in `src/app/music_artist_page.py` | `docs/architecture/media-card.md` |
+| History | `src/app/history_views.py`, `src/app/history_processor.py`, `src/app/history_cache*.py`, `src/app/history_artwork.py` (wide art for the list layout) | `docs/architecture/history-memory.md` |
+| Expo sheet dismissal and nested pickers | `expo/app/components/AdaptivePresentationSheet.jsx` owns presentation lifecycle and overlay placement; `expo/app/surfaces/SelectRowPicker.ios.jsx` supplies Liquid Glass single and multiple selections | `docs/ui/react-components.md` |
+| Floating search scroll edge | `expo/app/surfaces/NativeShell.ios.jsx` (search layout and safe-area coverage), `expo/app/components/Screen.ios.jsx` (content inset), `expo/app/data/useEdgeColor.js` (theme tint), `frontend/ui/ScrollEdgeBlur.jsx` and `frontend/ui/FrostedSurface.jsx` (platform presentation) | `docs/ui/source-map.md` |
 | Progress page (what is left to watch) | `src/app/progress_page.py` (the read, built from `src/app/tv_sort.py` time-left records), `src/app/progress_views.py` (page and breakdown), `src/api/fork_views_progress_page.py` (`/api/v1/progress/`) | `docs/architecture/library-query.md` |
-| Statistics | `src/app/statistics*.py` (pipeline), `src/app/stats_*.py` (sections), `src/app/statistics_views.py` | `docs/architecture/statistics-sync.md` |
+| Statistics | `src/app/statistics*.py` (pipeline), `src/app/stats_*.py` (sections), `src/app/statistics_goal_cards.py` (Highlights candidates), `frontend/ui/statisticsHighlightScope.js` (live Highlights selection), `src/app/statistics_rankings.py` (ranked activity, ratings and interest contributors), `src/app/statistics_views.py` (web view and comparison labels and totals shared with `src/api/fork_views_statistics.py`); `frontend/ui/StatisticsSummary.jsx` (overview and Highlights) and `frontend/ui/StatisticsRankings.jsx` (Top Content, Top Interests and drill-down); range, media, compare and refresh controls in `frontend/ui/StatisticsToolbar.jsx` (web bridge: `mountStatisticsSummary.jsx` and `src/static/js/date-range.js`; iOS system menus and rail: `expo/app/surfaces/StatisticsMenu.ios.jsx`); preferences form in `frontend/ui/StatisticsPreferences.jsx` with Expo trigger adapters `expo/app/surfaces/StatisticsPreferencesTrigger.jsx` and `expo/app/surfaces/StatisticsPreferencesTrigger.ios.jsx` | `docs/architecture/statistics-sync.md` |
 | Discover | `src/app/discover/`, `src/app/discover_views.py`, `src/app/tasks_discover.py` | |
 | Writing plays and tracking state | `src/app/services/` (one module per write subject), `src/app/fork_services_*.py` (movie, episode, music, podcast and history writes the API shares), `src/app/save_views.py`, `src/app/track_actions.py` | `docs/architecture/watched-state-sync.md`, `docs/architecture/podcast-plays.md` |
 | Metadata providers | `src/app/providers/` (one module per provider; `src/app/providers/services.py` dispatches and owns the HTTP session) | `docs/architecture/outbound-fetch.md`, `docs/architecture/provider-credential-consumers.md` |
+| Switching a tracked TV show's provider | `src/app/services/tv_switch_decision.py` verifies the provider pair, inventories retained records and coordinates shared moves. `src/app/services/sync_lock.py` protects the transaction. `src/app/services/library_migration.py` transfers one viewer's tracking. | `docs/architecture/provider-settings.md` |
+| Catalog season and episode IDs | `src/app/services/episode_evidence.py` validates provider response fields and records provider responses and viewer-scoped reports. `src/app/models/episode_evidence.py` stores the source, scope and revision of each observation. `src/app/services/episode_matching.py` checks membership and typed IDs. `src/app/services/imdb_ratings.py` selects the IMDb title whose aggregate rating is displayed. | `docs/architecture/provider-settings.md` |
+| Permanent video addresses and viewer groups | `src/app/models/floppy_identity.py`, `src/app/services/floppy_identity.py` | `docs/architecture/catalog-identity.md` |
+| Trusted field observations from metadata sync and provider refresh | `src/app/services/metadata_observations.py` | `docs/architecture/provider-settings.md` |
+| Stored display metadata and viewer field overrides | `src/app/models/metadata_observation.py` | `docs/architecture/provider-settings.md` |
+| Viewer field order, stored metadata projection, and owner overrides | `src/app/services/metadata_fields.py` selects values and supplies shared browser and API provenance and rating visibility. `src/app/services/metadata_resolution.py` loads the per-viewer source and language preference. `frontend/providers/MetadataFields.jsx` presents priorities, field sources and overrides on Django and Expo. | `docs/architecture/catalog-identity.md` |
+| Linked episode history and completion | `src/app/services/identity_watches.py`, `src/app/services/progress_breakdown.py` | `docs/architecture/catalog-identity.md` |
+| Retained source playback | `src/integrations/external_references.py` manages source records and `src/integrations/playback_portable.py` exports and restores them. | `docs/architecture/catalog-identity.md` |
+| Game metadata (two sources) | `src/app/providers/igdb.py` (default), `src/app/providers/vndb.py` (visual novels, no credentials; `NEVER_STAND_IN_SOURCES` in `src/app/config.py` keeps it from answering for IGDB) | `docs/agents/media_type_integration.md` |
 | Game artwork | `src/app/game_artwork/` | `docs/architecture/game-artwork.md` |
 | Imports, scheduled syncs and webhooks | `src/integrations/imports/`, `src/integrations/tasks/`, `src/integrations/webhooks/` | `docs/architecture/webhook-write-rules.md`, `docs/architecture/webhook-delivery.md`, `docs/architecture/connection-health.md` |
 | View caches | `src/app/cache_utils.py` | `docs/architecture/view-caches.md` |
-| Background tasks | `src/app/tasks.py`, `src/app/tasks_*.py`, `src/integrations/tasks/`, `src/lists/tasks.py`, `src/events/tasks.py`; queues in `src/config/celery.py` and `src/config/settings.py` | `AGENTS.md` (queue rule under Local Commands) |
+| Jellyfin watched-state push | `src/integrations/jellyfin_sync.py`, `src/integrations/state/adapters/jellyfin.py` | `docs/architecture/watched-state-sync.md` |
+| Background tasks | `src/app/tasks.py`, `src/app/tasks_*.py`, `src/integrations/tasks/`, `src/lists/tasks.py`, `src/events/tasks.py`; queues in `src/config/celery.py` and `src/config/settings.py`; Statistics worker reverse routes in `src/app/statistics_urls.py` | `AGENTS.md` (queue rule under Local Commands) |
+| Request priority (what a person waits on goes before deferrable and background work) | `src/app/request_lanes.py`; `scripts/slow_disk_repro.py` reproduces slow-disk behaviour | `docs/architecture/request-priority.md` |
 | Calendar and release events | `src/events/` | `docs/architecture/calendar-reload.md` |
 | Lists and smart lists | `src/lists/` (`src/lists/smart_rules.py` for rules, `src/lists/views_*.py` by subject) | `docs/architecture/library-query.md` |
-| Home, settings and accounts | `src/users/` (`src/users/home_screen.py` for Home, `src/users/provider_views.py` for provider settings) | `docs/architecture/provider-settings.md` |
+| Home, settings and accounts | `src/users/` (`src/users/home_screen.py` for Home, `src/users/provider_views.py` for provider settings, `frontend/settings/HomeScreenEditor.jsx` and `frontend/settings/homeScreenModel.js` for the Home screen editor) | `docs/architecture/provider-settings.md` |
+| Permanent Floppy address and watch transport | `src/api/fork_views_identity.py` serves typed reads and owner actions. `src/app/services/identity_watches.py` retains the selected consumption. `src/integrations/playback_portable.py` restores individual private watches and their original addresses from an export. `src/app/services/sync_lock.py` publishes relationship corrections to affected viewers. | `docs/architecture/api-scopes.md` |
 | REST API | `src/api/` (endpoints in `src/api/fork_views_*.py`, routes in `src/api/fork_urls.py`) | `docs/architecture/api-scopes.md` |
+| REST change feeds and playback write receipts | `src/api/fork_views_sync.py` serves watched and progress feeds and records client checkpoints. `src/api/idempotency.py` handles receipt-backed playback and scrobble requests. | `docs/architecture/api-scopes.md` |
 | SQLite, startup and process runtime | `src/config/` | `docs/architecture/sqlite-runtime-safety.md`, `docs/architecture/sqlite-startup.md` |
 | Django templates and template tags | `src/templates/`, `src/app/templatetags/`, `src/users/templatetags/` | `docs/ui/source-map.md` |
 | React UI (web) and Expo (native) | `frontend/` (shared components in `frontend/ui/`), `expo/` | `docs/architecture/ui-modernization.md`, `docs/ui/component-register.md` |
 | Management commands | `src/<app>/management/commands/`; reports keep their checks in a module the command calls (`src/app/preflight.py` for `floppy_preflight`, `src/app/data_invariants.py` for `check_data_invariants`) | `AGENTS.md` (Testing) |
 | Tests | `src/<app>/tests/`; repository scripts' tests in `scripts/tests/` | `docs/architecture/test-suite-cost.md` |
-| Merge train (keeps approved PRs up to date) | `scripts/merge_train.py` (planning), `scripts/merge_train_ui.py` (UI bundle rebuild and publication), `.github/workflows/merge-train.yml` | `docs/architecture/merge-train-throughput.md` |
+| Merge train (keeps approved PRs up to date) | `scripts/merge_train.py` (planning), `scripts/merge_train_ui.py` (UI bundle rebuild and publication), `.github/workflows/merge-train.yml`, `.github/workflows/pr-signal.yml` (wakes the train on PR changes) | `docs/architecture/merge-train-throughput.md` |
 
 ### Names that do not explain themselves
 
@@ -71,6 +86,46 @@ Django apps live under `src/`. Paths below are repository-relative.
   `collection_helpers.py` (collection metadata), `cache_utils.py` (view-cache
   keys and clearing). `src/app/helpers.py` takes small value and request
   helpers with no narrower subject. Do not add a new `utils` module.
+- **YouTube history sync.** `src/integrations/youtube_history_api.py` (session
+  cookie client and page parser), `src/integrations/imports/youtube_history.py`
+  (plays, backfill and back-off) and `src/integrations/youtube_views.py`
+  (connect). It writes the same `VideoPlay` rows as the plays API and Takeout,
+  flagged `from_history_sync`. See `docs/integrations/youtube-history.md`.
+- **YouTube watch duration.** `src/app/play_duration.py` resolves per-play watch
+  time for readers. `src/app/services/youtube_duration.py` estimates and reconciles
+  complete viewing dates from provider evidence. The bounded background sweep is
+  registered in `src/app/tasks_youtube_game.py`. See
+  [YouTube history](../integrations/youtube-history.md#watch-time-and-evidence).
+- **YouTube game watch time.** `src/app/services/youtube_game.py` reads and
+  backfills the tag and published runtime from the watch page.
+  `src/app/services/youtube_game_watch.py` matches that tag to a game and
+  totals credited time from the viewer's dated `VideoPlay` rows.
+  The PWA and Expo use `frontend/ui/useDeferredYoutubeWatch.js` to request the
+  private summary after the detail renders. That request can start a bounded
+  game-specific backfill on the default worker in `src/app/tasks_youtube_game.py`.
+  The scheduled and opened-game paths share a provider cooldown after HTTP 429
+  so a rate limit does not mark the individual video unavailable.
+  `src/app/models/video.py` records progress-report evidence and the Takeout
+  importer records export evidence on the same video-day. A play can have both
+  sources, or a third when the history sync saw it. The private play API
+  returns the flags, all false for older
+  plays whose sources have yet to be established.
+  The private game summary returns `reported_position_seconds` and
+  `runtime_estimate_seconds` alongside their combined `seconds`. A reported
+  position takes precedence, and later zero-position reports preserve it.
+  Any dated play without a usable position can contribute the full runtime
+  as an estimate. Tracker status provides no watch credit by itself.
+  `src/api/fork_views_library.py` owns bulk video game assignment and known
+  game search for the Videos library on all platforms. The watch service reads
+  and populates the detail summary cache in a batch for the search results.
+- **Video format.** `src/app/services/video_format.py` owns the canonical,
+  provider-neutral class stored on the shared video item (`Item.video_format`:
+  short, regular, live, archive; blank is unclassified) and its provenance.
+  Ingestion (Takeout, history sync, the plays API) records explicit Shorts
+  evidence; `youtube_game.py` records the player-response class on the same
+  item. `youtube_duration.py` reads the canonical class through that module.
+  The library `video_format` filter is separate from `format` (a collected
+  copy's format).
 
 ### Helper homes
 
@@ -105,7 +160,8 @@ never left in the old file for others to reach into.
 modules so far: `src/integrations/webhook_views.py` (media-server and Seerr
 webhooks), `src/integrations/cover_proxy_views.py` (Audiobookshelf and Plex
 cover proxies), `src/integrations/stremio_views.py` (Stremio connect and the
-add-on), `src/integrations/mal_sync_views.py` (MyAnimeList sync). Their shared
+add-on), `src/integrations/mal_sync_views.py` (MyAnimeList sync),
+`src/integrations/tautulli_views.py` (Tautulli connect, user choice and webhook). Their shared
 helpers are in `src/integrations/view_helpers.py`. Connect and import views
 for the other sources are still in `views.py`; a new view for a split subject
 goes in that subject's module.
@@ -124,6 +180,7 @@ See `docs/deployment-bundled.md`.
 | A page view | The subject's `*_views.py` in its app; route in that app's `urls.py` | Authentication and public routes: `docs/agents/view_authentication.md` |
 | An API endpoint | `src/api/fork_views_<subject>.py`, route in `src/api/fork_urls.py` | Declare its scope: `docs/architecture/api-scopes.md` |
 | A filter or sort for a list-shaped page | `src/app/library_query/filters.py` or `src/app/library_query/sorts.py` | "Adding a filter or sort" in `docs/architecture/library-query.md`, which also lists the tests and surfaces to update |
+| A title sort or comparison | `src/app/title_sort.py` (`title_sort_key` in Python, `title_sort_expr` in SQL) | Orders by the title without a leading "The ", "A " or "An "; the displayed title never changes. The two must agree: keyset paging compares one with the other |
 | A cache for a page | Key builder and registration in `src/app/cache_utils.py` | Clear it through `clear_library_view_caches`: `docs/architecture/view-caches.md` |
 | A bulk write to tracking rows (`update`, `bulk_create`, `bulk_update`) | Where the write is; a row in `src/app/bulk_write_refresh.py` | Say how the library pages, Statistics and History learn about it: `app.tests.test_bulk_write_refresh` fails until you do |
 | A rule that changes seasons when a show's status changes | `TV._propagate_status_to_seasons` in `src/app/models/tv.py`, one narrow branch per transition. Season to show rules are in `Season.save` | Guard on the exact transition (`tracker.previous`), touch only seasons, add a row in `src/app/bulk_write_refresh.py` for a bulk write |
@@ -132,7 +189,9 @@ See `docs/deployment-bundled.md`.
 | An import or scheduled sync | `src/integrations/imports/<source>.py` | A run that finds no change writes nothing (see the rules below) |
 | A new media type | Follow the playbook | `docs/agents/media_type_integration.md` |
 | A value helper (parse, format, coerce) | The module of the subject it serves: a parser for one provider's response stays in that provider's module, a Statistics formatter in `src/app/stats_utils.py`. Only a helper that several subjects need goes in `src/app/helpers.py` | Search first (below) |
+| A user-defined rating scale (named criteria, ranges, weight tiers) and how an entry's criteria become its 0-10 score | `src/users/rating_scales.py` (rules, saving, API payloads); models in `src/users/rating_scale_models.py`; tests `users.tests.test_rating_scales`; UI rules in `frontend/ui/ratingScaleModel.js` | `docs/architecture/rating-sync.md` (final score only leaves Floppy) |
 | A shared UI component | `frontend/ui/` | `docs/architecture/ui-modernization.md`; register it in `docs/ui/component-register.md` |
+| Browser-only input behaviour on every page (keyboard shortcut, game controller) | A plain script in `src/static/js/`, loaded from `src/templates/base.html`, with a `scripts/*.test.mjs` for its pure logic | `src/static/js/gamepadNavigation.js`; listed in `docs/ui/component-register.md` (SEARCH) |
 | A test | `src/<app>/tests/test_<subject>.py` | Tag benchmarks and browser tests `slow`: `AGENTS.md`, Testing |
 
 **Recorded server answers for the Expo app.** `expo/app/data/__recorded__/`

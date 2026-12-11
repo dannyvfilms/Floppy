@@ -15,7 +15,7 @@ from app.models import (
     Sources,
     Status,
 )
-from app.services.tv_provider_migration import TvMigrationResult
+from app.services.tv_switch_decision import TvMigrationResult
 from app.tasks_tv_provider_migration import (
     _migration_candidates_queryset,
     migrate_tv_shows_to_preferred_provider_task,
@@ -61,7 +61,7 @@ class MigrateTvShowsToPreferredProviderTaskTests(TestCase):
         self.assertTrue(result["skipped"])
         self.assertEqual(result["reason"], "tvdb_not_configured")
 
-    @patch("app.services.tv_provider_migration.migrate_tv_item_to_tvdb")
+    @patch("app.services.tv_switch_decision.migrate_tv_item_to_tvdb")
     def test_only_considers_shows_tracked_by_a_tvdb_preferring_user(
         self,
         mock_migrate,
@@ -80,7 +80,7 @@ class MigrateTvShowsToPreferredProviderTaskTests(TestCase):
         (called_item,) = mock_migrate.call_args.args
         self.assertEqual(called_item.pk, tvdb_pref_show.pk)
 
-    @patch("app.services.tv_provider_migration.migrate_tv_item_to_tvdb")
+    @patch("app.services.tv_switch_decision.migrate_tv_item_to_tvdb")
     def test_excludes_grouped_anime_items(self, mock_migrate):
         """Grouped-anime items use a separate TVDB pathway and must not be touched."""
         self._create_tmdb_show(self.tvdb_user, "333", anime=True)
@@ -98,7 +98,7 @@ class MigrateTvShowsToPreferredProviderTaskTests(TestCase):
         with (
             patch("app.providers.tvdb.enabled", return_value=True),
             patch(
-                "app.services.tv_provider_migration.migrate_tv_item_to_tvdb",
+                "app.services.tv_switch_decision.migrate_tv_item_to_tvdb",
                 side_effect=Exception("boom"),
             ),
         ):
@@ -118,7 +118,7 @@ class MigrationCandidateChurnTests(MigrateTvShowsToPreferredProviderTaskTests):
     """
 
     @patch("app.providers.tvdb.enabled", return_value=True)
-    @patch("app.services.tv_provider_migration.migrate_tv_item_to_tvdb")
+    @patch("app.services.tv_switch_decision.migrate_tv_item_to_tvdb")
     def test_unresolvable_show_backs_off_instead_of_retrying_nightly(
         self,
         mock_migrate,
@@ -146,7 +146,7 @@ class MigrationCandidateChurnTests(MigrateTvShowsToPreferredProviderTaskTests):
         self.assertIsNotNone(state.next_retry_at)
 
     @patch("app.providers.tvdb.enabled", return_value=True)
-    @patch("app.services.tv_provider_migration.migrate_tv_item_to_tvdb")
+    @patch("app.services.tv_switch_decision.migrate_tv_item_to_tvdb")
     def test_a_backlog_no_longer_starves_a_newly_tracked_show(
         self,
         mock_migrate,
@@ -172,7 +172,7 @@ class MigrationCandidateChurnTests(MigrateTvShowsToPreferredProviderTaskTests):
         self.assertEqual(mock_migrate.call_args.args[0].pk, fresh.pk)
 
     @patch("app.providers.tvdb.enabled", return_value=True)
-    @patch("app.services.tv_provider_migration.migrate_tv_item_to_tvdb")
+    @patch("app.services.tv_switch_decision.migrate_tv_item_to_tvdb")
     def test_a_crash_is_recorded_as_a_retryable_failure(
         self,
         mock_migrate,
@@ -202,7 +202,7 @@ class MigrationRetryHorizonTests(MigrateTvShowsToPreferredProviderTaskTests):
     """
 
     @patch("app.providers.tvdb.enabled", return_value=True)
-    @patch("app.services.tv_provider_migration.migrate_tv_item_to_tvdb")
+    @patch("app.services.tv_switch_decision.migrate_tv_item_to_tvdb")
     def test_miss_is_not_due_again_on_the_next_nightly_run(
         self,
         mock_migrate,
@@ -227,7 +227,7 @@ class MigrationRetryHorizonTests(MigrateTvShowsToPreferredProviderTaskTests):
             )
 
     @patch("app.providers.tvdb.enabled", return_value=True)
-    @patch("app.services.tv_provider_migration.migrate_tv_item_to_tvdb")
+    @patch("app.services.tv_switch_decision.migrate_tv_item_to_tvdb")
     def test_backlog_does_not_starve_new_shows_across_a_week_of_runs(
         self,
         mock_migrate,

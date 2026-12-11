@@ -15,6 +15,26 @@ def canonical_openapi_path(relative_path: str) -> str:
 
 
 MCP_HTTP_MANIFEST = (
+    HTTPRoute(
+        "record_floppy_watch",
+        "post",
+        canonical_openapi_path("floppy/{kind}/{public_id}/watch"),
+    ),
+    HTTPRoute(
+        "set_floppy_relationship",
+        "post",
+        canonical_openapi_path("floppy/{kind}/{public_id}/link"),
+    ),
+    HTTPRoute(
+        "set_floppy_relationship",
+        "post",
+        canonical_openapi_path("floppy/{kind}/{public_id}/unlink"),
+    ),
+    HTTPRoute(
+        "get_floppy_identity",
+        "get",
+        canonical_openapi_path("floppy/{kind}/{public_id}"),
+    ),
     HTTPRoute("search_media", "get", canonical_openapi_path("search/{media_type}")),
     HTTPRoute("resolve_game", "get", canonical_openapi_path("search/{media_type}")),
     HTTPRoute("search_tracked_media", "get", canonical_openapi_path("media")),

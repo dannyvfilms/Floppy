@@ -21,7 +21,7 @@ from django.db.models import Case, F, IntegerField, Min, Q, Subquery, Value, Whe
 from django.db.models.functions import Coalesce, Lower, Replace, Trim
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.translation import gettext
+from django.utils.translation import gettext, ngettext
 
 from app.artwork_sizes import card_image_url
 from app.helpers import progress_activity
@@ -1177,6 +1177,85 @@ def describe_library_query(filters: dict, user, media_type: str) -> str:
         parts.append(tag_label)
 
     return " • ".join(parts)
+
+
+def settings_editor_labels() -> dict[str, str]:
+    """Return translated copy for the browser Home Screen editor."""
+    return {
+        "copy": gettext(
+            "These groups are the rows on the home screen. Drag to reorder, click to edit."
+        ),
+        "expand": gettext("Expand section"),
+        "collapse": gettext("Collapse section"),
+        "reorderSection": gettext("Reorder section"),
+        "reorderRow": gettext("Reorder row"),
+        "labelColor": gettext("label color"),
+        "noRows": gettext("No Home rows configured yet for this library."),
+        "rowName": gettext("Row name"),
+        "allItems": gettext("All items"),
+        "filter": gettext("Filter"),
+        "status": gettext("Status"),
+        "sort": gettext("Sort"),
+        "all": gettext("All"),
+        "active": gettext("Active"),
+        "any": gettext("Any"),
+        "none": gettext("None"),
+        "back": gettext("Back"),
+        "searchField": gettext("Search %s..."),
+        "displayLevel": gettext("Display level for %s"),
+        "mediaTypes": gettext("Media types"),
+        "noMedia": gettext("No media"),
+        "library": gettext("Library"),
+        "listRow": gettext("List / Smart List"),
+        "recentlyUnrated": gettext("Recently Played - Not Rated"),
+        "statusCount": ngettext("%s status", "%s Statuses", 5),
+        "tagCount": ngettext("%s tag", "%s Tags", 5),
+        "typeCount": "%s " + gettext("Types"),
+        "tags": gettext("Tags"),
+        "notTagged": gettext("Not tagged"),
+        "notTaggedPrefix": gettext("Not tagged "),
+        "or": gettext(" or "),
+        "and": gettext("and"),
+        "orMode": gettext("or"),
+        "not": gettext("not"),
+        "showCaughtUp": gettext("Show Caught Up"),
+        "hideCaughtUp": gettext("Hide Caught Up"),
+        "hideCaughtUpHelp": gettext(
+            "Leave out shows you have watched up to the latest episode until the next one airs."
+        ),
+        "chooseList": gettext("Choose List"),
+        "album": gettext("Album"),
+        "artist": gettext("Artist"),
+        "track": gettext("Track"),
+        "allRecent": gettext("Album, artist, and track"),
+        "recentUnrated": gettext("Recent unrated plays"),
+        "deleteRow": gettext("Delete row"),
+        "addRow": gettext("Add Row"),
+        "libraryRow": gettext("Library Row"),
+        "lastWatched": gettext("Last Watched"),
+        "upNext": gettext("Up Next"),
+        "recentlyPlayed": gettext("Recently Played Row"),
+        "addList": gettext("Add List"),
+        "listSelection": gettext("List Selection"),
+        "listHelp": gettext(
+            "Search your owned and collaborator lists. Smart lists are included here too."
+        ),
+        "searchLists": gettext("Search lists and smart lists"),
+        "selected": gettext("Selected:"),
+        "noList": gettext("No list selected yet"),
+        "smartList": gettext("Smart list"),
+        "manualList": gettext("Manual list"),
+        "mediaTypeHeaders": gettext("Media Type Headers"),
+        "mediaTypeHeadersHelp": gettext(
+            "Show an icon and media type above each group of Home rows."
+        ),
+        "mediaTypeLabels": gettext("Media Type Labels"),
+        "mediaTypeLabelsHelp": gettext(
+            "Show labels on posters in Home rows that mix media types."
+        ),
+        "labelAppearance": gettext("Label appearance"),
+        "save": gettext("Save Home Screen"),
+    }
 
 
 def serialize_settings_sections(user) -> list[dict]:
@@ -3205,11 +3284,19 @@ def _row_items(user, row, executor, offset, limit, *, seed):
 
 
 def _row_entries(
-    user, items, *, planning_subtitle: bool = False, podcast_episodes: bool = False,
+    user,
+    items,
+    *,
+    planning_subtitle: bool = False,
+    podcast_episodes: bool = False,
+    upcoming: bool = False,
 ) -> list[HomeRowEntry]:
     """Decorate one window of a shelf as Home cards."""
     with boundary("home_cards"):
         media_lookup = _media_lookup_for_items(user, items)
+        if upcoming:
+            # Cached rankings store item IDs; the visible trackers are loaded again.
+            BasicMedia.objects._annotate_next_event(media_lookup.values())
     from app.media_list_filters import attach_card_collection_platforms
 
     attach_card_collection_platforms(user, items)
@@ -3318,7 +3405,13 @@ def _library_row_window(user, row, offset, limit, *, seed):
     executor = _library_row_executor(user, row, normalized, seed=seed)
     items, total = _row_items(user, row, executor, offset, limit, seed=seed)
     planning = (normalized.get("status") or []) == [Status.PLANNING.value]
-    return _row_entries(user, items, planning_subtitle=planning, podcast_episodes=row.media_type == HOME_ALL_MEDIA_TYPE), total
+    return _row_entries(
+        user,
+        items,
+        planning_subtitle=planning,
+        podcast_episodes=row.media_type == HOME_ALL_MEDIA_TYPE,
+        upcoming=row.sort_by == HomeSortChoices.UPCOMING,
+    ), total
 
 
 def _recently_unrated_episode_entries(user, media_type: str) -> list[HomeRowEntry]:

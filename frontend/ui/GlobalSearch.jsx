@@ -128,6 +128,7 @@ function Chevron({ color, size = 14 }) {
 }
 
 export function GlobalSearch({
+  backdrop = null,
   query: initialQuery = '',
   selectedType,
   mediaTypes = [],
@@ -335,6 +336,8 @@ export function GlobalSearch({
 
   return <View style={[styles.root, expanded && styles.expanded]}>
     <View style={styles.row}>
+      {/* A floating bar passes its frosted layer here, behind the field and the type button. */}
+      {backdrop ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: palette.radius, overflow: 'hidden' }]}>{backdrop}</View> : null}
       <View ref={barRef} style={styles.inputWrap}>
         <Pressable accessibilityRole="button" accessibilityLabel={label(labels.search, 'Search')}
           onPress={() => submit()} style={[styles.searchButton, palette.searchTouchWidth && {

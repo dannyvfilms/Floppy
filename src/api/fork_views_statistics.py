@@ -18,6 +18,8 @@ from rest_framework.response import Response
 from app import statistics_cache, stats_cast_crew
 from app import statistics_views as web_statistics
 from app.models import MediaTypes
+from app.statistics_goal_cards import build_goal_cards
+from app.statistics_insights import build_insights
 from app.statistics_views import (
     _get_predefined_range_date_strings,
     _identify_predefined_range,
@@ -98,12 +100,17 @@ def _resolve_range(request):
     start_date_param = request.GET.get("start_date")
     end_date_param = request.GET.get("end_date")
     requested_range = request.GET.get("range_name")
+    named_range = (
+        requested_range
+        if requested_range in statistics_cache.PREDEFINED_RANGES
+        else None
+    )
 
-    if requested_range in statistics_cache.PREDEFINED_RANGES:
+    if named_range:
         # A named range resolves on the server so the dates use the account's
         # timezone, not the device's.
         start_date_param, end_date_param = _get_predefined_range_date_strings(
-            requested_range,
+            named_range,
             today,
             _TIME_FORMAT,
         )
@@ -112,6 +119,7 @@ def _resolve_range(request):
         preferred_range = getattr(request.user, "statistics_default_range", None)
         if preferred_range not in statistics_cache.PREDEFINED_RANGES:
             preferred_range = "Last 12 Months"
+        named_range = preferred_range
         preferred_start, preferred_end = _get_predefined_range_date_strings(
             preferred_range,
             today,
@@ -149,7 +157,10 @@ def _resolve_range(request):
             tz,
         )
 
-    range_name = _identify_predefined_range(start_date, end_date)
+    # A requested or saved range keeps its name: on the 30th of a month
+    # "Last 30 Days" and "This Month" cover the same dates, and re-labelling
+    # them would name the other one.
+    range_name = named_range or _identify_predefined_range(start_date, end_date)
     return start_date, end_date, range_name, None
 
 
@@ -168,22 +179,6 @@ def _media_type_gate(user):
             allowed=allowed,
         ),
     }
-
-
-def _activity_period_label(range_name, selected):
-    """Name the compared period the way the web activity card does."""
-    shorthand = {
-        "Today": "yesterday",
-        "Yesterday": "previous day",
-        "This Week": "last week",
-        "This Month": "last month",
-        "This Year": "last year",
-    }
-    if range_name and range_name.lower().startswith("last"):
-        return range_name.lower()
-    if range_name in shorthand:
-        return shorthand[range_name]
-    return web_statistics.STATISTICS_COMPARE_LABELS.get(selected, "").lower()
 
 
 def _comparison_block(request, data, start_date, end_date, range_name):
@@ -248,7 +243,7 @@ def _comparison_block(request, data, start_date, end_date, range_name):
         duration_format=getattr(request.user, "duration_format", "hours_minutes"),
     ).get("all")
     section = web._statistics_comparison_section(request.user, context, data)
-    period_label = _activity_period_label(range_name, selected)
+    period_label = web._statistics_activity_period_label(range_name, selected)
     section["total"] = {
         "periodLabel": period_label,
         **web._statistics_comparison(total_comparison or {}, period_label),
@@ -298,6 +293,10 @@ class StatisticsOverviewView(drf_views.APIView):
             range_name=range_name,
         )
         building = bool(data.pop("statistics_building", False))
+        from app import statistics_sync
+
+        entry = statistics_sync.load_snapshot_meta(request.user.id, range_name) if range_name else None
+        range_stale = bool(range_name and statistics_sync.entry_is_stale(entry, user_id=request.user.id))
         compare = _comparison_block(
             request,
             data,
@@ -305,12 +304,33 @@ class StatisticsOverviewView(drf_views.APIView):
             end_date,
             range_name,
         )
+        goals = build_goal_cards(data, request.user, start_date, end_date)
+        public_cards = [*goals["all"], *goals["mediumByType"].values(), *goals["memories"]["all"]]
+        for groups in (goals["byType"], goals["candidatesByType"], goals["genresByType"], goals["memories"]["byType"]):
+            for cards in groups.values():
+                public_cards.extend(cards)
+        for card in public_cards:
+            for cover in (card, *card.get("artworkChoices", [])):
+                if cover["image"].startswith("/"):
+                    cover["image"] = request.build_absolute_uri(cover["image"])
+        statistics = _json_safe(data)
+        rankings = statistics.get("rankings", {})
+        ranked_rows = list(rankings.get("contributorRows", {}).values())
+        for group in ("content", "rated"):
+            for rows in rankings.get(group, {}).values():
+                ranked_rows.extend(rows)
+        for entry in ranked_rows:
+            if entry["image"].startswith("/"):
+                entry["image"] = request.build_absolute_uri(entry["image"])
         return Response(
             {
                 "range": {
                     "start_date": start_date,
                     "end_date": end_date,
                     "range_name": range_name,
+                    "days": web_statistics._statistics_range_days(
+                        start_date, end_date, data.get("summary_stats_by_type") or {},
+                    ),
                     "label": web_statistics._format_statistics_range_label(
                         request.user,
                         start_date,
@@ -318,9 +338,13 @@ class StatisticsOverviewView(drf_views.APIView):
                     ),
                 },
                 "building": building,
+                "refreshing": statistics_sync.background_refreshing(request.user.id),
+                "range_stale": range_stale,
                 "comparison": compare,
                 "media_types": _media_type_gate(request.user),
-                "statistics": _json_safe(data),
+                "highlightGoals": goals,
+                "insights": build_insights(data, request.user),
+                "statistics": statistics,
             },
             status=HTTP.OK,
         )
@@ -329,6 +353,25 @@ class StatisticsOverviewView(drf_views.APIView):
 # /api/v1/statistics/refresh/
 class StatisticsRefreshView(drf_views.APIView):
     """Force a statistics-cache refresh (mirrors web refresh_statistics)."""
+
+    @extend_schema(
+        operation_id="getStatisticsRefreshStatus",
+        parameters=[OpenApiParameter("range_name", str, required=False)],
+        responses={200: OpenApiTypes.OBJECT},
+        extensions={"x-required-scope": "statistics:read"},
+    )
+    def get(self, request):
+        """Report background work and whether a named range is ready."""
+        from app import statistics_sync
+
+        range_name = request.query_params.get("range_name")
+        if range_name and range_name not in statistics_cache.PREDEFINED_RANGES:
+            return Response({"detail": "Invalid range_name."}, status=HTTP.BAD_REQUEST)
+        entry = statistics_sync.load_snapshot_meta(request.user.id, range_name) if range_name else None
+        return Response({
+            "refreshing": statistics_sync.background_refreshing(request.user.id),
+            "range_stale": bool(range_name and statistics_sync.entry_is_stale(entry, user_id=request.user.id)),
+        })
 
     def post(self, request):
         """Invalidate and rebuild the given predefined range."""

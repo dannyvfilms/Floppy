@@ -4,22 +4,35 @@ from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from app import live_playback
 from app.log_safety import mapping_keys, presence_map
-from app.models import TV, Item, ItemProviderLink, MediaTypes, Movie, Sources
+from app.models import TV, Episode, Item, ItemProviderLink, MediaTypes, Movie, Sources
 from app.providers import services
 from app.services import metadata_resolution
 from app.services.completion import select_preferred_activity_entry
+from app.services.episode_evidence import (
+    lock_episode_series,
+    provider_manifests,
+    record_server_observation,
+)
+from app.services.episode_matching import catalogue_for_episode
 from app.services.episode_scores import set_episode_score, tracked_episode_plays
+from app.services.sync_lock import state_transaction
+from app.services.unwatch import retract_movie_watch
+from app.services.watch_state import effective_state
+from integrations import external_references
 from integrations.imports.helpers import (
     MediaImportError,
     decrypt_or_raise,
     find_item_across_buckets,
 )
 from integrations.jellyfin_client import JellyfinClient, JellyfinClientError
+from integrations.models import CollectionSourceState
 from integrations.source_sync import (
     remove_collection_source_state,
     set_source_page,
@@ -105,7 +118,14 @@ def attribute_connection(user, payload):
     if server_id:
         matches = [account for account in accounts if account.server_id == server_id]
         if len(matches) == 1:
-            return matches[0], False
+            account = matches[0]
+            if (
+                payload.get("UserId")
+                and account.jellyfin_user_id
+                and not _match_profile(matches, payload)
+            ):
+                return None, True
+            return account, False
         if len(matches) > 1:
             account = _match_profile(matches, payload)
             return account, account is None
@@ -239,12 +259,30 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
             event_type = mark_event
 
         # Update live playback state (before media tracking)
+        account, _ = attribute_connection(user, payload)
+        item = payload.get("Item") or {}
+        scope = None
+        if (
+            account
+            and account.is_connected
+            and account.server_id
+            and account.server_id == payload.get("ServerId")
+            and _match_profile([account], payload)
+        ):
+            scope = account.server_id, account.jellyfin_user_id
+        identity = ("item_id", item["Id"]) if item.get("Id") else None
+        media_type = str(item.get("Type") or "").lower()
+        reference = self._stored_playback_reference(user, payload, scope, identity, media_type)
+        target = external_references.reference_target(reference)
+        blocked = reference and reference.review_status != "resolved" and target is None
+
         playback_media_type = self._get_live_playback_media_type(payload)
-        playback_context = self._update_live_playback_state(
+        playback_context = None if blocked else self._update_live_playback_state(
             payload,
             user,
             ids,
             playback_media_type,
+            target=target,
         )
 
         position_seconds, duration_seconds = self._get_playback_progress(payload)
@@ -256,19 +294,102 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
         ):
             return
 
-        if not any(ids.values()):
+        if not self._retain_playback(
+            user,
+            payload,
+            scope,
+            identity,
+            media_type,
+        ) or blocked:
+            return
+        if target is None and not any(ids.values()):
             logger.warning(
                 "Ignoring Jellyfin webhook call because no ID was found.",
             )
             return
 
-        processed_item = self._process_media(payload, user, ids)
+        if target:
+            processed_item = self._process_stored_playback(reference, target, payload, user)
+        else:
+            processed_item = self._process_media(payload, user, ids)
+            self._remember_playback_target(user, payload, scope, identity, media_type, processed_item)
+        if processed_item and processed_item.media_type == MediaTypes.EPISODE.value:
+            self._record_episode_report(user, processed_item, account, payload, ids)
         if event_type == "Stop" and processed_item and playback_context:
             live_playback.store_playback_progress(
                 user.id,
                 item=processed_item,
                 **playback_context,
             )
+
+    def _handle_movie(self, media_id, payload, user):
+        """Apply a movie toggle and remember an attributable unplayed mark."""
+        if not self._is_unplayed(payload):
+            item = super()._handle_movie(media_id, payload, user)
+            self._clear_unplayed_mark(user, item, payload)
+            return item
+
+        item = Item.objects.filter(
+            media_id=media_id,
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+        ).first()
+        if item is not None:
+            self._unplay_movie(user, item, payload)
+        return None
+
+    def _apply_stored_movie(self, user, movie_item, payload):
+        if self._is_unplayed(payload):
+            self._unplay_movie(user, movie_item, payload)
+            return None
+        item = super()._apply_stored_movie(user, movie_item, payload)
+        self._clear_unplayed_mark(user, item, payload)
+        return item
+
+    def _clear_unplayed_mark(self, user, item, payload):
+        if item is None or payload["Event"] != "MarkPlayed":
+            return
+        account, _ = attribute_connection(user, payload)
+        if account is not None:
+            with state_transaction(user.pk):
+                account.movie_unplayed_marks.filter(watch_state__item=item).delete()
+
+    def _unplay_movie(self, user, item, payload):
+        account, _ = attribute_connection(user, payload)
+        with state_transaction(user.pk):
+            before = effective_state(user, item)
+            event_ts = getattr(self, "_event_ts", None)
+            if (
+                event_ts is not None
+                and before is not None
+                and before.last_watched_at is not None
+                and before.last_watched_at.timestamp() > event_ts
+            ):
+                # A redelivered toggle must not override a later local watch.
+                return
+            if (
+                account is not None
+                and before is not None
+                and account.current_movie_unplayed_marks()
+                .filter(watch_state=before)
+                .exists()
+            ):
+                return
+
+            result = retract_movie_watch(user, item)
+            state = effective_state(user, item) if result.rows_reverted else before
+            if account is not None and state is not None:
+                account.movie_unplayed_marks.update_or_create(
+                    watch_state=state,
+                    defaults={"local_state_at": state.updated_at},
+                )
+
+        logger.info(
+            "Processed Jellyfin movie unplay: %s (rows reverted=%s, plays kept=%s)",
+            item.media_id,
+            result.rows_reverted,
+            result.preserved_plays,
+        )
 
     def _is_supported_event(self, event_type, user=None):
         if event_type in (
@@ -469,6 +590,8 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
             payload,
             ids,
             allow_create=event_type == "ItemAdded",
+            user=user,
+            collection_instance_id=collection_instance_id,
         )
         if item is None:
             logger.info(
@@ -477,22 +600,27 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
             )
             return
 
-        if event_type == "ItemAdded":
-            upsert_collection_source_state(
-                user=user,
-                item=item,
-                source=JELLYFIN_COLLECTION_SOURCE,
-                source_instance_id=collection_instance_id,
-            )
-            logger.info("Added %s to Jellyfin collection ownership", item.title)
-        else:
-            remove_collection_source_state(
-                user=user,
-                item=item,
-                source=JELLYFIN_COLLECTION_SOURCE,
-                source_instance_id=collection_instance_id,
-            )
-            logger.info("Removed %s from Jellyfin collection ownership", item.title)
+        with transaction.atomic():
+            if item_type == "Episode":
+                if not self._lock_reported_episode(item, ids):
+                    return
+                self._record_episode_report(user, item, account, payload, ids)
+            if event_type == "ItemAdded":
+                upsert_collection_source_state(
+                    user=user,
+                    item=item,
+                    source=JELLYFIN_COLLECTION_SOURCE,
+                    source_instance_id=collection_instance_id,
+                )
+                logger.info("Added %s to Jellyfin collection ownership", item.title)
+            else:
+                remove_collection_source_state(
+                    user=user,
+                    item=item,
+                    source=JELLYFIN_COLLECTION_SOURCE,
+                    source_instance_id=collection_instance_id,
+                )
+                logger.info("Removed %s from Jellyfin collection ownership", item.title)
         self._save_page(event_type, payload, user, item, page_instance_id, account)
 
     def _save_page(
@@ -556,7 +684,25 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
             logger.warning("Could not look up the Jellyfin series for an episode.")
             return None
 
-    def _resolve_collection_item(self, payload, ids, *, allow_create):
+    def _record_episode_report(self, user, item, account, payload, ids):
+        if (
+            account
+            and account.server_id
+            and account.server_id == payload.get("ServerId")
+            and (not payload.get("UserId") or _match_profile([account], payload))
+        ):
+            record_server_observation(
+                user,
+                item,
+                issuer="jellyfin",
+                server=account.server_id,
+                account_id=account.pk,
+                reported_ids=ids,
+            )
+
+    def _resolve_collection_item(
+        self, payload, ids, *, allow_create, user, collection_instance_id
+    ):
         """Resolve the canonical Item for a Jellyfin collection event."""
         item_type = (payload.get("Item") or {}).get("Type")
         if item_type == "Movie":
@@ -568,6 +714,8 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
                 payload,
                 ids,
                 allow_create=allow_create,
+                user=user,
+                collection_instance_id=collection_instance_id,
             )
         return None
 
@@ -654,38 +802,190 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
         )
         return item
 
-    def _resolve_collection_episode(self, payload, ids, *, allow_create):
-        """Resolve or create a metadata-only episode item for Jellyfin ownership."""
-        local_item = self._find_local_collection_item(ids, MediaTypes.EPISODE.value)
-        season_number, episode_number = self._extract_season_episode_from_payload(
-            payload,
+    def _reported_episode_native(
+        self, source, media_id, season_number, episode_number, ids
+    ):
+        reported_ids = {
+            key.removesuffix("_id"): str(value) for key, value in ids.items() if value
+        }
+        catalogue = catalogue_for_episode(
+            source, media_id, season_number, episode_number, reported_ids=reported_ids,
         )
-        if local_item or not allow_create:
-            if local_item and (
-                local_item.season_number != season_number
-                or local_item.episode_number != episode_number
-            ):
-                logger.warning(
-                    "Ignoring Jellyfin episode provider-link match with mismatched "
-                    "season/episode numbers.",
+        native, _ = catalogue.identity((season_number, episode_number))
+        if not native:
+            return None
+        matched = False
+        for provider, reported in reported_ids.items():
+            if provider == source:
+                # Some servers put the series ID on every sibling. Preserve that
+                # report only if another typed ID independently identifies the episode.
+                if reported == media_id:
+                    continue
+                official = native
+            else:
+                official, conflict = catalogue.foreign_id("episode", native, provider)
+                claimants = catalogue.claimants.get(
+                    ("episode", provider, reported), set()
                 )
+                if conflict or (claimants and claimants != {native}):
+                    return None
+            if official == reported:
+                matched = True
+            elif official:
                 return None
-            return local_item
+        return native if matched else None
 
-        media_id, _, _ = self._find_tv_media_id(
-            ids,
+    def _lock_reported_episode(self, item, ids):
+        lock_episode_series([(item.source, item.media_id)])
+        physical = (
+            Item.objects.select_for_update()
+            .filter(
+                pk=item.pk,
+                source=item.source,
+                media_id=item.media_id,
+                season_number=item.season_number,
+                episode_number=item.episode_number,
+                media_type=MediaTypes.EPISODE.value,
+                library_media_type=item.library_media_type,
+                episode_order__isnull=True,
+                provider_episode_id=item.provider_episode_id,
+            )
+            .first()
+        )
+        return (
+            physical
+            and physical.provider_episode_id
+            == self._reported_episode_native(
+                physical.source,
+                physical.media_id,
+                physical.season_number,
+                physical.episode_number,
+                ids,
+            )
+        )
+
+    def _resolve_collection_episode(
+        self, payload, ids, *, allow_create, user, collection_instance_id
+    ):
+        season_number, episode_number = self._extract_season_episode_from_payload(
+            payload
+        )
+        if season_number is None or episode_number is None:
+            return None
+        if ids.get("tvdb_id"):
+            owned = CollectionSourceState.objects.filter(
+                user=user,
+                source=JELLYFIN_COLLECTION_SOURCE,
+                source_instance_id=collection_instance_id,
+            ).values("item_id")
+            played = Episode.objects.filter(related_season__user=user).values("item_id")
+            bound = list(
+                Item.objects.filter(
+                    Q(pk__in=owned) | Q(pk__in=played),
+                    media_type=MediaTypes.EPISODE.value,
+                    source=Sources.TVDB.value,
+                    provider_episode_id=str(ids["tvdb_id"]),
+                )[:2]
+            )
+            if bound:
+                if len(bound) != 1:
+                    return None
+                item = bound[0]
+                if item.episode_order_id or (
+                    item.season_number,
+                    item.episode_number,
+                ) != (season_number, episode_number):
+                    return None
+                native = self._reported_episode_native(
+                    item.source,
+                    item.media_id,
+                    season_number,
+                    episode_number,
+                    ids,
+                )
+                return item if item.provider_episode_id == native else None
+        # Item.media_id is the parent series. Jellyfin's ProviderIds normally
+        # refer to the episode, so a local lookup on media_id would select a sibling.
+        media_id, found_season, found_episode = self._find_tv_media_id(
+            {**ids, "tmdb_id": None},
             series_title=self._extract_series_title(payload),
             allow_title_fallback=True,
             episode_ids=True,
         )
-        if not media_id:
-            logger.warning("Could not resolve Jellyfin episode to a TMDB show ID")
+        if (
+            not media_id
+            or (found_season is not None and found_season != season_number)
+            or (found_episode is not None and found_episode != episode_number)
+        ):
             return None
         media_id = str(media_id)
+        identity = {
+            "source": Sources.TMDB.value,
+            "media_id": media_id,
+            "media_type": MediaTypes.EPISODE.value,
+            "season_number": season_number,
+            "episode_number": episode_number,
+        }
+        candidates = Item.objects.filter(**identity)
+        physical = list(candidates[:2])
+        episode_metadata = None
+        if (
+            not physical
+            or not provider_manifests("tmdb", media_id)
+            .filter(
+                issuer="tmdb_episode_details",
+                season_number=season_number,
+                subject=f"episode:{episode_number}",
+            )
+            .exists()
+        ):
+            episode_metadata = services.get_media_metadata(
+                MediaTypes.EPISODE.value,
+                media_id,
+                Sources.TMDB.value,
+                [season_number],
+                episode_number=episode_number,
+            )
+        native = self._reported_episode_native(
+            "tmdb", media_id, season_number, episode_number, ids
+        )
+        if not native:
+            return None
 
-        show_item = self._find_local_collection_item(
-            {"tmdb_id": media_id},
-            MediaTypes.TV.value,
+        if len(physical) > 1:
+            owned = CollectionSourceState.objects.filter(
+                user=user,
+                source=JELLYFIN_COLLECTION_SOURCE,
+                source_instance_id=collection_instance_id,
+                item__in=candidates,
+            ).values("item_id")
+            physical = list(candidates.filter(pk__in=owned)[:2])
+            if not physical:
+                played = tracked_episode_plays(
+                    user,
+                    media_id,
+                    Sources.TMDB.value,
+                    season_number,
+                    episode_number,
+                ).values("item_id")
+                physical = list(candidates.filter(pk__in=played)[:2])
+            if len(physical) != 1:
+                return None
+        if physical:
+            item = physical[0]
+            return (
+                item
+                if not item.episode_order_id and item.provider_episode_id == native
+                else None
+            )
+        if not allow_create:
+            return None
+
+        show_item = find_item_across_buckets(
+            user=user,
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            media_id=media_id,
         )
         show_metadata = None
         if show_item is None:
@@ -713,53 +1013,30 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
                 provider_media_type=MediaTypes.TV.value,
             )
 
-        episode_metadata = services.get_media_metadata(
-            MediaTypes.EPISODE.value,
-            media_id,
-            Sources.TMDB.value,
-            [season_number],
-            episode_number=episode_number,
-        )
         episode_bucket = (
             show_item.library_media_type
             if show_item.library_media_type
             and show_item.library_media_type != MediaTypes.TV.value
             else MediaTypes.EPISODE.value
         )
-        episode_item = find_item_across_buckets(
-            preferred_bucket=episode_bucket,
-            media_id=media_id,
-            source=Sources.TMDB.value,
-            media_type=MediaTypes.EPISODE.value,
-            season_number=season_number,
-            episode_number=episode_number,
-        )
-        if episode_item is None:
-            episode_item, _ = Item.objects.get_or_create(
-                media_id=media_id,
-                source=Sources.TMDB.value,
-                media_type=MediaTypes.EPISODE.value,
-                library_media_type=episode_bucket,
-                season_number=season_number,
-                episode_number=episode_number,
-                defaults=self._episode_item_defaults(
+        episode_item, _ = Item.objects.get_or_create(
+            **identity,
+            library_media_type=episode_bucket,
+            defaults={
+                **self._episode_item_defaults(
                     episode_metadata,
                     show_item=show_item,
                     fallback_title=(payload.get("Item") or {}).get("Name"),
                 ),
-            )
-
-        metadata_resolution.upsert_provider_links(
-            episode_item,
-            self._metadata_with_payload_ids(
-                {**(episode_metadata or {}), "media_id": media_id},
-                ids,
-            ),
-            provider=Sources.TMDB.value,
-            provider_media_type=MediaTypes.EPISODE.value,
-            season_number=season_number,
+                "provider_episode_id": native,
+            },
         )
-        return episode_item
+        return (
+            episode_item
+            if not episode_item.episode_order_id
+            and episode_item.provider_episode_id == native
+            else None
+        )
 
     def _find_tmdb_movie_id(self, ids):
         """Resolve an IMDb or TVDB movie ID through TMDB."""
@@ -890,6 +1167,26 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
             )
             return None
 
+        if (payload.get("Item") or {}).get("Type") == "Episode":
+            account, ambiguous = attribute_connection(user, payload)
+            if ambiguous:
+                return None
+            collection_id, _ = source_instance_ids(user, account)
+            item = self._resolve_collection_episode(
+                payload,
+                ids,
+                allow_create=False,
+                user=user,
+                collection_instance_id=collection_id,
+            )
+            if item is None:
+                return None
+            with transaction.atomic():
+                if not self._lock_reported_episode(item, ids):
+                    return None
+                self._record_episode_report(user, item, account, payload, ids)
+                return self._apply_episode_rating(user, item, rating)
+
         media_type = self._get_media_type(payload)
         if media_type == MediaTypes.MOVIE.value:
             item = self._resolve_collection_movie(
@@ -911,9 +1208,6 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
         if item is None:
             logger.warning("Could not resolve Jellyfin rating target")
             return None
-
-        if (payload.get("Item") or {}).get("Type") == "Episode":
-            return self._apply_episode_rating(payload, user, item, rating)
 
         instances = model.objects.filter(item=item, user=user)
         instance = select_preferred_activity_entry(instances)
@@ -941,40 +1235,30 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
             )
         return rating
 
-    def _apply_episode_rating(self, payload, user, show_item, rating):
-        """Rate the episode's plays; an episode rating never rates the show."""
-        season_number, episode_number = self._extract_season_episode_from_payload(
-            payload,
-        )
-        if season_number is None or episode_number is None:
-            logger.warning(
-                "Ignoring Jellyfin episode rating without season/episode numbers",
-            )
-            return None
-
+    def _apply_episode_rating(self, user, item, rating):
         episodes = tracked_episode_plays(
             user,
-            show_item.media_id,
-            show_item.source,
-            season_number,
-            episode_number,
-        )
+            item.media_id,
+            item.source,
+            item.season_number,
+            item.episode_number,
+        ).filter(item=item)
         updated = set_episode_score(episodes.exclude(score=rating), rating, user.id)
         if updated:
             logger.info(
                 "Updated episode rating from Jellyfin: %s S%sE%s=%s",
-                show_item.title,
-                season_number,
-                episode_number,
+                item.title,
+                item.season_number,
+                item.episode_number,
                 rating,
             )
         elif not episodes.exists():
             # Episode plays are watch records; a rating alone must not create one.
             logger.info(
                 "Ignoring Jellyfin rating for untracked episode %s S%sE%s",
-                show_item.title,
-                season_number,
-                episode_number,
+                item.title,
+                item.season_number,
+                item.episode_number,
             )
             return None
         return rating
@@ -989,7 +1273,7 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
             ids,
             series_title=self._extract_series_title(payload),
             allow_title_fallback=True,
-            episode_ids=(payload.get("Item") or {}).get("Type") == "Episode",
+            show_ids_only=True,
         )
         if not media_id:
             logger.warning("Could not resolve Jellyfin TV rating to a TMDB ID")
@@ -1027,7 +1311,7 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
 
         metadata_resolution.upsert_provider_links(
             item,
-            self._metadata_with_payload_ids(metadata, ids),
+            metadata,
             provider=Sources.TMDB.value,
             provider_media_type=MediaTypes.TV.value,
         )
@@ -1050,6 +1334,8 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
         user,
         ids,
         playback_media_type,
+        *,
+        target=None,
     ):
         """Update cache-backed live playback state for home-page UI."""
         event_type = JELLYFIN_EVENT_MAP.get(payload.get("Event"))
@@ -1067,7 +1353,10 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
         season_number = None
         episode_number = None
 
-        if playback_media_type == MediaTypes.MOVIE.value:
+        if target:
+            media_id = target.media_id
+            season_number, episode_number = target.season_number, target.episode_number
+        elif playback_media_type == MediaTypes.MOVIE.value:
             media_id = ids.get("tmdb_id")
         else:
             season_number, episode_number = self._extract_season_episode_from_payload(
@@ -1109,7 +1398,8 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
             event_type=event_type,
             playback_media_type=playback_media_type,
             media_id=media_id,
-            source=Sources.TMDB.value,
+            source=target.source if target else Sources.TMDB.value,
+            mapped_item=target,
             rating_key=str(item.get("Id") or "").strip() or None,
             title=item.get("Name"),
             series_title=item.get("SeriesName"),

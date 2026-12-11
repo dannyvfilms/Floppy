@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { AlphabetBar } from '../../../frontend/ui/AlphabetBar.native';
 import { getActiveAuthSession } from '../data/authSession';
+import { resolveServerUrl } from '../data/detailTransportCore';
 import { LibraryPageView } from '../../../frontend/pages/LibraryPageView';
 import { FilterBar } from '../../../frontend/ui/FilterBar';
 import { Button } from '../../../frontend/ui/Button';
@@ -133,6 +134,7 @@ export function filtersFromQuery(params, current) {
     sort: params.get('sort') || 'date_added',
     direction: params.get('direction') || 'desc',
     view: params.get('layout') || current.view,
+    separateEntries: params.get('separate_entries') === '1',
     rating: params.get('rating') || 'all',
     collection: params.get('collection') || 'all',
     progress: params.get('progress') || 'all',
@@ -140,11 +142,12 @@ export function filtersFromQuery(params, current) {
     fields: { ...current.fields, genre: params.get('genre') || '', year: params.get('year') || '',
       rating: params.get('rating') || 'all', collection: params.get('collection') || 'all',
       progress: params.get('progress') || 'all', release: params.get('release') || 'all',
-      ...Object.fromEntries(['implied_genre', 'source', 'media_status', 'language', 'country', 'format', 'author', 'provider']
+      ...Object.fromEntries(['implied_genre', 'source', 'media_status', 'language', 'country', 'format', 'video_format', 'author', 'provider', 'title']
         .map(key => [key, params.get(key) || ''])),
       platform: params.getAll('platform'),
       tags: [...params.getAll('tag'), ...params.getAll('tags')] },
-    modes: { ...current.modes, tags: params.get('tag_mode') || 'or', platform: params.get('platform_mode') || 'or' },
+    modes: { ...current.modes, tags: params.get('tag_mode') || 'or', platform: params.get('platform_mode') || 'or',
+      title: params.get('title_mode') || 'contains' },
     ranges: {
       ...current.ranges,
       rating: { ...current.ranges.rating, from: params.get('rating_min') || '', to: params.get('rating_max') || '' },
@@ -189,8 +192,8 @@ function LibraryPage({ params, navigate }) {
   const [filterData, setFilterData] = useState(null);
   const [notice, setNotice] = useState('');
   const [selectingAll, setSelectingAll] = useState(false);
-  const [search, setSearch] = useState('');
-  const [querySearch, setQuerySearch] = useState('');
+  const [search, setSearch] = useState(() => new URLSearchParams(params?.query).get('search') || '');
+  const [querySearch, setQuerySearch] = useState(search);
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(null);
   const [loading, setLoading] = useState(transport.mode === 'server');
@@ -212,6 +215,7 @@ function LibraryPage({ params, navigate }) {
       : filters.mediaTypes?.length ? 'all' : mediaType,
     media_type: filters.mediaTypes?.length > 1 ? filters.mediaTypes : undefined,
     search: querySearch,
+    separate_entries: filters.separateEntries ? '1' : undefined,
     statuses: filters.statuses,
     sort: filters.sort,
     direction: filters.direction,
@@ -278,6 +282,7 @@ function LibraryPage({ params, navigate }) {
         const next = {
           view: payload.layout === 'table' ? 'table' : 'grid',
           sort: payload.sort || 'date_added',
+          separateEntries: Boolean(payload.separateEntries),
           direction: payload.direction || 'desc',
           statuses: (Array.isArray(payload.statuses) ? payload.statuses : [])
             .map(value => QUERY_STATUS[value]).filter(Boolean),
@@ -285,7 +290,7 @@ function LibraryPage({ params, navigate }) {
         savedPrefs.current = { ...next, statuses: next.statuses.join(',') };
         setFilters(current => ({ ...current, ...next }));
       }
-      setPrefs({ loaded: true, columns: payload?.columns || [] });
+      setPrefs({ loaded: true, columns: payload?.columns || [], canSeparateEntries: Boolean(payload?.canSeparateEntries) });
     }).catch(() => { if (active) setPrefs({ loaded: true, columns: [] }); });
     return () => { active = false; };
   }, [transport, hasPreferences, usesSavedPreferences, mediaType]);
@@ -358,6 +363,10 @@ function LibraryPage({ params, navigate }) {
       setFilters(current => ({ ...current, ranges: { ...current.ranges, [intent.key]: intent.value } }));
     } else if (intent.type === 'field') {
       setFilters(current => ({ ...current, fields: { ...current.fields, [intent.key]: intent.value } }));
+    } else if (intent.type === 'fieldText') {
+      setFilters(current => ({ ...current,
+        fields: { ...current.fields, [intent.key]: intent.value },
+        modes: { ...current.modes, [intent.key]: intent.mode } }));
     } else if (intent.type === 'toggleField') {
       setFilters(current => {
         const values = current.fields[intent.key] || [];
@@ -494,8 +503,7 @@ function LibraryPage({ params, navigate }) {
     try {
       const url = await transport.shareView({ ...queryState, mediaType });
       if (!url) throw new Error('The view could not be shared.');
-      const server = String(getActiveAuthSession()?.serverUrl || '').replace(/\/$/, '');
-      await Linking.openURL(/^https?:/.test(url) ? url : `${server}${url}`);
+      await Linking.openURL(resolveServerUrl(url, getActiveAuthSession()?.serverUrl));
     } catch (cause) {
       setNotice(cause?.message || 'The view could not be shared.');
     }
@@ -552,6 +560,18 @@ function LibraryPage({ params, navigate }) {
       onSelect: () => changeFilter({ type: 'set', key: 'view', value: 'table' }) };
   // Below the divider the actions are in alphabetical order (Save, Select, Share), then saved views by name.
   const belowView = [
+    ...(prefs.canSeparateEntries ? [{ label: 'Show matching entries separately',
+      detail: filters.separateEntries ? 'On' : 'Off', icon: actionIcons.eye, symbol: 'eye',
+      onSelect: async () => {
+        const next = !filters.separateEntries;
+        try {
+          await transport.savePreferences(mediaType, { separateEntries: next });
+          setFilters(current => ({ ...current, separateEntries: next }));
+          setSelectedRows([]);
+        } catch (cause) {
+          setError(cause?.message || 'The entry preference could not be saved.');
+        }
+      } }] : []),
     ...(hasPreferences ? [{ label: 'Save View', icon: actionIcons.save, symbol: 'square.and.arrow.down',
       onSelect: () => setNamingView(true) }] : []),
     ...(!entitySubview ? [{ label: selectionMode ? 'Cancel Select' : 'Select Items',

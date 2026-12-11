@@ -15,6 +15,23 @@ one thing everywhere.
 
 `orientation` is `vertical` when the window is as tall as it is wide or taller, and `horizontal` when it is wider.
 
+## Is this a Duo?
+
+A pose does not answer this: an iPhone and an iPad have poses too. Use the one signal for where the code runs, and do
+not write new inset numbers or screen sizes.
+
+| Where | Ask | Defined in |
+| --- | --- | --- |
+| Expo app | `pose.hasHinge` | `expo/app/data/useDevicePose.js` |
+| Installed web app, CSS | `var(--rail-left)`, `var(--rail-right)`, `var(--rail-top)`: the rail's width, else 0 | `src/static/css/input.css` |
+| Installed web app, scripts | `readRail()` from `frontend/ui/rootStyle.web.js`; a plain script reads the `--rail-*` properties | the same CSS |
+| Safari tab | `html[data-safari-rail]` (the rail is outside the page) | `src/static/js/safari-rail.js` |
+| Tests | `DUO`, `NOT_DUO` and `apply_screen` | `src/app/tests/duo_presets.py` |
+
+On the web the answer is about the rail on screen now, not the hardware: a Duo screen with no rail in the page gets the
+ordinary layout. When a new screen is measured, add it to the presets first. `test_duo_presets_browser.py` then shows
+whether the CSS definition still tells the two lists apart.
+
 ## A device with no hinge
 
 An iPhone, an iPad and the PWA in a browser report no hinge, so their pose comes from the window alone. A window whose
@@ -63,7 +80,7 @@ device, which is why a phone in landscape keeps its side menu while a phone in p
 
 On an iOS device with the vertical system rail (a closed iPhone Duo), a page's controls sit in the rail as Liquid Glass
 buttons. Buttons placed next to each other share one glass background, which is how Calendar groups Filters and
-Settings (`CalendarRailControls.ios.jsx`, expo-router `Stack.Toolbar placement="bottom"`).
+Settings (`CalendarRailControls.ios.jsx`, expo-router `Stack.Toolbar placement="bottom"`). Statistics uses the same toolbar to group Range, Media type, and Refresh. Its Preferences button has a separate glass background.
 
 A sheet cannot use the page's toolbar: while a sheet is up the rail belongs to the sheet. `AdaptivePresentationSheet`
 therefore puts its own controls in the rail through the SwiftUI toolbar in `SheetHost.ios.jsx`: Close is the
@@ -94,6 +111,16 @@ Three rules keep this working, each learned from a fault that is easy to reprodu
 the content about 35 points above the sheet's edge. To check a change here, open Edit Tracking on the closed Duo
 simulator, tap a date and type in Tags after switching sections; a rail that only looks right is not enough.
 
+## The top row in the app (open, upright)
+
+Held open and upright, the Duo has one row along the top that only its right corner uses, by the clock and the signal.
+The app puts its own top bar (menu button, then search, as on a phone and in the PWA) in that row and reserves the
+corner. The system navigation bar is hidden there, because it swallows taps across the whole row even where it is
+empty; a drag in from the left edge goes back. It returns while a rail dialog is up, to hold the close button. Beside
+an open menu there may not be room next to the clock, so the bar sits just below it. `usesTopRow` and `topRowPadding`
+(`expo/app/safeAreaSpacing.mjs`) hold the rule and the width of the corner, which the system does not report, so it is
+measured.
+
 ## Checking a pose
 
 Both platforms have a small readout of the pose and window size, off by default:
@@ -103,3 +130,57 @@ Both platforms have a small readout of the pose and window size, off by default:
 
 In Device Hub, put the PWA and the Expo app on the two screens, turn the readout on in both, and fold, flip and
 half-open the device: both should name the same pose wherever the PWA can know it.
+
+## The rail on the web (safe areas)
+
+An installed web app fills the whole screen, rail included, and iOS reports the rail as a safe-area inset. A Safari tab
+is different: the rail sits outside the page and every inset is 0.
+
+Measured on the iPhone Duo simulator (iOS 27.1) in the installed web app, in points:
+
+| Pose | Page size | Top | Right | Bottom | Left | Where the clock and signal sit |
+| --- | --- | --- | --- | --- | --- | --- |
+| Closed, upright | 466 x 657 | 0 | 84 | 34 | 0 | A column down the right |
+| Closed, landscape, camera top left | 678 x 445 | 0 | 0 | 34 | 84 | A column down the left |
+| Closed, landscape, camera bottom right | 678 x 445 | 0 | 84 | 34 | 0 | A column down the right |
+| Open, landscape (either way up) | 951 x 648 | 0 | 84 | 34 | 0 | A column down the right |
+| Open, upright (either way up) | 669 x 930 | 61 | 0 | 34 | 0 | A row in the top right corner only |
+
+The closed front screen is 466 x 678. `window.screen` reports that in every pose, so it cannot tell poses apart.
+
+### Rules
+
+- **Use the rail variables, not a screen size.** `--safe-*` (in `src/static/css/input.css`) are what the system
+  reports, and ordinary phones report them too: up to about 68 at both sides of a phone turned sideways, and 62 on top
+  of one held upright. To move something out of the Duo's status area use `--rail-left`, `--rail-right` and
+  `--rail-top`, which are 0 unless the inset is too big to be a notch (the top one also needs the unfolded, upright
+  width), so other phones and tablets do not change. A width breakpoint cannot do this: it
+  also matches phones that have no rail.
+- **Rail on the left or right:** keep content out of it. A full-screen overlay gets this for free when it uses the
+  `fixed inset-0` classes, and so does a React Native `Modal`: a transparent border as wide as the rail keeps the
+  contents inside while the dimmed background still covers the whole screen. Something placed against one edge uses
+  `max(<gap>, var(--rail-right))`. Never assume the rail is on the right.
+- **Status row along the top (open, upright):** the top bar shares that row. It reserves only the corner the status
+  icons use, through the `600px` to `767.98px` portrait rule in `input.css`. The same rule lifts the controls 5px so they sit level with the
+  clock, as in the app. Popups start below the row, through the
+  matching rule next to the rail-safe overlay rule.
+- **After rotating in the installed PWA, the available viewport can shrink
+  (#2354).** On the Duo, rotating from landscape to portrait commits an inset
+  layout viewport (669×869 with `env()` insets at 0, close to Safari 27.1's
+  documented small-viewport size) instead of the full 669×930 cover viewport,
+  and it stays inset (951×587) back in landscape. No script or meta rewrite
+  we tried (settle reflows, viewport-meta removal/mutation across painted
+  frames, scroll restoration) makes WebKit recompute it; see
+  webkit.org/blog/18486 and bugs 301994/313800. Accept the available viewport:
+  styles already key off `env()`/`--rail-*`, so the header sits at the top of
+  the drawable area and popups at its top edge, exactly as in a full viewport.
+  What must not shrink with it is the *pose*: `pose.web.js` therefore takes
+  the orientation from `screen.orientation.type` on iOS, uses Device
+  Posture/Viewport Segments when the browser offers them, keeps re-applying
+  the pose until size+orientation are stable through a rotation, and retains
+  the last settled fold across an orientation flip when the short side moved
+  by no more than the insets in play (a rotation does not fold the hinge).
+- **Do not reset a safe-area padding in a size-based rule.** A `padding-right: 1rem` for the closed Duo in landscape
+  once pushed the search bar into the rail.
+- To check, use the presets in `src/app/tests/duo_presets.py`. To screenshot a real page in Chrome, give a preset's
+  insets to the DevTools command `Emulation.setSafeAreaInsetsOverride`, then confirm on the Duo with the app added to the Home Screen.

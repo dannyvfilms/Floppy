@@ -120,6 +120,7 @@ from app.detail_builders import (
     _format_game_length_minutes,
     _format_game_length_seconds,
     _normalize_detail_link_brand_key,
+    build_detail_link_sections,
 )
 from app.discover import tab_cache as discover_tab_cache
 from app.discover_views import (
@@ -311,6 +312,7 @@ from app.providers import (
     mangaupdates,
     manual,
     openlibrary,
+    rottentomatoes,
     services,
     tmdb,
 )
@@ -349,6 +351,13 @@ from app.services import (
 from app.services import game_lengths as game_length_services
 from app.services import music as sync_services
 from app.services import trakt_popularity as trakt_popularity_service
+from app.services.metadata_fields import (
+    apply_detail_selection,
+    metadata_preferences,
+    observed_rating_chips,
+    stored_detail_metadata,
+    visible_rating,
+)
 from app.services.tracking_hydration import (
     ensure_item_metadata,
     ensure_item_metadata_from_discover_seed,
@@ -382,11 +391,9 @@ from app.statistics_views import (
     select_featured_person,
     statistics,
     statistics_talent_fragment,
-    update_genre_sort,
     update_statistics_compare_mode,
     update_statistics_media_types,
     update_statistics_preferences,
-    update_studio_sort,
     update_top_talent_sort,
 )
 from app.tag_views import (
@@ -791,6 +798,65 @@ def trakt_series_graph_fragment(request, source, media_id):
     )
 
 
+@login_not_required
+@require_GET
+def rt_extras(
+    request,
+    source,
+    media_type,
+    media_id,
+    season_number=None,
+):
+    """HTMX fragment: the deferred Rotten Tomatoes extras for a detail page.
+
+    Loaded after the page renders because a cold match searches and scrapes
+    rottentomatoes.com; results cache for a week. Returns out-of-band
+    Tomatometer/Popcornmeter score cards plus an external-links chip for
+    movie/TV/anime/season pages (which warms the match cache
+    `build_detail_link_sections` reads on later renders).
+    """
+    if not visible_rating(metadata_preferences(request.user), "rottentomatoes", True):
+        return HttpResponse("")
+    rt_link = None
+    rt_scores = None
+
+    try:
+        if media_type == MediaTypes.SEASON.value:
+            tv_metadata = services.get_media_metadata(
+                "tv_with_seasons",
+                media_id,
+                source,
+                [season_number],
+            )
+            rt_scores = rottentomatoes.season_scores(tv_metadata, season_number)
+            rt_link = (rt_scores or {}).get("url")
+        elif media_type in rottentomatoes.LINKED_MEDIA_TYPES:
+            media_metadata = services.get_media_metadata(
+                media_type, media_id, source
+            )
+            rt_scores = rottentomatoes.media_scores(media_metadata)
+            rt_link = (rt_scores or {}).get("url")
+    except services.ProviderAPIError:
+        # the page already showed any provider error; just leave the extras out
+        logger.warning(
+            "Rotten Tomatoes extras unavailable for %s %s", media_type, media_id
+        )
+
+    rt_link_entry = (
+        _build_detail_link_entry("Rotten Tomatoes", rt_link, "rottentomatoes")
+        if rt_link
+        else None
+    )
+    return render(
+        request,
+        "app/components/rt_extras.html",
+        {
+            "rt_link": rt_link_entry,
+            "rt_scores": rt_scores,
+        },
+    )
+
+
 def active_playback_fragment(request):
     """HTMX fragment: return the active playback cards or empty response."""
     cards = live_playback.build_home_playback_cards(request.user)
@@ -860,6 +926,7 @@ def progress_edit(request, media_type, instance_id):
 @login_not_required
 @never_cache
 @require_GET
+@stored_detail_metadata
 def episode_details(
     request,
     source,
@@ -870,9 +937,19 @@ def episode_details(
     parent_media_type=None,
 ):
     """Return the details page for a single episode."""
+    identity = getattr(request, "floppy_identity", None)
+    field_selection = getattr(request, "metadata_field_selection", None)
+    addressed_item = identity.item if identity is not None else None
     is_anonymous = not request.user.is_authenticated
     public_list_view = request.GET.get("public_view") == "1"
     public_view = is_anonymous or public_list_view
+    if parent_media_type is None:
+        parent_media_type = metadata_resolution.show_page_library(
+            request.user,
+            source,
+            media_id,
+            addressed_item=addressed_item,
+        )
 
     # Match season/media detail pages: honor the user's metadata language
     # (and any per-show override) instead of always using TMDB_LANG.
@@ -881,24 +958,27 @@ def episode_details(
         if parent_media_type == MediaTypes.ANIME.value
         else MediaTypes.TV.value
     )
-    show_item = Item.objects.filter(
-        media_id=media_id,
-        source=source,
-        media_type=show_media_type,
-    ).first()
+    show_item = _get_local_show_item(media_id, source, parent_media_type=show_media_type)
     metadata_language = metadata_resolution.metadata_language_default(
         None if is_anonymous else request.user,
         show_item,
     )
 
-    tv_with_seasons_metadata = services.get_media_metadata(
-        "tv_with_seasons",
-        media_id,
-        source,
-        [season_number],
-        language=metadata_language,
-        user=None if is_anonymous else request.user,
-    )
+    try:
+        tv_with_seasons_metadata = services.get_media_metadata(
+            "tv_with_seasons",
+            media_id,
+            source,
+            [season_number],
+            language=metadata_language,
+            user=None if is_anonymous else request.user,
+        )
+    except services.ProviderAPIError:
+        if not (field_selection and field_selection["stored_only"]):
+            raise
+        tv_with_seasons_metadata = _build_local_tv_with_seasons_metadata(
+            media_id, source, show_item=show_item,
+        )
     season_key = f"season/{season_number}"
     season_metadata = tv_with_seasons_metadata.get(season_key) or {}
 
@@ -940,6 +1020,11 @@ def episode_details(
                 episodes_in_db,
                 season=current_season_instance,
             )
+    elif field_selection and field_selection["stored_only"]:
+        processed_episodes = _build_missing_season_metadata(
+            tv_with_seasons_metadata, media_id, source, season_number, episodes_in_db,
+            show_item=show_item, addressed_episode=addressed_item,
+        )["episodes"]
 
     processed_episodes = _normalize_detail_episode_actions(processed_episodes)
     episode_data = next(
@@ -990,7 +1075,20 @@ def episode_details(
         episode_item_qs = episode_item_qs.exclude(
             library_media_type=MediaTypes.ANIME.value,
         )
-    episode_item = episode_item_qs.first()
+    episode_item = addressed_item or episode_item_qs.first()
+
+    if not public_view and identity is not None:
+        from app.services.identity_watches import episode_plays
+
+        if episode_data is not None:
+            plays = list(episode_plays(identity, request.user))
+            original = episode_data.get("all_history", episode_data.get("history", []))
+            if identity.has_relationships or {play.pk for play in plays} != {
+                play.pk for play in original
+            }:
+                pass_plays, all_plays = helpers.split_pass_history(plays, current_season_instance)
+                episode_data["history"] = pass_plays
+                episode_data["all_history"] = all_plays
 
     list_owner = None
     public_notes_view = False
@@ -1007,6 +1105,36 @@ def episode_details(
         episode_data["item"] = episode_item
 
     imdb_score = _build_imdb_rating_context(episode_item, MediaTypes.EPISODE.value)
+    if field_selection:
+        episode = episode_data or {}
+        episode_metadata = apply_detail_selection(
+            request,
+            {
+                "synopsis": episode.get("overview"),
+                "episode_thumbnail": episode.get("image"),
+                "release_date": episode.get("air_date"),
+                **episode_metadata,
+                "title": (
+                    episode_metadata.get("episode_title")
+                    or episode.get("title")
+                    or f"Episode {episode_number}"
+                ),
+                "source": source,
+            },
+            field_selection,
+        )
+        imdb_score = visible_rating(field_selection, "imdb", imdb_score)
+        if episode_data is not None:
+            active_fields = field_selection["active_fields"]
+            if "title" in active_fields:
+                episode_data["title"] = episode_metadata["title"]
+                episode_metadata["episode_title"] = episode_metadata["title"]
+            if "description" in active_fields:
+                episode_data["overview"] = episode_metadata["synopsis"]
+            if "episode_thumbnail" in active_fields:
+                episode_data["image"] = episode_metadata["episode_thumbnail"] or settings.IMG_NONE
+            if "release_date" in active_fields:
+                episode_data["air_date"] = episode_metadata["release_date"]
     # Score-chip source links. The TMDB episode URL is derivable from the route;
     # the IMDb tconst is stored by imdb_ratings.sync_episode_ratings.
     tmdb_episode_url = (
@@ -1015,11 +1143,7 @@ def episode_details(
         if source == Sources.TMDB.value
         else ""
     )
-    imdb_episode_id = (
-        (episode_item.provider_external_ids or {}).get("imdb_id")
-        if episode_item is not None
-        else None
-    )
+    imdb_episode_id = episode_item.imdb_rating_tconst if episode_item else None
     imdb_episode_url = (
         f"https://www.imdb.com/title/{imdb_episode_id}/" if imdb_episode_id else ""
     )
@@ -1059,6 +1183,7 @@ def episode_details(
                 library_media_type=(
                     episode_item.library_media_type if episode_item else None
                 ),
+                item_id=episode_item.pk if addressed_item else None,
             ),
         )
         notes_entries = [
@@ -1088,6 +1213,10 @@ def episode_details(
         "next_episode_number": next_episode_number,
         "episode_metadata": episode_metadata,
         "imdb_score": imdb_score,
+        "observed_rating_chips": observed_rating_chips(field_selection, exclude={
+            source if episode_metadata.get("score_count") is not None else None,
+            "imdb" if imdb_score else None,
+        }),
         "tmdb_episode_url": tmdb_episode_url,
         "imdb_episode_url": imdb_episode_url,
         "season_metadata": season_metadata,
@@ -1095,8 +1224,9 @@ def episode_details(
         "public_view": public_view,
         "public_notes_view": public_notes_view,
         "show_notes": not public_view or public_notes_view,
-        "parent_media_type": parent_media_type or MediaTypes.TV.value,
+        "parent_media_type": parent_media_type,
         "season_url": season_url,
+        "show_url": app_tags.media_url(show_item),
         "media_id": media_id,
         "source": source,
         "season_number": season_number,
@@ -1104,10 +1234,18 @@ def episode_details(
         "show_title": tv_with_seasons_metadata.get("title") or title,
         "season_title": season_metadata.get("season_title")
         or f"Season {season_number}",
-        "episode_title": episode_metadata.get("episode_title")
-        or (episode_data or {}).get("title")
-        or f"Episode {episode_number}",
+        "episode_title": (
+            episode_metadata["selected_title"]
+            if "selected_title" in episode_metadata
+            else episode_metadata.get("episode_title")
+            or (episode_data or {}).get("title")
+            or f"Episode {episode_number}"
+        ),
         "detail_return_url": request.build_absolute_uri(),
+        "detail_link_sections": build_detail_link_sections(
+            {**episode_metadata, "media_id": media_id}, MediaTypes.EPISODE.value,
+            source, source, item=episode_item, viewer=None if public_view else request.user,
+        ),
         **_build_detail_person_rows(episode_metadata),
     }
     return render(request, "app/episode_details.html", context)
@@ -1554,24 +1692,13 @@ def history_modal(
 ):
     """Return the history page for a media item."""
     instance_id = request.GET.get("instance_id")
+    user_medias = None
     if instance_id:
-        try:
-            media = BasicMedia.objects.get_media(
-                request.user,
-                media_type,
-                instance_id,
-            )
-            user_medias = [media]
-        except (ObjectDoesNotExist, ValueError, TypeError):
-            user_medias = BasicMedia.objects.filter_media(
-                request.user,
-                media_id,
-                media_type,
-                source,
-                season_number=season_number,
-                episode_number=episode_number,
-            )
-    else:
+        with contextlib.suppress(ObjectDoesNotExist, ValueError, TypeError):
+            user_medias = [
+                BasicMedia.objects.get_media(request.user, media_type, instance_id)
+            ]
+    if user_medias is None:
         user_medias = BasicMedia.objects.filter_media(
             request.user,
             media_id,
@@ -1580,6 +1707,24 @@ def history_modal(
             season_number=season_number,
             episode_number=episode_number,
         )
+        if media_type == MediaTypes.EPISODE.value:
+            from app.services.identity_watches import episode_plays
+
+            anchors = list(
+                Item.objects.filter(
+                    media_type=media_type,
+                    source=source,
+                    media_id=media_id,
+                    season_number=season_number,
+                    episode_number=episode_number,
+                )
+                .select_related("floppy_identity")
+                .order_by("pk")[:2]
+            )
+            if len(anchors) == 1:
+                identity = getattr(anchors[0], "floppy_identity", None)
+                if identity is not None:
+                    user_medias = episode_plays(identity, request.user)
 
     if hasattr(user_medias, "order_by"):
         # Number instances in the order they were added: date order puts an
@@ -1776,6 +1921,7 @@ def cache_status(request):
                 "is_refreshing": is_stale,
                 "recently_built": recently_built,
                 "any_range_refreshing": sync_running,
+                "background_refreshing": statistics_sync.background_refreshing(request.user.id),
                 "refresh_scheduled": False,
             }
         )
@@ -2136,7 +2282,6 @@ __all__ = [
     "update_album_score",
     "update_artist_score",
     "update_episode_score",
-    "update_genre_sort",
     "update_item_image",
     "update_manual_item_metadata",
     "update_media_score",
@@ -2146,7 +2291,6 @@ __all__ = [
     "update_statistics_compare_mode",
     "update_statistics_media_types",
     "update_statistics_preferences",
-    "update_studio_sort",
     "update_table_columns",
     "update_top_talent_sort",
     "update_track_score",

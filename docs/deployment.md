@@ -619,6 +619,7 @@ up if you rely on the generated one.
 - `PODCASTINDEX_API_KEY` and `PODCASTINDEX_API_SECRET` - optional [Podcast Index](https://api.podcastindex.org/signup) podcast search (free, both are needed). Supports `_FILE` variants; can also be set in Settings > Metadata
 - `COMICVINE_API` - comic metadata
 - `MANGABAKA_NSFW` - optional, set to `true` to include erotica and pornographic series in [MangaBaka](https://mangabaka.org/) manga search results. MangaBaka needs no API key and is available as a manga source next to MyAnimeList and MangaUpdates; light novels are left out
+- `VNDB_NSFW` - optional, set to `true` to show explicit and unrated cover art and sexual-content tags from [VNDB](https://vndb.org/), the second video game search source. VNDB needs no API key, and adult titles are searchable either way.
 - `GCD_USERNAME` / `GCD_PASSWORD` - optional [Grand Comics Database](https://www.comics.org/) comic metadata, as a second comic source next to Comic Vine. Use a free GCD account: GCD limits anonymous API access to 30 requests an hour, so Floppy ships no shared default and the source stays hidden until a login is set. Support `GCD_USERNAME_FILE` / `GCD_PASSWORD_FILE` for Docker secrets; can also be set in Settings > Metadata, then chosen as the default comic source there
 - `STEAMGRIDDB_API_KEY` - optional [SteamGridDB](https://www.steamgriddb.com/profile/preferences/api) key. Adds logos and background art for PC, console, retro and non-Steam games on game pages. Supports `STEAMGRIDDB_API_KEY_FILE`; can also be set in Settings > Metadata
 - `THEGAMESDB_API_KEY` - optional [TheGamesDB](https://forums.thegamesdb.net/viewforum.php?f=10) key for clear logos and fanart. Supports `THEGAMESDB_API_KEY_FILE`; can also be set in Settings > Metadata
@@ -626,6 +627,8 @@ up if you rely on the generated one.
 - `WETRAKR_CLIENT_ID` - optional [WeTrakr](https://api.wetrakr.com/) application key, for sending plays, statuses and ratings out to WeTrakr. Floppy ships no shared key: bring your own here, or each member can paste theirs in Settings > Metadata. Supports `WETRAKR_CLIENT_ID_FILE`; see [WeTrakr](integrations/wetrakr.md)
 - `LASTFM_API_KEY` - Last.fm integration and scrobble polling
 - `MUSICBRAINZ_URL` - custom MusicBrainz-compatible API root, including `/ws/2` (defaults to `https://musicbrainz.org/ws/2`)
+- `ROTTEN_TOMATOES` - defaults to `True`. Adds a Rotten Tomatoes link chip to movie, show, anime and season detail pages, and a Tomatometer pill to episode pages. Rotten Tomatoes has no public API, so pages resolve titles through rottentomatoes.com search results lazily (loaded after the page renders, then cached for a week). Set to `False` to disable all of it
+- `RT_TITLE_MATCH_THRESHOLD` - defaults to `0.75`. Minimum title similarity (0 to 1) a Rotten Tomatoes search result must reach to be used. Raise it for fewer, stricter matches
 - `TRAKT_API` / `TRAKT_API_SECRET` - Trakt private-profile OAuth imports
 - `URLS` - your public URL if using a reverse proxy, for example `https://floppy.mydomain.com`
 - `ADMIN_ENABLED` - set to `True` to enable the Django admin interface at `/admin/` (see the [Admin Guide](https://github.com/dannyvfilms/Floppy/wiki/6.-Admin-and-Operations#admin-guide))

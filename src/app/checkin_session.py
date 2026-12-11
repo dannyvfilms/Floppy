@@ -8,8 +8,8 @@ shows elapsed time, and what Stop saves depends on the type:
   own entry); Stop adds the elapsed minutes and the end time.
 - A board game records a session or increments its latest entry at Stop,
   according to the user's game logging preference.
-- A book, comic or manga moves its latest entry to In Progress (a finished book
-  or comic starts a new entry; manga reuses its entry) and Stop fills in the end
+- A book, comic or manga moves its current entry to In Progress (a completed or
+  dropped book or comic starts a new entry; manga reuses its entry) and Stop fills in the end
   time, and adds the elapsed minutes to its reading time (an audiobook's progress
   already is its time). Pages and chapters are yours to enter, so the page then
   opens the edit dialog.
@@ -28,7 +28,7 @@ import uuid
 from django.core.cache import cache
 from django.utils import timezone
 
-from app import live_playback
+from app import helpers, live_playback
 from app.checkin import SETTLE_DELAY_SECONDS, SOURCE_LABEL, CheckInError
 from app.models import (
     BoardGame,
@@ -134,10 +134,17 @@ def _begin_game(user, item):
 
 
 def _begin_reading(user, item, media_type):
-    """Move the latest entry to In Progress, or start a re-read of a finished one."""
+    """Move the current entry to In Progress, or start a re-read of a finished one.
+
+    Completed and Dropped reads are history, so they stay as they are.
+    """
     model = MODELS[media_type]
-    latest = model.objects.filter(item=item, user=user).order_by("-created_at").first()
-    if latest.status == Status.COMPLETED.value and media_type != MediaTypes.MANGA.value:
+    latest = max(
+        model.objects.filter(item=item, user=user).select_related("item"),
+        key=helpers.current_entry_key,
+    )
+    finished = latest.status in (Status.COMPLETED.value, Status.DROPPED.value)
+    if finished and media_type != MediaTypes.MANGA.value:
         row = model.objects.create(
             item=item,
             user=user,

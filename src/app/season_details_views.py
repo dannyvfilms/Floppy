@@ -26,6 +26,7 @@ from app.detail_builders import (
     _build_series_graph_from_raw,
     _build_trakt_popularity_context,
     build_detail_link_sections,
+    build_plex_extras_url,
 )
 from app.detail_related import drop_recommendations_if_hidden
 from app.log_safety import exception_summary
@@ -37,7 +38,6 @@ from app.metadata_sync_views import (
 )
 from app.models import (
     BasicMedia,
-    CollectionEntry,
     Item,
     MediaTypes,
     ProviderMetadataStatus,
@@ -45,14 +45,28 @@ from app.models import (
     Sources,
     Status,
 )
-from app.providers import manual, services, tmdb
+from app.providers import manual, rottentomatoes, services, tmdb
 from app.services import metadata_resolution
 from app.services import trakt_popularity as trakt_popularity_service
+from app.services.floppy_identity import identity_for_item
+from app.services.identity_watches import (
+    episode_row_addresses,
+    episode_row_watch_summaries,
+)
+from app.services.metadata_fields import (
+    apply_carousel_fields,
+    apply_detail_selection,
+    metadata_preferences,
+    observed_rating_chips,
+    stored_detail_metadata,
+    visible_rating,
+)
 from app.tag_views import (
     _detail_request_url,
     _resolve_detail_tag_genres,
     build_detail_tag_sections,
 )
+from app.templatetags.app_tags import media_url
 from app.view_constants import (
     DETAIL_CAROUSEL_FRAGMENT,
     DETAIL_SECONDARY_FRAGMENT,
@@ -67,7 +81,11 @@ UNKNOWN_RELEASE_YEAR = 9999
 
 
 def _season_show_url(source, media_id, title, parent_media_type):
-    """Return the parent show page a season's title logo links to."""
+    show = _get_local_show_item(
+        media_id, source, parent_media_type=parent_media_type or MediaTypes.TV.value,
+    )
+    if identity_for_item(show):
+        return media_url(show)
     return reverse(
         "media_details",
         kwargs={
@@ -81,6 +99,7 @@ def _season_show_url(source, media_id, title, parent_media_type):
 
 @login_not_required
 @require_GET
+@stored_detail_metadata
 def season_details(
     request,
     source,
@@ -90,33 +109,32 @@ def season_details(
     parent_media_type=None,
 ):
     """Return the details page for a season."""
+    identity = getattr(request, "floppy_identity", None)
+    field_selection = getattr(request, "metadata_field_selection", None)
+    addressed_item = identity.item if identity is not None else None
+    # Decided before any lookup, so the page's data and links use one library.
+    if parent_media_type is None:
+        parent_media_type = metadata_resolution.show_page_library(
+            request.user,
+            source,
+            media_id,
+            addressed_item=addressed_item,
+        )
     if request.GET.get("fragment") == DETAIL_CAROUSEL_FRAGMENT:
         # .strip() matters: an empty carousel must render as a truly empty
         # string, not whitespace, so input.css's #detail-carousel-wrap:not(:empty)
         # rule (a whitespace-only text node still counts as a child for :empty)
         # correctly falls back to the non-carousel layout.
-        # Match the shell's parent detection so the logo opens the same page
-        # as the text title it replaces.
-        if (
-            parent_media_type is None
-            and getattr(request.user, "anime_enabled", False)
-            and Item.objects.filter(
-                media_id=media_id,
-                source=source,
-                media_type=MediaTypes.TV.value,
-                library_media_type=MediaTypes.ANIME.value,
-            ).exists()
-        ):
-            parent_media_type = MediaTypes.ANIME.value
+        carousel = carousel_media.resolve_carousel_media(
+            MediaTypes.SEASON.value, source, media_id, season_number=season_number,
+            cached_only=bool(field_selection and field_selection["stored_only"]),
+        )
+        if field_selection:
+            carousel = apply_carousel_fields(carousel, field_selection)
         html = render_to_string(
             "app/components/detail_carousel_fragment.html",
             {
-                "carousel": carousel_media.resolve_carousel_media(
-                    MediaTypes.SEASON.value,
-                    source,
-                    media_id,
-                    season_number=season_number,
-                ),
+                "carousel": carousel,
                 "carousel_logo_url": _season_show_url(
                     source, media_id, title, parent_media_type
                 ),
@@ -146,6 +164,9 @@ def season_details(
         if carousel_supported and not render_secondary_only
         else None
     )
+    if field_selection and not render_secondary_only:
+        initial_carousel = apply_carousel_fields(initial_carousel, field_selection)
+        carousel_supported = carousel_supported or bool(initial_carousel)
     defer_detail_secondary = not render_secondary_only
     detail_return_url = _detail_request_url(request)
     detail_carousel_fragment_url = (
@@ -172,6 +193,8 @@ def season_details(
 
     def _scoped_season_item_qs():
         """Return a queryset for the Season Item scoped by library_media_type."""
+        if addressed_item is not None:
+            return Item.objects.filter(pk=addressed_item.pk)
         qs = Item.objects.filter(
             media_id=media_id,
             source=source,
@@ -189,7 +212,7 @@ def season_details(
     public_notes_view = False
     if public_list_view:
         try:
-            item = _scoped_season_item_qs().first()
+            item = addressed_item or _scoped_season_item_qs().first()
             if item:
                 public_list = get_public_list_for_item(
                     request.GET.get("public_list"),
@@ -202,7 +225,7 @@ def season_details(
             # If we can't find a list owner, list_owner stays None
             pass
 
-    season_item = _scoped_season_item_qs().first()
+    season_item = addressed_item or _scoped_season_item_qs().first()
     show_item = _get_local_show_item(media_id, source)
     season_key = f"season/{season_number}"
     season_item_is_local_only = (
@@ -215,6 +238,13 @@ def season_details(
     if public_view:
         user_medias = []
         current_instance = None
+    elif addressed_item is not None:
+        user_medias = list(
+            Season.objects.filter(item=addressed_item, user=request.user)
+            .select_related("item", "related_tv", "related_tv__item")
+            .prefetch_related("episodes", "episodes__item")
+        )
+        current_instance = user_medias[0] if user_medias else None
     else:
         # Resolve the tracked season across identity buckets (see #623): a
         # season tracked via the show's TV identity must still be found from
@@ -271,6 +301,7 @@ def season_details(
                 library_media_type=(
                     season_item.library_media_type if season_item else None
                 ),
+                item_id=season_item.pk if addressed_item else None,
             ),
         )
         notes_entry = next(
@@ -301,16 +332,21 @@ def season_details(
         )
         season_metadata_missing = True
     else:
-        with services.interactive_request_scope():
-            tv_with_seasons_metadata = services.get_media_metadata(
-                "tv_with_seasons",
-                media_id,
-                source,
-                [season_number],
-                language=metadata_resolution.metadata_language_default(
-                    request.user, show_item
-                ),
-            )
+        try:
+            with services.interactive_request_scope():
+                tv_with_seasons_metadata = services.get_media_metadata(
+                    "tv_with_seasons",
+                    media_id,
+                    source,
+                    [season_number],
+                    language=metadata_resolution.metadata_language_default(
+                        request.user, show_item
+                    ),
+                )
+        except services.ProviderAPIError:
+            if not (field_selection and field_selection["stored_only"]):
+                raise
+            tv_with_seasons_metadata = {}
         season_metadata = tv_with_seasons_metadata.get(season_key)
         season_metadata_missing = season_metadata is None
         if season_metadata_missing:
@@ -347,19 +383,13 @@ def season_details(
     default_season_title = (
         "Specials" if season_number == 0 else f"Season {season_number}"
     )
-    anime_show_item = Item.objects.filter(
-        media_id=media_id,
-        source=source,
-        media_type=MediaTypes.TV.value,
-        library_media_type=MediaTypes.ANIME.value,
-    ).first()
     if isinstance(season_metadata, dict):
         season_metadata.setdefault(
             "season_header_title",
             season_metadata.get("season_title") or default_season_title,
         )
         season_metadata.setdefault("season_alternative_title", None)
-        if anime_show_item:
+        if parent_media_type == MediaTypes.ANIME.value:
             provider_season_title = (season_metadata.get("season_title") or "").strip()
             if provider_season_title and provider_season_title != default_season_title:
                 season_metadata["season_header_title"] = default_season_title
@@ -533,8 +563,7 @@ def season_details(
         created_any_episode = False
         if missing_numbers:
             air_date_by_number = {
-                number: air_date_dt
-                for _episode, number, air_date_dt in parsed_episodes
+                number: air_date_dt for _episode, number, air_date_dt in parsed_episodes
             }
             Item.objects.bulk_create(
                 [
@@ -723,12 +752,25 @@ def season_details(
         episode_numbers = [
             ep.get("episode_number") for ep in season_metadata["episodes"]
         ]
-        episode_items = ItemModel.objects.filter(
-            media_id=media_id,
-            source=source,
-            media_type=MediaTypes.EPISODE.value,
-            season_number=season_number,
-            episode_number__in=episode_numbers,
+        episode_items = episode_row_addresses(
+            ItemModel.objects.filter(
+                media_id=media_id,
+                source=source,
+                media_type=MediaTypes.EPISODE.value,
+                library_media_type=(
+                    MediaTypes.ANIME.value
+                    if (
+                        season_item
+                        and season_item.library_media_type == MediaTypes.ANIME.value
+                    )
+                    or season_library_media_type == MediaTypes.ANIME.value
+                    else MediaTypes.EPISODE.value
+                ),
+                episode_order_id=season_item.episode_order_id if season_item else None,
+                season_number=season_number,
+                episode_number__in=episode_numbers,
+            ).select_related("floppy_identity"),
+            request.user,
         )
 
         # Build episode_number → Item map for item references and collection lookups
@@ -737,30 +779,13 @@ def season_details(
             for item in episode_items
             if item.episode_number is not None
         }
-        episode_item_ids = [
-            item_by_episode_number[ep_num].id for ep_num in item_by_episode_number
-        ]
-        collection_entries = {}
-        if episode_item_ids:
-            collection_entries_qs = (
-                CollectionEntry.objects.filter(
-                    user=request.user,
-                    item_id__in=episode_item_ids,
-                )
-                .select_related("item")
-                .order_by("-collected_at", "-id")
-            )
-            # Map by episode_number for quick lookup
-            for entry in collection_entries_qs:
-                ep_num = entry.item.episode_number
-                if ep_num is not None and ep_num not in collection_entries:
-                    collection_entries[ep_num] = entry
+        collection_entries = helpers.latest_collection_copies(request.user, item_by_episode_number.values())
 
         # Add collection_entry and item reference to each episode
         for episode in season_metadata["episodes"]:
             episode_number = episode.get("episode_number")
-            episode["collection_entry"] = collection_entries.get(episode_number)
             db_item = item_by_episode_number.get(episode_number)
+            episode["collection_entry"] = collection_entries.get(db_item.pk) if db_item else None
             episode["item"] = db_item
             if db_item is not None and db_item.release_datetime is not None:
                 episode["air_date"] = db_item.release_datetime
@@ -1040,17 +1065,51 @@ def season_details(
             request,
             season_metadata["episodes"],
         )
+        if not public_view:
+            rows = season_metadata["episodes"]
+            summaries = episode_row_watch_summaries(
+                request.user, (row.get("item") for row in rows)
+            )
+            for row in rows:
+                item = row.get("item")
+                if item is not None and item.pk in summaries:
+                    summary = summaries[item.pk]
+                    row["lifetime_watches"] = summary["count"]
+                    if not current_instance or not current_instance.rewatch_started_at:
+                        row["watch_summary"] = summary
 
-    # Resolve parent media type: anime URL kwarg takes priority, else detect via DB
-    if (
-        parent_media_type is None
-        and anime_show_item
-        and getattr(request.user, "anime_enabled", False)
-    ):
-        parent_media_type = MediaTypes.ANIME.value
-    if parent_media_type is None:
-        parent_media_type = MediaTypes.TV.value
+    if field_selection:
+        season_metadata = apply_detail_selection(request, season_metadata, field_selection)
+        if "title" in field_selection["active_fields"]:
+            season_metadata["season_title"] = season_metadata["title"]
+            season_metadata["season_header_title"] = season_metadata["title"]
 
+    rating_selection = field_selection or metadata_preferences(None if public_view else request.user)
+    trakt_score = visible_rating(rating_selection, "trakt", trakt_score)
+    rt_visible = visible_rating(rating_selection, "rottentomatoes", True)
+    rt_item = show_item or (
+        season_item if season_item and season_item.episode_order_id else None
+    )
+    rt_extras_url = (
+        reverse(
+            "rt_extras",
+            kwargs={
+                "source": source,
+                "media_type": MediaTypes.SEASON.value,
+                "media_id": media_id,
+                "season_number": season_number,
+            },
+        )
+        if rt_visible and not (field_selection and field_selection["stored_only"])
+        else None
+    )
+    plex_extras_url = build_plex_extras_url(
+        request.user,
+        source,
+        MediaTypes.SEASON.value,
+        media_id,
+        secondary=render_secondary_only,
+    )
     context = {
         "user": request.user,
         "media": season_metadata,
@@ -1073,6 +1132,18 @@ def season_details(
         ),
         "item_id_for_polling": item_id_for_polling if not public_view else None,
         "trakt_score": trakt_score,
+        "observed_rating_chips": observed_rating_chips(field_selection, exclude={
+            source if season_metadata.get("score_count") is not None else None,
+            "trakt" if trakt_score else None,
+        }),
+        "rt_scores": (
+            rottentomatoes.cached_scores(
+                tv_with_seasons_metadata,
+                item=rt_item,
+                season_number=season_number,
+            )
+            if rt_visible else {}
+        ),
         "watch_providers": tmdb.filter_providers(
             season_metadata.get("providers"),
             request.user.watch_provider_region
@@ -1089,9 +1160,16 @@ def season_details(
             MediaTypes.SEASON.value,
             source,
             source,
+            item=season_item,
             # The secondary fragment has no links menu, so it skips the lookups.
             viewer=None if public_view or render_secondary_only else request.user,
+            deferred_links=bool(rt_extras_url or plex_extras_url),
+            rt_metadata=tv_with_seasons_metadata,
+            rt_item=rt_item,
+            rt_season_number=season_number,
         ),
+        "rt_extras_url": rt_extras_url,
+        "plex_extras_url": plex_extras_url,
         "detail_tag_sections": build_detail_tag_sections(
             season_metadata,
             season_item,

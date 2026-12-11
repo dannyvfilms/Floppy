@@ -451,6 +451,8 @@ MIDDLEWARE = [
     # actually reach iOS Safari and the installed PWA (#442)
     "app.middleware.NoStoreHtmlMiddleware",
     "app.middleware.RequestPerformanceLoggingMiddleware",
+    # Before anything touches the database, so a held request costs only a thread
+    "app.request_lanes.RequestPriorityMiddleware",
     "app.middleware.DatabaseRetryMiddleware",
     "app.middleware.SessionInterruptedMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -545,7 +547,8 @@ if DB_HOST:
     # exceed the pool size (issue #341).
     DB_POOL_MAX = config(
         "DB_POOL_MAX",
-        default=max(RUNTIME_GUNICORN_THREADS + 1, DB_POOL_MIN + 1),
+        # +4: the page and feed lanes run beside the read budget.
+        default=max(RUNTIME_GUNICORN_THREADS + 4, DB_POOL_MIN + 1),
         cast=int,
     )
     DB_POOL_TIMEOUT = config("DB_POOL_TIMEOUT", default=30, cast=int)
@@ -1225,6 +1228,21 @@ DB_OPTIMIZE_ENABLED = config("DB_OPTIMIZE_ENABLED", default=True, cast=bool)
 DB_WARM_ENABLED = config("DB_WARM_ENABLED", default=True, cast=bool)
 DB_WARM_MAX_MIB = config("DB_WARM_MAX_MIB", default=by_tier(0, 512, 8192), cast=int)
 DB_WARM_PAUSE_MS = config("DB_WARM_PAUSE_MS", default=20, cast=int)
+# The warm pauses while requests are running, for at most this long in total.
+DB_WARM_MAX_YIELD_SECONDS = config("DB_WARM_MAX_YIELD_SECONDS", default=600, cast=int)
+# Interactive work first (app.request_lanes, docs/architecture/request-priority.md).
+REQUEST_PRIORITY_ENABLED = config("REQUEST_PRIORITY_ENABLED", default=True, cast=bool)
+REQUEST_PAGE_LANE_SLOTS = config("REQUEST_PAGE_LANE_SLOTS", default=2, cast=int)
+REQUEST_FEED_LANE_SLOTS = config("REQUEST_FEED_LANE_SLOTS", default=1, cast=int)
+REQUEST_LANE_MAX_WAIT_SECONDS = config(
+    "REQUEST_LANE_MAX_WAIT_SECONDS", default=20, cast=int
+)
+# Where the cross-process activity locks live; empty means the temp directory.
+REQUEST_PRIORITY_DIR = config("REQUEST_PRIORITY_DIR", default="")
+# The longest a background task waits for requests to finish before it starts.
+BACKGROUND_TASK_MAX_YIELD_SECONDS = config(
+    "BACKGROUND_TASK_MAX_YIELD_SECONDS", default=30, cast=int
+)
 # Below this sequential read speed the warm logs a "slow_disk" warning.
 DB_SLOW_DISK_MIB_PER_SECOND = config("DB_SLOW_DISK_MIB_PER_SECOND", default=60, cast=int)
 DB_OPTIMIZE_ANALYSIS_LIMIT = config(
@@ -1343,6 +1361,13 @@ TMDB_API = config(
 TMDB_NSFW = config("TMDB_NSFW", default=False, cast=bool)
 TMDB_LANG = config("TMDB_LANG", default="en")
 
+# Rotten Tomatoes has no API: page links and Tomatometer scores are resolved by
+# searching and scraping rottentomatoes.com pages lazily (loaded after the
+# detail page renders, then cached for a week). Search results whose title
+# similarity (0-1) is below the threshold are ignored.
+ROTTEN_TOMATOES = config("ROTTEN_TOMATOES", default=True, cast=bool)
+RT_TITLE_MATCH_THRESHOLD = config("RT_TITLE_MATCH_THRESHOLD", default=0.75, cast=float)
+
 SEERR_GLOBAL_WEBHOOK_SECRET = config(
     "SEERR_GLOBAL_WEBHOOK_SECRET",
     default=secret("SEERR_GLOBAL_WEBHOOK_SECRET_FILE", ""),
@@ -1399,6 +1424,10 @@ WETRAKR_CLIENT_ID = config(
 MU_NSFW = config("MU_NSFW", default=False, cast=bool)
 
 MANGABAKA_NSFW = config("MANGABAKA_NSFW", default=False, cast=bool)
+
+# VNDB needs no credentials. This only controls explicit and unrated artwork and
+# sexual-content tags; adult titles are always searchable.
+VNDB_NSFW = config("VNDB_NSFW", default=False, cast=bool)
 
 IGDB_ID = config(
     "IGDB_ID",
@@ -1846,6 +1875,10 @@ STATISTICS_CREDITS_MARK_SECONDS = config(
 
 CELERY_RESULT_EXTENDED = True
 CELERY_RESULT_BACKEND = config("CELERY_RESULT_BACKEND", default=None) or REDIS_URL
+if REDIS_PREFIX:
+    # Result, group and chord keys need the prefix too, or a Redis ACL limited to
+    # it rejects them (#2254). Celery adds "_" if the prefix has no separator.
+    CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {"global_keyprefix": REDIS_PREFIX}
 CELERY_CACHE_BACKEND = "default"
 CELERY_RESULT_EXPIRES = 60 * 60 * 24 * 7  # 7 days
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
@@ -1889,6 +1922,8 @@ CELERY_TASK_ROUTES = {
     # it stays off the single-slot interactive worker, but it must not queue
     # behind metadata backfills on the background worker.
     "Preview sync to MyAnimeList": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
+    # The game detail is visible while the viewer waits for these lookups.
+    "Backfill opened game's YouTube history": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
     # A per-item push is one quick API call that follows a watch or an edit.
     # At default priority it starved behind back-to-back statistics syncs.
     "Sync status to MyAnimeList": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
@@ -1996,10 +2031,14 @@ CELERY_TASK_ROUTES = {
         "priority": CELERY_TASK_PRIORITY_FOLLOWUP,
     },
     "Import from Kavita (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Import from BookOrbit (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Komga (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Hardcover Account": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Pocket Casts (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from GPodder (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Import from YouTube History (Recurring)": {
+        "priority": CELERY_TASK_PRIORITY_FOLLOWUP,
+    },
     "Migrate TV shows to preferred metadata provider": {
         "priority": CELERY_TASK_PRIORITY_BACKGROUND,
     },
@@ -2282,9 +2321,18 @@ CELERY_BEAT_SCHEDULE = {
         "task": "Sync IMDB ratings from datasets",
         "schedule": crontab(hour=5, minute=0),  # every day at 5 AM
     },
+    "reconcile_youtube_watch_durations": {
+        "task": "Reconcile YouTube watch durations",
+        "schedule": 60 * 2,
+    },
     "backfill_youtube_game_tags": {
         "task": "Backfill YouTube game tags",
         "schedule": 60 * 30,  # 20 videos per run keeps requests to YouTube slow
+    },
+    "backfill_youtube_video_runtimes": {
+        "task": "Backfill YouTube video runtimes",
+        # The task chains batches itself; Beat only recovers a lost chain.
+        "schedule": 300,
     },
     "sync_mal_ratings": {
         "task": "Sync MAL ratings from API",

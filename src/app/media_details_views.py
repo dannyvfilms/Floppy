@@ -10,6 +10,7 @@ from django.core.cache import cache
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext
 from django.views.decorators.clickjacking import xframe_options_sameorigin
@@ -52,6 +53,7 @@ from app.detail_builders import (
     _build_trakt_popularity_context,
     build_book_formats,
     build_detail_link_sections,
+    build_plex_extras_url,
 )
 from app.detail_related import (
     drop_recommendations_if_hidden,
@@ -73,9 +75,17 @@ from app.models import (
     Sources,
 )
 from app.models.episode_runtimes import build_season_runtime_index
-from app.providers import services, tmdb
-from app.services import metadata_resolution, opencritic_scores, youtube_game_watch
+from app.providers import rottentomatoes, services, tmdb
+from app.services import metadata_resolution, opencritic_scores
 from app.services.metadata_fallback import stored_metadata_fallback
+from app.services.metadata_fields import (
+    apply_carousel_fields,
+    apply_detail_selection,
+    metadata_preferences,
+    observed_rating_chips,
+    stored_detail_metadata,
+    visible_rating,
+)
 from app.tag_views import (
     _detail_request_url,
     _resolve_detail_tag_genres,
@@ -377,6 +387,7 @@ def _detail_skeleton_heights(
 
 @login_not_required
 @require_GET
+@stored_detail_metadata
 def media_details(
     request,
     source,
@@ -385,6 +396,12 @@ def media_details(
     title,
 ):
     """Return the details page for a media item."""
+    identity = getattr(request, "floppy_identity", None)
+    field_selection = getattr(request, "metadata_field_selection", None)
+    allow_provider_refetch = not (field_selection and field_selection["stored_only"])
+    addressed_item = (
+        identity.item if identity is not None else getattr(request, "floppy_unpublished_item", None)
+    )
     if request.GET.get("fragment") == "video-metadata":
         if source != Sources.YOUTUBE.value or media_type != MediaTypes.VIDEO.value:
             return HttpResponse(status=404)
@@ -417,12 +434,16 @@ def media_details(
         # string, not whitespace, so input.css's #detail-carousel-wrap:not(:empty)
         # rule (a whitespace-only text node still counts as a child for :empty)
         # correctly falls back to the non-carousel layout.
+        carousel = carousel_media.resolve_carousel_media(
+            media_type, source, media_id,
+            cached_only=bool(field_selection and field_selection["stored_only"]),
+        )
+        if field_selection:
+            carousel = apply_carousel_fields(carousel, field_selection)
         html = render_to_string(
             "app/components/detail_carousel_fragment.html",
             {
-                "carousel": carousel_media.resolve_carousel_media(
-                    media_type, source, media_id
-                )
+                "carousel": carousel,
             },
             request=request,
         ).strip()
@@ -444,6 +465,9 @@ def media_details(
         if carousel_supported and not render_secondary_only
         else None
     )
+    if field_selection and not render_secondary_only:
+        initial_carousel = apply_carousel_fields(initial_carousel, field_selection)
+        carousel_supported = carousel_supported or bool(initial_carousel)
     defer_detail_secondary = (
         not render_secondary_only and media_type != MediaTypes.PODCAST.value
     )
@@ -475,7 +499,7 @@ def media_details(
     public_notes_view = False
     if public_list_view:
         try:
-            item = Item.objects.filter(
+            item = addressed_item or Item.objects.filter(
                 media_id=media_id,
                 source=source,
                 media_type=media_type,
@@ -956,7 +980,9 @@ def media_details(
     if metadata_resolution.is_grouped_anime_route(media_type, source=source):
         detail_item_lookup["library_media_type"] = MediaTypes.ANIME.value
 
-    detail_item = Item.objects.filter(**detail_item_lookup).first()
+    detail_item = addressed_item or Item.objects.filter(**detail_item_lookup).first()
+    if addressed_item is not None:
+        detail_item_lookup["pk"] = addressed_item.pk
 
     hardcover_edition_id = None
     if source == Sources.HARDCOVER.value and media_type == MediaTypes.BOOK.value:
@@ -979,6 +1005,9 @@ def media_details(
     # stored-metadata shortcut on the page load(s) that follow so the full
     # payload (score, cast, recommendations, etc.) isn't replaced by the
     # Item-only fallback (#931).
+    preference = getattr(
+        request, "detail_metadata_preference", metadata_resolution.PREFERENCE_NOT_LOADED,
+    )
     force_live_metadata = detail_item is not None and cache.get(
         force_live_metadata_cache_key(detail_item.id),
     )
@@ -994,7 +1023,7 @@ def media_details(
             and (
                 getattr(request.user, "metadata_language", "")
                 or metadata_resolution.metadata_language_default(
-                    request.user, detail_item
+                    request.user, detail_item, preference=preference,
                 )
                 != settings.TMDB_LANG
                 or BackfillReconcileState.objects.filter(
@@ -1007,7 +1036,7 @@ def media_details(
 
     provider_metadata_unavailable = False
     if can_skip_live_fetch:
-        media_metadata = stored_metadata_fallback(detail_item)
+        media_metadata = stored_metadata_fallback(detail_item, include_children=bool(identity))
     else:
         try:
             with services.interactive_request_scope():
@@ -1016,7 +1045,7 @@ def media_details(
                     media_id,
                     source,
                     language=metadata_resolution.metadata_language_default(
-                        request.user, detail_item
+                        request.user, detail_item, preference=preference,
                     ),
                     user=request.user,
                     **metadata_kwargs,
@@ -1029,7 +1058,7 @@ def media_details(
                 "Falling back to stored metadata for media_id=%s due to provider API error",
                 media_id,
             )
-            media_metadata = stored_metadata_fallback(detail_item)
+            media_metadata = stored_metadata_fallback(detail_item, include_children=bool(identity))
 
     if isinstance(media_metadata, dict):
         media_metadata.update(Item.title_fields_from_metadata(media_metadata))
@@ -1085,6 +1114,7 @@ def media_details(
     )
     if (
         render_secondary_only
+        and allow_provider_refetch
         and should_refresh_tmdb_titles
         and _detail_refetch_allowed("titles", source, tracking_media_type, media_id)
     ):
@@ -1094,7 +1124,7 @@ def media_details(
             media_id,
             source,
             language=metadata_resolution.metadata_language_default(
-                request.user, detail_item
+                request.user, detail_item, preference=preference,
             ),
             user=request.user,
         )
@@ -1111,6 +1141,7 @@ def media_details(
     )
     if (
         render_secondary_only
+        and allow_provider_refetch
         and should_refresh_tmdb_tv_credits
         and _detail_refetch_allowed("credits", source, tracking_media_type, media_id)
     ):
@@ -1120,7 +1151,7 @@ def media_details(
             media_id,
             source,
             language=metadata_resolution.metadata_language_default(
-                request.user, detail_item
+                request.user, detail_item, preference=preference,
             ),
             user=request.user,
         )
@@ -1128,6 +1159,7 @@ def media_details(
             media_metadata.update(Item.title_fields_from_metadata(media_metadata))
 
     identity_media_metadata = media_metadata
+    rt_metadata = media_metadata
 
     if render_secondary_only and detail_item and isinstance(media_metadata, dict):
         title_fields = Item.title_fields_from_metadata(
@@ -1220,7 +1252,9 @@ def media_details(
             or custom_metadata.supports_custom_provider(media_type)
         )
     )
-    if render_secondary_only and should_resolve_metadata:
+    if render_secondary_only and should_resolve_metadata and not (
+        field_selection and field_selection["stored_only"]
+    ):
         metadata_resolution_result = metadata_resolution.resolve_detail_metadata(
             request.user if request.user.is_authenticated else None,
             item=detail_item,
@@ -1232,6 +1266,7 @@ def media_details(
             retry_max_retries=detail_db_max_retries,
             on_persistence_deferred=_mark_detail_persistence_deferred,
             persist_links=False,
+            preference=preference,
         )
         media_metadata = metadata_resolution_result.header_metadata
         media_metadata.update(
@@ -1300,6 +1335,7 @@ def media_details(
     )
     if (
         render_secondary_only
+        and allow_provider_refetch
         and should_refresh_igdb_game_studios
         and _detail_refetch_allowed("studios", source, tracking_media_type, media_id)
     ):
@@ -1406,8 +1442,15 @@ def media_details(
     trakt_score = _build_trakt_popularity_context(detail_item, media_type)
     imdb_score = _build_imdb_rating_context(detail_item, media_type)
     mal_score = _build_mal_rating_context(detail_item, media_type)
-    opencritic_score = _build_opencritic_context(detail_item, media_type)
-    if media_type == MediaTypes.GAME.value:
+    rating_selection = field_selection or metadata_preferences(None if public_view else request.user)
+    trakt_score = visible_rating(rating_selection, "trakt", trakt_score)
+    imdb_score = visible_rating(rating_selection, "imdb", imdb_score)
+    mal_score = visible_rating(rating_selection, "mal", mal_score)
+    opencritic_score = visible_rating(
+        rating_selection, "opencritic", _build_opencritic_context(detail_item, media_type),
+    )
+    rt_visible = visible_rating(rating_selection, "rottentomatoes", True)
+    if media_type == MediaTypes.GAME.value and visible_rating(rating_selection, "opencritic", True):
         _best_effort_detail_followup(
             lambda: opencritic_scores.queue_refresh(detail_item, request.user),
             operation_name="OpenCritic refresh enqueue",
@@ -1481,7 +1524,8 @@ def media_details(
         # Old provider cache entries may include plain author names but no authors_full
         # IDs, which prevents author links from rendering.
         should_refresh_author_cache = (
-            not authors_linked
+            allow_provider_refetch
+            and not authors_linked
             and detail_item is not None
             and any(details_payload.get(key) for key in author_detail_keys)
             and not isinstance(media_metadata.get("authors_full"), list)
@@ -1570,6 +1614,8 @@ def media_details(
     ):
         media_metadata["image"] = detail_item.image
 
+    media_metadata = apply_detail_selection(request, media_metadata, field_selection)
+
     # For TV shows and grouped anime, enrich season cards from season-detail metadata.
     if media_type in (MediaTypes.TV.value, MediaTypes.ANIME.value) and isinstance(
         media_metadata,
@@ -1645,10 +1691,11 @@ def media_details(
                 media_id,
                 media_type,
                 source,
+                item_id=addressed_item.pk if addressed_item else None,
             ),
         )
         if user_medias:
-            user_medias.sort(key=helpers.entry_activity_key, reverse=True)
+            user_medias.sort(key=helpers.current_entry_key, reverse=True)
         current_instance = user_medias[0] if user_medias else None
 
     if current_instance is not None:
@@ -1669,7 +1716,12 @@ def media_details(
     ):
         runtime_media = current_instance
         if runtime_media is None and detail_item is not None:
-            runtime_model = apps.get_model(app_label="app", model_name=media_type)
+            # Grouped anime is a show row under an anime route, so the
+            # wrapper follows the item's type.
+            runtime_model = apps.get_model(
+                app_label="app",
+                model_name=detail_item.media_type,
+            )
             runtime_media = runtime_model(item=detail_item)
 
         if runtime_media is not None and isinstance(media_metadata, dict):
@@ -1813,6 +1865,7 @@ def media_details(
                 media_id,
                 media_type,
                 source,
+                item_id=addressed_item.pk if addressed_item else None,
             ),
         )
         notes_entries = [
@@ -1978,7 +2031,7 @@ def media_details(
                     tmdb_media_id,
                     Sources.TMDB.value,
                     language=metadata_resolution.metadata_language_default(
-                        request.user, detail_item
+                        request.user, detail_item, preference=preference,
                     ),
                 )
             except services.ProviderAPIError:
@@ -2088,6 +2141,7 @@ def media_details(
             and detail_item.media_type == MediaTypes.ANIME.value
             and display_provider in {Sources.TMDB.value, Sources.TVDB.value}
             and grouped_preview
+            and (grouped_preview_target or {}).get("season_number") is not None
             and Anime.objects.filter(user=request.user, item=detail_item).exists()
         )
 
@@ -2135,6 +2189,26 @@ def media_details(
     book_formats = (
         [] if public_view else build_book_formats(request.user, detail_item)
     )
+    rt_extras_url = (
+        reverse(
+            "rt_extras",
+            kwargs={
+                "source": source,
+                "media_type": media_type,
+                "media_id": media_id,
+            },
+        )
+        if media_type in rottentomatoes.LINKED_MEDIA_TYPES
+        and rt_visible and not (field_selection and field_selection["stored_only"])
+        else None
+    )
+    plex_extras_url = build_plex_extras_url(
+        request.user,
+        source,
+        media_type,
+        media_id,
+        secondary=render_secondary_only,
+    )
     context = {
         "user": request.user,
         "media": media_metadata,
@@ -2164,15 +2238,26 @@ def media_details(
         "imdb_score": imdb_score,
         "mal_score": mal_score,
         "opencritic_score": opencritic_score,
+        "observed_rating_chips": observed_rating_chips(field_selection, exclude={
+            display_provider if media_metadata.get("score_count") is not None else None,
+            "trakt" if trakt_score else None, "imdb" if imdb_score else None,
+            "mal" if mal_score else None,
+        }),
+        "rt_scores": (
+            rottentomatoes.cached_scores(rt_metadata, item=detail_item) if rt_visible else {}
+        ),
         "game_lengths": game_lengths,
-        "youtube_watch": (
-            youtube_game_watch.watched_for_game(request.user, detail_item)
+        "youtube_watch_url": (
+            reverse(
+                "api_media_detail_page",
+                kwargs={"media_type": media_type, "source": detail_item.source, "media_id": detail_item.media_id},
+            )
             if render_secondary_only
             and media_type == MediaTypes.GAME.value
             and detail_item
             and request.user.is_authenticated
             and not public_view
-            else None
+            else ""
         ),
         "game_lengths_pending": game_lengths_refresh_pending
         and not (game_lengths and game_lengths.get("available")),
@@ -2198,7 +2283,12 @@ def media_details(
             item=detail_item,
             # The secondary fragment has no links menu, so it skips the lookups.
             viewer=None if public_view or render_secondary_only else request.user,
+            deferred_links=bool(rt_extras_url or plex_extras_url),
+            rt_metadata=rt_metadata,
+            rt_item=detail_item,
         ),
+        "rt_extras_url": rt_extras_url,
+        "plex_extras_url": plex_extras_url,
         "detail_tag_sections": build_detail_tag_sections(
             media_metadata,
             detail_item,

@@ -13,7 +13,7 @@ from django.db import transaction
 from django.db.models.signals import post_save, pre_save
 from django.utils import timezone
 
-from app.models import TV, Episode, Movie
+from app.models import TV, Episode, Movie, Season
 from app.services.episode_scores import episode_scores_changed
 from integrations.models import RatingSyncEdit
 from integrations.state.outbound import enqueue_rating_change
@@ -37,8 +37,10 @@ def rating_edit(view=None, *, implicit_clear=False):
     def wrapped(*args, **kwargs):
         request = args[0] if hasattr(args[0], "user") else args[1]
         data = request.data if hasattr(request, "data") else request.POST
+        # A custom-scale save sends `criteria` and derives the score from them.
+        carries_rating = "score" in data or "criteria" in data
         if (
-            "score" not in data and not implicit_clear
+            not carries_rating and not implicit_clear
         ) or not request.user.is_authenticated:
             return view(*args, **kwargs)
         with transaction.atomic():
@@ -119,7 +121,7 @@ def record_episode_rating_edits(sender, *, episodes, score, user_id, **kwargs):
         record_rating_edit(user_id, episode.item, score)
 
 
-for _model in (Movie, TV, Episode):
+for _model in (Movie, TV, Season, Episode):
     pre_save.connect(
         _before_save, sender=_model, dispatch_uid=f"rating_before_{_model._meta.label}"
     )

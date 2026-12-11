@@ -166,7 +166,7 @@ function Feedback({ host, props }) {
   }, [host, state]);
   const data = window.Alpine?.$data(host);
   return <DiscoverFeedback {...state} labels={props.labels} palette={palette}
-    toastStyle={{ position: 'fixed', top: 96, left: 0, right: 0, zIndex: 50, marginHorizontal: 16 }}
+    toastStyle={{ position: 'fixed', top: 96, left: 'var(--rail-left, 0px)', right: 'var(--rail-right, 0px)', zIndex: 50, marginHorizontal: 16 }}
     onDismissRefreshStatus={() => data?.dismissRefreshStatus?.()}
     onDismissToast={() => data?.dismissToast?.()}
     onUndo={() => data?.undoAction?.()} />;

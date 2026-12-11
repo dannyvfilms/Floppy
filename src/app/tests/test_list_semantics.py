@@ -44,7 +44,7 @@ WEB, API, HOME, LIST = "web", "api", "home", "list"
 ALL_SURFACES = (WEB, API, HOME)
 API_PAGE = 30  # what the Expo library asks for (libraryTransportCore.js)
 HOME_PAGE = 14
-MOVIE, GAME, BOOK, TV = "movie", "game", "book", "tv"
+MOVIE, GAME, BOOK, TV, VIDEO = "movie", "game", "book", "tv", "video"
 
 
 @dataclass(frozen=True)
@@ -315,6 +315,9 @@ FILTERS = (
     FilterCase("search", MOVIE, {"search": "AN"},
                _movies(lambda i: "an" in fx.title(i).lower()),
                "Titles containing the text, ignoring case."),
+    FilterCase("title", MOVIE, {"title": "AN", "title_mode": "starts_with"},
+               _movies(lambda i: fx.title(i).lower().startswith("an")),
+               "Titles starting with the text, ignoring case."),
     FilterCase("initial", MOVIE, {"initial": "b"},
                _movies(lambda i: fx.title(i).startswith("B")),
                "Titles starting with B (the A to Z rail)."),
@@ -364,6 +367,20 @@ FILTERS = (
                frozenset({"Low Tide", "Kite Weather"}), "Books by that author, ignoring case."),
     FilterCase("progress", TV, {"progress": "caught_up"},
                frozenset({"Copper Line"}), "Watched everything aired so far."),
+    FilterCase("video_format", VIDEO, {"video_format": "short"},
+               frozenset({"Alpha Short"}), "Short-form videos only."),
+    FilterCase("video_format", VIDEO, {"video_format": "regular"},
+               frozenset({"Beta Regular", "Zeta Manual"}),
+               "Regular videos from any provider; a manual-source video reads the same."),
+    FilterCase("video_format", VIDEO, {"video_format": "live"},
+               frozenset({"Gamma Live"}), "Livestreams only."),
+    FilterCase("video_format", VIDEO, {"video_format": "archive"},
+               frozenset({"Delta Replay"}), "Livestream replays only."),
+    FilterCase("video_format", VIDEO, {"video_format": "unknown"},
+               frozenset({"Epsilon Unknown"}),
+               "Unclassified videos only; unknown is never read as regular."),
+    FilterCase("video_format", VIDEO, {"video_format": "regular", "source": "manual"},
+               frozenset({"Zeta Manual"}), "Combines with the other filters."),
 )
 
 EXEMPT_FILTERS = {

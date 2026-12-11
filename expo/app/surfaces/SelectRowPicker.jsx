@@ -15,3 +15,6 @@ export function renderSelectRowPicker({ label = 'Calendar Type', value, options,
     triggerTextStyle={{ color: palette.textSecondary, fontSize: 16 }}
     indicator={<Text style={{ color: palette.textMuted, fontSize: 13, lineHeight: 8, textAlign: 'center' }}>{'⌃\n⌄'}</Text>} />;
 }
+
+// The shared grouped rows provide the checked choices on Android and web.
+export const renderMultiSelectRowPicker = undefined;

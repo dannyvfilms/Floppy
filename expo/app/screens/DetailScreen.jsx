@@ -3,6 +3,8 @@ import { Image, Linking, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DetailView } from '../../../frontend/pages/DetailView';
 import { shelfCardWidth } from '../../../frontend/ui/HomeShelves';
+import { detailSecondaryOrder } from '../../../frontend/ui/detailSecondaryModel';
+import { useDeferredYoutubeWatch } from '../../../frontend/ui/useDeferredYoutubeWatch';
 import WindowedRail from '../surfaces/WindowedRail';
 import { useMobileGridLayout } from '../data/useMobileGridLayout';
 import { useDevicePose } from '../data/useDevicePose';
@@ -14,7 +16,12 @@ import { useDetailFeatures } from '../surfaces/DetailFeatures';
 import { setShellPageType, ShellLayoutContext } from '../surfaces/shellContext';
 import { horizontalContentPadding } from '../safeAreaSpacing.mjs';
 import { getActiveAuthSession } from '../data/authSession';
-import { formatUserDate } from '../data/userDate';
+import { saveMetadataField, submitFloppyAction } from '../data/detailTransport';
+import { episodeActionPath, mediaPath, resolveServerUrl } from '../data/detailTransportCore';
+import { floppyActionKey } from '../../../frontend/ui/floppyIdentity';
+import { FloppyIdentityControls } from '../../../frontend/ui/MetadataReview';
+import { copyText } from '../../../frontend/ui/clipboard.native';
+import { formatUserDate, formatUserDateTime } from '../data/userDate';
 import { prepareDetailArtwork } from '../data/prepareDetailArtwork.mjs';
 import { palette } from '../theme';
 
@@ -48,7 +55,6 @@ export default function DetailScreen({ params, onBack, navigate }) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [actionBusy, setActionBusy] = useState(false);
-  const [version] = useState(0);
   // Orders page refreshes and on-screen changes: a refresh that started before
   // a newer tap is dropped, so a late answer never undoes what the viewer sees.
   const modelGate = useRef(null);
@@ -190,11 +196,7 @@ export default function DetailScreen({ params, onBack, navigate }) {
 
   function openExternal(url) {
     if (!url) return;
-    const serverUrl = getActiveAuthSession()?.serverUrl;
-    const target = String(url).startsWith('/') && serverUrl
-      ? new URL(url, serverUrl).toString()
-      : url;
-    Linking.openURL(target).catch(() => {});
+    Linking.openURL(resolveServerUrl(url, getActiveAuthSession()?.serverUrl)).catch(() => {});
   }
 
   function openVideo(video) {
@@ -206,10 +208,7 @@ export default function DetailScreen({ params, onBack, navigate }) {
     const identity = card?.identity;
     const request = getActiveAuthSession()?.request;
     if (!identity?.mediaType || !identity?.source || !identity?.mediaId || !request) return;
-    await request(`/api/v1/media/${encodeURIComponent(identity.mediaType)}/${encodeURIComponent(identity.source)}/${encodeURIComponent(identity.mediaId)}/`, {
-      method: 'PATCH',
-      json: { score },
-    });
+    await request(`${mediaPath(identity)}/`, { method: 'PATCH', json: { score } });
     refresh();
   }
 
@@ -218,11 +217,10 @@ export default function DetailScreen({ params, onBack, navigate }) {
     const request = getActiveAuthSession()?.request;
     if (!identity?.mediaId || !identity?.source || identity.seasonNumber == null
       || identity.episodeNumber == null || !request) return;
-    const path = `/api/v1/media/tv/${encodeURIComponent(identity.source)}/${encodeURIComponent(identity.mediaId)}/${encodeURIComponent(identity.seasonNumber)}/episodes/${encodeURIComponent(identity.episodeNumber)}/watch/`;
     setActionBusy(true);
     setError('');
     try {
-      await request(path, { method: key === 'unwatch' ? 'DELETE' : 'POST' });
+      await request(episodeActionPath(identity, 'watch'), { method: key === 'unwatch' ? 'DELETE' : 'POST' });
       refresh();
     } catch (cause) {
       setError(cause?.message || 'The episode action could not be completed.');
@@ -239,7 +237,7 @@ export default function DetailScreen({ params, onBack, navigate }) {
     setActionBusy(true);
     setError('');
     try {
-      await request(`/api/v1/media/tv/${encodeURIComponent(identity.source)}/${encodeURIComponent(identity.mediaId)}/${encodeURIComponent(identity.seasonNumber)}/episodes/${encodeURIComponent(identity.episodeNumber)}/score/`, {
+      await request(episodeActionPath(identity, 'score'), {
         method: 'PATCH', json: { score: storedScore(score, child.scaleMax) },
       });
       refresh();
@@ -255,10 +253,18 @@ export default function DetailScreen({ params, onBack, navigate }) {
     const identity = model?.identity;
     if (!identity?.media_type || !identity?.source || !identity?.media_id || !request) return;
     const parentType = identity.parent_media_type || identity.media_type;
-    const base = `/api/v1/media/${encodeURIComponent(parentType)}/${encodeURIComponent(identity.source)}/${encodeURIComponent(identity.media_id)}/`;
+    const target = {
+      mediaType: identity.media_type,
+      source: identity.source,
+      mediaId: identity.media_id,
+      seasonNumber: identity.season_number,
+      episodeNumber: identity.episode_number,
+    };
     const path = identity.media_type === 'episode'
-      ? `${base}${encodeURIComponent(identity.season_number)}/episodes/${encodeURIComponent(identity.episode_number)}/score/`
-      : identity.media_type === 'season' ? `${base}${encodeURIComponent(identity.season_number)}/` : base;
+      ? episodeActionPath(target, 'score')
+      : identity.media_type === 'season'
+        ? `/api/v1/media/${encodeURIComponent(parentType)}/${encodeURIComponent(identity.source)}/${encodeURIComponent(identity.media_id)}/${encodeURIComponent(identity.season_number)}/`
+        : `${mediaPath({ ...target, mediaType: parentType })}/`;
     const previous = model.viewerRating?.value ?? null;
     setError('');
     // The rating shows at once; a failed save puts the previous one back.
@@ -288,7 +294,6 @@ export default function DetailScreen({ params, onBack, navigate }) {
     model: dataReady ? model : (pendingModel || model),
     ready: Boolean(item) && !loadFailed,
     dataReady,
-    version,
     refresh,
     optimistic,
     navigate,
@@ -306,8 +311,13 @@ export default function DetailScreen({ params, onBack, navigate }) {
 
   const children = actionableModel?.children;
   const hasChildren = Boolean(children?.seasons?.length || children?.episodes?.length || children?.issues?.length);
+  const pageLoading = loading || (features.enabled && !features.headerReady);
+  const showTime = detailSecondaryOrder(model.secondary?.layout, ['game_lengths'], 'content').length > 0;
+  const youtubeWatchPath = !pageLoading && dataReady && showTime ? model.youtubeWatchPath : null;
+  const youtubeWatch = useDeferredYoutubeWatch(youtubeWatchPath, getActiveAuthSession()?.request);
   const viewModel = {
     ...actionableModel,
+    secondary: youtubeWatchPath ? { ...actionableModel.secondary, youtubeWatch } : actionableModel.secondary,
     // A film has no seasons, episodes or issues: the web page shows no such section.
     children: hasChildren && !features.replacesChildren ? {
       ...children,
@@ -338,6 +348,8 @@ export default function DetailScreen({ params, onBack, navigate }) {
     });
   }
 
+  const canonicalUrl = model?.floppy?.canonical_url;
+  const serverUrl = getActiveAuthSession()?.serverUrl;
   return <Screen onBack={onBack} chrome={false} artworkBleed
     contentStyle={{ paddingTop: heroViewport.headerHeight }}>
     <DetailView
@@ -346,8 +358,9 @@ export default function DetailScreen({ params, onBack, navigate }) {
       shelfCardWidth={shelfCardWidth(viewportWindow.width, mobileGridLayout)}
       railComponent={WindowedRail}
       labels={model.labels}
+      renderSynopsis={model.synopsis?.intentionallyBlank ? () => null : undefined}
       palette={palette}
-      loading={loading || (features.enabled && !features.headerReady)}
+      loading={pageLoading}
       error={error}
       hideContent={loadFailed}
       onRetry={item ? () => setAttempt(value => value + 1) : undefined}
@@ -363,8 +376,26 @@ export default function DetailScreen({ params, onBack, navigate }) {
       onOpenPerson={model?.identity?.source ? openPerson : undefined}
       onOpenStudio={openStudio}
       actionsSlot={features.actionsSlot}
-      scoreSlot={features.headerSlot || features.scoreSlot
-        ? <>{features.headerSlot}{features.scoreSlot}</> : null}
+      scoreSlot={features.headerSlot || features.scoreSlot || model?.floppy?.metadata_archived
+        ? <>{features.headerSlot}{features.scoreSlot}{model?.floppy?.metadata_archived ? <FloppyIdentityControls
+          key={model.floppy.floppy_id}
+          // Only an archived record, which has no Track sheet, shows these on the page.
+          // Expo opens typed identities directly. Legacy bookmark choices belong to the web route.
+          model={{ ...model.floppy,
+            canonical_url: resolveServerUrl(canonicalUrl, serverUrl),
+            watches: model.floppy.metadata_archived ? model.floppy.watches?.map(watch => ({
+              ...watch, date_label: formatUserDateTime(watch.played_at),
+            })) : undefined,
+          }}
+          palette={palette} onCopy={copyText}
+          onSaveField={async (field, value) => {
+            await saveMetadataField(model.floppy.metadata_field_url_template, field, value);
+            await refresh({ artwork: ['poster', 'backdrop', 'logo', 'episode_thumbnail'].includes(field) });
+          }}
+          onAction={async (command, payload) => {
+            await submitFloppyAction(model.floppy.identity_actions[floppyActionKey(command, payload)], payload);
+            await refresh();
+          }} /> : null}</> : null}
       sectionSlots={features.sectionSlots}
       collectedPlatforms={features.collectedPlatforms}
       childSlots={features.childSlots}

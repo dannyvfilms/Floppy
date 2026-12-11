@@ -40,6 +40,7 @@
       },
     ),
     showModal: false,
+    listInfoOpen: false,
     isOrderEditing: false,
     canEdit: {% if can_edit %}true{% else %}false{% endif %},
     editMode: {{ smart_edit_mode|yesno:'true,false' }},
@@ -87,7 +88,7 @@
     listLabelFor(id) {
       const dataEl = document.getElementById('smart-filter-data');
       const data = dataEl ? JSON.parse(dataEl.textContent) : {};
-      const match = (data.lists || []).find((option) => option.id === id);
+      const match = (data.lists || []).find((option) => String(option.id) === String(id));
       {% blocktranslate with id="__ID__" asvar media_list_id_label %}List {{ id }}{% endblocktranslate %}return match ? match.label : '{{ media_list_id_label|escapejs }}'.replace('__ID__', id);
     },
     extraFilterLabels() {
@@ -163,7 +164,9 @@
     });
     $watch('isOrderEditing', v => v ? initListSortable(layout) : destroyListSortable());
   "
-  @list-count-updated.camel.window="itemsCount = Number($event.detail.count)">
+  @list-count-updated.camel.window="itemsCount = Number($event.detail.count)"
+  @open-list-edit-modal.window="showModal = true"
+  @open-list-information.window="listInfoOpen = true">
 
     {% if can_edit %}
       <div x-data="bulkSelection('smart-list-bulk-action-data', 'bulk-action-refresh')">
@@ -173,6 +176,7 @@
       <div class="w-full min-w-0">
         <div class="mb-2 flex flex-wrap items-center gap-3">
           <h1 class="text-3xl font-bold">{{ custom_list.name }}</h1>
+          {% include "lists/components/list_information_trigger.html" %}
         </div>
         <div class="mb-3 text-sm font-medium text-[var(--color-text-muted)]">
           <div class="flex flex-wrap items-center gap-y-1">
@@ -197,291 +201,15 @@
         </div>
       </div>
 
-      {% if can_edit %}
-        <div class="hidden sm:flex mb-4 items-center gap-2">
-          <div class="relative inline-flex" x-data="{ open: false }" @click.outside="open = false">
-            {% if smart_edit_mode %}
-              <a href="{% url 'list_detail' custom_list.public_reference %}"
-                 class="h-10 inline-flex items-center gap-2 px-4 bg-indigo-600 text-white rounded-l-md hover:bg-indigo-700 transition-colors cursor-pointer border-r border-indigo-500 whitespace-nowrap">
-                {% include "app/icons/checkmark.svg" with classes="w-4 h-4" %}
-                <span class="text-sm">{% translate "Done Editing" %}</span>
-              </a>
-            {% else %}
-              <a href="{% url 'list_detail' custom_list.public_reference %}?edit_smart_rules=1"
-                 class="h-10 inline-flex items-center gap-2 px-4 bg-indigo-600 text-white rounded-l-md hover:bg-indigo-700 transition-colors cursor-pointer border-r border-indigo-500 whitespace-nowrap">
-                {% include "app/icons/edit.svg" with classes="w-4 h-4" %}
-                <span class="text-sm">{% translate "Edit Smart Rules" %}</span>
-              </a>
-            {% endif %}
-            <button @click="open = !open"
-                    class="h-10 inline-flex items-center px-2 bg-indigo-600 text-white rounded-r-md hover:bg-indigo-700 transition-colors cursor-pointer"
-                    aria-label="{% translate "More list actions" %}"
-                    type="button">
-              {% include "app/icons/chevron-down.svg" with classes="w-4 h-4" %}
-            </button>
-            <div class="absolute right-0 top-full mt-2 py-1 w-60 bg-[var(--color-surface-strong)] rounded-md shadow-lg overflow-hidden z-50 border border-gray-700"
-                 x-cloak
-                 x-show="open"
-                 x-transition:enter="transition ease-out duration-100"
-                 x-transition:enter-start="transform opacity-0 scale-95"
-                 x-transition:enter-end="transform opacity-100 scale-100"
-                 x-transition:leave="transition ease-in duration-75"
-                 x-transition:leave-start="transform opacity-100 scale-100"
-                 x-transition:leave-end="transform opacity-0 scale-95">
-              {% if request.user.is_authenticated %}
-                {% include "lists/components/sidebar_pin_action.html" %}
-              {% endif %}
-              {% if custom_list.can_recommend %}
-                {% if recommendation_count > 0 %}
-                  <a href="{% url 'list_recommendations' custom_list.id %}"
-                     class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
-                    {% translate "View Recommendations" %}
-                  </a>
-                  <a href="{% url 'recommend_item' custom_list.id %}"
-                     class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
-                    {% translate "Recommend Item" %}
-                  </a>
-                {% else %}
-                  <a href="{% url 'recommend_item' custom_list.id %}"
-                     class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
-                    {% translate "Recommend Item" %}
-                  </a>
-                {% endif %}
-              {% endif %}
-              <a href="{% url 'list_activity' custom_list.id %}"
-                 class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
-                {% translate "View Activity History" %}
-              </a>
-              <button class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
-                      @click="open = false; showModal = true"
-                      type="button">
-                {% translate "Edit List" %}
-              </button>
-              <a href="{% url 'list_export_csv' custom_list.public_reference %}"
-                 class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
-                {% translate "Export as CSV" %}
-              </a>
-            </div>
-          </div>
-          {% include "lists/components/bulk_select_button.html" %}
-          {% include "lists/components/media_type_breakdown_button.html" %}
-        </div>
-      {% elif custom_list.can_recommend %}
-        <div class="hidden sm:flex mb-4 items-center gap-2">
-          <div class="relative inline-flex" x-data="{ open: false }" @click.outside="open = false">
-            {% if recommendation_count > 0 %}
-              <a href="{% url 'list_recommendations' custom_list.id %}"
-                 class="h-10 inline-flex items-center gap-2 px-4 bg-indigo-600 text-white rounded-l-md hover:bg-indigo-700 transition-colors cursor-pointer border-r border-indigo-500 whitespace-nowrap">
-                {% include "app/icons/bell.svg" with classes="w-4 h-4" %}
-                <span class="text-sm">{% translate "View Recommendations" %}</span>
-              </a>
-            {% else %}
-              <a href="{% url 'recommend_item' custom_list.id %}"
-                 class="h-10 inline-flex items-center gap-2 px-4 bg-indigo-600 text-white rounded-l-md hover:bg-indigo-700 transition-colors cursor-pointer border-r border-indigo-500 whitespace-nowrap">
-                {% include "app/icons/list-add.svg" with classes="w-4 h-4" %}
-                <span class="text-sm">{% translate "Recommend Item" %}</span>
-              </a>
-            {% endif %}
-            <button @click="open = !open"
-                    class="h-10 inline-flex items-center px-2 bg-indigo-600 text-white rounded-r-md hover:bg-indigo-700 transition-colors cursor-pointer"
-                    aria-label="{% translate "More list actions" %}"
-                    type="button">
-              {% include "app/icons/chevron-down.svg" with classes="w-4 h-4" %}
-            </button>
-            <div class="absolute right-0 top-full mt-2 py-1 w-60 bg-[var(--color-surface-strong)] rounded-md shadow-lg overflow-hidden z-50 border border-gray-700"
-                 x-cloak
-                 x-show="open"
-                 x-transition:enter="transition ease-out duration-100"
-                 x-transition:enter-start="transform opacity-0 scale-95"
-                 x-transition:enter-end="transform opacity-100 scale-100"
-                 x-transition:leave="transition ease-in duration-75"
-                 x-transition:leave-start="transform opacity-100 scale-100"
-                 x-transition:leave-end="transform opacity-0 scale-95">
-              {% if request.user.is_authenticated %}
-                {% include "lists/components/sidebar_pin_action.html" %}
-              {% endif %}
-              {% if recommendation_count > 0 %}
-                <a href="{% url 'recommend_item' custom_list.id %}"
-                   class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
-                  {% translate "Recommend Item" %}
-                </a>
-              {% else %}
-                <a href="{% url 'list_recommendations' custom_list.id %}"
-                   class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
-                  {% translate "View Recommendations" %}
-                </a>
-              {% endif %}
-              <a href="{% url 'list_activity' custom_list.id %}"
-                 class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
-                {% translate "View Activity History" %}
-              </a>
-              <a href="{% url 'list_export_csv' custom_list.public_reference %}"
-                 class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
-                {% translate "Export as CSV" %}
-              </a>
-            </div>
-          </div>
-          {% include "lists/components/bulk_select_button.html" %}
-          {% include "lists/components/media_type_breakdown_button.html" %}
-        </div>
-      {% else %}
-        <div class="hidden sm:flex mb-4 items-center gap-2">
-          <a href="{% url 'list_export_csv' custom_list.public_reference %}"
-             class="h-10 inline-flex items-center gap-2 px-4 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors cursor-pointer whitespace-nowrap">
-            {% include "app/icons/export.svg" with classes="w-4 h-4" %}
-            <span class="text-sm">{% translate "Export as CSV" %}</span>
-          </a>
-          {% if media_type_breakdown %}
-            {% include "lists/components/media_type_breakdown_button.html" %}
-          {% endif %}
-        </div>
-      {% endif %}
+      {% include "lists/components/list_actions.html" %}
+      {% include "lists/components/list_information_trigger.html" with list_info_variant="mobile" %}
     </div>
-
-    {% if can_edit %}
-      <div class="mb-4 sm:hidden flex items-center gap-2">
-        <div class="relative inline-flex flex-1 min-w-0" x-data="{ open: false }" @click.outside="open = false">
-          {% if smart_edit_mode %}
-            <a href="{% url 'list_detail' custom_list.public_reference %}"
-               class="h-10 inline-flex flex-1 min-w-0 items-center justify-center gap-2 px-4 bg-indigo-600 text-white rounded-l-md hover:bg-indigo-700 transition-colors cursor-pointer border-r border-indigo-500 whitespace-nowrap">
-              {% include "app/icons/checkmark.svg" with classes="w-4 h-4" %}
-              <span class="text-sm">{% translate "Done Editing" %}</span>
-            </a>
-          {% else %}
-            <a href="{% url 'list_detail' custom_list.public_reference %}?edit_smart_rules=1"
-               class="h-10 inline-flex flex-1 min-w-0 items-center justify-center gap-2 px-4 bg-indigo-600 text-white rounded-l-md hover:bg-indigo-700 transition-colors cursor-pointer border-r border-indigo-500 whitespace-nowrap">
-              {% include "app/icons/edit.svg" with classes="w-4 h-4" %}
-              <span class="text-sm">{% translate "Edit Smart Rules" %}</span>
-            </a>
-          {% endif %}
-          <button @click="open = !open"
-                  class="h-10 inline-flex shrink-0 items-center px-3 bg-indigo-600 text-white rounded-r-md hover:bg-indigo-700 transition-colors cursor-pointer"
-                  aria-label="{% translate "More list actions" %}"
-                  type="button">
-            {% include "app/icons/chevron-down.svg" with classes="w-4 h-4" %}
-          </button>
-          <div class="absolute right-0 top-full mt-2 py-1 w-60 bg-[var(--color-surface-strong)] rounded-md shadow-lg overflow-hidden z-50 border border-gray-700"
-               x-cloak
-               x-show="open"
-               x-transition:enter="transition ease-out duration-100"
-               x-transition:enter-start="transform opacity-0 scale-95"
-               x-transition:enter-end="transform opacity-100 scale-100"
-               x-transition:leave="transition ease-in duration-75"
-               x-transition:leave-start="transform opacity-100 scale-100"
-               x-transition:leave-end="transform opacity-0 scale-95">
-              {% if request.user.is_authenticated %}
-                {% include "lists/components/sidebar_pin_action.html" %}
-              {% endif %}
-            {% if custom_list.can_recommend %}
-              {% if recommendation_count > 0 %}
-                <a href="{% url 'list_recommendations' custom_list.id %}"
-                   class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
-                  {% translate "View Recommendations" %}
-                </a>
-                <a href="{% url 'recommend_item' custom_list.id %}"
-                   class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
-                  {% translate "Recommend Item" %}
-                </a>
-              {% else %}
-                <a href="{% url 'recommend_item' custom_list.id %}"
-                   class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
-                  {% translate "Recommend Item" %}
-                </a>
-              {% endif %}
-            {% endif %}
-            <a href="{% url 'list_activity' custom_list.id %}"
-               class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
-              {% translate "View Activity History" %}
-            </a>
-            <button class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
-                    @click="open = false; showModal = true"
-                    type="button">
-              {% translate "Edit List" %}
-            </button>
-            <a href="{% url 'list_export_csv' custom_list.public_reference %}"
-               class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
-              {% translate "Export as CSV" %}
-            </a>
-          </div>
-        </div>
-        {% include "lists/components/bulk_select_button.html" %}
-        {% include "lists/components/media_type_breakdown_button.html" %}
-      </div>
-    {% elif custom_list.can_recommend %}
-      <div class="mb-4 sm:hidden flex items-center gap-2">
-        <div class="relative inline-flex flex-1 min-w-0" x-data="{ open: false }" @click.outside="open = false">
-          {% if recommendation_count > 0 %}
-            <a href="{% url 'list_recommendations' custom_list.id %}"
-               class="h-10 inline-flex flex-1 min-w-0 items-center justify-center gap-2 px-4 bg-indigo-600 text-white rounded-l-md hover:bg-indigo-700 transition-colors cursor-pointer border-r border-indigo-500 whitespace-nowrap">
-              {% include "app/icons/bell.svg" with classes="w-4 h-4" %}
-              <span class="text-sm">{% translate "View Recommendations" %}</span>
-            </a>
-          {% else %}
-            <a href="{% url 'recommend_item' custom_list.id %}"
-               class="h-10 inline-flex flex-1 min-w-0 items-center justify-center gap-2 px-4 bg-indigo-600 text-white rounded-l-md hover:bg-indigo-700 transition-colors cursor-pointer border-r border-indigo-500 whitespace-nowrap">
-              {% include "app/icons/list-add.svg" with classes="w-4 h-4" %}
-              <span class="text-sm">{% translate "Recommend Item" %}</span>
-            </a>
-          {% endif %}
-          <button @click="open = !open"
-                  class="h-10 inline-flex shrink-0 items-center px-3 bg-indigo-600 text-white rounded-r-md hover:bg-indigo-700 transition-colors cursor-pointer"
-                  aria-label="{% translate "More list actions" %}"
-                  type="button">
-            {% include "app/icons/chevron-down.svg" with classes="w-4 h-4" %}
-          </button>
-          <div class="absolute right-0 top-full mt-2 py-1 w-60 bg-[var(--color-surface-strong)] rounded-md shadow-lg overflow-hidden z-50 border border-gray-700"
-               x-cloak
-               x-show="open"
-               x-transition:enter="transition ease-out duration-100"
-               x-transition:enter-start="transform opacity-0 scale-95"
-               x-transition:enter-end="transform opacity-100 scale-100"
-               x-transition:leave="transition ease-in duration-75"
-               x-transition:leave-start="transform opacity-100 scale-100"
-               x-transition:leave-end="transform opacity-0 scale-95">
-              {% if request.user.is_authenticated %}
-                {% include "lists/components/sidebar_pin_action.html" %}
-              {% endif %}
-            {% if recommendation_count > 0 %}
-              <a href="{% url 'recommend_item' custom_list.id %}"
-                 class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
-                {% translate "Recommend Item" %}
-              </a>
-            {% else %}
-              <a href="{% url 'list_recommendations' custom_list.id %}"
-                 class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
-                {% translate "View Recommendations" %}
-              </a>
-            {% endif %}
-            <a href="{% url 'list_activity' custom_list.id %}"
-               class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
-              {% translate "View Activity History" %}
-            </a>
-            <a href="{% url 'list_export_csv' custom_list.public_reference %}"
-               class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
-              {% translate "Export as CSV" %}
-            </a>
-          </div>
-        </div>
-        {% include "lists/components/bulk_select_button.html" %}
-        {% include "lists/components/media_type_breakdown_button.html" %}
-      </div>
-    {% else %}
-      <div class="mb-4 sm:hidden flex items-center gap-2">
-        <a href="{% url 'list_export_csv' custom_list.public_reference %}"
-           class="h-10 inline-flex items-center gap-2 px-4 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors cursor-pointer whitespace-nowrap">
-          {% include "app/icons/export.svg" with classes="w-4 h-4" %}
-          <span class="text-sm">{% translate "Export as CSV" %}</span>
-        </a>
-        {% if media_type_breakdown %}
-          {% include "lists/components/media_type_breakdown_button.html" %}
-        {% endif %}
-      </div>
-    {% endif %}
     {% if custom_list.description %}<p class="mb-6 text-[var(--color-text-muted)]">{{ custom_list.description }}</p>{% endif %}
 
     {% if can_edit %}
       {% include "lists/components/list_form.html" %}
     {% endif %}
+    {% include "lists/components/list_information.html" %}
 
     {% if smart_edit_mode %}
       <p class="text-sm text-[var(--color-link)] mb-3">{% translate "Editing smart rules updates this list automatically." %}</p>
@@ -584,7 +312,7 @@
         delay: 100,
         delayOnTouchOnly: true,
         onEnd() {
-          const els = container.querySelectorAll('[data-item-id]');
+          const els = container.querySelectorAll(':scope > [data-item-id]');
           const ids = Array.from(els).map(el => el.dataset.itemId);
           const params = new URLSearchParams(ids.map(id => ['item_ids[]', id]));
           fetch('{% url "list_reorder_all" custom_list.id %}', {

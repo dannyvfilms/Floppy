@@ -213,7 +213,10 @@ def _barcode_owned_items(user, media_type, query):
             stored = re.sub(r"[\s-]", "", str((values or {}).get(field_id) or ""))
             if stored.upper().startswith(code):
                 item_ids[item_id] = None
-    return list(Item.objects.filter(id__in=item_ids).order_by("title", "id"))
+    return list(
+        Item.objects.filter(id__in=item_ids)
+        .select_related("floppy_identity").order_by("title", "id")
+    )
 
 
 def _merge_by_title(entries, extra_items, limit):
@@ -1869,6 +1872,8 @@ def build_search_results_props(context):
         "title": gettext("Search results"),
         "query": query,
         "mediaType": media_type,
+        # A row title opens that one row as a grid (`/search?...&grid=<rowId>`).
+        "focusRowId": (request.GET.get("grid") if request else None) or None,
         "state": "ready" if rows or online_sources else "empty",
         "rows": rows,
         "onlineSources": [

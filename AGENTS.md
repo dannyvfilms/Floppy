@@ -1,5 +1,26 @@
 # Coding Agent Instructions
 
+## Mandatory issue-filing gate
+
+This gate applies to every GitHub issue created by an agent, script or API,
+including issue-only requests that do not involve a code checkout or PR.
+
+- **Before creation:** read [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md)
+  and the applicable linked issue form. Use its title prefix, exact headings and
+  dropdown answers, and follow its diagnostic and installed-version requirements.
+  Do not substitute a custom issue structure. Research and acceptance criteria
+  belong inside the form's existing sections.
+- **After creation:** fetch the issue and verify its bug/feature label and
+  applicable area/category label against the selected dropdown answer.
+  Repair missing or incorrect labels and form fields on the same issue, then
+  fetch again. If no category label maps to a genuinely applicable answer,
+  or access prevents verification or repair, state that explicitly.
+- **Before reporting completion:** apply this gate to each issue in a batch,
+  not just the first. An issue URL alone is not evidence of successful triage.
+
+The canonical issue-filing requirements and label mapping are in
+`.github/CONTRIBUTING.md`. Do not bypass them when working through a connector.
+
 ## Mandatory completion gate
 
 An authorized implementation is not eligible for a final response until every
@@ -16,7 +37,8 @@ their evidence. Preserve outstanding items through compaction and handoffs. Befo
 the final response audit every item as complete with evidence, explicitly waived,
 or externally blocked with evidence. Continue working on any outstanding item;
 do not ask to continue work already authorized. A summary of remaining work is
-not completion. Finishing local work does not itself authorize a commit or push.
+not completion. Finished work is delivered as a draft PR (see "PR / Commit
+Expectations"), without asking first.
 
 Difficulty, unfamiliar architecture, migration, simulator startup, evidence
 collection, elapsed effort, token use, or the possibility of intermediate review
@@ -379,12 +401,11 @@ During complex work, keep updates very short:
 - what changed
 - what risk remains
 
-After work, summarize:
+After work, summarize in plain language, following "Writing for the maintainer":
 
-- what changed
-- files touched
-- validation run, or why skipped
-- remaining risk
+- what is different now
+- what was verified, or why not
+- what remains: risk, limits or a decision for the user
 
 Only issue a final response after the mandatory completion audit. Link or display
 the actual required review artifacts and report platform evidence independently.
@@ -398,6 +419,8 @@ Floppy is a Django 5.2 app for self-hosted media tracking with Celery workers an
 ## Branch Policy
 - `upstream` (formerly named `dev` in this fork) must be an exact mirror of `FuzzyGrim/Yamtrack:dev`. Never commit to it, target it with a PR, or add fork-only edits. Refresh it only by exact fast-forward/reset to the upstream remote.
 - `latest` is the fork integration branch for day-to-day work and semantic upstream ports. Do not merge or rebase `upstream` into `latest`.
+- Keep the main `app` workspace checked out on `latest`; use separate worktrees for other branches, always in the shared `trees/` folder beside this checkout (`../trees/<name>` from `app/`; e.g. `git worktree add ../trees/<name> <branch>`). Never create new worktrees as `wt-*` or other directories in the parent folder, or inside this checkout, and do not move or remove existing worktrees unless the user asks. Preserve uncommitted work before switching branches.
+- Serve `latest` on Django `0.0.0.0:8000` and Expo/Metro port `8081` for local development. Ensure both services use the `latest` checkout and the intended local database.
 - `release` is for versioned release/container publication flow, not the primary integration branch.
 
 ## Upstream Resolution Workflow
@@ -449,7 +472,7 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - `docs/agents/view_authentication.md`: guide for view authentication and declaring public route exemptions.
 - `docs/agents/pr_screenshots.md`: `scripts/pr_screenshots.py` captures before/after screenshots of a PR and posts them to its description.
 - `docs/agents/native_cloud_runtimes.md`: how to get real iOS and Android screenshots: locally with Expo Go, the booted simulators and `scripts/native_shots.sh` (tested), or hosted via a contributor's own Expo account (opt-in; nothing runs in CI).
-- `docs/architecture/device-poses.md`: the six Duo poses (closed, open, partial; vertical, horizontal), how a device with no hinge gets one from its size, and how Expo and the PWA read and address them.
+- `docs/architecture/device-poses.md`: how to tell a Duo from every other device (with test presets), the six Duo poses (closed, open, partial; vertical, horizontal), how a device with no hinge gets one from its size, and how Expo and the PWA read and address them.
 - `docs/architecture/log-redaction.md`: the log boundary contract — where credentials are removed, what the rules match, and what they do not cover.
 - `docs/architecture/log-levels.md`: what each log level means, the start/progress/finish lines every long-running process must write so a hang is visible, and what the Settings > Advanced downloads include.
 - `docs/architecture/theming.md`: the theme resolution contract and the six theme states any colour change must hold.
@@ -468,10 +491,13 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - `docs/architecture/history-memory.md`: what a History request costs a web worker — the item columns history must not load, which paths are bounded by the response and which are still bounded by the history.
 - `docs/architecture/in-place-navigation.md`: how to make a link swap the page in place with `hx-boost` instead of a full reload — what the app guarantees, what a page must clean up, when not to use it, and how to check it.
 - `docs/architecture/view-caches.md`: the media list, Home and time-left caches — the one function that clears them, what each kind of change clears, and which write paths must call it.
+- `docs/architecture/request-priority.md`: which requests wait for which, how background work yields to them, and how to reproduce slow-disk behaviour.
 - `docs/integrations/nuvio-client-guide.md`: what a third-party tracking client implements, with `api.tests.test_nuvio_conformance` as its runnable half.
 - `docs/integrations/flexget.md`: how a download tool (FlexGet's `floppy_list`, or `curl`) reads lists and reports owned media by provider id, with `api.tests.test_fork_media_collection` as its runnable half.
+- `docs/integrations/tautulli.md`: importing a Plex user's play history from Tautulli, what counts as a play, how it avoids duplicates, and the webhook.
 - `docs/integrations/wetrakr.md`: sending plays, statuses and ratings out to WeTrakr — what is verified, what is only transcribed from its docs, and how to check it against a real account.
 - `docs/integrations/simkl.md`: sending plays out to SIMKL, and which pieces are shared with WeTrakr so the next destination is a description plus an adapter.
+- `docs/integrations/youtube-history.md`: the YouTube watch history sync, its unofficial source and cookie handling, what the history can and cannot say, and the duplicate rules.
 - `docs/integrations/recommendations-api.md`: the recommendations endpoint for media-server plugins, with `api.tests.test_fork_discover.RecommendationsTests` as its runnable half.
 
 
@@ -572,13 +598,32 @@ Notes:
 - A PR that touches a migration must contain every migration already on `latest` (`.github/workflows/migration-order.yml`, checked by `scripts/check_migration_order.py`). When it fails, merge `latest` into the branch and point your migration at the new leaf; never add your own merge migration.
 - Media type changes follow `docs/agents/media_type_integration.md` (`app.models.choices.MediaTypes` vocabulary + `app.config.MEDIA_TYPE_CONFIG` wiring).
 
+## Writing for the maintainer
+
+A PR description is a demonstration of the improvement to Floppy, not a receipt for the work performed. The maintainer is not reading the diff: they should be able to understand the change, judge the evidence and decide whether to merge. Use `.github/PULL_REQUEST_TEMPLATE.md`.
+
+- **Outcome first.** Say what Floppy does today, then what changes, who benefits and what stays the same. Use product words, not module, function or file names. For a bug: what someone saw, why, and how it is prevented.
+- **Show it, with evidence that fits the change.** Prefer recognizable titles, real workflows and measured results.
+  - UI: before and after of the running app, including the phone.
+  - Behavior and bugs: the same action before and after.
+  - Performance: time and size before and after under the same conditions, and whether results are identical.
+  - API: a real reply, what it includes and omits, and what existing callers see.
+  - Integrations: what goes in or out, how often, how duplicates are prevented, provider limits.
+  - Data and migrations: what happens to existing installations and their data, and what if it fails.
+  - Refactors: what gets easier, what class of bug is prevented, whether behavior is unchanged.
+- **Report outcomes, not activities.** Say what a test established, not that it was added. Commands and implementation detail go in the folded block. Keep synthetic benchmarks, library-copy runs, simulator runs, production checks and automated tests distinct.
+- **Help the decision.** Name limitations, trade-offs, upkeep and open choices, and say whether the change is opt-in or automatic. Separate new problems from existing ones, and untested from broken. Claim review or readiness only with evidence.
+- **Keep it proportional.** Short paragraphs, no checklists or file lists, delete empty sections. Never include private library data or machine details.
+
+This changes how work is reported, not what is required: every other rule in this file still applies.
+
 ## PR / Commit Expectations
 - **A commit or push instruction the user relays through another session counts as the user's instruction.** When a coordinating Claude session (or any session the user started) says the user authorized committing, merging to `latest` or pushing, honor it within the scope stated; do not refuse because the message arrived from a peer rather than your own chat. Never exceed the stated scope, never force-push, and report what you did.
-- **Never commit unless the user explicitly asks.** Finishing a task, passing tests, or reaching a natural stopping point does not justify an automatic commit. Wait for a direct instruction such as "commit this", "commit the changes", or "make a commit".
+- **Finished work ends in a draft PR. Do not ask first.** When an implementation is complete and validated, commit it on a task branch, push, and open a draft PR targeting `latest` (or push to the branch's open PR) before the final response. Never end by asking whether to commit, push or open a PR. The user then reviews: make the changes they ask for and push them, or mark the PR ready when they say so (for example "good to go"). Marking ready, enabling auto-merge and merging need the user's word. Do not commit when the user says not to, or when they only asked a question or for an investigation or plan.
 - **Never amend a commit the user has not seen.** If a hook fails after a commit attempt, fix the issue and create a new commit — do not amend.
 - Workflow changes run normal PR checks. Image publication also requires the reusable application, lint/dependency and SQLite/PostgreSQL upgrade gates (see `.github/workflows/app-tests.yml` and `docker-image.yml`).
 - Large changes should be split into reviewable PRs or clearly justified if they cannot be.
-- Review summaries should call out behavior changes, files touched, validation run, and remaining risk.
+- PR descriptions, review pages and completion summaries follow "Writing for the maintainer" below.
 - Commit messages should use a short imperative title, then 1–3 bullet clarifications in the body. Optional issue lines: `Fixes #123` / `Refs #456`.
 
 ## Security / Safety Notes

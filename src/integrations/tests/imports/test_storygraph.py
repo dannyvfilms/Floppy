@@ -235,6 +235,38 @@ class BookResolverTests(SimpleTestCase):
         self.assertEqual(media_id, "1")
         self.assertEqual(metadata["max_progress"], 515)
 
+    def test_isbn_hit_keeps_the_provider_that_answered(self):
+        """An Open Library record from a Hardcover ISBN search stays Open Library."""
+        search = self._search(
+            {
+                (Sources.HARDCOVER.value, "9780575079793"): [
+                    {
+                        "media_id": "1",
+                        "source": Sources.OPENLIBRARY.value,
+                        "title": "The Blade Itself",
+                    },
+                ]
+            },
+        )
+        with (
+            patch(
+                "integrations.imports.storygraph.services.search",
+                side_effect=search,
+            ),
+            patch(
+                "integrations.imports.storygraph.services.get_media_metadata",
+                side_effect=self._metadata,
+            ) as get_metadata,
+        ):
+            resolved = storygraph.BookResolver({}).resolve(
+                "The Blade Itself",
+                ["Joe Abercrombie"],
+                "9780575079793",
+            )
+
+        self.assertEqual(resolved[0], Sources.OPENLIBRARY.value)
+        self.assertEqual(get_metadata.call_args.args[2], Sources.OPENLIBRARY.value)
+
     def test_falls_back_to_openlibrary(self):
         """A book Hardcover cannot find is looked up on Open Library."""
         search = self._search(

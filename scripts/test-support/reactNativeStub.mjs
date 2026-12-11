@@ -1,8 +1,8 @@
 // Test-only stand-in for react-native: host components render plain elements so
 // shared components can be rendered with react-dom in node tests.
 import React from 'react';
-const host = tag => React.forwardRef(function Host({ children, style, onPress, testID, accessibilityLabel }, ref) {
-  return React.createElement(tag, { ref, 'data-testid': testID, 'aria-label': accessibilityLabel }, typeof children === 'function' ? children({ pressed: false }) : children);
+const host = tag => React.forwardRef(function Host({ children, style, onPress, testID, accessibilityLabel, accessibilityLiveRegion }, ref) {
+  return React.createElement(tag, { ref, 'data-testid': testID, 'aria-label': accessibilityLabel, 'aria-live': accessibilityLiveRegion }, typeof children === 'function' ? children({ pressed: false }) : children);
 });
 export const View = host('div');
 export const Text = host('span');
@@ -11,6 +11,7 @@ export const ScrollView = host('div');
 export const Image = Object.assign(host('img'), { prefetch: () => Promise.resolve() });
 export const ActivityIndicator = host('div');
 export const Modal = host('div');
+export const Switch = host('input');
 // Text fields expose their latest handlers so a test can type into them.
 export const TextInput = React.forwardRef(function TextInput({ onChangeText, onKeyPress, onSubmitEditing, testID, accessibilityLabel }, ref) {
   globalThis.__textInputs = globalThis.__textInputs || {};
@@ -19,6 +20,7 @@ export const TextInput = React.forwardRef(function TextInput({ onChangeText, onK
 });
 export const StyleSheet = { create: s => s, flatten: s => (Array.isArray(s) ? Object.assign({}, ...s.flat().filter(Boolean)) : s || {}), absoluteFill: {}, hairlineWidth: 1 };
 export const Platform = { OS: 'ios', select: o => o.ios ?? o.native ?? o.default };
+export const PlatformColor = (...names) => names[0];
 export const PanResponder = { create: () => ({ panHandlers: {} }) };
 export const AccessibilityInfo = { announceForAccessibility() {}, isReduceMotionEnabled: () => Promise.resolve(false), addEventListener: () => ({ remove() {} }) };
 export const Animated = { View: host('div'), Value: class { constructor(v) { this.v = v; } setValue() {} }, timing: () => ({ start() {} }) };

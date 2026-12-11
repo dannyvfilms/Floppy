@@ -1,0 +1,2 @@
+{% load i18n %}
+{% blocktranslate %}This sign-in already belongs to another Floppy account. To move it here, sign in with it, export anything you want to keep, then delete that account under Settings > Account. After that, sign in to this account and connect it again.{% endblocktranslate %}

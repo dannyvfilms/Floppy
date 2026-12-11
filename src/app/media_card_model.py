@@ -33,6 +33,12 @@ def _safe(obj, attr):
     return getattr(obj, attr, None)
 
 
+def _tracking_item(item, media):
+    if _safe(media, "list_display_item") is not None:
+        return _safe(media, "item") or item
+    return item
+
+
 def card_shape(media_type, video_landscape=False):
     """Poster, square or landscape: the artwork's aspect ratio."""
     if media_type in SQUARE_TYPES:
@@ -475,18 +481,24 @@ def card_model(ctx):
         image = show.image
     video = media_type == MediaTypes.VIDEO.value
     actions = card_actions(ctx)
-    source = _safe(item, "source")
-    media_id = _safe(item, "media_id")
+    tracked_item = _tracking_item(item, ctx.get("media"))
+    tracking_type = (
+        _safe(tracked_item, "media_type")
+        if _safe(tracked_item, "id") != _safe(item, "id")
+        else media_type
+    )
+    source = _safe(tracked_item, "source")
+    media_id = _safe(tracked_item, "media_id")
     # These types use the generic consumption API. Episodes, videos and music
     # entities have different write semantics and must keep their own actions.
     quick_types = {"movie", "tv", "season", "anime", "manga", "book", "comic", "comicissue", "game", "boardgame"}
     quick_status = None
-    if (media_type in quick_types and source and media_id and actions
+    if (tracking_type in quick_types and source and media_id and actions
             and not (source == "manual" and not ctx.get("media"))
             and any(action.get("modal") == "track" for action in actions["items"])):
         quick_status = {
-            "identity": {"mediaType": media_type, "source": source, "mediaId": str(media_id),
-                         "seasonNumber": _safe(item, "season_number"), "instanceId": _safe(ctx.get("media"), "id")},
+            "identity": {"mediaType": tracking_type, "source": source, "mediaId": str(media_id),
+                         "seasonNumber": _safe(tracked_item, "season_number"), "instanceId": _safe(ctx.get("media"), "id")},
             "tracked": bool(ctx.get("media")),
             "status": _safe(ctx.get("media"), "aggregated_status") or _safe(ctx.get("media"), "status") or "",
         }
@@ -804,7 +816,7 @@ def _episode_identity(episode):
     }
 
 
-def _episode_track_action(episode, return_url, suffix, media_pk=None):
+def _episode_track_action(episode, return_url, suffix, media_pk=None, target_item=None):
     """Build the episode card's Track action for a stored or queued episode."""
     season, number = _safe(episode, "season_number"), _safe(episode, "episode_number")
     vals = {"return_url": return_url, "episode_number": str(number)}
@@ -821,7 +833,7 @@ def _episode_track_action(episode, return_url, suffix, media_pk=None):
             },
         ),
         vals,
-        f"#{app_tags.component_id('track', episode, media_pk)}{suffix}",
+        f"#{app_tags.component_id('track', target_item or episode, media_pk)}{suffix}",
     )
     # Native writes through this identity; the card's own identity stays the series.
     action["media"] = _episode_identity(episode)
@@ -836,6 +848,7 @@ def card_actions(ctx):
     if ctx.get("is_recommend_mode") or ctx.get("public_view") or mode == "none":
         return None
     item, media = ctx["item"], ctx.get("media")
+    tracked_item = _tracking_item(item, media)
     media_type = ctx.get("card_media_type") or _safe(item, "media_type")
     uid = ctx.get("card_uid")
     suffix = f"-{uid}" if uid else ""
@@ -905,7 +918,13 @@ def card_actions(ctx):
         items.append(lists_button())
     elif _safe(item, "media_type") == MediaTypes.EPISODE.value:
         items.append(
-            _episode_track_action(item, return_url, suffix, media_pk if media else None),
+            _episode_track_action(
+                tracked_item,
+                return_url,
+                suffix,
+                media_pk if media else None,
+                target_item=item,
+            ),
         )
         items.extend([lists_button(), history_button()])
     else:
@@ -951,7 +970,7 @@ def card_actions(ctx):
             items.append(
                 _track_action(
                     _("Add to tracker"),
-                    app_tags.media_view_url("track_modal", item),
+                    app_tags.media_view_url("track_modal", tracked_item),
                     vals,
                     f"#{track_id}",
                 ),
@@ -999,15 +1018,19 @@ def history_actions(entry, history_mode, user, request):
     """Return the History card's hover buttons: edit tracking, lists, history."""
     from urllib.parse import quote
 
-    if history_mode == "release" or not (_safe(entry, "item") and _safe(_safe(entry, "item"), "media_type")):
+    item = _safe(entry, "item")
+    tracking_item = _safe(entry, "tracking_item") or item
+    if history_mode == "release" or not _safe(tracking_item, "media_type"):
         return None
-    item = entry["item"] if isinstance(entry, dict) else entry.item
     media_type = _safe(entry, "media_type")
     key = _safe(entry, "entry_key")
     return_url = request.get_full_path() if request else ""
     track_vals = {"return_url": return_url, "standard_modal": "1"}
     if _safe(entry, "instance_id"):
         track_vals["instance_id"] = str(entry["instance_id"] if isinstance(entry, dict) else entry.instance_id)
+    if _safe(entry, "record_type") == "movie_play":
+        track_vals["movie_play_id"] = track_vals["instance_id"]
+        track_vals["instance_id"] = str(_safe(entry, "tracker_id"))
     media_id = quote(str(_safe(item, "media_id") or ""), safe="")
     source = quote(str(_safe(item, "source") or ""), safe="")
     show = _safe(entry, "show")
@@ -1024,9 +1047,9 @@ def history_actions(entry, history_mode, user, request):
         query = f"media_type={media_type}&media_id={media_id}&source={source}"
     if media_type in {MediaTypes.GAME.value, MediaTypes.BOARDGAME.value}:
         query += "&logging_style=sessions"
-    track_id = app_tags.component_id("track", item, key)
-    lists_id = app_tags.component_id("lists", item, key)
-    return {
+    track_id = app_tags.component_id("track", tracking_item, key)
+    lists_id = app_tags.component_id("lists", item, key) if item else ""
+    actions = {
         "href": None,
         "items": [
             {
@@ -1035,10 +1058,19 @@ def history_actions(entry, history_mode, user, request):
                 "tone": "indigo",
                 "title": _("Edit tracking"),
                 "icon": file_icon("edit"),
-                "url": app_tags.media_view_url("track_modal", item),
+                "url": app_tags.media_view_url("track_modal", tracking_item),
                 "vals": track_vals,
                 "target": f"#{track_id}",
             },
+        ],
+        "ordering": None,
+        "modals": {"track": track_id},
+        "csrfToken": "",
+        "clickable": bool(item and getattr(user, "clickable_media_cards", False)),
+    }
+    if item:
+        actions["modals"]["lists"] = lists_id
+        actions["items"].extend([
             {
                 **lists_modal_spec(item, f"#{lists_id}", return_url),
                 "icon": file_icon("list-add"),
@@ -1050,12 +1082,8 @@ def history_actions(entry, history_mode, user, request):
                 "icon": file_icon("history"),
                 "href": f"{reverse('history')}?{query}",
             },
-        ],
-        "ordering": None,
-        "modals": {"track": track_id, "lists": lists_id},
-        "csrfToken": "",
-        "clickable": bool(getattr(user, "clickable_media_cards", False)),
-    }
+        ])
+    return actions
 
 
 def rating_label(user, media_type, value):
@@ -1091,7 +1119,7 @@ def rating_model(ctx, media_type):
     if not rate_url and editable and _safe(media, "id"):
         rate_url = reverse(
             "update_media_score",
-            args=[_safe(item, "media_type"), _safe(media, "id")],
+            args=[_safe(_tracking_item(item, media), "media_type"), _safe(media, "id")],
         )
     if not rate_url and label is None:
         return None
