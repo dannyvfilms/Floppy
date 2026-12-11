@@ -476,6 +476,7 @@ def get_allowed_sort_choices(media_type: str, row_type: str) -> list[dict]:
         (MediaSortChoices.PROGRESS, gettext("Progress")),
         (MediaSortChoices.RELEASE_DATE, gettext("Release Date")),
         (MediaSortChoices.NEXT_EPISODE_AIR_DATE, gettext("Episode Air Date")),
+        (MediaSortChoices.ACTIVITY_OR_RELEASE, gettext("Activity & Releases")),
         (MediaSortChoices.DATE_ADDED, gettext("Date Added")),
         (MediaSortChoices.START_DATE, gettext("Start Date")),
         (MediaSortChoices.END_DATE, gettext("Last Watched")),
@@ -2866,6 +2867,36 @@ def _entry_last_watched_timestamp(entry: HomeRowEntry):
     return dt_value.timestamp() if dt_value else None
 
 
+def _entry_activity_or_release_timestamp(entry: HomeRowEntry):
+    """Return the "Activity & Releases" value: later of activity and release.
+
+    The release side is the latest eligible released episode when the shared
+    episode projection is attached (the branch below attaches it in bulk);
+    standalone entries rank by their item's release once it has occurred.
+    """
+    activity = _entry_last_watched_timestamp(entry)
+    media = _entry_media(entry)
+    release = None
+    projection = getattr(media, "next_episode_queue", None) if media else None
+    if isinstance(projection, dict):
+        release = projection.get("latest_eligible_release_date")
+    if release is None and getattr(entry.item, "media_type", None) not in (
+        MediaTypes.TV.value,
+        MediaTypes.SEASON.value,
+    ):
+        from events.models import MIN_VALID_RELEASE_DATETIME, is_released_datetime
+
+        candidate = _coerce_datetime(_entry_release_date(entry.item))
+        if (
+            candidate is not None
+            and candidate.year >= MIN_VALID_RELEASE_DATETIME.year
+            and is_released_datetime(candidate)
+        ):
+            release = candidate
+    release_ts = _coerce_datetime(release).timestamp() if release else None
+    return max(filter(None, (activity, release_ts)), default=None)
+
+
 def _entry_date_added_timestamp(entry: HomeRowEntry):
     media = _entry_media(entry)
     if not media:
@@ -3122,6 +3153,18 @@ def sort_home_entries(
             ),
             direction,
         )
+    if sort_by == MediaSortChoices.ACTIVITY_OR_RELEASE:
+        BasicMedia.objects.attach_episode_queue(
+            [
+                entry.media
+                for entry in entries
+                if entry.media is not None
+                and hasattr(entry.media, "seasons")
+                and hasattr(entry.media, "active_episode_order_id")
+                and hasattr(entry.media, "next_episode_target")
+            ]
+        )
+        return _sort_numeric(entries, _entry_activity_or_release_timestamp, direction)
     if sort_by == MediaSortChoices.RELEASE_DATE:
         return _sort_numeric(entries, _entry_release_timestamp, direction)
     if sort_by == MediaSortChoices.DATE_ADDED:

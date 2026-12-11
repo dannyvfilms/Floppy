@@ -2970,6 +2970,10 @@ def media_list(request, media_type):
                 collection_platforms_by_item_id,
                 platform_filter,
             )
+        if sort_filter == "activity_or_release":
+            media_list = BasicMedia.objects._sort_media_items_by_activity_or_release(
+                media_list, direction
+            )
         if (
             media_type == MediaTypes.ANIME.value
             and any(
@@ -2977,7 +2981,7 @@ def media_list(request, media_type):
                 == MediaTypes.TV.value
                 for media in media_list
             )
-            and sort_filter not in {"plays", "time_watched"}
+            and sort_filter not in {"plays", "time_watched", "activity_or_release"}
         ):
 
             def _sortable_dt(value):
