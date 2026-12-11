@@ -483,7 +483,7 @@ Status: `Legacy`
 
 ## HOME
 
-`expo/app/screens/HomeScreen.jsx` → shared `HomeView` → `HomeShelves` → default shared `MediaCard`; native adapter retains `WindowedRail`, row-title destinations and authenticated Home transport. The Expo Home adapter uses the default shared `HomeShelves` / `MediaCard` presentation, without an extra Library grid host, top inset, per-card progress row or floating settings button. Home row title navigation, bounded row loading, sorting, artwork refresh, signed-in transport and windowed native rails remain. Deliberate platform difference: the owner-approved native shelf opens Detail from card actions; the web adapter retains its existing in-place actions and quick progress controls. Page ownership stays partial/coexisting; server fallbacks and retirement conditions are unchanged.
+`expo/app/screens/HomeScreen.jsx` → shared `HomeView` → `HomeShelves` → default shared `MediaCard`; native adapter retains `WindowedRail`, row-title destinations and authenticated Home transport. The Expo Home adapter uses the default shared `HomeShelves` / `MediaCard` presentation, without an extra Library grid host, top inset, per-card progress row or floating settings button. Home row title navigation, bounded row loading, sorting, artwork refresh, signed-in transport and windowed native rails remain. Deliberate platform difference: the owner-approved native shelf opens Detail from card actions; the web adapter retains its existing in-place actions and quick progress controls. Page ownership stays partial/coexisting; server fallbacks and retirement conditions are unchanged. Home groups are consecutive same-type runs of the one global row order (#2356) and key by their run `key` (falling back to media type); with media-type headers on, a header repeats where the type changes back.
 - Render cost: `frontend/ui/HomeShelves.jsx` (`ShelfCard`, stable labels/palette/loadMore).
 
 Web Home retains its existing quick progress actions. Expo uses the reviewed shared shelf-card composition described above.
@@ -1108,7 +1108,7 @@ Status: `Partial / coexisting`
 
 Status: `Web Migrated`
 
-- `frontend/settings/HomeScreenEditor.jsx` (web and Expo)
+- `frontend/settings/HomeScreenEditor.jsx` (web and Expo): one flat, globally ordered row list (#2356) — no media-type sections. Add Row / Add List are page-level; creation chooses the media type (then row kind) in the menu. Each row shows its media-type label; label colours live in a "Label colors" block. `homeScreenModel.savePayload(rows)` emits the flat list, and `newRow` stamps the chosen `media_type`.
 - `frontend/settings/homeScreenModel.js`
 - `frontend/settings/HomeReorderList.jsx`, `frontend/settings/HomeReorderList.web.jsx`, `frontend/settings/HomeReorderList.native.jsx`
 - `frontend/settings/HomeColorInput.jsx`, `frontend/settings/HomeColorInput.web.jsx`, `frontend/settings/HomeColorInput.native.jsx`
