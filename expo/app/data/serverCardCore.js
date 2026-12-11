@@ -55,7 +55,7 @@ export function musicCreateFromHref(href) {
 }
 
 // Home cards hand every action the card's own identity so Track and Lists write to the
-// right item. An action that names its own (Up Next's "Mark episode watched" carries the
+// right item. An action that names its own (Up Next's episode Track action carries the
 // queued episode) keeps it; only the rest fall back to the card.
 export function withActionIdentity(card, identity) {
   return {
