@@ -2289,6 +2289,19 @@ paths:
           to skip a sync when nothing changed and `GET /library/deleted/` for removed
           entries.
       - in: query
+        name: video_format
+        schema:
+          type: string
+          enum:
+          - archive
+          - live
+          - regular
+          - short
+          - unknown
+        description: 'Videos only: the item''s format class. `unknown` matches videos
+          whose format has not been classified. Separate from `format`, which matches
+          a collected copy''s format.'
+      - in: query
         name: year
         schema:
           type: string
@@ -2659,6 +2672,19 @@ paths:
           progress, dates, notes, lists, tags, episodes). Pair with `GET /library/activity/`
           to skip a sync when nothing changed and `GET /library/deleted/` for removed
           entries.
+      - in: query
+        name: video_format
+        schema:
+          type: string
+          enum:
+          - archive
+          - live
+          - regular
+          - short
+          - unknown
+        description: 'Videos only: the item''s format class. `unknown` matches videos
+          whose format has not been classified. Separate from `format`, which matches
+          a collected copy''s format.'
       - in: query
         name: year
         schema:
