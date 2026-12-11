@@ -541,6 +541,45 @@ class ShowEpisodesTests(PodcastApiTestCase):
         self.assertIsNone(payload["pagination"]["next"])
         self.assertIsNotNone(payload["pagination"]["previous"])
 
+    def test_episodes_listing_honours_sort_and_survives_limit_offset(self):
+        """Oldest-first pages globally, with the sort echoed for native."""
+        first = self.call_api(
+            "get",
+            "api_podcast_show_episodes",
+            args=(self.show.id,),
+            params={"limit": 1, "offset": 0, "sort": "release_date", "direction": "asc"},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(first.status_code, HTTP.OK)
+        payload = first.json()
+        self.assertEqual(payload["sort"], "release_date")
+        self.assertEqual(payload["direction"], "asc")
+        self.assertIn(
+            "title", [option["value"] for option in payload["sorts"]],
+        )
+        self.assertEqual(payload["results"][0]["title"], "Episode One")
+
+        second = self.call_api(
+            "get",
+            "api_podcast_show_episodes",
+            args=(self.show.id,),
+            params={"limit": 1, "offset": 1, "sort": "release_date", "direction": "asc"},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(second.json()["results"][0]["title"], "Episode Two")
+
+        bogus = self.call_api(
+            "get",
+            "api_podcast_show_episodes",
+            args=(self.show.id,),
+            params={"sort": "bogus", "direction": "sideways"},
+            headers=self.auth_headers,
+        )
+        # Safe fallback: the newest-first default, echoed resolved.
+        self.assertEqual(bogus.json()["sort"], "release_date")
+        self.assertEqual(bogus.json()["direction"], "desc")
+        self.assertEqual(bogus.json()["results"][0]["title"], "Episode Two")
+
 
 class EpisodePlayTests(PodcastApiTestCase):
     """POST podcasts/episodes/plays records plays."""

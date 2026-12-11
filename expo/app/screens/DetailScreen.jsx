@@ -188,6 +188,19 @@ export default function DetailScreen({ params, onBack, navigate }) {
     }
   }
 
+  async function changeChildSort(sort, direction) {
+    setActionBusy(true);
+    setError('');
+    try {
+      const next = await loadDetailModel(item, { publicView: params?.publicView, childSort: { sort, direction } });
+      setModel(next);
+    } catch (cause) {
+      setError(cause?.message || 'The episodes could not be reordered.');
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
   function openDetail(identity) {
     const target = identity?.identity || identity;
     if (target?.href) navigate?.('Detail', { href: target.href });
@@ -369,6 +382,7 @@ export default function DetailScreen({ params, onBack, navigate }) {
       onOpenExternal={openExternal}
       onOpenVideo={openVideo}
       onLoadMore={loadMoreEpisodes}
+      onChildSortChange={changeChildSort}
       onChildAction={runChildAction}
       onRate={rateRelatedItem}
       onRateChild={rateChild}
