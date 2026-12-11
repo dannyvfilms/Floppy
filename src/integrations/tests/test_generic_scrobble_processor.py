@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, tag
@@ -90,6 +90,75 @@ class ResolveAnimeLiveIdentityTests(TestCase):
         self.user.anime_enabled = False
         self.user.save(update_fields=["anime_enabled"])
         self.assertIsNone(self._resolve())
+
+
+class MovieScrobbleRoutingTests(TestCase):
+    """A movie scrobble follows the user's own Movie tracking (#2284)."""
+
+    def setUp(self):
+        """A processor whose two handlers record the routing decision."""
+        self.processor = GenericScrobbleProcessor()
+        self.processor._handle_anime = Mock(return_value=True)
+        self.processor._handle_movie = Mock(return_value="movie-result")
+        self.user = get_user_model().objects.create_user(username="movie-tracker")
+        self.user.anime_enabled = True
+        self.user.save(update_fields=["anime_enabled"])
+
+    def _route(self, user):
+        with (
+            patch(
+                "integrations.webhooks.base.anime_mappings.fetch_mapping_data",
+                return_value=[],
+            ),
+            patch(
+                "integrations.webhooks.base.anime_mappings.get_mal_id_from_tmdb_movie",
+                return_value="32281",
+            ),
+        ):
+            return self.processor._process_movie(
+                {},
+                user,
+                {"tmdb_id": "372058", "imdb_id": None},
+            )
+
+    def _track_movie(self, user):
+        item = Item.objects.create(
+            media_id="372058",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Your Name.",
+        )
+        Movie.objects.create(item=item, user=user)
+
+    def test_tracked_as_movie_routes_to_the_movie_handler(self):
+        """Existing Movie tracking beats the MAL anime classification."""
+        self._track_movie(self.user)
+
+        result = self._route(self.user)
+
+        self.assertEqual(result, "movie-result")
+        self.processor._handle_movie.assert_called_once()
+        self.processor._handle_anime.assert_not_called()
+
+    def test_untracked_movie_still_diverts_to_mal_anime(self):
+        """Without Movie tracking, a MAL-mapped film is a legitimate anime movie."""
+        result = self._route(self.user)
+
+        self.assertIsNone(result)
+        self.processor._handle_anime.assert_called_once()
+        self.processor._handle_movie.assert_not_called()
+
+    def test_other_users_movie_tracking_does_not_claim_the_event(self):
+        """Stickiness is per user: another user's Movie row changes nothing."""
+        other = get_user_model().objects.create_user(username="other-tracker")
+        other.anime_enabled = True
+        other.save(update_fields=["anime_enabled"])
+        self._track_movie(other)
+
+        self._route(self.user)
+
+        self.processor._handle_anime.assert_called_once()
+        self.processor._handle_movie.assert_not_called()
 
 
 class GenericScrobbleHeuristicTests(TestCase):
