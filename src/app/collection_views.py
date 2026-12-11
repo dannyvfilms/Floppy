@@ -1913,6 +1913,7 @@ def build_collection_modal_context(
     episode_number=None,
     metadata=None,
     focus_entry_id=None,
+    embedded=False,
 ):
     """Build reusable collection form context for modals and modal tabs."""
     item, metadata = _resolve_collection_item(
@@ -1984,6 +1985,9 @@ def build_collection_modal_context(
         # The copy the caller tapped (Collection page cards are per-entry):
         # its edit form opens focused, the other copies stay listed.
         "focus_entry_id": focus_entry_id,
+        # Hosted inside a caller's own dialog, so the modal drops its
+        # standalone card wrapper and its title/close header.
+        "embedded": embedded,
         "collection_fields": collection_fields,
         **_custom_fields_fragment_context(request, item),
     }
@@ -2015,6 +2019,7 @@ def collection_modal(request, source, media_type, media_id):
             season_number=season_number,
             episode_number=episode_number,
             focus_entry_id=_parse_optional_int(request.GET.get("entry_id")),
+            embedded=request.GET.get("embedded") == "1",
         ),
     )
     response["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"

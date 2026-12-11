@@ -3,8 +3,8 @@
 {% load i18n %}
 {% load widget_tweaks %}
 
-<div class="{% if not collection_tab %}bg-[var(--color-surface)] p-6 rounded-lg{% endif %}">
-  {% if not collection_tab %}
+<div class="{% if not collection_tab and not embedded %}bg-[var(--color-surface)] p-6 rounded-lg{% endif %}">
+  {% if not collection_tab and not embedded %}
     <div class="flex items-center justify-between mb-6">
       <h2 class="text-2xl font-bold text-[var(--color-text)] line-clamp-1">
         {{ item.title }}

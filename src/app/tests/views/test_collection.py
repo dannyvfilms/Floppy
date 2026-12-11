@@ -1178,6 +1178,28 @@ class CollectionModalViewTest(TestCase):
         self.assertContains(response, "editing: true", count=1)
         self.assertContains(response, f'id="collection-edit-form-{first_entry.id}"')
 
+    def test_collection_modal_embedded_omits_its_own_header(self):
+        """The Collection page hosts the dialog, so the fragment drops its title bar."""
+        self.client.login(**self.credentials)
+        url = reverse(
+            "collection_modal",
+            kwargs={
+                "source": Sources.TMDB.value,
+                "media_type": MediaTypes.MOVIE.value,
+                "media_id": "1234",
+            },
+        )
+
+        standalone = self.client.get(url)
+        embedded = self.client.get(url, {"embedded": "1"})
+
+        self.assertContains(standalone, 'class="bg-[var(--color-surface)] p-6 rounded-lg"')
+        self.assertContains(standalone, '@click="collectionOpen = false"')
+        self.assertNotContains(embedded, 'class="bg-[var(--color-surface)] p-6 rounded-lg"')
+        self.assertNotContains(embedded, '@click="collectionOpen = false"')
+        # The shared add/edit forms stay in both.
+        self.assertContains(embedded, 'id="collection-add-form"')
+
     def test_collection_modal_existing_entries_multiple(self):
         """Test modal renders all existing entries for the same item."""
         self.client.login(**self.credentials)

@@ -187,6 +187,7 @@ function Adapter({ host, props }) {
     const url = new URL(item.modalUrl, window.location.href);
     url.searchParams.set('entry_id', String(item.id));
     url.searchParams.set('return_url', window.location.pathname);
+    url.searchParams.set('embedded', '1');
     let cancelled = false;
     window.htmx.ajax('GET', url.pathname + url.search, { target: container, swap: 'innerHTML' })
       .then(() => {
@@ -224,7 +225,7 @@ function Adapter({ host, props }) {
       }
     };
     container.addEventListener('click', onClick, true);
-    container.querySelector('[data-collection-focused-entry]')?.scrollIntoView?.({ block: 'center' });
+    container.querySelector('[data-collection-focused-entry]')?.scrollIntoView?.({ block: 'nearest' });
     copyPanelRef.current?.querySelector?.('[data-testid="collection-copy-close"]')?.focus?.();
     return () => container.removeEventListener('click', onClick, true);
   }, [copyDialog?.status, copyDialog?.item.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -294,23 +295,28 @@ function Adapter({ host, props }) {
         style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
       <View
         ref={copyPanelRef}
-        accessibilityRole="dialog" accessibilityLabel={copyDialog.item.title}
+        accessibilityRole="dialog" accessibilityLabel={copyDialog.item.title} aria-modal
         style={{
-          width: '100%', maxWidth: 672, maxHeight: '90vh', overflowY: 'auto',
+          width: '100%', maxWidth: 672, maxHeight: '100%', overflowY: 'auto',
           backgroundColor: palette.surface, borderRadius: 8,
         }}>
         <View style={{
           flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-          paddingHorizontal: 24, paddingTop: 16,
+          paddingHorizontal: 24, paddingTop: 16, gap: 12,
         }}>
-          <Pressable accessibilityRole="link" onPress={() => assign(copyDialog.item.href)}>
-            <Text style={{ color: palette.link, fontSize: 14 }}>{detailsLabel}</Text>
-          </Pressable>
+          <Text numberOfLines={1} style={{ flex: 1, color: palette.text, fontSize: 20, fontWeight: '700' }}>
+            {copyDialog.item.title}
+          </Text>
           <Pressable
             testID="collection-copy-close"
             accessibilityRole="button" accessibilityLabel={closeLabel}
             onPress={closeCopy} hitSlop={8}>
             <Text style={{ color: palette.textMuted, fontSize: 20, padding: 4 }}>×</Text>
+          </Pressable>
+        </View>
+        <View style={{ paddingHorizontal: 24, paddingBottom: 4 }}>
+          <Pressable accessibilityRole="link" onPress={() => assign(copyDialog.item.href)}>
+            <Text style={{ color: palette.link, fontSize: 14 }}>{detailsLabel}</Text>
           </Pressable>
         </View>
         {copyDialog.status === 'loading' ? <Text style={{
@@ -326,7 +332,7 @@ function Adapter({ host, props }) {
             <Text style={{ color: palette.link, fontSize: 14 }}>{detailsLabel}</Text>
           </Pressable>
         </View> : null}
-        <View ref={copyContainerRef} />
+        <View ref={copyContainerRef} style={{ paddingHorizontal: 24, paddingBottom: 24 }} />
       </View>
     </View>, document.body) : null}
   </>;
