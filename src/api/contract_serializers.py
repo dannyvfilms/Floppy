@@ -28,9 +28,7 @@ UPDATED_AT_HELP = (
 )
 
 
-@extend_schema_field(
-    {"oneOf": [{"type": "string"}, {"type": "integer"}]}
-)
+@extend_schema_field({"oneOf": [{"type": "string"}, {"type": "integer"}]})
 class MediaIdField(serializers.Field):
     """Provider media identifiers are strings or integers on the wire."""
 
@@ -56,7 +54,9 @@ class EpisodeWatchRequestSerializer(serializers.Serializer):
     start_date = DateOrDateTimeField(required=False, allow_null=True)
     end_date = DateOrDateTimeField(required=False, allow_null=True)
     status = StatusInputField(required=False)
-    score = serializers.FloatField(min_value=0, max_value=10, required=False, allow_null=True)
+    score = serializers.FloatField(
+        min_value=0, max_value=10, required=False, allow_null=True
+    )
     external_id = serializers.CharField(required=False, allow_blank=True)
     library_media_type = serializers.CharField(required=False, allow_blank=True)
 
@@ -180,7 +180,9 @@ class MediaUpdateRequestSerializer(serializers.Serializer):
     # Distinct from the top-level `source` field on TrackMediaRequestSerializer,
     # which identifies the metadata provider.
     entry_source = serializers.CharField(
-        required=False, allow_blank=True, allow_null=True,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
     )
 
 
@@ -288,7 +290,9 @@ class ConsumptionResponseSerializer(serializers.Serializer):
 class ConsumptionHistoryRowSerializer(ConsumptionResponseSerializer):
     """Movie history distinguishes each movie tracker from each real play."""
 
-    record_type = serializers.ChoiceField(choices=("movie_play", "movie_tracker"), required=False)
+    record_type = serializers.ChoiceField(
+        choices=("movie_play", "movie_tracker"), required=False
+    )
     edit_url = serializers.CharField(required=False)
 
 
@@ -673,3 +677,104 @@ class RecommendationsEnvelopeSerializer(serializers.Serializer):
 
     pagination = PaginationSerializer()
     results = RecommendationSerializer(many=True)
+
+
+class ConsumptionBatchSkipSerializer(serializers.Serializer):
+    """Caller-declared duplicate equivalence for one batch item."""
+
+    status = StatusInputField(
+        required=False,
+        help_text="Only treat an existing entry with this status as equivalent.",
+    )
+    overlaps = serializers.BooleanField(
+        required=False,
+        help_text=(
+            "Require the existing entry's dates to intersect the requested "
+            "start_date/end_date range."
+        ),
+    )
+
+
+class ConsumptionBatchItemRequestSerializer(serializers.Serializer):
+    """One proposed consumption create, with the caller's stable reference."""
+
+    client_ref = serializers.CharField(max_length=255)
+    media_type = serializers.CharField()
+    source = serializers.CharField()
+    media_id = MediaIdField()
+    status = StatusInputField(required=False)
+    score = serializers.FloatField(
+        min_value=0, max_value=10, required=False, allow_null=True
+    )
+    progress = serializers.IntegerField(required=False, allow_null=True)
+    progress_unit = serializers.CharField(required=False, allow_blank=True)
+    start_date = DateOrDateTimeField(required=False, allow_null=True)
+    end_date = DateOrDateTimeField(required=False, allow_null=True)
+    notes = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    season_number = serializers.IntegerField(required=False, allow_null=True)
+    library_media_type = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True
+    )
+    skip_if_existing = ConsumptionBatchSkipSerializer(required=False)
+
+
+class ConsumptionBatchRequestSerializer(serializers.Serializer):
+    """Plan by default, or execute when `execute` is true."""
+
+    execute = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text="Omit or set false for a side-effect-free dry run.",
+    )
+    operation_id = serializers.CharField(
+        required=False,
+        max_length=64,
+        help_text="Required to execute; the stable idempotency key for the batch.",
+    )
+    items = ConsumptionBatchItemRequestSerializer(many=True)
+
+
+class ConsumptionBatchResultSerializer(serializers.Serializer):
+    """One item's planned or stored outcome."""
+
+    client_ref = serializers.CharField()
+    outcome = serializers.CharField(
+        help_text=(
+            "Dry run: would_create, would_append, skip, ambiguous, invalid, "
+            "unavailable or not_found. Execute: pending, running, created, "
+            "skipped, failed or interrupted."
+        )
+    )
+    existing = serializers.ListField(
+        child=serializers.DictField(),
+        required=False,
+        help_text="The item's current consumptions, for caller-side decisions.",
+    )
+    item = serializers.DictField(required=False)
+    errors = serializers.JSONField(required=False)
+    detail = serializers.JSONField(required=False)
+    consumption_id = serializers.IntegerField(required=False, allow_null=True)
+    progress_source = serializers.CharField(required=False)
+
+
+class ConsumptionBatchPlanResponseSerializer(serializers.Serializer):
+    """Side-effect-free dry-run response."""
+
+    dry_run = serializers.BooleanField()
+    results = ConsumptionBatchResultSerializer(many=True)
+
+
+class ConsumptionBatchExecuteResponseSerializer(serializers.Serializer):
+    """200 with stored results when everything already finished, else 202 queued."""
+
+    operation_id = serializers.CharField()
+    task_id = serializers.CharField(required=False)
+    results = ConsumptionBatchResultSerializer(many=True, required=False)
+
+
+class ConsumptionBatchDetailResponseSerializer(serializers.Serializer):
+    """Stored per-item results and counts per outcome."""
+
+    operation_id = serializers.CharField()
+    counts = serializers.DictField(child=serializers.IntegerField())
+    results = ConsumptionBatchResultSerializer(many=True)

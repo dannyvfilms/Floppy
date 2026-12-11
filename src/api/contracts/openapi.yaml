@@ -67,6 +67,93 @@ info:
     name: AGPL-3.0
     url: https://www.gnu.org/licenses/agpl-3.0.html
 paths:
+  /api/v1/consumptions/batch/:
+    post:
+      operationId: planOrApplyConsumptionBatch
+      description: |-
+        Dry-run each item, or with `execute: true` queue the writes.
+
+        Dry-run returns a per-item `outcome` (`would_create`, `would_append`,
+        `skip`, `ambiguous`, `invalid`, `unavailable`, `not_found`) plus the
+        item's `existing` consumptions so the caller decides what counts as a
+        duplicate. Execution requires a caller `operation_id`; its client_ref
+        set is fixed on the first execute and resubmitting it only finishes
+        unfinished items.
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsumptionBatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ConsumptionBatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ConsumptionBatchRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsumptionBatchPlanResponse'
+          description: ''
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsumptionBatchExecuteResponse'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+      x-required-scope: watchlist:write
+  /api/v1/consumptions/batch/{operation_id}/:
+    get:
+      operationId: getConsumptionBatch
+      description: Return every item's outcome and the counts per outcome.
+      parameters:
+      - in: path
+        name: operation_id
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsumptionBatchDetailResponse'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+      x-required-scope: watchlist:read
   /api/v1/discover/:
     get:
       operationId: api_v1_discover_retrieve
@@ -7988,6 +8075,167 @@ components:
       - title
       - total_episodes_left
       - tracked
+    ConsumptionBatchDetailResponse:
+      type: object
+      description: Stored per-item results and counts per outcome.
+      properties:
+        operation_id:
+          type: string
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConsumptionBatchResult'
+      required:
+      - counts
+      - operation_id
+      - results
+    ConsumptionBatchExecuteResponse:
+      type: object
+      description: 200 with stored results when everything already finished, else
+        202 queued.
+      properties:
+        operation_id:
+          type: string
+        task_id:
+          type: string
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConsumptionBatchResult'
+      required:
+      - operation_id
+    ConsumptionBatchItemRequest:
+      type: object
+      description: One proposed consumption create, with the caller's stable reference.
+      properties:
+        client_ref:
+          type: string
+          maxLength: 255
+        media_type:
+          type: string
+        source:
+          type: string
+        media_id:
+          oneOf:
+          - type: string
+          - type: integer
+        status:
+          oneOf:
+          - type: integer
+          - type: string
+        score:
+          type: number
+          format: double
+          maximum: 10
+          minimum: 0
+          nullable: true
+        progress:
+          type: integer
+          nullable: true
+        progress_unit:
+          type: string
+        start_date:
+          type: string
+          description: ISO 8601 date or date-time accepted by this deployment.
+          nullable: true
+        end_date:
+          type: string
+          description: ISO 8601 date or date-time accepted by this deployment.
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        season_number:
+          type: integer
+          nullable: true
+        library_media_type:
+          type: string
+          nullable: true
+        skip_if_existing:
+          $ref: '#/components/schemas/ConsumptionBatchSkip'
+      required:
+      - client_ref
+      - media_id
+      - media_type
+      - source
+    ConsumptionBatchPlanResponse:
+      type: object
+      description: Side-effect-free dry-run response.
+      properties:
+        dry_run:
+          type: boolean
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConsumptionBatchResult'
+      required:
+      - dry_run
+      - results
+    ConsumptionBatchRequest:
+      type: object
+      description: Plan by default, or execute when `execute` is true.
+      properties:
+        execute:
+          type: boolean
+          default: false
+          description: Omit or set false for a side-effect-free dry run.
+        operation_id:
+          type: string
+          description: Required to execute; the stable idempotency key for the batch.
+          maxLength: 64
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConsumptionBatchItemRequest'
+      required:
+      - items
+    ConsumptionBatchResult:
+      type: object
+      description: One item's planned or stored outcome.
+      properties:
+        client_ref:
+          type: string
+        outcome:
+          type: string
+          description: 'Dry run: would_create, would_append, skip, ambiguous, invalid,
+            unavailable or not_found. Execute: pending, running, created, skipped,
+            failed or interrupted.'
+        existing:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          description: The item's current consumptions, for caller-side decisions.
+        item:
+          type: object
+          additionalProperties: {}
+        errors: {}
+        detail: {}
+        consumption_id:
+          type: integer
+          nullable: true
+        progress_source:
+          type: string
+      required:
+      - client_ref
+      - outcome
+    ConsumptionBatchSkip:
+      type: object
+      description: Caller-declared duplicate equivalence for one batch item.
+      properties:
+        status:
+          oneOf:
+          - type: integer
+          - type: string
+          description: Only treat an existing entry with this status as equivalent.
+        overlaps:
+          type: boolean
+          description: Require the existing entry's dates to intersect the requested
+            start_date/end_date range.
     ConsumptionHistoryPage:
       type: object
       description: Bounded timeline of one viewer's physical entries.

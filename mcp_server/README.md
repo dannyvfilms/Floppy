@@ -110,6 +110,7 @@ docs) or run `uvicorn floppy_mcp.server:mcp.streamable_http_app`.
 | `get_media_state` | `resolved` / `tracked` / `consumptions` for one item; untracked is a 200, `MEDIA_NOT_FOUND` / `PROVIDER_UNAVAILABLE` are typed errors |
 | `list_tracked_media` | List the library, filtered by type/status |
 | `track_media` | Start or update tracking (status/score/progress/dates) |
+| `manage_consumption_batch` | Plan, execute or read a batch of historical consumptions |
 | `untrack_media` | Remove a tracked item (or season/episode) |
 | `update_progress` | Increase/decrease progress by one unit |
 | `log_episode_play` | Record a TV episode watch |
@@ -173,6 +174,29 @@ docs) or run `uvicorn floppy_mcp.server:mcp.streamable_http_app`.
 
   `progress` is the 1800 minutes of this session, not the game total. If the
   call times out (`unknown_write_outcome`), send the identical call again.
+
+- **`manage_consumption_batch`** plans by default and writes only with
+  `action="execute"` plus an `operation_id`; `action="status"` reads durable
+  per-item receipts. Resolve each title with `resolve_game` first. Resubmit the
+  same `operation_id` and `client_ref` set to finish unfinished items; a changed
+  payload or item set is refused. A server without the batch route returns
+  `error_kind: "unsupported"`.
+
+  Backfill two historical games after resolving their ids:
+
+  ```json
+  {"tool": "manage_consumption_batch", "action": "plan", "items": [
+    {"client_ref": "zelda", "media_type": "game", "source": "igdb",
+     "media_id": "7346", "status": "Completed", "progress": 1800,
+     "start_date": "2019-03-01", "end_date": "2019-03-07"},
+    {"client_ref": "mario", "media_type": "game", "source": "igdb",
+     "media_id": "1051", "status": "Completed", "progress": 600,
+     "start_date": "2010-03-01", "end_date": "2010-03-20"}
+  ]}
+  ```
+
+  Inspect the per-item results, then send the same `items` with
+  `"action": "execute"` and an `"operation_id"`.
 
 - **`status`** on `track_media` accepts the display names Floppy uses in
   the UI (`"Planning"`, `"In progress"`, `"Paused"`, `"Completed"`,
