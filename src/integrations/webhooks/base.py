@@ -1367,6 +1367,17 @@ class BaseWebhookProcessor:
 
         return False
 
+    def _user_tracks_movie(self, user, tmdb_id):
+        """Whether the user already tracks this TMDB title as a movie."""
+        if not tmdb_id:
+            return False
+        return app.models.Movie.objects.filter(
+            user=user,
+            item__source=Sources.TMDB.value,
+            item__media_id=str(tmdb_id),
+            item__media_type=MediaTypes.MOVIE.value,
+        ).exists()
+
     def _process_movie(self, payload, user, ids):
         tmdb_id = ids["tmdb_id"]
         imdb_id = ids["imdb_id"]
@@ -1416,7 +1427,12 @@ class BaseWebhookProcessor:
                     mal_id,
                     source,
                 )
-                if self._handle_anime(mal_id, 1, payload, user):
+                # The user's own Movie tracking wins over MAL classification:
+                # diverting would open a second, independent Anime record
+                # for a title already tracked as a movie (#2284).
+                if not self._user_tracks_movie(user, tmdb_id) and self._handle_anime(
+                    mal_id, 1, payload, user
+                ):
                     return None
 
         # Handle as regular movie
@@ -1765,7 +1781,7 @@ class BaseWebhookProcessor:
         ):
             return None, None
 
-        exact_link = (
+        exact_links = sorted(
             app.models.ItemProviderLink.objects.filter(
                 provider=provider,
                 provider_media_type=MediaTypes.TV.value,
@@ -1773,10 +1789,18 @@ class BaseWebhookProcessor:
                 season_number=season_number,
                 item__source=Sources.MAL.value,
                 item__media_type=MediaTypes.ANIME.value,
-            )
-            .select_related("item")
-            .first()
+            ).select_related("item"),
+            key=lambda link: (int(link.episode_offset or 0), link.item_id),
         )
+        # Several MAL entries can share one grouped season at different
+        # offsets; the episode belongs to the last entry whose offset
+        # precedes it. The caller still refuses episodes past that entry.
+        exact_link = None
+        for candidate in exact_links:
+            if int(candidate.episode_offset or 0) < episode_number:
+                exact_link = candidate
+        if exact_links and exact_link is None:
+            return None, None
         if exact_link is None:
             exact_link = (
                 app.models.ItemProviderLink.objects.filter(

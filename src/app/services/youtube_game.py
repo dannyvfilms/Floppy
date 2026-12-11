@@ -20,6 +20,7 @@ from django.utils import timezone
 
 from app.cache_safety import ON_ERROR_PROCEED, acquire_lock, cache_add, release_lock
 from app.models import Item, MediaTypes, Sources, VideoGameLink, VideoGameTag, VideoPlay
+from app.services import video_format as video_format_service
 from app.services.youtube_duration import MAX_SESSION_GAP
 
 logger = logging.getLogger(__name__)
@@ -243,6 +244,13 @@ def refresh_game_tag(item_id):
             "failures": min(failures + 1, MAX_FAILURES) if unanswered else 0,
         },
     )
+    # The player response belongs to this video (fetch_watch_page checks its
+    # id); record its class on the shared item. An empty answer records
+    # nothing, so an incomplete page never erases a known format.
+    if formats and formats[0]:
+        video_format_service.record(
+            item, formats[0], video_format_service.SOURCE_PLAYER_RESPONSE,
+        )
     if runtime and runtime != stored:
         from app import history_cache, statistics_sync
 
@@ -368,11 +376,12 @@ def backfill_due_items(limit=20):
     ids = list(base.filter(runtime_due).order_by("pk").values_list("pk", flat=True)[:limit])
     if len(ids) < limit:
         # Old runtime enrichment predates classification. Spend a share of
-        # this batch on the longest of those. Only past a session's length can
-        # live or archive change an estimate, so shorter videos are not fetched.
+        # this batch on the longest of those still unclassified on the item.
+        # Only past a session's length can live or archive change an
+        # estimate, so shorter videos are not fetched for format alone.
         format_limit = min(limit - len(ids), max(1, limit // 4))
         ids += list(base.filter(
-            video_game_tag__content_format="",
+            video_format="",
             video_game_tag__runtime_seconds__gt=MAX_SESSION_GAP,
             video_game_tag__failures__lt=MAX_FAILURES,
             video_game_tag__checked_at__lte=now - UNAVAILABLE_BACKOFF,

@@ -148,6 +148,9 @@ class PhoneLayoutCssContractTests(SimpleTestCase):
             r"\.detail-carousel-grid:has\(\.detail-mobile-hero\) "
             r"\.detail-carousel-grid__actions \{\s+z-index: 3;"
         ),
+        "header drops only the top rail from its safe-area padding (#2354)": (
+            r"--header-safe-top:\s*calc\(var\(--safe-top\) - var\(--rail-top\)\)"
+        ),
     }
 
     def test_rules_are_in_source_and_build(self):
