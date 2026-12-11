@@ -7,6 +7,20 @@ from app.models import CollectionEntry
 from integrations.imports.helpers import retry_on_lock
 from integrations.models import CollectionSourceState, SourcePage
 
+# Link sources of the copies Jellyfin keeps measured: one it created, a blank
+# copy beside a Radarr or Sonarr record that it fills while it has the file,
+# and any other copy it was matched to (whose filled values it never replaces).
+JELLYFIN_CREATED_COPY = "jellyfin"
+JELLYFIN_FILLED_COPY = "jellyfin_filled"
+JELLYFIN_MATCHED_COPY = "jellyfin_matched"
+JELLYFIN_COPY_SOURCES = (
+    JELLYFIN_CREATED_COPY,
+    JELLYFIN_FILLED_COPY,
+    JELLYFIN_MATCHED_COPY,
+)
+# The copies whose values follow the file while Jellyfin links them.
+JELLYFIN_OWNED_COPIES = (JELLYFIN_CREATED_COPY, JELLYFIN_FILLED_COPY)
+
 QUALITY_RANKS = {
     "480p": 1,
     "576p": 2,
@@ -108,7 +122,13 @@ def _reconcile_collection_entry(*, user, item):
     # Kapowarr): it neither blanks nor outranks a resolution set by hand,
     # through the API or by another source.
     best_state = _get_best_state([state for state in states if state.quality_label])
-    if best_state and entry.resolution != best_state.quality_label:
+    # A copy Jellyfin owns keeps the resolution read from the file; a
+    # quality name from Radarr or Sonarr would flip it on every sync.
+    if (
+        best_state
+        and entry.resolution != best_state.quality_label
+        and not entry.source_records.filter(source__in=JELLYFIN_OWNED_COPIES).exists()
+    ):
         entry.resolution = best_state.quality_label
         entry.save(update_fields=["resolution", "updated_at"])
 

@@ -86,6 +86,13 @@ Django apps live under `src/`. Paths below are repository-relative.
   `collection_helpers.py` (collection metadata), `cache_utils.py` (view-cache
   keys and clearing). `src/app/helpers.py` takes small value and request
   helpers with no narrower subject. Do not add a new `utils` module.
+- **Jellyfin collection copies.** `src/integrations/jellyfin_collection.py`
+  stores each version of a Jellyfin item as one collection copy with its media
+  info, linked through `CollectionEntrySource`;
+  `src/integrations/tasks/_jellyfin_collection.py` runs it after `ItemAdded`
+  and, after a removal, checks which of a title's other versions are gone.
+  Stream values become the edit form's labels in `collection_av_labels`
+  (`src/app/collection_helpers.py`), the mapping other servers should reuse.
 - **YouTube history sync.** `src/integrations/youtube_history_api.py` (session
   cookie client and page parser), `src/integrations/imports/youtube_history.py`
   (plays, backfill and back-off) and `src/integrations/youtube_views.py`
