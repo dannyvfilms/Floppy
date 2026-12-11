@@ -175,6 +175,35 @@ test('Videos sends Title and its operator together with the Channel filter', asy
   assert.deepEqual(calls[0].options.query, { title: 'Redstone', title_mode: 'is', author: 'builder' });
 });
 
+test('Videos offers the Format section and sends video_format with the query', async () => {
+  const { libraryFilterSections } = await import('./libraryTransportCore.js');
+  const sections = libraryFilterSections({
+    show_video_formats: true,
+    video_formats: [
+      { value: 'short', label: 'Short-form' },
+      { value: 'unknown', label: 'Unknown' },
+    ],
+  });
+  const format = sections.find(section => section.key === 'video_format');
+  assert.equal(format.label, 'Format');
+  assert.deepEqual(format.options, [
+    { value: 'short', label: 'Short-form' },
+    { value: 'unknown', label: 'Unknown' },
+  ]);
+  // Without the server flag (other media types) there is no such section.
+  assert.equal(
+    libraryFilterSections({}).some(section => section.key === 'video_format'),
+    false,
+  );
+  const calls = [];
+  const transport = createRemoteLibraryActions(async (path, options) => {
+    calls.push({ path, options });
+    return { item_ids: [] };
+  });
+  await transport.loadItemIds({ mediaType: 'video', fields: { video_format: 'short' } });
+  assert.deepEqual(calls[0].options.query, { video_format: 'short' });
+});
+
 test('podcast shows map to show rows and card actions carry the item identity', async () => {
   const { cardActionsFor } = await import('./libraryTransportCore.js');
   assert.equal(libraryPath('podcast', 'shows'), '/api/v1/podcasts/shows/');

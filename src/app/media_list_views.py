@@ -769,6 +769,9 @@ def build_filter_data_from_items(
     fetch is skipped entirely rather than run and then discarded.
     """
     pinned_providers = list(pinned_providers or [])
+    from app.services.video_format import FORMATS as VIDEO_FORMATS
+    from app.services.video_format import LABELS as VIDEO_FORMAT_LABELS
+
     genres_set = set()
     implied_genres_set = set()
     years_set = set()
@@ -777,6 +780,8 @@ def build_filter_data_from_items(
     countries_set = set()
     platforms_set = set()
     formats_set = set()
+    video_formats_set = set()
+    has_unclassified_video = False
     authors_set = set()
     providers_set = set()
     media_statuses_set = set()
@@ -821,6 +826,12 @@ def build_filter_data_from_items(
         item_formats = _extract_item_formats(item, collection_formats_by_item_id)
         if item_formats:
             formats_set.update(item_formats)
+        if getattr(item, "media_type", "") == MediaTypes.VIDEO.value:
+            video_format_value = str(getattr(item, "video_format", "") or "").strip().lower()
+            if video_format_value in VIDEO_FORMATS:
+                video_formats_set.add(video_format_value)
+            else:
+                has_unclassified_video = True
         if include_providers and has_region:
             providers_set.update(_extract_item_providers(item, region) or [])
     if include_providers:
@@ -865,6 +876,15 @@ def build_filter_data_from_items(
         }
         for value in sorted(formats_set, key=lambda val: val.lower())
     ]
+    video_formats = [
+        {"value": value, "label": VIDEO_FORMAT_LABELS[value]}
+        for value in VIDEO_FORMATS
+        if value in video_formats_set
+    ] + (
+        [{"value": "unknown", "label": VIDEO_FORMAT_LABELS["unknown"]}]
+        if has_unclassified_video
+        else []
+    )
     authors = [
         {"value": value, "label": value}
         for value in sorted(authors_set, key=lambda val: val.lower())
@@ -897,6 +917,8 @@ def build_filter_data_from_items(
         "platforms": platforms,
         "origins": [],
         "formats": formats,
+        "video_formats": video_formats,
+        "show_video_formats": False,
         "authors": authors,
         "providers": providers,
         "all_providers": all_providers,
@@ -2484,6 +2506,7 @@ def media_list(request, media_type):
                 progress="all",
                 author="",
                 format="",
+                video_format="",
                 provider="",
                 platforms=()
                 if media_type == MediaTypes.GAME.value
@@ -2556,6 +2579,7 @@ def media_list(request, media_type):
             filter_data["show_platforms"] = media_type == MediaTypes.GAME.value
             filter_data["show_origins"] = media_type == MediaTypes.MUSIC.value
             filter_data["show_formats"] = media_type in AUTHOR_MEDIA_TYPES
+            filter_data["show_video_formats"] = media_type == MediaTypes.VIDEO.value
             filter_data["show_authors"] = media_type in AUTHOR_FILTER_MEDIA_TYPES
             filter_data["author_is_channel"] = media_type == MediaTypes.VIDEO.value
             filter_data["show_providers"] = media_type in provider_media_types and bool(
@@ -2809,6 +2833,7 @@ def media_list(request, media_type):
             filter_data["show_platforms"] = media_type == MediaTypes.GAME.value
             filter_data["show_origins"] = media_type == MediaTypes.MUSIC.value
             filter_data["show_formats"] = media_type in AUTHOR_MEDIA_TYPES
+            filter_data["show_video_formats"] = media_type == MediaTypes.VIDEO.value
             filter_data["show_authors"] = media_type in AUTHOR_FILTER_MEDIA_TYPES
             filter_data["author_is_channel"] = media_type == MediaTypes.VIDEO.value
             filter_data["show_providers"] = media_type in provider_media_types and bool(
@@ -3103,6 +3128,7 @@ def media_list(request, media_type):
         filter_data["show_platforms"] = media_type == MediaTypes.GAME.value
         filter_data["show_origins"] = media_type == MediaTypes.MUSIC.value
         filter_data["show_formats"] = media_type in AUTHOR_MEDIA_TYPES
+        filter_data["show_video_formats"] = media_type == MediaTypes.VIDEO.value
         filter_data["show_authors"] = media_type in AUTHOR_FILTER_MEDIA_TYPES
         filter_data["author_is_channel"] = media_type == MediaTypes.VIDEO.value
         filter_data["show_providers"] = media_type in provider_media_types and bool(

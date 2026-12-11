@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from app.models import Episode, Movie, Sources, VideoPlay
 from app.play_duration import video_play_seconds
+from app.services.video_format import effective_format
 
 DAY_SECONDS = 24 * 60 * 60
 # Provisional eligibility cutoffs. Long gaps remain upper bounds, not samples.
@@ -34,10 +35,12 @@ def _with_metadata(plays):
 
 
 def _format(play):
-    if "/shorts/" in play.video.watch_url:
-        return "short"
     tag = getattr(play.video.item, "video_game_tag", None)
-    return tag.content_format if tag and tag.content_format else "unknown"
+    return effective_format(
+        play.video.item,
+        watch_url=play.video.watch_url,
+        tag_format=tag.content_format if tag else "",
+    )
 
 
 def _runtime(play):

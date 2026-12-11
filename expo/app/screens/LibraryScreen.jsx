@@ -123,7 +123,6 @@ const BASE_FILTERS = mediaType => ({
   initial: '',
 });
 
-
 // One page instance per library, so the filters, rows and selection of one
 // media type never carry into the next one the drawer opens.
 export default function LibraryScreen(props) {

@@ -202,6 +202,11 @@ def _sections(context, filter_data, state, *, platform_multi, show_title):
         sections.append(_section(
             "format", _("Format"), "format", _options(filter_data["formats"]),
         ))
+    if show("show_video_formats") and _has_any(filter_data, "video_formats"):
+        sections.append(_section(
+            "video_format", _("Format"), "video_format",
+            _options(filter_data["video_formats"]),
+        ))
     if show_title:
         sections.insert(0, _section(
             "title", _("Title"), "title", [], kind="text", searchable=False,
