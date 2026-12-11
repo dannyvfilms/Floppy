@@ -37,6 +37,7 @@ from app.models import (
     VideoPlay,
 )
 from app.models.video import COMPLETED_RATIO, DeletedYouTubePlay
+from app.services import video_format as video_format_service
 from app.signals import batch_video_play_changes
 from app.video_helpers import approved_thumbnail_url, set_channel_as_author
 from integrations import connection_health, import_progress, youtube_history_api
@@ -331,6 +332,13 @@ class YouTubeHistorySync:
                     fields=["progress", "status", "end_date", "length_seconds"],
                 )
             _fill_item(video.item, entry)
+            if entry.is_short:
+                # Renderer/route evidence classifies the shared item. The
+                # per-user Shorts tag below stays a tag, never the record.
+                video_format_service.record(
+                    video.item, video_format_service.SHORT,
+                    video_format_service.SOURCE_SHORTS_RENDERER,
+                )
             if entry.is_short and not already_seen:
                 self._tag_short(video, video_id)
 

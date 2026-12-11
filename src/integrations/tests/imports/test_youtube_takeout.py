@@ -219,6 +219,30 @@ class YouTubeTakeoutImportTests(TestCase):
         )
         self.assertEqual(VideoPlay.objects.count(), 1)
 
+    def test_a_shorts_route_classifies_the_shared_item_forever(self):
+        """Shorts evidence sticks even when a later export uses a watch URL."""
+        self.run_import(
+            [watch(
+                "vidAAAAAAAA", "2026-03-01T10:00:00Z",
+                titleUrl="https://www.youtube.com/shorts/vidAAAAAAAA",
+            )],
+        )
+        item = Item.objects.get(media_id="vidAAAAAAAA")
+        self.assertEqual(item.video_format, "short")
+        self.assertEqual(item.video_format_source, "shorts_url")
+
+        self.run_import([watch("vidAAAAAAAA", "2026-03-02T10:00:00Z")])
+        item.refresh_from_db()
+        self.assertEqual(item.video_format, "short")
+
+        plain = Item.objects.create(
+            media_id="vidBBBBBBBB", source=Sources.YOUTUBE.value,
+            media_type=MediaTypes.VIDEO.value, title="Plain",
+        )
+        self.run_import([watch("vidBBBBBBBB", "2026-03-02T10:00:00Z")])
+        plain.refresh_from_db()
+        self.assertEqual(plain.video_format, "")
+
     def test_importing_twice_adds_nothing(self):
         """A second run of the same file changes nothing and says so."""
         records = [watch("vidAAAAAAAA", "2026-03-01T10:00:00Z")]
