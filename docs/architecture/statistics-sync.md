@@ -422,8 +422,11 @@ without rebuilding day rows.
 
 Signals (`app/signals.py`, `_handle_media_cache_change`) mark the days a media
 row touched; a change with no day marks the aggregate. A `pre_save`/`post_save`
-pair marks the day a Movie, Music, Podcast, Game, BoardGame, Anime, Manga, Book
-or Comic entry moved *away* from (Episode already did this). Audiobook listening
+pair marks the day a Movie, Music, Podcast, Game, BoardGame, Anime, Manga, Book,
+Comic or VideoPlay entry moved *away* from (Episode already did this). Video
+plays written in bulk (a YouTube sync page, a Takeout import) collect their
+marks in `signals.batch_video_play_changes` and mark each touched day once
+per batch instead of once per play (#2327). Audiobook listening
 sessions (`BookListeningSession`) mark the day they started on, since Statistics
 reports their minutes apart from page counts. Paths without
 signals mark explicitly: generic imports
