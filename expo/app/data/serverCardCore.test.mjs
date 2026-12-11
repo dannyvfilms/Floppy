@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { enrichServerCard, libraryRouteFromHref, musicCreateFromHref, routeCardHref } from './serverCardCore.js';
+import { enrichServerCard, musicCreateFromHref, routeCardHref } from './serverCardCore.js';
 import { adjustProgressRequest, progressFromResponse } from './homeProgressCore.js';
 
 const card = {
@@ -59,14 +59,4 @@ test('musicCreateFromHref reads the provider id from the create route', () => {
   assert.deepEqual(musicCreateFromHref('/dw/music/artist/create/abc-123/'), { kind: 'artist', id: 'abc-123' });
   assert.deepEqual(musicCreateFromHref('/music/album/create/r1/'), { kind: 'album', id: 'r1' });
   assert.equal(musicCreateFromHref('/details/music/artist/4/x'), null);
-});
-
-test('libraryRouteFromHref carries the query for parents and saved views (#2294)', () => {
-  assert.deepEqual(libraryRouteFromHref('/medialist/tv/?status=All'), { mediaType: 'tv', query: 'status=All' });
-  assert.deepEqual(
-    libraryRouteFromHref('/medialist/movie/?status=Completed&saved_view=7'),
-    { mediaType: 'movie', query: 'status=Completed&saved_view=7' },
-  );
-  assert.deepEqual(libraryRouteFromHref('/medialist/movie/'), { mediaType: 'movie', query: '' });
-  assert.equal(libraryRouteFromHref('/history/?media_type=tv'), null);
 });

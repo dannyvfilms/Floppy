@@ -33,10 +33,17 @@ function splitHref(href) {
   return { path: text.slice(0, queryStart), query: text.slice(queryStart + 1).split('#')[0] };
 }
 
+// The web address ends a media list path with "/", while the native app keeps
+// the bare route; both name the same page.
+export function sameViewPath(firstHref, secondHref) {
+  const normalize = href => splitHref(href).path.replace(/\/+$/, '') || '/';
+  return normalize(firstHref) === normalize(secondHref);
+}
+
 export function savedViewHrefMatches(viewHref, currentHref) {
   const view = splitHref(viewHref);
   const current = splitHref(currentHref);
-  if (!view.path || view.path !== current.path) return false;
+  if (!view.path || !sameViewPath(viewHref, currentHref)) return false;
   const viewPairs = normalizedSavedViewPairs(view.query);
   const currentPairs = normalizedSavedViewPairs(current.query);
   return viewPairs.length === currentPairs.length

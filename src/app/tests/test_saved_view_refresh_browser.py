@@ -54,9 +54,11 @@ class SavedViewRefreshBrowserTests(SerialStaticLiveServerTestCase):
             expect(count).to_have_text("2", timeout=15000)
 
             sidebar.get_by_role("button", name="Saved Movies views").click()
-            page.get_by_role("link", name="Finished", exact=True).first.click()
+            finished = sidebar.get_by_role("link", name="Finished", exact=True).first
+            finished.click()
             page.wait_for_url(lambda url: "status=Completed" in str(url), timeout=15000)
             expect(count).to_have_text("1", timeout=15000)
+            expect(finished).to_have_attribute("aria-current", "page", timeout=15000)
             shots_dir = os.environ.get("FLOPPY_SAVED_VIEW_SCREENSHOTS")
             if shots_dir:
                 page.screenshot(path=f"{shots_dir}/saved-view-applied.png")
@@ -65,6 +67,8 @@ class SavedViewRefreshBrowserTests(SerialStaticLiveServerTestCase):
             page.wait_for_load_state("networkidle")
             self.assertIn("status=Completed", page.url)
             expect(count).to_have_text("1", timeout=15000)
+            finished = page.locator("[data-sidebar-root]").get_by_role("link", name="Finished", exact=True).first
+            expect(finished).to_have_attribute("aria-current", "page", timeout=15000)
             if shots_dir:
                 page.screenshot(path=f"{shots_dir}/saved-view-after-reload.png")
 
@@ -72,6 +76,8 @@ class SavedViewRefreshBrowserTests(SerialStaticLiveServerTestCase):
             parent.click()
             page.wait_for_load_state("networkidle")
             expect(count).to_have_text("2", timeout=15000)
+            finished = page.locator("[data-sidebar-root]").get_by_role("link", name="Finished", exact=True).first
+            expect(finished).not_to_have_attribute("aria-current", "page", timeout=15000)
             if shots_dir:
                 page.screenshot(path=f"{shots_dir}/parent-clears-view.png")
 
