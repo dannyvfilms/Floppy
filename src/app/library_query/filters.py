@@ -551,6 +551,22 @@ def _format_sql(values: FilterValues, ctx: TypeContext):
     )
 
 
+def _video_format_sql(values: FilterValues, ctx: TypeContext):
+    """Match the item's canonical video class; unknown means unclassified.
+
+    The media-type guard keeps an Unknown choice on a mixed query from
+    matching every other type's blank class.
+    """
+    wanted = _norm(values.video_format)
+    if wanted == "unknown":
+        return Q(media_type=MediaTypes.VIDEO.value) & (
+            Q(video_format="") | Q(video_format__iexact="unknown")
+        )
+    if wanted in ("short", "regular", "live", "archive"):
+        return Q(video_format__iexact=wanted)
+    return Q(pk__in=[])
+
+
 def _tag_q(ctx: TypeContext, tag: str) -> Q:
     return Q(
         pk__in=ItemTag.objects.filter(
@@ -710,6 +726,7 @@ FILTERS: tuple[FilterDef, ...] = (
     FilterDef("origin", _text("origin"), sql=lambda v, ctx: Q(country__iexact=v.origin.strip())),
     FilterDef("platforms", lambda v: bool(v.platforms), sql=_platforms_sql),
     FilterDef("format", _text("format"), sql=_format_sql),
+    FilterDef("video_format", _text("video_format"), sql=_video_format_sql),
     FilterDef("tags", lambda v: bool(v.tags), sql=_tags_sql),
     FilterDef("author", _text("author"), predicate=_author_predicate),
     FilterDef(

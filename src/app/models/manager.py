@@ -875,6 +875,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             "languages",
             "platforms",
             "format",
+            "video_format",
             "authors",
             "source",
             "status",

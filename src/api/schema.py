@@ -387,6 +387,17 @@ MEDIA_LIST_FILTER_PARAMS = [
     ),
     OpenApiParameter(name="origin", type=str, location=OpenApiParameter.QUERY),
     OpenApiParameter(name="format", type=str, location=OpenApiParameter.QUERY),
+    OpenApiParameter(
+        name="video_format",
+        type=str,
+        location=OpenApiParameter.QUERY,
+        enum=["short", "regular", "live", "archive", "unknown"],
+        description=(
+            "Videos only: the item's format class. `unknown` matches videos "
+            "whose format has not been classified. Separate from `format`, "
+            "which matches a collected copy's format."
+        ),
+    ),
     OpenApiParameter(name="author", type=str, location=OpenApiParameter.QUERY),
     OpenApiParameter(name="provider", type=str, location=OpenApiParameter.QUERY),
     OpenApiParameter(
