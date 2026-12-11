@@ -25,6 +25,7 @@ import { renderMonthYearWheels, renderNumberWheel, renderTimeWheels } from './Tr
 import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
 import { trackRailItems } from './TrackPresentation';
 import { withIdentityFooter } from './TrackIdentityFooter';
+import HomeProgress from './HomeProgress';
 import { emitMediaCardChange, subscribeMediaCardChange } from './mediaCardEvents';
 import {
   createTag,
@@ -554,6 +555,7 @@ const SlotCard = React.memo(function SlotCard({
   const onReorder = useCallback(step => handlers.reorder(item, step), [handlers, item]);
   const onReorderDrag = useCallback(event => handlers.drag(item, event), [handlers, item]);
   const onRate = useCallback(score => handlers.rate(item, score), [handlers, item]);
+  const onProgressChange = useCallback(updated => handlers.progressChange(item, updated), [handlers, item]);
   const onLayout = useCallback(event => handlers.layout(item, event), [handlers, item]);
   const onAction = useCallback(action => handlers.runAction(action, model.title), [handlers, model.title]);
   const onStatus = useCallback(status => handlers.changeStatus({ ...item, model }, status), [handlers, item, model]);
@@ -574,12 +576,17 @@ const SlotCard = React.memo(function SlotCard({
   return <View onLayout={onLayout}
     style={[dragging && styles.draggingCard, !dragging && dropTarget && styles.dropTarget]}>
     {card}
+    {item.progress && !selectionMode && !readOnly ? <View style={styles.cardProgress}>
+      <HomeProgress progress={item.progress} identity={model.identity} phoneButtons
+        onProgressChange={onProgressChange} />
+    </View> : null}
   </View>;
 });
 
 
 export default function MediaCardSlot({
   items = [],
+  onProgressUpdate,
   onOpenDetail,
   onOpenLink,
   readOnly = false,
@@ -756,7 +763,7 @@ export default function MediaCardSlot({
   // Card callbacks go through a ref to this render's functions, so the
   // handlers object never changes and memoized cards skip unrelated renders.
   const latest = useRef(null);
-  latest.current = { onOpenDetail, onOpenLink, onToggleSelection, runAction, changeStatus, reorder, handleReorderDrag, rate };
+  latest.current = { onOpenDetail, onOpenLink, onToggleSelection, onProgressUpdate, runAction, changeStatus, reorder, handleReorderDrag, rate };
   const handlers = useMemo(() => ({
     hasOpen: () => !!latest.current.onOpenDetail,
     hasLink: () => !!(latest.current.onOpenLink || latest.current.onOpenDetail),
@@ -770,6 +777,7 @@ export default function MediaCardSlot({
     reorder: (item, step) => latest.current.reorder(item, step),
     drag: (item, event) => latest.current.handleReorderDrag(item, event),
     rate: (item, score) => latest.current.rate(item, score),
+    progressChange: (item, updated) => latest.current.onProgressUpdate?.(item, updated),
     layout: (item, event) => { layouts.current[item.key] = event.nativeEvent.layout; },
   }), []);
 
@@ -892,6 +900,8 @@ export default function MediaCardSlot({
 
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  // The library quick-progress changer under its card (LibraryGrid items only).
+  cardProgress: { marginTop: 8, alignItems: 'center', justifyContent: 'center' },
   list: { flex: 1 },
   // Rows are spaced by the grid gap, not the page's section gap.
   listContent: { gap: 0, rowGap: 0 },
