@@ -804,6 +804,8 @@ class SyncTests(SyncTestCase):
         self.assertEqual([row.item.media_id for row in tags], [BARE])
         tracked = Video.objects.get(user=self.user, item__media_id=BARE)
         self.assertEqual(tracked.watch_url, f"https://www.youtube.com/shorts/{BARE}")
+        # The shared item is classified separately from the per-user tag.
+        self.assertEqual(tracked.item.video_format, "short")
         self.assertEqual(len(self.plays(BARE)), 1)
 
         tags.delete()

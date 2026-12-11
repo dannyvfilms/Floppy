@@ -164,6 +164,22 @@ The closed front screen is 466 x 678. `window.screen` reports that in every pose
   icons use, through the `600px` to `767.98px` portrait rule in `input.css`. The same rule lifts the controls 5px so they sit level with the
   clock, as in the app. Popups start below the row, through the
   matching rule next to the rail-safe overlay rule.
+- **After rotating in the installed PWA, the available viewport can shrink
+  (#2354).** On the Duo, rotating from landscape to portrait commits an inset
+  layout viewport (669×869 with `env()` insets at 0, close to Safari 27.1's
+  documented small-viewport size) instead of the full 669×930 cover viewport,
+  and it stays inset (951×587) back in landscape. No script or meta rewrite
+  we tried (settle reflows, viewport-meta removal/mutation across painted
+  frames, scroll restoration) makes WebKit recompute it; see
+  webkit.org/blog/18486 and bugs 301994/313800. Accept the available viewport:
+  styles already key off `env()`/`--rail-*`, so the header sits at the top of
+  the drawable area and popups at its top edge, exactly as in a full viewport.
+  What must not shrink with it is the *pose*: `pose.web.js` therefore takes
+  the orientation from `screen.orientation.type` on iOS, uses Device
+  Posture/Viewport Segments when the browser offers them, keeps re-applying
+  the pose until size+orientation are stable through a rotation, and retains
+  the last settled fold across an orientation flip when the short side moved
+  by no more than the insets in play (a rotation does not fold the hinge).
 - **Do not reset a safe-area padding in a size-based rule.** A `padding-right: 1rem` for the closed Duo in landscape
   once pushed the search bar into the rail.
 - To check, use the presets in `src/app/tests/duo_presets.py`. To screenshot a real page in Chrome, give a preset's
