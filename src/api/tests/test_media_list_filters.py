@@ -222,6 +222,414 @@ class MediaListFilterParityTests(FloppyApiTestCase):
             {key: results["full"][key] for key in results["sync"]},
         )
 
+
+    def _create_season_gap_fixture(self):
+        # Completed S1, untracked S2 and planning S3.
+        aired = timezone.now() - timezone.timedelta(days=30)
+
+        show_item = Item.objects.create(
+            media_id="8109999",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Season Gap Regression",
+            provider_episode_count=6,
+        )
+        show = TV.objects.bulk_create([
+            TV(
+                item=show_item,
+                user=self.user1,
+                status=Status.IN_PROGRESS.value,
+            ),
+        ])[0]
+
+        season_items = Item.objects.bulk_create([
+            Item(
+                media_id=show_item.media_id,
+                source=show_item.source,
+                media_type=MediaTypes.SEASON.value,
+                title=show_item.title,
+                season_number=number,
+                provider_episode_count=2,
+            )
+            for number in (1, 2, 3)
+        ])
+
+        completed, planned = Season.objects.bulk_create([
+            Season(
+                item=season_items[0],
+                user=self.user1,
+                related_tv=show,
+                status=Status.COMPLETED.value,
+            ),
+            Season(
+                item=season_items[2],
+                user=self.user1,
+                related_tv=show,
+                status=Status.PLANNING.value,
+            ),
+        ])
+
+        Event.objects.bulk_create([
+            Event(
+                item=item,
+                content_number=number,
+                datetime=aired,
+            )
+            for item in season_items
+            for number in (1, 2)
+        ])
+
+        episode_items = Item.objects.bulk_create([
+            Item(
+                media_id=show_item.media_id,
+                source=show_item.source,
+                media_type=MediaTypes.EPISODE.value,
+                title=f"Episode {number}",
+                season_number=1,
+                episode_number=number,
+                release_datetime=aired,
+            )
+            for number in (1, 2)
+        ])
+
+        Episode.objects.bulk_create([
+            Episode(
+                item=item,
+                related_season=completed,
+                status=Status.COMPLETED.value,
+                end_date=aired,
+            )
+            for item in episode_items
+        ])
+
+        return show, completed, planned
+
+    def test_next_episode_prefers_earlier_untracked_season(self):
+        show, _, _ = self._create_season_gap_fixture()
+
+        for representation in ("full", "sync"):
+            with self.subTest(representation=representation):
+                cache.clear()
+                response = self._get_tv(
+                    representation=representation,
+                    sort="title",
+                )
+                self.assertEqual(response.status_code, HTTP.OK)
+
+                row = next(
+                    row for row in response.json()["results"]
+                    if row["item"]["media_id"] == show.item.media_id
+                )
+                episode = row["next_episode"]
+                self.assertIsNotNone(episode)
+                self.assertEqual(
+                    (episode["season_number"], episode["episode_number"]),
+                    (2, 1),
+                )
+
+        self.assertFalse(
+            show.seasons.filter(item__season_number=2).exists()
+        )
+
+    def test_next_episode_respects_explicitly_started_later_season(self):
+        show, _, planned = self._create_season_gap_fixture()
+
+        Season.objects.filter(pk=planned.pk).update(
+            status=Status.IN_PROGRESS.value,
+        )
+
+        for representation in ("full", "sync"):
+            with self.subTest(representation=representation):
+                cache.clear()
+                response = self._get_tv(
+                    representation=representation,
+                    sort="title",
+                )
+                self.assertEqual(response.status_code, HTTP.OK)
+
+                row = next(
+                    row for row in response.json()["results"]
+                    if row["item"]["media_id"] == show.item.media_id
+                )
+                episode = row["next_episode"]
+                self.assertIsNotNone(episode)
+                self.assertEqual(
+                    (episode["season_number"], episode["episode_number"]),
+                    (3, 1),
+                )
+
+    def test_season_activation_prefers_earlier_untracked_season(self):
+        show, completed, planned = self._create_season_gap_fixture()
+
+        aired = timezone.now() - timezone.timedelta(days=30)
+        metadata = {
+            "related": {
+                "seasons": [
+                    {
+                        "season_number": number,
+                        "first_air_date": aired,
+                        "title": f"Season {number}",
+                    }
+                    for number in (1, 2, 3)
+                ],
+            },
+        }
+
+        with mock.patch.object(
+            TV, "_fetch_tv_metadata", return_value=metadata
+        ):
+            self.assertTrue(show._start_next_available_season(1))
+
+        active = list(
+            show.seasons.filter(
+                status=Status.IN_PROGRESS.value,
+            ).values_list("item__season_number", flat=True)
+        )
+        self.assertEqual(active, [2])
+
+        planned.refresh_from_db()
+        completed.refresh_from_db()
+
+        self.assertEqual(planned.status, Status.PLANNING.value)
+        self.assertEqual(completed.status, Status.COMPLETED.value)
+
+
+    def test_season_gap_does_not_return_wrong_tracked_target(self):
+        show, _, _ = self._create_season_gap_fixture()
+
+        self.assertIsNone(show.next_episode_target())
+        self.assertFalse(
+            show.seasons.filter(item__season_number=2).exists()
+        )
+
+    def test_season_gap_navigation_uses_earlier_untracked_season(self):
+        from app.templatetags import app_tags
+
+        show, _, _ = self._create_season_gap_fixture()
+
+        self.assertEqual(
+            app_tags.next_episode_url(show.item, show),
+            reverse(
+                "episode_details",
+                kwargs={
+                    "source": show.item.source,
+                    "media_id": show.item.media_id,
+                    "title": "season-gap-regression",
+                    "season_number": 2,
+                    "episode_number": 1,
+                },
+            ),
+        )
+
+    def test_season_gap_activation_uses_local_release_evidence(self):
+        show, _, planned = self._create_season_gap_fixture()
+
+        with mock.patch.object(TV, "_fetch_tv_metadata", return_value=None):
+            season = show._get_quick_update_season("increase")
+
+        self.assertIsNotNone(season)
+        self.assertEqual(season.item.season_number, 2)
+        self.assertEqual(season.status, Status.IN_PROGRESS.value)
+
+        planned.refresh_from_db()
+        self.assertEqual(planned.status, Status.PLANNING.value)
+
+    def test_season_gap_home_queue_respects_started_season(self):
+        from app.models import BasicMedia
+
+        show, _, planned = self._create_season_gap_fixture()
+
+        BasicMedia.objects.attach_episode_queue([show])
+        self.assertEqual(show.next_episode_queue["season_number"], 2)
+
+        Season.objects.filter(pk=planned.pk).update(
+            status=Status.IN_PROGRESS.value,
+        )
+        show.refresh_from_db()
+
+        BasicMedia.objects.attach_episode_queue([show])
+        self.assertEqual(show.next_episode_queue["season_number"], 3)
+        self.assertEqual(show.next_episode_queue["episode_number"], 1)
+
+    def test_season_gap_ignores_unreleased_intermediate_season(self):
+        show, _, _ = self._create_season_gap_fixture()
+
+        Event.objects.filter(
+            item__media_id=show.item.media_id,
+            item__media_type=MediaTypes.SEASON.value,
+            item__season_number=2,
+        ).update(datetime=timezone.now() + timezone.timedelta(days=30))
+
+        target = show.next_episode_target()
+        self.assertIsNotNone(target)
+        self.assertEqual(target[0].item.season_number, 3)
+        self.assertEqual(target[1], 1)
+
+
+    def test_season_gap_skips_dropped_intermediate_season(self):
+        show, _, _ = self._create_season_gap_fixture()
+
+        season_item = Item.objects.get(
+            media_id=show.item.media_id,
+            source=show.item.source,
+            media_type=MediaTypes.SEASON.value,
+            season_number=2,
+        )
+        Season.objects.bulk_create([
+            Season(
+                item=season_item,
+                user=self.user1,
+                related_tv=show,
+                status=Status.DROPPED.value,
+            ),
+        ])
+
+        for representation in ("full", "sync"):
+            with self.subTest(representation=representation):
+                cache.clear()
+                response = self._get_tv(
+                    representation=representation,
+                    sort="title",
+                )
+                self.assertEqual(response.status_code, HTTP.OK)
+                row = next(
+                    row for row in response.json()["results"]
+                    if row["item"]["media_id"] == show.item.media_id
+                )
+                episode = row["next_episode"]
+                self.assertIsNotNone(episode)
+                self.assertEqual(
+                    (episode["season_number"], episode["episode_number"]),
+                    (3, 1),
+                )
+
+    def test_season_gap_preserves_active_rewatch(self):
+        show, _, planned = self._create_season_gap_fixture()
+
+        Season.objects.filter(pk=planned.pk).update(
+            status=Status.IN_PROGRESS.value,
+            rewatch_started_at=timezone.now(),
+        )
+
+        for representation in ("full", "sync"):
+            with self.subTest(representation=representation):
+                cache.clear()
+                response = self._get_tv(
+                    representation=representation,
+                    sort="title",
+                )
+                self.assertEqual(response.status_code, HTTP.OK)
+                row = next(
+                    row for row in response.json()["results"]
+                    if row["item"]["media_id"] == show.item.media_id
+                )
+                episode = row["next_episode"]
+                self.assertIsNotNone(episode)
+                self.assertEqual(
+                    (episode["season_number"], episode["episode_number"]),
+                    (3, 1),
+                )
+                self.assertTrue(episode["is_rewatch"])
+
+    def test_season_activation_considers_earlier_provider_confirmed_season(self):
+        show, _, planned = self._create_season_gap_fixture()
+
+        season_item = Item.objects.get(
+            media_id=show.item.media_id,
+            source=show.item.source,
+            media_type=MediaTypes.SEASON.value,
+            season_number=2,
+        )
+
+        Season.objects.bulk_create([
+            Season(
+                item=season_item,
+                user=self.user1,
+                related_tv=show,
+                status=Status.PLANNING.value,
+            ),
+        ])
+        Event.objects.filter(item=season_item).delete()
+
+        aired = timezone.now() - timezone.timedelta(days=30)
+        metadata = {
+            "related": {
+                "seasons": [
+                    {"season_number": 2, "first_air_date": aired},
+                    {"season_number": 3, "first_air_date": aired},
+                ],
+            },
+        }
+
+        with mock.patch.object(
+            TV, "_fetch_tv_metadata", return_value=metadata
+        ):
+            self.assertTrue(show._start_next_available_season(1))
+
+        active = list(
+            show.seasons.filter(
+                status=Status.IN_PROGRESS.value,
+            ).values_list("item__season_number", flat=True)
+        )
+        self.assertEqual(active, [2])
+
+        planned.refresh_from_db()
+        self.assertEqual(planned.status, Status.PLANNING.value)
+
+    def test_season_gap_checkin_does_not_target_wrong_season(self):
+        from app import checkin
+
+        show, _, _ = self._create_season_gap_fixture()
+
+        self.assertIsNone(checkin._idle_target(self.user1, show))
+        self.assertFalse(
+            show.seasons.filter(item__season_number=2).exists()
+        )
+
+
+    def test_season_gap_ignores_events_from_other_library_bucket(self):
+        show, _, _ = self._create_season_gap_fixture()
+
+        Event.objects.filter(
+            item__media_id=show.item.media_id,
+            item__media_type=MediaTypes.SEASON.value,
+            item__season_number=2,
+        ).update(datetime=timezone.now() + timezone.timedelta(days=30))
+
+        anime_season = Item.objects.create(
+            media_id=show.item.media_id,
+            source=show.item.source,
+            media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title=show.item.title,
+            season_number=2,
+        )
+
+        Event.objects.create(
+            item=anime_season,
+            content_number=1,
+            datetime=timezone.now() - timezone.timedelta(days=30),
+        )
+
+        for representation in ("full", "sync"):
+            with self.subTest(representation=representation):
+                cache.clear()
+                response = self._get_tv(
+                    representation=representation,
+                    sort="title",
+                )
+                self.assertEqual(response.status_code, HTTP.OK)
+                row = next(
+                    row for row in response.json()["results"]
+                    if row["item"]["media_id"] == show.item.media_id
+                )
+                episode = row["next_episode"]
+                self.assertIsNotNone(episode)
+                self.assertEqual(
+                    (episode["season_number"], episode["episode_number"]),
+                    (3, 1),
+                )
+
     def test_historical_repeats_do_not_lower_fully_watched_show_progress(self):
         """Uneven historical plays must agree across API, dashboard and Home (#1584)."""
         season = self.season_medias[0]
