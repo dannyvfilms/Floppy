@@ -758,20 +758,30 @@ def _rows_match_signature(
     )
 
 
-def ensure_home_screen_rows(user) -> list[HomeScreenRow]:
-    """Ensure each enabled media type has a default Home row set."""
-    enabled_media_types = get_enabled_home_media_types(user)
-    rows = list(
+def _fetch_home_screen_rows(user) -> list[HomeScreenRow]:
+    return list(
         user.home_screen_rows.select_related("custom_list").order_by(
-            "media_type", "position", "id"
+            "position", "id"
         ),
     )
+
+
+def ensure_home_screen_rows(user) -> list[HomeScreenRow]:
+    """Ensure each enabled media type has a default Home row set.
+
+    `position` is the row's place in the user's whole Home layout (#2356),
+    so rows are returned in that single global order and different media
+    types may interleave. Seeded defaults for a newly enabled media type are
+    appended at the end; a media type whose rows the user removed is in the
+    saved media-type order and is not recreated.
+    """
+    enabled_media_types = get_enabled_home_media_types(user)
+    rows = _fetch_home_screen_rows(user)
     rows_by_media_type: dict[str, list[HomeScreenRow]] = defaultdict(list)
     for row in rows:
         rows_by_media_type[row.media_type].append(row)
 
-    media_types_to_reset: list[str] = []
-    replacement_rows: list[HomeScreenRow] = []
+    replacements_by_media_type: dict[str, list[HomeScreenRow]] = {}
     for media_type in enabled_media_types:
         media_rows = rows_by_media_type.get(media_type, [])
         if not media_rows:
@@ -792,22 +802,35 @@ def ensure_home_screen_rows(user) -> list[HomeScreenRow]:
         desired_defaults = _build_default_rows_for_media_type(user, media_type)
         if _rows_match_signature(media_rows, desired_defaults, media_type):
             continue
-        media_types_to_reset.append(media_type)
-        replacement_rows.extend(desired_defaults)
+        replacements_by_media_type[media_type] = desired_defaults
 
-    if media_types_to_reset:
+    if replacements_by_media_type:
+        # Splice each type's defaults where its first row was, then renumber
+        # the whole layout so positions stay a single global sequence.
+        ordered_rows: list[HomeScreenRow] = []
+        spliced: set[str] = set()
+        for row in rows:
+            replacement = replacements_by_media_type.get(row.media_type)
+            if replacement is None:
+                ordered_rows.append(row)
+            elif row.media_type not in spliced:
+                ordered_rows.extend(replacement)
+                spliced.add(row.media_type)
+        for index, row in enumerate(ordered_rows):
+            row.position = index
         with transaction.atomic():
             HomeScreenRow.objects.filter(
                 user=user,
-                media_type__in=media_types_to_reset,
+                media_type__in=replacements_by_media_type,
             ).delete()
-            if replacement_rows:
-                HomeScreenRow.objects.bulk_create(replacement_rows)
-        rows = list(
-            user.home_screen_rows.select_related("custom_list").order_by(
-                "media_type", "position", "id"
-            ),
-        )
+            HomeScreenRow.objects.bulk_create(
+                [row for row in ordered_rows if row.id is None]
+            )
+            HomeScreenRow.objects.bulk_update(
+                [row for row in ordered_rows if row.id is not None],
+                ["position"],
+            )
+        rows = _fetch_home_screen_rows(user)
 
     existing_media_types = {row.media_type for row in rows}
     saved_media_types = set(getattr(user, "home_screen_media_type_order", None) or [])
@@ -818,18 +841,13 @@ def ensure_home_screen_rows(user) -> list[HomeScreenRow]:
         and media_type not in saved_media_types
     ]
     if missing_media_types:
-        HomeScreenRow.objects.bulk_create(
-            [
-                row
-                for media_type in missing_media_types
-                for row in _build_default_rows_for_media_type(user, media_type)
-            ],
-        )
-        rows = list(
-            user.home_screen_rows.select_related("custom_list").order_by(
-                "media_type", "position", "id"
-            ),
-        )
+        new_rows: list[HomeScreenRow] = []
+        for media_type in missing_media_types:
+            for row in _build_default_rows_for_media_type(user, media_type):
+                row.position = len(rows) + len(new_rows)
+                new_rows.append(row)
+        HomeScreenRow.objects.bulk_create(new_rows)
+        rows = _fetch_home_screen_rows(user)
     return rows
 
 
@@ -1184,14 +1202,14 @@ def settings_editor_labels() -> dict[str, str]:
     """Return translated copy for the browser Home Screen editor."""
     return {
         "copy": gettext(
-            "These groups are the rows on the home screen. Drag to reorder, click to edit."
+            "These are the rows on the home screen, in order. Drag to reorder, click to edit."
         ),
         "expand": gettext("Expand section"),
         "collapse": gettext("Collapse section"),
         "reorderSection": gettext("Reorder section"),
         "reorderRow": gettext("Reorder row"),
         "labelColor": gettext("label color"),
-        "noRows": gettext("No Home rows configured yet for this library."),
+        "noRows": gettext("No Home rows configured yet."),
         "rowName": gettext("Row name"),
         "allItems": gettext("All items"),
         "filter": gettext("Filter"),
@@ -1248,8 +1266,11 @@ def settings_editor_labels() -> dict[str, str]:
         "manualList": gettext("Manual list"),
         "mediaTypeHeaders": gettext("Media Type Headers"),
         "mediaTypeHeadersHelp": gettext(
-            "Show an icon and media type above each group of Home rows."
+            "Show the media type above each run of Home rows of the same type. "
+            "When rows of different types are interleaved, the header appears "
+            "again where the type changes."
         ),
+        "labelColors": gettext("Label colors"),
         "mediaTypeLabels": gettext("Media Type Labels"),
         "mediaTypeLabelsHelp": gettext(
             "Show labels on posters in Home rows that mix media types."
@@ -1310,6 +1331,63 @@ def serialize_settings_sections(user) -> list[dict]:
             },
         )
     return sections
+
+
+def serialize_settings_editor(user) -> dict:
+    """Return the row-centric Home Screen editor payload (#2356).
+
+    `rows` is every configured row in its global Home order, each carrying
+    its own `media_type`; `media_types` is the per-media-type metadata the
+    editor needs to add or edit a row (label, icon, sort choices, the media
+    families an All media row can pick, and that type's label colour).
+    Filter fields stay lazy per media type, as with the sections payload.
+    Row types that are currently turned off in the sidebar are left out of
+    `rows`, matching the sections payload; their saved rows return when the
+    type is re-enabled.
+    """
+    rows = ensure_home_screen_rows(user)
+    configurable_media_types = get_home_configurable_media_types(user)
+    media_types = [
+        {
+            "media_type": media_type,
+            "label": _media_type_group_label(media_type),
+            "available_media_types": get_all_media_row_types(user)
+            if media_type == HOME_ALL_MEDIA_TYPE
+            else [],
+            "icon_svg": str(
+                app_tags.icon(
+                    _media_type_group_icon_name(media_type),
+                    False,
+                    "w-5 h-5 text-slate-300",
+                )
+            ),
+            "sort_choices": {
+                HomeScreenRowTypeChoices.LIBRARY_QUERY: get_allowed_sort_choices(
+                    media_type,
+                    HomeScreenRowTypeChoices.LIBRARY_QUERY,
+                ),
+                HomeScreenRowTypeChoices.CUSTOM_LIST: get_allowed_sort_choices(
+                    media_type,
+                    HomeScreenRowTypeChoices.CUSTOM_LIST,
+                ),
+                HomeScreenRowTypeChoices.UP_NEXT: get_allowed_sort_choices(
+                    media_type,
+                    HomeScreenRowTypeChoices.UP_NEXT,
+                ),
+            },
+            "filter_fields": [],
+        }
+        for media_type in configurable_media_types
+    ]
+    configurable_set = set(configurable_media_types)
+    return {
+        "rows": [
+            _serialize_settings_row(user, row, row.media_type)
+            for row in rows
+            if row.media_type in configurable_set
+        ],
+        "media_types": media_types,
+    }
 
 
 def serialize_settings_filter_fields(user, media_type: str) -> list[dict]:
@@ -1504,6 +1582,7 @@ def _serialize_settings_row(user, row: HomeScreenRow, media_type: str) -> dict:
     return {
         "id": row.id,
         "client_id": f"row-{row.id}",
+        "media_type": row.media_type,
         "enabled": row.enabled,
         "row_type": row.row_type,
         "custom_list_id": row.custom_list_id,
@@ -1724,55 +1803,111 @@ def validate_library_row_filters(
 
 
 def save_home_screen_configuration(user, raw_payload: str) -> None:
-    """Validate and persist Home screen settings from a JSON payload."""
+    """Validate and persist Home screen settings from a JSON payload.
+
+    Two payload shapes are accepted. The current row-centric shape is an
+    object with a flat `rows` list — every row carries its own `media_type`,
+    and the list order is the global Home order (#2356). The legacy shape is
+    a list of media-type sections, kept so existing clients and saved posts
+    keep working: sections are flattened in submission order. Rows for
+    media types that are not currently configurable are kept untouched and
+    renumbered after the submitted rows.
+    """
     try:
         parsed_payload = json.loads(raw_payload or "[]")
     except (TypeError, ValueError) as exc:
         msg = "Home Screen settings payload is invalid JSON."
         raise HomeScreenValidationError(msg) from exc
 
-    if not isinstance(parsed_payload, list):
-        msg = "Home Screen settings payload must be a list."
-        raise HomeScreenValidationError(msg)
-
     allowed_media_types = set(get_home_configurable_media_types(user))
     replacement_rows: list[HomeScreenRow] = []
     seen_recent_rows: set[str] = set()
     media_type_order: list[str] = []
+    flat_items: list[tuple[str, dict]] = []
+    row_centric = False
 
-    for section in parsed_payload:
-        if not isinstance(section, dict):
-            msg = "Invalid Home Screen section payload."
-            raise HomeScreenValidationError(msg)
-        media_type = str(section.get("media_type") or "").strip()
-        if media_type not in allowed_media_types:
-            msg = f"Unsupported media type '{media_type}'."
-            raise HomeScreenValidationError(msg)
-        media_type_order.append(media_type)
-        rows = section.get("rows")
-        if not isinstance(rows, list):
-            msg = f"Rows payload for {media_type} must be a list."
-            raise HomeScreenValidationError(msg)
-
-        for index, row_payload in enumerate(rows):
+    if isinstance(parsed_payload, dict) and isinstance(
+        parsed_payload.get("rows"), list
+    ):
+        row_centric = True
+        for index, row_payload in enumerate(parsed_payload["rows"]):
             if not isinstance(row_payload, dict):
-                msg = f"Row {index + 1} for {media_type} is invalid."
+                msg = f"Row {index + 1} is invalid."
                 raise HomeScreenValidationError(msg)
-            model_row = _row_payload_to_model(user, media_type, row_payload, index)
-            if model_row.row_type == HomeScreenRowTypeChoices.RECENTLY_UNRATED:
-                if media_type in seen_recent_rows:
-                    msg = f"Only one '{RECENTLY_UNRATED_LABEL}' row is allowed for {media_type}."
-                    raise HomeScreenValidationError(
-                        msg,
-                    )
-                seen_recent_rows.add(media_type)
-            replacement_rows.append(model_row)
+            media_type = str(row_payload.get("media_type") or "").strip()
+            if media_type not in allowed_media_types:
+                msg = f"Unsupported media type '{media_type}'."
+                raise HomeScreenValidationError(msg)
+            flat_items.append((media_type, row_payload))
+    elif isinstance(parsed_payload, list):
+        for section in parsed_payload:
+            if not isinstance(section, dict):
+                msg = "Invalid Home Screen section payload."
+                raise HomeScreenValidationError(msg)
+            media_type = str(section.get("media_type") or "").strip()
+            if media_type not in allowed_media_types:
+                msg = f"Unsupported media type '{media_type}'."
+                raise HomeScreenValidationError(msg)
+            media_type_order.append(media_type)
+            rows = section.get("rows")
+            if not isinstance(rows, list):
+                msg = f"Rows payload for {media_type} must be a list."
+                raise HomeScreenValidationError(msg)
+            flat_items.extend((media_type, row_payload) for row_payload in rows)
+    else:
+        msg = "Home Screen settings payload must be a list of sections or an object with rows."
+        raise HomeScreenValidationError(msg)
+
+    for index, (media_type, row_payload) in enumerate(flat_items):
+        if not isinstance(row_payload, dict):
+            msg = f"Row {index + 1} for {media_type} is invalid."
+            raise HomeScreenValidationError(msg)
+        model_row = _row_payload_to_model(user, media_type, row_payload, index)
+        if model_row.row_type == HomeScreenRowTypeChoices.RECENTLY_UNRATED:
+            if media_type in seen_recent_rows:
+                msg = f"Only one '{RECENTLY_UNRATED_LABEL}' row is allowed for {media_type}."
+                raise HomeScreenValidationError(
+                    msg,
+                )
+            seen_recent_rows.add(media_type)
+        replacement_rows.append(model_row)
+
+    if row_centric:
+        # Flat payloads carry no sections to record. The saved order is the
+        # order media types first appear in, followed by every media type
+        # that had rows before this save and any type already in the saved
+        # order, so removing a type's last row does not silently recreate
+        # its defaults on the next Home load. A type enabled later was in
+        # neither list and still seeds.
+        for media_type, _row_payload in flat_items:
+            if media_type not in media_type_order:
+                media_type_order.append(media_type)
+        previous_row_types = dict.fromkeys(
+            HomeScreenRow.objects.filter(user=user)
+            .order_by("position", "id")
+            .values_list("media_type", flat=True)
+        )
+        for media_type in previous_row_types:
+            if media_type not in media_type_order:
+                media_type_order.append(media_type)
+        for media_type in getattr(user, "home_screen_media_type_order", None) or []:
+            if media_type not in media_type_order:
+                media_type_order.append(media_type)
 
     with transaction.atomic():
+        kept_rows = list(
+            HomeScreenRow.objects.filter(user=user).exclude(
+                media_type__in=allowed_media_types
+            ).order_by("position", "id")
+        )
         HomeScreenRow.objects.filter(
             user=user, media_type__in=allowed_media_types
         ).delete()
         HomeScreenRow.objects.bulk_create(replacement_rows)
+        for index, row in enumerate(kept_rows):
+            row.position = len(replacement_rows) + index
+        if kept_rows:
+            HomeScreenRow.objects.bulk_update(kept_rows, ["position"])
         user.home_screen_media_type_order = media_type_order
         user.save(update_fields=["home_screen_media_type_order"])
 
@@ -3915,29 +4050,37 @@ def build_home_page_manifest(
     """
     with boundary("home_config"):
         rows = ensure_home_screen_rows(user)
-        enabled_media_types = get_home_configurable_media_types(user)
-    rows_by_media_type: dict[str, list[HomeScreenRow]] = defaultdict(list)
-    for row in rows:
-        if row.enabled and (only_row_ids is None or row.id in only_row_ids):
-            rows_by_media_type[row.media_type].append(row)
+        configurable_media_types = set(get_home_configurable_media_types(user))
 
+    # Rows render in their single global order (#2356), so different media
+    # types can interleave. The manifest still hands the page groups: each
+    # maximal run of consecutive rows of one media type is a group, with a
+    # unique `key` because the same media type can appear in several runs.
+    # With media-type headers on, a run gets the header — so an interleaved
+    # layout repeats a header where the type changes back, rather than the
+    # header preference silently turning off.
     groups = []
-    for media_type in enabled_media_types:
-        media_rows = rows_by_media_type.get(media_type, [])
-        if not media_rows:
+    for row in rows:
+        if not row.enabled or row.media_type not in configurable_media_types:
+            continue
+        if only_row_ids is not None and row.id not in only_row_ids:
+            continue
+        if groups and groups[-1]["media_type"] == row.media_type:
+            groups[-1]["rows"].append(row)
             continue
         groups.append(
             {
-                "media_type": media_type,
-                "label": _media_type_group_label(media_type),
+                "key": f"{row.media_type}-{len(groups)}",
+                "media_type": row.media_type,
+                "label": _media_type_group_label(row.media_type),
                 "icon_svg": str(
                     app_tags.icon(
-                        _media_type_group_icon_name(media_type),
+                        _media_type_group_icon_name(row.media_type),
                         False,
                         "w-6 h-6 text-gray-300",
                     ),
                 ),
-                "rows": media_rows,
+                "rows": [row],
             },
         )
     return groups
@@ -4045,6 +4188,7 @@ def build_home_page_groups(
         if row_sections:
             built_groups.append(
                 {
+                    "key": group.get("key"),
                     "media_type": media_type,
                     "label": group["label"],
                     "icon_svg": group["icon_svg"],
