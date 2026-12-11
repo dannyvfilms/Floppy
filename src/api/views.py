@@ -27,7 +27,7 @@ from rest_framework import views as drf_views
 from rest_framework.response import Response
 
 from api.sync_projection import serialize_sync_episodes
-from app import history_cache, local_covers, metadata_utils
+from app import backdrops, history_cache, local_covers, metadata_utils
 from app.activity_builders import (
     _get_game_lengths_refresh_lock,
     _queue_game_lengths_refresh,
@@ -142,6 +142,7 @@ from .idempotency import idempotent_create
 from .schema import (
     LIBRARY_MEDIA_TYPE_PARAM,
     MEDIA_LIST_FILTER_PARAMS,
+    MEDIA_LIST_INCLUDE_PARAM,
     MEDIA_LIST_ROOT_PARAMS,
     MEDIA_TYPE_COMPLETE_PARAM,
     MEDIA_TYPE_PARAM,
@@ -864,11 +865,22 @@ class ListDetailView(drf_views.APIView):
         return Response(serialized_data, status=HTTP.OK)
 
 
+def _wants_backdrop(request):
+    """Return whether an optional extra field was requested via ``include``."""
+    for value in request.query_params.getlist("include"):
+        if "backdrop" in {token.strip() for token in value.split(",")}:
+            return True
+    return False
+
+
 # /api/v1/lists/[list_id]/items/
 class ListItemsView(drf_views.APIView):
     """List items view."""
 
-    @extend_schema(responses={200: ListItemsEnvelopeSerializer})
+    @extend_schema(
+        parameters=[MEDIA_LIST_INCLUDE_PARAM],
+        responses={200: ListItemsEnvelopeSerializer},
+    )
     def get(self, request, list_id):
         """Get items of a list."""
         user = request.user
@@ -917,6 +929,8 @@ class ListItemsView(drf_views.APIView):
         )
         for entry in serialized_data:
             entry["rank"] = ranks.get(entry.get("id"))
+        if _wants_backdrop(request):
+            backdrops.attach_list_backdrops(serialized_data)
         paginated_data["results"] = serialized_data
         return Response(paginated_data, status=HTTP.OK)
 
@@ -1135,6 +1149,8 @@ def _media_list_response(request, media_type=None):
         )
         for entry in page_entries
     ]
+    if _wants_backdrop(request):
+        backdrops.attach_list_backdrops(paginated_data["results"])
     return Response(paginated_data, status=HTTP.OK)
 
 
@@ -1144,7 +1160,7 @@ class MediaListView(drf_views.APIView):
     serializer_class = MediaSerializer
 
     @extend_schema(
-        parameters=MEDIA_LIST_ROOT_PARAMS,
+        parameters=[*MEDIA_LIST_ROOT_PARAMS, MEDIA_LIST_INCLUDE_PARAM],
         operation_id="listTrackedMedia",
         responses={200: MEDIA_LIST_REPRESENTATIONS},
     )
@@ -1160,7 +1176,11 @@ class MediaTypeListView(drf_views.APIView):
     serializer_class = MediaSerializer
 
     @extend_schema(
-        parameters=[MEDIA_TYPE_COMPLETE_PARAM, *MEDIA_LIST_FILTER_PARAMS],
+        parameters=[
+            MEDIA_TYPE_COMPLETE_PARAM,
+            *MEDIA_LIST_FILTER_PARAMS,
+            MEDIA_LIST_INCLUDE_PARAM,
+        ],
         operation_id="listTrackedMediaByType",
         responses={200: MEDIA_LIST_REPRESENTATIONS},
     )

@@ -1911,6 +1911,16 @@ paths:
       operationId: api_v1_lists_items_retrieve
       description: Get items of a list.
       parameters:
+      - in: query
+        name: include
+        schema:
+          type: string
+        description: 'Optional comma-separated extra item fields. `backdrop` adds
+          `results[].item.backdrop`: a 16:9 artwork URL, or null when no usable backdrop
+          is cached yet. Omitted means not requested. A null does not always mean
+          the artwork does not exist: a background warm may fill it for a later request,
+          so clients should use their own fallback and avoid polling every null. Applies
+          to the full representation.'
       - in: path
         name: list_id
         schema:
@@ -2044,6 +2054,16 @@ paths:
         schema:
           type: string
         description: Music-only implied genre filter.
+      - in: query
+        name: include
+        schema:
+          type: string
+        description: 'Optional comma-separated extra item fields. `backdrop` adds
+          `results[].item.backdrop`: a 16:9 artwork URL, or null when no usable backdrop
+          is cached yet. Omitted means not requested. A null does not always mean
+          the artwork does not exist: a background warm may fill it for a later request,
+          so clients should use their own fallback and avoid polling every null. Applies
+          to the full representation.'
       - in: query
         name: initial
         schema:
@@ -2424,6 +2444,16 @@ paths:
         schema:
           type: string
         description: Music-only implied genre filter.
+      - in: query
+        name: include
+        schema:
+          type: string
+        description: 'Optional comma-separated extra item fields. `backdrop` adds
+          `results[].item.backdrop`: a 16:9 artwork URL, or null when no usable backdrop
+          is cached yet. Omitted means not requested. A null does not always mean
+          the artwork does not exist: a background warm may fill it for a later request,
+          so clients should use their own fallback and avoid polling every null. Applies
+          to the full representation.'
       - in: query
         name: initial
         schema:
