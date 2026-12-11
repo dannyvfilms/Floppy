@@ -1319,11 +1319,12 @@ Status: `Partial / coexisting`
 
 Shared RssFeedCard accepts a session-required model from DataSettingsSlot. Bearer clients show password sign-in guidance instead of a credential-bearing RSS URL; other Data cards and browser/session defaults remain. Existing ownership and retirement conditions remain; transport checks cover denial handling, while browser appearance and actual iOS/Android runtime for this state are not verified.
 
-`DataSettingsSlot` adapts the shared export, scheduled-export, history and library-maintenance cards, with optional title icons from `actionIcons` and the `SettingsCard` page variant. API duplicate counts determine repair visibility. Shared presentation is React-owned; web Data templates remain coexisting until lower controls reach parity. Browser Data compared at 375x812, still partial. iOS: Not verified. Android: Not verified. Native readiness: Primitives.
+`DataSettingsSlot` adapts the shared export, scheduled-export, history and library-maintenance cards, with optional title icons from `actionIcons` and the `SettingsCard` page variant. API duplicate counts determine repair visibility. Shared presentation is React-owned; web Data templates remain coexisting until lower controls reach parity. The portable export card (`src/templates/users/components/portable_export_card.html`, included by the Data page) uses the shared `settings_card` shell with a server-owned body linking to the read-only ZIP; native Data does not expose it yet, because the app has no binary ZIP save flow (carve-out). Browser Data compared at 375x812, still partial. iOS: Not verified. Android: Not verified. Native readiness: `Primitives`.
 
 Status: `Partial / coexisting`
 
 - `src/templates/users/components/export_controls.html` (backup status region mounts `frontend/settings/BackupStatus.jsx`; fallback kept)
+- `src/templates/users/components/portable_export_card.html` (shared `settings_card` shell with a server-owned link to the portable ZIP; included by the Data page)
 - `src/templates/users/components/library_danger_zone.html`
 - `src/templates/users/data_management.html`
 - `src/templates/users/export_data.html`
