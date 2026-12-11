@@ -35,11 +35,13 @@ from app import history_cache
 from app.helpers import has_real_image
 from app.models import Item, MediaTypes, Sources, Status, Video, VideoPlay
 from app.models.video import DeletedYouTubePlay
+from app.services import video_format as video_format_service
 from app.services.youtube_duration import profile_key, reconcile_days
 from app.services.youtube_game_watch import invalidate_watch_summaries
 from app.signals import (
     _handle_media_cache_change,
     _history_specs,
+    batch_video_play_changes,
     importer_replacing_rows,
     suppress_media_change_side_effects,
 )
@@ -559,12 +561,16 @@ class YouTubeTakeoutImporter:
         created_videos = 0
         updated_videos = 0
         created_plays = 0
-        for index, (video_id, times) in enumerate(watches.items(), start=1):
-            import_progress.report(index, total, "YouTube")
-            video_created, plays_created = self._import_video(titles[video_id], times)
-            created_videos += video_created
-            created_plays += plays_created
-            updated_videos += int(not video_created and plays_created > 0)
+        # Plays this import updates through save() announce once per batch
+        # (see batch_video_play_changes); the loop is bounded by the batch
+        # limit, and each video still commits on its own (#2327).
+        with batch_video_play_changes():
+            for index, (video_id, times) in enumerate(watches.items(), start=1):
+                import_progress.report(index, total, "YouTube")
+                video_created, plays_created = self._import_video(titles[video_id], times)
+                created_videos += video_created
+                created_plays += plays_created
+                updated_videos += int(not video_created and plays_created > 0)
 
         if ad_days:
             # An ad looked like moving on, so the video around it was cut short.
@@ -683,6 +689,12 @@ class YouTubeTakeoutImporter:
 
             if entry.get("is_short"):
                 watch_url = f"https://www.youtube.com/shorts/{video_id}"
+                # An explicit Shorts route is positive evidence on the shared
+                # item; a plain watch URL says nothing either way.
+                video_format_service.record(
+                    item, video_format_service.SHORT,
+                    video_format_service.SOURCE_SHORTS_URL,
+                )
             else:
                 watch_url = f"https://www.youtube.com/watch?v={video_id}"
             video, video_created = Video.objects.get_or_create(

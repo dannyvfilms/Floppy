@@ -47,6 +47,21 @@ info:
     The companion `GET /api/v1/media/{media_type}/{source}/{media_id}/detail/gallery/`
     resolves the deferred title logo, backdrop, gallery photos and trailer.
 
+    ## Rewatches
+
+    `GET /api/v1/media/{media_type}/{source}/{media_id}/rewatch/` (and the
+    `{season_number}` variant) returns the current rewatch state of a tracked
+    show or season: `active`, `kind` (`explicit` for a pass opened with the
+    start action, `inferred` for a replay recognised from repeat plays, or
+    null), `started_at`, `run_key`, the seasons the run spans, the current
+    run's `rewatch` progress and the separate lifetime progress. Inactive
+    reads null for kind, start, run key and run progress, which is distinct
+    from a run at zero progress. POST runs `start` (optional
+    `rewatch_started_at`, date-only or timestamp; a retry keeps the original
+    cutoff), `stop`, or `cancel` with the displayed `run_key`, and returns the
+    fresh state. Cancelling with a stale key answers 409 `rewatch_run_changed`
+    with the current state instead of acting on the newer run.
+
     ## Errors
 
     Error bodies keep their `detail` text and HTTP status. Where recovery differs they add a stable `code`:
@@ -59,6 +74,11 @@ info:
     | `INVALID_STATUS` | 400 | `status` is not a code 0-4 or a known label (comic issues also allow no status). |
     | `PROVIDER_UNAVAILABLE` | 503 | The metadata provider failed; `retryable: true`. |
     | `DATABASE_BUSY` | 503 | The database was locked; retry GET requests after `Retry-After`. |
+    | `invalid_rewatch_start` | 400 | A rewatch start date is unparseable or in the future. |
+    | `rewatch_already_complete` | 400 | The requested rewatch start date leaves nothing left to rewatch. |
+    | `invalid_rewatch_action` | 400 | A rewatch action is not `start`, `stop` or `cancel`. |
+    | `rewatch_run_key_required` | 400 | Cancelling a rewatch needs the displayed `run_key`. |
+    | `rewatch_run_changed` | 409 | A rewatch cancel named a superseded run; the body carries the current state. |
 
     Responses without a `code` (for example other 400 validation errors) are described by `detail` only.
   contact:
@@ -2289,6 +2309,19 @@ paths:
           to skip a sync when nothing changed and `GET /library/deleted/` for removed
           entries.
       - in: query
+        name: video_format
+        schema:
+          type: string
+          enum:
+          - archive
+          - live
+          - regular
+          - short
+          - unknown
+        description: 'Videos only: the item''s format class. `unknown` matches videos
+          whose format has not been classified. Separate from `format`, which matches
+          a collected copy''s format.'
+      - in: query
         name: year
         schema:
           type: string
@@ -2659,6 +2692,19 @@ paths:
           progress, dates, notes, lists, tags, episodes). Pair with `GET /library/activity/`
           to skip a sync when nothing changed and `GET /library/deleted/` for removed
           entries.
+      - in: query
+        name: video_format
+        schema:
+          type: string
+          enum:
+          - archive
+          - live
+          - regular
+          - short
+          - unknown
+        description: 'Videos only: the item''s format class. `unknown` matches videos
+          whose format has not been classified. Separate from `format`, which matches
+          a collected copy''s format.'
       - in: query
         name: year
         schema:
@@ -3825,6 +3871,142 @@ paths:
               schema:
                 $ref: '#/components/schemas/TrackedMediaResponse'
           description: ''
+  /api/v1/media/{media_type}/{source}/{media_id}/{season_number}/rewatch/:
+    get:
+      operationId: retrieveMediaSeasonRewatch
+      description: Return the season's current rewatch state.
+      parameters:
+      - in: path
+        name: media_id
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      - in: path
+        name: media_type
+        schema:
+          type: string
+          enum:
+          - tv
+        description: Episode-level operations are only supported for `tv` media.
+        required: true
+      - in: path
+        name: season_number
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      - in: path
+        name: source
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+      x-required-scope: watchlist:read
+    post:
+      operationId: createMediaSeasonRewatchAction
+      description: Start, stop or cancel the season's rewatch pass.
+      parameters:
+      - in: path
+        name: media_id
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      - in: path
+        name: media_type
+        schema:
+          type: string
+          enum:
+          - tv
+        description: Episode-level operations are only supported for `tv` media.
+        required: true
+      - in: path
+        name: season_number
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      - in: path
+        name: source
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+      x-required-scope: watchlist:write
   /api/v1/media/{media_type}/{source}/{media_id}/{season_number}/state/:
     get:
       operationId: retrieveMediaSeasonState
@@ -4773,6 +4955,126 @@ paths:
               schema:
                 $ref: '#/components/schemas/TrackedMediaResponse'
           description: ''
+  /api/v1/media/{media_type}/{source}/{media_id}/rewatch/:
+    get:
+      operationId: retrieveMediaRewatch
+      description: Return the current rewatch state for a tracked show or season.
+      parameters:
+      - in: path
+        name: media_id
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      - in: path
+        name: media_type
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      - in: path
+        name: source
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+      x-required-scope: watchlist:read
+    post:
+      operationId: createMediaRewatchAction
+      description: Start, stop or cancel a rewatch pass; returns the fresh state.
+      parameters:
+      - in: path
+        name: media_id
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      - in: path
+        name: media_type
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      - in: path
+        name: source
+        schema:
+          type: string
+          pattern: ^[^/]+$
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+      x-required-scope: watchlist:write
   /api/v1/media/{media_type}/{source}/{media_id}/state/:
     get:
       operationId: retrieveMediaState
@@ -5911,6 +6213,27 @@ paths:
         name: end_date
         schema:
           type: string
+      - in: query
+        name: media_type
+        schema:
+          type: string
+          enum:
+          - anime
+          - boardgame
+          - book
+          - comic
+          - game
+          - manga
+          - movie
+          - music
+          - podcast
+          - tv
+          - video
+        description: Limit statistics to one media type. Send a single bucket from
+          the statistics list (`tv`, `movie`, `anime`, `manga`, `game`, `boardgame`,
+          `podcast`, `video`, `music`, `book`, `comic`). Omitted returns every type
+          and ignores the user's saved Statistics filter. A comma-separated or unknown
+          value returns 400 with the valid list.
       - in: query
         name: start_date
         schema:
