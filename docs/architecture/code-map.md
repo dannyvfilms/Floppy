@@ -85,7 +85,7 @@ Django apps live under `src/`. Paths below are repository-relative.
   `history_cache_utils.py` (History cache keys), `stats_utils.py` (Statistics
   values), `metadata_utils.py` (storing provider metadata on items),
   `video_helpers.py` (video plays API and YouTube imports),
-  `collection_helpers.py` (collection metadata), `cache_utils.py` (view-cache
+  `collection_helpers.py` (collection metadata, known game platform options), `cache_utils.py` (view-cache
   keys and clearing). `src/app/helpers.py` takes small value and request
   helpers with no narrower subject. Do not add a new `utils` module.
 - **YouTube history sync.** `src/integrations/youtube_history_api.py` (session

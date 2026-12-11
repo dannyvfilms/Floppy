@@ -1112,6 +1112,49 @@ class CollectionModalViewTest(TestCase):
         self.assertIsNone(response.context["entry"])
         self.assertEqual(response.context["existing_entries"].count(), 0)
 
+    def test_collection_modal_game_carries_custom_platform_options(self):
+        """A game's Platform picker gets the global known-platforms list."""
+        self.client.login(**self.credentials)
+        game = Item.objects.create(
+            media_id="game-7000",
+            source=Sources.IGDB.value,
+            media_type=MediaTypes.GAME.value,
+            title="Metal Slug 6",
+            image="http://example.com/game.jpg",
+            platforms=["PlayStation 5"],
+        )
+        Item.objects.create(
+            media_id="game-7001",
+            source=Sources.IGDB.value,
+            media_type=MediaTypes.GAME.value,
+            title="Another Game",
+            image="http://example.com/game2.jpg",
+            platforms=["Dreamcast"],
+        )
+        CollectionEntry.objects.create(
+            user=self.user, item=game, resolution="Dreamcast"
+        )
+
+        response = self.client.get(
+            reverse(
+                "collection_modal",
+                kwargs={
+                    "source": Sources.IGDB.value,
+                    "media_type": MediaTypes.GAME.value,
+                    "media_id": "game-7000",
+                },
+            ),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        options = response.context["form"].game_platform_options
+        self.assertIn("Dreamcast", options)
+        self.assertIn("PlayStation 5", options)
+        # First level keeps the title's own platforms; Custom carries the rest.
+        self.assertContains(response, '"customOptions"')
+        self.assertContains(response, "Dreamcast")
+        self.assertContains(response, "Search platforms")
+
     def test_collection_modal_existing_entry(self):
         """Test modal for existing entry list."""
         self.client.login(**self.credentials)

@@ -5,9 +5,10 @@ import { SelectField } from '../../../frontend/ui/SelectField';
 // Android uses the shared accessible dropdown (iOS supplies a system menu in
 // SelectRowPicker.ios.jsx). This file keeps the .jsx extension so Metro does
 // not resolve it ahead of the .ios.jsx variant.
-export function renderSelectRowPicker({ label = 'Calendar Type', value, options, onChange, palette }) {
+export function renderSelectRowPicker({ label = 'Calendar Type', value, options, onChange, palette, customOptions, customLabel, searchPlaceholder }) {
   const selected = options.find(option => option.value === value);
   return <SelectField label={label} labelHidden value={value} options={options}
+    customOptions={customOptions} customLabel={customLabel} searchPlaceholder={searchPlaceholder}
     displayValue={selected?.displayLabel} palette={palette} popover
     accessibilityLabel={`${label}: ${selected?.label ?? ''}`}
     onChange={event => onChange(event.target.value)}

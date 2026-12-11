@@ -281,6 +281,8 @@ export function CollectionSelectRow({ icon, label, error, required = false, rend
   return <View>
     <CollectionRow icon={icon} label={required ? `${label} *` : label} palette={palette}>
       {renderPicker ? renderPicker({ label, value: select.value, options: select.options, palette,
+        customOptions: select.customOptions, customLabel: select.customLabel,
+        searchPlaceholder: select.searchPlaceholder,
         onChange: value => select.onChange?.({ target: { value } }) })
         : <SelectField labelHidden label={label} palette={palette} {...select}
           triggerStyle={styles.selectTrigger} triggerTextStyle={[styles.rowValue, { color: palette.textSecondary }]} />}
@@ -437,6 +439,8 @@ function MediumFields({ fields = [], values, errors, palette, canMutate, onChang
         return <CollectionSelectRow key={field.name} icon={iconFor(field)} label={field.label} required={field.required}
           error={errors[field.name]} palette={palette} filter popover={popover} multiple={field.multiple}
           renderPicker={field.multiple ? undefined : renderSelectPicker}
+          customOptions={field.customOptions} customLabel={field.customLabel}
+          searchPlaceholder={field.searchPlaceholder}
           value={values[field.name] ?? ''} options={field.options || []} disabled={!canMutate}
           onChange={event => onChange?.(field.name, event.target.value)} />;
       }

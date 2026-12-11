@@ -333,3 +333,40 @@ def extract_game_platform_from_igdb(igdb_metadata, import_source=None):
         pass  # media_type already set to "steam"
 
     return result
+
+
+def known_game_platform_options(user=None):
+    """Return every game platform Floppy already knows, alphabetically.
+
+    The union, in priority order for the canonical spelling, of the default
+    game platform choices, the platforms stored on locally known game items,
+    and the platforms this user has already saved on their own game copies.
+    Other users' choices and non-game resolutions are never included.
+    Values are trimmed and deduplicated case-insensitively.
+    """
+    from app.config import COLLECTION_FIELD_CONFIG
+    from app.models import CollectionEntry, Item, MediaTypes
+
+    seen = {}
+
+    def add(value):
+        text = str(value or "").strip()
+        if text:
+            seen.setdefault(text.casefold(), text)
+
+    for value in COLLECTION_FIELD_CONFIG["games"]["choices"]["resolution"]:
+        add(value)
+    game_items = Item.objects.filter(media_type=MediaTypes.GAME.value)
+    for platforms in game_items.values_list("platforms", flat=True).iterator():
+        if isinstance(platforms, list):
+            for platform in platforms:
+                add(platform)
+        else:
+            add(platforms)
+    if user is not None and getattr(user, "is_authenticated", False):
+        saved = CollectionEntry.objects.filter(
+            user=user, item__media_type=MediaTypes.GAME.value
+        ).exclude(resolution="")
+        for value in saved.values_list("resolution", flat=True).distinct():
+            add(value)
+    return sorted(seen.values(), key=str.casefold)

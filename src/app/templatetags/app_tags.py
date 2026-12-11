@@ -3306,7 +3306,7 @@ def collection_copy_form_props(form, collection_fields=None):
         values[name] = "" if value is None else value
         if form.is_bound and form.errors.get(name):
             errors[name] = " ".join(str(message) for message in form.errors.get(name))
-        fields.append({
+        field_props = {
             "name": name,
             "label": str(field.label),
             "type": field_type,
@@ -3314,5 +3314,13 @@ def collection_copy_form_props(form, collection_fields=None):
             "required": bool(field.required),
             "help": str(field.help_text or ""),
             "placeholder": str(field.widget.attrs.get("placeholder") or ""),
-        })
+        }
+        platform_options = getattr(form, "game_platform_options", None)
+        if name == "resolution" and field_type == "select" and platform_options:
+            field_props["customOptions"] = [
+                {"value": value, "label": value} for value in platform_options
+            ]
+            field_props["customLabel"] = "Custom"
+            field_props["searchPlaceholder"] = "Search platforms"
+        fields.append(field_props)
     return {"fields": fields, "values": values, "errors": errors}

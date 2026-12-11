@@ -2,8 +2,8 @@ import { actionIcons } from './actionIcons';
 import { Icon } from './Icon';
 import { Title } from './Title';
 import { Modal } from './Modal';
-import { DropdownMenu } from './DropdownMenu';
-import { toggleDropdownSelection } from './dropdownMetrics';
+import { DropdownBackItem, DropdownField, DropdownItem, DropdownMenu } from './DropdownMenu';
+import { filterDropdownOptions, toggleDropdownSelection } from './dropdownMetrics';
 import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -65,24 +65,56 @@ export function SelectField({
   labelStyle,
   popover = false,
   multiple = false,
+  // Opt-in searchable submenu: a Custom row at the foot of the first level
+  // opens a second level listing these choices (strings or {value,label})
+  // behind a search field. Choosing one sets the field to that actual value;
+  // Custom itself is never a value. Other selects are unchanged.
+  customOptions = [],
+  customLabel = 'Custom',
+  searchPlaceholder = 'Search platforms',
 }) {
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState(null);
+  const [level, setLevel] = useState('root');
+  const [query, setQuery] = useState('');
   const trigger = useRef(null);
   const colors = useMemo(() => ({ ...defaultPalette, ...palette }), [palette]);
+  const customChoices = useMemo(() => (customOptions || []).map(option =>
+    typeof option === 'string' ? { value: option, label: option } : option), [customOptions]);
+  const hasCustom = !multiple && customChoices.length > 0;
   const selectedValues = multiple && Array.isArray(value) ? value : [];
   const selected = multiple ? options.filter(option => selectedValues.includes(option.value))
-    : options.find(option => option.value === value);
+    : options.find(option => option.value === value) || customChoices.find(option => option.value === value);
   const selectedLabel = multiple ? selected.map(option => option.label).join(', ') : selected?.label;
   const labelId = id ? `${id}-label` : undefined;
   const triggerLabel = accessibilityLabel || `${label}: ${selectedLabel || placeholder}`;
+
+  function closePicker() {
+    setOpen(false);
+    setLevel('root');
+    setQuery('');
+  }
 
   function choose(option) {
     if (option.disabled) return;
     const next = multiple ? toggleDropdownSelection(selectedValues, option.value) : option.value;
     onChange?.({ target: { name, value: next } });
-    if (!multiple) setOpen(false);
+    if (!multiple) closePicker();
   }
+
+  const customRow = hasCustom ? <DropdownItem key="__custom" label={customLabel} chevron palette={colors}
+    onPress={() => setLevel('custom')} /> : null;
+  const customLevel = hasCustom ? <>
+    <DropdownBackItem label={label} palette={colors} onPress={() => setLevel('root')} />
+    <DropdownField accessibilityLabel={searchPlaceholder} placeholder={searchPlaceholder}
+      value={query} onChangeText={setQuery} palette={colors} />
+    <ScrollView keyboardShouldPersistTaps="handled" style={styles.customResults}>
+      {filterDropdownOptions(customChoices, query).map(option =>
+        <DropdownItem key={option.value} accessibilityRole="radio" label={option.label}
+          checked={option.value === value} disabled={option.disabled} palette={colors}
+          onPress={() => choose(option)} />)}
+    </ScrollView>
+  </> : null;
 
   const choices = options.map(option => {
     const active = multiple ? selectedValues.includes(option.value) : option.value === value;
@@ -106,6 +138,8 @@ export function SelectField({
       accessibilityHint={labelHidden ? undefined : `Opens ${label} choices`}
       disabled={disabled}
       onPress={() => {
+        setLevel('root');
+        setQuery('');
         if (popover && trigger.current?.measureInWindow) {
           trigger.current.measureInWindow((x, y, width, height) => { setAnchor({ x, y, width, height }); setOpen(true); });
         } else { setAnchor(null); setOpen(true); }
@@ -130,22 +164,24 @@ export function SelectField({
     </Pressable>
     {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
     {popover ? <DropdownMenu open={open} anchor={anchor} palette={colors} closeLabel={defaultLabels.close}
-      estimatedHeight={Math.min(420, options.length * 40 + 8)} onClose={() => setOpen(false)}>
-      <ScrollView keyboardShouldPersistTaps="handled">{choices}</ScrollView>
-    </DropdownMenu> : <Modal transparent visible={open} animationType="fade" onRequestClose={() => setOpen(false)}>
+      estimatedHeight={Math.min(420, options.length * 40 + 8)} onClose={closePicker}
+      onRequestClose={hasCustom && level === 'custom' ? () => setLevel('root') : undefined}>
+      {hasCustom && level === 'custom' ? customLevel : <ScrollView keyboardShouldPersistTaps="handled">{choices}{customRow}</ScrollView>}
+    </DropdownMenu> : <Modal transparent visible={open} animationType="fade"
+      onRequestClose={hasCustom && level === 'custom' ? () => setLevel('root') : closePicker}>
       <View style={styles.overlay}>
-        <Pressable accessibilityRole="button" accessibilityLabel={defaultLabels.close} onPress={() => setOpen(false)} style={styles.backdrop} />
+        <Pressable accessibilityRole="button" accessibilityLabel={defaultLabels.close} onPress={closePicker} style={styles.backdrop} />
         <View accessibilityViewIsModal style={[styles.dialog, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={styles.dialogHeader}>
             <Title size="compact" color={colors.text} style={styles.dialogTitle}>{label}</Title>
             <Pressable accessibilityRole="button" accessibilityLabel={`${defaultLabels.closeAction}: ${label}`}
-              onPress={() => setOpen(false)} style={({ pressed }) => [styles.close, pressed && { opacity: 0.7 }]}>
+              onPress={closePicker} style={({ pressed }) => [styles.close, pressed && { opacity: 0.7 }]}>
               <Text style={[styles.closeText, { color: colors.accent }]}>{defaultLabels.closeAction}</Text>
             </Pressable>
           </View>
-          <ScrollView style={styles.options} keyboardShouldPersistTaps="handled">
-            {choices}
-          </ScrollView>
+          {hasCustom && level === 'custom' ? customLevel : <ScrollView style={styles.options} keyboardShouldPersistTaps="handled">
+            {choices}{customRow}
+          </ScrollView>}
         </View>
       </View>
     </Modal>}
@@ -181,6 +217,7 @@ const styles = StyleSheet.create({
   close: { paddingVertical: 4, paddingHorizontal: 4 },
   closeText: { fontSize: 13, fontWeight: '600' },
   options: { maxHeight: 420 },
+  customResults: { maxHeight: 420, flexShrink: 1 },
   option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingVertical: 11 },
   optionText: { flexShrink: 1, fontSize: 14 },
   check: { fontSize: 14, fontWeight: '700' },

@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
+from app.collection_helpers import known_game_platform_options
 from app.helpers import (
     get_collection_completeness_map,
     get_collection_stats,
@@ -910,3 +911,67 @@ class CollectionHelpersTest(TestCase):
             completeness[second_show.id],
             {"collected": 1, "total": 1, "is_partial": False},
         )
+
+
+class KnownGamePlatformOptionsTest(TestCase):
+    """The Custom platform list unions defaults, catalog and the user's own."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="owner", password="12345"
+        )
+        self.other = get_user_model().objects.create_user(
+            username="other", password="12345"
+        )
+        self.game = Item.objects.create(
+            media_id="game-1",
+            source=Sources.IGDB.value,
+            media_type=MediaTypes.GAME.value,
+            title="Metal Slug 6",
+            image="http://example.com/game.jpg",
+            platforms=["PlayStation 5", " Dreamcast ", "dreamcast", ""],
+        )
+
+    def test_unions_defaults_catalog_and_own_saved_platforms(self):
+        CollectionEntry.objects.create(
+            user=self.user, item=self.game, resolution="NES"
+        )
+        options = known_game_platform_options(self.user)
+        self.assertIn("PC (Windows)", options)  # configured default
+        self.assertIn("Dreamcast", options)  # catalog, trimmed, deduplicated
+        self.assertIn("NES", options)  # this user's saved copy platform
+        self.assertEqual(options.count("Dreamcast"), 1)
+        self.assertEqual(options, sorted(options, key=str.casefold))
+
+    def test_excludes_other_users_and_movie_resolutions(self):
+        other_game = Item.objects.create(
+            media_id="game-2",
+            source=Sources.IGDB.value,
+            media_type=MediaTypes.GAME.value,
+            title="Other Game",
+            image="http://example.com/game2.jpg",
+        )
+        CollectionEntry.objects.create(
+            user=self.other, item=other_game, resolution="Atari 2600"
+        )
+        movie = Item.objects.create(
+            media_id="movie-1",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Movie",
+            image="http://example.com/movie.jpg",
+        )
+        CollectionEntry.objects.create(
+            user=self.user, item=movie, resolution="1080p"
+        )
+        options = known_game_platform_options(self.user)
+        self.assertNotIn("Atari 2600", options)
+        self.assertNotIn("1080p", options)
+
+    def test_anonymous_user_gets_defaults_and_catalog_only(self):
+        CollectionEntry.objects.create(
+            user=self.user, item=self.game, resolution="NES"
+        )
+        options = known_game_platform_options(None)
+        self.assertIn("Dreamcast", options)
+        self.assertNotIn("NES", options)

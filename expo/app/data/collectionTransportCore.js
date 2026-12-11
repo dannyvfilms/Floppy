@@ -71,11 +71,26 @@ const BOARDGAME_FIELDS = [
   COLLECTED_AT,
 ];
 
+// The server's known game platforms (GET /api/v1/collection/fields/ carries
+// them beside the custom-field schema), or [] when absent.
+export function gamePlatformOptionsFromPayload(payload) {
+  return Array.isArray(payload?.game_platforms)
+    ? payload.game_platforms.map(value => String(value)).filter(Boolean)
+    : [];
+}
+
 // Mirrors COLLECTION_FIELD_BY_TYPE; the video catalog is the fallback the
-// server also uses for unlisted media types.
-export function copyFieldsFor(mediaType) {
+// server also uses for unlisted media types. For games, `gamePlatforms`
+// (from gamePlatformOptionsFromPayload) rides on the Platform field as the
+// searchable Custom list; the first level keeps the default choices above.
+export function copyFieldsFor(mediaType, gamePlatforms = []) {
   if (mediaType === 'book' || mediaType === 'manga' || mediaType === 'comic' || mediaType === 'comic_issue') return BOOKS_FIELDS;
-  if (mediaType === 'game') return GAMES_FIELDS;
+  if (mediaType === 'game') {
+    if (!gamePlatforms?.length) return GAMES_FIELDS;
+    return GAMES_FIELDS.map(field => field.name === 'resolution'
+      ? { ...field, customOptions: gamePlatforms.map(value => ({ value, label: value })) }
+      : field);
+  }
   if (mediaType === 'boardgame') return BOARDGAME_FIELDS;
   if (mediaType === 'music') return MUSIC_FIELDS;
   return VIDEO_FIELDS;
