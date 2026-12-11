@@ -412,6 +412,11 @@ urlpatterns = [
         name="api_history_record",
     ),
     re_path(
+        r"^items/(?P<item_id>\d+)/favorite/?$",
+        fork_views_tracking.ItemFavoriteView.as_view(),
+        name="api_item_favorite",
+    ),
+    re_path(
         r"^tags/?$",
         fork_views_tracking.TagsView.as_view(),
         name="api_tags",

@@ -14,7 +14,7 @@
   {# library/route type: a grouped anime show is a TV row, and posting "anime" #}
   {# with its id could resolve to an unrelated flat Anime row sharing the pk. #}
   {% if media_type == 'podcast' %}{% url 'update_podcast_show_score' current_instance.id as rating_chip_url %}{% else %}{% url 'update_media_score' current_instance.item.media_type|default:media_type current_instance.id as rating_chip_url %}{% endif %}
-  {% rating_chip current_instance media_type rating_chip_url derived_tv_score %}
+  {% rating_chip current_instance media_type rating_chip_url derived_tv_score favorite_item=media %}
   <button type="button"
           x-ref="ratingTrigger"
           @click="showRatingPopup = !showRatingPopup"

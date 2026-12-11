@@ -7,11 +7,12 @@ from http import HTTPStatus as HTTP  # noqa: N814
 from django.conf import settings
 from django.db.models import Count
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
-from app import fork_services_history, history_cache_reader
+from app import favorites, fork_services_history, history_cache_reader
 from app.fork_services_episode import drop_episode, resolve_or_create_season
 from app.fork_services_movie import resolve_or_create_movie
 from app.history_artwork import attach_list_art
@@ -22,6 +23,7 @@ from app.history_cache_utils import (
 from app.models import (
     BasicMedia,
     Episode,
+    Item,
     ItemTag,
     MediaTypes,
     Movie,
@@ -523,6 +525,56 @@ class TagDetailView(drf_views.APIView):
             return Response({"detail": "Tag not found."}, status=HTTP.NOT_FOUND)
         tag.delete()
         return Response(status=HTTP.NO_CONTENT)
+
+
+# /api/v1/items/[item_id]/favorite/
+class ItemFavoriteView(drf_views.APIView):
+    """Read or set the caller's favorite state for an item.
+
+    Favorites are membership of a reserved user tag, so this exposes the same
+    state the web heart and the tag editor write.
+    """
+
+    _response = inline_serializer(
+        name="FavoriteState",
+        fields={"favorited": serializers.BooleanField()},
+    )
+
+    def _get_item(self, request, item_id):
+        return Item.objects.filter(id=item_id).first()
+
+    @extend_schema(operation_id="getItemFavorite", responses={200: _response})
+    def get(self, request, item_id):
+        """Return whether the item is one of the caller's favorites."""
+        item = self._get_item(request, item_id)
+        if item is None:
+            return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
+        return Response(
+            {"favorited": favorites.is_favorite(request.user, item)},
+            status=HTTP.OK,
+        )
+
+    @extend_schema(
+        operation_id="setItemFavorite",
+        request=inline_serializer(
+            name="FavoriteWrite",
+            fields={"favorited": serializers.BooleanField()},
+        ),
+        responses={200: _response},
+    )
+    def post(self, request, item_id):
+        """Set the item's favorite state and return the stored value."""
+        item = self._get_item(request, item_id)
+        if item is None:
+            return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
+        favorited = request.data.get("favorited")
+        if not isinstance(favorited, bool):
+            return Response(
+                {"detail": "'favorited' must be true or false."},
+                status=HTTP.BAD_REQUEST,
+            )
+        stored = favorites.set_favorite(request.user, item, favorited)
+        return Response({"favorited": stored}, status=HTTP.OK)
 
 
 # /api/v1/media/[media_type]/[source]/[media_id]/tags/

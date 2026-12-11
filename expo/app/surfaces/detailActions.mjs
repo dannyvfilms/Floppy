@@ -30,6 +30,10 @@ export function viewerRatingFromPayload(payload, publicView = false) {
     editable: Boolean(payload?.capabilities?.can_update),
     // A custom rating scale with this entry's criterion values; null on a built-in scale.
     ratingScale: payload.viewer_rating?.criteria ?? null,
+    // Favorites: membership of the viewer's reserved tag, separate from the score.
+    favorite: Boolean(payload?.favorite?.value),
+    favoriteEnabled: Boolean(payload?.favorite?.enabled),
+    favoriteItemId: payload?.favorite?.item_id ?? null,
   };
 }
 
@@ -65,6 +69,15 @@ export const RELOAD_SCOPES = Object.freeze({
 export function storedScore(value, scaleMax = 10) {
   if (value == null) return null;
   return Number(value) * 10 / (Number(scaleMax) || 10);
+}
+
+/** The page model with the viewer's favorite heart flipped, score untouched. */
+export function applyViewerFavorite(model, favorited) {
+  if (!model?.viewerRating) return model;
+  return {
+    ...model,
+    viewerRating: { ...model.viewerRating, favorite: Boolean(favorited) },
+  };
 }
 
 /**

@@ -29,6 +29,7 @@ const fallbackPalette = {
   compactValue: '#fcd34d',
   compactFontSize: 12,
   compactIconSize: 14,
+  favorite: '#fb7185',
   focusStyle: {},
   fontSize: 14,
   chipHeight: 32,
@@ -51,6 +52,8 @@ const defaultLabels = {
   yourRating: 'Your rating',
   close: 'Close',
   prompt: 'Rate this item',
+  favorite: 'Add to favorites',
+  unfavorite: 'Remove from favorites',
 };
 
 /**
@@ -76,6 +79,8 @@ export function RatingChip({
   // A custom rating scale: the chip opens the criteria sheet instead of the star popup.
   scale = null,
   onOpenSheet,
+  favorited = false,
+  onFavoriteToggle,
 }) {
   const [showCoverage, setShowCoverage] = useState(false);
   const colors = { ...fallbackPalette, ...palette };
@@ -93,6 +98,21 @@ export function RatingChip({
 
   const toggle = () => (scale ? onOpenSheet?.() : onOpenChange?.(!open));
 
+  // Favoriting is independent of the score: the heart keeps the popup open and
+  // never writes a rating. Five stars leave room for it inline after a divider;
+  // wider scales (ten stars, or a narrow popup) give it its own row.
+  const favoriteButton = onFavoriteToggle ? <Pressable accessibilityRole="button"
+    accessibilityLabel={favorited ? text.unfavorite : text.favorite}
+    accessibilityState={{ selected: favorited }}
+    aria-pressed={favorited}
+    onPress={() => onFavoriteToggle(!favorited)}
+    style={({ hovered, focused }) => [styles.favorite, hovered && styles.favoriteHovered,
+      focused && colors.focusStyle]}>
+    <Text accessible={false} style={[styles.favoriteGlyph, { color: favorited ? colors.favorite : colors.textSecondary }]}>
+      {favorited ? '\u2665' : '\u2661'}
+    </Text>
+  </Pressable> : null;
+  const inlineFavorite = Boolean(favoriteButton) && scaleMax <= 5;
   const popup = <Modal visible={open} transparent animationType="none" onRequestClose={close}>
     <View style={styles.modalRoot}>
       <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
@@ -103,8 +123,18 @@ export function RatingChip({
         backgroundColor: colors.surface,
         borderColor: colors.border,
       }, anchor ? { position: 'absolute', left: anchor.left, top: anchor.top } : null]}>
-        <RatingStars scaleMax={scaleMax} value={value} label={text.rate}
-          renderStar={renderStar} onSelect={choose} palette={colors} />
+        <View style={styles.ratingRow}>
+          <View style={styles.ratingRowStars}>
+            <RatingStars scaleMax={scaleMax} value={value} label={text.rate}
+              renderStar={renderStar} onSelect={choose} palette={colors} />
+          </View>
+          {inlineFavorite ? <View style={styles.favoriteInline}>
+            <Text accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+              aria-hidden="true" style={[styles.favoriteDivider, { color: colors.muted }]}>|</Text>
+            {favoriteButton}
+          </View> : null}
+        </View>
+        {favoriteButton && !inlineFavorite ? <View style={styles.favoriteRow}>{favoriteButton}</View> : null}
       </View>
     </View>
   </Modal>;
@@ -268,6 +298,14 @@ const styles = StyleSheet.create({
   compactValue: { fontWeight: '700' },
   modalRoot: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   popup: { borderWidth: 1, overflow: 'hidden' },
+  ratingRow: { flexDirection: 'row', alignItems: 'center' },
+  ratingRowStars: { flex: 1, minWidth: 0 },
+  favoriteInline: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  favoriteDivider: { fontSize: 14 },
+  favoriteRow: { alignItems: 'flex-end', marginTop: 6 },
+  favorite: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
+  favoriteHovered: { backgroundColor: 'rgba(251, 113, 133, 0.12)' },
+  favoriteGlyph: { fontSize: 22, lineHeight: 26 },
   // Two rows like the provider score cards beside it: the value, then its label.
   stackText: { flexShrink: 1 },
   stackValue: { fontSize: 18, lineHeight: 24, fontWeight: '600' },

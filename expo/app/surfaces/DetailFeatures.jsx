@@ -102,6 +102,7 @@ import {
   loadTrackTabs,
   saveArtwork,
   saveCriteria,
+  saveFavorite,
   saveScore,
   saveTrack,
   setDiscoverHidden,
@@ -116,6 +117,7 @@ import {
   applyEpisodeScore,
   applyEpisodeWatched,
   applyTrackingStatus,
+  applyViewerFavorite,
   applyViewerRating,
   createLatestGate,
   storedScore,
@@ -1055,6 +1057,16 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     ([key]) => chips.some(chip => chip.graph === key),
   ));
   const viewerRating = model?.viewerRating;
+  const saveFavoriteState = next => {
+    const previous = Boolean(viewerRating?.favorite);
+    const token = optimistic?.apply(current => applyViewerFavorite(current, next));
+    return runOptimistic({
+      write: () => saveFavorite(viewerRating.favoriteItemId, next),
+      revert: () => optimistic?.revert(token, current => applyViewerFavorite(current, previous)),
+      scopes: RELOAD_SCOPES.rate,
+      onError: cause => setNotice(cause?.message || 'The favorite could not be saved.'),
+    });
+  };
   const saveCriteriaForm = () => {
     const summary = overallSummary(customScale, criteriaForm);
     const body = criteriaBody(customScale, criteriaForm);
@@ -1080,6 +1092,9 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     renderStar={RatingStarIcon}
     open={ratingOpen}
     onOpenChange={setRatingOpen}
+    favorited={Boolean(viewerRating.favorite)}
+    onFavoriteToggle={viewerRating.favoriteEnabled && viewerRating.favoriteItemId != null && !tracking.unavailable
+      ? saveFavoriteState : undefined}
     onSelect={score => {
       // The rating shows at once; a failed save puts the previous one back.
       const previous = viewerRating.value ?? null;

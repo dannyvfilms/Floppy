@@ -329,12 +329,20 @@ class CollectionFieldSource(models.Model):
 class Tag(models.Model):
     """User-defined tag for organizing media items."""
 
+    class Kind(models.TextChoices):
+        """Reserved tag identities that the app manages itself."""
+
+        FAVORITES = "favorites", "Favorites"
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="tags",
     )
     name = models.CharField(max_length=50)
+    # Empty for an ordinary user tag. A reserved kind gives the tag a stable
+    # identity independent of its (editable) display name.
+    kind = models.CharField(max_length=20, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -346,6 +354,11 @@ class Tag(models.Model):
                 models.functions.Lower("name"),
                 "user",
                 name="app_tag_unique_user_name_ci",
+            ),
+            UniqueConstraint(
+                fields=["user", "kind"],
+                condition=models.Q(kind__gt=""),
+                name="app_tag_unique_user_reserved_kind",
             ),
         ]
         indexes = [
