@@ -887,6 +887,35 @@ async def test_track_media_omits_idempotency_header_by_default(api_base_url):
         await server.track_media("game", "igdb", "7")
     assert "Idempotency-Key" not in post.calls.last.request.headers
 
+
+async def test_track_media_rejects_keyed_auto_before_any_request():
+    """A keyed auto retry must not fall through to a PATCH of a current entry."""
+    with respx.mock:
+        result = await server.track_media(
+            "game",
+            "igdb",
+            "7",
+            status="Completed",
+            idempotency_key="play-2019-03-07",
+        )
+    assert result["error_kind"] == "invalid_input"
+    assert result["write_state"] == "not_applied"
+    assert len(respx.calls) == 0
+
+
+async def test_track_media_rejects_keyed_update_before_any_request():
+    with respx.mock:
+        result = await server.track_media(
+            "game",
+            "igdb",
+            "7",
+            mode="update",
+            idempotency_key="play-2019-03-07",
+        )
+    assert result["error_kind"] == "invalid_input"
+    assert len(respx.calls) == 0
+
+
 async def test_permanent_watch_and_relationship_routes(api_base_url):
     a, b, op = uuid4(), uuid4(), uuid4()
     resource = f"{api_base_url}/floppy/movie/{a}/"

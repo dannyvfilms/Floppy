@@ -155,12 +155,20 @@ docs) or run `uvicorn floppy_mcp.server:mcp.streamable_http_app`.
   the item's consumptions already include one with the same dates, progress and
   status. That is a read-then-write check, not a server lock, so two concurrent
   identical requests can still both write.
-  For a server-enforced guarantee pass `idempotency_key`: it is sent as the
+  For retry protection that does not depend on re-reading history, pass
+  `idempotency_key` with `mode: "new_play"`: it is sent as the
   `Idempotency-Key` header on the create, and repeating the same key and
   arguments (for 24 hours) replays the first success (`outcome: "skipped"`,
   `reason` "replayed") instead of appending another play. The same key with
-  different arguments is refused (`IDEMPOTENCY_KEY_REUSED`). Use one key per
-  intended play, such as `"zelda-botw-2019-03-07"`.
+  different arguments is refused (`IDEMPOTENCY_KEY_REUSED`). A key is
+  append-only, so `auto`/`update` with a key is refused before writing; use
+  one key per intended play, such as `"zelda-botw-2019-03-07"`.
+
+  The replay receipt is kept in the server cache, separately from the database
+  write. It protects an ordinary retry, but a cache flush/restart, or a crash
+  after the write commits but before the receipt is stored, can still allow a
+  duplicate. Treat it as strong retry protection, not an absolute guarantee:
+  after an uncertain outcome, read the item's history before retrying.
 
   Logging a historical game play, safe to retry after a timeout:
 
