@@ -2,8 +2,9 @@ import json
 from urllib.parse import urlencode
 
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.db.models import Count
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, render
 from django.template.loader import render_to_string
@@ -563,6 +564,18 @@ def tag_item_toggle(request):
         request=request,
     )
     return HttpResponse(button_html + preview_html)
+
+
+@login_required
+@require_POST
+def favorite_toggle(request):
+    """Toggle the user's favorites tag on an item for the rating heart."""
+    from app import favorites
+
+    item_id = request.POST.get("item_id")
+    item = get_object_or_404(Item, id=item_id)
+    favorited = favorites.toggle_favorite(request.user, item)
+    return JsonResponse({"favorited": favorited})
 
 
 @require_POST

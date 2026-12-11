@@ -268,6 +268,7 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_tracking.TagsView": {"GET": _R, "POST": _W},
     "api.fork_views_tracking.TagDetailView": {"PATCH": _W, "DELETE": _W},
     "api.fork_views_tracking.MediaTagsView": {"GET": _R, "PUT": _W},
+    "api.fork_views_tracking.ItemFavoriteView": {"GET": _R, "POST": _W},
     "api.fork_views_tracking.HistoryView": {"GET": _R},
     "api.fork_views_tracking.MediaStateView": {"GET": _R},
     "api.fork_views_tracking.MediaSeasonStateView": {"GET": _R},

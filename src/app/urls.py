@@ -637,6 +637,7 @@ urlpatterns = [
     ),
     path("tag_item_toggle", views.tag_item_toggle, name="tag_item_toggle"),
     path("tag_bulk_toggle", views.tag_bulk_toggle, name="tag_bulk_toggle"),
+    path("favorite_toggle", views.favorite_toggle, name="favorite_toggle"),
     path(
         "bulk/status",
         views.bulk_status_update,

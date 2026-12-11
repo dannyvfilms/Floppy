@@ -174,6 +174,47 @@ def _derived_value(derived, name):
     return getattr(derived, name, None)
 
 
+def _resolve_favorite_item(value):
+    """Return the stored Item a rating surface belongs to, from any of its shapes.
+
+    Detail pages pass provider metadata (a dict), score writers pass the item
+    itself, and some surfaces pass a tracking row. Returning None keeps the
+    heart off surfaces that are not attached to one stored item.
+    """
+    from app.models import Item
+
+    if value is None:
+        return None
+    if isinstance(value, Item):
+        return value
+    if isinstance(value, dict):
+        lookup = {
+            key: value.get(key) for key in ("media_id", "source", "media_type")
+        }
+        if not all(lookup.values()):
+            return None
+        query = Item.objects.filter(**lookup)
+        library_media_type = value.get("library_media_type")
+        if library_media_type:
+            query = query.filter(library_media_type=library_media_type)
+        item = query.first()
+        if item is None and lookup["media_type"] == "anime" and lookup["source"] in {
+            "tmdb",
+            "tvdb",
+        }:
+            # A grouped anime show is a TV row in the anime library bucket.
+            item = (
+                Item.objects.filter(
+                    **{**lookup, "media_type": "tv", "library_media_type": "anime"}
+                )
+                .order_by("pk")
+                .first()
+            )
+        return item
+    related = getattr(value, "item", None)
+    return related if isinstance(related, Item) else None
+
+
 @register.simple_tag(takes_context=True)
 def rating_chip(
     context,
@@ -185,6 +226,7 @@ def rating_chip(
     score=None,
     layout=None,
     rate_title=None,
+    favorite_item=None,
 ):
     """Render the shared personal score chip and popup with a server fallback."""
     from django.template.defaultfilters import floatformat
@@ -244,6 +286,16 @@ def rating_chip(
         "close": str(_("Close")),
         "prompt": f"{_('Rate this')} {noun}",
     }
+    favorite_item = _resolve_favorite_item(favorite_item)
+    favorite_enabled = bool(
+        favorite_item is not None
+        and getattr(favorite_item, "pk", None) is not None
+        and getattr(user, "is_authenticated", False)
+        and not context.get("public_view")
+    )
+    if favorite_enabled:
+        labels["favorite"] = str(_("Add to favorites"))
+        labels["unfavorite"] = str(_("Remove from favorites"))
     if rate_title is not None:
         labels["rateTitle"] = str(rate_title)
     if score is not None:
@@ -271,6 +323,14 @@ def rating_chip(
     }
     if layout:
         props["layout"] = layout
+    if favorite_enabled:
+        from django.urls import reverse
+
+        from app import favorites
+
+        props["favorited"] = favorites.is_favorite(user, favorite_item)
+        props["favoriteUrl"] = reverse("favorite_toggle")
+        props["favoriteItemId"] = favorite_item.pk
     custom = None if compact else _custom_chip_scale(user, instance)
     if custom is not None:
         props["ratingScale"] = custom
