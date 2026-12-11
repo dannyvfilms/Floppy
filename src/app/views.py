@@ -512,6 +512,7 @@ def home(request):
 
         deferred_groups = [
             {
+                "key": group.get("key"),
                 "media_type": group["media_type"],
                 "label": group["label"],
                 "icon_svg": group["icon_svg"],

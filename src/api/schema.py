@@ -17,6 +17,7 @@ from api.helpers import (
     MEDIA_TYPE_VALID_LIST,
 )
 from app.services.metadata_fields import CATALOG_PROVIDERS, FIELDS, RATING_PROVIDERS
+from app.stats_utils import MEDIA_TYPE_HOURS_ORDER
 
 FLOPPY_ADDRESS_PROPERTIES = {
     "floppy_id": {"type": "string", "format": "uuid"},
@@ -185,6 +186,19 @@ MEDIA_TYPE_TV_ONLY_PARAM = OpenApiParameter(
     location=OpenApiParameter.PATH,
     enum=["tv"],
     description="Episode-level operations are only supported for `tv` media.",
+)
+
+STATISTICS_MEDIA_TYPE_PARAM = OpenApiParameter(
+    name="media_type",
+    type=str,
+    location=OpenApiParameter.QUERY,
+    required=False,
+    enum=list(MEDIA_TYPE_HOURS_ORDER),
+    description="Limit statistics to one media type. Send a single bucket from "
+    "the statistics list (`tv`, `movie`, `anime`, `manga`, `game`, `boardgame`, "
+    "`podcast`, `video`, `music`, `book`, `comic`). Omitted returns every type "
+    "and ignores the user's saved Statistics filter. A comma-separated or "
+    "unknown value returns 400 with the valid list.",
 )
 
 MEDIA_LIST_FILTER_PARAMS = [

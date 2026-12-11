@@ -162,6 +162,13 @@ export function mediaPath(identity) {
   return path;
 }
 
+/** Path of the show/season rewatch state and actions, mirroring progress-card. */
+export function rewatchActionPath(identity) {
+  const animeChild = identity?.libraryMediaType === 'anime'
+    && ['season', 'episode'].includes(identity?.mediaType);
+  return `${mediaPath(identity)}/rewatch/${animeChild ? '?library_media_type=anime' : ''}`;
+}
+
 export function detailScopeParams(identity) {
   const params = new URLSearchParams();
   if (identity.publicView) params.set('public_view', '1');
@@ -211,6 +218,27 @@ export function seasonEpisodesPath(identity, seasonNumber) {
   return `/api/v1/media/tv/${encodeURIComponent(identity.source)}`
     + `/${encodeURIComponent(identity.mediaId)}`
     + `/${encodeURIComponent(seasonNumber)}/episodes/`;
+}
+
+/**
+ * Query entries for a child-list sort (issue #1958): the shared catalog
+ * keys the server advertises, or none when the list keeps its canonical
+ * order. The server resolves and validates; this only carries the keys.
+ */
+export function childSortParams(sort, direction) {
+  if (!sort) return [];
+  const params = [['sort', String(sort)]];
+  if (direction === 'asc' || direction === 'desc') params.push(['direction', direction]);
+  return params;
+}
+
+/** The server-declared sort options echoed on a child-list payload. */
+export function childSortFromPayload(payload) {
+  return {
+    sorts: Array.isArray(payload?.sorts) ? payload.sorts : [],
+    sort: payload?.sort || null,
+    direction: payload?.direction || null,
+  };
 }
 
 /** Path of one episode watch action (`watch` or `drop`) or its score. */
