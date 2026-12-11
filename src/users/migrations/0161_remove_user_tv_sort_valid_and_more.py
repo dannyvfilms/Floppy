@@ -7,7 +7,7 @@ from app.migration_operations import AddConstraintIfNotExists, RemoveConstraintI
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("app", "0242_recheck_youtube_missing_lengths"),
+        ("app", "0244_item_video_format"),
         ("auth", "0012_alter_user_first_name_max_length"),
         ("users", "0160_metadata_field_preferences"),
     ]
