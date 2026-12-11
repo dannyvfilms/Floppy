@@ -7,6 +7,7 @@ from floppy_mcp.client import (
     FloppyAPIError,
     FloppyConfigError,
     get_client,
+    validate_token,
 )
 
 
@@ -129,3 +130,77 @@ async def test_none_params_are_dropped(api_base_url):
         request_url = route.calls.last.request.url
         assert "media_type" not in request_url.params
         assert request_url.params["status"] == "Completed"
+
+
+async def test_hosted_mode_uses_the_request_bearer_token(api_base_url, monkeypatch):
+    monkeypatch.setenv("FLOPPY_MCP_HOSTED", "true")
+    reset = client_module.set_request_token("caller-token")
+    try:
+        with respx.mock:
+            route = respx.get(f"{api_base_url}/media").mock(
+                return_value=Response(200, json={"results": []}),
+            )
+            await get_client().request("get", "media")
+    finally:
+        client_module.reset_request_token(reset)
+
+    headers = route.calls.last.request.headers
+    assert headers["authorization"] == "Bearer caller-token"
+    assert "x-api-key" not in headers
+
+
+async def test_hosted_mode_does_not_fall_back_to_the_environment_token(monkeypatch):
+    monkeypatch.setenv("FLOPPY_MCP_HOSTED", "true")
+    monkeypatch.setenv("FLOPPY_TOKEN", "process-token")
+    with pytest.raises(FloppyConfigError, match="authenticated bearer token"):
+        await get_client().request("get", "media")
+
+
+async def test_concurrent_hosted_calls_keep_their_own_tokens(api_base_url, monkeypatch):
+    import asyncio
+
+    monkeypatch.setenv("FLOPPY_MCP_HOSTED", "true")
+
+    async def call(token):
+        reset = client_module.set_request_token(token)
+        try:
+            await asyncio.sleep(0)
+            await get_client().request("get", "media")
+        finally:
+            client_module.reset_request_token(reset)
+
+    with respx.mock:
+        route = respx.get(f"{api_base_url}/media").mock(
+            return_value=Response(200, json={"results": []}),
+        )
+        await asyncio.gather(call("alice"), call("bob"))
+
+    headers = [request.request.headers["authorization"] for request in route.calls]
+    assert headers == ["Bearer alice", "Bearer bob"]
+
+
+async def test_validate_token_uses_the_internal_any_scope_check():
+    with respx.mock:
+        route = respx.get(
+            "https://floppy.test/apis/listenbrainz/1/validate-token/"
+        ).mock(return_value=Response(200, json={"valid": True}))
+        assert await validate_token("caller-token") is True
+
+    assert route.calls.last.request.headers["authorization"] == "Token caller-token"
+
+
+async def test_validate_token_rejects_a_revoked_credential():
+    with respx.mock:
+        respx.get("https://floppy.test/apis/listenbrainz/1/validate-token/").mock(
+            return_value=Response(401, json={"detail": "Invalid token"}),
+        )
+        assert await validate_token("revoked-token") is False
+
+
+async def test_validate_token_surfaces_a_backend_failure():
+    with respx.mock:
+        respx.get("https://floppy.test/apis/listenbrainz/1/validate-token/").mock(
+            return_value=Response(503, text="unavailable"),
+        )
+        with pytest.raises(FloppyAPIError):
+            await validate_token("caller-token")
