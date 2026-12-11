@@ -470,7 +470,10 @@ Shared MediaCard preserves the accepted status-specific icon shapes and colors, 
   Stale-head asset coverage reproduces the unstyled horizontal fallback from an
   already-open pre-build page and verifies recovery on boosted sidebar navigation.
   Glyph centering additionally checks visible screenshot ink against the link's
-  center, rather than checking only the Unicode text box.
+  center, rather than checking only the Unicode text box. A fixed-position probe
+  replaces the grid's first image without resizing the grid; the rail follows it,
+  the grid bounds stay unchanged, and the rail recovers when the probe is removed,
+  proving the scoped MutationObserver path for card hydration.
   The representative glyph adds one narrow title lookup to full SQL list pages;
   the page's existing query scope is reused, including provider deduplication.
   Query-budget pins explicitly account for that fixed lookup and pass.
