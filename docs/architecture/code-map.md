@@ -118,6 +118,14 @@ Django apps live under `src/`. Paths below are repository-relative.
   `src/api/fork_views_library.py` owns bulk video game assignment and known
   game search for the Videos library on all platforms. The watch service reads
   and populates the detail summary cache in a batch for the search results.
+- **Video format.** `src/app/services/video_format.py` owns the canonical,
+  provider-neutral class stored on the shared video item (`Item.video_format`:
+  short, regular, live, archive; blank is unclassified) and its provenance.
+  Ingestion (Takeout, history sync, the plays API) records explicit Shorts
+  evidence; `youtube_game.py` records the player-response class on the same
+  item. `youtube_duration.py` reads the canonical class through that module.
+  The library `video_format` filter is separate from `format` (a collected
+  copy's format).
 
 ### Helper homes
 

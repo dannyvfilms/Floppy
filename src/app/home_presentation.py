@@ -153,7 +153,7 @@ def home_labels():
         "emptyHint": str(
             _("Add or enable rows from the Home Screen settings page to populate this view."),
         ),
-        "openSettings": str(_("Open Home Screen Settings")),
+        "openSettings": str(_("Configure Home Screen")),
     }
 
 
