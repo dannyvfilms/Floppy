@@ -150,6 +150,7 @@ HTTPS; the container's listener is loopback-only.
 | `track_media` | Start or update tracking (status/score/progress/dates) |
 | `untrack_media` | Remove a tracked item (or season/episode) |
 | `update_progress` | Increase/decrease progress by one unit |
+| `manage_rewatch` | Read a show/season rewatch run, or start/stop/cancel it by `run_key` |
 | `log_episode_play` | Record a TV episode watch |
 | `log_song_play` | Record a music listen |
 | `log_podcast_play` | Record a podcast episode play |
@@ -157,7 +158,7 @@ HTTPS; the container's listener is loopback-only.
 | `manage_list` | Create/rename/delete lists; add/remove tracked items |
 | `manage_tags` | Create/rename/delete tags; tag/untag items |
 | `get_history` | Day-grouped consumption timeline |
-| `get_statistics` | Full statistics dashboard for a date range |
+| `get_statistics` | Full statistics dashboard for a date range, optionally one `media_type` |
 | `run_import` | Queue a one-off library import (mal/anilist/kitsu/steam) |
 | `get_task_status` | Poll a background task (import, bulk play, sync, ...) |
 | `manage_settings` | Read/update user preferences |
