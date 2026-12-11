@@ -1999,6 +1999,20 @@ def preferences(request):
                 request.user.show_recommendations = show_recommendations
                 fields_to_update.append("show_recommendations")
 
+        show_library_progress_controls_raw = request.POST.get(
+            "show_library_progress_controls"
+        )
+        if show_library_progress_controls_raw is not None:
+            show_library_progress_controls = show_library_progress_controls_raw == "1"
+            if (
+                request.user.show_library_progress_controls
+                != show_library_progress_controls
+            ):
+                request.user.show_library_progress_controls = (
+                    show_library_progress_controls
+                )
+                fields_to_update.append("show_library_progress_controls")
+
         if (
             quick_season_update_mobile is not None
             and request.user.quick_season_update_mobile != quick_season_update_mobile
