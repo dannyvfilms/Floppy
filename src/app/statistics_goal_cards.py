@@ -641,9 +641,15 @@ def _merge_title_winners(cards):
     return _distinct_artwork(results[:6])
 
 
-def build_goal_cards(data, user, start, end):
-    """Shared goal candidates and separately ordered memories for Web and Expo."""
+def build_goal_cards(data, user, start, end, *, media_types=None):
+    """Shared goal candidates and separately ordered memories for Web and Expo.
+
+    ``media_types`` limits the catalog to those statistics buckets; omitted
+    keeps every enabled type, which is the page's own behavior.
+    """
     enabled = set(user.get_enabled_media_types()) | {"tv", "movie", "anime", "game"}
+    if media_types is not None:
+        enabled &= set(media_types)
     by_type, candidates_by_type, genre_by_type, medium_by_type, memories = (
         {},
         {},

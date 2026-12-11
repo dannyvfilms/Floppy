@@ -2934,12 +2934,17 @@ def global_watch_provider_catalog():
             params = {**base_params()}
 
             try:
-                response = services.api_request(
-                    Sources.TMDB.value,
-                    "GET",
-                    url,
-                    params=params,
-                )
+                # This catalog is read while a media list renders, so cap the
+                # wait and let a failed provider trip the shared circuit
+                # breaker instead of holding the page for the background
+                # timeout budget (#2273).
+                with services.interactive_request_scope():
+                    response = services.api_request(
+                        Sources.TMDB.value,
+                        "GET",
+                        url,
+                        params=params,
+                    )
             except (requests.exceptions.RequestException, services.ProviderAPIError):
                 logger.warning(
                     "Skipping %s watch-provider catalog fetch due to TMDB API error",

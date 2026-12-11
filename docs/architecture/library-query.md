@@ -117,6 +117,16 @@ The engine also pages separate entries by tracker row. Several specialized surfa
     sorts by when it was last played. Custom list detail keeps `end_date` as
     the literal completion date because its label says "End Date". The API
     accepts both: `end_date` is unchanged, `last_watched` is opt-in.
+  - **"Activity & Releases" is the later of activity and release.** Its value
+    is the most recent of the Last Watched activity and the latest eligible
+    release that has already occurred: for a show, the latest released
+    episode past its watch progress (dropped seasons, future and undated
+    episodes never count, `attach_episode_queue`'s eligible set); for a
+    season, the same within the season; for other media, the item's release
+    date once released. Generic metadata writes are not activity, and a
+    future release cannot promote an item. Types that store their dates
+    compute it in SQL; shows and seasons price their episodes in the batched
+    scan, as the next-episode air date does.
 
 ## Two paths, derived rather than listed
 
@@ -302,14 +312,70 @@ switched over. They are intentional:
   apply to every type,** for example author on the movie API.
 - **"No status" on its own means only statusless items** on every surface.
 
+## Child-list sorts (detail page episodes, issues, tracks)
+
+A detail page's children share the library's sort vocabulary through one
+catalog, `CHILD_SORTS` in `src/app/library_query/sorts.py` — the same
+place a library sort is registered, so a new sort is defined once.
+Keys reuse the library keys where the meaning is the same (`title`,
+`release_date`, `runtime`, `score`, …); `number` is the child's own
+number. Each entry carries its default direction; labels come from the
+`users.models` choice labels (with the library's per-type relabelling,
+for example podcast `end_date` reads "Last Listened").
+
+A surface declares the capabilities it can execute and advertises only
+those: catalog sorts (`number`, `title`, `release_date`, `runtime`)
+work untracked; viewer sorts (`score`, `status`, `plays`,
+`time_watched`, `date_added`, `start_date`, `end_date`) join only where
+the viewer's rows are joined. `child_sort_options()` generates the
+server-declared options web and native both consume;
+`resolve_child_sort()` validates a request against the capabilities
+and falls back to the surface default — an unsupported key never
+errors and never advertises. Unknown values sort last in either
+direction, then the number, the normalized title (the same
+`app.title_sort` key the library uses) and a stable final key, so
+paging a sorted list neither repeats nor drops a row. Sorting never
+changes canonical order: provider/alternate episode order and
+disc/track numbering still drive playback navigation; a requested
+sort only reorders browsing. With no sort requested, surfaces keep
+their existing default (podcasts newest first; TV/provider lists in
+provider order).
+
+Execution per surface, always applied before slicing:
+
+- **Podcast episodes** (SQL): `app.podcast_views.ordered_episodes`
+  orders `PodcastEpisode` rows in the database, shared by the detail
+  page's first page, the HTML infinite scroll and the JSON pages; the
+  fork API's limit/offset adapter passes the sort through and echoes
+  the resolved options. Viewer sorts annotate one bounded subquery
+  over the viewer's `Podcast` rows per episode (latest score/status,
+  play count, summed minutes, first/earliest/latest dates); untracked
+  episodes are unknown, not zero. Critic rating and popularity are
+  not advertised — episodes carry neither.
+- **TV season, flat anime and comic issues on the web** (provider
+  dicts): `app.activity_builders.sort_detail_episodes` orders the
+  dicts with `sort_child_dicts` before `_paginate_detail_episodes`;
+  the load-more querystring carries the sort to later batches.
+- **Season episodes, flat anime preview and comic issues APIs**:
+  the same dict sorter runs before pagination; responses echo
+  `sorts`/`sort`/`direction` (native consumes them in
+  `expo/app/data/detailTransport.js`).
+
+Not yet sorted this way: music album track lists and the native
+Music screen's podcast tab keep their canonical order (follow-ups);
+TV viewer sorts (score/status/watched) need the tracked-episode
+enrichment moved ahead of pagination on the web season page and the
+season API, and are likewise follow-ups — the catalog gains them by
+declaring the capability, with no new option lists to maintain.
+
 ## Still O(n)
 
 - Python predicates: provider availability, author, progress, and a season's
   effective status where it has to be derived.
 - Python sorts: time to beat, author, runtime, time watched, next episode air
-  date, time left, a show's dates, progress and plays, and Home's Up Next,
-  upcoming, completion and episodes-left orders. These scan the SQL-narrowed
-  candidates.
+  date, time left, a show's dates, progress and plays, a show's or season's
+  Activity & Releases value, and Home's Up Next, upcoming, completion and
+  episodes-left orders. These scan the SQL-narrowed candidates.
   - Time to beat and author read only the candidate items; movies' runtime
     and time watched read light rows; shows' runtime and time watched read
     facts.
