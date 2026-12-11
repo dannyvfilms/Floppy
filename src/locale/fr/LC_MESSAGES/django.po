@@ -5086,7 +5086,7 @@ msgstr ""
 "d'accueil pour remplir cette vue."
 
 #: templates/app/home.html:101
-msgid "Open Home Screen Settings"
+msgid "Configure Home Screen"
 msgstr "Ouvrir les paramètres de l'écran d'accueil"
 
 #: templates/app/media_details.html:11
