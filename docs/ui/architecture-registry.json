@@ -28,7 +28,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Django page at 1280x900 and 390x844 compared with the previous page; Chromium tests cover save, drag reorder, nested filter levels, row menus at 1280/768/390 and list search (2026-12-07)."
+          "evidence": "Django page at 1280x900 and 390x844 compared with the previous page; Chromium tests cover save, drag and arrow-key reorder, nested filter levels, row menus at 1280/768/390 and list search (2026-12-07, row-centric #2356)."
         },
         "ios": {
           "status": "unverified",
@@ -167,8 +167,8 @@
       "register": "SET-NAV",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Expo Sidebar at 375x812: TV Shows dragged below TV Seasons, saved and web confirmed, then dragged back/saved and web confirmed. Home uses the same measured-layout presentation; its drag remains unverified. No browser server-template owner retired."
+          "status": "verified",
+          "evidence": "Expo Sidebar at 375x812: TV Shows dragged below TV Seasons, saved and web confirmed, then dragged back/saved and web confirmed. Home rows now share the same measured-layout presentation and were reordered by drag and by arrow keys in the Home Screen menu tests (#2356). No browser server-template owner retired."
         },
         "ios": {
           "status": "unverified",
@@ -1759,15 +1759,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Django page at 1280x900 and 390x844 compared with the previous page; Chromium tests cover save, drag reorder, nested filter levels, row menus at 1280/768/390 and list search (2026-12-07)."
+          "evidence": "Django page at 1280x900 and 390x844 compared with the previous page; Chromium tests cover save, drag and arrow-key reorder, nested filter levels, row menus at 1280/768/390, page-level Add Row/Add List creation and list search (2026-12-07, row-centric #2356)."
         },
         "ios": {
           "status": "verified",
-          "evidence": "iPhone 16e, iOS 18.6, Expo Go: section expanded, rows and Status menu inspected, a status change saved and confirmed on the server (2026-12-07)."
+          "evidence": "iPhone 16e, iOS 18.6, Expo Go: section expanded, rows and Status menu inspected, a status change saved and confirmed on the server (2026-12-07). Row-centric #2356: the shared editor rendered interleaved Movies/TV Shows/Movies rows with page-level Add buttons through a temporary review route; signed-in save not driven."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "Row-centric #2356: the shared editor rendered the same interleaved rows in Expo Go on the Android emulator (dark appearance) through a temporary review route; signed-in save not driven."
         }
       }
     },
@@ -4493,6 +4493,24 @@
         }
       }
     },
+    "frontend/ui/statisticsInterestRows.js": {
+      "components": ["interestRows", "timeOrder"],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium against a seeded local server: Example Blockbuster's three credited studios collapsed to Northlight Pictures labelled 3 Studios at the original 4h 02min and 1 title, a two-studio pair collapsed to 2 Studios, single studios kept the Studio label, and the drill-down listed all grouped names with the title once. scripts/statisticsInterestRows.test.mjs covers the grouping rules."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16e Simulator rendered the same shared StatisticsRankings through a temporary no-auth preview route (removed after capture) with a fixture rankings payload; grouped rows showed 3 Studios and 2 Studios labels. The signed-in Statistics screen was not driven on iOS for this change."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not rerun on an Android emulator for this change; the same shared module renders through StatisticsRankings on Android, and the JavaScript logic tests pass."
+        }
+      }
+    },
     "frontend/settings/statusTones.js": {
       "components": [
         "isLightTheme",
@@ -5342,11 +5360,11 @@
         "HomeReorderList"
       ],
       "register": "SET-HOME",
-      "purpose": "Browser drag adapter: SortableJS drags the whole Home section or row, with the handle-only list when SortableJS is absent.",
+      "purpose": "Browser drag adapter: SortableJS drags the whole Home row, with the handle-only list when SortableJS is absent. The handle also moves the row with the up and down arrow keys.",
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Django page at 1280x900 and 390x844 compared with the previous page; Chromium tests cover save, drag reorder, nested filter levels, row menus at 1280/768/390 and list search (2026-12-07)."
+          "evidence": "Django page at 1280x900 and 390x844 compared with the previous page; Chromium tests cover save, drag and arrow-key reorder, nested filter levels, row menus at 1280/768/390 and list search (2026-12-07, row-centric #2356)."
         },
         "ios": {
           "status": "unverified",

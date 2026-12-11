@@ -3365,6 +3365,18 @@ class MediaListViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.context["filter_data"]["show_providers"])
 
+    @mock.patch("app.media_list_views.tmdb.global_watch_provider_catalog")
+    def test_hidden_provider_filter_does_not_read_the_provider_catalog(
+        self, mock_catalog,
+    ):
+        """A page with no provider UI must not pay for a provider request (#2273)."""
+        url = reverse("medialist", args=[MediaTypes.MOVIE.value])
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["filter_data"]["show_providers"])
+        mock_catalog.assert_not_called()
+
     def test_pinned_provider_shown_and_filters_outside_home_region(self):
         """A pinned provider from a non-home region still filters the library (#519)."""
         uk_only_movie = Item.objects.create(
@@ -3435,6 +3447,8 @@ class MediaListViewTests(TestCase):
                 "image": "https://example.com/tv-logo.jpg",
             },
         ]
+        self.user.watch_provider_region = "US"
+        self.user.save(update_fields=["watch_provider_region"])
 
         response = self.client.get(
             reverse("medialist", args=[MediaTypes.MOVIE.value]),

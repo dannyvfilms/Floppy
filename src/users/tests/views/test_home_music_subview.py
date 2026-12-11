@@ -178,15 +178,17 @@ class MusicSubviewHomeTests(TestCase):
                 self.user.save(update_fields=["ui_language"])
                 response = self.client.get("/settings/home-screen")
                 self.assertEqual(response.status_code, 200)
-                sections = response.context["home_screen_props"]["sections"]
-                music = next(s for s in sections if s["media_type"] == "music")
+                props = response.context["home_screen_props"]
+                music = next(
+                    entry for entry in props["mediaTypes"] if entry["media_type"] == "music"
+                )
                 choices = {
                     choice["value"]: choice["label"]
                     for choice in music["sort_choices"]["library_query"]
                 }
                 self.assertEqual(choices["end_date"], last_listened_label)
                 self.assertEqual(choices["score"], rating_label)
-                music_row = next(r for r in music["rows"] if r["id"] == row.id)
+                music_row = next(r for r in props["rows"] if r["id"] == row.id)
                 self.assertEqual(music_row["filters"]["status"], ["Planning"])
                 self.assertEqual(music_row["filters"]["subview"], "albums")
 
