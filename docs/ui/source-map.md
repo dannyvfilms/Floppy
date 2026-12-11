@@ -290,7 +290,7 @@ Status: `Partial / coexisting`
 - `src/templates/app/components/detail_seasons_row.html`
 - `src/templates/app/components/detail_row_rating_button.html`
 - `src/templates/app/components/detail_score_and_actions.html`
-- `src/templates/app/components/detail_score_chip.html`
+- `src/templates/app/components/detail_score_chip.html` (score URLs use the concrete `item.media_type`, so grouped anime posts as `tv` — #2363; the slot id keeps the library type)
 - `src/templates/app/components/detail_score_chip_slot.html`
 - `src/templates/app/components/detail_score_chips.html`
 - `src/templates/app/components/detail_observed_rating_chips.html` (web-only fallback for enabled ratings from stored provider observations in title, season and episode rows; retires when those rows adopt the shared React score row)
@@ -660,6 +660,7 @@ Status: `Partial / coexisting` — Expo uses the shared detail composition; the 
 - `frontend/ui/DetailComposition.jsx`
 - `frontend/ui/DetailPage.jsx` (action bar, score row with named Tomatometer and Popcornmeter cards, collection, notes, related grid, issue and episode cards; mounted by `expo/app/surfaces/DetailFeatures.jsx`)
 - `frontend/ui/DetailEpisode.jsx` (episode title line and picker; mounted by `expo/app/surfaces/DetailFeatures.jsx`)
+- 2026-11-23 native Track sheet progress cap: `expo/app/surfaces/mediaCardTransport.js` (`progressMax`).
 
 ## CHILDREN
 

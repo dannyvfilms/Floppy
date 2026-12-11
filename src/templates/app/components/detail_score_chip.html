@@ -10,7 +10,10 @@
      @detail-score-row-scroll.window="showRatingPopup = false"
      @resize.window="showRatingPopup = false"
      class="detail-personal-score-slot relative min-w-0 sm:w-auto">
-  {% if media_type == 'podcast' %}{% url 'update_podcast_show_score' current_instance.id as rating_chip_url %}{% else %}{% url 'update_media_score' media_type current_instance.id as rating_chip_url %}{% endif %}
+  {# The score URL carries the concrete tracking type (item.media_type), not the #}
+  {# library/route type: a grouped anime show is a TV row, and posting "anime" #}
+  {# with its id could resolve to an unrelated flat Anime row sharing the pk. #}
+  {% if media_type == 'podcast' %}{% url 'update_podcast_show_score' current_instance.id as rating_chip_url %}{% else %}{% url 'update_media_score' current_instance.item.media_type|default:media_type current_instance.id as rating_chip_url %}{% endif %}
   {% rating_chip current_instance media_type rating_chip_url derived_tv_score %}
   <button type="button"
           x-ref="ratingTrigger"
@@ -57,7 +60,7 @@
     {% if current_instance.score is None %}
       <span class="detail-personal-score-card__prompt">{% if derived_tv_score.score is not None %}{% translate "Derived" %} {{ derived_tv_score.score|floatformat:"-1" }} · {% include "app/components/derived_tv_rating_coverage.html" with derived_tv_score=derived_tv_score only %}{% else %}{% translate "Rate this" %} {% if media_type == "tv" or media_type == "season" %}{% translate "show" %}{% elif media_type == "movie" %}{% translate "movie" %}{% else %}{% translate "item" %}{% endif %}{% endif %}</span>
       <span class="detail-personal-score-card__stars">
-        {% if media_type == 'podcast' %}{% url 'update_podcast_show_score' current_instance.id as direct_rating_url %}{% else %}{% url 'update_media_score' media_type current_instance.id as direct_rating_url %}{% endif %}
+        {% if media_type == 'podcast' %}{% url 'update_podcast_show_score' current_instance.id as direct_rating_url %}{% else %}{% url 'update_media_score' current_instance.item.media_type|default:media_type current_instance.id as direct_rating_url %}{% endif %}
         {% with rating_range=user|rating_scale_max|get_range %}
           {% for rating_value in rating_range %}
             <button type="button"
@@ -97,7 +100,7 @@
        class="fixed z-[70] w-[250px] rounded-lg border border-gray-700 bg-[var(--color-surface)] p-3 shadow-lg"
        @mouseenter="isHovering = true"
        @mouseleave="isHovering = false; hoverRating = null">
-    {% if media_type == 'podcast' %}{% url 'update_podcast_show_score' current_instance.id as rating_post_url %}{% else %}{% url 'update_media_score' media_type current_instance.id as rating_post_url %}{% endif %}
+    {% if media_type == 'podcast' %}{% url 'update_podcast_show_score' current_instance.id as rating_post_url %}{% else %}{% url 'update_media_score' current_instance.item.media_type|default:media_type current_instance.id as rating_post_url %}{% endif %}
     {% include "app/components/rating_picker.html" with post_url=rating_post_url %}
   </div>
   </template>

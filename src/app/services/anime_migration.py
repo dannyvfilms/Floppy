@@ -499,15 +499,26 @@ def preflight_flat_anime_to_grouped(
 
     season_numbers: list[int] = []
     normalized_entries: list[tuple[Anime, int, int]] = []
+    placed_seasons: dict[tuple[int, int], int] = {}
     for anime, mapping_entry in mapped_entries:
         season_number = _provider_season_number(mapping_entry, provider)
         if season_number is None:
             msg = "One or more mapped entries do not define a season."
             raise AnimeMigrationError(msg)
+        episode_offset = _provider_episode_offset(mapping_entry, provider)
+        # Two titles cannot occupy the same season at the same offset: their
+        # episodes would overlap, and their provider links would collide.
+        place = (season_number, episode_offset)
+        if placed_seasons.get(place, anime.item_id) != anime.item_id:
+            msg = (
+                f'"{anime.item.title}" and another entry map to the same '
+                f"{provider.upper()} season {season_number} at the same "
+                "episode offset."
+            )
+            raise AnimeMigrationError(msg)
+        placed_seasons[place] = anime.item_id
         season_numbers.append(season_number)
-        normalized_entries.append(
-            (anime, season_number, _provider_episode_offset(mapping_entry, provider))
-        )
+        normalized_entries.append((anime, season_number, episode_offset))
 
     series_metadata = services.get_media_metadata(
         MediaTypes.ANIME.value,

@@ -828,6 +828,7 @@ def _next_episode_coordinates(media, *, untracked_lookup=None):
             if getattr(season, "item", None)
             and season.item.season_number not in (None, 0)
         }
+        tracked_candidate = None
         for season in seasons:
             season_number = getattr(season.item, "season_number", None)
             if season_number in (None, 0) or season.status in {
@@ -836,41 +837,59 @@ def _next_episode_coordinates(media, *, untracked_lookup=None):
             }:
                 continue
             episode_number = season.next_episode_number()
-            if episode_number is not None:
-                return {
-                    "season_number": season_number,
-                    "episode_number": episode_number,
-                    "air_date": _episode_air_date(season, episode_number),
-                    "is_rewatch": season.is_rewatching,
-                }
-        if untracked_lookup is not None:
-            return untracked_lookup(item, excluded_season_numbers)
+            if episode_number is None:
+                continue
 
-        from events.models import Event, released_q
-
-        untracked_events = (
-            Event.objects.filter(
-                item__media_type=MediaTypes.SEASON.value,
-                item__media_id=item.media_id,
-                item__source=item.source,
-                content_number__isnull=False,
+            started = (
+                season.status == Status.IN_PROGRESS.value
+                or season.progress > 0
+                or season.is_rewatching
             )
-            .filter(released_q("datetime", timezone.now()))
-            .exclude(item__season_number=0)
-            .exclude(item__season_number__in=excluded_season_numbers)
-            .order_by("item__season_number", "content_number", "datetime")
+            if not started and tracked_candidate is not None:
+                continue
+
+            candidate = {
+                "season_number": season_number,
+                "episode_number": episode_number,
+                "air_date": _episode_air_date(season, episode_number),
+                "is_rewatch": season.is_rewatching,
+            }
+            if started:
+                return candidate
+            tracked_candidate = candidate
+
+        # An unstarted tracked season must not hide an earlier released
+        # season merely because that season has no tracker yet.
+        if tracked_candidate is not None:
+            number = tracked_candidate["season_number"]
+            earlier_tracked = sum(
+                0 < tracked < number
+                for tracked in excluded_season_numbers
+            )
+            if earlier_tracked == number - 1:
+                return tracked_candidate
+
+        if untracked_lookup is not None:
+            untracked_lookup(media, excluded_season_numbers)
+            return tracked_candidate
+
+        untracked_events = media._released_untracked_season_events(
+            excluded_season_numbers,
         )
         event = untracked_events.values(
             "item__season_number", "content_number", "datetime",
         ).first()
-        if event is not None:
+        if event is not None and (
+            tracked_candidate is None
+            or event["item__season_number"] < tracked_candidate["season_number"]
+        ):
             return {
                 "season_number": event["item__season_number"],
                 "episode_number": event["content_number"],
                 "air_date": event["datetime"],
                 "is_rewatch": False,
             }
-        return None
+        return tracked_candidate
     if media_type == MediaTypes.SEASON.value and hasattr(media, "next_episode_number"):
         episode_number = media.next_episode_number()
         if episode_number is None:
@@ -1104,12 +1123,12 @@ def _batch_untracked_episode_coordinates(pending):
 
     from events.models import Event, released_q
 
-    ids_by_source = {}
-    for source, media_id, _excluded in pending.values():
-        ids_by_source.setdefault(source, set()).add(media_id)
+    ids_by_catalogue = {}
+    for source, media_id, _order_id, library_type, _excluded in pending.values():
+        ids_by_catalogue.setdefault((source, library_type), set()).add(media_id)
     candidates = {}
     now = timezone.now()
-    for source, media_ids in ids_by_source.items():
+    for (source, library_type), media_ids in ids_by_catalogue.items():
         ordered_ids = sorted(media_ids)
         for start in range(0, len(ordered_ids), _SYNC_EVENT_BATCH_SIZE):
             batch = ordered_ids[start : start + _SYNC_EVENT_BATCH_SIZE]
@@ -1118,15 +1137,26 @@ def _batch_untracked_episode_coordinates(pending):
                     item__source=source,
                     item__media_id__in=batch,
                     item__media_type=MediaTypes.SEASON.value,
+                    item__library_media_type=library_type,
+                    item__season_number__gt=0,
                     content_number__isnull=False,
                 )
                 .filter(released_q("datetime", now))
-                .exclude(item__season_number=0)
-                .values("item__media_id", "item__season_number", "content_number", "datetime")
+                .values(
+                    "item__media_id",
+                    "item__episode_order_id",
+                    "item__season_number",
+                    "content_number",
+                    "datetime",
+                )
                 .annotate(
                     _sync_rank=Window(
                         expression=RowNumber(),
-                        partition_by=[F("item__media_id"), F("item__season_number")],
+                        partition_by=[
+                            F("item__media_id"),
+                            F("item__episode_order_id"),
+                            F("item__season_number"),
+                        ],
                         order_by=[F("content_number").asc(), F("datetime").asc()],
                     ),
                 )
@@ -1134,13 +1164,21 @@ def _batch_untracked_episode_coordinates(pending):
                 .order_by("item__media_id", "item__season_number", "content_number", "datetime")
             )
             for row in rows.iterator():
-                candidates.setdefault((source, row["item__media_id"]), []).append(row)
+                key = (
+                    source,
+                    row["item__media_id"],
+                    row["item__episode_order_id"],
+                    library_type,
+                )
+                candidates.setdefault(key, []).append(row)
 
     resolved = {}
-    for item_id, (source, media_id, excluded) in pending.items():
+    for item_id, (source, media_id, order_id, library_type, excluded) in pending.items():
         event = next(
             (
-                row for row in candidates.get((source, media_id), ())
+                row for row in candidates.get(
+                    (source, media_id, order_id, library_type), (),
+                )
                 if row["item__season_number"] not in excluded
             ),
             None,
@@ -1156,12 +1194,28 @@ def _batch_untracked_episode_coordinates(pending):
 
 
 def _compact_next_episode_map(entries):
-    """Resolve tracked seasons first, then batch the remaining TV lookups."""
+    """Resolve tracked candidates and batch untracked TV lookups."""
+    from django.db.models import prefetch_related_objects
+
+    entries = list(entries)
+
+    # Avoid a separate active-order query for every custom-order show.
+    prefetch_related_objects(
+        [
+            entry.media for entry in entries
+            if getattr(entry.media, "active_episode_order_id", None)
+        ],
+        "active_episode_order",
+    )
+
     pending = {}
     next_episodes = {}
 
-    def defer_untracked(item, excluded):
-        pending[item.id] = (item.source, item.media_id, excluded)
+    def defer_untracked(media, excluded):
+        pending[media.item_id] = (
+            *media._season_catalogue_identity(),
+            excluded,
+        )
 
     for entry in entries:
         if entry.media is None:
@@ -1171,7 +1225,10 @@ def _compact_next_episode_map(entries):
         next_episodes[entry.item.id] = _next_episode_coordinates(
             entry.media, untracked_lookup=defer_untracked,
         )
-    next_episodes.update(_batch_untracked_episode_coordinates(pending))
+    for item_id, candidate in _batch_untracked_episode_coordinates(pending).items():
+        tracked = next_episodes[item_id]
+        if tracked is None or candidate["season_number"] < tracked["season_number"]:
+            next_episodes[item_id] = candidate
     return next_episodes
 
 

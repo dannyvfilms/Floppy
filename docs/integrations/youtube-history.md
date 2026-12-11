@@ -122,6 +122,12 @@ can produce a second play on the neighbouring day.
 - A signed-out session is marked **Needs attention** and re-checked every six
   hours.
 
+Plays from one page announce their History and Statistics days once for the
+page (and a Takeout import's updated plays once per batch of the import), not
+once per play, so a backfill of thousands of plays schedules refreshes by the
+day touched rather than by the play. A sync that finds nothing new announces
+nothing.
+
 The Activity tab lists every run. No browser and no new dependency is involved.
 
 ## Limits
