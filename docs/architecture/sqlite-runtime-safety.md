@@ -20,7 +20,7 @@ Source: [SQLite WAL documentation — WAL-reset bug](https://www.sqlite.org/wal.
 
 The compatibility fallback is not a substitute for updating a runtime that Floppy controls.
 
-- The Docker image uses Alpine 3.24, whose current SQLite package is on a fixed 3.53 release line.
+- The Docker image uses Alpine 3.24 and upgrades `sqlite-libs` explicitly to Alpine's current security release, so it does not depend on the copy baked into its pinned base image.
 - Linux CI installs and verifies SQLite 3.53.4 before the application suite runs.
 - CI verifies the SQLite version reported by Python, not only the `sqlite3` command-line tool.
 
