@@ -194,6 +194,7 @@ function detailFromProviderPayload(payload, item, identity) {
     sections: [],
     scoreChips: visibleProviderChips(scoreChipsFromPayload(payload), payload?.rating_visibility, key?.source),
     relatedSections: payload?.related_sections || [],
+    relatedSupportedCategories: payload?.related_supported_categories || [],
     people: {
       cast: mapPeople(payload?.people?.cast, true),
       crew: mapPeople(payload?.people?.crew, false),

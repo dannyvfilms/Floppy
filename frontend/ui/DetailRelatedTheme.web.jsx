@@ -127,8 +127,31 @@ function rate(model, score) {
   });
 }
 
+const relatedModesKey = scope => `floppy:related-title-modes:v1:${scope || 'device'}`;
+
+function readRelatedModes(scope) {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(relatedModesKey(scope)) || 'null');
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 function Adapter({ props }) {
   const [palette, setPalette] = useState(readPalette);
+  const mediaType = props.model?.mediaType || '';
+  const scope = props.model?.preferenceScope || 'device';
+  const [relatedModes, setRelatedModes] = useState(() => readRelatedModes(scope));
+  const changeRelatedMode = value => {
+    const next = { ...relatedModes, [mediaType]: value };
+    setRelatedModes(next);
+    try {
+      window.localStorage.setItem(relatedModesKey(scope), JSON.stringify(next));
+    } catch {
+      // Storage can be unavailable (private windows); the picker still works.
+    }
+  };
 
   useEffect(() => {
     const update = () => setPalette(readPalette());
@@ -155,6 +178,8 @@ function Adapter({ props }) {
       onOpenExternal={url => { if (url) window.open(url, '_blank', 'noopener,noreferrer'); }}
       onAction={runAction}
       onRate={rate}
+      mode={relatedModes[mediaType] || 'all'}
+      onModeChange={changeRelatedMode}
       renderActionIcon={action => <Icon spec={action.icon} />} />
   </>;
 }

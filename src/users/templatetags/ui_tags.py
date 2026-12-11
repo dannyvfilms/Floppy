@@ -739,6 +739,11 @@ def detail_related(context):
     from django.utils.translation import gettext as _
 
     from app.card_surfaces import card_context
+    from app.detail_related import (
+        RELATED_CATEGORY_LABELS,
+        related_category,
+        supported_related_categories,
+    )
     from app.templatetags.app_tags import related_section_label
 
     media = context.get("media") or {}
@@ -768,6 +773,7 @@ def detail_related(context):
         if items:
             sections.append({
                 "id": name,
+                "category": related_category(name, media.get("media_type")),
                 "label": str(_(related_section_label(name))),
                 "items": items,
             })
@@ -792,10 +798,26 @@ def detail_related(context):
         "noStatus": str(_("No Status")),
         "rate": str(_("Rate")),
         "close": str(_("Close")),
+        "relatedTitle": str(_("Related titles")),
+        "relatedAll": str(_("All")),
+        "relatedCategories": {
+            key: str(_(label)) for key, label in RELATED_CATEGORY_LABELS.items()
+        },
     }
     if not sections and not steam_dlcs:
         return ""
-    props = {"model": {"sections": sections, "steamDlcs": steam_dlcs}, "labels": labels}
+    viewer = context.get("request").user if context.get("request") else None
+    scope = str(viewer.pk) if viewer is not None and getattr(viewer, "is_authenticated", False) else "device"
+    props = {
+        "model": {
+            "sections": sections,
+            "steamDlcs": steam_dlcs,
+            "mediaType": media.get("media_type") or "",
+            "supportedCategories": supported_related_categories(media.get("media_type")),
+            "preferenceScope": scope,
+        },
+        "labels": labels,
+    }
     return render_to_string("app/components/detail_related.html", {
         "props": props,
         "props_id": f"detail-related-{uuid4().hex}",

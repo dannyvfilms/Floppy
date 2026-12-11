@@ -16,6 +16,7 @@ import { useDetailFeatures } from '../surfaces/DetailFeatures';
 import { setShellPageType, ShellLayoutContext } from '../surfaces/shellContext';
 import { horizontalContentPadding } from '../safeAreaSpacing.mjs';
 import { getActiveAuthSession } from '../data/authSession';
+import { readRelatedTitlePreferences, writeRelatedTitlePreferences } from '../data/relatedTitlePreferences';
 import { saveMetadataField, submitFloppyAction } from '../data/detailTransport';
 import { episodeActionPath, mediaPath, resolveServerUrl } from '../data/detailTransportCore';
 import { floppyActionKey } from '../../../frontend/ui/floppyIdentity';
@@ -59,6 +60,31 @@ export default function DetailScreen({ params, onBack, navigate }) {
   // a newer tap is dropped, so a late answer never undoes what the viewer sees.
   const modelGate = useRef(null);
   if (!modelGate.current) modelGate.current = createLatestGate();
+  // Related Titles display mode per media type (#2335), kept on this device
+  // per account like the calendar filters.
+  const relatedScope = useRef(null);
+  const relatedModes = useRef({});
+  const [relatedModesState, setRelatedModesState] = useState({});
+  useEffect(() => {
+    const session = getActiveAuthSession();
+    const user = session?.user || {};
+    relatedScope.current = user.id ?? user.pk ?? user.username ?? session?.serverUrl ?? 'device';
+    let cancelled = false;
+    readRelatedTitlePreferences(relatedScope.current).then(stored => {
+      if (cancelled) return;
+      const modes = stored?.modes && typeof stored.modes === 'object' ? stored.modes : {};
+      relatedModes.current = modes;
+      setRelatedModesState(modes);
+    });
+    return () => { cancelled = true; };
+  }, []);
+  const changeRelatedMode = useCallback((mediaType, value) => {
+    if (!mediaType) return;
+    const next = { ...relatedModes.current, [mediaType]: value };
+    relatedModes.current = next;
+    setRelatedModesState(next);
+    writeRelatedTitlePreferences({ modes: next }, relatedScope.current);
+  }, []);
 
   useEffect(() => {
     if (!item) {
@@ -385,6 +411,8 @@ export default function DetailScreen({ params, onBack, navigate }) {
       onChildSortChange={changeChildSort}
       onChildAction={runChildAction}
       onRate={rateRelatedItem}
+      relatedMode={relatedModesState[model?.identity?.mediaType] || 'all'}
+      onRelatedModeChange={value => changeRelatedMode(model?.identity?.mediaType, value)}
       onRateChild={rateChild}
       onRateMain={rateMain}
       onOpenPerson={model?.identity?.source ? openPerson : undefined}

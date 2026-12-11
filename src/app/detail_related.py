@@ -11,6 +11,62 @@ from app.services import metadata_resolution
 
 logger = logging.getLogger(__name__)
 
+# Stable presentation categories for Related Titles (#2335). Providers return
+# relationship keys that are sometimes display names (a Hardcover series name,
+# a TMDB collection name); those normalize to ``series``/``collections`` here
+# so the viewer's per-media-type display mode never keys off a heading.
+RELATED_CATEGORY_LABELS = {
+    "series": "Series",
+    "other_editions": "Other Editions",
+    "collections": "Collections",
+    "sequels": "Sequels",
+    "prequels": "Prequels",
+    "parent_game": "Parent game",
+    "expansions": "Expansions",
+    "standalone_expansions": "Standalone expansions",
+    "dlcs": "DLCs",
+    "remakes": "Remakes",
+    "remasters": "Remasters",
+    "soundtracks": "Soundtracks",
+    "similar": "Similar media",
+    "related": "Related media",
+    "related_anime": "Related anime",
+    "related_manga": "Related manga",
+    "related_games": "Related games",
+}
+RELATED_CATEGORY_ORDER = tuple(RELATED_CATEGORY_LABELS)
+
+_KNOWN_RELATED_KEYS = frozenset(RELATED_CATEGORY_LABELS) | {"recommendations"}
+
+_SUPPORTED_RELATED_CATEGORIES = {
+    MediaTypes.BOOK.value: ("series", "other_editions"),
+    MediaTypes.MANGA.value: ("related_manga", "series"),
+    MediaTypes.COMIC.value: ("series", "related"),
+    MediaTypes.MOVIE.value: ("collections", "sequels", "prequels", "similar", "related", "remakes"),
+    MediaTypes.TV.value: ("similar", "related", "sequels", "prequels"),
+    MediaTypes.ANIME.value: ("related_anime", "similar", "related"),
+    MediaTypes.GAME.value: (
+        "parent_game", "expansions", "standalone_expansions", "dlcs",
+        "remakes", "remasters", "soundtracks", "collections", "sequels",
+    ),
+    MediaTypes.SEASON.value: ("similar", "related"),
+}
+
+
+def related_category(name, media_type=None):
+    """Map a provider relationship key to its stable presentation category."""
+    key = str(name or "")
+    if key in _KNOWN_RELATED_KEYS:
+        return key
+    if media_type == MediaTypes.MOVIE.value:
+        return "collections"
+    return "series"
+
+
+def supported_related_categories(media_type):
+    """Categories a media type can carry, even when this title has none."""
+    return list(_SUPPORTED_RELATED_CATEGORIES.get(str(media_type or ""), ()))
+
 
 def enrich_detail_seasons(
     media_metadata,
