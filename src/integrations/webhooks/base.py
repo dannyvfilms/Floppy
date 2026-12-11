@@ -1367,6 +1367,17 @@ class BaseWebhookProcessor:
 
         return False
 
+    def _user_tracks_movie(self, user, tmdb_id):
+        """Whether the user already tracks this TMDB title as a movie."""
+        if not tmdb_id:
+            return False
+        return app.models.Movie.objects.filter(
+            user=user,
+            item__source=Sources.TMDB.value,
+            item__media_id=str(tmdb_id),
+            item__media_type=MediaTypes.MOVIE.value,
+        ).exists()
+
     def _process_movie(self, payload, user, ids):
         tmdb_id = ids["tmdb_id"]
         imdb_id = ids["imdb_id"]
@@ -1416,7 +1427,12 @@ class BaseWebhookProcessor:
                     mal_id,
                     source,
                 )
-                if self._handle_anime(mal_id, 1, payload, user):
+                # The user's own Movie tracking wins over MAL classification:
+                # diverting would open a second, independent Anime record
+                # for a title already tracked as a movie (#2284).
+                if not self._user_tracks_movie(user, tmdb_id) and self._handle_anime(
+                    mal_id, 1, payload, user
+                ):
                     return None
 
         # Handle as regular movie
