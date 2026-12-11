@@ -338,6 +338,10 @@ Status: `Web Migrated`
 - `src/templates/app/components/alphabet_results_empty.html`
 - `frontend/ui/AlphabetBar.web.jsx`
 - `frontend/ui/AlphabetBar.native.jsx`
+
+The web adapter observes the result tree, so replacing the first poster during
+card hydration repositions the rail without a grid resize.
+
 ## FILTERS
 
 Status: `Partial / coexisting`
