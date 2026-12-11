@@ -247,12 +247,12 @@ def _scope_consumption_sections(data, media_type):
     return sections
 
 
-def _scope_daily_hours(chart, media_type):
+def _scope_daily_hours(chart, media_type, label):
     chart = chart or {}
     datasets = [
         dict(dataset)
         for dataset in chart.get("datasets") or []
-        if (dataset.get("media_type") or dataset.get("label")) == media_type
+        if (dataset.get("media_type") or dataset.get("label")) in (media_type, label)
     ]
     scoped = dict(chart)
     scoped["datasets"] = datasets
@@ -351,7 +351,7 @@ def scope_statistics_data(data, media_type):
         data.get("activity_data"), media_type, summary
     )
     scoped["daily_hours_by_media_type"] = _scope_daily_hours(
-        data.get("daily_hours_by_media_type"), media_type
+        data.get("daily_hours_by_media_type"), media_type, label
     )
     scoped["weekday_hour_chart_data"] = _scope_weekday_hours(
         data.get("weekday_hour_chart_data"), media_type
