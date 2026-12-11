@@ -14,6 +14,7 @@ import {
   episodesFromPayload,
   issuesFromPayload,
   mediaPath,
+  rewatchActionPath,
   seasonEpisodesPath,
   trackingFromPayloads,
 } from './detailTransportCore';
@@ -169,6 +170,14 @@ export async function loadProgressCard(identity) {
     if (error && error.status === 404) return null;
     throw error;
   }
+}
+
+/** Cancel the displayed rewatch run; a stale key rejects with status 409. */
+export function cancelRewatch(identity, runKey) {
+  return call(rewatchActionPath(identity), {
+    method: 'POST',
+    body: { action: 'cancel', run_key: runKey },
+  });
 }
 
 // A season keeps its own media type here (the server acts on its show).

@@ -162,6 +162,13 @@ export function mediaPath(identity) {
   return path;
 }
 
+/** Path of the show/season rewatch state and actions, mirroring progress-card. */
+export function rewatchActionPath(identity) {
+  const animeChild = identity?.libraryMediaType === 'anime'
+    && ['season', 'episode'].includes(identity?.mediaType);
+  return `${mediaPath(identity)}/rewatch/${animeChild ? '?library_media_type=anime' : ''}`;
+}
+
 export function detailScopeParams(identity) {
   const params = new URLSearchParams();
   if (identity.publicView) params.set('public_view', '1');
