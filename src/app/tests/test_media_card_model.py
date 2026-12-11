@@ -163,3 +163,100 @@ class MediaCardModelTest(TestCase):
         self.assertEqual(shown, {"percent": 50, "paused": False, "dormant": True})
         self.assertFalse(hover["dormant"])
         self.assertIsNone(_progress_bar({**base, "card_show_progress": False}, MediaTypes.TV.value))
+
+
+class UpNextEpisodeActionsTest(TestCase):
+    """An Up Next card offers actions for the queued episode, not only the series."""
+
+    def setUp(self):
+        """Create a tracked show whose queue points at S02E05."""
+        from app.models import TV
+
+        self.user = get_user_model().objects.create_user("upnext-user", password="x")
+        self.item = Item.objects.create(
+            media_id="9001",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Queue Show",
+        )
+        self.tv = TV.objects.create(item=self.item, user=self.user, status=Status.IN_PROGRESS.value)
+        self.queue = {
+            "released": True,
+            "days_until": None,
+            "source": Sources.TMDB.value,
+            "media_id": "9001",
+            "season_number": 2,
+            "episode_number": 5,
+        }
+
+    def _actions(self, surface="up_next"):
+        self.tv.next_episode_queue = self.queue
+        ctx = card_context({"user": self.user}, surface, {"item": self.item, "media": self.tv})
+        return card_model(ctx)["actions"]["items"]
+
+    def test_up_next_replaces_series_tracking_with_the_episode_action(self):
+        """The original three buttons stay; Track and History follow the episode."""
+        items = self._actions()
+        self.assertEqual(
+            [i["title"] for i in items],
+            [
+                "Mark watched",
+                "Add to custom lists",
+                "View your activity history",
+            ],
+        )
+        watched, lists, history = items
+        self.assertNotIn("Open series details", [i["title"] for i in items])
+        self.assertEqual(watched["modal"], "track")
+        self.assertEqual(watched["vals"]["episode_number"], "5")
+        self.assertEqual(watched["vals"]["is_create"], "1")
+        self.assertTrue(watched["url"].endswith("/episode/9001/2"))
+        self.assertTrue(watched["target"].startswith("#track-episode-9001-2-5"))
+        # Lists stay on the series the card belongs to.
+        self.assertEqual(lists["modal"], "lists")
+        self.assertTrue(lists["target"].startswith("#lists-tv-9001"))
+        # History filters like a standalone episode card.
+        self.assertIn("media_type=tv", history["href"])
+        self.assertIn("media_id=9001", history["href"])
+        self.assertIn("season_number=2", history["href"])
+
+    def test_unreleased_episode_keeps_the_series_action_and_episode_history(self):
+        """A countdown card cannot mark the episode watched, so Track stays on the series."""
+        self.queue["released"] = False
+        items = self._actions()
+        self.assertEqual(
+            [i["title"] for i in items],
+            ["Add to tracker", "Add to custom lists", "View your activity history"],
+        )
+        self.assertNotIn("Mark watched", [i["title"] for i in items])
+        self.assertIn("season_number=2", items[2]["href"])
+
+    def test_plain_home_card_keeps_series_actions_only(self):
+        """Rows that are not episode feeds keep their existing buttons."""
+        titles = [i["title"] for i in self._actions("home")]
+        self.assertEqual(titles, ["Add to tracker", "Add to custom lists", "View your activity history"])
+
+    def test_native_writes_the_watched_action_through_the_episode(self):
+        """Native reads `media` on the action, so it must name the episode, not the show."""
+        watched = next(i for i in self._actions() if i["title"] == "Mark watched")
+        self.assertEqual(
+            watched["media"],
+            {
+                "mediaType": "episode",
+                "source": Sources.TMDB.value,
+                "mediaId": "9001",
+                "seasonNumber": 2,
+                "episodeNumber": 5,
+            },
+        )
+
+    def test_click_opens_the_queued_episode_except_on_public_pages(self):
+        """Up Next click goes to the episode; other Home cards and public views keep the series."""
+        self.tv.next_episode_queue = self.queue
+        up = card_model(card_context({"user": self.user}, "up_next", {"item": self.item, "media": self.tv}))
+        self.assertIn("/season/2/episode/5", up["href"])
+        self.assertIn("/season/2/episode/5", up["actions"]["href"])
+        home = card_model(card_context({"user": self.user}, "home", {"item": self.item, "media": self.tv}))
+        self.assertNotIn("/season/", home["href"])
+        public = card_model(card_context({"user": self.user, "public_view": True}, "up_next", {"item": self.item, "media": self.tv}))
+        self.assertNotIn("/season/", public["href"])
