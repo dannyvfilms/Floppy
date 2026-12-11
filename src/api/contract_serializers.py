@@ -695,6 +695,50 @@ class ConsumptionBatchSkipSerializer(serializers.Serializer):
     )
 
 
+class CapabilitiesApplicationSerializer(serializers.Serializer):
+    """Installed application release, kept separate from the API contract."""
+
+    version = serializers.CharField()
+    debug = serializers.BooleanField()
+
+
+class CapabilitiesApiSerializer(serializers.Serializer):
+    """API contract revision and the reviewed operations it covers."""
+
+    version = serializers.CharField()
+    manifest_revision = serializers.IntegerField()
+    contract_url = serializers.CharField()
+    documentation_url = serializers.CharField()
+    operations = serializers.ListField(
+        child=serializers.CharField(),
+        help_text='Sorted "METHOD /path" pairs from the reviewed contract.',
+    )
+
+
+class CapabilitiesAuthenticationSerializer(serializers.Serializer):
+    """Who may read the manifest and how capabilities relate to authorization."""
+
+    required = serializers.BooleanField()
+    any_scope = serializers.BooleanField()
+    schemes = serializers.ListField(child=serializers.CharField())
+    note = serializers.CharField()
+
+
+class MediaTypeCapabilitySerializer(serializers.Serializer):
+    """Writable fields a media type's tracker row and play rows actually store."""
+
+    sources = serializers.ListField(child=serializers.CharField())
+    writable_fields = serializers.ListField(child=serializers.CharField())
+    play_writable_fields = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        help_text=(
+            "Present when the media type has its own play rows. These fields "
+            "can differ from the tracker row; do not assume the tracker set."
+        ),
+    )
+
+
 class ConsumptionBatchItemRequestSerializer(serializers.Serializer):
     """One proposed consumption create, with the caller's stable reference."""
 
@@ -778,3 +822,35 @@ class ConsumptionBatchDetailResponseSerializer(serializers.Serializer):
     operation_id = serializers.CharField()
     counts = serializers.DictField(child=serializers.IntegerField())
     results = ConsumptionBatchResultSerializer(many=True)
+
+
+class ImportServiceCapabilitySerializer(serializers.Serializer):
+    """One import service, its transport and the modes it really executes."""
+
+    service = serializers.CharField()
+    transport = serializers.ChoiceField(choices=["username", "token", "file"])
+    credential = serializers.CharField()
+    modes = serializers.ListField(child=serializers.CharField())
+
+
+class ImportCapabilitiesSerializer(serializers.Serializer):
+    """Import discovery data derived from the dispatch maps."""
+
+    services = ImportServiceCapabilitySerializer(many=True)
+
+
+class CapabilitiesResponseSerializer(serializers.Serializer):
+    """Machine-readable server capabilities, versions and supported writes."""
+
+    application = CapabilitiesApplicationSerializer()
+    api = CapabilitiesApiSerializer()
+    authentication = CapabilitiesAuthenticationSerializer()
+    scopes = serializers.DictField(
+        child=serializers.CharField(),
+        help_text="Scope identifier to the access it grants.",
+    )
+    media_types = serializers.DictField(
+        child=MediaTypeCapabilitySerializer(),
+        help_text="Media type to its sources and writable fields.",
+    )
+    imports = ImportCapabilitiesSerializer()

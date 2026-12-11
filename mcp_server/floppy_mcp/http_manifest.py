@@ -78,6 +78,30 @@ MCP_HTTP_MANIFEST = (
             "media/{media_type}/{source}/{media_id}/{season_number}/{episode_number}/state"
         ),
     ),
+    HTTPRoute(
+        "manage_rewatch",
+        "get",
+        canonical_openapi_path("media/{media_type}/{source}/{media_id}/rewatch"),
+    ),
+    HTTPRoute(
+        "manage_rewatch",
+        "post",
+        canonical_openapi_path("media/{media_type}/{source}/{media_id}/rewatch"),
+    ),
+    HTTPRoute(
+        "manage_rewatch",
+        "get",
+        canonical_openapi_path(
+            "media/{media_type}/{source}/{media_id}/{season_number}/rewatch"
+        ),
+    ),
+    HTTPRoute(
+        "manage_rewatch",
+        "post",
+        canonical_openapi_path(
+            "media/{media_type}/{source}/{media_id}/{season_number}/rewatch"
+        ),
+    ),
     HTTPRoute("list_tracked_media", "get", canonical_openapi_path("media")),
     HTTPRoute(
         "list_tracked_media",

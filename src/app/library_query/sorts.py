@@ -465,3 +465,255 @@ def sort_def(sort_key: str) -> SortDef:
 def python_key(sort_key: str):
     """Return the Python value function for a key without a SQL expression."""
     return _media_list_value(sort_key)
+
+
+# --- Child (episode / issue / track) sorts --------------------------------
+#
+# The one catalog of user-facing sorts for a detail page's child list. Keys
+# reuse the library sort keys where the meaning is the same (``title``,
+# ``release_date``, ``runtime``, ``score`` …); ``number`` is the child's own
+# canonical number (episode, issue or track). A surface declares the
+# capabilities its rows can actually execute, and the options it advertises
+# are generated from that declaration — adding a sort here is the only edit
+# a new surface needs. Labels come from ``users.models`` choices so web and
+# native never drift apart. Execution lives with each surface (SQL ordering
+# for catalog rows, ``sort_child_dicts`` for provider dicts); both honour
+# the same contract: unknown values last in either direction, then the
+# number, the normalized title and the stable original position.
+
+
+@dataclass(frozen=True)
+class ChildSortDef:
+    """One user-facing child-list sort and the capability it needs."""
+
+    key: str
+    default_direction: str = "asc"
+    aliases: tuple[str, ...] = ()
+
+
+CHILD_SORTS: tuple[ChildSortDef, ...] = (
+    ChildSortDef("number", aliases=("episode_number", "issue_number", "track_number")),
+    ChildSortDef("title"),
+    ChildSortDef("release_date", aliases=("published", "air_date", "cover_date", "date")),
+    ChildSortDef("runtime", default_direction="desc", aliases=("duration",)),
+    ChildSortDef("score", default_direction="desc"),
+    ChildSortDef("critic_rating", default_direction="desc"),
+    ChildSortDef("popularity", default_direction="desc"),
+    ChildSortDef("status"),
+    ChildSortDef("plays", default_direction="desc"),
+    ChildSortDef("time_watched", default_direction="desc"),
+    ChildSortDef("date_added", default_direction="desc", aliases=("added",)),
+    ChildSortDef("start_date", aliases=("started",)),
+    ChildSortDef("end_date", default_direction="desc", aliases=("last_watched", "ended")),
+    ChildSortDef("time_left"),
+)
+
+CHILD_SORTS_BY_KEY = {
+    alias: definition
+    for definition in CHILD_SORTS
+    for alias in (definition.key, *definition.aliases)
+}
+
+# Viewer-derived sorts: a value is unknown (not zero) until the viewer has
+# activity on that child, so only surfaces that join the viewer's rows may
+# advertise them.
+CHILD_VIEWER_SORT_KEYS = frozenset({
+    "score", "critic_rating", "popularity", "status", "plays", "time_watched",
+    "date_added", "start_date", "end_date", "time_left",
+})
+
+# Catalog sorts: values carried by the child row itself, untracked or not.
+CHILD_CATALOG_SORT_KEYS = frozenset({"number", "title", "release_date", "runtime"})
+
+
+def child_sort_def(sort_key: str):
+    """Return the child sort definition for ``sort_key`` (aliases included)."""
+    return CHILD_SORTS_BY_KEY.get(sort_key or "")
+
+
+def resolve_child_sort(sort_key, direction, capabilities, *, default_key, default_direction):
+    """Resolve a requested child sort, falling back to the surface default.
+
+    ``capabilities`` is the set of sort keys the surface can execute.
+    An unknown or unsupported key — or a missing direction for a valid
+    key, which takes that sort's catalog default direction — never
+    raises: the surface default ``(default_key, default_direction)``
+    is returned instead.
+    """
+    definition = child_sort_def(sort_key)
+    if definition is None or definition.key not in capabilities:
+        return default_key, default_direction
+    if direction not in ("asc", "desc"):
+        direction = definition.default_direction
+    return definition.key, direction
+
+
+def child_sort_options(capabilities, *, media_type=None, number_label=None, release_label=None):
+    """Return the advertised ``{value, label, direction}`` options.
+
+    Only sorts whose key is in ``capabilities`` are offered, in catalog
+    order, with the catalog's default direction for each. ``media_type``
+    relabels ``end_date`` the way the library does (Last Listened, Last
+    Read …); ``number_label``/``release_label`` let a surface name its
+    number and date in its own words (Issue Number, Published …).
+    """
+    from django.utils.translation import gettext_lazy
+
+    from users.models import (
+        ListDetailSortChoices,
+        MediaSortChoices,
+        relabel_end_date_sort_choice,
+    )
+
+    labels = {
+        "title": MediaSortChoices.TITLE.label,
+        "release_date": release_label or MediaSortChoices.RELEASE_DATE.label,
+        "runtime": MediaSortChoices.RUNTIME.label,
+        "score": MediaSortChoices.SCORE.label,
+        "critic_rating": MediaSortChoices.CRITIC_RATING.label,
+        "popularity": MediaSortChoices.POPULARITY.label,
+        "status": ListDetailSortChoices.STATUS.label,
+        "plays": MediaSortChoices.PLAYS.label,
+        "time_watched": MediaSortChoices.TIME_WATCHED.label,
+        "date_added": MediaSortChoices.DATE_ADDED.label,
+        "start_date": MediaSortChoices.START_DATE.label,
+        "end_date": MediaSortChoices.END_DATE.label,
+        "time_left": MediaSortChoices.TIME_LEFT.label,
+        "number": number_label or gettext_lazy("Episode Number"),
+    }
+    end_date_label = None
+    if media_type is not None:
+        relabeled = relabel_end_date_sort_choice(
+            media_type, [(MediaSortChoices.END_DATE.value, labels["end_date"])],
+        )
+        end_date_label = relabeled[0][1]
+    options = []
+    for definition in CHILD_SORTS:
+        if definition.key not in capabilities:
+            continue
+        label = end_date_label if definition.key == "end_date" and end_date_label else labels[definition.key]
+        options.append({
+            "value": definition.key,
+            "label": str(label),
+            "direction": definition.default_direction,
+        })
+    return options
+
+
+def _child_number(row):
+    for name in ("episode_number", "issue_number", "track_number", "number"):
+        value = row.get(name)
+        if value is not None and value != "":
+            try:
+                return int(value)
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
+def _child_title_key(row):
+    from app.title_sort import title_sort_key
+
+    title = row.get("title") or row.get("name") or ""
+    key = title_sort_key(str(title))
+    return key or None
+
+
+def _child_release_key(row):
+    from datetime import date, datetime
+
+    for name in ("air_date", "release_date", "published", "cover_date", "date"):
+        value = row.get(name)
+        if value is None or value == "":
+            continue
+        if isinstance(value, (datetime, date)):
+            return value.isoformat()
+        return str(value)
+    return None
+
+
+def _child_runtime_key(row):
+    for name in ("runtime", "duration", "duration_seconds"):
+        value = row.get(name)
+        if value is None or value == "":
+            continue
+        if isinstance(value, (int, float)):
+            return float(value)
+        text = str(value).strip()
+        try:
+            return float(text)
+        except ValueError:
+            pass
+        parts = text.split(":")
+        if len(parts) in (2, 3) and all(part.isdigit() for part in parts):
+            seconds = 0
+            for part in parts:
+                seconds = seconds * 60 + int(part)
+            return float(seconds)
+        return None
+    return None
+
+
+def _child_raw_value(row, key):
+    """Return a dict row's value for ``key``, or ``None`` when unknown."""
+    if key == "number":
+        return _child_number(row)
+    if key == "title":
+        return _child_title_key(row)
+    if key == "release_date":
+        return _child_release_key(row)
+    if key == "runtime":
+        return _child_runtime_key(row)
+    if key == "score":
+        value = row.get("score", row.get("unwatched_score"))
+        return float(value) if value is not None else None
+    if key == "status":
+        return row.get("status") or None
+    if key == "plays":
+        value = row.get("lifetime_watches", row.get("watch_count", row.get("plays")))
+        return float(value) if value is not None else None
+    if key == "date_added":
+        return _child_release_key({"release_date": row.get("date_added") or row.get("added")})
+    if key in ("start_date", "end_date"):
+        fields = ("start_date",) if key == "start_date" else ("end_date", "last_watched_at", "last_watched")
+        for field in fields:
+            if row.get(field):
+                return _child_release_key({"release_date": row.get(field)})
+        return None
+    return None
+
+
+def sort_child_dicts(rows, sort_key, direction):
+    """Return provider episode/issue dicts ordered by a resolved child sort.
+
+    ``sort_key``/``direction`` must already be resolved by
+    ``resolve_child_sort`` (or ``None`` to keep the rows' canonical
+    order). Unknown values sort last in either direction; ties break on
+    the number, then the normalized title, then the original position,
+    so paging a sorted list never repeats or drops a row.
+    """
+    from functools import cmp_to_key
+
+    if not sort_key or not rows:
+        return list(rows or [])
+    descending = direction == "desc"
+    indexed = list(enumerate(rows))
+
+    def compare(left, right):
+        left_index, left_row = left
+        right_index, right_row = right
+        for key in (sort_key, "number", "title", "release_date"):
+            left_value = _child_raw_value(left_row, key)
+            right_value = _child_raw_value(right_row, key)
+            if left_value is None and right_value is None:
+                continue
+            if left_value is None:
+                return 1
+            if right_value is None:
+                return -1
+            if left_value != right_value:
+                result = -1 if left_value < right_value else 1
+                return -result if descending else result
+        return (left_index > right_index) - (left_index < right_index)
+
+    return [row for _, row in sorted(indexed, key=cmp_to_key(compare))]
