@@ -90,7 +90,7 @@ recheck account activity before processing.
    reachable by every scoped token.
 2. `ANY_SCOPE` means any valid token passes. It is for endpoints that carry no
    user data of their own, or that a client needs before it knows its grants
-   (health, info, task status, ListenBrainz token validation).
+   (health, info, capabilities, task status, ListenBrainz token validation).
 3. `NEVER` refuses ordinary scoped tokens, including `"*"`. Sessions, legacy
    account tokens and the Floppy app's full-access token pass.
 4. `SESSION_ONLY` requires `SessionAuthentication`, before any token bypass.
@@ -106,6 +106,13 @@ recheck account activity before processing.
 for anonymous readers. Authenticated requests also receive only that viewer's
 tracking row and require `watchlist:read`; `?public_view=1` suppresses personal
 state and action capabilities even when the request is authenticated.
+
+`GET /api/v1/capabilities/` lets any valid token discover the API contract
+version, the reviewed operations, writable fields per media type and record kind,
+and the import modes each service actually executes. It is a hint about server
+support, not an authorization grant: every endpoint still enforces its own scope,
+account state and item ownership. A missing capability means the server does not
+support it; it never means the caller's request was temporarily denied.
 
 `ScopeMapCoverageTests` fails the build when a routed view or method is missing
 from the map, when a map entry no longer matches a route, or when a mapped scope
@@ -331,6 +338,7 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/media/{media_type}/{source}/{media_id}/progress/` | POST | `progress:write` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/provider-preference/` | GET PUT | GET `metadata:read`; PUT `metadata:write` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/request/` | GET POST | GET `catalog:read`; POST `catalog:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/rewatch/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/scores/` | GET | `watchlist:read` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/state/` | GET | `watchlist:read` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/tags/` | GET PUT | GET `watchlist:read`; PUT `watchlist:write` |
@@ -346,6 +354,7 @@ protected guide/copy URLs for bearer credentials without denying configuration.
 | `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/metadata/` | GET | `metadata:read` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/progress-card/` | GET | `watchlist:read` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/progress/` | POST | `progress:write` |
+| `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/rewatch/` | GET POST | GET `watchlist:read`; POST `watchlist:write` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/scores/` | GET | `watchlist:read` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/state/` | GET | `watchlist:read` |
 | `/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/{episode_number}/activity-timeline/` | GET | `watchlist:read` |
