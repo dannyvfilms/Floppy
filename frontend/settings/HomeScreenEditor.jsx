@@ -33,7 +33,7 @@ const defaultLabels = {
   title: 'Home screen',
   copy: 'These are the rows on the home screen, in order. Drag to reorder, click to edit.',
   reorderRow: 'Reorder row',
-  labelColor: 'label color', noRows: 'No Home rows configured yet for this library.',
+  labelColor: 'label color', noRows: 'No Home rows configured yet.',
   rowName: 'Row name', allItems: 'All items', filter: 'Filter', status: 'Status', sort: 'Sort',
   all: 'All', active: 'Active', any: 'Any', none: 'None', back: 'Back', closeMenu: 'Close menu',
   searchField: 'Search %s...', displayLevel: 'Display level for %s', mediaTypes: 'Media types', noMedia: 'No media',

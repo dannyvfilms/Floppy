@@ -28,12 +28,25 @@ function ReorderRow({ children, label, index, count, positions, onMove, icon, pa
     },
     onPanResponderTerminate: () => setOffset(0),
   }), []);
+  const move = target => {
+    if (!latest.current.disabled && target >= 0 && target < latest.current.count) {
+      latest.current.onMove(latest.current.index, target);
+    }
+  };
   const handle = <View {...responder.panHandlers} hitSlop={8}
     accessible accessibilityRole="adjustable" accessibilityLabel={`Reorder ${label}`}
-    accessibilityHint="Drag to reorder, or use the move up and move down accessibility actions."
+    accessibilityHint="Drag to reorder, use the move up and move down accessibility actions, or press the up and down arrow keys."
     accessibilityState={{ disabled }}
     accessibilityValue={{ min: 1, max: count, now: index + 1 }}
     aria-valuemin={1} aria-valuemax={count} aria-valuenow={index + 1}
+    aria-keyshortcuts="ArrowUp ArrowDown"
+    // Web without a drag adapter (Expo Web) still reorders from the keyboard.
+    onKeyDown={event => {
+      const key = event?.nativeEvent?.key || event?.key;
+      if (key !== 'ArrowUp' && key !== 'ArrowDown') return;
+      event.preventDefault?.();
+      move(index + (key === 'ArrowUp' ? -1 : 1));
+    }}
     accessibilityActions={disabled ? [] : [
       ...(index > 0 ? [{ name: 'decrement', label: 'Move up' }] : []),
       ...(index < count - 1 ? [{ name: 'increment', label: 'Move down' }] : []),
@@ -41,8 +54,7 @@ function ReorderRow({ children, label, index, count, positions, onMove, icon, pa
     onAccessibilityAction={event => {
       if (disabled) return;
       if (!['increment', 'decrement'].includes(event.nativeEvent.actionName)) return;
-      const target = index + (event.nativeEvent.actionName === 'increment' ? 1 : -1);
-      if (target >= 0 && target < count) onMove(index, target);
+      move(index + (event.nativeEvent.actionName === 'increment' ? 1 : -1));
     }}
     style={styles.handle}>
     <Icon spec={icon} color={palette.textMuted} size={16} />

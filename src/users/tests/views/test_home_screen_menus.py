@@ -136,6 +136,26 @@ class HomeScreenMenuTests(SerialStaticLiveServerTestCase):
         self.save()
         self.assertEqual(saved_order(), ["Completed", "In progress", "Planning"])
 
+    def test_rows_reorder_from_the_keyboard_and_save(self):
+        # The drag handle is the keyboard control too: no pointer gesture needed.
+        handle = self.section.get_by_role("button", name="Reorder row: Completed")
+        handle.focus()
+        self.page.keyboard.press("ArrowUp")
+        expect(self.rows().nth(1)).to_contain_text("Completed")
+        self.page.keyboard.press("ArrowUp")
+        expect(self.rows().first).to_contain_text("Completed")
+        self.save()
+        self.assertEqual(
+            [
+                row.filters["status"][0]
+                for row in HomeScreenRow.objects.filter(
+                    user=self.user, media_type="movie"
+                ).order_by("position")
+            ],
+            ["Completed", "In progress", "Planning"],
+        )
+        self.assertEqual(self.errors, [])
+
     def test_last_watched_preset_saves_a_mixed_library_row(self):
         row = self.add_all_row("Last Watched")
         expect(row.get_by_label("Row name")).to_have_value("Last Watched")

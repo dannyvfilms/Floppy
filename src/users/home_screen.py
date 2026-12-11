@@ -1208,7 +1208,7 @@ def settings_editor_labels() -> dict[str, str]:
         "reorderSection": gettext("Reorder section"),
         "reorderRow": gettext("Reorder row"),
         "labelColor": gettext("label color"),
-        "noRows": gettext("No Home rows configured yet for this library."),
+        "noRows": gettext("No Home rows configured yet."),
         "rowName": gettext("Row name"),
         "allItems": gettext("All items"),
         "filter": gettext("Filter"),
