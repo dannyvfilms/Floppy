@@ -3,7 +3,6 @@
 import json
 from uuid import uuid4
 
-from django.db import transaction
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, render
 from django.utils.translation import gettext as _
@@ -11,8 +10,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from app.models import TV, Season
+from app.services import rewatch_actions
 from app.services.progress_breakdown import build_progress_breakdown
-from app.services.rewatch_progress import cancel_run, resolve_rewatch
 
 
 def _rewatch_label(breakdown):
@@ -159,7 +158,6 @@ def season_progress_breakdown(request, season_id):
 
 @never_cache
 @require_POST
-@transaction.atomic
 def cancel_progress_rewatch(request):
     """Cancel exactly the displayed run; a stale form cannot cancel its successor."""
     media_type = request.POST.get("media_type")
@@ -172,31 +170,19 @@ def cancel_progress_rewatch(request):
         return HttpResponseBadRequest("Enter a valid tracker id.")
     instance = get_object_or_404(model, pk=instance_id, user=request.user)
     tv = instance if media_type == "tv" else instance.related_tv
-    # Serialize competing cancellation requests without locking play history.
-    TV.objects.select_for_update().get(pk=tv.pk)
-    breakdown = build_progress_breakdown(tv=tv)
-    run = breakdown.rewatch_run
-    if run is None or run.key != request.POST.get("run_key"):
-        response = _response(
-            request,
-            build_progress_breakdown(season=instance) if media_type == "season" else breakdown,
-            instance.pk, media_type,
+    try:
+        result = rewatch_actions.cancel_rewatch_run(
+            tv,
+            season=instance if media_type == "season" else None,
+            run_key=request.POST.get("run_key"),
         )
+    except rewatch_actions.StaleRewatchRunError as stale:
+        response = _response(request, stale.breakdown, instance.pk, media_type)
         response["HX-Trigger"] = json.dumps({
             "showToast": {"message": _("Rewatch progress changed. Review the current run."), "type": "info"},
         })
         return response
-    cancel_run(tv, run)
-    if run.explicit:
-        inferred = resolve_rewatch(tv, breakdown.seasons, include_explicit=False, include_candidates=True)
-        if inferred is not None:
-            cancel_run(tv, inferred)
-        if media_type == "tv":
-            tv.stop_rewatch()
-        else:
-            instance.stop_rewatch()
-    fresh = build_progress_breakdown(**({"tv": tv} if media_type == "tv" else {"season": instance}))
-    return _response(request, fresh, instance.pk, media_type)
+    return _response(request, result.breakdown, instance.pk, media_type)
 
 
 @never_cache

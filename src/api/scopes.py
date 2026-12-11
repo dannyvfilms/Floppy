@@ -300,6 +300,8 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_detail.MediaSeasonCollectionEntriesView": {"GET": _R},
     "api.fork_views_detail.MediaEpisodeCollectionEntriesView": {"GET": _R},
     "api.fork_views_detail.MediaProgressCardView": {"GET": _R},
+    "api.fork_views_detail.MediaRewatchView": {"GET": _R, "POST": _W},
+    "api.fork_views_detail.MediaSeasonRewatchView": {"GET": _R, "POST": _W},
     "api.fork_views_detail.MediaActivityTimelineView": {"GET": _R},
     "api.fork_views_detail.MediaSeasonActivityTimelineView": {"GET": _R},
     "api.fork_views_detail.MediaEpisodeActivityTimelineView": {"GET": _R},

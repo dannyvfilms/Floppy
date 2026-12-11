@@ -295,6 +295,16 @@ urlpatterns = [
         name="api_media_season_progress_card",
     ),
     re_path(
+        r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/rewatch/?$",
+        fork_views_detail.MediaRewatchView.as_view(),
+        name="api_media_rewatch",
+    ),
+    re_path(
+        r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/(?P<season_number>\d+)/rewatch/?$",
+        fork_views_detail.MediaSeasonRewatchView.as_view(),
+        name="api_media_season_rewatch",
+    ),
+    re_path(
         r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/collect/?$",
         fork_views_detail.MediaShowCollectView.as_view(),
         name="api_media_show_collect",

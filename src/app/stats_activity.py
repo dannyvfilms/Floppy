@@ -14,6 +14,7 @@ from dateutil.relativedelta import relativedelta
 from django.apps import apps
 from django.utils import timezone
 
+from app.metadata_utils import ANIME_SUPPLEMENT_GENRE, genre_list_has_name
 from app.models import BasicMedia, MediaTypes
 from app.stats_utils import _iter_media_list
 from users.models import WeekStartDayChoices
@@ -221,7 +222,7 @@ def _convert_chart_to_day_minutes(daily_hours_data):
     return day_minutes_by_type
 
 
-def get_activity_data(user, start_date, end_date, daily_hours_data=None):
+def get_activity_data(user, start_date, end_date, daily_hours_data=None, media_types=None):
     """Get daily activity counts for the activity calendar.
 
     Args:
@@ -231,6 +232,8 @@ def get_activity_data(user, start_date, end_date, daily_hours_data=None):
         daily_hours_data: Optional Chart.js formatted daily hours data from
             get_daily_hours_by_media_type(). If provided, used for more accurate
             "most active day" calculation.
+        media_types: Optional collection of statistics media buckets to count.
+            Omitted counts every type.
     """
     if end_date is None:
         end_date = timezone.localtime()
@@ -240,7 +243,9 @@ def get_activity_data(user, start_date, end_date, daily_hours_data=None):
         start_date, week_start_sunday=week_start_sunday
     )
 
-    combined_data = get_filtered_historical_data(start_date_aligned, end_date, user)
+    combined_data = get_filtered_historical_data(
+        start_date_aligned, end_date, user, media_types=media_types
+    )
 
     # update start_date values from historical records if not provided
     if start_date is None:
@@ -370,14 +375,68 @@ def get_level(count):
     return 4
 
 
-def get_filtered_historical_data(start_date, end_date, user):
-    """Return [{"date": datetime.date, "count": int}]."""
+def _scoped_history_sources(user, media_types):
+    """Return the historical models a media-type scope counts.
+
+    A show stored in the TV table can belong to the anime bucket: grouped
+    anime always, and (with the TV/Anime split on) any show tagged with the
+    anime genre. Only ``historicaltv`` needs that decision; every other bucket
+    counts its own history table.
+    """
+    selected = set(media_types)
+    active = set(getattr(user, "get_active_media_types", list)())
+    tv = MediaTypes.TV.value
+    anime = MediaTypes.ANIME.value
+    sources = {
+        f"historical{media_type}": None
+        for media_type in MediaTypes.values
+        if media_type in selected and media_type in active and media_type != tv
+    }
+    if tv in active and (tv in selected or anime in selected):
+        sources[f"historical{tv}"] = {
+            "anime": anime in selected,
+            "tv": tv in selected,
+            "split": not getattr(user, "anime_enabled", True)
+            and getattr(user, "stats_split_tv_anime", False),
+        }
+    return sources
+
+
+def _anime_backed_tv_ids(tv_history_qs, split):
+    """Return the TV ids whose show currently belongs to the anime bucket.
+
+    History rows in the TV table cannot be joined to their item, so the
+    current show rows decide the bucket: shows in the anime library always,
+    and genre-tagged shows when the TV/Anime split is on.
+    """
+    tv_ids = tv_history_qs.values_list("id", flat=True).distinct()
+    tv_model = apps.get_model("app", MediaTypes.TV.value)
+    anime_ids = set()
+    for pk, library_media_type, genres in tv_model.objects.filter(
+        pk__in=tv_ids
+    ).values_list("id", "item__library_media_type", "item__genres"):
+        if library_media_type == MediaTypes.ANIME.value or (
+            split and genre_list_has_name(genres, ANIME_SUPPLEMENT_GENRE)
+        ):
+            anime_ids.add(pk)
+    return frozenset(anime_ids)
+
+
+def get_filtered_historical_data(start_date, end_date, user, media_types=None):
+    """Return [{"date": datetime.date, "count": int}].
+
+    With ``media_types`` only the selected buckets' history is counted, using
+    the same grouped-anime rule the media buckets use.
+    """
     historical_models = BasicMedia.objects.get_historical_models()
     local_tz = timezone.get_current_timezone()
+    sources = _scoped_history_sources(user, media_types) if media_types else None
 
     day_buckets = defaultdict(int)
 
     for model_name in historical_models:
+        if sources is not None and model_name not in sources:
+            continue
         model = apps.get_model("app", model_name)
 
         qs = model.objects.filter(history_user_id=user)
@@ -387,8 +446,29 @@ def get_filtered_historical_data(start_date, end_date, user):
         if end_date:
             qs = qs.filter(history_date__lte=end_date)
 
+        scope = (sources or {}).get(model_name)
+        if scope:
+            row_scope = scope
+            anime_ids = _anime_backed_tv_ids(qs, scope["split"])
+            rows = qs.values_list("history_date", "id").iterator(chunk_size=2_000)
+        else:
+            row_scope = None
+            anime_ids = frozenset()
+            rows = (
+                (ts, None)
+                for ts in qs.values_list("history_date", flat=True).iterator(
+                    chunk_size=2_000
+                )
+            )
+
         # We only need the timestamp, stream results to keep memory usage flat
-        for ts in qs.values_list("history_date", flat=True).iterator(chunk_size=2_000):
+        for ts, row_id in rows:
+            if row_scope is not None:
+                is_anime = row_id in anime_ids
+                if is_anime and not row_scope["anime"]:
+                    continue
+                if not is_anime and not row_scope["tv"]:
+                    continue
             aware_ts = timezone.localtime(ts, local_tz)
 
             day_buckets[aware_ts.date()] += 1

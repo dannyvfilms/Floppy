@@ -198,9 +198,11 @@ export function newRow(section, requestedType, clientId, copy) {
   return row;
 }
 
-// The Filter menu's levels: every field but Status, plus a display level per media family.
+// The Filter menu's levels: every server-provided field for this media type
+// (Status included, beside Progress as its own field), plus a display level
+// per media family. One row per field, so a field cannot be picked twice.
 export function filterMenuFields(section) {
-  const fields = (section.filter_fields || []).filter(field => field.key !== 'status');
+  const fields = section.filter_fields || [];
   const families = fields.find(field => field.key === 'media_types')?.options || [];
   return [...fields, ...families.filter(option => option.subviews?.length).map(option => ({
     key: `media_subview:${option.value}`, label: option.label, parent: 'media_types', options: option.subviews,
@@ -213,6 +215,12 @@ export function fieldSelectionLabel(section, row, key, copy) {
     if (types.length === 1) return optionLabel(section, key, types[0], copy);
     return types.length ? format(copy.typeCount, types.length) : copy.none;
   }
+  if (key === 'status') {
+    const statuses = statusValues(row);
+    if (statuses.length === 1) return optionLabel(section, key, statuses[0], copy);
+    if (statuses.length) return format(copy.statusCount, statuses.length);
+    return fieldFor(section, key)?.options?.[0]?.label || copy.all;
+  }
   if (key === 'tag') {
     const tags = tagValues(row);
     if (tags.length === 1) return tags[0];
@@ -224,6 +232,7 @@ export function fieldSelectionLabel(section, row, key, copy) {
 }
 
 export function isOptionSelected(row, key, value) {
+  if (key === 'status') return isStatusSelected(row, value);
   if (key.startsWith('media_subview:')) return mediaSubviewValue(row, key.split(':')[1]) === value;
   if (key === 'tag') return tagValues(row).includes(value);
   if (key === 'media_types') return mediaTypeValues(row).includes(value);
@@ -232,7 +241,10 @@ export function isOptionSelected(row, key, value) {
 
 const toggled = (values, value) => (values.includes(value) ? values.filter(item => item !== value) : [...values, value]);
 
-// Applies a Filter choice to the row. Returns true when the menu should close.
+// Applies a Filter choice to the row, touching only that field. Returns true
+// when the choice is complete (a single-value field) and the editor should go
+// back to the field list; multi-value levels (status, tags, media types and
+// display levels) return false and stay open for more toggles.
 export function applyFilter(row, key, value) {
   row.filters = { ...(row.filters || {}) };
   if (key.startsWith('media_subview:')) {
@@ -243,6 +255,7 @@ export function applyFilter(row, key, value) {
   }
   if (key === 'media_types') row.filters.media_types = toggled(mediaTypeValues(row), value);
   else if (key === 'tag') row.filters.tag = toggled(tagValues(row), value);
+  else if (key === 'status') toggleStatus(row, value);
   else {
     row.filters[key] = value;
     return true;
@@ -260,12 +273,14 @@ export function isStatusSelected(row, value) {
   return statusValues(row).includes(value);
 }
 
+// Clears every condition in the one Filter menu, Status included (an empty
+// status list means all statuses). The media selection and its display
+// levels are not conditions to clear, so they survive.
 export function clearFilters(section, row) {
   const defaults = defaultFilters(section, 'library_query');
-  delete defaults.status;
   delete defaults.subview;
   delete defaults.media_types;
-  row.filters = { ...(row.filters || {}), ...defaults };
+  row.filters = { ...(row.filters || {}), ...defaults, status: [] };
 }
 
 export function nextTagMode(mode = 'or') {
