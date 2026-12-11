@@ -6214,6 +6214,27 @@ paths:
         schema:
           type: string
       - in: query
+        name: media_type
+        schema:
+          type: string
+          enum:
+          - anime
+          - boardgame
+          - book
+          - comic
+          - game
+          - manga
+          - movie
+          - music
+          - podcast
+          - tv
+          - video
+        description: Limit statistics to one media type. Send a single bucket from
+          the statistics list (`tv`, `movie`, `anime`, `manga`, `game`, `boardgame`,
+          `podcast`, `video`, `music`, `book`, `comic`). Omitted returns every type
+          and ignores the user's saved Statistics filter. A comma-separated or unknown
+          value returns 400 with the valid list.
+      - in: query
         name: start_date
         schema:
           type: string

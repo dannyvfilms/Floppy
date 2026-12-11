@@ -1016,16 +1016,23 @@ async def get_history(
 async def get_statistics(
     start_date: str | None = None,
     end_date: str | None = None,
+    media_type: str | None = None,
 ) -> Any:
     """Return the full statistics dashboard payload for a date range.
 
     Pass start_date="all" and end_date="all" for All Time. Omit both to use
-    the user's preferred default range.
+    the user's preferred default range. Pass media_type (one of tv, movie,
+    anime, manga, game, boardgame, podcast, video, music, book, comic) to
+    return only that type's statistics; omit it for every type.
     """
     return await _call(
         "get",
         "statistics/overview",
-        params={"start_date": start_date, "end_date": end_date},
+        params={
+            "start_date": start_date,
+            "end_date": end_date,
+            "media_type": media_type,
+        },
     )
 
 
