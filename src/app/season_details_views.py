@@ -19,6 +19,7 @@ from app.activity_builders import (
     _normalize_detail_episode_actions,
     _paginate_detail_episodes,
     attach_unwatched_ratings,
+    sort_detail_episodes,
 )
 from app.detail_builders import (
     _build_detail_person_rows,
@@ -1052,6 +1053,7 @@ def season_details(
         MediaTypes.SEASON.value,
     )
     episode_load_more = None
+    episode_sort_context = {}
     if render_secondary_only and season_metadata.get("episodes"):
         season_metadata["episodes"] = _normalize_detail_episode_actions(
             season_metadata["episodes"],
@@ -1060,6 +1062,11 @@ def season_details(
             season_metadata["episodes"],
             request.user,
             season_metadata,
+        )
+        season_metadata["episodes"], episode_sort_context = sort_detail_episodes(
+            request,
+            season_metadata["episodes"],
+            media_type=MediaTypes.SEASON.value,
         )
         season_metadata["episodes"], episode_load_more = _paginate_detail_episodes(
             request,
@@ -1182,6 +1189,7 @@ def season_details(
         "display_provider": source,
         "identity_provider": source,
         "episode_load_more": episode_load_more,
+        **episode_sort_context,
         "provider_series_graph_data": _build_series_graph_from_raw(
             season_number, _raw_graph_episodes, source
         ),

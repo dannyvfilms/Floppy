@@ -66,6 +66,7 @@ const DEFAULT_LABELS = {
   invalidNumber: 'Enter a number.',
   minimum: 'Must be at least zero.',
   ownerOnly: 'Only the collection owner can edit copies.',
+  openDetails: 'Open media details',
   close: 'Close',
   saved: 'Copy saved.',
 };
@@ -349,9 +350,10 @@ export function CollectionEpisodeToggle({ expanded = false, onPress, palette: su
 }
 
 
-function CopyRow({ copy, labels, palette, canMutate, onEdit, onRemove, separator, expanded, onToggle }) {
+function CopyRow({ copy, labels, palette, canMutate, onEdit, onRemove, separator, expanded, onToggle, focused = false }) {
   const detail = qualityLine(copy);
-  return <View style={separator ? { borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.border } : undefined}>
+  return <View style={[separator ? { borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.border } : undefined,
+    focused ? { backgroundColor: palette.surfaceStrong } : undefined]}>
     <CardRow first={!separator} trailing={(canMutate || copy.episodes?.length) ? <View style={styles.copyActions}>
       {copy.episodes?.length ? <CollectionEpisodeToggle expanded={expanded} onPress={onToggle} palette={palette} label={`episodes for ${copy.label}`} /> : null}
       {canMutate && onEdit ? <Pressable accessibilityRole="button" accessibilityLabel={`${labels.edit} ${copy.label || labels.copyLabel}`}
@@ -385,7 +387,7 @@ function CopyRow({ copy, labels, palette, canMutate, onEdit, onRemove, separator
   </View>;
 }
 
-export function CollectionCopySummary({ copies = [], labels: suppliedLabels, palette: suppliedPalette, canMutate = false, onEdit, onRemove, initialLimit }) {
+export function CollectionCopySummary({ copies = [], labels: suppliedLabels, palette: suppliedPalette, canMutate = false, onEdit, onRemove, initialLimit, focusedCopyId = null }) {
   const [showAll, setShowAll] = useState(false);
   const [expandedIds, setExpandedIds] = useState([]);
   const labels = mergeLabels(suppliedLabels);
@@ -394,6 +396,7 @@ export function CollectionCopySummary({ copies = [], labels: suppliedLabels, pal
   return <CollectionEntryGroup palette={palette}>
     {(showAll || !initialLimit ? copies : copies.slice(0, initialLimit)).map((copy, index) => <CopyRow key={copy.id} copy={copy} labels={labels} palette={palette}
       separator={index > 0} canMutate={canMutate} onEdit={onEdit} onRemove={onRemove}
+      focused={focusedCopyId != null && String(copy.id) === String(focusedCopyId)}
       expanded={expandedIds.includes(copy.id)} onToggle={() => setExpandedIds(current => current.includes(copy.id) ? current.filter(id => id !== copy.id) : [...current, copy.id])} />)}
     {initialLimit && copies.length > initialLimit ? <CollectionShowMore expanded={showAll}
       onPress={() => setShowAll(value => !value)} remaining={copies.length - initialLimit} palette={palette} /> : null}
@@ -676,6 +679,8 @@ export function CollectionCopyDialog({
   onSave,
   onEdit,
   onRemove,
+  onOpenDetails,
+  focusedCopyId = null,
   renderSelectPicker,
   children,
 }) {
@@ -703,9 +708,12 @@ export function CollectionCopyDialog({
             </View> : null}
           </View> : null}
 
+          {onOpenDetails ? <Button label={labels.openDetails} tone="surface" palette={palette} onPress={onOpenDetails} /> : null}
+
           {showExisting ? <CollectionSection title={labels.existing} palette={palette}>
             <CollectionCopySummary copies={copies} labels={labels} palette={palette}
-              canMutate={canMutate} onEdit={onEdit} onRemove={onRemove} initialLimit={copyLimit} />
+              canMutate={canMutate} onEdit={onEdit} onRemove={onRemove} initialLimit={copyLimit}
+              focusedCopyId={focusedCopyId} />
           </CollectionSection> : null}
 
           <CollectionCopyEditor fields={fields} values={values} errors={errors}
