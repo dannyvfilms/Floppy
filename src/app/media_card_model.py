@@ -1074,7 +1074,7 @@ def rating_model(ctx, media_type):
     }
 
 
-def progress_changer_model(media, csrf_token=""):
+def progress_changer_model(media, csrf_token="", library_card=False):
     """Return the shared quick-progress control's props for one tracked row."""
     media_type = media.item.media_type
     percentage = bool(getattr(media, "progress_is_percentage", False))
@@ -1111,6 +1111,10 @@ def progress_changer_model(media, csrf_token=""):
         "increaseLabel": str(_("Increase progress")),
         "url": reverse("progress_edit", args=[media_type, media.id]),
         "target": f"progress-{media_type}-{media.id}",
+        "status": str(
+            getattr(media, "aggregated_status", None) or getattr(media, "status", None) or ""
+        ),
+        "libraryCard": bool(library_card),
         "csrfToken": str(csrf_token or ""),
         "watchOperationId": (
             app_tags.watch_operation_id()

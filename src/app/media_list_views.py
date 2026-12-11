@@ -471,6 +471,13 @@ def _build_media_list_filter_data_from_engine(
     provider_region_for_values = (
         watch_provider_region if media_type in PROVIDER_MEDIA_TYPES else None
     )
+    # The "More" provider panel and its catalog are only rendered when a
+    # region or a pinned provider gives the user something to filter by. Do
+    # not make a provider request to build data the page never shows (#2273).
+    show_providers = media_type in PROVIDER_MEDIA_TYPES and bool(
+        (watch_provider_region and watch_provider_region != "UNSET")
+        or user.pinned_watch_providers
+    )
 
     def _menu_rows(filters):
         menu_engine = LibraryQueryExecutor(
@@ -518,7 +525,7 @@ def _build_media_list_filter_data_from_engine(
         collection_platforms_by_item_id=collection_platforms_by_item_id,
         region=watch_provider_region,
         pinned_providers=user.pinned_watch_providers,
-        include_providers=media_type in PROVIDER_MEDIA_TYPES,
+        include_providers=show_providers,
     )
     filter_data["show_languages"] = media_type in (
         MediaTypes.TV.value,
@@ -538,10 +545,7 @@ def _build_media_list_filter_data_from_engine(
     filter_data["show_video_formats"] = media_type == MediaTypes.VIDEO.value
     filter_data["show_authors"] = media_type in AUTHOR_FILTER_MEDIA_TYPES
     filter_data["author_is_channel"] = media_type == MediaTypes.VIDEO.value
-    filter_data["show_providers"] = media_type in PROVIDER_MEDIA_TYPES and bool(
-        (watch_provider_region and watch_provider_region != "UNSET")
-        or user.pinned_watch_providers
-    )
+    filter_data["show_providers"] = show_providers
     filter_data["show_progress"] = media_type in PROGRESS_MEDIA_TYPES
     # Tag counts ignore the tag filter itself, or every other tag would
     # count 0 (#1072). Counting reads only the item ids.
@@ -2163,6 +2167,13 @@ def media_list(request, media_type):
         "tag_excluded_ids": tag_excluded_ids,
     }
     provider_media_types = PROVIDER_MEDIA_TYPES
+    # The "More" provider panel and its catalog are only rendered when a
+    # region or a pinned provider gives the user something to filter by. Do
+    # not make a provider request to build data the page never shows (#2273).
+    show_providers = media_type in provider_media_types and bool(
+        (watch_provider_region and watch_provider_region != "UNSET")
+        or request.user.pinned_watch_providers
+    )
     sql_media_filters = replace(
         parsed_filters,
         statuses=tuple(
@@ -2849,7 +2860,7 @@ def media_list(request, media_type):
                 collection_platforms_by_item_id=collection_platforms_by_item_id,
                 region=watch_provider_region,
                 pinned_providers=request.user.pinned_watch_providers,
-                include_providers=media_type in provider_media_types,
+                include_providers=show_providers,
             )
             filter_data["show_languages"] = media_type in (
                 MediaTypes.TV.value,
@@ -2869,10 +2880,7 @@ def media_list(request, media_type):
             filter_data["show_video_formats"] = media_type == MediaTypes.VIDEO.value
             filter_data["show_authors"] = media_type in AUTHOR_FILTER_MEDIA_TYPES
             filter_data["author_is_channel"] = media_type == MediaTypes.VIDEO.value
-            filter_data["show_providers"] = media_type in provider_media_types and bool(
-                (watch_provider_region and watch_provider_region != "UNSET")
-                or request.user.pinned_watch_providers
-            )
+            filter_data["show_providers"] = show_providers
             filter_data["show_progress"] = media_type in PROGRESS_MEDIA_TYPES
             filter_data.update(
                 _build_media_list_tag_data(
@@ -3138,7 +3146,7 @@ def media_list(request, media_type):
             collection_platforms_by_item_id=collection_platforms_by_item_id,
             region=watch_provider_region,
             pinned_providers=request.user.pinned_watch_providers,
-            include_providers=media_type in provider_media_types,
+            include_providers=show_providers,
         )
         filter_data["show_languages"] = media_type in (
             MediaTypes.TV.value,
@@ -3158,10 +3166,7 @@ def media_list(request, media_type):
         filter_data["show_video_formats"] = media_type == MediaTypes.VIDEO.value
         filter_data["show_authors"] = media_type in AUTHOR_FILTER_MEDIA_TYPES
         filter_data["author_is_channel"] = media_type == MediaTypes.VIDEO.value
-        filter_data["show_providers"] = media_type in provider_media_types and bool(
-            (watch_provider_region and watch_provider_region != "UNSET")
-            or request.user.pinned_watch_providers
-        )
+        filter_data["show_providers"] = show_providers
         filter_data["show_progress"] = media_type in PROGRESS_MEDIA_TYPES
         filter_data.update(
             _build_media_list_tag_data(
