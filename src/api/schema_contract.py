@@ -61,6 +61,10 @@ VERIFIED_OPERATIONS = frozenset(
         ("/api/v1/media/{media_type}/{source}/{media_id}/history/{consumption_id}/", "DELETE"),
         ("/api/v1/media/{media_type}/{source}/{media_id}/detail/", "GET"),
         ("/api/v1/media/{media_type}/{source}/{media_id}/detail/gallery/", "GET"),
+        ("/api/v1/media/{media_type}/{source}/{media_id}/rewatch/", "GET"),
+        ("/api/v1/media/{media_type}/{source}/{media_id}/rewatch/", "POST"),
+        ("/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/rewatch/", "GET"),
+        ("/api/v1/media/{media_type}/{source}/{media_id}/{season_number}/rewatch/", "POST"),
         ("/api/v1/statistics/refresh/", "GET"),
     }
 )
@@ -127,6 +131,21 @@ reads the watchlist state and a POST toggles it.
 The companion `GET /api/v1/media/{media_type}/{source}/{media_id}/detail/gallery/`
 resolves the deferred title logo, backdrop, gallery photos and trailer.
 
+## Rewatches
+
+`GET /api/v1/media/{media_type}/{source}/{media_id}/rewatch/` (and the
+`{season_number}` variant) returns the current rewatch state of a tracked
+show or season: `active`, `kind` (`explicit` for a pass opened with the
+start action, `inferred` for a replay recognised from repeat plays, or
+null), `started_at`, `run_key`, the seasons the run spans, the current
+run's `rewatch` progress and the separate lifetime progress. Inactive
+reads null for kind, start, run key and run progress, which is distinct
+from a run at zero progress. POST runs `start` (optional
+`rewatch_started_at`, date-only or timestamp; a retry keeps the original
+cutoff), `stop`, or `cancel` with the displayed `run_key`, and returns the
+fresh state. Cancelling with a stale key answers 409 `rewatch_run_changed`
+with the current state instead of acting on the newer run.
+
 ## Errors
 
 Error bodies keep their `detail` text and HTTP status. Where recovery differs \
@@ -145,6 +164,16 @@ entries; re-read `state`. |
 `retryable: true`. |
 | `DATABASE_BUSY` | 503 | The database was locked; retry GET requests after \
 `Retry-After`. |
+| `invalid_rewatch_start` | 400 | A rewatch start date is unparseable or in \
+the future. |
+| `rewatch_already_complete` | 400 | The requested rewatch start date leaves \
+nothing left to rewatch. |
+| `invalid_rewatch_action` | 400 | A rewatch action is not `start`, `stop` or \
+`cancel`. |
+| `rewatch_run_key_required` | 400 | Cancelling a rewatch needs the displayed \
+`run_key`. |
+| `rewatch_run_changed` | 409 | A rewatch cancel named a superseded run; the \
+body carries the current state. |
 
 Responses without a `code` (for example other 400 validation errors) are \
 described by `detail` only.
