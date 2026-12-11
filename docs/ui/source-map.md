@@ -1637,6 +1637,8 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/Shell.jsx`
 - `frontend/ui/SmartRules.jsx`
 - `frontend/ui/StatisticsRankings.jsx`
+- `frontend/ui/statisticsInterestRows.js`
+  - Interest merging for Top Interests, shared by the PWA island and the Expo Statistics screen: studios whose unrounded duration and full contributing-title set match collapse into one row before the top-twenty slice.
 - `frontend/ui/statisticsHighlightScope.js`
 - `frontend/ui/Spinner.jsx`
 - `frontend/ui/SpinnerTheme.web.jsx`
