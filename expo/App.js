@@ -171,6 +171,7 @@ export default function App() {
     const media = path.match(/^\/medialist\/([^/?#]+)/);
     if (media) { openTab('library', media[1]); return; }
     if (path.startsWith('/collection')) { navigate('Collection'); return; }
+    if (path.startsWith('/import/netflix')) { navigate('NetflixReview'); return; }
     if (path.startsWith('/history')) { navigate('History', { savedQuery: search }); return; }
     if (/^\/list\/[^/]+\/?$/.test(path) && item?.id) { navigate('ListDetail', { list: { id: item.id } }); return; }
     if (path.startsWith('/lists')) { navigate('Lists'); return; }

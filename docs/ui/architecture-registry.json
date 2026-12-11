@@ -88,15 +88,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "The Statistics PWA uses its in-flow top bar."
+          "evidence": "Pending runtime pass."
         },
         "ios": {
-          "status": "verified",
-          "evidence": "Expo Go on the iPhone Duo simulator captured Statistics at rest, under the frosted search while scrolling, and after returning to the top."
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Statistics uses the inline search bar on Android."
+          "evidence": "No Android runtime pass."
         }
       }
     },
@@ -108,15 +108,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "The Statistics PWA uses its in-flow top bar."
+          "evidence": "Pending runtime pass."
         },
         "ios": {
-          "status": "verified",
-          "evidence": "Expo Go on the iPhone Duo simulator captured Statistics at rest, under the frosted search while scrolling, and after returning to the top."
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Statistics uses the inline search bar on Android."
+          "evidence": "Pending runtime pass."
         }
       }
     },
@@ -1369,13 +1369,25 @@
       }
     },
     "frontend/ui/StatisticsRankings.jsx": {
-      "components": ["StatisticsRankings", "StatisticsSectionHeading"],
+      "components": [
+        "StatisticsRankings",
+        "StatisticsSectionHeading"
+      ],
       "purpose": "Shared rankings use landscape backdrops or History-style contained artwork, with the selected contributor's genre type and platform family labels.",
       "register": "STATISTICS",
       "verification": {
-        "web": { "status": "verified", "evidence": "Chromium at 1440 and 390 px verified side-by-side and stacked layout, both standard menus, contributing titles and navigation to media details." },
-        "ios": { "status": "verified", "evidence": "Expo Go on the iPhone Duo verified the stacked ranking sections, the Liquid Glass mode control and the partial native content drill-down with the sheet-owned rail." },
-        "android": { "status": "verified", "evidence": "Expo Go on Android API 35 verified the stacked ranking sections, standard mode control and the partial native content drill-down." }
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1440 and 390 px verified side-by-side and stacked layout, both standard menus, contributing titles and navigation to media details."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo verified the stacked ranking sections, the Liquid Glass mode control and the partial native content drill-down with the sheet-owned rail."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 verified the stacked ranking sections, standard mode control and the partial native content drill-down."
+        }
       }
     },
     "frontend/ui/StatisticsSummary.jsx": {
@@ -2980,9 +2992,18 @@
       ],
       "register": "SET-METADATA",
       "verification": {
-        "web": { "status": "verified", "evidence": "Chromium inspected the MyAnimeList Metadata tab with three provider ranks and the Rotten Tomatoes and OpenCritic switches. The detail picker restricted episode-thumbnail controls to episodes. Earlier interaction checks covered saving, blanking and restoring the private title." },
-        "ios": { "status": "verified", "evidence": "On iPhone 18 Pro Simulator Expo Go showed the MyAnimeList Metadata tab, the rating switches, and sourced TVDB artwork. Earlier interaction checks covered submitting provider order and saving, blanking and restoring the private title." },
-        "android": { "status": "verified", "evidence": "On Android API 35 Emulator Expo Go showed the MyAnimeList Metadata tab, the rating switches, and sourced TVDB artwork. Earlier interaction checks covered submitting provider order and saving, blanking and restoring the private title." }
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium inspected the MyAnimeList Metadata tab with three provider ranks and the Rotten Tomatoes and OpenCritic switches. The detail picker restricted episode-thumbnail controls to episodes. Earlier interaction checks covered saving, blanking and restoring the private title."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "On iPhone 18 Pro Simulator Expo Go showed the MyAnimeList Metadata tab, the rating switches, and sourced TVDB artwork. Earlier interaction checks covered submitting provider order and saving, blanking and restoring the private title."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "On Android API 35 Emulator Expo Go showed the MyAnimeList Metadata tab, the rating switches, and sourced TVDB artwork. Earlier interaction checks covered submitting provider order and saving, blanking and restoring the private title."
+        }
       }
     },
     "frontend/providers/ProviderMetadataView.jsx": {
@@ -4343,43 +4364,23 @@
         }
       }
     },
-    "frontend/ui/ScrollEdgeBlur.jsx": {
+    "frontend/ui/NetflixTriage.jsx": {
       "components": [
-        "ScrollEdgeBlur"
+        "NetflixTriage"
       ],
-      "register": "SHELL",
+      "register": "NETFLIX-REVIEW",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "status": "verified",
+          "evidence": "Scratch server with live TMDB: show choice with fit counts, record, watch-order numbering, typed date, dismiss, 375px width."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "status": "verified",
+          "evidence": "iPhone 16 Pro simulator, Expo Go: grouped list, show choice, watch-order numbering and recording against a local server."
         },
         "android": {
           "status": "unverified",
-          "evidence": "No Android runtime pass."
-        }
-      }
-    },
-    "frontend/ui/FrostedSurface.jsx": {
-      "components": [
-        "FrostedSurface"
-      ],
-      "register": "SHELL",
-      "verification": {
-        "web": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "ios": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "android": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
+          "evidence": "Not run on Android."
         }
       }
     }
@@ -4476,7 +4477,9 @@
       }
     },
     "frontend/ui/statisticsHighlightScope.js": {
-      "components": ["statisticsHighlightScope"],
+      "components": [
+        "statisticsHighlightScope"
+      ],
       "register": "STATISTICS",
       "verification": {
         "web": {
@@ -5267,6 +5270,28 @@
           "evidence": "Not run."
         }
       }
+    },
+    "frontend/ui/netflixTriageModel.js": {
+      "components": [
+        "rowState",
+        "recordItem",
+        "filterGroups"
+      ],
+      "register": "NETFLIX-REVIEW",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Scratch server with live TMDB: show choice with fit counts, record, watch-order numbering, typed date, dismiss, 375px width."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 Pro simulator, Expo Go: grouped list, show choice, watch-order numbering and recording against a local server."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android."
+        }
+      }
     }
   },
   "platform": {
@@ -5412,15 +5437,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "The Statistics PWA uses its in-flow top bar."
+          "evidence": "Pending runtime pass."
         },
         "ios": {
-          "status": "verified",
-          "evidence": "Expo Go on the iPhone Duo simulator captured Statistics at rest, under the frosted search while scrolling, and after returning to the top."
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Statistics uses the inline search bar on Android."
+          "evidence": "No Android runtime pass."
         }
       }
     },
@@ -5434,15 +5459,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "The Statistics PWA uses its in-flow top bar."
+          "evidence": "Pending runtime pass."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "The iOS rail uses the native adapter."
+          "evidence": "Pending runtime pass."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Statistics uses the inline search bar on Android."
+          "evidence": "No Android runtime pass."
         }
       }
     },
@@ -5456,15 +5481,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "The Statistics PWA uses its in-flow top bar."
+          "evidence": "Pending runtime pass."
         },
         "ios": {
-          "status": "verified",
-          "evidence": "Expo Go on the iPhone Duo simulator captured Statistics at rest, under the frosted search while scrolling, and after returning to the top."
+          "status": "unverified",
+          "evidence": "Pending runtime pass."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Statistics uses the inline search bar on Android."
+          "evidence": "Pending runtime pass."
         }
       }
     },
@@ -5478,15 +5503,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "The Statistics PWA uses its in-flow top bar."
+          "evidence": "Pending runtime pass."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "The iOS rail uses the native adapter."
+          "evidence": "Pending runtime pass."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Statistics uses the inline search bar on Android."
+          "evidence": "Pending runtime pass."
         }
       }
     },
@@ -6781,94 +6806,6 @@
           "evidence": "Not run."
         }
       }
-    },
-    "frontend/ui/ScrollEdgeBlur.native.jsx": {
-      "kind": "presentation",
-      "register": "SHELL",
-      "components": [
-        "ScrollEdgeBlur"
-      ],
-      "purpose": "Native gradient tint under the floating search bar, with stepped blur layers on iOS.",
-      "verification": {
-        "web": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "ios": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "android": {
-          "status": "unverified",
-          "evidence": "No Android runtime pass."
-        }
-      }
-    },
-    "frontend/ui/ScrollEdgeBlur.web.jsx": {
-      "kind": "presentation",
-      "register": "SHELL",
-      "components": [
-        "ScrollEdgeBlur"
-      ],
-      "purpose": "Masked backdrop-filter blur and tint under the floating search bar in Expo web.",
-      "verification": {
-        "web": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "ios": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "android": {
-          "status": "unverified",
-          "evidence": "No Android runtime pass."
-        }
-      }
-    },
-    "frontend/ui/FrostedSurface.native.jsx": {
-      "kind": "presentation",
-      "register": "SHELL",
-      "components": [
-        "FrostedSurface"
-      ],
-      "purpose": "Native frosted layer behind the floating search bar (iOS blur).",
-      "verification": {
-        "web": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "ios": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "android": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        }
-      }
-    },
-    "frontend/ui/FrostedSurface.web.jsx": {
-      "kind": "presentation",
-      "register": "SHELL",
-      "components": [
-        "FrostedSurface"
-      ],
-      "purpose": "Browser frosted layer behind the floating search bar.",
-      "verification": {
-        "web": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "ios": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "android": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        }
-      }
     }
   },
   "web_adapters": {
@@ -7336,6 +7273,10 @@
     "frontend/ui/mountRatingScaleEditor.jsx": {
       "register": "RATING",
       "purpose": "Opens the shared rating scale editor from the Preferences Rating Scale menu and saves through /api/v1/user/rating-scales/."
+    },
+    "frontend/pages/mountNetflixReview.jsx": {
+      "register": "NETFLIX-REVIEW",
+      "purpose": "Browser transport for the Netflix review island: JSON search against the view's ?format=json branch and form POSTs for record/dismiss through transport.web.js; the server keeps the routes, permissions and the no-JavaScript fallback."
     }
   }
 }

@@ -1446,6 +1446,18 @@ Status: `Legacy`
 - `src/static/js/matchFixReview.js`
 - `src/templates/integrations/match_fix.html`
 
+## NETFLIX-REVIEW
+
+Status: `Partial / coexisting`
+
+- `frontend/ui/NetflixTriage.jsx`, `frontend/ui/netflixTriageModel.js` (shared grouped review)
+- `frontend/pages/mountNetflixReview.jsx` (web transport)
+- `expo/app/screens/NetflixReviewScreen.jsx`, `expo/app/data/netflixTransportCore.js` (native)
+- `src/templates/integrations/netflix_pending.html` (no-JavaScript list, history, filter and paging)
+- `src/integrations/netflix_triage.py`, `src/integrations/views.py`, `src/api/fork_views_netflix.py`
+- `src/integrations/imports/netflix.py` (matching, parking reasons), `src/integrations/tasks/_media_imports.py` (`retry_netflix_pending`)
+- `src/users/views.py` (`rollback_import_run` Netflix branch)
+
 ## INTEGRATION-PANELS
 
 Status: `Partial / coexisting` (library panel React-owned on the web; Seerr request dialog/status legacy)
@@ -1513,7 +1525,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/pages/StatisticsView.jsx`
 - `frontend/pages/TagsPageView.jsx`
 - `frontend/pages/UtilitiesView.jsx` (native About > Open Utilities > Copy Server URL exercised in Expo; exact connected address copied and prior clipboard restored. WEB About static-cache utilities have a different platform scope; Partial browser parity, iOS/Android unverified.)
-- `frontend/pages/registry.js`
+- `frontend/pages/registry.js` (page registry; `netflixReview`: shared `NetflixTriage` on web and native)
 - `frontend/providers/AccountSettings.jsx`
 - `frontend/providers/ProviderContext.jsx`
 - `frontend/providers/ProviderSettingsView.jsx`
