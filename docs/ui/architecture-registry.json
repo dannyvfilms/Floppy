@@ -2143,7 +2143,7 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "The browser adapter mounts the shared grid over the Django collection results and loads later JSON pages; the server toolbar, grouped rows, table layout and card-host fallback remain server-owned. The web build compiles it, but grid mounting, load-more and card parity were not exercised in a browser. Compared with the web page in a browser at 375px through the Expo web build's native-variant preview."
+          "evidence": "The browser adapter mounts the shared grid over the Django collection results and loads later JSON pages; the server toolbar, grouped rows, table layout and card-host fallback remain server-owned. Chromium (desktop and 390px phone) opened the copy dialog from grid cards, the grouped rows' card host and table rows, with the tapped copy focused and the other copies listed. Compared with the web page in a browser at 375px through the Expo web build's native-variant preview."
         },
         "ios": {
           "status": "unverified",
@@ -2175,7 +2175,7 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Desktop and phone Chromium verified the CollectionExpandRow indicator before the interim watch duration with the breakdown expanded. Earlier CollectionContextCard rendering was inspected in the PWA on a physical Duo. The Django modal retains its editing forms."
+          "evidence": "Desktop and phone Chromium verified the copy dialog opens from Collection cards and table rows, the tapped copy's edit form is focused (focusedCopyId), the other copy stays listed, saving Location changed only that copy, delete reduced the count on reopen, and Escape returned to the page. Earlier CollectionExpandRow indicator and CollectionContextCard rendering were inspected in the PWA. The Django modal retains its editing forms."
         },
         "ios": {
           "status": "unverified",
@@ -4493,6 +4493,24 @@
         }
       }
     },
+    "frontend/ui/statisticsInterestRows.js": {
+      "components": ["interestRows", "timeOrder"],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium against a seeded local server: Example Blockbuster's three credited studios collapsed to Northlight Pictures labelled 3 Studios at the original 4h 02min and 1 title, a two-studio pair collapsed to 2 Studios, single studios kept the Studio label, and the drill-down listed all grouped names with the title once. scripts/statisticsInterestRows.test.mjs covers the grouping rules."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16e Simulator rendered the same shared StatisticsRankings through a temporary no-auth preview route (removed after capture) with a fixture rankings payload; grouped rows showed 3 Studios and 2 Studios labels. The signed-in Statistics screen was not driven on iOS for this change."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not rerun on an Android emulator for this change; the same shared module renders through StatisticsRankings on Android, and the JavaScript logic tests pass."
+        }
+      }
+    },
     "frontend/settings/statusTones.js": {
       "components": [
         "isLightTheme",
@@ -6034,7 +6052,7 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Quick status and long-press changes are not runtime verified. The browser adapter places status and next-episode chips in opposing corners, so narrow cards can collide. Compact CSS selects Next and wider cards retain Next ep; generated CSS is checked, but compact-breakpoint browser runtime verification remains pending. Render cost (2026-11-14): Chromium at 2x with 4x CPU throttle on a copy of real data: Home first load renders each of 128 cards once (803 renders before); before/after screenshots differ by at most 0.02% of pixels. Chromium verified wrapped titles and persistent Statistics goal metrics."
+          "evidence": "Chromium verified the Collection card's revealed action overlay opens the copy dialog through onOpen (poster tap and overlay card-wide tap) instead of following the details href, with Escape/close returning to the page. Quick status and long-press changes are not runtime verified. The browser adapter places status and next-episode chips in opposing corners, so narrow cards can collide. Compact CSS selects Next and wider cards retain Next ep; generated CSS is checked, but compact-breakpoint browser runtime verification remains pending. Render cost (2026-11-14): Chromium at 2x with 4x CPU throttle on a copy of real data: Home first load renders each of 128 cards once (803 renders before); before/after screenshots differ by at most 0.02% of pixels. Chromium verified wrapped titles and persistent Statistics goal metrics."
         },
         "ios": {
           "status": "unverified",
@@ -7091,7 +7109,7 @@
     },
     "frontend/ui/mountCollectionBrowser.jsx": {
       "register": "OWNERSHIP",
-      "purpose": "Browser adapter for the shared collection grid: read the server-built item/card model, render the grid without duplicating the server toolbar, open existing item links, and append bounded JSON pages with nextUrl; grouped rows, table layout, filters, search and the copy/custom-field modal remain server-owned."
+      "purpose": "Browser adapter for the shared collection grid: read the server-built item/card model, render the grid without duplicating the server toolbar, append bounded JSON pages with nextUrl, and open a per-entry copy dialog by htmx-swapping the embedded server collection_modal fragment into an RN-primitive overlay (details link, Escape/backdrop close, focus return); grouped rows, table layout, filters, search and the copy/custom-field forms remain server-owned."
     },
     "frontend/ui/mountPeople.jsx": {
       "register": "PEOPLE",

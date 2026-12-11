@@ -37,6 +37,7 @@ from app.activity_builders import (
     _paginate_detail_episodes,
     _queue_game_lengths_refresh,
     _should_queue_game_lengths_refresh,
+    sort_detail_episodes,
 )
 from app.db_retry import run_retryable_db_operation
 from app.detail_builders import (
@@ -639,8 +640,22 @@ def media_details(
                     operation_name="podcast_show_rss_refresh",
                 )
 
-            # Newest first, undated last: the order every episode page uses.
-            episodes = podcast_views.ordered_episodes(show)
+            # The requested episode order, validated against what this
+            # viewer may sort by; newest first is the default. A public
+            # page sorts by catalog values only.
+            sort_user = None if public_view else request.user
+            episode_sort, episode_direction = podcast_views.resolve_podcast_episode_sort(
+                request.GET.get("episode_sort") or request.GET.get("sort"),
+                request.GET.get("episode_direction") or request.GET.get("direction"),
+                sort_user,
+            )
+            episode_sort_options = podcast_views.podcast_episode_sort_options(sort_user)
+            episodes = podcast_views.ordered_episodes(
+                show,
+                sort_key=episode_sort,
+                direction=episode_direction,
+                user=sort_user,
+            )
 
             # The viewer's totals are summed in SQL. A show can hold thousands
             # of listens, and the page only needs their counts and dates.
@@ -858,6 +873,9 @@ def media_details(
                 "has_more_episodes": has_more,  # Keep for backward compatibility
                 "has_more": has_more,  # For fragment compatibility
                 "next_page": next_page,
+                "episode_sort": episode_sort,
+                "episode_direction": episode_direction,
+                "episode_sort_options": episode_sort_options,
                 "show_id": show.id,  # For API endpoint
                 # The show's website belongs in the same links popover every
                 # other detail page uses, rather than a podcast-only widget.
@@ -2048,6 +2066,7 @@ def media_details(
         )
 
     episode_load_more = None
+    episode_sort_context = {}
     if (
         render_secondary_only
         and media_type != MediaTypes.PODCAST.value
@@ -2055,6 +2074,11 @@ def media_details(
     ):
         media_metadata["episodes"] = _normalize_detail_episode_actions(
             media_metadata["episodes"],
+        )
+        media_metadata["episodes"], episode_sort_context = sort_detail_episodes(
+            request,
+            media_metadata["episodes"],
+            media_type=media_type,
         )
         media_metadata["episodes"], episode_load_more = _paginate_detail_episodes(
             request,
@@ -2248,6 +2272,7 @@ def media_details(
         "migrated_grouped_item": migrated_grouped_item,
         "migrated_grouped_title": migrated_grouped_title,
         "episode_load_more": episode_load_more,
+        **episode_sort_context,
         "detail_persistence_deferred": detail_persistence_deferred,
         "detail_return_url": detail_return_url,
         "detail_secondary_fragment_url": detail_secondary_fragment_url,
