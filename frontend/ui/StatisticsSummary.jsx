@@ -20,6 +20,7 @@ import { MediaCard } from './MediaCard';
 import { Rail } from './Rail';
 import { statisticsHighlightScope } from './statisticsHighlightScope';
 import { Tooltip } from './controls/Tooltip';
+import { StatisticsMediaStory } from './StatisticsMediaStory';
 import { StatisticsRankings, StatisticsSectionHeading } from './StatisticsRankings';
 import { statisticsButtonPalette, StatisticsToolbar } from './StatisticsToolbar';
 
@@ -393,6 +394,7 @@ export function StatisticsActivityOverview({ model, labels, palette, onSelectHig
     <StatisticsHighlights model={model} labels={labels} palette={colors} onSelectHighlight={onSelectHighlight} />
     <StatisticsRankings model={model} palette={colors} Menu={Menu} renderSheet={renderRankingSheet}
       onOpenItem={onSelectHighlight} />
+    <StatisticsMediaStory model={model} labels={labels} palette={colors} />
   </View>;
 }
 

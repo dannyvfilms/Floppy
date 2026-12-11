@@ -58,6 +58,12 @@ export function Rail({
   getItemWidth,
   itemGap = 16,
   endPadding = 8,
+  // Inset around the scroller content (e.g. so a selected card's outline at
+  // the row's ends is not clipped by the scroll bounds).
+  contentPadding = 0,
+  // Card index to scroll into view once on mount (parent remounts via key
+  // to re-apply it for a new scope).
+  initialScrollIndex = 0,
   viewAll,
   onSort,
   sortLabel,
@@ -144,15 +150,31 @@ export function Rail({
     }
   }
 
+  const initialScrollDone = useRef(false);
+  const applyInitialScroll = useCallback(() => {
+    if (initialScrollDone.current || !(initialScrollIndex > 0)) return;
+    const { width: viewportWidth, content } = metricsRef.current;
+    if (!content || !viewportWidth) return;
+    const widths = getItemWidth
+      ? items.slice(0, initialScrollIndex).reduce((sum, item) => sum + getItemWidth(item) + itemGap, 0)
+      : initialScrollIndex * (itemWidth + itemGap);
+    const node = resolvedScrollRef.current;
+    if (node?.scrollTo) node.scrollTo({ x: contentPadding + widths, y: 0, animated: false });
+    else if (node?.scrollToOffset) node.scrollToOffset({ offset: contentPadding + widths, animated: false });
+    initialScrollDone.current = true;
+  }, [initialScrollIndex, itemWidth, itemGap, getItemWidth, items, contentPadding, resolvedScrollRef]);
+
   function handleContentSizeChange(content) {
     const next = { ...metricsRef.current, content };
     updateMetrics(next);
+    applyInitialScroll();
     if (content <= next.width + 1) requestMore();
   }
 
   function handleLayout(event) {
     const next = { ...metricsRef.current, width: event.nativeEvent.layout.width };
     updateMetrics(next);
+    applyInitialScroll();
     if (next.content <= next.width + 1) requestMore();
   }
 
@@ -244,7 +266,12 @@ export function Rail({
         onScroll={handleScroll}
         onContentSizeChange={handleContentSizeChange}
         onLayout={handleLayout}
-        contentContainerStyle={[styles.scroller, { gap: itemGap, paddingRight: endPadding }]}>
+        contentContainerStyle={[styles.scroller, {
+          gap: itemGap,
+          paddingTop: contentPadding,
+          paddingLeft: contentPadding,
+          paddingRight: endPadding + contentPadding,
+        }]}>
         {items.map((item, index) => <View key={keys[index]} style={[styles.item, { width: getItemWidth ? getItemWidth(item) : itemWidth }]}>
           {index < mountedCards ? renderItem?.(item, index) : null}
         </View>)}

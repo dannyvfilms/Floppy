@@ -753,6 +753,7 @@ def _build_statistics_react_props(user, context, statistics_data):
             "selectedMediaTypes": selected_types,
             "highlightGoals": goals,
             "rankings": statistics_data.get("rankings") or {},
+            "mediaStory": statistics_data.get("media_story") or {},
             "rankingRange": context.get("selected_range_dates_label") or "",
             "initialHighlightGoals": [*initial_goals, *initial_memories],
             "highlights": {
