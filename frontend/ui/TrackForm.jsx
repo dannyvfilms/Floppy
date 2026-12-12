@@ -200,6 +200,7 @@ export function TrackForm({
   onTagToggle,
   onTagCreate,
   onArtworkSave,
+  onMetadataSave,
   onDiscoverToggle,
   secondaryActions = [],
   embedded = false,
@@ -606,7 +607,7 @@ export function TrackForm({
         <TrackTabs sidebar grouped={contentGrouped} tabs={tabs} activeId={selectedTab} onChange={selectTab}
           labels={labels} palette={palette} generalContent={generalBody}
           onRetry={onRetryTabs} onTagToggle={onTagToggle} onTagCreate={onTagCreate}
-          onArtworkSave={onArtworkSave} onDiscoverToggle={onDiscoverToggle} />
+          onArtworkSave={onArtworkSave} onMetadataSave={onMetadataSave} onDiscoverToggle={onDiscoverToggle} />
       </> : null}
     </View>;
   }
@@ -638,7 +639,7 @@ export function TrackForm({
         grouped={groupedRows} hideNav={grouped} renderSelectPicker={renderSelectPicker}
         labels={labels} palette={palette} generalContent={generalBody}
         onRetry={onRetryTabs} onTagToggle={onTagToggle} onTagCreate={onTagCreate}
-        onArtworkSave={onArtworkSave} onDiscoverToggle={onDiscoverToggle} /> : generalBody}
+        onArtworkSave={onArtworkSave} onMetadataSave={onMetadataSave} onDiscoverToggle={onDiscoverToggle} /> : generalBody}
       {groupedFooter}
     </ScrollView> : null}
   </View>;
