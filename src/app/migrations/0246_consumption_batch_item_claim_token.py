@@ -7,7 +7,7 @@ from app.migration_operations import AddFieldIfNotExists
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("app", "0244_item_video_format"),
+        ("app", "0245_item_dedupe_cover_index"),
     ]
 
     operations = [
