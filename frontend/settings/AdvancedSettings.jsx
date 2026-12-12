@@ -113,6 +113,20 @@ const defaultLabels = {
     saveError: 'Could not update image caching.',
     superuserOnly: 'Only a superuser can change this setting or clear the cache.',
     status: 'Status:',
+    archiveForced: 'LOCAL_ARCHIVE is on, so image caching is forced on even if the saved preference is off. Turn the environment variable off and restart Floppy to return to the saved setting.',
+    archiveTitle: 'Local library archive',
+    archiveIntro: 'Tracked covers and stored metadata are kept under the Floppy data directory. Archived artwork is protected from stale cleanup and Clear Image Cache while the item stays tracked.',
+    archiveTracked: 'Tracked items',
+    archiveReady: 'Archived artwork',
+    archivePending: 'Pending',
+    archiveUnavailable: 'Unavailable',
+    archiveMissing: 'Known missing',
+    archiveBytes: 'Archive size',
+    archiveLastScan: 'Last scan: {when}',
+    archiveNever: 'not yet run',
+    archiveReconcile: 'Reconcile archive now',
+    archiveStorage: 'Archive storage is not writable. Existing good files are kept; new artwork will be retried after storage is repaired.',
+    archiveReconcileError: 'Could not queue archive reconciliation.',
   },
   cache: {
     title: 'Cache Management',
@@ -268,8 +282,16 @@ export function LogsCard({
 export function ImageCacheCard({
   isSuperuser = false,
   enabled = false,
+  configured,
   count = 0,
   size = '0 B',
+  archiveEnabled = false,
+  archive = {},
+  archiveSize = '0 B',
+  archiveBusy = false,
+  archiveError,
+  archiveSuccess,
+  onReconcile,
   busy = false,
   error,
   success,
@@ -284,14 +306,16 @@ export function ImageCacheCard({
   const buttons = { ...defaultButtonPalette, ...buttonPalette, radius: buttonPalette.radius ?? colors.radius ?? defaultButtonPalette.radius };
   const copy = mergeLabels(defaultLabels.imageCache, labels);
   const { width } = useWindowDimensions();
-  const [draft, setDraft] = useState(Boolean(enabled));
+  const saved = configured === undefined ? Boolean(enabled) : Boolean(configured);
+  const [draft, setDraft] = useState(saved);
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState('');
   const twoColumns = width >= 640;
+  const archiveColumns = width >= 640;
 
   useEffect(() => {
-    setDraft(Boolean(enabled));
-  }, [enabled]);
+    setDraft(saved);
+  }, [saved]);
 
   async function clear() {
     setConfirmError('');
@@ -310,6 +334,37 @@ export function ImageCacheCard({
       <Stat label={copy.diskUsage} value={size} colors={colors} compact />
     </View>
     <Text style={[styles.note, { color: colors.textMuted }]}>{copy.hosts}</Text>
+    {archiveEnabled ? <>
+      <View style={[styles.archive, { borderColor: colors.border, borderRadius: colors.radius }]}>
+        <Text style={[styles.rowTitle, { color: colors.text }]}>{copy.archiveTitle}</Text>
+        <Text style={[styles.copy, { color: colors.textMuted }]}>{copy.archiveIntro}</Text>
+        <Text style={[styles.copy, { color: colors.warning }]}>{copy.archiveForced}</Text>
+        <View style={styles.archiveStats}>
+          {[
+            [copy.archiveTracked, archive.tracked_items ?? 0],
+            [copy.archiveReady, archive.ready_assets ?? 0],
+            [copy.archivePending, archive.pending_assets ?? 0],
+            [copy.archiveUnavailable, archive.unavailable_assets ?? 0],
+            [copy.archiveMissing, archive.missing_assets ?? 0],
+            [copy.archiveBytes, archiveSize || '0 B'],
+          ].map(([label, value]) => <View key={label}
+            style={archiveColumns ? styles.archiveStatHalf : styles.archiveStatFull}>
+            <Stat label={label} value={String(value)} colors={colors} compact />
+          </View>)}
+        </View>
+        <Text style={[styles.note, { color: colors.textMuted }]}>
+          {format(copy.archiveLastScan, { when: archive.last_scan_at || copy.archiveNever })}
+        </Text>
+        {!archive.storage_writable ? <Text accessibilityRole="alert"
+          style={[styles.copy, { color: colors.danger }]}>{copy.archiveStorage}</Text> : null}
+        {isSuperuser && onReconcile ? <View style={styles.actions}>
+          <Button label={copy.archiveReconcile} busy={archiveBusy} onPress={onReconcile}
+            palette={buttons} width="auto" />
+        </View> : null}
+        <StatusLine busy={archiveBusy} error={archiveError} success={archiveSuccess}
+          colors={colors} working={defaultLabels.working} />
+      </View>
+    </> : null}
     {isSuperuser ? <>
       <View style={styles.actions}>
         <Pressable accessibilityRole="checkbox" accessibilityLabel={copy.toggleLabel}
@@ -321,7 +376,7 @@ export function ImageCacheCard({
           </View>
           <Text style={[styles.copy, { color: colors.textSecondary }]}>{copy.toggleLabel}</Text>
         </Pressable>
-        <Button label={copy.save} busy={busy} disabled={draft === Boolean(enabled)}
+        <Button label={copy.save} busy={busy} disabled={draft === saved}
           onPress={() => onSave?.(draft)} palette={buttons} width="auto" />
         <DangerTintButton label={copy.clear} colors={colors}
           onPress={() => { setConfirmError(''); setConfirming(true); }} />
@@ -563,6 +618,10 @@ const styles = StyleSheet.create({
   statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 16, marginBottom: 16 },
   statGridTwo: { flexDirection: 'row' },
   statGridOne: { flexDirection: 'column' },
+  archive: { borderWidth: 1, padding: 16, gap: 10, marginBottom: 16 },
+  archiveStats: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  archiveStatHalf: { width: '46%', minWidth: 140 },
+  archiveStatFull: { width: '100%' },
   portStatGrid: { marginTop: 0, marginBottom: 24 },
   stat: { flex: 1, minWidth: 0, padding: 16, gap: 0 },
   statCompact: { paddingVertical: 12, paddingHorizontal: 16 },

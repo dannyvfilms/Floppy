@@ -1440,6 +1440,8 @@ Shared AdvancedSettings/CacheManagementCard, server advanced props and the Advan
 
 `SettingsAboutView` and `AboutSettings.jsx` now include native page framing, translated per-card labels/icons and shared `AboutSpecificationPreview`; `AboutSettingsSlot` owns text transport, downloads, clipboard/sharing and install platform. Browser verification pending; iOS/Android not verified, Primitives. Existing server shell/card consumers remain until full parity.
 
+Local archive status in the same shared `ImageCacheCard` (web `mountAdvanced`, Expo `AdvancedSettingsSlot`, server fallback) shows tracked items, retained/pending/unavailable/missing artwork, bytes, last scan, the `LOCAL_ARCHIVE` image-cache override note and a superuser reconcile action. Browser logic and Expo transport tests pass, and web layout was verified with inspected desktop and phone screenshots (mode off vs on); iOS/Android runtime were not run for this revision.
+
 Native `AdvancedSettingsSlot` wraps shared `SettingsAdvancedView` / `AdvancedSettings` cards in the shared page-card variant; translated labels and parsed icons come from the existing account-scoped API. Checkbox selected state now exposes aria-checked. Browser: six cache confirmations opened/cancelled; invalid port rejected, original input restored; image caching enabled then disabled with hydrated web confirmation. No cache clear or port mutation executed. Browser Advanced island remains React-owned and surrounding server shell remains coexisting; retirement requires full page parity. iOS: Not verified. Android: Not verified. Native readiness: Primitives.
 
 Status: `Legacy`

@@ -71,8 +71,17 @@ function AdvancedAdapter({ props }) {
   const [logs, setLogs] = useState({ busy: false, error: '', success: '' });
   const [image, setImage] = useState({
     enabled: Boolean(props.imageEnabled),
+    configured: props.imageConfigured ?? Boolean(props.imageEnabled),
     count: props.imageCount,
     size: props.imageSize,
+    busy: false,
+    error: '',
+    success: '',
+  });
+  const [archive, setArchive] = useState({
+    enabled: Boolean(props.archiveEnabled),
+    data: props.archive || {},
+    size: props.archiveSize || '0 B',
     busy: false,
     error: '',
     success: '',
@@ -110,6 +119,7 @@ function AdvancedAdapter({ props }) {
       setImage(current => ({
         ...current,
         busy: false,
+        configured: enabled,
         enabled: data.imageEnabled ?? enabled,
         success: data.message || '',
       }));
@@ -140,6 +150,26 @@ function AdvancedAdapter({ props }) {
     }
   }
 
+  async function reconcileArchive() {
+    setArchive(current => ({ ...current, busy: true, error: '', success: '' }));
+    try {
+      const data = await postJson(props.urls.reconcileArchive, props.csrfToken);
+      setArchive(current => ({
+        ...current,
+        busy: false,
+        data: data.archive || current.data,
+        size: data.archive?.size || current.size,
+        success: data.message || '',
+      }));
+    } catch (failure) {
+      setArchive(current => ({
+        ...current,
+        busy: false,
+        error: failure.message || '',
+      }));
+    }
+  }
+
   async function clearCache(kind) {
     setCache({ busyKind: kind, success: '' });
     try {
@@ -164,8 +194,16 @@ function AdvancedAdapter({ props }) {
       labels={labels.logs} icons={props.icons} />
     <ImageCacheCard isSuperuser={props.isSuperuser}
       enabled={image.enabled}
+      configured={image.configured}
       count={image.count}
       size={image.size}
+      archiveEnabled={archive.enabled}
+      archive={archive.data}
+      archiveSize={archive.size}
+      archiveBusy={archive.busy}
+      archiveError={archive.error}
+      archiveSuccess={archive.success}
+      onReconcile={reconcileArchive}
       busy={image.busy} error={image.error} success={image.success}
       onSave={saveImage}
       onClear={clearImageCache}

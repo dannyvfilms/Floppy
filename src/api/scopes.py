@@ -382,6 +382,7 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_settings.ManagedUserPasswordView": {"POST": SESSION_ONLY},
     "api.fork_views_settings.AdvancedSettingsView": {"GET": NEVER},
     "api.fork_views_settings.ImageCacheView": {"PUT": NEVER, "DELETE": NEVER},
+    "api.fork_views_settings.LocalArchiveView": {"POST": NEVER},
     "api.fork_views_settings.CacheClearView": {"DELETE": NEVER},
     "api.fork_views_settings.ServerPortView": {"PUT": NEVER, "DELETE": NEVER},
     "api.fork_views_settings.LogsExportView": {"GET": NEVER},

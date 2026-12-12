@@ -176,6 +176,9 @@ SpecialModels = [
     "StatisticsSyncState",
     "GameArtwork",
     "RewatchCancellation",
+    "ArchiveEntry",
+    "ArchiveAsset",
+    "ArchiveAssetUrl",
 ]
 for model in app_models:
     if (

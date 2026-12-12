@@ -46,6 +46,7 @@ from app import (
     cache_utils,
     history_cache,
     image_cache,
+    local_archive,
     signals,
     statistics_cache,
 )
@@ -3443,6 +3444,7 @@ def delete_managed_user(request, user_id):
 def advanced(request):
     """Render the advanced settings page."""
     image_stats = image_cache.cache_stats()
+    archive_stats = local_archive.status()
     log_files = _log_files(Path(settings.LOG_FILE).name)
     bug_report_body = (
         f"**Floppy version:** {settings.VERSION}\n\n"
@@ -3455,8 +3457,12 @@ def advanced(request):
     context = {
         "tmdb_proxy_configured": bool(request.user.tmdb_proxy_url),
         "image_caching_enabled": image_cache.is_enabled(),
+        "image_caching_configured": image_cache.configured_enabled(),
         "image_cache_stats": image_stats,
         "image_cache_size": image_cache.format_bytes(image_stats["bytes"]),
+        "archive_enabled": local_archive.is_enabled(),
+        "archive_stats": archive_stats,
+        "archive_size": image_cache.format_bytes(archive_stats["bytes"]),
         "bug_report_title": "[BUG] ",
         "bug_report_body": bug_report_body,
         "media_types": DELETABLE_MEDIA_TYPES,
@@ -3482,6 +3488,42 @@ def update_image_cache(request):
     if _wants_json(request):
         return JsonResponse({"message": message, "imageEnabled": enabled})
     return redirect("advanced")
+
+
+@require_POST
+def reconcile_local_archive(request):
+    """Queue a bounded archive reconciliation for superusers."""
+    if not request.user.is_superuser:
+        return HttpResponse(status=403)
+    if not local_archive.is_enabled():
+        message = "Local archive is off. Set LOCAL_ARCHIVE=true and restart Floppy."
+        messages.error(request, message)
+        if _wants_json(request):
+            return JsonResponse({"message": message}, status=400)
+        return redirect("advanced")
+    queued = local_archive.request_reconcile(retry=True)
+    message = (
+        "Archive reconciliation queued."
+        if queued
+        else "Archive reconciliation is already queued; retry points were reset."
+    )
+    messages.success(request, message)
+    if _wants_json(request):
+        return JsonResponse({
+            "message": message,
+            "archive": _archive_json(local_archive.status()),
+        })
+    return redirect("advanced")
+
+
+def _archive_json(summary):
+    """Serialize archive status dates for the settings JSON clients."""
+    payload = dict(summary)
+    for key in ("last_scan_at", "last_reconcile_at"):
+        value = payload.get(key)
+        payload[key] = value.isoformat() if value else ""
+    payload["size"] = image_cache.format_bytes(payload.get("bytes", 0))
+    return payload
 
 
 @require_POST

@@ -973,6 +973,11 @@ urlpatterns = [
         name="api_settings_image_cache",
     ),
     re_path(
+        r"^user/advanced/local-archive/?$",
+        fork_views_settings.LocalArchiveView.as_view(),
+        name="api_settings_local_archive",
+    ),
+    re_path(
         r"^user/advanced/caches/(?P<kind>[a-z]+)/?$",
         fork_views_settings.CacheClearView.as_view(),
         name="api_settings_cache_clear",
