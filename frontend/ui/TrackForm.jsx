@@ -105,8 +105,11 @@ function NumberStepper({ field, value, onChange, error, palette, labels }) {
       backgroundColor: hovered ? palette.surfaceMuted : 'transparent' }]}>
     <Icon spec={icon} color={colors.color} size={14} />
   </Pressable>;
+  // A fractional step (score tenths, percent) needs the decimal pad: the numeric pad has no
+  // decimal point on native, and React Native Web maps decimal-pad to inputmode="decimal".
+  const keyboardType = Number(field.step) % 1 ? 'decimal-pad' : 'numeric';
   return <View>
-    <TextInput accessibilityLabel={field.label} keyboardType="numeric" value={String(value)}
+    <TextInput accessibilityLabel={field.label} keyboardType={keyboardType} value={String(value)}
       placeholder={field.placeholder} placeholderTextColor={palette.textMuted}
       onChangeText={onChange} selectionColor={palette.accent}
       style={[styles.numberInput, { backgroundColor: palette.surfaceStrong,
