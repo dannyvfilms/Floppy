@@ -1,4 +1,5 @@
 """Verify each MCP tool issues the correct HTTP request against the API."""
+
 import json
 from uuid import uuid4
 
@@ -562,8 +563,11 @@ async def test_get_history(api_base_url):
 async def test_get_statistics(api_base_url):
     with respx.mock:
         route = respx.get(f"{api_base_url}/statistics/overview").mock(return_value=ok())
-        await server.get_statistics(start_date="all", end_date="all")
+        await server.get_statistics(
+            start_date="all", end_date="all", media_type="movie"
+        )
         assert route.calls.last.request.url.params["start_date"] == "all"
+        assert route.calls.last.request.url.params["media_type"] == "movie"
 
 
 async def test_run_import(api_base_url):
@@ -674,6 +678,7 @@ async def test_every_public_tool_is_registered_on_the_dispatcher():
         "search_media",
         "resolve_game",
         "get_media_state",
+        "manage_rewatch",
         "get_floppy_identity",
         "record_floppy_watch",
         "set_floppy_relationship",
@@ -702,7 +707,7 @@ async def test_every_public_tool_is_registered_on_the_dispatcher():
     # cannot build is as unusable as a missing registration.
     for tool in await server.mcp.list_tools():
         assert tool.name
-        assert tool.inputSchema, tool.name
+        assert tool.input_schema, tool.name
 
 
 async def test_get_media_state(api_base_url):
@@ -712,6 +717,35 @@ async def test_get_media_state(api_base_url):
         )
         await server.get_media_state("game", "igdb", "2186")
         assert route.called
+
+
+async def test_manage_rewatch_reads_and_writes_show_and_season(api_base_url):
+    with respx.mock:
+        read_route = respx.get(f"{api_base_url}/media/tv/tmdb/1/rewatch").mock(
+            return_value=ok()
+        )
+        await server.manage_rewatch("tv", "tmdb", "1")
+        assert read_route.called
+
+        start_route = respx.post(f"{api_base_url}/media/tv/tmdb/1/rewatch").mock(
+            return_value=ok()
+        )
+        await server.manage_rewatch(
+            "tv", "tmdb", "1", action="start", rewatch_started_at="2026-08-01",
+        )
+        assert json.loads(start_route.calls.last.request.content) == {
+            "action": "start", "rewatch_started_at": "2026-08-01",
+        }
+
+        cancel_route = respx.post(
+            f"{api_base_url}/media/tv/tmdb/1/2/rewatch",
+        ).mock(return_value=ok())
+        await server.manage_rewatch(
+            "tv", "tmdb", "1", action="cancel", season_number=2, run_key="abc",
+        )
+        assert json.loads(cancel_route.calls.last.request.content) == {
+            "action": "cancel", "run_key": "abc",
+        }
 
 
 def _game(media_id, title, year, platforms):
@@ -887,6 +921,7 @@ async def test_track_media_omits_idempotency_header_by_default(api_base_url):
         await server.track_media("game", "igdb", "7")
     assert "Idempotency-Key" not in post.calls.last.request.headers
 
+
 async def test_permanent_watch_and_relationship_routes(api_base_url):
     a, b, op = uuid4(), uuid4(), uuid4()
     resource = f"{api_base_url}/floppy/movie/{a}/"
@@ -901,7 +936,12 @@ async def test_permanent_watch_and_relationship_routes(api_base_url):
             "play_type": "movieplay",
         }
         await server.set_floppy_relationship(
-            "movie", a, b, "link", "edition", "personal",
+            "movie",
+            a,
+            b,
+            "link",
+            "edition",
+            "personal",
         )
         assert json.loads(watch.calls.last.request.content) == {
             "operation_id": str(op),

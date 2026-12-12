@@ -27,7 +27,7 @@ from rest_framework import views as drf_views
 from rest_framework.response import Response
 
 from api.sync_projection import serialize_sync_episodes
-from app import history_cache, local_covers, metadata_utils
+from app import backdrops, history_cache, local_covers, metadata_utils
 from app.activity_builders import (
     _get_game_lengths_refresh_lock,
     _queue_game_lengths_refresh,
@@ -69,6 +69,10 @@ from app.statistics import (
     get_status_pie_chart_data,
     get_timeline,
     get_user_media,
+)
+from app.statistics_scope import (
+    InvalidStatisticsMediaTypeError,
+    resolve_statistics_media_type,
 )
 from events import tasks
 from events.models import Event
@@ -142,9 +146,11 @@ from .idempotency import idempotent_create
 from .schema import (
     LIBRARY_MEDIA_TYPE_PARAM,
     MEDIA_LIST_FILTER_PARAMS,
+    MEDIA_LIST_INCLUDE_PARAM,
     MEDIA_LIST_ROOT_PARAMS,
     MEDIA_TYPE_COMPLETE_PARAM,
     MEDIA_TYPE_PARAM,
+    STATISTICS_MEDIA_TYPE_PARAM,
 )
 from .serializers import (
     ChangesHistoryEntrySerializer,
@@ -864,11 +870,22 @@ class ListDetailView(drf_views.APIView):
         return Response(serialized_data, status=HTTP.OK)
 
 
+def _wants_backdrop(request):
+    """Return whether an optional extra field was requested via ``include``."""
+    for value in request.query_params.getlist("include"):
+        if "backdrop" in {token.strip() for token in value.split(",")}:
+            return True
+    return False
+
+
 # /api/v1/lists/[list_id]/items/
 class ListItemsView(drf_views.APIView):
     """List items view."""
 
-    @extend_schema(responses={200: ListItemsEnvelopeSerializer})
+    @extend_schema(
+        parameters=[MEDIA_LIST_INCLUDE_PARAM],
+        responses={200: ListItemsEnvelopeSerializer},
+    )
     def get(self, request, list_id):
         """Get items of a list."""
         user = request.user
@@ -917,6 +934,8 @@ class ListItemsView(drf_views.APIView):
         )
         for entry in serialized_data:
             entry["rank"] = ranks.get(entry.get("id"))
+        if _wants_backdrop(request):
+            backdrops.attach_list_backdrops(serialized_data)
         paginated_data["results"] = serialized_data
         return Response(paginated_data, status=HTTP.OK)
 
@@ -1135,6 +1154,8 @@ def _media_list_response(request, media_type=None):
         )
         for entry in page_entries
     ]
+    if _wants_backdrop(request):
+        backdrops.attach_list_backdrops(paginated_data["results"])
     return Response(paginated_data, status=HTTP.OK)
 
 
@@ -1144,7 +1165,7 @@ class MediaListView(drf_views.APIView):
     serializer_class = MediaSerializer
 
     @extend_schema(
-        parameters=MEDIA_LIST_ROOT_PARAMS,
+        parameters=[*MEDIA_LIST_ROOT_PARAMS, MEDIA_LIST_INCLUDE_PARAM],
         operation_id="listTrackedMedia",
         responses={200: MEDIA_LIST_REPRESENTATIONS},
     )
@@ -1160,7 +1181,11 @@ class MediaTypeListView(drf_views.APIView):
     serializer_class = MediaSerializer
 
     @extend_schema(
-        parameters=[MEDIA_TYPE_COMPLETE_PARAM, *MEDIA_LIST_FILTER_PARAMS],
+        parameters=[
+            MEDIA_TYPE_COMPLETE_PARAM,
+            *MEDIA_LIST_FILTER_PARAMS,
+            MEDIA_LIST_INCLUDE_PARAM,
+        ],
         operation_id="listTrackedMediaByType",
         responses={200: MEDIA_LIST_REPRESENTATIONS},
     )
@@ -3331,7 +3356,42 @@ class MediaSeasonEpisodesView(drf_views.APIView):
         if "episodes" in media_metadata and media_metadata["episodes"] is not None:
             episodes = media_metadata["episodes"]
 
+        # Child sort (issue #1958): the shared catalog, catalog sorts only —
+        # tracked-episode enrichment happens per page below, so viewer
+        # sorts are not advertised here. No sort requested keeps the
+        # provider's canonical episode order.
+        from django.utils.translation import gettext_lazy
+
+        from app.library_query.sorts import (
+            CHILD_CATALOG_SORT_KEYS,
+            child_sort_options,
+            resolve_child_sort,
+            sort_child_dicts,
+        )
+
+        sort_options = child_sort_options(
+            CHILD_CATALOG_SORT_KEYS,
+            media_type=media_type,
+            number_label=gettext_lazy("Episode Number"),
+            release_label=gettext_lazy("Air Date"),
+        )
+        sort_param = request.query_params.get("sort") or request.query_params.get("episode_sort")
+        resolved_sort = None
+        resolved_direction = None
+        if sort_param:
+            resolved_sort, resolved_direction = resolve_child_sort(
+                sort_param,
+                request.query_params.get("direction") or request.query_params.get("episode_direction"),
+                CHILD_CATALOG_SORT_KEYS,
+                default_key="number",
+                default_direction="asc",
+            )
+            episodes = sort_child_dicts(episodes, resolved_sort, resolved_direction)
+
         paginated = paginate_data(request, episodes, limit, offset)
+        paginated["sorts"] = sort_options
+        paginated["sort"] = resolved_sort
+        paginated["direction"] = resolved_direction
         compact = request.query_params.get("representation") == "sync"
 
         # TODO: see if lists infos can be saved in the `episodes` object to avoid using `context` to pass additional parameters
@@ -5512,9 +5572,24 @@ class SearchProviderView(drf_views.APIView):
 class StatisticsView(drf_views.APIView):
     """Statistics view."""
 
+    @extend_schema(
+        operation_id="getStatistics",
+        parameters=[
+            STATISTICS_MEDIA_TYPE_PARAM,
+            OpenApiParameter("start_date", str, description="YYYY-MM-DD or 'all'."),
+            OpenApiParameter("end_date", str, description="YYYY-MM-DD or 'all'."),
+        ],
+    )
     def get(self, request):
         """Retrieve statistics for the authenticated user."""
         # TODO: Possibly don't use WebUI needed statistics but compute them for API
+        try:
+            media_type = resolve_statistics_media_type(request.GET.get("media_type"))
+        except InvalidStatisticsMediaTypeError as exc:
+            return Response(
+                {"detail": exc.detail, "valid_values": exc.valid_values},
+                status=HTTP.BAD_REQUEST,
+            )
         timeformat = "%Y-%m-%d"
         today = localdate()
         one_year_ago = today.replace(year=today.year - 1).strftime(timeformat)
@@ -5553,6 +5628,16 @@ class StatisticsView(drf_views.APIView):
             start_date,
             end_date,
         )
+        if media_type:
+            # Only this bucket's rows and counts; grouped anime already lives
+            # in its bucket, so the TV/anime split is preserved.
+            user_media = {
+                key: value for key, value in user_media.items() if key == media_type
+            }
+            type_count = int(media_count.get(media_type) or 0)
+            media_count = {"total": type_count}
+            if type_count:
+                media_count[media_type] = type_count
         media_type_distribution = get_media_type_distribution(
             media_count,
         )
@@ -5566,7 +5651,12 @@ class StatisticsView(drf_views.APIView):
             status_distribution,
         )
         timeline = get_timeline(user_media)
-        activity_data = get_activity_data(request.user, start_date, end_date)
+        activity_data = get_activity_data(
+            request.user,
+            start_date,
+            end_date,
+            media_types=[media_type] if media_type else None,
+        )
 
         statistics = {
             "start_date": start_date,
