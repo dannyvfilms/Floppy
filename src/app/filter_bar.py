@@ -377,6 +377,22 @@ def build_filter_bar_props(context, *, endpoint, target, form_id, surface,
     if context.get("current_group_by"):
         filters["fields"]["groupBy"] = str(context["current_group_by"])
 
+    # Opt-in "Save as default" for list detail surfaces (#1761): present only
+    # when the view supplied a signed-in user's saved-sort state and its
+    # write URL, so every other FilterBar surface is unchanged.
+    sort_default_state = context.get("sort_default_state")
+    sort_default_url = str(context.get("sort_default_url") or "")
+    sort_default_options = None
+    if surface == "list" and sort_default_state and sort_default_url:
+        sort_default_options = {
+            "saveUrl": sort_default_url,
+            "saved": sort_default_state.get("effective"),
+            "source": sort_default_state.get("source", ""),
+            "global": sort_default_state.get("global"),
+            "override": sort_default_state.get("override"),
+            "smartRule": sort_default_state.get("smart_rule"),
+        }
+
     labels = {
         "filters": str(_("Filters")),
         "allStatuses": str(_("Status")),
@@ -410,6 +426,13 @@ def build_filter_bar_props(context, *, endpoint, target, form_id, surface,
         "descending": str(_("descending")),
         "editOrder": str(_("Edit Item Order")),
         "doneOrder": str(_("Done Editing Order")),
+        "saveAsDefault": str(_("Save as default")),
+        "saveForThisList": str(_("For this list")),
+        "saveForAllLists": str(_("For all lists")),
+        "useGlobalDefault": str(_("Use global default")),
+        "defaultSavedHere": str(_("Saved for this list")),
+        "defaultInherited": str(_("Using your global default")),
+        "defaultFromList": str(_("Own list order")),
     }
 
     return {
@@ -426,6 +449,7 @@ def build_filter_bar_props(context, *, endpoint, target, form_id, surface,
             "ranges": range_options,
             "sections": sections,
             "reorder": bool(reorder),
+            "sortDefault": sort_default_options,
         },
         "filters": filters,
         "labels": labels,
