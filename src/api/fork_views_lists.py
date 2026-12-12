@@ -21,6 +21,7 @@ from lists.models import (
     ListActivityType,
     ListRecommendation,
 )
+from lists.sort_preferences import sort_preference_state
 from lists.tiers import TierError, clean_tiers, resolve_tiers
 from lists.views_add_reorder import apply_full_order, apply_reorder_action
 from lists.views_helpers import (
@@ -29,6 +30,7 @@ from lists.views_helpers import (
     new_manual_list_items,
 )
 from lists.views_recommendations import get_or_create_recommendation_item
+from lists.views_sort_defaults import apply_sort_default
 from lists.views_tiers import apply_fill, apply_undo
 
 from .contract_serializers import (
@@ -361,6 +363,57 @@ class ListSmartSyncView(drf_views.APIView):
             {"items_count": custom_list.items.count()},
             status=HTTP.OK,
         )
+
+
+# /api/v1/lists/[list_id]/sort-default/
+class ListSortDefaultView(drf_views.APIView):
+    """Read or save the requesting user's default sort for one list (#1761).
+
+    The preference is personal to the caller: viewers of a shared list each
+    keep their own, and saving one never touches the list itself.
+    """
+
+    def _get_viewable_list(self, request, list_id):
+        custom_list = (
+            CustomList.objects.select_related("owner")
+            .prefetch_related("collaborators", "viewers")
+            .filter(id=list_id)
+            .first()
+        )
+        if custom_list is None or not custom_list.user_can_view(request.user):
+            return None, Response({"detail": "List not found."}, status=HTTP.NOT_FOUND)
+        return custom_list, None
+
+    @_OBJ_READ
+    def get(self, request, list_id):
+        """Return the caller's saved sort state for this list."""
+        custom_list, error = self._get_viewable_list(request, list_id)
+        if error:
+            return error
+        return Response(sort_preference_state(request.user, custom_list), status=HTTP.OK)
+
+    @_OBJ_WRITE
+    def put(self, request, list_id):
+        """Save the caller's sort for this list, for all lists, or clear it."""
+        custom_list, error = self._get_viewable_list(request, list_id)
+        if error:
+            return error
+        state, validation_error = apply_sort_default(
+            request.user, custom_list, request.data
+        )
+        if validation_error:
+            return Response({"detail": validation_error}, status=HTTP.BAD_REQUEST)
+        return Response(state, status=HTTP.OK)
+
+    def delete(self, request, list_id):
+        """Clear the caller's override for this list (inherit again)."""
+        custom_list, error = self._get_viewable_list(request, list_id)
+        if error:
+            return error
+        state, _ = apply_sort_default(
+            request.user, custom_list, {"scope": "clear"}
+        )
+        return Response(state, status=HTTP.OK)
 
 
 # /api/v1/lists/[list_id]/collaborators/
