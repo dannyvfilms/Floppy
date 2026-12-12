@@ -5,6 +5,8 @@ from __future__ import annotations
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+from django.db import transaction
+
 from app import helpers
 from app.discover.feature_metadata import normalize_certification
 from app.models import Item, MediaTypes, Sources
@@ -361,9 +363,10 @@ def store_provider_episode_count(media_id, source, count, *, season_number=None)
     payload lacked one.
 
     Reads first and writes only the rows that differ: an UPDATE that matches
-    nothing still takes SQLite's write lock, and this runs on page reads. The
-    queryset update sends no `post_save`, so no cache is cleared and no
-    backfill is queued. Returns the number of rows changed.
+    nothing still takes SQLite's write lock, and this runs on page reads. A
+    lowered season count queues the background status re-derive; the queryset
+    update sends no `post_save`, so no cache is cleared and no backfill is
+    queued. Returns the number of rows changed.
     """
     from app.services.metadata_observations import targets_existing_item
 
@@ -381,12 +384,30 @@ def store_provider_episode_count(media_id, source, count, *, season_number=None)
             media_type=MediaTypes.SEASON.value,
             season_number=season_number,
         )
-    stale_ids = list(
-        items.exclude(provider_episode_count=count).values_list("pk", flat=True),
+    stale = list(
+        items.exclude(provider_episode_count=count).values_list(
+            "pk",
+            "provider_episode_count",
+        ),
     )
-    if not stale_ids:
+    if not stale:
         return 0
-    return Item.objects.filter(pk__in=stale_ids).update(provider_episode_count=count)
+    lowered_ids = [
+        pk
+        for pk, previous in stale
+        if season_number is not None and previous is not None and previous > count
+    ]
+    changed = Item.objects.filter(pk__in=[pk for pk, _ in stale]).update(
+        provider_episode_count=count,
+    )
+    if lowered_ids:
+        from app.tasks_episode import reconcile_lowered_season_episode_counts
+
+        transaction.on_commit(
+            lambda: reconcile_lowered_season_episode_counts.delay(lowered_ids),
+            robust=True,
+        )
+    return changed
 
 
 def apply_item_metadata(
