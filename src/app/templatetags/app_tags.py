@@ -1318,14 +1318,29 @@ def _saved_views_by_type(user):
     return grouped
 
 
-@register.simple_tag
-def get_history_saved_views(user):
+def _mark_current_saved_views(request, views):
+    """Flag the first view matching this request as current (legacy sidebar)."""
+    full_path = request.get_full_path() if request else ""
+    claimed = False
+    for view in views:
+        view.sidebar_current = bool(
+            not claimed and full_path and view.matches_full_path(full_path)
+        )
+        claimed = claimed or view.sidebar_current
+    return views
+
+
+@register.simple_tag(takes_context=True)
+def get_history_saved_views(context, user):
     """Return the user's saved History views for the sidebar."""
-    return _saved_views_by_type(user).get(HISTORY_VIEW_TYPE, [])
+    return _mark_current_saved_views(
+        context.get("request"),
+        _saved_views_by_type(user).get(HISTORY_VIEW_TYPE, []),
+    )
 
 
-@register.simple_tag
-def get_sidebar_media_types(user):
+@register.simple_tag(takes_context=True)
+def get_sidebar_media_types(context, user):
     """Return available media types for sidebar navigation based on user preferences."""
     # Handle anonymous users by returning all media types
     if not user or not user.is_authenticated:
@@ -1344,7 +1359,10 @@ def get_sidebar_media_types(user):
         {
             "media_type": media_type,
             "display_name": media_type_readable_plural(media_type),
-            "saved_views": saved_views_by_type.get(media_type, []),
+            "saved_views": _mark_current_saved_views(
+                context.get("request"),
+                saved_views_by_type.get(media_type, []),
+            ),
         }
         for media_type in enabled_types
     ]

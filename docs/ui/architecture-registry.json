@@ -4386,6 +4386,29 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/savedViewHref.mjs": {
+      "components": [
+        "normalizedSavedViewPairs",
+        "sameViewPath",
+        "savedViewHrefMatches",
+        "markCurrentSavedViews"
+      ],
+      "register": "FILTERS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium against a running Django library: opening the Finished saved view highlighted it, reload kept it filtered and highlighted, clicking Movies cleared it; node tests cover reordered parameters, paging, encoding, differing paths and duplicate views."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 simulator, iOS 18.0, Expo Go: opened Movies from the drawer (2 items), applied the Finished saved view (1 item, Completed, Title) and returned to 2 items by tapping the parent again; the drawer marks the open view."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on Android; the same comparison also drives the Expo drawer through ShellSlot."
+        }
+      }
+    },
     "frontend/settings/homeScreenModel.js": {
       "components": [
         "format",

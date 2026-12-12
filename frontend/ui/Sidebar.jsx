@@ -200,6 +200,12 @@ function SavedViewGroup({
   const [menuAnchor, setMenuAnchor] = useState(null);
   const list = useRef(null);
 
+  // The sidebar survives in-place navigation and refreshes its model when the
+  // menu opens, so the current view's filters arrive after mount. The rows keep
+  // their local order (a reorder is saved asynchronously) and take the
+  // highlight from the latest model (#2294).
+  const currentViewId = item.views?.find(view => view.current)?.id;
+
   const toggle = () => {
     const next = !open;
     setOpen(next);
@@ -249,7 +255,8 @@ function SavedViewGroup({
       </Pressable>
     </HoverRow>
     {open ? <View ref={list} style={styles.savedViewList}>
-      {views.map(view => <SavedViewRow key={view.id} view={view} reordering={reordering}
+      {views.map(view => <SavedViewRow key={view.id} view={{ ...view, current: view.id === currentViewId }}
+        reordering={reordering}
         palette={palette} labels={labels} rowActions={rowActions} icons={icons}
         renderIcon={renderIcon} onNavigate={onNavigate}
         onMenu={rect => { setMenuAnchor(rect); setMenuFor(view.id); }} />)}

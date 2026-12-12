@@ -81,8 +81,10 @@ from app.tv_sort import (
 )
 from lists import smart_rules
 from users.models import (
+    SAVED_VIEW_PARAM,
     MediaSortChoices,
     MediaStatusChoices,
+    SavedView,
     relabel_author_sort_choice,
     relabel_end_date_sort_choice,
 )
@@ -1221,18 +1223,49 @@ def _sort_media_items_by_numeric_value(media_items, sort_direction, value_key):
     return [media for media, _value in with_values] + without_values
 
 
-def _resolve_media_list_preferences(request, route_media_type, comic_subview):
-    """Persist valid layout/sort preferences and prepare the matching sort choices."""
+def _saved_view_marker_valid(request, route_media_type):
+    """Say whether the URL names one of the viewer's saved views for this type.
+
+    A saved view applies its filters and presentation for this visit only;
+    it must not overwrite the ordinary last-used preferences (#2294).
+    """
+    raw = request.GET.get(SAVED_VIEW_PARAM)
+    if not raw or not raw.isdigit():
+        return False
+    return SavedView.objects.filter(
+        id=int(raw),
+        user=request.user,
+        media_type=route_media_type,
+    ).exists()
+
+
+def _resolve_media_list_preferences(request, route_media_type, comic_subview, persist=True):
+    """Resolve layout/sort preferences and prepare the matching sort choices.
+
+    With ``persist`` false (a saved view is open) the requested values are
+    validated and returned but never stored as the viewer's defaults.
+    """
     previous_sort = getattr(request.user, f"{route_media_type}_sort")
+
+    def _pref(field_name, new_value):
+        if persist:
+            return request.user.update_preference(field_name, new_value)
+        if new_value is None:
+            return getattr(request.user, field_name)
+        field = request.user._meta.get_field(field_name)
+        if field.choices and new_value not in [choice[0] for choice in field.choices]:
+            return getattr(request.user, field_name)
+        return new_value
+
     sorted_media_sort_choices = sorted(
         MediaSortChoices.choices,
         key=lambda choice: str(choice[1]).lower(),
     )
-    layout = request.user.update_preference(
+    layout = _pref(
         f"{route_media_type}_layout",
         request.GET.get("layout"),
     )
-    sort_filter = request.user.update_preference(
+    sort_filter = _pref(
         f"{route_media_type}_sort",
         request.GET.get("sort"),
     )
@@ -1264,7 +1297,7 @@ def _resolve_media_list_preferences(request, route_media_type, comic_subview):
     ):
         sort_filter = "title"  # Default fallback
         # Update the user's preference to the fallback
-        request.user.update_preference(f"{route_media_type}_sort", "title")
+        _pref(f"{route_media_type}_sort", "title")
         # Reset direction to the default for the fallback sort
         direction_param = None
     elif (
@@ -1272,7 +1305,7 @@ def _resolve_media_list_preferences(request, route_media_type, comic_subview):
         and effective_media_type not in NEXT_EPISODE_AIR_DATE_MEDIA_TYPES
     ):
         sort_filter = "title"  # Default fallback
-        request.user.update_preference(f"{route_media_type}_sort", "title")
+        _pref(f"{route_media_type}_sort", "title")
         direction_param = None
     elif (
         sort_filter == "author"
@@ -1280,7 +1313,7 @@ def _resolve_media_list_preferences(request, route_media_type, comic_subview):
     ):
         sort_filter = "title"  # Default fallback
         # Update the user's preference to the fallback
-        request.user.update_preference(f"{route_media_type}_sort", "title")
+        _pref(f"{route_media_type}_sort", "title")
         # Reset direction to the default for the fallback sort
         direction_param = None
     elif (
@@ -1291,14 +1324,14 @@ def _resolve_media_list_preferences(request, route_media_type, comic_subview):
         and effective_media_type not in POPULARITY_MEDIA_TYPES
     ):
         sort_filter = "title"
-        request.user.update_preference(f"{route_media_type}_sort", "title")
+        _pref(f"{route_media_type}_sort", "title")
         direction_param = None
 
     # Resolve and persist sort direction with the same preference flow as sort
     direction_pref = getattr(request.user, direction_field, None)
     if direction_param is not None:
         direction = BasicMedia.objects.resolve_direction(sort_filter, direction_param)
-        request.user.update_preference(direction_field, direction)
+        _pref(direction_field, direction)
     else:
         if sort_filter != previous_sort or direction_pref is None:
             direction = BasicMedia.objects.resolve_direction(sort_filter, None)
@@ -1306,7 +1339,7 @@ def _resolve_media_list_preferences(request, route_media_type, comic_subview):
             direction = BasicMedia.objects.resolve_direction(
                 sort_filter, direction_pref
             )
-        request.user.update_preference(direction_field, direction)
+        _pref(direction_field, direction)
     media_type = effective_media_type
 
     # Pre-filter sort choices to only include those valid for the current media type.
@@ -1711,8 +1744,14 @@ def media_list(request, media_type):
         if music_subview not in {"artists", "albums", "tracks"}:
             music_subview = "artists"
 
+    persist_preferences = not _saved_view_marker_valid(request, route_media_type)
     layout, sort_filter, direction, media_type, sorted_media_sort_choices = (
-        _resolve_media_list_preferences(request, route_media_type, comic_subview)
+        _resolve_media_list_preferences(
+            request,
+            route_media_type,
+            comic_subview,
+            persist=persist_preferences,
+        )
     )
 
     supports_untracked_status_filter = media_type not in {
@@ -1741,10 +1780,11 @@ def media_list(request, media_type):
                 value for value in raw_status_filter if value in allowed_status_values
             ),
         )
-        request.user.update_preference(
-            f"{route_media_type}_status",
-            ",".join(status_filter),
-        )
+        if persist_preferences:
+            request.user.update_preference(
+                f"{route_media_type}_status",
+                ",".join(status_filter),
+            )
     else:
         status_filter = persisted_status_filter
 

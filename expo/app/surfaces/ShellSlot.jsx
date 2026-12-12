@@ -15,6 +15,7 @@ import { Shell } from '../../../frontend/ui/Shell';
 import { Sidebar } from '../../../frontend/ui/Sidebar';
 import { renderNativeIcon } from '../iconRenderer';
 import SearchSlot from './SearchSlot';
+import { markCurrentSavedViews, sameViewPath } from '../../../frontend/ui/savedViewHref.mjs';
 import { getShellPageType, subscribeShellPageType, FloatingSearchContext, ShellLayoutContext } from './shellContext';
 import NativeShell from './NativeShell';
 import { horizontalContentPadding } from '../safeAreaSpacing.mjs';
@@ -105,12 +106,13 @@ function withGlyphs(model) {
 
 function markActive(model, activeHref) {
   if (!activeHref) return model;
-  const active = href => Boolean(href) && (href === activeHref
-    || (href !== '/' && activeHref.startsWith(href)));
   const mark = item => ({
     ...item,
-    active: active(item.href),
-    views: (item.views || []).map(view => ({ ...view, current: view.href === activeHref })),
+    // Compare pages, not full addresses: a library's parent href carries
+    // ?status=All while the active href carries the open view's filters
+    // (#2294), and the native route drops the web's trailing slash.
+    active: Boolean(item.href) && sameViewPath(item.href, activeHref),
+    views: markCurrentSavedViews(item.views || [], activeHref),
   });
   return {
     ...model,

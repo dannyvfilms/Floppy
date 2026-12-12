@@ -62,6 +62,7 @@ class SavedViewTests(TestCase):
                 "direction": ["desc"],
                 "layout": ["table"],
                 "status": ["Completed"],
+                "saved_view": [str(saved_view.id)],
             },
         )
 
@@ -106,21 +107,71 @@ class SavedViewTests(TestCase):
         response = self.client.get(reverse("medialist", args=["movie"]))
 
         self.assertContains(response, "My finished movies")
-        self.assertContains(response, f'href="{mine.get_absolute_url()}"')
+        self.assertContains(response, f'href="{mine.get_absolute_url().replace("&", "&amp;")}"')
         self.assertContains(response, reverse("saved_view_delete", args=[mine.id]))
         self.assertNotContains(response, "Someone else&#x27;s view")
 
-    def test_opening_a_saved_view_shows_its_filters(self):
-        """Clicking a saved view opens it, and the plain list keeps it as last used."""
-        saved_view = self._view("Finished", query="status=Completed&sort=score")
+    def test_opening_a_saved_view_shows_its_filters_without_overwriting_defaults(self):
+        """A saved view applies for this visit without becoming last used (#2294)."""
+        self.user.movie_status = "Planning"
+        self.user.movie_sort = "title"
+        self.user.movie_layout = "grid"
+        self.user.save()
+        saved_view = self._view("Finished", query="status=Completed&sort=score&layout=table")
 
         response = self.client.get(saved_view.get_absolute_url())
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'aria-current="page"')
+        self.assertEqual(response.context["current_sort"], "score")
+        self.assertEqual(response.context["current_layout"], "table")
+        self.assertEqual(response.context["media_list_filter_state"]["status"], ["Completed"])
         self.user.refresh_from_db()
-        self.assertEqual(self.user.movie_status, "Completed")
-        self.assertEqual(self.user.movie_sort, "score")
+        self.assertEqual(self.user.movie_status, "Planning")
+        self.assertEqual(self.user.movie_sort, "title")
+        self.assertEqual(self.user.movie_layout, "grid")
+
+    def test_saved_view_url_names_the_view(self):
+        """The marker lets the list tell a saved view from ordinary browsing."""
+        saved_view = self._view("Finished", query="status=Completed")
+
+        parsed = urlparse(saved_view.get_absolute_url())
+        self.assertEqual(parse_qs(parsed.query)["saved_view"], [str(saved_view.id)])
+
+    def test_parent_link_clears_the_persisted_status(self):
+        """The sidebar parent's explicit All beats the last-used status (#2294)."""
+        self.user.movie_status = "Completed"
+        self.user.save()
+
+        response = self.client.get(reverse("medialist", args=["movie"]) + "?status=All")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["media_list_filter_state"]["status"], [])
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.movie_status, "")
+
+    def test_saved_view_is_current_with_reordered_params(self):
+        """Active indication compares effective filters, not the raw address."""
+        saved_view = self._view("Finished", query="status=Completed&sort=score")
+
+        response = self.client.get(
+            reverse("medialist", args=["movie"]) + "?sort=score&page=2&status=Completed",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'aria-current="page"')
+
+    def test_only_the_first_of_identical_saved_views_is_current(self):
+        """Two views with the same filters must not both look selected."""
+        self._view("First", query="status=Completed")
+        self._view("Second", position=1, query="status=Completed")
+
+        response = self.client.get(
+            reverse("medialist", args=["movie"]) + "?status=Completed",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content.decode().count('aria-current="page"'), 1)
 
     def test_delete_removes_the_view_and_returns(self):
         """Delete removes the view and goes back to the page it was on."""
