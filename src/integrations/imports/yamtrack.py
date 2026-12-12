@@ -1,7 +1,9 @@
 import datetime
+import gzip
 import json
 import logging
 from collections import defaultdict
+from contextlib import suppress
 from csv import DictReader
 from decimal import Decimal, InvalidOperation
 from io import TextIOWrapper
@@ -52,6 +54,7 @@ logger = logging.getLogger(__name__)
 
 YAMTRACK_IMPORT_BATCH_SIZE = 500
 MAX_PROVIDER_EPISODE_ID_LENGTH = app.models.Item._meta.get_field("provider_episode_id").max_length
+GZIP_MAGIC = b"\x1f\x8b"
 _MEDIA_IMPORT_TYPES = (
     *MediaTypes.values,
     "music_artist",
@@ -401,18 +404,31 @@ class YamtrackImporter:
         return imported_counts, deduplicated_messages
 
     def _iter_rows(self):
-        """Yield CSV rows from the seekable staged file without materializing it."""
+        """Yield CSV rows from the seekable staged file without materializing it.
+
+        Scheduled backups are gzip-compressed, so the gzip signature is
+        detected here rather than trusting the upload's filename. Older plain
+        CSV backups keep importing unchanged.
+        """
         self.file.seek(0)
-        text_file = TextIOWrapper(self.file, encoding="utf-8", newline="")
+        compressed = self.file.read(2) == GZIP_MAGIC
+        self.file.seek(0)
+        stream = (
+            gzip.GzipFile(fileobj=self.file, mode="rb") if compressed else self.file
+        )
+        text_file = TextIOWrapper(stream, encoding="utf-8", newline="")
         try:
             yield from DictReader(text_file)
-        except UnicodeDecodeError as error:
-            msg = "Invalid file format. Please upload a CSV file."
+        except (UnicodeDecodeError, EOFError, OSError) as error:
+            msg = "Invalid file format. Please upload a CSV or gzip-compressed CSV file."
             raise MediaImportError(msg) from error
         finally:
             # The task owns the binary file and closes it after the importer;
             # detach here so a wrapper created for a pass does not close it.
-            text_file.detach()
+            stream = text_file.detach()
+            if compressed:
+                with suppress(OSError):
+                    stream.close()
 
     def _process_phase(self, phase):
         """Process one dependency-safe row phase from the staged CSV."""

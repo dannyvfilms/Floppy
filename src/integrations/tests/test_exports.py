@@ -1,4 +1,5 @@
 import csv
+import gzip
 import json
 from datetime import UTC, datetime
 from io import StringIO
@@ -60,7 +61,9 @@ class BackupDirectoryTests(SimpleTestCase):
                     ):
                         path = Path(exports.write_backup(user))
                     self.assertEqual(path.parent, root / "user:42")
-                    self.assertEqual(path.read_text(), "data\n")
+                    self.assertEqual(path.suffix, ".gz")
+                    with gzip.open(path, "rt") as backup:
+                        self.assertEqual(backup.read(), "data\n")
 
     def test_normal_username_keeps_existing_backup_location(self):
         with TemporaryDirectory() as temporary, override_settings(BACKUP_DIR=temporary):
@@ -1226,8 +1229,11 @@ class AtomicBackupPublicationTests(SimpleTestCase):
                 first = Path(exports.write_backup(self.user))
                 second = Path(exports.write_backup(self.user))
             self.assertNotEqual(first, second)
-            self.assertEqual(first.read_text(), "x\n")
-            self.assertEqual(second.read_text(), "x\n")
+            for backup in (first, second):
+                self.assertEqual(backup.suffix, ".gz")
+                self.assertTrue(backup.read_bytes().startswith(b"\x1f\x8b"))
+                with gzip.open(backup, "rt") as text:
+                    self.assertEqual(text.read(), "x\n")
             self.assertEqual(first.stat().st_mode & 0o777, 0o600)
             self.assertEqual(len(list(first.parent.iterdir())), 2)
 
