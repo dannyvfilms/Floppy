@@ -1,3 +1,4 @@
+import { Badge } from './Badge';
 import { actionIcons } from './actionIcons';
 import { Icon } from './Icon';
 import { Title } from './Title';
@@ -35,6 +36,29 @@ const defaultLabels = {
   close: 'Close options',
   closeAction: 'Close',
 };
+
+// A choice can stay visible in an editor instead of being hidden behind a
+// trigger. Both paths use the same checked state, label and disabled behavior.
+export function SelectOption({ label, detail, selectedLabel, checked, disabled, multiple, onPress, palette }) {
+  const colors = { ...defaultPalette, ...palette };
+  const described = Boolean(selectedLabel);
+  return <Pressable accessibilityRole={multiple ? 'checkbox' : 'radio'}
+    accessibilityLabel={label} accessibilityHint={detail} aria-checked={checked}
+    accessibilityState={{ checked, disabled }} disabled={disabled} onPress={onPress}
+    style={({ pressed }) => described ? [styles.choice, {
+      backgroundColor: colors.surface, borderColor: checked ? colors.accent : colors.border,
+      borderRadius: colors.radius ?? 10, opacity: pressed ? 0.8 : 1,
+    }] : [styles.option, checked && { backgroundColor: colors.surfaceStrong },
+      pressed && !disabled && { backgroundColor: colors.surfaceMuted }, disabled && { opacity: 0.5 }]}>
+    {described ? <View style={styles.choiceBody}>
+      <Text numberOfLines={2} style={[styles.choiceLabel, { color: colors.text }]}>{label}</Text>
+      {detail ? <Text style={[styles.choiceDetail, { color: colors.textMuted }]}>{detail}</Text> : null}
+    </View> : <Text style={[styles.optionText, { color: checked ? colors.text : colors.textSecondary }]}>{label}</Text>}
+    {checked && (described ? <Badge label={selectedLabel} size="sm" tone="outline"
+      palette={{ outline: { color: colors.textSecondary, borderColor: colors.surfaceMuted, borderWidth: 1 } }} />
+      : <Text style={[styles.check, { color: colors.accent }]}>✓</Text>)}
+  </Pressable>;
+}
 
 /**
  * Shared preference dropdown. The caller owns the value and receives the same
@@ -86,14 +110,8 @@ export function SelectField({
 
   const choices = options.map(option => {
     const active = multiple ? selectedValues.includes(option.value) : option.value === value;
-    return <Pressable key={option.value} accessibilityRole={multiple ? 'checkbox' : 'radio'}
-      accessibilityLabel={option.label} aria-checked={active} accessibilityState={{ checked: active, disabled: option.disabled || disabled }}
-      disabled={option.disabled || disabled} onPress={() => choose(option)}
-      style={({ pressed }) => [styles.option, active && { backgroundColor: colors.surfaceStrong },
-        pressed && !option.disabled && { backgroundColor: colors.surfaceMuted }, option.disabled && { opacity: 0.5 }]}>
-      <Text style={[styles.optionText, { color: active ? colors.text : colors.textSecondary }]}>{option.label}</Text>
-      {active ? <Text style={[styles.check, { color: colors.accent }]}>✓</Text> : null}
-    </Pressable>;
+    return <SelectOption key={option.value} multiple={multiple} label={option.label}
+      checked={active} disabled={option.disabled || disabled} palette={colors} onPress={() => choose(option)} />;
   });
 
   return <View style={styles.field} testID={testID}>
@@ -153,6 +171,10 @@ export function SelectField({
 }
 
 const styles = StyleSheet.create({
+  choice: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, padding: 12 },
+  choiceBody: { flex: 1, minWidth: 0, gap: 2 },
+  choiceLabel: { fontSize: 13, fontWeight: '600' },
+  choiceDetail: { fontSize: 11 },
   field: { gap: 4 },
   label: { fontSize: 12, fontWeight: '600' },
   help: { fontSize: 12, lineHeight: 17 },

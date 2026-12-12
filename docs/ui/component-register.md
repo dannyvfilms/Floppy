@@ -1785,3 +1785,10 @@ Chromium desktop and phone cover the episode adapter, activity and time panel.
 Expo Go on iPhone 16 Pro, Duo cover and Android API 35 exercises the editor hosts
 in AppFrame with local models. Browser form interactions and simulated API errors
 are separate from device rendering evidence.
+
+**SET-PREFERENCES / MUSIC** · React-owned SelectOption supplies checked and
+disabled states for SelectField and the always-visible album release choices.
+A selected release keeps its In use badge and exposes radio semantics. The
+browser uses the existing compact options. Chromium covers desktop and phone.
+Expo Go covers the release list on 16 Pro, Duo cover and Android API 35. No
+local release row remains. Device screen reader behavior needs separate review.

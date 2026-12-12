@@ -19,6 +19,7 @@ async function loadRenderer() {
       export { default as React, act } from 'react';
       export { createRoot } from 'react-dom/client';
       export { renderToStaticMarkup } from 'react-dom/server';
+      export { SelectOption } from './frontend/ui/SelectField';
       export { EditorActions } from './frontend/ui/MediaCardFormControls';
       export { PodcastEpisodeManager } from './frontend/ui/PodcastEpisodeManager';
       export { TrackTimeSteppers } from './frontend/ui/trackDatePanels';
@@ -55,7 +56,7 @@ async function loadRenderer() {
 
 const {
   React, act, createRoot, renderToStaticMarkup, DetailView, ExpandableRow, setActiveAuthSession,
-  EditorActions, PodcastEpisodeManager, TrackTimeSteppers, TrackingModal, TrackForm,
+  SelectOption, EditorActions, PodcastEpisodeManager, TrackTimeSteppers, TrackingModal, TrackForm,
   MusicScreen, RatingCriteriaSheet, RatingScaleEditor, ListDestinationRows, useDiscoverSurface, ListForm, ListInformationModal, CollectionCopyDialog, ProgressDialog,
   loadDetailModel, featureIdentity, useDetailFeatures, loadCollectionEntries,
 } = await loadRenderer();
@@ -349,4 +350,16 @@ test('the shared time stepper does not repeat the calendar below the date row', 
   }));
   assert.match(body, /Later minute/i);
   assert.doesNotMatch(body, /November|Previous month/i);
+});
+
+test('release and compact selector choices expose selection and disabled state', () => {
+  for (const selectedLabel of [undefined, 'In use']) {
+    const body = renderToStaticMarkup(React.createElement(SelectOption, {
+      label: 'First release', checked: true, disabled: true, selectedLabel,
+    }));
+    assert.match(body, /role="radio"/);
+    assert.match(body, /aria-checked="true"/);
+    assert.match(body, /aria-disabled="true"/);
+    assert.match(body, selectedLabel ? /In use/ : /✓/);
+  }
 });

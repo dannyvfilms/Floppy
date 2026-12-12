@@ -12,6 +12,7 @@ import { Badge } from '../../../frontend/ui/Badge';
 import { Button } from '../../../frontend/ui/Button';
 import { GroupedRow, RowGroup } from '../../../frontend/ui/GroupedRows';
 import { TrackDateRow } from '../../../frontend/ui/TrackDateRow';
+import { SelectOption } from '../../../frontend/ui/SelectField';
 import { TrackForm } from '../../../frontend/ui/TrackForm';
 import { EditorActions } from '../../../frontend/ui/MediaCardFormControls';
 import { renderMonthYearWheels, renderTimeWheels } from '../surfaces/TrackDatePanels';
@@ -667,19 +668,9 @@ export function ReleasePickerModal({ open, title, state, onSelect, onClose }) {
     {state.error ? <Text style={styles.emptyText}>{state.error}</Text> : null}
     {!state.loading && !state.error && !state.releases.length
       ? <Text style={styles.emptyText}>No releases found for this album.</Text> : null}
-    {state.releases.map(release => {
-      const selected = release.id === state.selectedId;
-      return <Pressable key={release.id} accessibilityRole="button" accessibilityState={{ selected }}
-        disabled={state.saving} accessibilityLabel={release.title}
-        onPress={() => onSelect(release)}
-        style={({ pressed }) => [styles.browseRow, selected && styles.browseSelected, pressed && styles.browsePressed]}>
-        <View style={styles.browseCopy}>
-          <Text numberOfLines={2} style={styles.historyDate}>{release.title}</Text>
-          {release.detail ? <Text style={styles.historyMeta}>{release.detail}</Text> : null}
-        </View>
-        {selected ? <Badge label="In use" size="sm" tone="outline" palette={outlinePalette} /> : null}
-      </Pressable>;
-    })}
+    {state.releases.map(release => <SelectOption key={release.id} label={release.title}
+      detail={release.detail} selectedLabel="In use" checked={release.id === state.selectedId}
+      disabled={state.saving} palette={{ ...palette, radius: radius.md }} onPress={() => onSelect(release)} />)}
   </SheetModal>;
 }
 
@@ -838,7 +829,6 @@ const styles = StyleSheet.create({
   progressValue: { color: palette.text, fontSize: 14, fontWeight: '700' },
   progressCopy: { color: palette.textMuted, fontSize: 12 },
   browseRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderWidth: 1, borderColor: palette.border, borderRadius: radius.md, backgroundColor: palette.surface, padding: spacing.md },
-  browseSelected: { borderColor: palette.accent },
   browsePressed: { opacity: 0.8 },
   browseCopy: { flex: 1, minWidth: 0, gap: 2 },
   loadMore: { flexDirection: 'row', justifyContent: 'center', paddingTop: spacing.sm },

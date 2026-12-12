@@ -827,21 +827,22 @@
     },
     "frontend/ui/SelectField.jsx": {
       "components": [
-        "SelectField"
+        "SelectField",
+        "SelectOption"
       ],
       "register": "SET-PREFERENCES",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Expo Preferences Currency saved/restored, Home Label appearance saved/restored, Access expiry and permissions prepared at 375x812. Native manual entry opts into trigger and label styles; defaults unchanged. Exact dropdown geometry parity incomplete."
+          "status": "verified",
+          "evidence": "Chromium matched the existing single-choice menu on phone and desktop. Expo Preferences Currency saved/restored, Home Label appearance saved/restored, Access expiry and permissions prepared at 375x812. Native manual entry opts into trigger and label styles; defaults unchanged. Exact dropdown geometry parity incomplete."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "Album release choices inspected in Expo Go on 16 Pro and Duo cover."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "Album release choices inspected in Expo Go on Android API 35."
         }
       }
     },

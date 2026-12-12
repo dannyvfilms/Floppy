@@ -1892,3 +1892,7 @@ uses renderBrowseSheet. The native listen and play editor shares TrackDateRow wi
 Tracking. `frontend/ui/trackDatePanels.jsx` requests the time-only DateTimePicker
 for Android and browser steppers. The iOS adapter supplies wheels. DetailChildren
 owns the grouped history body across browser action and native sheet hosts.
+
+SelectField owns SelectOption in `frontend/ui/SelectField.jsx`. Use its
+selected label and detail for a visible set of choices like ReleasePickerModal.
+MusicParts retains the request callbacks and selected release identifier.
