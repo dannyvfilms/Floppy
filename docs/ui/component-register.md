@@ -1760,3 +1760,5 @@ AppFrame owns the native signed-in shell boundary. PreviewFrame reuses it for Li
 Chromium desktop and phone fixtures cover all four bodies. iOS Expo Go covers 16 Pro and Duo cover. Android Expo Go covers API 35. These previews exercise local data, excluding persistence and Django form submission.
 
 List Details uses the shared React FloatingActionButton. The iOS FloatingActionTrigger keeps the glass treatment and offsets from the shell pane once. The Android trigger and browser positioning already use the content edge. Shell review covers the list button and all four browse sheets on Duo cover, 16 Pro and API 35.
+
+**RATING / TRACK — rating editors.** RatingSheet, RatingCriteriaSheet, RatingScaleEditor and the TrackDialog → TrackForm adapter are React-owned. Browser hosts keep their centered or mobile dialog and native editors use a full adaptive sheet. Keep web launchers until the remaining chip and Preferences menu migrate. The shell preview covers the editors in Expo Go on iPhone 16 Pro, Duo cover and Android API 35. Chromium desktop and phone fixtures cover the browser host separately.

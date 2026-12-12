@@ -10,6 +10,7 @@ import { useSettingsResource } from './useSettingsResource';
 import SettingsSaveBar from './SettingsSaveBar';
 import { RatingScaleEditor } from '../../../frontend/ui/RatingScaleEditor';
 import { draftFromScale, draftPayload, newDraft } from '../../../frontend/ui/ratingScaleModel';
+import { renderRatingSheet } from '../components/AdaptivePresentationSheet';
 import { renderNumberWheel } from './TrackDatePanels';
 
 export const surface = {
@@ -352,7 +353,7 @@ function PreferencesForm({ transport, payload, lists, reload, onOpenCards }) {
   return <>
     <RatingScaleEditor open={Boolean(draft)} draft={draft} onChange={setDraft} onSave={saveScale}
       onDelete={deleteScale} onClose={() => setDraft(null)} busy={scaleBusy} error={scaleError}
-      palette={settingsPalette} renderWheel={renderNumberWheel} />
+      palette={settingsPalette} renderRatingSheet={renderRatingSheet} renderWheel={renderNumberWheel} />
     <SettingsPreferencesView
     heading={false}
     SaveBar={SettingsSaveBar}

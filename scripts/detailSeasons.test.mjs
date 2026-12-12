@@ -19,6 +19,8 @@ async function loadRenderer() {
       export { default as React, act } from 'react';
       export { createRoot } from 'react-dom/client';
       export { renderToStaticMarkup } from 'react-dom/server';
+      export { RatingCriteriaSheet } from './frontend/ui/RatingCriteriaSheet';
+      export { RatingScaleEditor } from './frontend/ui/RatingScaleEditor';
       export { ListForm } from './frontend/ui/ListFormView';
       export { ListInformationModal } from './frontend/ui/ListInformation';
       export { CollectionCopyDialog } from './frontend/ui/CollectionCopies';
@@ -47,7 +49,7 @@ async function loadRenderer() {
 
 const {
   React, act, createRoot, renderToStaticMarkup, DetailView, ExpandableRow, setActiveAuthSession,
-  ListDestinationRows, useDiscoverSurface, ListForm, ListInformationModal, CollectionCopyDialog, ProgressDialog,
+  RatingCriteriaSheet, RatingScaleEditor, ListDestinationRows, useDiscoverSurface, ListForm, ListInformationModal, CollectionCopyDialog, ProgressDialog,
   loadDetailModel, featureIdentity, useDetailFeatures, loadCollectionEntries,
 } = await loadRenderer();
 
@@ -230,4 +232,28 @@ test('browse sheets keep their content and dismissal with exactly one host', () 
     assert.ok(markup.includes(content), title);
     assert.doesNotMatch(markup, /role="dialog"/);
   }
+});
+
+test('rating presentations keep grouped fields, independent cancel and commit actions, and delete', () => {
+  const scale = { id: 2, name: 'Film score', tiers: 1,
+    criteria: [{ id: 1, name: 'Story', min: 0, max: 10, weight: 1 }] };
+  const calls = [];
+  let sheet;
+  const props = { open: true, palette: {}, onClose: () => calls.push('done'), onCancel: () => calls.push('cancel'),
+    renderRatingSheet: presentation => { sheet = presentation; return presentation.children; } };
+  const body = renderToStaticMarkup(React.createElement(RatingCriteriaSheet, { ...props, scale, values: {} }));
+  assert.match(body, /Story/);
+  assert.equal(sheet.subtitle, scale.name);
+  assert.match(renderToStaticMarkup(sheet.actions), /Done/);
+  sheet.onClose();
+  const [cancel, done] = sheet.actions.props.children;
+  cancel.props.children.props.onPress();
+  done.props.children.props.onPress();
+  assert.deepEqual(calls, ['cancel', 'cancel', 'done']);
+
+  const editor = renderToStaticMarkup(React.createElement(RatingScaleEditor, {
+    ...props, draft: scale, onDelete: () => {}, busy: true,
+  }));
+  assert.match(editor, /Delete Rating Scale/);
+  assert.equal(sheet.actions.props.children[1].props.children.props.disabled, true);
 });

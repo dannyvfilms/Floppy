@@ -42,7 +42,7 @@ const DEFAULT_LABELS = {
 // Props only: the adapter owns the draft, saving and deleting.
 export function RatingScaleEditor({
   open, draft, onChange, onSave, onClose, onDelete, busy = false, error = '', palette,
-  labels: suppliedLabels, renderWheel,
+  labels: suppliedLabels, renderWheel, renderRatingSheet,
 }) {
   const labels = { ...DEFAULT_LABELS, ...suppliedLabels };
   const [picker, setPicker] = useState(null);
@@ -129,7 +129,7 @@ export function RatingScaleEditor({
     </View>;
   };
 
-  return <RatingSheet open={open} palette={palette} onClose={onClose} closeLabel={labels.close}
+  return <RatingSheet renderSheet={renderRatingSheet} open={open} palette={palette} onClose={onClose} closeLabel={labels.close}
     title={draft.id ? labels.editTitle : labels.newTitle} subtitle={labels.subtitle}
     primaryLabel={busy ? labels.saving : labels.save} onPrimary={save} primaryBusy={busy} cancelLabel={labels.cancel}
     danger={draft.id && onDelete ? <View style={styles.deleteBlock}>
@@ -167,7 +167,7 @@ export function RatingScaleEditor({
 
 const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 50 },
-  nameInput: { flex: 1, minWidth: 40, fontSize: 17, paddingVertical: 8 },
+  nameInput: { flex: 1, width: 0, minWidth: 40, fontSize: 17, paddingVertical: 8 },
   iconButton: { width: 24, height: 28, alignItems: 'center', justifyContent: 'center' },
   rangeLabel: { fontSize: 14 },
   pill: { borderRadius: 17, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 5, minWidth: 48, alignItems: 'center' },

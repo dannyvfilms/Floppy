@@ -1337,15 +1337,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Rendered in the shared TrackDialog by mountTrackForm for card, detail and episode Track popups. Episode runtime arrives asynchronously through the web adapter; the shared form preserves user edits. Song and podcast dialogs receive server-owned preview and history through the adapter while their fallback is hidden. Chromium verified the original Floppy address and owner on a new episode watch, a movie watch with its default end date, and a Completed movie tracker with an intentionally empty end date. The asynchronous runtime interaction is unverified."
+          "evidence": "Rendered in the shared TrackDialog by mountTrackForm for card, detail and episode Track popups. Episode runtime arrives asynchronously through the web adapter; the shared form preserves user edits. Song and podcast dialogs receive server-owned preview and history through the adapter while their fallback is hidden. Chromium verified the original Floppy address and owner on a new episode watch, a movie watch with its default end date, and a Completed movie tracker with an intentionally empty end date. The asynchronous runtime interaction is unverified. Inspected the criteria editor with local data in Chromium desktop and phone. Isolated rating content inside the shell only. Nested Tracking flow not exercised."
         },
         "ios": {
           "status": "verified",
-          "evidence": "On iOS Simulator, the ordinary episode Track form recorded a new watch at the addressed Floppy ID. The authenticated API returned the original owner and the count increased from three to four. A Completed movie with a cleared end date saved with zero dated plays. Card placement has separate verification needs."
+          "evidence": "On iOS Simulator, the ordinary episode Track form recorded a new watch at the addressed Floppy ID. The authenticated API returned the original owner and the count increased from three to four. A Completed movie with a cleared end date saved with zero dated plays. Card placement has separate verification needs. Inspected the criteria editor with local data in Expo Go on Duo cover and iPhone 16 Pro. Isolated rating content inside the shell only. Nested Tracking flow not exercised."
         },
         "android": {
           "status": "verified",
-          "evidence": "On Android Emulator, the ordinary episode Track form recorded a new watch at the addressed Floppy ID. The authenticated API returned the original owner and the count increased from three to four. A Completed movie with a cleared end date saved with zero dated plays. Card placement has separate verification needs."
+          "evidence": "On Android Emulator, the ordinary episode Track form recorded a new watch at the addressed Floppy ID. The authenticated API returned the original owner and the count increased from three to four. A Completed movie with a cleared end date saved with zero dated plays. Card placement has separate verification needs. Inspected the criteria editor with local data in Expo Go on Android API 35. Isolated rating content inside the shell only. Nested Tracking flow not exercised."
         }
       }
     },
@@ -1357,15 +1357,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "The browser adapter retains its Track dialog; Expo web embeds TrackDialog in the Detail presentation sheet for card actions. The new card sheet has not had a browser interaction pass."
+          "evidence": "The browser adapter retains its Track dialog; Expo web embeds TrackDialog in the Detail presentation sheet for card actions. The new card sheet has not had a browser interaction pass. Inspected the criteria editor with local data in Chromium desktop and phone. Isolated rating content inside the shell only. Nested Tracking flow not exercised."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "Detail and MediaCardSlot embed TrackDialog in the presentation sheet; the card dialog and its save, delete and tab interactions are not runtime verified on iOS."
+          "evidence": "Detail and MediaCardSlot embed TrackDialog in the presentation sheet; the card dialog and its save, delete and tab interactions are not runtime verified on iOS. Inspected the criteria editor with local data in Expo Go on Duo cover and iPhone 16 Pro. Isolated rating content inside the shell only. Nested Tracking flow not exercised."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Detail and MediaCardSlot embed TrackDialog in the presentation sheet; the card dialog and its save, delete and tab interactions are not runtime verified on Android."
+          "evidence": "Detail and MediaCardSlot embed TrackDialog in the presentation sheet; the card dialog and its save, delete and tab interactions are not runtime verified on Android. Inspected the criteria editor with local data in Expo Go on Android API 35. Isolated rating content inside the shell only. Nested Tracking flow not exercised."
         }
       }
     },
@@ -4297,15 +4297,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Rendered in Chromium at desktop (1280 px) and phone (390 px) width from the Preferences Rating Scale menu; throwaway database and test login. Creating, editing, tier moves and saving were exercised. Chromium also verified the content-fitting Statistics Preferences sheet."
+          "evidence": "Rendered in Chromium at desktop (1280 px) and phone (390 px) width from the Preferences Rating Scale menu; throwaway database and test login. Creating, editing, tier moves and saving were exercised. Chromium also verified the content-fitting Statistics Preferences sheet. Inspected the criteria and scale editors with local data in Chromium desktop and phone."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Ran in Expo Go on the iPhone 16e simulator (iOS 18.6) against the local server with a throwaway account: presented as a full-width sheet for the scale editor and the rating sheet."
+          "evidence": "Ran in Expo Go on the iPhone 16e simulator (iOS 18.6) against the local server with a throwaway account: presented as a full-width sheet for the scale editor and the rating sheet. Inspected the criteria and scale editors with local data in Expo Go on Duo cover and iPhone 16 Pro."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export; no runtime pass."
+          "status": "verified",
+          "evidence": "Inspected the criteria and scale editors with local data in Expo Go on Android API 35."
         }
       }
     },
@@ -4317,15 +4317,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Rendered in Chromium at desktop (1280 px) and phone (390 px) width from the Preferences Rating Scale menu; throwaway database and test login. Creating, editing, tier moves and saving were exercised."
+          "evidence": "Rendered in Chromium at desktop (1280 px) and phone (390 px) width from the Preferences Rating Scale menu; throwaway database and test login. Creating, editing, tier moves and saving were exercised. Inspected the scale editor with local data in Chromium desktop and phone."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Ran in Expo Go on the iPhone 16e simulator (iOS 18.6) against the local server with a throwaway account: Settings, Preferences, Rating Scale: Edit Rating Scale with weight tiers, drag handles, tier arrows and the range wheel."
+          "evidence": "Ran in Expo Go on the iPhone 16e simulator (iOS 18.6) against the local server with a throwaway account: Settings, Preferences, Rating Scale: Edit Rating Scale with weight tiers, drag handles, tier arrows and the range wheel. Inspected the scale editor with local data in Expo Go on Duo cover and iPhone 16 Pro."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export; no runtime pass."
+          "status": "verified",
+          "evidence": "Inspected the scale editor with local data in Expo Go on Android API 35."
         }
       }
     },
@@ -4338,15 +4338,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Rendered in Chromium at desktop and phone width from the Track modal and the detail rating chip; criteria values, live overall, manual override and Use calculated were exercised."
+          "evidence": "Rendered in Chromium at desktop and phone width from the Track modal and the detail rating chip; criteria values, live overall, manual override and Use calculated were exercised. Inspected the criteria editor with local data in Chromium desktop and phone."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Ran in Expo Go on the iPhone 16e simulator (iOS 18.6) against the local server with a throwaway account: the Edit Entry score row as a button, the sheet with Overall, Calculated, Override and Use calculated score, and criterion values."
+          "evidence": "Ran in Expo Go on the iPhone 16e simulator (iOS 18.6) against the local server with a throwaway account: the Edit Entry score row as a button, the sheet with Overall, Calculated, Override and Use calculated score, and criterion values. Inspected the criteria editor with local data in Expo Go on Duo cover and iPhone 16 Pro."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export; no runtime pass."
+          "status": "verified",
+          "evidence": "Inspected the criteria editor with local data in Expo Go on Android API 35."
         }
       }
     },

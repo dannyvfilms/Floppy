@@ -258,3 +258,5 @@ See `frontend/ui/CalendarLinks.jsx` for responsive switches and `frontend/ui/Lis
 ### Browse sheets
 
 Use `renderBrowseSheet` in `expo/app/components/AdaptivePresentationSheet.jsx` for native list, progress and copy dialogs. Read panels use sheet scrolling. Editors provide their own scroll view and footer. Keep the action and dismissal callbacks in the feature.
+
+Custom scores use `frontend/ui/RatingCriteriaSheet.jsx` in detail and tracking. Preferences edits their scale with `frontend/ui/RatingScaleEditor.jsx`. Both use RatingSheet for actions. Expo passes `renderRatingSheet` from `expo/app/components/AdaptivePresentationSheet.jsx` for host geometry, system dismissal and keyboard scrolling.
