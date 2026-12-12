@@ -363,8 +363,10 @@
   "title": "Sample Movie",
   "tracking": {
     "max_progress": 1,
+    "max_progress_volumes": null,
     "notes": "",
     "progress": 1,
+    "progress_volumes": null,
     "score": 7.0,
     "status": "In progress"
   },
@@ -387,11 +389,13 @@
         "source": "tmdb"
       },
       "max_progress": 1,
+      "max_progress_volumes": null,
       "media_type": "movie",
       "notes": "",
       "progress": 1,
       "progress_is_percentage": false,
       "progress_unit": null,
+      "progress_volumes": null,
       "reading_time": null,
       "scale_max": 10,
       "score": 7.0,

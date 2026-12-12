@@ -113,6 +113,7 @@ MEDIA_MODIFIABLE_FIELDS = {
         "score",
         "status",
         "progress",
+        "progress_volumes",
         "start_date",
         "end_date",
         "notes",
@@ -882,6 +883,26 @@ def _validate_status(filtered_body):
     return filtered_body, None
 
 
+def _validate_progress_volumes(filtered_body):
+    """Validate the manga-only volume counter: integer >= 0, or null to clear."""
+    value = filtered_body["progress_volumes"]
+    if value in (None, ""):
+        filtered_body["progress_volumes"] = None
+        return filtered_body, None
+    if isinstance(value, bool):
+        return filtered_body, "Invalid progress_volumes value."
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return filtered_body, "Invalid progress_volumes value."
+    if isinstance(value, (float, Decimal)) and value != number:
+        return filtered_body, "Invalid progress_volumes value."
+    if number < 0:
+        return filtered_body, "Invalid progress_volumes value."
+    filtered_body["progress_volumes"] = number
+    return filtered_body, None
+
+
 def _validate_dates(filtered_body):
     """Validate and convert date fields."""
     if "start_date" in filtered_body:
@@ -935,6 +956,11 @@ def validate_body(body, media_type):
             filtered_body, error = _validate_status(filtered_body)
             if error:
                 return filtered_body, error
+
+    if "progress_volumes" in filtered_body:
+        filtered_body, error = _validate_progress_volumes(filtered_body)
+        if error:
+            return filtered_body, error
 
     filtered_body, error = _validate_dates(filtered_body)
     if error:

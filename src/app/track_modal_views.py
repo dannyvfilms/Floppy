@@ -362,6 +362,7 @@ def track_modal_field_groups(form, *, hidden_field_names, metadata_field_names=N
             "score",
             "status",
             "progress",
+            "progress_volumes",
             "reading_time",
             "start_date",
             "end_date",

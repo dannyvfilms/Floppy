@@ -439,6 +439,59 @@ class MediaDetailsViewTests(TestCase):
         item.refresh_from_db()
         self.assertEqual(item.genres, ["Comedy", "Romance"])
 
+    @patch("app.providers.services.get_media_metadata")
+    def test_manga_detail_shows_volume_progress_beside_chapters(
+        self,
+        mock_get_metadata,
+    ):
+        mock_get_metadata.return_value = {
+            "media_id": "volume-detail",
+            "title": "Volume Manga",
+            "media_type": MediaTypes.MANGA.value,
+            "source": Sources.MAL.value,
+            "source_url": "https://myanimelist.net/manga/volume-detail",
+            "image": "http://example.com/image.jpg",
+            "synopsis": "Test synopsis",
+            "max_progress": 64,
+            "max_progress_volumes": 10,
+            "genres": [],
+            "details": {},
+            "related": {},
+            "cast": [],
+            "crew": [],
+            "studios_full": [],
+        }
+        item = Item.objects.create(
+            media_id="volume-detail",
+            source=Sources.MAL.value,
+            media_type=MediaTypes.MANGA.value,
+            title="Volume Manga",
+            image="http://example.com/image.jpg",
+        )
+        Manga.objects.create(
+            item=item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+            progress=20,
+            progress_volumes=3,
+        )
+
+        response = self.client.get(
+            reverse(
+                "media_details",
+                kwargs={
+                    "source": Sources.MAL.value,
+                    "media_type": MediaTypes.MANGA.value,
+                    "media_id": item.media_id,
+                    "title": "volume-manga",
+                },
+            ),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Progress: 20/64", html=False)
+        self.assertContains(response, "Vol. 3/10", html=False)
+
     @patch("app.providers.services.session.get")
     def test_media_details_renders_service_unavailable_page_when_tmdb_is_unreachable(
         self,

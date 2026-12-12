@@ -100,6 +100,7 @@ class MediaCoreTests(FloppyApiTestCase):
                     "scored_at",
                     "status",
                     "progress",
+                    "progress_volumes",
                     "episodes_left",
                     "total_episodes_left",
                     "progress_scope",
@@ -961,6 +962,7 @@ class MediaCoreTests(FloppyApiTestCase):
                 "media_type",
                 "title",
                 "max_progress",
+                "max_progress_volumes",
                 "episodes_left",
                 "total_episodes_left",
                 "image",
@@ -2306,6 +2308,7 @@ class MediaCoreTests(FloppyApiTestCase):
                 "score",
                 "scored_at",
                 "progress",
+                "progress_volumes",
                 "progressed_at",
                 "status",
                 "start_date",
@@ -3120,3 +3123,119 @@ class MediaListRemovalBucketTests(FloppyApiTestCase):
             ),
         )
         self.assertEqual(remaining, [self.default_item])
+
+
+class MangaVolumeProgressApiTests(FloppyApiTestCase):
+    """The manga API accepts volumes as an independent, nullable counter."""
+
+    def _url(self, media=None):
+        media = media or self.manga_medias[0]
+        return (
+            MediaTypes.MANGA.value,
+            media.item.source,
+            media.item.media_id,
+        )
+
+    def test_patch_sets_and_clears_volume_progress(self):
+        media = self.manga_medias[0]
+        response = self.call_api(
+            "patch",
+            "api_media_detail",
+            args=self._url(media),
+            payload={"progress_volumes": 7},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(
+            response.json()["consumptions"][0]["progress_volumes"],
+            7,
+        )
+        media.refresh_from_db()
+        self.assertEqual(media.progress_volumes, 7)
+
+        response = self.call_api(
+            "patch",
+            "api_media_detail",
+            args=self._url(media),
+            payload={"progress_volumes": None},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        media.refresh_from_db()
+        self.assertIsNone(media.progress_volumes)
+
+    def test_omitted_volume_progress_is_unchanged(self):
+        media = self.manga_medias[0]
+        media.progress_volumes = 4
+        media.save(update_fields=["progress_volumes"])
+
+        response = self.call_api(
+            "patch",
+            "api_media_detail",
+            args=self._url(media),
+            payload={"notes": "chapter only"},
+            headers=self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        media.refresh_from_db()
+        self.assertEqual(media.progress_volumes, 4)
+
+    def test_negative_and_fractional_volumes_are_rejected(self):
+        for value in (-1, 1.5):
+            with self.subTest(value=value):
+                response = self.call_api(
+                    "patch",
+                    "api_media_detail",
+                    args=self._url(),
+                    payload={"progress_volumes": value},
+                    headers=self.auth_headers,
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("progress_volumes", response.json()["detail"])
+
+    def test_exact_entry_patch_sets_volume_progress(self):
+        media = self.manga_medias[0]
+        response = self.call_api(
+            "patch",
+            "api_media_consumption_entry_detail",
+            args=(*self._url(media), media.id),
+            payload={"progress_volumes": 5},
+            headers=self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["progress_volumes"], 5)
+        media.refresh_from_db()
+        self.assertEqual(media.progress_volumes, 5)
+
+    def test_detail_returns_volume_progress_and_known_total(self):
+        media = self.manga_medias[0]
+        media.progress_volumes = 3
+        media.save(update_fields=["progress_volumes"])
+        media.item.provider_volume_count = 10
+        media.item.save(update_fields=["provider_volume_count"])
+
+        response = self.call_api(
+            "get",
+            "api_media_detail",
+            args=self._url(media),
+            headers=self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        payload = response.json()
+        self.assertEqual(payload["max_progress_volumes"], 10)
+        self.assertEqual(payload["consumptions"][0]["progress_volumes"], 3)
+
+    def test_non_manga_patch_rejects_volume_progress(self):
+        movie = self.movie_medias[0]
+        response = self.call_api(
+            "patch",
+            "api_media_detail",
+            args=(MediaTypes.MOVIE.value, movie.item.source, movie.item.media_id),
+            payload={"progress_volumes": 2},
+            headers=self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, 400)

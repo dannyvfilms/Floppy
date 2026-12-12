@@ -225,7 +225,7 @@ def manga(media_id):
     if data is None:
         url = f"{base_url}/manga/{media_id}"
         params = {
-            "fields": f"{base_fields},num_chapters,related_manga,recommendations",
+            "fields": f"{base_fields},num_chapters,num_volumes,related_manga,recommendations",
         }
 
         try:
@@ -240,6 +240,7 @@ def manga(media_id):
             handle_error(error)
 
         num_chapters = get_number_of_episodes(response)
+        num_volumes = _positive_int(response.get("num_volumes"))
 
         data = {
             "media_id": media_id,
@@ -250,6 +251,7 @@ def manga(media_id):
             "image": get_image_url(response),
             "synopsis": get_synopsis(response),
             "max_progress": num_chapters,
+            "max_progress_volumes": num_volumes,
             "genres": get_genres(response),
             "score": get_score(response),
             "score_count": get_score_count(response),
@@ -259,6 +261,7 @@ def manga(media_id):
                 "end_date": response.get("end_date"),
                 "status": get_readable_status(response),
                 "number_of_chapters": num_chapters,
+                "number_of_volumes": num_volumes,
             },
             "related": {
                 "related_manga": get_related(
@@ -275,6 +278,15 @@ def manga(media_id):
         cache.set(cache_key, data)
 
     return data
+
+
+def _positive_int(value):
+    """Return a positive integer from a provider field, or None."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
 
 
 def get_format(response):

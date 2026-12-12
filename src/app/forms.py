@@ -659,8 +659,26 @@ class MangaForm(ReadingForm):
         """Bind form to model."""
 
         model = Manga
+        fields = [
+            "score",
+            "progress",
+            "progress_volumes",
+            "reading_time",
+            "status",
+            "start_date",
+            "end_date",
+            "notes",
+            "entry_source",
+        ]
         labels = {
             "progress": _("Progress (Chapters)"),
+            "progress_volumes": _("Progress (Volumes)"),
+        }
+        widgets = {
+            **ReadingForm.Meta.widgets,
+            "progress_volumes": forms.NumberInput(
+                attrs={"min": 0, "placeholder": "Volumes"},
+            ),
         }
 
     def __init__(self, *args, **kwargs):
@@ -674,6 +692,13 @@ class MangaForm(ReadingForm):
             self.fields["progress"].widget.attrs.update(
                 {"min": 0, "max": 100, "step": 0.1, "placeholder": "%"}
             )
+
+    def clean(self):
+        """Keep a stored volume count when an older client omits the field."""
+        cleaned_data = super().clean()
+        if "progress_volumes" not in self.data and self.instance.pk:
+            cleaned_data["progress_volumes"] = self.instance.progress_volumes
+        return cleaned_data
 
 
 class AnimeForm(MediaForm):

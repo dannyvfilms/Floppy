@@ -337,6 +337,7 @@ class CompleteEpisodeSerializer(serializers.Serializer):
             "media_type": media_type,
             "title": episode.get("name"),
             "max_progress": 1,
+            "max_progress_volumes": None,
             "episodes_left": None,
             "total_episodes_left": None,
             "image": image,
@@ -597,6 +598,14 @@ class CompleteMediaSerializer(serializers.Serializer):
 
         # TODO: Check why some informations take a while to update after a change
 
+        max_progress_volumes = media_metadata.get("max_progress_volumes")
+        if max_progress_volumes is None:
+            max_progress_volumes = getattr(
+                instance.get("item"),
+                "provider_volume_count",
+                None,
+            )
+
         return {
             "id": user_medias[0].item_id if user_medias else None,
             "media_id": (
@@ -612,6 +621,11 @@ class CompleteMediaSerializer(serializers.Serializer):
             "max_progress": int(media_metadata.get("max_progress"))
             if media_metadata.get("max_progress") is not None
             else 1,
+            "max_progress_volumes": (
+                int(max_progress_volumes)
+                if max_progress_volumes is not None
+                else None
+            ),
             "episodes_left": episode_left_values[0],
             "total_episodes_left": episode_left_values[1],
             "image": media_metadata.get("image"),
@@ -893,6 +907,7 @@ class HistorySerializer(serializers.Serializer):
                 "criteria": rating_scales.api_criteria(instance),
                 "scored_at": getattr(instance, "scored_at", None),
                 "progress": 1 if instance.end_date else 0,
+                "progress_volumes": None,
                 "progressed_at": instance.end_date,
                 "status": get_media_status(getattr(instance, "status", None)),
                 "start_date": getattr(instance, "start_date", None),
@@ -911,6 +926,7 @@ class HistorySerializer(serializers.Serializer):
                 "score": float(tracker.score) if tracker.score is not None else None,
                 "scored_at": getattr(tracker, "scored_at", None),
                 "progress": instance.progress,
+                "progress_volumes": None,
                 "played_up_to_seconds": instance.played_up_to_seconds,
                 "progressed_at": instance.end_date or instance.updated_at,
                 "status": get_media_status(instance.status),
@@ -933,6 +949,7 @@ class HistorySerializer(serializers.Serializer):
             "criteria": rating_scales.api_criteria(instance),
             "scored_at": getattr(instance, "scored_at", None),
             "progress": instance.progress if hasattr(instance, "progress") else None,
+            "progress_volumes": getattr(instance, "progress_volumes", None),
             "progressed_at": instance.progressed_at
             if hasattr(instance, "progressed_at") and instance.progressed_at is not None
             else None,
@@ -1147,6 +1164,7 @@ class MediaSerializer(serializers.ModelSerializer):
                 or getattr(instance, "status", None)
             ),
             "progress": instance.progress if hasattr(instance, "progress") else None,
+            "progress_volumes": getattr(instance, "progress_volumes", None),
             "episodes_left": episodes_left,
             "total_episodes_left": total_episodes_left,
             # `progress` is always this single entry's own value (this play,
@@ -1235,6 +1253,7 @@ class UntrackedMediaSerializer(serializers.Serializer):
             "scored_at": None,
             "status": None,
             "progress": None,
+            "progress_volumes": None,
             "episodes_left": None,
             "total_episodes_left": None,
             "progress_scope": None,
