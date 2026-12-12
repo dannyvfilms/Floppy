@@ -4,7 +4,7 @@ version = "0.2.0"
 description = "MCP server exposing the Floppy REST API to AI agents"
 requires-python = ">=3.11"
 dependencies = [
-    "mcp>=1.28.0,<2.0.0",
+    "mcp>=2.3.0,<3.0.0",
     "httpx>=0.28.0",
     "starlette>=0.37",
 ]
@@ -19,6 +19,7 @@ dev = [
 
 [project.scripts]
 floppy-mcp = "floppy_mcp.server:main"
+floppy-mcp-http = "floppy_mcp.server:run_http"
 
 [build-system]
 requires = ["setuptools==84.0.0"]
