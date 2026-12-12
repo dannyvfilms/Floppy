@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { Button } from './Button';
 import { MediaCard } from './MediaCard';
-import { mediaCardGridWidth } from './mediaCardSizing';
+import { libraryGridLayout } from './mediaCardSizing';
 import { MediaTable } from './MediaTable';
 import { MediaColumnMenu } from './ColumnMenu';
 import { RatingStars } from './RatingStars';
@@ -147,6 +147,7 @@ function cardModel(item, sort, canEdit) {
 }
 
 export function ListResultGrid({
+  mobileGridLayout,
   items,
   sort,
   palette,
@@ -164,7 +165,7 @@ export function ListResultGrid({
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
   const { width } = useWindowDimensions();
-  const cardWidth = mediaCardGridWidth(width);
+  const { width: cardWidth, gap } = libraryGridLayout(width, mobileGridLayout);
   const ratingRenderer = renderRating || ((props) => <RatingStars
     scaleMax={props.scaleMax}
     value={props.value}
@@ -172,7 +173,7 @@ export function ListResultGrid({
     onSelect={props.onSelect}
     palette={props.palette}
     renderStar={lit => <Text style={[styles.pickerStar, { color: lit ? props.palette.lit : props.palette.unlit }]}>★</Text>} />);
-  return <View style={styles.grid}>
+  return <View style={[styles.grid, { gap }]}>
     {items.map(item => <View key={item.id} style={{ width: cardWidth }}>
       <MediaCard
         model={cardModel(item, sort, canEdit)}
@@ -392,6 +393,7 @@ export function ListEmptyState({
 }
 
 export function ListResults({
+  mobileGridLayout,
   items,
   layout = 'grid',
   sort = 'date_added',
@@ -481,6 +483,7 @@ export function ListResults({
             onToggleItem={onToggleItem}
             onOpenItem={onOpenItem} />
         : <ListResultGrid
+            mobileGridLayout={mobileGridLayout}
             items={shownItems}
             sort={sort}
             palette={colors}
@@ -499,7 +502,7 @@ export function ListResults({
 
 const styles = StyleSheet.create({
   results: { gap: 12 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
   pickerStar: { fontSize: 20 },
   sortNote: { fontSize: 12, fontWeight: '600', marginTop: 6 },
   selectRow: { flexDirection: 'row', justifyContent: 'flex-end' },

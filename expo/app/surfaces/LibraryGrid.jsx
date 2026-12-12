@@ -1,5 +1,6 @@
 import React, { useMemo, useRef } from 'react';
 import { FlatList, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { libraryGridLayout } from '../../../frontend/ui/mediaCardSizing';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
 import { mediaCardPalette, spacing } from '../theme';
 import { cardActionsFor, libraryProgressFromRow, mediaCardModelFromRow } from '../data/libraryTransportCore';
@@ -56,9 +57,10 @@ export default function LibraryGrid({
       onEndReached={onEndReached}
       scrollProps={scrollProps} />;
   }
-  const columns = width < 560 ? 2 : Math.min(5, Math.max(3, Math.floor((width + spacing.md) / 196)));
-  const horizontalPadding = spacing.lg * 2;
-  const cardWidth = (width - horizontalPadding - (columns - 1) * spacing.md) / columns;
+  const { width: mobileWidth, gap } = libraryGridLayout(width, mobileGridLayout);
+  // Large grouped sections keep their existing full-width, five-column limit.
+  const columns = Math.min(5, Math.max(3, Math.floor((width + gap) / 196)));
+  const cardWidth = width <= 768 ? mobileWidth : (width - spacing.lg * 2 - (columns - 1) * gap) / columns;
 
   const buckets = new Map();
   rows.forEach(row => {
@@ -76,7 +78,7 @@ export default function LibraryGrid({
   const grouped = <View style={styles.content}>
     {groups.map(([groupName, groupRows]) => <View key={groupName} style={styles.section}>
       {groupBy !== 'item' ? <Text style={styles.groupTitle}>{groupName}</Text> : null}
-      <View style={styles.grid}>{groupRows.map(row => {
+      <View style={[styles.grid, { gap }]}>{groupRows.map(row => {
       const model = { ...mediaCardModelFromRow(row.media || row), identity: row.identity,
         ...(row.identity?.entityType === 'show' ? { ratingEditable: false } : {}) };
       const key = String(row.id);
@@ -114,5 +116,5 @@ const styles = StyleSheet.create({
   listContent: { gap: 0, rowGap: 0 },
   section: { gap: spacing.sm },
   groupTitle: { color: mediaCardPalette.text, fontSize: 17, fontWeight: '700' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
 });

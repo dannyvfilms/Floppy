@@ -1,3 +1,4 @@
+import { useMobileGridLayout } from '../data/useMobileGridLayout';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { actionIcons } from '../../../frontend/ui/actionIcons';
@@ -65,6 +66,7 @@ export function useDiscoverSurface({ navigate, transport: injectedTransport } = 
   const [showMore, setShowMore] = useState(false);
   const [rawRows, setRows] = useState([]);
   const { width } = useWindowDimensions();
+  const mobileGridLayout = useMobileGridLayout();
   const display = useAccountDisplay();
   // The web card hides its year and match line on a compact phone grid.
   const bare = width <= 768 && display.compact;
@@ -315,6 +317,7 @@ export function useDiscoverSurface({ navigate, transport: injectedTransport } = 
       count: hidden.length,
       countLabel: `${hidden.length} ${hidden.length === 1 ? 'item' : 'items'}`,
     },
+    mobileGridLayout,
     loading: loading || (building && !rows.length),
     labels,
     error,
