@@ -331,7 +331,7 @@ MAX_FILE_IMPORT_BYTES = 100 * 1024 * 1024
 FILE_IMPORT_SERVICES = {"youtube": "youtube-takeout", "trakt": "trakt-export"}
 # What each service accepts, matching the web file pickers (provider_ui.FILE_IMPORTS).
 FILE_IMPORT_EXTENSIONS = {
-    "yamtrack": (".csv",),
+    "yamtrack": (".csv", ".csv.gz", ".gz"),
     "trakt-collection": (".csv",),
     "trakt-export": (".zip", ".json", ".csv"),
     "hltb": (".csv",),
@@ -380,6 +380,9 @@ def _upload_error(name, data, service, label):
     if lowered.endswith(".zip"):
         if not data.startswith(b"PK\x03\x04"):
             return Response({"detail": "That file is not a valid zip."}, status=HTTP.UNSUPPORTED_MEDIA_TYPE)
+    elif lowered.endswith(".gz"):
+        if not data.startswith(b"\x1f\x8b"):
+            return Response({"detail": "That file is not a valid gzip file."}, status=HTTP.UNSUPPORTED_MEDIA_TYPE)
     elif b"\x00" in data[:4096]:
         return Response({"detail": "That file is not a text file."}, status=HTTP.UNSUPPORTED_MEDIA_TYPE)
     return None
