@@ -90,7 +90,7 @@ export default function HomeScreen({ navigate }) {
     return () => { cancelled = true; };
   }, [attempt, serverMode, transport]);
 
-  const loadRow = useCallback(rowId => transport.loadRow({ rowId, limit: PAGE_LIMIT }), [transport]);
+  const loadRow = useCallback((rowId, limit = PAGE_LIMIT) => transport.loadRow({ rowId, limit }), [transport]);
 
   const loadMore = useCallback(async currentRow => {
     try {
@@ -123,7 +123,7 @@ export default function HomeScreen({ navigate }) {
     if (!routeCardHref(card?.href, navigate)) navigate?.('Detail', { item: card });
   }, [navigate]);
 
-  const renderCard = useCallback(item => {
+  const renderCard = useCallback((item, row, handlers) => {
     const card = item.card;
     const identity = card?.quickStatus?.identity;
     if (!identity || model.readOnly) return <MediaCard model={card} palette={palette} width={itemWidth}
@@ -134,6 +134,7 @@ export default function HomeScreen({ navigate }) {
     } };
     return <MediaCardSlot items={[{ key: item.key || card.cardKey || card.href, model: enriched }]}
       cardWidth={itemWidth} gridGap={0} onOpenDetail={() => openCard(card)}
+      onRate={handlers?.rate ? (slotItem, score) => handlers.rate(score) : undefined}
       onOpenLink={href => { if (!routeCardHref(href, navigate)) openCard(card); }} />;
   }, [itemWidth, model.readOnly, navigate, openCard]);
 

@@ -1252,6 +1252,7 @@ def settings_editor_labels() -> dict[str, str]:
         "addRow": gettext("Add Row"),
         "libraryRow": gettext("Library Row"),
         "lastWatched": gettext("Last Watched"),
+        "notYetRated": gettext("Not Yet Rated"),
         "upNext": gettext("Up Next"),
         "recentlyPlayed": gettext("Recently Played Row"),
         "addList": gettext("Add List"),

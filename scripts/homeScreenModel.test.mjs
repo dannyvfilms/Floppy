@@ -28,6 +28,30 @@ test('the Last Watched preset shows each watched episode', () => {
   assert.deepEqual(row.filters.media_subviews, { tv: 'episodes' });
 });
 
+test('the Not Yet Rated preset is a completed, unrated, last-watched library row', () => {
+  const row = newRow(all, 'not_yet_rated', 'c', { notYetRated: 'Not Yet Rated' });
+  assert.equal(row.row_type, 'library_query');
+  assert.equal(row.custom_title, 'Not Yet Rated');
+  assert.deepEqual([row.sort_by, row.direction], ['end_date', 'desc']);
+  assert.deepEqual(row.filters.media_types, ['movie', 'tv']);
+  assert.deepEqual(row.filters.media_subviews, { tv: 'seasons' });
+  assert.deepEqual(row.filters.status, ['Completed']);
+  assert.equal(row.filters.rating, 'not_rated');
+  assert.equal(row.filters.progress, 'all');
+  // It saves as the ordinary editable row it is.
+  const [saved] = savePayload([row]);
+  assert.equal(saved.row_type, 'library_query');
+  assert.equal(saved.custom_title, 'Not Yet Rated');
+  assert.deepEqual(saved.filters, row.filters);
+});
+
+test('the Not Yet Rated preset respects the enabled media types', () => {
+  const section = { ...all, available_media_types: ['movie', 'music'] };
+  const row = newRow(section, 'not_yet_rated', 'd', { notYetRated: 'Not Yet Rated' });
+  assert.deepEqual(row.filters.media_types, ['movie']);
+  assert.equal(row.filters.media_subviews, undefined);
+});
+
 test('a display level also selects its media type and keeps the menu open', () => {
   const row = { filters: { media_types: ['movie'] } };
   assert.equal(applyFilter(row, 'media_subview:music', 'albums'), false);
