@@ -19,6 +19,11 @@ async function loadRenderer() {
       export { default as React, act } from 'react';
       export { createRoot } from 'react-dom/client';
       export { renderToStaticMarkup } from 'react-dom/server';
+      export { EditorActions } from './frontend/ui/MediaCardFormControls';
+      export { PodcastEpisodeManager } from './frontend/ui/PodcastEpisodeManager';
+      export { TrackTimeSteppers } from './frontend/ui/trackDatePanels';
+      export { TrackingModal } from './expo/app/components/MusicParts';
+      export { TrackForm } from './frontend/ui/TrackForm';
       export { RatingCriteriaSheet } from './frontend/ui/RatingCriteriaSheet';
       export { RatingScaleEditor } from './frontend/ui/RatingScaleEditor';
       export { default as MusicScreen } from './expo/app/screens/MusicScreen';
@@ -50,6 +55,7 @@ async function loadRenderer() {
 
 const {
   React, act, createRoot, renderToStaticMarkup, DetailView, ExpandableRow, setActiveAuthSession,
+  EditorActions, PodcastEpisodeManager, TrackTimeSteppers, TrackingModal, TrackForm,
   MusicScreen, RatingCriteriaSheet, RatingScaleEditor, ListDestinationRows, useDiscoverSurface, ListForm, ListInformationModal, CollectionCopyDialog, ProgressDialog,
   loadDetailModel, featureIdentity, useDetailFeatures, loadCollectionEntries,
 } = await loadRenderer();
@@ -296,4 +302,51 @@ test('a delayed album response cannot reopen or overwrite a release picker', asy
   assert.equal(picker.state.loading, true);
   await act(async () => requests[2]({ results: [{ release_id: 'current', title: 'Deluxe' }] }));
   assert.equal(picker.state.releases[0].id, 'current');
+});
+
+test('music contributes a field model to Tracking, including null and decimal scores', () => {
+  const doc = installFakeDom();
+  const root = createRoot(doc.createElement('div'));
+  let form;
+  const saves = [];
+  function Probe() {
+    const sheet = TrackingModal({ open: true, status: 'Planning', score: 8, notes: 'notes', onSave: draft => saves.push(draft) });
+    form = sheet.props.children;
+    return null;
+  }
+  try {
+    act(() => root.render(React.createElement(Probe)));
+    assert.equal(form.type, TrackForm);
+    assert.equal(form.props.grouped, true);
+    assert.deepEqual(form.props.model.fields.map(field => field.name), ['status', 'score', 'notes']);
+    assert.equal(form.props.model.fields[0].options.length, 5);
+    for (const score of ['', '7.5', 0]) form.props.onSubmit({ ...form.props.values, score });
+    assert.deepEqual(saves.map(v => v.score), [null, 7.5, 0]);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+test('management keeps primary editing and the visible menu separate from deletion', () => {
+  const body = renderToStaticMarkup(React.createElement(PodcastEpisodeManager, {
+    open: true, status: 'ready', episodes: [{ id: 1, title: 'First light' }],
+    renderSheet: ({ actions, children }) => React.createElement(React.Fragment, null, children, actions),
+  }));
+  assert.match(body, /Edit First light/);
+  assert.match(body, /Manage episodes: First light/);
+  assert.doesNotMatch(body, /Delete First light/);
+  assert.match(body, /Add episode/);
+  const busy = renderToStaticMarkup(React.createElement(EditorActions, {
+    label: 'Save', cancelLabel: 'Cancel', busy: true, onCancel() {}, onSubmit() {},
+  }));
+  assert.match(busy, /aria-busy="true"/);
+  assert.equal(busy.match(/aria-disabled="true"/g)?.length, 2);
+});
+
+test('the shared time stepper does not repeat the calendar below the date row', () => {
+  const body = renderToStaticMarkup(React.createElement(TrackTimeSteppers, {
+    date: new Date(2026, 10, 30, 15, 20, 12), trackTime: true, onValue() {},
+  }));
+  assert.match(body, /Later minute/i);
+  assert.doesNotMatch(body, /November|Previous month/i);
 });

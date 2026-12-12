@@ -42,6 +42,7 @@ export function Button({
     accessibilityRole="button"
     accessibilityLabel={accessibilityLabel || text || undefined}
     accessibilityState={{ disabled, busy }}
+    aria-busy={busy || undefined}
     disabled={disabled}
     onPress={disabled ? undefined : onPress}
     style={({ pressed, hovered, focused }) => [

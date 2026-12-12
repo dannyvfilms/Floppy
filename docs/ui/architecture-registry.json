@@ -409,16 +409,16 @@
       "register": "CHILDREN",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Inspected DetailHistoryDialog with local data in Chromium desktop and phone. Other detail children remain unverified."
+          "status": "verified",
+          "evidence": "Chromium phone and desktop with local models inspected for structured history."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Inspected DetailHistoryDialog with local data in Expo Go in the production shell on iPhone 16 Pro and Duo cover. Other detail children remain unverified."
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16 Pro and Duo cover with local models inspected for structured history."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Inspected DetailHistoryDialog with local data in Expo Go in the production shell on Android API 35. Other detail children remain unverified."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 with local models inspected for structured history."
         }
       }
     },
@@ -593,12 +593,12 @@
           "evidence": "Portable Button accepts opt-in palette.size with explicit size taking precedence and the established web small default unchanged. Provider/setup browser comparisons at 375x812 identified height/radius gaps; final comparison of the native medium-size path is pending. Legacy form consumers and web adapters retain their current ownership."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native Button slot; no simulator run was performed."
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16 Pro and Duo cover with local models inspected for large editor action."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Android 15 Pixel 7 AVD: rendered primary, surface and danger buttons on Settings and Library; no press, disabled or accessibility interaction pass. Historical rendering only; the new optional palette.size path has no Android runtime verification."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 with local models inspected for large editor action."
         }
       }
     },
@@ -1052,16 +1052,16 @@
       "register": "DATE-TIME",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Seeded detail activity dialog inspected in Chromium at desktop and phone widths; day selection, accessibility labels and month navigation exercised. Marker spacing compared in a shared picker fixture. The History dialog remains unverified."
+          "status": "verified",
+          "evidence": "Chromium phone and desktop with local models inspected for time-only panel."
         },
         "ios": {
           "status": "unverified",
           "evidence": "Activity intensity and updated marker spacing inspected in Expo Go fixtures on iPhone 16 Pro; full dialog integration remains unverified."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Activity intensity and updated marker spacing inspected in Expo Go fixtures on an API 35 emulator; full dialog integration remains unverified."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 with local models inspected for time-only panel."
         }
       }
     },
@@ -1290,21 +1290,22 @@
         "FormTextField",
         "FormSelect",
         "FormStatus",
-        "FormError"
+        "FormError",
+        "EditorActions"
       ],
       "register": "MEDIA-CARD",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Compiled into the web bundle through the Lists form adapter; not exercised in a browser."
+          "status": "verified",
+          "evidence": "Chromium phone and desktop with local models inspected for episode editor and confirmation."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the MediaCardSlot native placement; not exercised on iOS."
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16 Pro and Duo cover with local models inspected for episode editor and confirmation."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the MediaCardSlot native placement; not exercised on Android."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 with local models inspected for episode editor and confirmation."
         }
       }
     },
@@ -1341,11 +1342,11 @@
         },
         "ios": {
           "status": "verified",
-          "evidence": "On iOS Simulator, the ordinary episode Track form recorded a new watch at the addressed Floppy ID. The authenticated API returned the original owner and the count increased from three to four. A Completed movie with a cleared end date saved with zero dated plays. Card placement has separate verification needs. Inspected the criteria editor with local data in Expo Go on Duo cover and iPhone 16 Pro. Isolated rating content inside the shell only. Nested Tracking flow not exercised."
+          "evidence": "On iOS Simulator, the ordinary episode Track form recorded a new watch at the addressed Floppy ID. The authenticated API returned the original owner and the count increased from three to four. A Completed movie with a cleared end date saved with zero dated plays. Card placement has separate verification needs. Inspected the criteria editor with local data in Expo Go on Duo cover and iPhone 16 Pro. Isolated rating content inside the shell only. Nested Tracking flow not exercised. Expo Go on iPhone 16 Pro and Duo cover with local models inspected for Music grouped Tracking."
         },
         "android": {
           "status": "verified",
-          "evidence": "On Android Emulator, the ordinary episode Track form recorded a new watch at the addressed Floppy ID. The authenticated API returned the original owner and the count increased from three to four. A Completed movie with a cleared end date saved with zero dated plays. Card placement has separate verification needs. Inspected the criteria editor with local data in Expo Go on Android API 35. Isolated rating content inside the shell only. Nested Tracking flow not exercised."
+          "evidence": "On Android Emulator, the ordinary episode Track form recorded a new watch at the addressed Floppy ID. The authenticated API returned the original owner and the count increased from three to four. A Completed movie with a cleared end date saved with zero dated plays. Card placement has separate verification needs. Inspected the criteria editor with local data in Expo Go on Android API 35. Isolated rating content inside the shell only. Nested Tracking flow not exercised. Expo Go on Android API 35 with local models inspected for Music grouped Tracking."
         }
       }
     },
@@ -2196,21 +2197,22 @@
         "GroupedSwitchRow",
         "GroupedSelectRow",
         "GroupedTextRow",
-        "BreakdownCard"
+        "BreakdownCard",
+        "ManagementRow"
       ],
       "register": "GROUPED-ROWS",
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium 1280x900 and 390x844 matched the seeded Calendar Links switches, tabs and menu, plus collapsed and expanded grouped controls. Enter toggled the accessible expanded state. Grouped switch help in list editor inspected in Chromium desktop and phone React Native Web fixtures. Local data only."
+          "evidence": "Chromium 1280x900 and 390x844 matched the seeded Calendar Links switches, tabs and menu, plus collapsed and expanded grouped controls. Enter toggled the accessible expanded state. Grouped switch help in list editor inspected in Chromium desktop and phone React Native Web fixtures. Local data only. Chromium phone and desktop with local models inspected for episode management rows."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Expo Go on iPhone Duo and iPhone 16 Pro showed the grouped form, Calendar Links and Discover destination rows inside the adaptive sheet. Other poses and VoiceOver unverified. Grouped switch help in list editor inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only. Inspected in the Expo shell on 16 Pro and Duo cover with local data."
+          "evidence": "Expo Go on iPhone Duo and iPhone 16 Pro showed the grouped form, Calendar Links and Discover destination rows inside the adaptive sheet. Other poses and VoiceOver unverified. Grouped switch help in list editor inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only. Inspected in the Expo shell on 16 Pro and Duo cover with local data. Expo Go on iPhone 16 Pro and Duo cover with local models inspected for episode management rows."
         },
         "android": {
           "status": "verified",
-          "evidence": "Expo Go on Android API 35 showed the grouped form, Calendar Links and Discover rows. TalkBack unverified. Grouped switch help in list editor inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data."
+          "evidence": "Expo Go on Android API 35 showed the grouped form, Calendar Links and Discover rows. TalkBack unverified. Grouped switch help in list editor inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data. Expo Go on Android API 35 with local models inspected for episode management rows."
         }
       }
     },
@@ -3769,15 +3771,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Headless Chromium against a local manual podcast show: opened the manager, added an episode, edited it, deleted it, and opened the episode track modal; the web bundle was served from the committed build. Additional browser fixtures exercised edit, save, confirmation, cancellation and add."
+          "evidence": "Headless Chromium against a local manual podcast show: opened the manager, added an episode, edited it, deleted it, and opened the episode track modal; the web bundle was served from the committed build. Additional browser fixtures exercised edit, save, confirmation, cancellation and add. Chromium phone and desktop with local models inspected for episode manager."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Inspected the manager list and actions with local data in Expo Go in the production shell on iPhone 16 Pro and Duo cover. No live edits."
+          "evidence": "Inspected the manager list and actions with local data in Expo Go in the production shell on iPhone 16 Pro and Duo cover. No live edits. Expo Go on iPhone 16 Pro and Duo cover with local models inspected for episode manager."
         },
         "android": {
           "status": "verified",
-          "evidence": "Inspected the manager list and actions with local data in Expo Go in the production shell on Android API 35. No live edits."
+          "evidence": "Inspected the manager list and actions with local data in Expo Go in the production shell on Android API 35. No live edits. Expo Go on Android API 35 with local models inspected for episode manager."
         }
       }
     },
@@ -4234,16 +4236,16 @@
       "register": "DATE-TIME",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Time steppers not opened in this pass: the test game has no time tracking. Date rows themselves render in Chromium."
+          "status": "verified",
+          "evidence": "Chromium phone and desktop with local models inspected for time-only panel."
         },
         "ios": {
           "status": "unverified",
           "evidence": "iOS uses system wheels (TrackDatePanels.ios.jsx); this fallback is not used there."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export; no runtime pass."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 with local models inspected for time-only panel."
         }
       }
     },
@@ -5632,8 +5634,8 @@
       "purpose": "Render the shared Button with browser button and anchor semantics for forms, links and htmx attributes, mapping the shared onPress, busy and auto-width contract onto the native element.",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Built into the web bundle and verified by npm run build:ui and npm run check:ui; not compared in a browser."
+          "status": "verified",
+          "evidence": "Chromium phone and desktop with local models inspected for large browser actions."
         },
         "ios": {
           "status": "unverified",

@@ -108,7 +108,8 @@ export function splitDateTime(value) {
 
 export function endDateStamp(value) {
   const { date, time } = splitDateTime(value);
-  return date ? `${date}T${time}:00` : '';
+  const seconds = String(value || '').match(/T\d{2}:\d{2}:([0-5]\d)/)?.[1] || '00';
+  return date ? `${date}T${time}:${seconds}` : '';
 }
 
 export function formatDurationMs(durationMs) {

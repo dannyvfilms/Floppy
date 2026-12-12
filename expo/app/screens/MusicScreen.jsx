@@ -13,7 +13,7 @@ import {
   NotesModal,
   ReleasePickerModal,
   SectionHeading,
-  SheetModal,
+  MusicConfirmation,
   ScoreChip,
   MusicBrainzScore,
   TrackRow,
@@ -548,6 +548,7 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
       title: 'Mark all episodes played?',
       message: 'Every unplayed episode is recorded as played, and the show refreshes its feed first.',
       confirmLabel: 'Mark all played',
+      destructive: false,
       async onConfirm() {
         const result = await run('markAllPlayed', { showId: showRemoteId }, 'The episodes could not be marked played.');
         if (result === REQUEST_FAILED) return;
@@ -1072,14 +1073,9 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
       : null}
     </MusicView>
 
-    <SheetModal open={Boolean(confirm)}
-      title={confirm?.title || 'Confirm'}
-      message={confirm?.message} onClose={() => setConfirm(null)}>
-      <View style={styles.modalActions}>
-        <Button label="Cancel" tone="surface" onPress={() => setConfirm(null)} />
-        <Button label={confirm?.confirmLabel || 'Confirm'} tone="danger-solid" onPress={runConfirm} />
-      </View>
-    </SheetModal>
+    <MusicConfirmation open={Boolean(confirm)} title={confirm?.title || 'Confirm'}
+      message={confirm?.message} onClose={() => setConfirm(null)}
+      destructive={confirm?.destructive !== false} label={confirm?.confirmLabel || 'Confirm'} onConfirm={runConfirm} />
 
     <ReleasePickerModal open={releases.open} title={album?.title || 'Releases'} state={releases}
       onSelect={chooseRelease}
@@ -1145,5 +1141,4 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { color: palette.text, fontSize: 14, fontWeight: '600', textAlign: 'center' },
   emptyCopy: { color: palette.textMuted, fontSize: 12, lineHeight: 18, textAlign: 'center' },
-  modalActions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: spacing.sm },
 });

@@ -1763,4 +1763,22 @@ List Details uses the shared React FloatingActionButton. The iOS FloatingActionT
 
 **RATING / TRACK — rating editors.** RatingSheet, RatingCriteriaSheet, RatingScaleEditor and the TrackDialog → TrackForm adapter are React-owned. Browser hosts keep their centered or mobile dialog and native editors use a full adaptive sheet. Keep web launchers until the remaining chip and Preferences menu migrate. The shell preview covers the editors in Expo Go on iPhone 16 Pro, Duo cover and Android API 35. Chromium desktop and phone fixtures cover the browser host separately.
 
-**MUSIC / PODCAST-EPISODES** · SheetModal uses AdaptiveEditorSheet for notes, tracking, dates, release selection, confirmations and manual episodes. These Expo hosts replace centered overlays. Use renderBrowseSheet for activity history. PodcastEpisodeManager now owns list, form, field errors and inline delete confirmation in both apps. The non-JavaScript management page remains a fallback until server-only entry points retire. DetailHistoryDialog retains the browser action host. Chromium desktop and phone cover the manager and history. Native host checks use Expo Go inside AppFrame with fixture data.
+**MUSIC / PODCAST-EPISODES / GROUPED-ROWS** · React-owned. PodcastEpisodeManager uses
+ManagementRow for the edit target and measured action menu. Its destructive step
+names the episode and explains history retention. EditorActions owns grouped
+TrackForm, episode, notes, date and confirmation actions. Use semantic busy,
+disabled and destructive props. Button keeps the large size in its web adapter.
+The server-only episode page stays until all clients mount the manager.
+
+**MUSIC / DATE-TIME / CHILDREN** · MusicParts provides the status, score and notes
+model to TrackForm. TrackDateRow owns listening dates and times. TrackTimeSteppers
+uses the time-only DateTimePicker panel on web and Android. iOS supplies system
+wheels. MarkdownNotes owns grouped formatting and preview. DetailHistoryDialog
+uses RowGroup for event, score, timestamp and note. These are shared controls
+with separate browser launchers and native presentation hosts. Do not adopt the
+unused modal exports in MusicView. Retire those when the page adapters converge.
+
+Chromium desktop and phone cover the episode adapter, activity and time panel.
+Expo Go on iPhone 16 Pro, Duo cover and Android API 35 exercises the editor hosts
+in AppFrame with local models. Browser form interactions and simulated API errors
+are separate from device rendering evidence.

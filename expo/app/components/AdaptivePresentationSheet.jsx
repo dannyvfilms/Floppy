@@ -65,7 +65,7 @@ export function renderBrowseSheet({ open, title, onClose, children, editor = fal
 
 // Editors can also open from the Tracking sheet. Use a separate
 // native presentation so the nested close action belongs to this editor.
-export function AdaptiveEditorSheet({ open, title, subtitle, onClose, children, actions }) {
+export function AdaptiveEditorSheet({ open, title, subtitle, onClose, children, actions, scroll = true }) {
   const presented = useRef(open);
   useEffect(() => { presented.current = open; }, [open]);
   const cancel = () => {
@@ -79,10 +79,10 @@ export function AdaptiveEditorSheet({ open, title, subtitle, onClose, children, 
     onDismiss={cancel} onClose={cancel} snapPoints={['full']}>
     {/* Keep the editor bounded above its footer even for a long form. */}
     <View style={StyleSheet.absoluteFill}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16 }}
+      {scroll ? <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16 }}
         automaticallyAdjustKeyboardInsets nestedScrollEnabled keyboardShouldPersistTaps="handled">
         {children}
-      </ScrollView>
+      </ScrollView> : <View style={{ flex: 1, paddingHorizontal: 16, paddingTop: 16 }}>{children}</View>}
       {actions}
     </View>
   </AdaptivePresentationSheet>;

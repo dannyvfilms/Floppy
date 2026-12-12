@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { cardTypography } from './cardTypography';
+import { DropdownItem, DropdownMenu } from './DropdownMenu';
+import { IconButton } from './IconButton';
 import { Icon } from './Icon';
 import { ProviderLogo } from './ProviderLogo';
 import { SelectField } from './SelectField';
@@ -148,6 +150,30 @@ export function GroupedRow({ icon, image, link, tone, after, label, value, onPre
     {...linkProps} disabled={disabled} aria-expanded={expanded} accessibilityState={{ expanded, disabled }}
     onPress={onPress}
     style={({ pressed }) => [rowStyle, pressed && { opacity: 0.72 }]}>{content}</Pressable>;
+}
+
+// Separate sibling targets keep the action menu accessible when the title opens an editor.
+export function ManagementRow({ title, detail, primary, actions = [], menuLabel, closeLabel, palette: suppliedPalette }) {
+  const palette = groupPalette(suppliedPalette);
+  const trigger = useRef(null);
+  const [anchor, setAnchor] = useState(null);
+  function showMenu() {
+    trigger.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
+  }
+  return <View style={styles.groupRow}>
+    <Pressable accessibilityRole="button" accessibilityLabel={primary.label} onPress={primary.onPress}
+      style={({ pressed }) => [styles.manageBody, { opacity: pressed ? 0.65 : 1 }]}>
+      <Text style={[styles.rowLabelText, { color: palette.text }]}>{title}</Text>
+      {detail ? <Text style={[styles.manageDetail, { color: palette.textSecondary }]}>{detail}</Text> : null}
+    </Pressable>
+    {actions.length ? <View ref={trigger} collapsable={false}>
+      <IconButton icon={actionIcons.ellipsis} label={menuLabel} size={48} palette={palette} onPress={showMenu} />
+      {anchor ? <DropdownMenu open anchor={anchor} palette={palette} onClose={() => setAnchor(null)} closeLabel={closeLabel}>
+        {[primary, ...actions].map(action => <DropdownItem key={action.label} label={action.label}
+          danger={action.destructive} palette={palette} onPress={() => { setAnchor(null); action.onPress(); }} />)}
+      </DropdownMenu> : null}
+    </View> : null}
+  </View>;
 }
 
 // The Collection Summary's disclosure as a row. The row keeps its label and an arrow; opening it
@@ -297,6 +323,8 @@ export function BreakdownCard({ title, meta, segments = [], fill = 100, caption,
 const styles = StyleSheet.create({
   groupSection: { gap: 10 },
   groupRows: { paddingHorizontal: 16 },
+  manageBody: { flex: 1, minWidth: 0, justifyContent: 'center', minHeight: 50, gap: 4, paddingVertical: 10 },
+  manageDetail: { fontSize: 14, lineHeight: 19 },
   groupRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 50 },
   expandBreakdown: { marginTop: 0, paddingBottom: 14 },
   expandRows: { paddingLeft: 28 },

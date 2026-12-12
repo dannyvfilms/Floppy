@@ -1880,4 +1880,13 @@ keeps the React membership editor. See the register for platform evidence.
 
 **Custom ratings** · DetailFeatures and MediaCardSlot pass renderRatingSheet through TrackDialog and TrackForm. DetailFeatures also opens RatingCriteriaSheet directly. PreferencesSlot uses the same adapter for RatingScaleEditor. Browser mountRatingChip and mountRatingScaleEditor keep the React RatingSheet host until the surrounding launchers migrate. Use `EXPO_PUBLIC_RATING_PREVIEW=criteria` or `scale` to inspect both editors in the shell.
 
-**Music and podcast details** · MusicScreen → MusicParts → SheetModal → AdaptiveEditorSheet. Keep shared actions outside the bounded form scroll. ManageEpisodesModal supplies transport callbacks to PodcastEpisodeManager, also mounted by mountPodcastEpisodeManager in the browser. Preserve play history when removing an episode. DetailHistoryDialog uses the read-only sheet adapter. The browser keeps separate launchers until its server detail pages retire. EXPO_PUBLIC_MUSIC_PREVIEW accepts episodes, notes, date, track, history, confirm and releases.
+**Music and podcast details** · MusicScreen → MusicParts → SheetModal → AdaptiveEditorSheet. Keep shared actions outside the bounded form scroll. ManageEpisodesModal supplies transport callbacks to PodcastEpisodeManager, also mounted by mountPodcastEpisodeManager in the browser. Preserve play history when removing an episode. DetailHistoryDialog uses the read-only sheet adapter. The browser keeps separate launchers until its server detail pages retire. For preview states see [the review guide](../agents/pr_screenshots.md#interaction-reference-states).
+
+**Shared controls** · `frontend/ui/GroupedRows.jsx` owns ManagementRow and its measured
+DropdownMenu. `frontend/ui/MediaCardFormControls.jsx` owns EditorActions with Button
+and Button.web. TrackForm uses these actions for grouped editors. MusicParts mounts
+TrackForm with its own scroll inside AdaptiveEditorSheet, and MusicConfirmation
+uses renderBrowseSheet. The native listen and play editor shares TrackDateRow with
+Tracking. `frontend/ui/trackDatePanels.jsx` requests the time-only DateTimePicker
+for Android and browser steppers. The iOS adapter supplies wheels. DetailChildren
+owns the grouped history body across browser action and native sheet hosts.

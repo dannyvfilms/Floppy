@@ -1,4 +1,4 @@
-import { AdaptiveEditorSheet } from './AdaptivePresentationSheet';
+import { AdaptiveEditorSheet, renderBrowseSheet } from './AdaptivePresentationSheet';
 import React, { useEffect, useState } from 'react';
 import {
   Image,
@@ -10,7 +10,12 @@ import {
 } from 'react-native';
 import { Badge } from '../../../frontend/ui/Badge';
 import { Button } from '../../../frontend/ui/Button';
-import { DateTimePicker } from '../../../frontend/ui/DateTimePicker';
+import { GroupedRow, RowGroup } from '../../../frontend/ui/GroupedRows';
+import { TrackDateRow } from '../../../frontend/ui/TrackDateRow';
+import { TrackForm } from '../../../frontend/ui/TrackForm';
+import { EditorActions } from '../../../frontend/ui/MediaCardFormControls';
+import { renderMonthYearWheels, renderTimeWheels } from '../surfaces/TrackDatePanels';
+import { renderSelectRowPicker } from '../surfaces/SelectRowPicker';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
 import { musicTrackRowModel, podcastEpisodeRowModel } from '../../../frontend/ui/cardModels';
 import { MarkdownNotes } from '../../../frontend/ui/MarkdownNotes';
@@ -22,7 +27,6 @@ import { RatingChip } from '../../../frontend/ui/RatingChip';
 import { RatingStars } from '../../../frontend/ui/RatingStars';
 import { PodcastEpisodeManager } from '../../../frontend/ui/PodcastEpisodeManager';
 import {
-  dateTimePalette,
   mediaCardPalette,
   palette,
   progressDetailPalette,
@@ -510,7 +514,7 @@ export function TrackPage({ album, track, onBack, onRate, onAddListen, onOpenNot
         placeholder="What do you want to remember about this track?"
         accessibilityLabel="Track notes"
         labels={markdownLabels}
-        palette={markdownPalette}
+        palette={{ ...palette, ...markdownPalette }}
         Preview={MarkdownPreview} />
       <View style={styles.inlineEnd}>
         {saved ? <Text style={styles.savedText}>{saved}</Text> : null}
@@ -694,83 +698,68 @@ export function SheetModal({ actions, message, children, ...props }) {
   </AdaptiveEditorSheet>;
 }
 
-export function DateEntryModal({ open, title, subtitle, value, onChange, onClose, onConfirm, confirmLabel = 'Save', suggestionDate = '' }) {
+export function MusicConfirmation({ open, title, message, onClose, onConfirm, label, destructive }) {
+  return renderBrowseSheet({ open, title, onClose, children: <>
+    <Text style={{ color: palette.text }}>{message}</Text>
+    <EditorActions label={label} cancelLabel="Cancel" palette={palette} destructive={destructive}
+      onCancel={onClose} onSubmit={onConfirm} />
+  </> });
+}
+
+export function DateEntryModal({ open, title, subtitle, value, onChange, onClose, onConfirm, confirmLabel = 'Save', suggestionDate = '', initialMode = null }) {
+  const [mode, setMode] = useState(initialMode);
+  useEffect(() => { if (!open) setMode(null); }, [open]);
+  function choose(next) {
+    setMode(null);
+    onChange(next);
+  }
   return <SheetModal open={open} title={title} subtitle={subtitle} onClose={onClose}
-    actions={<View style={styles.modalActions}>
-      <Button label="Cancel" tone="surface" onPress={onClose} />
-      <Button label={confirmLabel} onPress={onConfirm} />
-    </View>}>
-    <DateTimePicker
-      value={value}
-      onChange={onChange}
-      trackTime={false}
-      use12Hour={false}
-      weekStart="monday"
-      locale="en-US"
-      labels={dateTimeLabels}
-      quickActions={quickDateActions}
-      suggestionDate={suggestionDate}
-      suggestionLabel={suggestionDate ? 'Release date' : ''}
-      onQuickAction={action => onChange(quickActionDate(action))}
-      palette={dateTimePalette} />
+    actions={<EditorActions label={confirmLabel} cancelLabel="Cancel" palette={palette}
+      onCancel={onClose} onSubmit={onConfirm} disabled={!value} />}>
+    <RowGroup palette={palette}>
+      <TrackDateRow label="End" value={value && !value.includes('T') ? `${value}T12:00` : value} trackTime mode={mode} onModeChange={setMode}
+        onChange={onChange} palette={palette} labels={dateTimeLabels}
+        renderMonthYear={renderMonthYearWheels} renderTime={renderTimeWheels} />
+    </RowGroup>
+    <RowGroup palette={palette}>
+      {quickDateActions.map(action => <GroupedRow key={action.id} label={action.label}
+        tone="accent" palette={palette} onPress={() => choose(quickActionDate(action.id))} />)}
+      {suggestionDate ? <GroupedRow label="Release date" value={dateLabel(suggestionDate)}
+        tone="accent" palette={palette} onPress={() => choose(suggestionDate)} /> : null}
+    </RowGroup>
   </SheetModal>;
 }
+
+// Music endpoints accept these three fields only. TrackForm owns their controls,
+// validation and submit behavior. Keep the server's nullable 0–10 score.
+const musicTracking = {
+  fields: [
+    { name: 'status', label: 'Status', options: STATUS_OPTIONS.map(value => ({ label: value, value })) },
+    { name: 'score', label: 'Your score', type: 'number', min: 0, max: 10, scaleMax: 10 },
+    { name: 'notes', label: 'Notes', type: 'textarea', help: 'Markdown supported' },
+  ],
+};
 
 export function TrackingModal({ open, title, subtitle, status, score, notes, onClose, onSave }) {
   const [draft, setDraft] = useState({ status, score, notes });
   useEffect(() => {
     if (open) setDraft({ status, score, notes });
   }, [open, status, score, notes]);
-  return <SheetModal open={open} title={title} subtitle={subtitle} onClose={onClose}
-    actions={<View style={styles.modalActions}>
-      <Button label="Cancel" tone="surface" onPress={onClose} />
-      <Button label="Save" onPress={() => onSave(draft)} />
-    </View>}>
-    <Text style={styles.fieldLabel}>Status</Text>
-    <View style={styles.statusGrid}>
-      {STATUS_OPTIONS.map(option => {
-        const selected = draft.status === option;
-        return <Pressable key={option}
-          accessibilityRole="radio"
-          accessibilityState={{ selected }}
-          accessibilityLabel={option}
-          onPress={() => setDraft(current => ({ ...current, status: option }))}
-          style={({ pressed }) => [styles.statusOption, selected && {
-            borderColor: STATUS_COLORS[option],
-            backgroundColor: `${STATUS_COLORS[option]}22`,
-          }, pressed && styles.filterChipPressed]}>
-          <View style={[styles.statusDot, { backgroundColor: STATUS_COLORS[option] }]} />
-          <Text style={[styles.statusOptionText, selected && { color: palette.text }]}>{option}</Text>
-        </Pressable>;
-      })}
-    </View>
-    <Text style={styles.fieldLabel}>Your score</Text>
-    <RatingStars scaleMax={10} value={draft.score} label="Your score"
-      palette={ratingPalette} renderStar={lit => star(lit, 28)}
-      onSelect={value => setDraft(current => ({ ...current, score: value }))} />
-    <Text style={styles.fieldLabel}>Notes</Text>
-    <MarkdownNotes value={draft.notes}
-      onChangeText={value => setDraft(current => ({ ...current, notes: value }))}
-      label="Tracking notes"
-      labelHidden
-      hint="Markdown supported"
-      placeholder="Add a private note"
-      accessibilityLabel="Tracking notes"
-      labels={markdownLabels}
-      palette={markdownPalette}
-      Preview={MarkdownPreview} />
-  </SheetModal>;
+  return <AdaptiveEditorSheet open={open} title={title} subtitle={subtitle} onClose={onClose} scroll={false}>
+    <TrackForm model={musicTracking} embedded grouped showHeader={false} palette={palette}
+      values={draft} onChange={(name, value) => setDraft(current => ({ ...current, [name]: value }))}
+      onClose={onClose} MarkdownRenderer={MarkdownPreview} renderSelectPicker={renderSelectRowPicker}
+      onSubmit={values => onSave({ ...values, score: values.score == null || values.score === '' ? null : Number(values.score) })} />
+  </AdaptiveEditorSheet>;
 }
 
 export function NotesModal({ open, title, subtitle, value, error, onClose, onSave }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => { if (open) setDraft(value); }, [open, value]);
   return <SheetModal open={open} title={title} subtitle={subtitle} onClose={onClose}
-    actions={<View style={styles.modalActions}>
-      <Button label="Cancel" tone="surface" onPress={onClose} />
-      <Button label="Save notes" onPress={() => onSave(draft)} />
-    </View>}>
-    <MarkdownNotes
+    actions={<EditorActions label="Save notes" cancelLabel="Cancel" palette={palette}
+      onCancel={onClose} onSubmit={() => onSave(draft)} />}>
+    <MarkdownNotes grouped
       value={draft}
       onChangeText={setDraft}
       label="Notes"
@@ -778,7 +767,7 @@ export function NotesModal({ open, title, subtitle, value, error, onClose, onSav
       placeholder="What do you want to remember?"
       error={error}
       labels={markdownLabels}
-      palette={markdownPalette}
+      palette={{ ...palette, ...markdownPalette }}
       Preview={MarkdownPreview} />
   </SheetModal>;
 }
@@ -854,10 +843,4 @@ const styles = StyleSheet.create({
   browseCopy: { flex: 1, minWidth: 0, gap: 2 },
   loadMore: { flexDirection: 'row', justifyContent: 'center', paddingTop: spacing.sm },
   sheetActions: { padding: spacing.lg },
-  modalActions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: spacing.sm },
-  fieldLabel: { color: palette.textSecondary, fontSize: 12, fontWeight: '700', letterSpacing: 0.4, textTransform: 'uppercase' },
-  statusGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  statusOption: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: palette.border, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 6 },
-  statusDot: { width: 8, height: 8, borderRadius: 4 },
-  statusOptionText: { color: palette.textMuted, fontSize: 12, fontWeight: '600' },
 });

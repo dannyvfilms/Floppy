@@ -334,6 +334,8 @@ test('date helpers use the real clock and keep the listen form contract', () => 
   assert.deepEqual(splitDateTime('2026-11-09'), { date: '2026-11-09', time: '12:00' });
   assert.deepEqual(splitDateTime(''), { date: '', time: '' });
   assert.equal(endDateStamp('2026-11-09T08:30'), '2026-11-09T08:30:00');
+  assert.equal(endDateStamp('2026-11-09T08:30:42'), '2026-11-09T08:30:42');
+  assert.equal(endDateStamp('2026-11-09'), '2026-11-09T12:00:00');
   assert.equal(endDateStamp(''), '');
   assert.equal(formatDurationMs(214000), '3:34');
   assert.equal(formatDurationMs(3725000), '1:02:05');

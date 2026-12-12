@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { Dialog } from './controls/Dialog';
-import { FormError, FormStatus, FormTextField } from './MediaCardFormControls';
+import { ManagementRow, RowGroup } from './GroupedRows';
+import { EditorActions, FormError, FormStatus, FormTextField } from './MediaCardFormControls';
 
 const DEFAULT_LABELS = {
   trigger: 'Manage episodes',
@@ -108,7 +109,7 @@ function ManagerForm({ values, errors, labels, palette, onChange }) {
       label={label}
       value={values[name]}
       onChangeText={value => onChange(name, value)}
-      error={(errors[name] || []).join(' ')}
+      error={Array.isArray(errors[name]) ? errors[name].join(' ') : errors[name]}
       palette={palette}
       required={Boolean(options.required)}
       multiline={Boolean(options.multiline)}
@@ -205,20 +206,23 @@ export function PodcastEpisodeManager({
     setDeleting(false);
   }
 
-  const actions = view === 'form' ? <View style={styles.actionRow}>
-    <Button label={labels.cancel} tone="surface" palette={palette}
-      disabled={saving} onPress={openList} />
-    <Button label={labels.save} tone="primary" palette={palette}
-      busy={saving} disabled={saving || !values.title.trim()} onPress={submit} />
-  </View> : <View style={styles.actionRow}>
-    <Button label={labels.add} tone="primary" palette={palette} onPress={startAdd} />
-  </View>;
+  const removing = pendingDelete == null ? null : episodes.find(item => item.id === pendingDelete);
+  const actions = removing ? <EditorActions palette={palette} destructive label={labels.delete}
+    cancelLabel={labels.cancel} busy={deleting} onCancel={() => { setPendingDelete(null); setDeleteError(''); }}
+    onSubmit={() => confirmDelete(removing)} />
+    : view === 'form' ? <EditorActions palette={palette} label={labels.save} cancelLabel={labels.cancel}
+      busy={saving} disabled={!values.title.trim()} onCancel={openList} onSubmit={submit} />
+      : <EditorActions label={labels.add} palette={palette} onSubmit={startAdd} />;
 
   // The native sheet already provides a single keyboard-aware scroller.
   const EpisodeList = renderSheet ? View : ScrollView;
   const listProps = renderSheet ? { style: styles.stack }
     : { keyboardShouldPersistTaps: 'handled', style: styles.scroll, contentContainerStyle: styles.stack };
-  const body = view === 'form' ? <View style={styles.stack}>
+  const body = removing ? <View style={styles.stack}>
+    <Text style={[styles.subject, { color: palette.text }]}>{removing.title}</Text>
+    <Text style={{ color: palette.textSecondary }}>{text(labels, 'deleteNote')}</Text>
+    {deleteError ? <FormError message={deleteError} palette={palette} /> : null}
+  </View> : view === 'form' ? <View style={styles.stack}>
     {saveError ? <FormError message={saveError} palette={palette} /> : null}
     <ManagerForm
       values={values}
@@ -238,36 +242,18 @@ export function PodcastEpisodeManager({
     {deleteError ? <FormError message={deleteError} palette={palette} /> : null}
     {status === 'ready' ? <EpisodeList {...listProps}>
       {episodes.length === 0 ? <Text style={[styles.empty, { color: palette.textSecondary }]}>{text(labels, 'empty')}</Text> : null}
-      {episodes.map(episode => <View key={episode.id}
-        style={[styles.row, { backgroundColor: palette.surfaceStrong }]}>
-        <View style={styles.rowBody}>
-          <Text style={[styles.rowTitle, { color: palette.text }]}>{episode.title}</Text>
-          <Text style={[styles.rowMeta, { color: palette.textMuted }]}>{episodeMeta(episode, labels)}</Text>
-          {pendingDelete === episode.id ? <View style={styles.stack}>
-            <Text style={[styles.rowMeta, { color: palette.textSecondary }]}>{text(labels, 'deleteConfirm')}</Text>
-            <Text style={[styles.rowMeta, { color: palette.textMuted }]}>{text(labels, 'deleteNote')}</Text>
-            <View style={styles.actionRow}>
-              <Button label={labels.cancel} tone="surface" palette={palette}
-                disabled={deleting} onPress={() => setPendingDelete(null)} />
-              <Button label={labels.delete} tone="danger-solid" palette={palette}
-                busy={deleting} disabled={deleting} onPress={() => confirmDelete(episode)} />
-            </View>
-          </View> : null}
-        </View>
-        {pendingDelete === episode.id ? null : <View style={styles.rowActions}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`${labels.edit} ${episode.title}`}
-            onPress={() => startEdit(episode)} style={styles.textButton}>
-            <Text style={[styles.textButtonLabel, { color: palette.accent }]}>{labels.edit}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={`${labels.delete} ${episode.title}`}
-            onPress={() => { setPendingDelete(episode.id); setDeleteError(''); }} style={styles.textButton}>
-            <Text style={[styles.textButtonLabel, { color: palette.danger }]}>{labels.delete}</Text>
-          </Pressable>
-        </View>}
-      </View>)}
+      {episodes.length ? <RowGroup palette={palette}>
+        {episodes.map(episode => <ManagementRow key={episode.id} title={episode.title}
+          detail={episodeMeta(episode, labels)} palette={palette} closeLabel={labels.close}
+          menuLabel={`${labels.title}: ${episode.title}`}
+          primary={{ label: `${labels.edit} ${episode.title}`, onPress: () => startEdit(episode) }}
+          actions={[{ label: `${labels.delete} ${episode.title}`, destructive: true,
+            onPress: () => { setPendingDelete(episode.id); setDeleteError(''); } }]} />)}
+      </RowGroup> : null}
     </EpisodeList> : null}
   </View>;
-  const title = text(labels, 'title');
+  const title = removing ? text(labels, 'deleteConfirm') : view === 'form'
+    ? (editing ? labels.edit : labels.add) : text(labels, 'title');
   if (renderSheet) return renderSheet({ open, title, onClose, actions, children: body });
   return <View>
     <Button label={labels.trigger} tone="primary" palette={palette} onPress={onOpen} />
@@ -280,21 +266,7 @@ const styles = StyleSheet.create({
   stack: { gap: 12 },
   form: { gap: 12 },
   scroll: { flexGrow: 0 },
-  row: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 8,
-    borderRadius: 6,
-    padding: 12,
-  },
-  rowBody: { flexShrink: 1, minWidth: 0, gap: 2 },
-  rowTitle: { fontSize: 15, fontWeight: '600' },
-  rowMeta: { fontSize: 13, lineHeight: 18 },
-  rowActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  textButton: { paddingVertical: 4, paddingHorizontal: 2 },
-  textButtonLabel: { fontSize: 13, fontWeight: '600' },
+  subject: { fontSize: 17, fontWeight: '600' },
   actionRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 },
   empty: { fontSize: 13, paddingVertical: 8 },
 });
