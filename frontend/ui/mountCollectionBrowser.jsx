@@ -295,7 +295,7 @@ function Adapter({ host, props }) {
         style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
       <View
         ref={copyPanelRef}
-        accessibilityRole="dialog" accessibilityLabel={copyDialog.item.title} aria-modal
+        role="dialog" accessibilityLabel={copyDialog.item.title} aria-modal
         style={{
           width: '100%', maxWidth: 672, maxHeight: '100%', overflowY: 'auto',
           backgroundColor: palette.surface, borderRadius: 8,

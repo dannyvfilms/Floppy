@@ -28,6 +28,7 @@ from .client import (
     get_client,
 )
 from .resolve import resolve_candidates
+from .skill import SKILL_URI, Skills, skill_text
 
 
 def _allowed_hosts() -> list[str]:
@@ -88,6 +89,7 @@ mcp = MCPServer(
         "known source/media_id — track_media requires exact identifiers."
     ),
     lifespan=_lifespan,
+    extensions=[Skills()],
 )
 
 
@@ -120,6 +122,16 @@ async def domain_context() -> str:
         return await fetch_public_contract("api/context.jsonld")
     except (FloppyAPIError, FloppyConfigError, httpx.RequestError) as exc:
         return json.dumps(_error_payload(exc))
+
+
+@mcp.resource(SKILL_URI)
+async def floppy_history_skill() -> str:
+    """Return the first-party historical-play backfill skill (SKILL.md).
+
+    Served as an ordinary resource so clients without the Skills extension can
+    still read it; extension-aware clients discover it through skills/list.
+    """
+    return skill_text()
 
 
 # The REST API's wire format for status is a numeric code, not the display
