@@ -910,6 +910,9 @@ Status: `Partial / coexisting`. Web mounts `TvProviderSwitch` over the server fo
 - `src/templates/app/episode_ordering.html`
 - `src/templates/app/floppy_identity_records.html` (archived permanent address and ambiguous source bookmark)
 - `src/templates/app/tv_provider_switch.html`
+- Related Media associations (issue #1978): `frontend/ui/MetadataPanel.jsx` renders `association` rows (name, kind, Remove) in the shared `MetadataSection`; the web adapter in `mountMetadataReview.jsx` posts removals to the owner-scoped web view. Server fallback: the Related Media block in `src/templates/app/components/media_metadata_panel.html` with candidate results from `src/templates/app/components/association_candidates.html` (`src/app/media_association_views.py`). Props come from the `associations` section in `src/app/metadata_panel.py` over `src/app/services/media_associations.py`. The viewer's Personal Media section on target pages is `src/templates/app/components/personal_media_section.html`, included from `detail_secondary_content.html` and `person_detail.html` with payloads from `src/app/media_details_views.py` / `src/app/people_views.py`. Status: Partial. Expo consumes the same REST endpoints but has no native Track-tab/details presentation yet; retirement of the server templates requires that native consumer plus browser verification.
+- `src/templates/app/components/association_candidates.html` (Related Media candidate rows returned by the owner-scoped association search for the metadata panel fallback)
+- `src/templates/app/components/personal_media_section.html` (the viewer's Personal Media links, included from media secondary content and the person detail page)
 
 ## DETAIL-RELATED
 

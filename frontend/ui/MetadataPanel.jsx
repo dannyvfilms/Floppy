@@ -12,7 +12,7 @@ import { DateTimePicker } from './DateTimePicker';
 // values, the saving and whatever fills the search results.
 export function MetadataSection({
   model, values = {}, onChange, onSubmit, busy = false, query = '', onQuery, onSearchFocus,
-  results, linkProps, palette, variant = 'native',
+  results, linkProps, palette, variant = 'native', onRemoveAssociation,
 }) {
   const muted = { color: palette.textMuted };
 
@@ -25,7 +25,14 @@ export function MetadataSection({
       return <CollectionRow key={key} icon={icon} label={spec.label} chevron palette={palette}
         linkProps={linkProps?.(spec.href)} />;
     }
-    if (spec.type === 'value') {
+    if (spec.type === 'association') {
+      control = <CollectionRow icon={icon} label={spec.label} value={spec.value} palette={palette}>
+        <Text accessibilityRole="button" onPress={() => onRemoveAssociation?.(spec)}
+          style={[styles.remove, { color: palette.link || palette.accent }]}>
+          {spec.removeLabel || 'Remove'}
+        </Text>
+      </CollectionRow>;
+    } else if (spec.type === 'value') {
       control = <CollectionRow icon={icon} label={spec.label} value={spec.value} palette={palette} />;
     } else if (spec.type === 'select') {
       control = <CollectionSelectRow icon={icon} label={spec.label} value={values[spec.name] ?? ''}
@@ -78,4 +85,5 @@ const styles = StyleSheet.create({
   help: { fontSize: 13, lineHeight: 19 },
   rowHelp: { fontSize: 13, lineHeight: 18, paddingBottom: 10, marginTop: -6 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end' },
+  remove: { fontSize: 14, fontWeight: '600', marginLeft: 12 },
 });

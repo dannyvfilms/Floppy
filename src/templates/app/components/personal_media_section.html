@@ -1,0 +1,18 @@
+{% load i18n app_tags %}
+{% if personal_media %}
+  <section class="space-y-3 py-6" aria-label="{% translate "Personal Media" %}">
+    <h2 class="text-xl font-semibold text-[var(--color-text)]">{% translate "Personal Media" %}</h2>
+    <div class="grid gap-2 sm:grid-cols-2">
+      {% for media in personal_media %}
+        <a href="{% url 'media_details' source=media.source media_type=media.media_type media_id=media.media_id title=media.title|slug %}"
+           class="flex items-center gap-3 rounded-md bg-[var(--color-panel)] border border-gray-700 px-3 py-2 hover:border-[var(--color-accent)]">
+          {% if media.image %}<img src="{{ media.image }}" alt="" loading="lazy" class="h-12 w-9 rounded object-cover">{% endif %}
+          <span class="min-w-0">
+            <span class="block truncate text-sm font-medium text-[var(--color-text)]">{{ media.title }}</span>
+            {% if media.channel %}<span class="block truncate text-xs text-[var(--color-text-muted)]">{{ media.channel }}</span>{% endif %}
+          </span>
+        </a>
+      {% endfor %}
+    </div>
+  </section>
+{% endif %}

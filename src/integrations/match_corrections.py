@@ -18,6 +18,7 @@ from app.models import (
     Episode,
     Item,
     ItemTag,
+    MediaAssociation,
     MediaTypes,
     Movie,
     PlaybackProgress,
@@ -146,6 +147,17 @@ def _state_payload(user, item):
             ListRecommendation.objects.filter(
                 _user_list_filter(user), item=item
             ).values_list("id", "custom_list_id"),
+        ),
+        "media_associations": list(
+            MediaAssociation.objects.filter(user=user)
+            .filter(Q(source_item=item) | Q(target_item=item))
+            .values_list(
+                "id",
+                "source_item_id",
+                "target_kind",
+                "target_item_id",
+                "target_person_id",
+            ),
         ),
     }
 
@@ -419,8 +431,57 @@ def _move_unique_state(
     source.delete()
 
 
+def _move_media_associations(user, source_item, destination_item):
+    """Move this user's MediaAssociation links onto the corrected item.
+
+    Either end may be the old item: the corrected title as the source, or as
+    the title another of the user's tracked items links to. A row that would
+    become a self-link, or duplicate an equivalent link already on the
+    destination, is deleted instead of moved. Other users' rows stay put.
+    """
+    associations = list(
+        MediaAssociation.objects.filter(user=user).filter(
+            Q(source_item=source_item) | Q(target_item=source_item),
+        ),
+    )
+    for association in associations:
+        new_source_id = (
+            destination_item.pk
+            if association.source_item_id == source_item.pk
+            else association.source_item_id
+        )
+        new_target_item_id = (
+            destination_item.pk
+            if association.target_item_id == source_item.pk
+            else association.target_item_id
+        )
+        if (
+            association.target_kind == MediaAssociation.TargetKind.ITEM
+            and new_source_id == new_target_item_id
+        ):
+            association.delete()
+            continue
+        duplicates = MediaAssociation.objects.filter(
+            user=user,
+            source_item_id=new_source_id,
+        ).exclude(pk=association.pk)
+        if association.target_kind == MediaAssociation.TargetKind.ITEM:
+            duplicates = duplicates.filter(target_item_id=new_target_item_id)
+        else:
+            duplicates = duplicates.filter(
+                target_person_id=association.target_person_id
+            )
+        if duplicates.exists():
+            association.delete()
+            continue
+        MediaAssociation.objects.filter(pk=association.pk).update(
+            source_item_id=new_source_id,
+            target_item_id=new_target_item_id,
+        )
+
+
 def _move_relations(user, source_item, destination_item):
-    """Move only this user's collection, playback, tags, and list state."""
+    """Move only this user's collection, playback, tags, lists, and associations."""
     CollectionEntry.objects.filter(user=user, item=source_item).update(
         item=destination_item
     )
@@ -489,6 +550,8 @@ def _move_relations(user, source_item, destination_item):
             ListRecommendation.objects.filter(pk=recommendation.pk).update(
                 item=destination_item
             )
+
+    _move_media_associations(user, source_item, destination_item)
 
 
 def _move_movie(user, source_item, destination_item, decisions):

@@ -465,6 +465,54 @@
     </div>
   {% endif %}
 
+  {% if metadata_sections.associations %}
+    {% if metadata_sections.associations %}{{ metadata_sections.associations|json_script:metadata_sections.associations.propsId }}{% endif %}
+    <div {% if metadata_sections.associations %}data-metadata-section-root data-props-id="{{ metadata_sections.associations.propsId }}"{% endif %}>
+    <section class="space-y-3">
+      <div>
+        <h3 class="text-xl font-semibold text-[var(--color-text)]">{% translate "Related Media" %}</h3>
+        <p class="text-sm text-[var(--color-text-muted)] mt-1">{% translate "Link this media to titles or people it relates to, such as an interview with an actor about a show. Only you can see these links." %}</p>
+      </div>
+      {% if metadata_sections.associations.model.rows %}
+        <div class="grid gap-2">
+          {% for row in metadata_sections.associations.model.rows %}
+            <div class="flex items-center gap-3 rounded-md bg-[var(--color-panel)] border border-gray-700 px-3 py-2">
+              <span class="flex-1 text-sm text-[var(--color-text)]">{{ row.label }}</span>
+              <span class="text-xs text-[var(--color-text-muted)]">{{ row.value }}</span>
+              <form method="post" action="{{ row.removeAction }}">
+                {% csrf_token %}
+                <input type="hidden" name="return_url" value="{{ return_url }}">
+                <button type="submit" class="text-sm text-[var(--color-link)]">{% translate "Remove" %}</button>
+              </form>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+      <div class="flex flex-wrap gap-2">
+        <select id="association-target-type" name="target_type" class="h-10 px-2 bg-[var(--color-surface-strong)] rounded-md text-sm border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]">
+          <option value="">{% translate "Titles and people" %}</option>
+          <option value="item">{% translate "Titles" %}</option>
+          <option value="person">{% translate "People" %}</option>
+        </select>
+        <input type="text"
+               name="q"
+               placeholder="{% translate "Search titles and people..." %}"
+               autocomplete="off"
+               role="combobox"
+               aria-autocomplete="list"
+               aria-controls="association-results"
+               hx-get="{% url 'association_candidates' metadata_item.id %}?return_url={{ return_url|urlencode }}"
+               hx-include="#association-target-type"
+               hx-trigger="input changed delay:400ms"
+               hx-target="#association-results"
+               hx-swap="innerHTML"
+               class="flex-1 min-w-48 h-10 px-3 bg-[var(--color-surface-strong)] rounded-md text-sm border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]">
+      </div>
+      <div id="association-results"></div>
+    </section>
+    </div>
+  {% endif %}
+
   {% if floppy_record %}
     <div x-data
          data-record="{{ floppy_record }}"

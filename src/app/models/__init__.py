@@ -73,6 +73,7 @@ from app.models.media import (
     Movie,
     MoviePlay,
 )
+from app.models.media_association import MediaAssociation
 from app.models.metadata_observation import MetadataFieldOverride, MetadataObservation
 from app.models.music import (
     Album,
@@ -183,6 +184,7 @@ __all__ = [
     "ItemTag",
     "Manga",
     "Media",
+    "MediaAssociation",
     "MediaManager",
     "MediaTypes",
     "MetadataBackfillField",

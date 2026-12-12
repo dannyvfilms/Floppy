@@ -39,6 +39,7 @@ from app.providers import (
     tmdb,
     tvdb,
 )
+from app.services import media_associations as association_service
 from users.models import MediaSortChoices
 
 logger = __import__("logging").getLogger(__name__)
@@ -1003,6 +1004,12 @@ def person_detail(request, source, person_id, name):
         "supports_critic_rating_sort": not is_author,
         "person_detail_url": request.path,
         "talent_pending": talent_pending,
+        "personal_media": association_service.personal_media_payloads(
+            association_service.associations_for_target_person(request.user, person),
+            request.user,
+        )
+        if request.user.is_authenticated
+        else [],
     }
     if request.GET.get("format") == "json":
         return JsonResponse(_people_person_contract(context))

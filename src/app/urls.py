@@ -7,6 +7,7 @@ from app import (
     episode_order_views,
     floppy_identity_views,
     history_views,
+    media_association_views,
     media_details_views,
     progress_views,
     views,
@@ -207,6 +208,21 @@ urlpatterns = [
         "details/image/<int:item_id>",
         views.update_item_image,
         name="update_item_image",
+    ),
+    path(
+        "details/associations/<int:item_id>/candidates",
+        media_association_views.association_candidates,
+        name="association_candidates",
+    ),
+    path(
+        "details/associations/<int:item_id>/add",
+        media_association_views.association_add,
+        name="association_add",
+    ),
+    path(
+        "details/associations/<int:association_id>/remove",
+        media_association_views.association_remove,
+        name="association_remove",
     ),
     path(
         "details/cover/<int:item_id>",

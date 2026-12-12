@@ -1,0 +1,26 @@
+{% load i18n %}
+{% if candidates %}
+  <div class="grid gap-2 pt-2">
+    {% for candidate in candidates %}
+      <form method="post" action="{% url 'association_add' source_item.id %}" class="flex items-center gap-3 rounded-md bg-[var(--color-panel)] border border-gray-700 px-3 py-2">
+        {% csrf_token %}
+        <input type="hidden" name="return_url" value="{{ return_url }}">
+        <input type="hidden" name="target_type" value="{{ candidate.target_type }}">
+        {% if candidate.target_type == "item" %}
+          <input type="hidden" name="target_source" value="{{ candidate.target_item.source }}">
+          <input type="hidden" name="target_media_id" value="{{ candidate.target_item.media_id }}">
+          <input type="hidden" name="target_media_type" value="{{ candidate.target_item.media_type }}">
+        {% else %}
+          <input type="hidden" name="target_source" value="{{ candidate.target_person.source }}">
+          <input type="hidden" name="target_media_id" value="{{ candidate.target_person.source_person_id }}">
+        {% endif %}
+        {% if candidate.image %}<img src="{{ candidate.image }}" alt="" class="h-10 w-8 rounded object-cover">{% endif %}
+        <span class="flex-1 text-sm text-[var(--color-text)]">{{ candidate.label }}</span>
+        <span class="text-xs text-[var(--color-text-muted)]">{{ candidate.target_type }}</span>
+        <button type="submit" class="text-sm text-[var(--color-link)]">{% translate "Add" %}</button>
+      </form>
+    {% endfor %}
+  </div>
+{% elif query %}
+  <p class="pt-2 text-sm text-[var(--color-text-muted)]">{% translate "No titles or people match that search." %}</p>
+{% endif %}
