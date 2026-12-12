@@ -833,10 +833,7 @@ def request_reconcile(*, retry: bool = False) -> bool:
     from app.tasks_local_archive import reconcile_local_archive
 
     try:
-        if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
-            reconcile_local_archive.delay()
-        else:
-            reconcile_local_archive.apply_async(countdown=10)
+        reconcile_local_archive.apply_async(countdown=10)
     except Exception as error:  # a broker outage must not break tracking
         logger.warning("Could not queue local archive reconcile: %s", error)
         cache.delete(key)
