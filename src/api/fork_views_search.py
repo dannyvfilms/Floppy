@@ -15,8 +15,18 @@ from rest_framework.response import Response
 from app import helpers, music_views, search_views
 from app.forms import ManualItemForm, PodcastShowTrackerForm, get_form_class
 from app.icon_specs import type_icon
-from app.models import TV, MediaTypes, PodcastShow, Season, Sources, Status
-from app.services import metadata_resolution
+from app.models import (
+    TV,
+    Album,
+    Artist,
+    MediaTypes,
+    PodcastShow,
+    Season,
+    Sources,
+    Status,
+)
+from app.models.music import visible_music_catalog
+from app.services import manual_music, metadata_resolution
 from app.templatetags.app_tags import global_search_react
 from users.models import ALL_SEARCH_TYPE, VALID_SEARCH_TYPES
 
@@ -24,7 +34,7 @@ from .contract_serializers import DetailErrorSerializer
 
 logger = logging.getLogger(__name__)
 
-PARENT_KINDS = {"tv", "season"}
+PARENT_KINDS = {"tv", "season", "artist", "album"}
 PARENT_LIMIT = 5
 MUSIC_REDIRECT = re.compile(r"/details/music/artist/(\d+)(?:/[^/]+/album/(\d+))?")
 
@@ -56,6 +66,8 @@ class ManualEntryView(drf_views.APIView):
             return Response({"errors": form.errors}, status=HTTP.BAD_REQUEST)
         item = form.save(commit=False)
         data.update({"source": item.source, "media_id": item.media_id})
+        if item.media_type == MediaTypes.MUSIC.value and not data.get("progress"):
+            data["progress"] = 0
         if item.media_type == MediaTypes.PODCAST.value:
             data["show_id"] = "0"
             tracking = PodcastShowTrackerForm(data, user=request.user)
@@ -63,6 +75,31 @@ class ManualEntryView(drf_views.APIView):
             tracking = get_form_class(item.media_type)(data, user=request.user)
         if not tracking.is_valid():
             return Response({"errors": tracking.errors}, status=HTTP.BAD_REQUEST)
+        if item.media_type == MediaTypes.MUSIC.value:
+            try:
+                item, music = manual_music.save_manual_music(
+                    user=request.user,
+                    item_form=form,
+                    tracker_form=tracking,
+                )
+            except manual_music.ManualMusicError as error:
+                return Response({"errors": error.errors}, status=HTTP.BAD_REQUEST)
+            except IntegrityError:
+                return Response(
+                    {"errors": {"title": ["This entry already exists."]}},
+                    status=HTTP.BAD_REQUEST,
+                )
+            return Response(
+                {
+                    "id": item.id,
+                    "title": item.title,
+                    "music_id": music.id,
+                    "artist_id": music.artist_id,
+                    "album_id": music.album_id,
+                    "track_id": music.track_id,
+                },
+                status=HTTP.CREATED,
+            )
         try:
             with transaction.atomic():
                 item.save()
@@ -326,8 +363,15 @@ class SearchParentsView(drf_views.APIView):
                 type=str,
                 location=OpenApiParameter.QUERY,
                 enum=sorted(PARENT_KINDS),
+                description="Parent kind: tv, season, artist or album.",
             ),
             OpenApiParameter(name="q", type=str, location=OpenApiParameter.QUERY),
+            OpenApiParameter(
+                name="artist_id",
+                type=int,
+                location=OpenApiParameter.QUERY,
+                description="Limit album results to one artist.",
+            ),
         ],
         responses={200: dict, 400: DetailErrorSerializer},
     )
@@ -336,7 +380,7 @@ class SearchParentsView(drf_views.APIView):
         kind = request.GET.get("kind")
         if kind not in PARENT_KINDS:
             return Response(
-                {"detail": "kind must be 'tv' or 'season'."},
+                {"detail": "kind must be one of tv, season, artist or album."},
                 status=HTTP.BAD_REQUEST,
             )
         query = request.GET.get("q", "").strip()
@@ -357,7 +401,7 @@ class SearchParentsView(drf_views.APIView):
                 }
                 for parent in parents
             ]
-        else:
+        elif kind == "season":
             seasons = Season.objects.filter(
                 user=request.user,
                 item__source=Sources.MANUAL.value,
@@ -379,6 +423,43 @@ class SearchParentsView(drf_views.APIView):
                     },
                 }
                 for season in seasons
+            ]
+        elif kind == "artist":
+            artists = visible_music_catalog(
+                Artist.objects.filter(name__icontains=query),
+                request.user,
+            ).order_by("name")[:PARENT_LIMIT]
+            rows = [
+                {
+                    "id": artist.id,
+                    "title": artist.name,
+                    "label": artist.name,
+                }
+                for artist in artists
+            ]
+        else:
+            albums = visible_music_catalog(
+                Album.objects.filter(title__icontains=query).select_related("artist"),
+                request.user,
+            )
+            artist_id = request.GET.get("artist_id")
+            if artist_id:
+                try:
+                    albums = albums.filter(artist_id=int(artist_id))
+                except (TypeError, ValueError):
+                    return Response(
+                        {"detail": "artist_id must be a number."},
+                        status=HTTP.BAD_REQUEST,
+                    )
+            rows = [
+                {
+                    "id": album.id,
+                    "title": album.title,
+                    "label": f"{album.title} - {album.artist.name}"
+                    if album.artist_id
+                    else album.title,
+                }
+                for album in albums.order_by("title")[:PARENT_LIMIT]
             ]
         return Response({"query": query, "results": rows}, status=HTTP.OK)
 

@@ -9,18 +9,22 @@ import { TextField } from '../ui/TextField';
 import { actionIcons } from '../ui/actionIcons';
 
 // The adapter supplies choices, form values, parent search and save behavior.
-export function ManualEntryView({ palette, options, draft, onChange, parent, onSelectParent, onParentQuery, onRetryParent, onSubmit, saving, message, error }) {
+export function ManualEntryView({ palette, options, draft, onChange, parent, onSelectParent, onParentQuery, onRetryParent, artist, album, onArtistQuery, onSelectArtist, onRetryArtist, onAlbumQuery, onSelectAlbum, onRetryAlbum, onSubmit, saving, message, error }) {
   const [imageFailed, setImageFailed] = useState(false);
   useEffect(() => setImageFailed(false), [draft.image]);
   const type = draft.media_type;
   const child = type === 'season' || type === 'episode';
+  const music = type === 'music';
   const episode = type === 'episode';
   const dated = !['tv', 'season'].includes(type);
-  const progress = !['tv', 'season', 'episode', 'podcast'].includes(type);
+  const progress = !['tv', 'season', 'episode', 'podcast', 'music'].includes(type);
   const fieldPalette = { ...palette, inputBackground: palette.surfaceStrong };
   const field = (name, label, placeholder, fieldType) => <TextField key={name} label={label} value={draft[name] || ''}
     placeholder={placeholder} type={fieldType} onChangeText={value => onChange(name, value)} palette={fieldPalette}
     labelStyle={[styles.label, { color: palette.textSecondary }]} inputStyle={styles.fieldInput} />;
+  const picker = (relation, title, placeholder, onQuery, onSelect, onRetry) => <ParentPicker title={title}
+    plain placeholder={placeholder} query={relation.query} selectedId={relation.selectedId} results={relation.results}
+    state={relation.state} palette={palette} onQueryChange={onQuery} onSelect={onSelect} onRetry={onRetry} />;
   const textarea = (name, label, placeholder) => <View style={styles.textareaField}>
     <Text style={[styles.label, { color: palette.textSecondary }]}>{label}</Text>
     <TextInput accessibilityLabel={label} multiline value={draft[name] || ''}
@@ -44,11 +48,19 @@ export function ManualEntryView({ palette, options, draft, onChange, parent, onS
         <Icon spec={option.icon} color={type === option.value ? palette.onAccentStrong : palette.textSecondary} size={20} />
         <Text style={{ color: type === option.value ? palette.onAccentStrong : palette.textSecondary, fontSize: 14 }}>{option.label}</Text>
       </Pressable>)}</View>
+      {music ? picker(artist, 'Artist', 'Search for an artist...', onArtistQuery, onSelectArtist, onRetryArtist) : null}
+      {music ? field('new_artist_name', 'New artist name', 'Or enter a new artist name') : null}
+      {music ? picker(album, 'Album', 'Search for an album...', onAlbumQuery, onSelectAlbum, onRetryAlbum) : null}
+      {music ? field('new_album_title', 'New album title', 'Or enter a new album title (optional)') : null}
+      {music ? <View style={styles.positionRow}>
+        {field('track_number', 'Track number', '', 'number')}
+        {field('disc_number', 'Disc number', '', 'number')}
+      </View> : null}
       {child ? <ParentPicker title={episode ? 'Parent Season' : 'Parent TV Show'}
         plain
         placeholder={episode ? 'Search for a season...' : 'Search for a TV show...'}
         query={parent.query} selectedId={parent.selectedId} results={parent.results} state={parent.state}
-        palette={palette} onQueryChange={onParentQuery} onSelect={onSelectParent} onRetry={onRetryParent} /> : field('title', 'Title', 'Enter title')}
+        palette={palette} onQueryChange={onParentQuery} onSelect={onSelectParent} onRetry={onRetryParent} /> : field('title', music ? 'Track title' : 'Title', music ? 'Enter the track title' : 'Enter title')}
       {child ? field(episode ? 'episode_number' : 'season_number', episode ? 'Episode Number' : 'Season Number', '', 'number') : null}
       <View style={styles.imageRow}><View style={styles.imageField}>{field('image', 'Image URL', 'Enter image URL', 'url')}</View>
         <View style={[styles.preview, { backgroundColor: palette.surfaceStrong, borderColor: palette.fieldBorder }]}>
@@ -82,6 +94,7 @@ const styles = StyleSheet.create({
   type: { flexBasis: '47%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 10, padding: 12, minHeight: 46 },
   fieldInput: { minHeight: 42, fontSize: 16, paddingVertical: 8 },
   imageRow: { flexDirection: 'row', gap: 16, alignItems: 'flex-end' }, imageField: { flex: 1, minWidth: 0 },
+  positionRow: { flexDirection: 'row', gap: 16 },
   preview: { width: 80, height: 80, borderWidth: 1, borderRadius: 6, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   textareaField: { gap: 8 }, textarea: { minHeight: 100, borderWidth: 1, borderRadius: 6, padding: 8, textAlignVertical: 'top' },
   submit: { alignSelf: 'flex-start' },

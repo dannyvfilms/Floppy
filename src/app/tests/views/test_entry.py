@@ -38,7 +38,9 @@ class CreateEntryViewTests(TestCase):
         self.assertIn("media_types", response.context)
 
         self.assertEqual(response.context["media_types"], MediaTypes.values)
-        self.assertContains(response, "data-parent-picker-root", count=2)
+        self.assertContains(response, "data-parent-picker-root", count=4)
+        self.assertContains(response, "parent-artist-id")
+        self.assertContains(response, "parent-album-id")
         self.assertNotContains(response, "onclick=\"document.getElementById('parent-tv-input')")
         soup = BeautifulSoup(response.content, "html.parser")
         for host in soup.select("[data-parent-picker-root]"):

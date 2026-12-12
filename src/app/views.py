@@ -248,6 +248,7 @@ from app.models import (
     Tag,
     Track,
 )
+from app.models.music import visible_music_catalog
 from app.music_album_views import (
     album_delete,
     album_save,
@@ -285,7 +286,9 @@ from app.music_views import (
     music_artist_details,
     music_repair_status,
     music_track_details,
+    music_track_details_no_album,
     music_track_notes,
+    music_track_play,
     prefetch_artist_covers,
     prefetch_artist_relation_images,
     sync_artist_discography_view,
@@ -346,6 +349,7 @@ from app.services import (
     anime_migration,
     bulk_episode_tracking,
     bulk_music_tracking,
+    manual_music,
     metadata_resolution,
 )
 from app.services import game_lengths as game_length_services
@@ -1523,6 +1527,45 @@ def _create_manual_podcast_show(request, form):
     return redirect("create_entry")
 
 
+def _create_manual_music(request, form):
+    """Create a music track with its manual Artist, optional Album and Track."""
+    item = form.save(commit=False)
+    updated_request = request.POST.copy()
+    updated_request.update({"source": item.source, "media_id": item.media_id})
+    if updated_request.get("progress") in (None, ""):
+        updated_request["progress"] = "0"
+    media_form = get_form_class(item.media_type)(updated_request, user=request.user)
+    if not media_form.is_valid():
+        logger.error(media_form.errors.as_json())
+        helpers.form_error_messages(media_form, request)
+        return redirect("create_entry")
+
+    try:
+        item, _music = manual_music.save_manual_music(
+            user=request.user,
+            item_form=form,
+            tracker_form=media_form,
+        )
+    except manual_music.ManualMusicError as error:
+        logger.exception("Manual music validation failed")
+        for field, messages_for_field in error.errors.items():
+            for message in messages_for_field:
+                messages.error(request, f"{field}: {message}")
+        return redirect("create_entry")
+    except IntegrityError:
+        logger.exception("Manual music could not be created")
+        messages.error(
+            request,
+            gettext("This music entry already exists in the database."),
+        )
+        return redirect("create_entry")
+
+    msg = gettext("%(value_1)s added successfully.") % {"value_1": item}
+    messages.success(request, msg)
+    logger.info(msg)
+    return redirect("create_entry")
+
+
 @require_http_methods(["GET", "POST"])
 def create_entry(request):
     """Return the form for manually adding media items."""
@@ -1547,6 +1590,9 @@ def create_entry(request):
 
     if form.cleaned_data["media_type"] == MediaTypes.PODCAST.value:
         return _create_manual_podcast_show(request, form)
+
+    if form.cleaned_data["media_type"] == MediaTypes.MUSIC.value:
+        return _create_manual_music(request, form)
 
     # Try to save the item
     try:
@@ -1700,6 +1746,75 @@ def search_parent_season(request):
         request,
         "app/components/search_parent_season.html",
         {"results": parent_seasons, "query": query},
+    )
+
+
+@require_GET
+def search_parent_artist(request):
+    """Return the search results for manual music artists."""
+    query = request.GET.get("q", "").strip()
+    if len(query) <= 1:
+        payload = _parent_picker_payload(request, query, [])
+        if payload is not None:
+            return payload
+        return render(request, "app/components/search_parent_artist.html")
+
+    artists = visible_music_catalog(
+        Artist.objects.filter(name__icontains=query),
+        request.user,
+    ).order_by("name")[:5]
+    rows = [
+        {"id": artist.id, "title": artist.name, "label": artist.name}
+        for artist in artists
+    ]
+    payload = _parent_picker_payload(request, query, rows)
+    if payload is not None:
+        return payload
+    return render(
+        request,
+        "app/components/search_parent_artist.html",
+        {"results": artists, "query": query},
+    )
+
+
+@require_GET
+def search_parent_album(request):
+    """Return the search results for manual music albums."""
+    query = request.GET.get("q", "").strip()
+    if len(query) <= 1:
+        payload = _parent_picker_payload(request, query, [])
+        if payload is not None:
+            return payload
+        return render(request, "app/components/search_parent_album.html")
+
+    albums = visible_music_catalog(
+        Album.objects.filter(title__icontains=query).select_related("artist"),
+        request.user,
+    )
+    artist_id = request.GET.get("artist_id")
+    if artist_id:
+        try:
+            albums = albums.filter(artist_id=int(artist_id))
+        except (TypeError, ValueError):
+            albums = albums.none()
+    albums = albums.order_by("title")[:5]
+    rows = [
+        {
+            "id": album.id,
+            "title": album.title,
+            "label": f"{album.title} - {album.artist.name}"
+            if album.artist_id
+            else album.title,
+        }
+        for album in albums
+    ]
+    payload = _parent_picker_payload(request, query, rows)
+    if payload is not None:
+        return payload
+    return render(
+        request,
+        "app/components/search_parent_album.html",
+        {"results": albums, "query": query},
     )
 
 
@@ -2253,7 +2368,9 @@ __all__ = [
     "music_artist_details",
     "music_repair_status",
     "music_track_details",
+    "music_track_details_no_album",
     "music_track_notes",
+    "music_track_play",
     "openlibrary",
     "parse_date",
     "person_detail",

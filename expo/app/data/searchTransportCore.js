@@ -178,8 +178,8 @@ export function createRemoteSearchActions(request, { suggestionsViaWeb = false, 
     loadResults(params = {}) {
       return request('/api/v1/search/results/', { query: resultsQuery(params) }).then(data => expectObject(data, 'Search'));
     },
-    loadParents({ kind, query } = {}) {
-      return request('/api/v1/search/parents/', { query: { kind, q: query } });
+    loadParents({ kind, query, artistId } = {}) {
+      return request('/api/v1/search/parents/', { query: { kind, q: query, ...(artistId ? { artist_id: artistId } : {}) } });
     },
     loadManualOptions() {
       return request('/api/v1/search/manual-entry/');

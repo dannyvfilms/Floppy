@@ -71,6 +71,11 @@
           return ['title', 'image', 'rssFeed', 'score', 'status', 'startDate', 'endDate', 'notes', 'synopsis'].includes(field);
         }
 
+        // Music tracks carry their Artist -> optional Album -> Track hierarchy
+        else if (this.mediaType === 'music') {
+          return ['artist', 'album', 'trackNumber', 'discNumber', 'title', 'image', 'score', 'status', 'startDate', 'endDate', 'notes', 'synopsis'].includes(field);
+        }
+
         // Movie, Anime, Manga, Game, Book fields
         else {
           return ['title', 'image', 'score', 'progress', 'status', 'startDate', 'endDate', 'notes', 'synopsis'].includes(field);
@@ -125,6 +130,86 @@
                 <span class="text-sm font-medium">{{ media_type|media_type_readable }}</span>
               </button>
             {% endfor %}
+          </div>
+        </div>
+
+        <!-- Artist field (Music) -->
+        <div x-show="showField('artist')">
+          <label class="block text-sm font-medium mb-2 text-[var(--color-text-secondary)]">{% translate "Artist" %}</label>
+          {% parent_picker_react "artist" as parent_artist_picker %}
+          <div class="relative">
+            {{ parent_artist_picker.props|json_script:parent_artist_picker.id }}
+            <input id="parent-artist-id" name="parent_artist" type="hidden">
+            <div data-parent-picker-root data-props-id="{{ parent_artist_picker.id }}" x-ignore>
+              <div class="relative">
+                <input id="parent-artist-input"
+                       class="w-full p-2 pl-9 bg-[var(--color-surface-strong)] rounded-md text-[var(--color-text)] border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] appearance-none"
+                       placeholder="{% translate "Search for an artist..." %}"
+                       name="q"
+                       type="text"
+                       autocomplete="off"
+                       hx-get="{% url 'search_parent_artist' %}"
+                       hx-trigger="keyup changed delay:300ms"
+                       hx-target="#parent-artist-results">
+                {% include "app/icons/magnifying-glass.svg" with classes="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-muted)]" %}
+              </div>
+              <div id="parent-artist-results"></div>
+            </div>
+          </div>
+          <input class="mt-2 w-full p-2 bg-[var(--color-surface-strong)] rounded-md text-[var(--color-text)] border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] appearance-none"
+                 name="new_artist_name"
+                 placeholder="{% translate "Or enter a new artist name" %}"
+                 type="text"
+                 value="">
+        </div>
+
+        <!-- Album field (Music) -->
+        <div x-show="showField('album')">
+          <label class="block text-sm font-medium mb-2 text-[var(--color-text-secondary)]">{% translate "Album" %}</label>
+          {% parent_picker_react "album" as parent_album_picker %}
+          <div class="relative">
+            {{ parent_album_picker.props|json_script:parent_album_picker.id }}
+            <input id="parent-album-id" name="parent_album" type="hidden">
+            <div data-parent-picker-root data-props-id="{{ parent_album_picker.id }}" x-ignore>
+              <div class="relative">
+                <input id="parent-album-input"
+                       class="w-full p-2 pl-9 bg-[var(--color-surface-strong)] rounded-md text-[var(--color-text)] border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] appearance-none"
+                       placeholder="{% translate "Search for an album..." %}"
+                       name="q"
+                       type="text"
+                       autocomplete="off"
+                       hx-get="{% url 'search_parent_album' %}"
+                       hx-trigger="keyup changed delay:300ms"
+                       hx-target="#parent-album-results">
+                {% include "app/icons/magnifying-glass.svg" with classes="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-muted)]" %}
+              </div>
+              <div id="parent-album-results"></div>
+            </div>
+          </div>
+          <input class="mt-2 w-full p-2 bg-[var(--color-surface-strong)] rounded-md text-[var(--color-text)] border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] appearance-none"
+                 name="new_album_title"
+                 placeholder="{% translate "Or enter a new album title (optional)" %}"
+                 type="text"
+                 value="">
+        </div>
+
+        <!-- Track number field (Music) -->
+        <div x-show="showField('trackNumber')" class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium mb-2 text-[var(--color-text-secondary)]">{% translate "Track number" %}</label>
+            <input min="1"
+                   class="w-full p-2 bg-[var(--color-surface-strong)] rounded-md text-[var(--color-text)] border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]"
+                   name="track_number"
+                   type="number"
+                   value="">
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-2 text-[var(--color-text-secondary)]">{% translate "Disc number" %}</label>
+            <input min="1"
+                   class="w-full p-2 bg-[var(--color-surface-strong)] rounded-md text-[var(--color-text)] border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]"
+                   name="disc_number"
+                   type="number"
+                   value="1">
           </div>
         </div>
 

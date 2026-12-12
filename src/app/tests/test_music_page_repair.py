@@ -85,6 +85,78 @@ class MusicPageRepairTests(TestCase):
             False,
         )
 
+    @patch("app.providers.musicbrainz.get_artist_discography")
+    @patch("app.providers.musicbrainz.search")
+    @patch("app.tasks_music.repair_music_track_page.delay")
+    @patch("app.tasks_music.repair_music_album_page.delay")
+    @patch("app.tasks_music.repair_music_artist_page.delay")
+    def test_manual_music_is_never_repaired_or_sent_to_musicbrainz(
+        self,
+        artist_task,
+        album_task,
+        track_task,
+        search,
+        discography,
+    ):
+        artist = Artist.objects.create(
+            name="Private Artist",
+            source="manual",
+            owner=self.user,
+        )
+        album = Album.objects.create(
+            title="Private Album",
+            artist=artist,
+            source="manual",
+            owner=self.user,
+        )
+        track = Track.objects.create(
+            album=album,
+            artist=artist,
+            title="Private Track",
+            source="manual",
+            owner=self.user,
+        )
+
+        self.assertEqual(music_page_repair.artist_repair_reasons(artist), [])
+        self.assertEqual(
+            music_page_repair.album_repair_reasons(album, self.user),
+            [],
+        )
+        self.assertEqual(
+            music_page_repair.track_recording_lookup(track),
+            (None, False),
+        )
+        self.assertFalse(music_page_repair.queue_artist_repair(artist, ["mbid"]))
+        self.assertFalse(music_page_repair.queue_album_repair(album, ["tracks"]))
+        self.assertFalse(music_page_repair.queue_track_lookup(track))
+
+        for url in (
+            music_artist_url(artist),
+            music_album_url(album),
+            music_track_url(track),
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                self.assertIsNone(response.context["music_repair_poll"])
+
+        self.assertEqual(
+            music_page_repair.run_artist_repair(artist.id)["synced"],
+            0,
+        )
+        self.assertEqual(
+            music_page_repair.run_album_repair(album.id, self.user.id)["tracks"],
+            0,
+        )
+        self.assertFalse(
+            music_page_repair.run_track_lookup(track.id)["found"],
+        )
+        artist_task.assert_not_called()
+        album_task.assert_not_called()
+        track_task.assert_not_called()
+        search.assert_not_called()
+        discography.assert_not_called()
+
     @patch("app.tasks_music.repair_music_track_page.delay")
     @patch("app.tasks_music.repair_music_album_page.delay")
     @patch("app.tasks_music.repair_music_artist_page.delay")

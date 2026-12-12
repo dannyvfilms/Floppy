@@ -50,6 +50,7 @@ SUPPORTED_MEDIA_TYPES = (
     *TITLE_MEDIA_TYPES,
     MediaTypes.SEASON.value,
     MediaTypes.EPISODE.value,
+    MediaTypes.MUSIC.value,
 )
 
 FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
@@ -75,6 +76,32 @@ FIELD_SPECS: dict[str, CustomMetadataFieldSpec] = {
         top_level_key="episode_title",
         placeholder="Episode 1",
         media_types=(MediaTypes.EPISODE.value,),
+    ),
+    "artist_name": CustomMetadataFieldSpec(
+        name="artist_name",
+        label="Artist",
+        placeholder="Enter the artist name",
+        media_types=(MediaTypes.MUSIC.value,),
+    ),
+    "album_title": CustomMetadataFieldSpec(
+        name="album_title",
+        label="Album",
+        placeholder="Enter the album title, or leave blank",
+        media_types=(MediaTypes.MUSIC.value,),
+    ),
+    "track_number": CustomMetadataFieldSpec(
+        name="track_number",
+        label="Track number",
+        widget="number",
+        numeric_value=True,
+        media_types=(MediaTypes.MUSIC.value,),
+    ),
+    "disc_number": CustomMetadataFieldSpec(
+        name="disc_number",
+        label="Disc number",
+        widget="number",
+        numeric_value=True,
+        media_types=(MediaTypes.MUSIC.value,),
     ),
     "original_title": CustomMetadataFieldSpec(
         name="original_title",
@@ -577,6 +604,16 @@ MEDIA_TYPE_FIELD_ORDER: dict[str, list[str]] = {
         "country",
         "languages",
     ],
+    MediaTypes.MUSIC.value: [
+        "title",
+        "image_url",
+        "synopsis",
+        "genres",
+        "artist_name",
+        "album_title",
+        "track_number",
+        "disc_number",
+    ],
 }
 
 DETAIL_VALUE_ORDER: dict[str, list[str]] = {
@@ -1032,6 +1069,24 @@ class ManualMetadataForm(forms.Form):
         if not self.is_bound:
             for spec in field_specs_for_media_type(item.media_type):
                 self.initial[spec.name] = initial_value_for_field(item, spec.name)
+            if item.media_type == MediaTypes.MUSIC.value:
+                from app.models import Music
+                from app.services import manual_music
+
+                music = (
+                    Music.objects.filter(item=item)
+                    .select_related("artist", "album", "track")
+                    .first()
+                )
+                if music is not None:
+                    relations = manual_music.music_relations_from_item(
+                        music.user,
+                        item,
+                    )
+                    self.initial["artist_name"] = relations["artist"]
+                    self.initial["album_title"] = relations["album"]
+                    self.initial["track_number"] = relations["track_number"]
+                    self.initial["disc_number"] = relations["disc_number"]
 
     def _clean_field_value(self, spec: CustomMetadataFieldSpec):
         value = self.cleaned_data.get(spec.name)
@@ -1065,7 +1120,7 @@ class ManualMetadataForm(forms.Form):
         )
         self._assign_item_value("runtime_minutes", runtime_minutes, update_fields)
 
-    def save(self, *, field_names=None):
+    def save(self, *, field_names=None, viewer=None):
         """Merge only the supplied shared fields into the current catalog snapshot."""
         if not self.item or not supports_custom_metadata(self.item):
             return []
@@ -1111,7 +1166,66 @@ class ManualMetadataForm(forms.Form):
 
         if update_fields:
             self.item.save(update_fields=update_fields)
+
+        relation_fields = {
+            "artist_name",
+            "album_title",
+            "track_number",
+            "disc_number",
+        }
+        if (
+            self.item.media_type == MediaTypes.MUSIC.value
+            and relation_fields.intersection(field_names)
+        ):
+            from app.services import manual_music
+
+            music = manual_music.manual_music_for_item(
+                viewer or self._music_owner(),
+                self.item,
+            )
+            if music is None:
+                message = (
+                    "This music entry has no tracked row to attach relationships to."
+                )
+                raise forms.ValidationError(message)
+            current = manual_music.music_relations_from_item(music.user, self.item)
+            artist_name = (
+                self.cleaned_data.get("artist_name")
+                if "artist_name" in field_names
+                else current["artist"]
+            )
+            album_title = (
+                self.cleaned_data.get("album_title")
+                if "album_title" in field_names
+                else current["album"]
+            )
+            track_number = (
+                self.cleaned_data.get("track_number")
+                if "track_number" in field_names
+                else current["track_number"]
+            )
+            disc_number = (
+                self.cleaned_data.get("disc_number")
+                if "disc_number" in field_names
+                else current["disc_number"]
+            )
+            manual_music.attach_manual_music_from_metadata(
+                user=viewer or music.user,
+                music=music,
+                title=self.item.title,
+                artist_name=artist_name,
+                album_title=album_title,
+                track_number=track_number,
+                disc_number=disc_number,
+            )
+            update_fields.append("music_relationships")
         return update_fields
+
+    def _music_owner(self):
+        from app.models import Music
+
+        music = Music.objects.filter(item=self.item).only("user_id").first()
+        return music.user if music is not None else None
 
 
 def save_metadata_form_for_viewer(form, viewer):
@@ -1146,7 +1260,7 @@ def save_metadata_form_for_viewer(form, viewer):
             ):
                 message = "Enter a title for shared metadata."
                 raise ValidationError(message)
-            return form.save()
+            return form.save(viewer=viewer)
 
         private_names = {
             "title": "title",
@@ -1176,6 +1290,6 @@ def save_metadata_form_for_viewer(form, viewer):
                 changed.append(field)
             else:
                 shared.append(name)
-        return changed + form.save(field_names=shared)
+        return changed + form.save(field_names=shared, viewer=viewer)
 
     return run_catalog_write(save, "save scoped metadata fields")

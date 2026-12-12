@@ -510,6 +510,18 @@ path("details/music/album/<int:album_id>/release", views.set_music_release, name
 
 A track detail page uses the same shared media details shell, nested under its album: `/details/music/artist/<artist_id>/<artist_slug>/album/<album_id>/<album_slug>/track/<track_id>/<track_slug>/`. `music/track/<track_id>/` redirects there. Genre chips show `Track.genres` when that list has entries, otherwise the album's genres.
 
+A track with no album uses `/details/music/artist/<artist_id>/<artist_slug>/track/<track_id>/<track_slug>/` instead; `music_track_url` chooses the route and the artist page lists those tracks under "Tracks without an album". `POST music/track/<track_id>/play/` and `POST /api/v1/music/tracks/<track_id>/plays/` add a listen without requiring an album.
+
+## Manual music catalog
+
+Create Custom Entry (web and the shared native form) creates an Artist -> optional Album -> Track hierarchy together with the manual Item and the tracked Music row in one transaction (`src/app/services/manual_music.py`). The server rejects an album that belongs to a different artist, keeps an omitted track number null, and refuses a disc/track position already used on the album. A track deliberately without an album has `Track.album = null`, `Track.artist` set, and `Music.album = null`.
+
+`Artist`, `Album` and `Track` carry an explicit `source` (default `musicbrainz`) and nullable `owner`. Manual rows set `source = "manual"` and `owner = user`; `visible_music_catalog()` limits them to their owner everywhere the catalog is read (parent picker, artist/album/track detail, album API tracklist, artist discography). A manual track added to a shared provider album is visible only to its owner, so the provider tracklist is scoped rather than globally mutated.
+
+Repair, MusicBrainz discography/album sync, dedupe, scrobble matching and cover prefetch skip manual rows. Provider tracklist rebuilds delete and update only `source = "musicbrainz"` tracks; if a manual track occupies a provider position, the provider row is stored without a number. The metadata editor (`ManualMetadataForm`) attaches relationships to the existing Item/Music row in place with `save_without_historical_record`, preserving media id, plays, ratings, notes, tags, lists and collection membership; it invalidates statistics and history caches after commit.
+
+The catalog's source/owner fields and nullable track album/artist are migration `0245_album_owner_album_source_artist_owner_artist_source_and_more`; existing rows keep `source = "musicbrainz"` and no owner.
+
 ## Templates
 
 ### Artist Detail (`src/templates/app/music_artist_detail.html`)

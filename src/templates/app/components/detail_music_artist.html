@@ -294,6 +294,21 @@
 
     <section class="mb-8" {% detail_section_attrs user "music_artist" "content" "discography" %}>
       <h2 class="text-xl font-bold mb-4">{% translate "Discography" %}</h2>
+      {% if standalone_tracks %}
+        <div class="mb-6">
+          <h2 class="text-xl font-bold mb-4">{% translate "Tracks without an album" %}</h2>
+          <div class="bg-[var(--color-surface)] rounded-lg divide-y divide-[var(--color-surface-border)]">
+            {% for track in standalone_tracks %}
+              <a href="{{ track|music_track_url }}"
+                 class="flex items-center justify-between gap-4 px-4 py-3 text-sm text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] transition-colors duration-200">
+                <span class="truncate">{{ track.title }}</span>
+                <span class="shrink-0 text-[var(--color-text-muted)]">{% include "app/icons/chevron-right.svg" with classes="w-4 h-4" %}</span>
+              </a>
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+
       {% if discography_groups %}
         {% include "app/components/artist_discography_container.html" with discography_groups=discography_groups artist=artist missing_cover_count=missing_cover_count poll_for_covers=poll_for_covers user=user only %}
       {% else %}

@@ -170,6 +170,7 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
   const [artistId, setArtistId] = useState(entry.artistId);
   const [albumId, setAlbumId] = useState(entry.albumId);
   const [selectedTrackId, setSelectedTrackId] = useState(null);
+  const [standaloneTrack, setStandaloneTrack] = useState(null);
   const [reloadToken, setReloadToken] = useState(0);
 
   const [artist, setArtist] = useState(null);
@@ -653,6 +654,17 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
     const endDate = endDateStamp(dateValue);
     if (dialog.target === 'track') {
       const track = dialog.item;
+      if (!albumRemoteId) {
+        const result = await run('addTrackListen', {
+          trackId: track.trackId,
+          endDate,
+        }, 'The listen could not be recorded.');
+        setDialog(EMPTY_DIALOG);
+        if (result === REQUEST_FAILED) return;
+        setNotice('Listen recorded.');
+        await openStandaloneTrack(track);
+        return;
+      }
       const result = await run('addListen', {
         albumId: albumRemoteId,
         trackId: track.trackId,
@@ -690,12 +702,20 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
   }
 
   async function saveTrackNotes(trackKey, value) {
-    const track = tracks.find(candidate => candidate.id === trackKey);
+    const track = tracks.find(candidate => candidate.id === trackKey)
+      || (standaloneTrack?.id === trackKey ? standaloneTrack : null);
     if (!track?.trackId) return;
-    updateTrackRow(trackKey, current => ({ ...current, notes: value }));
+    const update = updater => {
+      if (standaloneTrack?.id === trackKey) {
+        setStandaloneTrack(updater);
+      } else {
+        updateTrackRow(trackKey, updater);
+      }
+    };
+    update(current => ({ ...current, notes: value }));
     const result = await run('saveTrackNotes', { trackId: track.trackId, notes: value }, 'The notes could not be saved.');
     if (result === REQUEST_FAILED) {
-      updateTrackRow(trackKey, current => ({ ...current, notes: '' }));
+      update(current => ({ ...current, notes: '' }));
       return;
     }
     setNotice('Notes saved.');
@@ -724,10 +744,17 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
       setNotice('Record a listen before rating this track.');
       return;
     }
-    updateTrackRow(track.id, current => ({ ...current, score }));
+    const update = updater => {
+      if (standaloneTrack?.id === track.id) {
+        setStandaloneTrack(updater);
+      } else {
+        updateTrackRow(track.id, updater);
+      }
+    };
+    update(current => ({ ...current, score }));
     const result = await run('rateTrack', { musicId: track.musicId, score }, 'The score could not be saved.');
     if (result === REQUEST_FAILED) {
-      updateTrackRow(track.id, current => ({ ...current, score: null }));
+      update(current => ({ ...current, score: null }));
       return;
     }
     setNotice('Score saved.');
@@ -828,8 +855,12 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
         const result = await run('deleteTrackPlay', { trackId: track.trackId, historyId }, 'The listen could not be deleted.');
         if (result === REQUEST_FAILED) return;
         setNotice('Listen deleted.');
-        await loadListens(track.trackId);
-        await reloadAlbum();
+        if (standaloneTrack?.id === track.id) {
+          await openStandaloneTrack(track);
+        } else {
+          await loadListens(track.trackId);
+          await reloadAlbum();
+        }
       },
     });
   }
@@ -907,6 +938,28 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
     setNotice('Score saved.');
   }
 
+  async function openStandaloneTrack(track) {
+    const trackId = track.trackId || track.id;
+    if (!trackId) return;
+    try {
+      const [payload, played] = await Promise.all([
+        transport.loadTrack({ trackId }),
+        transport.loadTrackPlays({ trackId }),
+      ]);
+      const identity = mapTrackIdentity(payload) || {};
+      setStandaloneTrack({
+        ...mapTracksPayload([{ ...payload, id: identity.trackId }])[0],
+        notes: payload.notes || '',
+        score: payload.score == null || payload.score === '' ? null : Number(payload.score),
+        listens: mapTrackListens(played),
+      });
+      setSelectedTrackId(null);
+      setTab('album');
+    } catch (error) {
+      setTransportError(error?.message || 'The track could not be loaded.');
+    }
+  }
+
   const selectedTrack = selectedTrackId
     ? tracks.find(track => track.id === selectedTrackId)
     : null;
@@ -947,6 +1000,7 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
           <ArtistPage {...detailPresentation} artist={artist} albums={albums}
             onOpenAlbum={openAlbum}
             onOpenArtist={relation => openBrowseRow({ kind: 'artist', id: relation.id })}
+            onOpenTrack={openStandaloneTrack}
             onTrack={() => openTracking('artist', artist)}
             onHistory={() => openHistory('artist', { title: artist.name })}
             onRate={rateArtist}
@@ -1023,6 +1077,17 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
           copy="Check your connection and try again."
           actionLabel="Try again"
           onAction={() => setReloadToken(current => current + 1)} />)
+      : null}
+
+    {standaloneTrack
+      ? <TrackPage {...detailPresentation} key={`standalone-${standaloneTrack.id}`} album={null} track={standaloneTrack}
+        onBack={() => { setStandaloneTrack(null); setTab('artist'); }}
+        onRate={score => rateTrack(standaloneTrack, score)}
+        onAddListen={() => openDateDialog('track', standaloneTrack)}
+        onOpenNotes={() => openNotes('track', standaloneTrack)}
+        onSaveNotes={value => saveTrackNotes(standaloneTrack.id, value)}
+        onDeleteListen={historyId => confirmDeleteListen(standaloneTrack, historyId)}
+        onOpenHistory={() => openHistory('track', standaloneTrack)} />
       : null}
 
     {tab === 'album' && selectedTrack

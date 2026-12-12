@@ -11,7 +11,7 @@ from django.utils.dateparse import parse_date
 
 from app.log_safety import exception_summary
 from app.models import Album, AlbumArtist, Artist, Item, Music, Track
-from app.models.music import ArtistMember
+from app.models.music import ArtistMember, is_manual_music
 from app.services.tracker_fold import fold_tracker_into
 
 logger = logging.getLogger(__name__)
@@ -280,7 +280,9 @@ def _sync_album_music_item_genres(album: Album) -> int:
         return update_count
 
     direct_genres = _music_item_direct_genres(album)
-    for music in Music.objects.filter(album=album).select_related(
+    for music in Music.objects.filter(album=album).exclude(
+        track__source="manual",
+    ).select_related(
         "item",
         "track",
         "artist",
@@ -1134,9 +1136,10 @@ def sync_artist_discography(artist: Artist, force: bool = False) -> int:
         artist.save()
 
     # Skip if no MusicBrainz ID
-    if not artist.musicbrainz_id:
+    if is_manual_music(artist) or not artist.musicbrainz_id:
         logger.debug(
-            "Artist %s has no MusicBrainz ID, skipping discography sync", artist.name
+            "Artist %s is manual or has no MusicBrainz ID, skipping discography sync",
+            artist.name,
         )
         return 0
 
@@ -1751,10 +1754,44 @@ def populate_album_implied_genres(album: Album) -> bool:
     return bool(update_fields)
 
 
+def _manual_track_holds_position(album, disc_number, track_number):
+    """Return True when a manual track already owns this album position."""
+    if not album or not track_number:
+        return False
+    return Track.objects.filter(
+        album=album,
+        source="manual",
+        disc_number=disc_number,
+        track_number=track_number,
+    ).exists()
+
+
+def _upsert_provider_track(album, track_data, defaults):
+    """Create or update a provider Track without overwriting a manual one.
+
+    A manual track may deliberately share an album with provider tracks. If it
+    holds the provider track's disc/track position, the provider row is stored
+    without a number rather than mutating or deleting the manual row.
+    """
+    disc_number = track_data.get("disc_number", 1)
+    track_number = track_data.get("track_number")
+    if _manual_track_holds_position(album, disc_number, track_number):
+        track_number = None
+    return Track.objects.update_or_create(
+        album=album,
+        source="musicbrainz",
+        disc_number=disc_number,
+        track_number=track_number,
+        defaults=defaults,
+    )
+
+
 def populate_album_tracks(album: Album) -> int:
     """Populate Track rows for an album from MusicBrainz and mark tracks_populated."""
     from app.providers import musicbrainz
 
+    if is_manual_music(album):
+        return 0
     if album.tracks_populated:
         return 0
 
@@ -1778,10 +1815,9 @@ def populate_album_tracks(album: Album) -> int:
 
         created_or_updated = 0
         for track_data in tracks_data:
-            _, created = Track.objects.update_or_create(
-                album=album,
-                disc_number=track_data.get("disc_number", 1),
-                track_number=track_data.get("track_number"),
+            _, created = _upsert_provider_track(
+                album,
+                track_data,
                 defaults={
                     "title": track_data.get("title", "Unknown Track"),
                     "musicbrainz_recording_id": track_data.get("recording_id"),
@@ -1831,6 +1867,14 @@ def sync_album_metadata(album: Album, *, get_release=None, ensure_release_id=Non
     a user-safe failure message. The album instance is updated in place unless
     it was merged.
     """
+    if is_manual_music(album):
+        return {
+            "album": album,
+            "merged_into": None,
+            "synced_tracks": 0,
+            "missing_release": False,
+            "error": "Manual albums are not matched to MusicBrainz.",
+        }
     from django.core.cache import cache as django_cache
 
     from app.providers import musicbrainz
@@ -1905,14 +1949,14 @@ def sync_album_metadata(album: Album, *, get_release=None, ensure_release_id=Non
             album.genres = release_data.get("genres")
 
         tracks_data = release_data.get("tracks", [])
-        # Clear any tracks left over from a previous, differently-shaped
-        # release (e.g. fewer discs/tracks) before rebuilding.
-        Track.objects.filter(album=album).delete()
+        # Clear provider tracks left over from a previous, differently-shaped
+        # release (e.g. fewer discs/tracks) before rebuilding. Manual tracks
+        # added by a viewer survive.
+        Track.objects.filter(album=album, source="musicbrainz").delete()
         for track_data in tracks_data:
-            Track.objects.update_or_create(
-                album=album,
-                disc_number=track_data.get("disc_number", 1),
-                track_number=track_data.get("track_number"),
+            _upsert_provider_track(
+                album,
+                track_data,
                 defaults={
                     "title": track_data.get("title", "Unknown Track"),
                     "musicbrainz_recording_id": track_data.get("recording_id"),
@@ -1953,6 +1997,8 @@ def sync_album_release_tracks(album: Album, release_id: str) -> int:
 
     Returns the number of tracks synced.
     """
+    if is_manual_music(album):
+        return 0
     from django.core.cache import cache as django_cache
 
     from app.providers import musicbrainz
@@ -1970,12 +2016,11 @@ def sync_album_release_tracks(album: Album, release_id: str) -> int:
     album.implied_genres = _album_implied_genres(direct_genres)
 
     tracks_data = release_data.get("tracks", [])
-    Track.objects.filter(album=album).delete()
+    Track.objects.filter(album=album, source="musicbrainz").delete()
     for track_data in tracks_data:
-        Track.objects.update_or_create(
-            album=album,
-            disc_number=track_data.get("disc_number", 1),
-            track_number=track_data.get("track_number"),
+        _upsert_provider_track(
+            album,
+            track_data,
             defaults={
                 "title": track_data.get("title", "Unknown Track"),
                 "musicbrainz_recording_id": track_data.get("recording_id"),
@@ -2025,6 +2070,7 @@ def prefetch_album_covers(artist: Artist, limit: int | None = 20) -> int:
     # Find albums with missing images (iTunes fallback does not require MBIDs)
     albums_qs = Album.objects.filter(
         artist=artist,
+        source="musicbrainz",
     ).filter(
         models.Q(image="") | models.Q(image=settings.IMG_NONE),
     )
@@ -2395,6 +2441,10 @@ def fix_music_album_links(user, limit: int | None = None):
                 update_fields=["album", "artist"] if not music.artist_id else ["album"]
             )
             fixed_count += 1
+            continue
+
+        # A deliberately albumless manual track must stay albumless.
+        if music.track and music.track.source == "manual":
             continue
 
         # Try to infer album from artist (pick first album for now - not ideal but better than null)

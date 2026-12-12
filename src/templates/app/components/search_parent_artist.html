@@ -1,0 +1,21 @@
+{% load i18n %}
+{% if results %}
+  <div class="absolute z-10 w-full mt-1 bg-[var(--color-surface-strong)] rounded-md shadow-lg border border-gray-600 max-h-60 overflow-auto">
+    {% for artist in results %}
+      <button type="button"
+              class="w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface)] hover:text-[var(--color-text)]"
+              data-parent-picker-option
+              data-parent-picker-input="parent-artist-input"
+              data-parent-picker-hidden="parent-artist-id"
+              data-parent-picker-results="parent-artist-results"
+              data-parent-picker-value="{{ artist.id }}"
+              data-parent-picker-label="{{ artist.name }}">
+        {{ artist.name }}
+      </button>
+    {% endfor %}
+  </div>
+{% elif query %}
+  <div class="absolute z-10 w-full mt-1 bg-[var(--color-surface-strong)] rounded-md shadow-lg border border-gray-600 p-3">
+    <p class="text-sm text-[var(--color-text-muted)]">{% blocktranslate trimmed with value_1=query %}No artists found matching "{{ value_1 }}". Create a new artist instead.{% endblocktranslate %}</p>
+  </div>
+{% endif %}

@@ -189,7 +189,10 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_music.MusicAlbumSyncView": {"POST": "music:write"},
     "api.fork_views_music.MusicTrackNotesView": {"PATCH": "music:write"},
     "api.fork_views_music.MusicTrackDetailView": {"GET": "music:read"},
-    "api.fork_views_music.MusicTrackPlaysView": {"GET": "music:read"},
+    "api.fork_views_music.MusicTrackPlaysView": {
+        "GET": "music:read",
+        "POST": "music:write",
+    },
     "api.fork_views_music.MusicTrackPlayDetailView": {"DELETE": "music:write"},
     "api.fork_views_music.MusicAlbumReleasesView": {
         "GET": "music:read",

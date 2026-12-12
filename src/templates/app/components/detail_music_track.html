@@ -35,9 +35,11 @@
           {% translate "Unknown Artist" %}
         {% endif %}
       {% endwith %}
-      <span class="mx-2 text-gray-600">•</span>
-      <a href="{{ album|music_album_url }}"
-         class="hover:text-indigo-500 transition-colors duration-200">{{ album.title }}</a>
+      {% if album %}
+        <span class="mx-2 text-gray-600">•</span>
+        <a href="{{ album|music_album_url }}"
+           class="hover:text-indigo-500 transition-colors duration-200">{{ album.title }}</a>
+      {% endif %}
     </div>
   </div>
 </div>
@@ -91,6 +93,19 @@
   <div class="w-full md:w-3/4">
     <div class="mb-4">
       {% include "app/components/music_track_notes_button.html" with track=track %}
+      {% if not track.album %}
+        <form method="post"
+              action="{% url 'music_track_play' track.id %}"
+              class="inline-block ms-2">
+          {% csrf_token %}
+          <button type="submit"
+                  class="p-2 bg-gray-600 hover:bg-gray-500 text-white rounded-full transition duration-300 cursor-pointer"
+                  title="{% translate "Add listen" %}"
+                  aria-label="{% translate "Add listen" %}">
+            {% include "app/icons/eye.svg" with classes="w-4 h-4" %}
+          </button>
+        </form>
+      {% endif %}
     </div>
     {% include "app/components/detail_notes_section.html" %}
     <section class="mb-8">

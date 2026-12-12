@@ -24,6 +24,7 @@ from app.models import (
     MusicReleasePreference,
     Track,
 )
+from app.models.music import visible_music_catalog
 from app.music_views import (
     _build_music_album_activity_subtitle,
     _music_activity_date_range,
@@ -288,8 +289,18 @@ def song_save(request):
         fallback_media_type=MediaTypes.MUSIC.value,
     )
 
-    album = get_object_or_404(Album, id=album_id)
-    track = get_object_or_404(Track, id=track_id) if track_id else None
+    album = get_object_or_404(
+        visible_music_catalog(Album.objects.all(), request.user),
+        id=album_id,
+    )
+    track = (
+        get_object_or_404(
+            visible_music_catalog(Track.objects.filter(album=album), request.user),
+            id=track_id,
+        )
+        if track_id
+        else None
+    )
 
     # A blank date means "now" and is resolved in the service. A date that was
     # supplied but cannot be read is a different case: recording it as "now"
@@ -384,7 +395,7 @@ def song_save(request):
             album,
             album_tracker,
             len(user_music_entries),
-            Track.objects.filter(album=album).count(),
+            visible_music_catalog(Track.objects.filter(album=album), request.user).count(),
             first_listened,
             last_listened,
             collapse_same_day,

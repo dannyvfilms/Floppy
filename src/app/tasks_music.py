@@ -711,7 +711,9 @@ def enrich_albums_task(user_id: int):
         .distinct()
     )
 
-    albums = list(Album.objects.filter(id__in=album_ids))
+    albums = list(
+        Album.objects.filter(id__in=album_ids, source="musicbrainz"),
+    )
     albums_without_mbid = [
         a
         for a in albums
@@ -1174,7 +1176,7 @@ def prefetch_artist_images_batch(artist_ids: list[int]):
     updated = 0
     for artist_id in artist_ids:
         artist = Artist.objects.filter(id=artist_id).first()
-        if not artist:
+        if not artist or artist.source == "manual":
             continue
         if artist.image and artist.image != settings.IMG_NONE:
             continue
