@@ -5,7 +5,7 @@ An MCP (Model Context Protocol) server that wraps the Floppy REST API
 track, and manage a user's Floppy library — with the same level of
 access as the web UI.
 
-Rather than exposing every REST route 1:1, this server groups them into 20
+Rather than exposing every REST route 1:1, this server groups them into 25
 agent-shaped tools (`search_media`, `track_media`, `manage_list`, ...) so an
 agent's tool list stays legible and each call maps to a coherent user
 intent.
@@ -34,14 +34,16 @@ Configure the server with two environment variables:
   logs, screenshots, or shared shell history. If it is exposed, regenerate it
   in Settings → Integrations. Sent as an `X-API-Key` header.
 - `FLOPPY_MCP_ALLOWED_HOSTS` — optional comma-separated HTTP Host authorities
-  accepted by Streamable HTTP host validation. Behind a reverse proxy,
-  FastMCP's DNS-rebinding protection can reject an unlisted incoming Host with
+  accepted by Streamable HTTP host validation. Behind a reverse proxy, the
+  server's DNS-rebinding protection can reject an unlisted incoming Host with
   HTTP 421. Allow the MCP endpoint's public authority here; this is distinct
   from `FLOPPY_URL`, which points to the Floppy API.
   Include a non-standard port when the proxy sends one, for example
   `mcp.example.com,mcp.example.com:8443`.
-  This only configures Host validation; it does not authenticate clients or
-  configure TLS. Stdio users can leave it unset.
+  When unset, the SDK keeps its loopback-only defaults (`127.0.0.1`,
+  `localhost`, `::1` with any port). This only configures Host validation; it
+  does not authenticate clients or configure TLS. Stdio users can leave it
+  unset.
 - `FLOPPY_MCP_ALLOWED_ORIGINS` — optional comma-separated browser Origins
   accepted by the same validation. Leave it unset for non-browser MCP clients.
 
@@ -95,7 +97,28 @@ The source workspace is installed from the shared root lock, so changes under
 `uv sync --locked` again when dependency metadata or `uv.lock` changes. The
 Docker exec path above stays current automatically.
 
-For streamable-HTTP transport instead of stdio, run the bundled hosted app:
+For streamable-HTTP transport instead of stdio, use the HTTP entry point or
+the ASGI app factory (both apply `FLOPPY_MCP_ALLOWED_HOSTS`):
+
+```bash
+FLOPPY_URL=https://floppy.example.com \
+FLOPPY_TOKEN='replace-with-your-api-token' \
+FLOPPY_MCP_ALLOWED_HOSTS=mcp.example.com \
+uv run --no-sync floppy-mcp-http
+```
+
+or run it under an ASGI server:
+
+```bash
+uv run --no-sync uvicorn floppy_mcp.server:create_app --factory --host 0.0.0.0 --port 8001
+```
+
+The MCP endpoint is served at `/mcp`. Host validation is not authentication
+or TLS: do not expose a server holding a user's API token to untrusted clients
+just because its Host is allowed.
+
+For the authenticated hosted endpoint instead of a token-from-the-environment
+server, run the bundled hosted app:
 
 ```bash
 FLOPPY_MCP_HOSTED=true \
@@ -249,9 +272,10 @@ membership, tags, history, statistics, settings, and async task dispatch.
 
 - One shared `httpx.AsyncClient` per process (`client.py`), created lazily
   on first request so `FLOPPY_URL`/`FLOPPY_TOKEN` can be set after
-  import (useful in tests).
+  import (useful in tests). The server lifespan closes it once when the
+  server stops, so a fresh process (or test) starts a new connection.
 - `_call()` in `server.py` is the single place that turns REST errors into
   a structured payload — no tool duplicates that error handling.
-- Not a 1:1 route mirror by design — see the plan rationale: ~15–20
+- Not a 1:1 route mirror by design — see the plan rationale: a couple dozen
   agent-shaped tools beat ~150 raw endpoint wrappers for an agent's context
   budget and decision quality.
