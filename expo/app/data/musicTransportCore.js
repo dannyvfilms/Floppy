@@ -431,7 +431,7 @@ export function managedEpisodeBody(values) {
     ['websiteUrl', 'website_url'],
     ['imageUrl', 'image'],
   ].forEach(([from, to]) => {
-    const value = values[from];
+    const value = values[from] ?? values[to];
     if (value !== undefined && value !== null && String(value).trim() !== '') body[to] = String(value).trim();
   });
   return body;

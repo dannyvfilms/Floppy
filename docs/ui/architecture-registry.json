@@ -410,15 +410,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "The browser adapter mounts the shared comic-issue rows over the secondary-content server fallback; build, targeted Django tests and static checks only, no browser pass."
+          "evidence": "Inspected DetailHistoryDialog with local data in Chromium desktop and phone. Other detail children remain unverified."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native Detail screen; season, episode and issue rows, scores, actions, spoiler reveal, ordering and history dialog were not exercised on a simulator or device."
+          "evidence": "Inspected DetailHistoryDialog with local data in Expo Go in the production shell on iPhone 16 Pro and Duo cover. Other detail children remain unverified."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native Detail screen; season, episode and issue rows, scores, actions, spoiler reveal, ordering and history dialog were not exercised on a simulator or device."
+          "evidence": "Inspected DetailHistoryDialog with local data in Expo Go in the production shell on Android API 35. Other detail children remain unverified."
         }
       }
     },
@@ -3769,15 +3769,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Headless Chromium against a local manual podcast show: opened the manager, added an episode, edited it, deleted it, and opened the episode track modal; the web bundle was served from the committed build."
+          "evidence": "Headless Chromium against a local manual podcast show: opened the manager, added an episode, edited it, deleted it, and opened the episode track modal; the web bundle was served from the committed build. Additional browser fixtures exercised edit, save, confirmation, cancellation and add."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Universal file uses React Native primitives and theme props; it is not placed in the native app shell and no simulator pass was performed."
+          "status": "verified",
+          "evidence": "Inspected the manager list and actions with local data in Expo Go in the production shell on iPhone 16 Pro and Duo cover. No live edits."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Universal file uses React Native primitives and theme props; it is not placed in the native app shell and no emulator pass was performed."
+          "status": "verified",
+          "evidence": "Inspected the manager list and actions with local data in Expo Go in the production shell on Android API 35. No live edits."
         }
       }
     },

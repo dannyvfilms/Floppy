@@ -534,9 +534,23 @@ export function DetailChildren({
   </View>;
 }
 
-export function DetailHistoryDialog({ open = false, title, rows = [], labels, palette, onClose }) {
+export function DetailHistoryDialog({ open = false, title, rows = [], labels, palette, onClose, renderSheet }) {
   const copy = { ...DEFAULT_LABELS, ...(labels || {}) };
   const colors = mergePalette(palette);
+  const body = <View style={styles.historyRows}>
+    {rows.length ? rows.map((row, index) => <View key={row.key || index}
+      style={[styles.historyRow, { borderColor: colors.surfaceBorder }]}>
+      <Text style={[styles.historyDate, { color: colors.text }]}>{row.dateLabel}</Text>
+      <Text style={[styles.historyAction, { color: colors.textSecondary }]}>{row.actionLabel}</Text>
+      {row.score == null ? null : <Text style={[styles.historyScore, { color: colors.warning }]}>
+        ★ {row.score}
+      </Text>}
+      {row.note ? <Text style={[styles.historyNote, { color: colors.textMuted }]}>{row.note}</Text> : null}
+    </View>) : <Text style={[styles.empty, { color: colors.textMuted, borderColor: colors.surfaceBorder }]}>
+      {copy.noHistory}
+    </Text>}
+  </View>;
+  if (renderSheet) return renderSheet({ open, title: title || copy.history, onClose, children: body });
   return <MediaCardActionHost open={open} action={{ title: title || copy.history }}
     labels={{ close: copy.close }} onClose={onClose}
     palette={{
@@ -546,19 +560,7 @@ export function DetailHistoryDialog({ open = false, title, rows = [], labels, pa
       textMuted: colors.textMuted,
       backdrop: 'rgba(0, 0, 0, 0.6)',
     }}>
-    <View style={styles.historyRows}>
-      {rows.length ? rows.map((row, index) => <View key={row.key || index}
-        style={[styles.historyRow, { borderColor: colors.surfaceBorder }]}>
-        <Text style={[styles.historyDate, { color: colors.text }]}>{row.dateLabel}</Text>
-        <Text style={[styles.historyAction, { color: colors.textSecondary }]}>{row.actionLabel}</Text>
-        {row.score == null ? null : <Text style={[styles.historyScore, { color: colors.warning }]}>
-          ★ {row.score}
-        </Text>}
-        {row.note ? <Text style={[styles.historyNote, { color: colors.textMuted }]}>{row.note}</Text> : null}
-      </View>) : <Text style={[styles.empty, { color: colors.textMuted, borderColor: colors.surfaceBorder }]}>
-        {copy.noHistory}
-      </Text>}
-    </View>
+    {body}
   </MediaCardActionHost>;
 }
 

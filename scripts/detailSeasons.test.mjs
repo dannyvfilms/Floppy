@@ -21,6 +21,7 @@ async function loadRenderer() {
       export { renderToStaticMarkup } from 'react-dom/server';
       export { RatingCriteriaSheet } from './frontend/ui/RatingCriteriaSheet';
       export { RatingScaleEditor } from './frontend/ui/RatingScaleEditor';
+      export { default as MusicScreen } from './expo/app/screens/MusicScreen';
       export { ListForm } from './frontend/ui/ListFormView';
       export { ListInformationModal } from './frontend/ui/ListInformation';
       export { CollectionCopyDialog } from './frontend/ui/CollectionCopies';
@@ -49,7 +50,7 @@ async function loadRenderer() {
 
 const {
   React, act, createRoot, renderToStaticMarkup, DetailView, ExpandableRow, setActiveAuthSession,
-  RatingCriteriaSheet, RatingScaleEditor, ListDestinationRows, useDiscoverSurface, ListForm, ListInformationModal, CollectionCopyDialog, ProgressDialog,
+  MusicScreen, RatingCriteriaSheet, RatingScaleEditor, ListDestinationRows, useDiscoverSurface, ListForm, ListInformationModal, CollectionCopyDialog, ProgressDialog,
   loadDetailModel, featureIdentity, useDetailFeatures, loadCollectionEntries,
 } = await loadRenderer();
 
@@ -256,4 +257,43 @@ test('rating presentations keep grouped fields, independent cancel and commit ac
   }));
   assert.match(editor, /Delete Rating Scale/);
   assert.equal(sheet.actions.props.children[1].props.children.props.disabled, true);
+});
+
+test('a delayed album response cannot reopen or overwrite a release picker', async t => {
+  const doc = installFakeDom();
+  const root = createRoot(doc.createElement('div'));
+  t.after(async () => act(async () => root.unmount()));
+  const requests = [];
+  const transport = {
+    mode: 'server',
+    loadAlbum: async () => ({ id: 5, title: 'Orbit', musicbrainz_release_group_id: 'group' }),
+    loadAlbumTracks: async () => ({ results: [] }),
+    loadReleases: () => new Promise(resolve => requests.push(resolve)),
+  };
+  let album;
+  let picker;
+  function Probe() {
+    const screen = MusicScreen({ params: { albumId: 5 }, transport });
+    function inspect(element) {
+      if (!React.isValidElement(element)) return;
+      if (element.props.onChooseRelease) album = element.props;
+      if (element.props.state?.releases) picker = element.props;
+      React.Children.forEach(element.props.children, inspect);
+    }
+    inspect(screen);
+    return null;
+  }
+  await act(async () => root.render(React.createElement(Probe)));
+  const open = () => act(async () => { void album.onChooseRelease(); });
+  await open();
+  await act(async () => picker.onClose());
+  await act(async () => requests[0]({ results: [] }));
+  assert.equal(picker.open, false);
+  await open();
+  await act(async () => picker.onClose());
+  await open();
+  await act(async () => requests[1]({ results: [] }));
+  assert.equal(picker.state.loading, true);
+  await act(async () => requests[2]({ results: [{ release_id: 'current', title: 'Deluxe' }] }));
+  assert.equal(picker.state.releases[0].id, 'current');
 });

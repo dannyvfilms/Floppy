@@ -260,3 +260,5 @@ See `frontend/ui/CalendarLinks.jsx` for responsive switches and `frontend/ui/Lis
 Use `renderBrowseSheet` in `expo/app/components/AdaptivePresentationSheet.jsx` for native list, progress and copy dialogs. Read panels use sheet scrolling. Editors provide their own scroll view and footer. Keep the action and dismissal callbacks in the feature.
 
 Custom scores use `frontend/ui/RatingCriteriaSheet.jsx` in detail and tracking. Preferences edits their scale with `frontend/ui/RatingScaleEditor.jsx`. Both use RatingSheet for actions. Expo passes `renderRatingSheet` from `expo/app/components/AdaptivePresentationSheet.jsx` for host geometry, system dismissal and keyboard scrolling.
+
+MusicScreen owns remote writes and request lifetimes. `expo/app/components/MusicParts.jsx` adapts music, track and podcast editors to AdaptiveEditorSheet. Use `frontend/ui/PodcastEpisodeManager.jsx` for both web and Expo manual episode management and `frontend/ui/DetailChildren.jsx` for activity history. The shared episode form uses server field names. The Expo request adapter accepts these alongside existing mapped values.

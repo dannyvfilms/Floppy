@@ -122,6 +122,7 @@ function ManagerForm({ values, errors, labels, palette, onChange }) {
 
 export function PodcastEpisodeManager({
   open = false,
+  renderSheet,
   status = 'idle',
   episodes = [],
   loadError = '',
@@ -208,71 +209,70 @@ export function PodcastEpisodeManager({
     <Button label={labels.cancel} tone="surface" palette={palette}
       disabled={saving} onPress={openList} />
     <Button label={labels.save} tone="primary" palette={palette}
-      busy={saving} disabled={saving} onPress={submit} />
+      busy={saving} disabled={saving || !values.title.trim()} onPress={submit} />
   </View> : <View style={styles.actionRow}>
     <Button label={labels.add} tone="primary" palette={palette} onPress={startAdd} />
   </View>;
 
+  // The native sheet already provides a single keyboard-aware scroller.
+  const EpisodeList = renderSheet ? View : ScrollView;
+  const listProps = renderSheet ? { style: styles.stack }
+    : { keyboardShouldPersistTaps: 'handled', style: styles.scroll, contentContainerStyle: styles.stack };
+  const body = view === 'form' ? <View style={styles.stack}>
+    {saveError ? <FormError message={saveError} palette={palette} /> : null}
+    <ManagerForm
+      values={values}
+      errors={fieldErrors}
+      labels={labels}
+      palette={palette}
+      onChange={change}
+    />
+  </View> : <View style={styles.stack}>
+    {status === 'loading' ? <FormStatus message={text(labels, 'loading')} tone="loading" palette={palette} /> : null}
+    {status === 'error' ? <View style={styles.stack}>
+      <FormError message={loadError || text(labels, 'loadFailed')} palette={palette} />
+      <View style={styles.actionRow}>
+        <Button label={labels.retry} tone="surface" palette={palette} onPress={onRetry} />
+      </View>
+    </View> : null}
+    {deleteError ? <FormError message={deleteError} palette={palette} /> : null}
+    {status === 'ready' ? <EpisodeList {...listProps}>
+      {episodes.length === 0 ? <Text style={[styles.empty, { color: palette.textSecondary }]}>{text(labels, 'empty')}</Text> : null}
+      {episodes.map(episode => <View key={episode.id}
+        style={[styles.row, { backgroundColor: palette.surfaceStrong }]}>
+        <View style={styles.rowBody}>
+          <Text style={[styles.rowTitle, { color: palette.text }]}>{episode.title}</Text>
+          <Text style={[styles.rowMeta, { color: palette.textMuted }]}>{episodeMeta(episode, labels)}</Text>
+          {pendingDelete === episode.id ? <View style={styles.stack}>
+            <Text style={[styles.rowMeta, { color: palette.textSecondary }]}>{text(labels, 'deleteConfirm')}</Text>
+            <Text style={[styles.rowMeta, { color: palette.textMuted }]}>{text(labels, 'deleteNote')}</Text>
+            <View style={styles.actionRow}>
+              <Button label={labels.cancel} tone="surface" palette={palette}
+                disabled={deleting} onPress={() => setPendingDelete(null)} />
+              <Button label={labels.delete} tone="danger-solid" palette={palette}
+                busy={deleting} disabled={deleting} onPress={() => confirmDelete(episode)} />
+            </View>
+          </View> : null}
+        </View>
+        {pendingDelete === episode.id ? null : <View style={styles.rowActions}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${labels.edit} ${episode.title}`}
+            onPress={() => startEdit(episode)} style={styles.textButton}>
+            <Text style={[styles.textButtonLabel, { color: palette.accent }]}>{labels.edit}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${labels.delete} ${episode.title}`}
+            onPress={() => { setPendingDelete(episode.id); setDeleteError(''); }} style={styles.textButton}>
+            <Text style={[styles.textButtonLabel, { color: palette.danger }]}>{labels.delete}</Text>
+          </Pressable>
+        </View>}
+      </View>)}
+    </EpisodeList> : null}
+  </View>;
+  const title = text(labels, 'title');
+  if (renderSheet) return renderSheet({ open, title, onClose, actions, children: body });
   return <View>
     <Button label={labels.trigger} tone="primary" palette={palette} onPress={onOpen} />
-    {open ? <Dialog
-      open
-      title={text(labels, 'title')}
-      closeLabel={labels.close}
-      onClose={onClose}
-      palette={palette}
-      actions={actions}>
-      {view === 'form' ? <View style={styles.stack}>
-        {saveError ? <FormError message={saveError} palette={palette} /> : null}
-        <ManagerForm
-          values={values}
-          errors={fieldErrors}
-          labels={labels}
-          palette={palette}
-          onChange={change}
-        />
-      </View> : <View style={styles.stack}>
-        {status === 'loading' ? <FormStatus message={text(labels, 'loading')} tone="loading" palette={palette} /> : null}
-        {status === 'error' ? <View style={styles.stack}>
-          <FormError message={loadError || text(labels, 'loadFailed')} palette={palette} />
-          <View style={styles.actionRow}>
-            <Button label={labels.retry} tone="surface" palette={palette} onPress={onRetry} />
-          </View>
-        </View> : null}
-        {deleteError ? <FormError message={deleteError} palette={palette} /> : null}
-        {status === 'ready' ? <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll}
-          contentContainerStyle={styles.stack}>
-          {episodes.length === 0 ? <Text style={[styles.empty, { color: palette.textSecondary }]}>{text(labels, 'empty')}</Text> : null}
-          {episodes.map(episode => <View key={episode.id}
-            style={[styles.row, { backgroundColor: palette.surfaceStrong }]}>
-            <View style={styles.rowBody}>
-              <Text style={[styles.rowTitle, { color: palette.text }]}>{episode.title}</Text>
-              <Text style={[styles.rowMeta, { color: palette.textMuted }]}>{episodeMeta(episode, labels)}</Text>
-              {pendingDelete === episode.id ? <View style={styles.stack}>
-                <Text style={[styles.rowMeta, { color: palette.textSecondary }]}>{text(labels, 'deleteConfirm')}</Text>
-                <Text style={[styles.rowMeta, { color: palette.textMuted }]}>{text(labels, 'deleteNote')}</Text>
-                <View style={styles.actionRow}>
-                  <Button label={labels.cancel} tone="surface" palette={palette}
-                    disabled={deleting} onPress={() => setPendingDelete(null)} />
-                  <Button label={labels.delete} tone="danger-solid" palette={palette}
-                    busy={deleting} disabled={deleting} onPress={() => confirmDelete(episode)} />
-                </View>
-              </View> : null}
-            </View>
-            {pendingDelete === episode.id ? null : <View style={styles.rowActions}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`${labels.edit} ${episode.title}`}
-                onPress={() => startEdit(episode)} style={styles.textButton}>
-                <Text style={[styles.textButtonLabel, { color: palette.accent }]}>{labels.edit}</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={`${labels.delete} ${episode.title}`}
-                onPress={() => { setPendingDelete(episode.id); setDeleteError(''); }} style={styles.textButton}>
-                <Text style={[styles.textButtonLabel, { color: palette.danger }]}>{labels.delete}</Text>
-              </Pressable>
-            </View>}
-          </View>)}
-        </ScrollView> : null}
-      </View>}
-    </Dialog> : null}
+    {open ? <Dialog open title={title} closeLabel={labels.close} onClose={onClose}
+      palette={palette} actions={actions}>{body}</Dialog> : null}
   </View>;
 }
 

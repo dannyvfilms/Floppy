@@ -1,9 +1,8 @@
-import { Modal, ModalCloseButton } from '../../../frontend/ui/Modal';
+import { AdaptiveEditorSheet } from './AdaptivePresentationSheet';
 import React, { useEffect, useState } from 'react';
 import {
   Image,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -11,7 +10,6 @@ import {
 } from 'react-native';
 import { Badge } from '../../../frontend/ui/Badge';
 import { Button } from '../../../frontend/ui/Button';
-import { Title } from '../../../frontend/ui/Title';
 import { DateTimePicker } from '../../../frontend/ui/DateTimePicker';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
 import { musicTrackRowModel, podcastEpisodeRowModel } from '../../../frontend/ui/cardModels';
@@ -22,7 +20,7 @@ import { MusicRelationCard } from '../../../frontend/ui/MusicRelationCard';
 import { ProgressBar } from '../../../frontend/ui/ProgressBar';
 import { RatingChip } from '../../../frontend/ui/RatingChip';
 import { RatingStars } from '../../../frontend/ui/RatingStars';
-import { FormError, FormTextField } from '../../../frontend/ui/MediaCardFormControls';
+import { PodcastEpisodeManager } from '../../../frontend/ui/PodcastEpisodeManager';
 import {
   dateTimePalette,
   mediaCardPalette,
@@ -668,7 +666,7 @@ export function ReleasePickerModal({ open, title, state, onSelect, onClose }) {
     {state.releases.map(release => {
       const selected = release.id === state.selectedId;
       return <Pressable key={release.id} accessibilityRole="button" accessibilityState={{ selected }}
-        accessibilityLabel={release.title}
+        disabled={state.saving} accessibilityLabel={release.title}
         onPress={() => onSelect(release)}
         style={({ pressed }) => [styles.browseRow, selected && styles.browseSelected, pressed && styles.browsePressed]}>
         <View style={styles.browseCopy}>
@@ -681,101 +679,27 @@ export function ReleasePickerModal({ open, title, state, onSelect, onClose }) {
   </SheetModal>;
 }
 
-const EMPTY_EPISODE = {
-  title: '', description: '', episodeNumber: '', seasonNumber: '', published: '', duration: '', audioUrl: '', websiteUrl: '', imageUrl: '',
-};
-
-// Add, edit and delete the episodes of a manual show.
-export function ManageEpisodesModal({ open, showTitle, state, onSave, onDelete, onClose }) {
-  const [draft, setDraft] = useState(EMPTY_EPISODE);
-  const [editingId, setEditingId] = useState(null);
-  useEffect(() => {
-    if (open) {
-      setDraft(EMPTY_EPISODE);
-      setEditingId(null);
-    }
-  }, [open]);
-  const set = key => value => setDraft(current => ({ ...current, [key]: value }));
-  function edit(episode) {
-    setEditingId(episode.id);
-    setDraft({ ...EMPTY_EPISODE, ...episode });
-  }
-  async function submit() {
-    const saved = await onSave(editingId, draft);
-    if (saved) {
-      setDraft(EMPTY_EPISODE);
-      setEditingId(null);
-    }
-  }
-  return <SheetModal open={open} title="Manage episodes" subtitle={showTitle} onClose={onClose}>
-    {state.loading ? <Text style={styles.emptyText}>Loading episodes…</Text> : null}
-    {state.episodes.map(episode => <View key={episode.id} style={styles.historyRow}>
-      <View style={styles.historyCopy}>
-        <Text numberOfLines={2} style={styles.historyDate}>{episode.title}</Text>
-        <Text style={styles.historyMeta}>
-          {[episode.episodeNumber ? `Episode ${episode.episodeNumber}` : '', episode.published ? episode.published.slice(0, 10) : '']
-            .filter(Boolean).join(' · ')}
-        </Text>
-      </View>
-      <View style={styles.primaryActions}>
-        <Button label="Edit" tone="surface" onPress={() => edit(episode)} />
-        <Button label="Delete" tone="ghost-danger" onPress={() => onDelete(episode)} />
-      </View>
-    </View>)}
-    {!state.loading && !state.episodes.length
-      ? <Text style={styles.emptyText}>No episodes yet. Add the first one below.</Text> : null}
-    <SectionHeading title={editingId ? 'Edit episode' : 'Add episode'} />
-    <FormTextField label="Title" required value={draft.title} onChangeText={set('title')}
-      error={state.errors.title} palette={palette} />
-    <FormTextField label="Description" multiline value={draft.description} onChangeText={set('description')}
-      error={state.errors.description} palette={palette} />
-    <FormTextField label="Episode number" keyboardType="number-pad" value={draft.episodeNumber}
-      onChangeText={set('episodeNumber')} error={state.errors.episode_number} palette={palette} />
-    <FormTextField label="Season number" keyboardType="number-pad" value={draft.seasonNumber}
-      onChangeText={set('seasonNumber')} error={state.errors.season_number} palette={palette} />
-    <FormTextField label="Published" value={draft.published} placeholder="YYYY-MM-DDTHH:MM"
-      onChangeText={set('published')} error={state.errors.published} palette={palette} />
-    <FormTextField label="Duration" value={draft.duration} help="Minutes, mm:ss or h:mm:ss. Leave blank if unknown."
-      onChangeText={set('duration')} error={state.errors.duration} palette={palette} />
-    <FormTextField label="Audio URL" value={draft.audioUrl} onChangeText={set('audioUrl')}
-      error={state.errors.audio_url} palette={palette} />
-    <FormTextField label="Website URL" value={draft.websiteUrl} onChangeText={set('websiteUrl')}
-      error={state.errors.website_url} palette={palette} />
-    <FormTextField label="Image URL" value={draft.imageUrl} onChangeText={set('imageUrl')}
-      error={state.errors.image} palette={palette} />
-    <FormError message={state.errors.form} palette={palette} />
-    <View style={styles.modalActions}>
-      {editingId ? <Button label="Cancel edit" tone="surface" onPress={() => { setEditingId(null); setDraft(EMPTY_EPISODE); }} /> : null}
-      <Button label={editingId ? 'Save episode' : 'Add episode'} busy={state.saving} disabled={state.saving || !draft.title.trim()} onPress={submit} />
-    </View>
-  </SheetModal>;
+export function ManageEpisodesModal({ open, showTitle, state, onSave, onDelete, onClose, onRetry }) {
+  return <PodcastEpisodeManager open={open} episodes={state.episodes} palette={palette}
+    status={state.loading ? 'loading' : state.error ? 'error' : 'ready'} loadError={state.error}
+    onSave={onSave} onDelete={onDelete} onClose={onClose} onRetry={onRetry}
+    renderSheet={props => <SheetModal {...props} subtitle={showTitle} />} />;
 }
 
-export function SheetModal({ open, title, subtitle, children, onClose }) {
-  return <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
-    <View style={styles.modalRoot}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose}
-        style={[StyleSheet.absoluteFill, styles.modalBackdrop]} />
-      <View accessibilityViewIsModal style={styles.modalSheet}>
-        <View style={styles.modalHeader}>
-          <View style={styles.modalHeading}>
-            <Title color={palette.text}>{title}</Title>
-            {subtitle ? <Text style={styles.modalSubtitle}>{subtitle}</Text> : null}
-          </View>
-          <ModalCloseButton accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.modalClose}>
-            <Text style={styles.modalCloseText}>×</Text>
-          </ModalCloseButton>
-        </View>
-        <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
-          {children}
-        </ScrollView>
-      </View>
-    </View>
-  </Modal>;
+export function SheetModal({ actions, message, children, ...props }) {
+  return <AdaptiveEditorSheet {...props}
+    actions={actions ? <View style={styles.sheetActions}>{actions}</View> : null}>
+    {message ? <Text style={{ color: palette.text }}>{message}</Text> : null}
+    {children}
+  </AdaptiveEditorSheet>;
 }
 
 export function DateEntryModal({ open, title, subtitle, value, onChange, onClose, onConfirm, confirmLabel = 'Save', suggestionDate = '' }) {
-  return <SheetModal open={open} title={title} subtitle={subtitle} onClose={onClose}>
+  return <SheetModal open={open} title={title} subtitle={subtitle} onClose={onClose}
+    actions={<View style={styles.modalActions}>
+      <Button label="Cancel" tone="surface" onPress={onClose} />
+      <Button label={confirmLabel} onPress={onConfirm} />
+    </View>}>
     <DateTimePicker
       value={value}
       onChange={onChange}
@@ -789,10 +713,6 @@ export function DateEntryModal({ open, title, subtitle, value, onChange, onClose
       suggestionLabel={suggestionDate ? 'Release date' : ''}
       onQuickAction={action => onChange(quickActionDate(action))}
       palette={dateTimePalette} />
-    <View style={styles.modalActions}>
-      <Button label="Cancel" tone="surface" onPress={onClose} />
-      <Button label={confirmLabel} onPress={onConfirm} />
-    </View>
   </SheetModal>;
 }
 
@@ -801,7 +721,11 @@ export function TrackingModal({ open, title, subtitle, status, score, notes, onC
   useEffect(() => {
     if (open) setDraft({ status, score, notes });
   }, [open, status, score, notes]);
-  return <SheetModal open={open} title={title} subtitle={subtitle} onClose={onClose}>
+  return <SheetModal open={open} title={title} subtitle={subtitle} onClose={onClose}
+    actions={<View style={styles.modalActions}>
+      <Button label="Cancel" tone="surface" onPress={onClose} />
+      <Button label="Save" onPress={() => onSave(draft)} />
+    </View>}>
     <Text style={styles.fieldLabel}>Status</Text>
     <View style={styles.statusGrid}>
       {STATUS_OPTIONS.map(option => {
@@ -835,17 +759,17 @@ export function TrackingModal({ open, title, subtitle, status, score, notes, onC
       labels={markdownLabels}
       palette={markdownPalette}
       Preview={MarkdownPreview} />
-    <View style={styles.modalActions}>
-      <Button label="Cancel" tone="surface" onPress={onClose} />
-      <Button label="Save" onPress={() => onSave(draft)} />
-    </View>
   </SheetModal>;
 }
 
 export function NotesModal({ open, title, subtitle, value, error, onClose, onSave }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => { if (open) setDraft(value); }, [open, value]);
-  return <SheetModal open={open} title={title} subtitle={subtitle} onClose={onClose}>
+  return <SheetModal open={open} title={title} subtitle={subtitle} onClose={onClose}
+    actions={<View style={styles.modalActions}>
+      <Button label="Cancel" tone="surface" onPress={onClose} />
+      <Button label="Save notes" onPress={() => onSave(draft)} />
+    </View>}>
     <MarkdownNotes
       value={draft}
       onChangeText={setDraft}
@@ -856,10 +780,6 @@ export function NotesModal({ open, title, subtitle, value, error, onClose, onSav
       labels={markdownLabels}
       palette={markdownPalette}
       Preview={MarkdownPreview} />
-    <View style={styles.modalActions}>
-      <Button label="Cancel" tone="surface" onPress={onClose} />
-      <Button label="Save notes" onPress={() => onSave(draft)} />
-    </View>
   </SheetModal>;
 }
 
@@ -933,15 +853,7 @@ const styles = StyleSheet.create({
   browsePressed: { opacity: 0.8 },
   browseCopy: { flex: 1, minWidth: 0, gap: 2 },
   loadMore: { flexDirection: 'row', justifyContent: 'center', paddingTop: spacing.sm },
-  modalRoot: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
-  modalBackdrop: { backgroundColor: palette.overlay },
-  modalSheet: { width: '100%', maxWidth: 560, maxHeight: '88%', borderRadius: radius.lg, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.background, overflow: 'hidden' },
-  modalHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, borderBottomWidth: 1, borderBottomColor: palette.border, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
-  modalHeading: { flex: 1, gap: 2 },
-    modalSubtitle: { color: palette.textMuted, fontSize: 12 },
-  modalClose: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  modalCloseText: { color: palette.textMuted, fontSize: 22, lineHeight: 24 },
-  modalBody: { padding: spacing.lg, gap: spacing.md },
+  sheetActions: { padding: spacing.lg },
   modalActions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: spacing.sm },
   fieldLabel: { color: palette.textSecondary, fontSize: 12, fontWeight: '700', letterSpacing: 0.4, textTransform: 'uppercase' },
   statusGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

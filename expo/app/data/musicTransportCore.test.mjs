@@ -461,3 +461,10 @@ test('repairPending follows the server flag and stops at the attempt cap', async
   assert.equal(repairPending(null), false);
   assert.equal(repairPending({ pending: true }, REPAIR_POLL_MAX_ATTEMPTS), false);
 });
+
+test('shared episode fields survive the native save adapter', () => {
+  const values = { title: 'Pilot', description: 'Part one', episode_number: '0', season_number: '1',
+    duration: '12:30', published: '2026-09-01T12:00', audio_url: 'https://example.org/show.mp3',
+    website_url: 'https://example.org/show', image: 'https://example.org/cover.png' };
+  assert.deepEqual(managedEpisodeBody(values), values);
+});
