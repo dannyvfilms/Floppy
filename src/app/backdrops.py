@@ -281,3 +281,42 @@ def schedule_backdrop_warm(items) -> int:
         logger.debug("Could not schedule backdrop warm", exc_info=True)
         return 0
     return len(identities)
+
+
+def attach_list_backdrops(results):
+    """Add ``item.backdrop`` to a page of serialized list rows, opt-in only.
+
+    Reads the whole page's backdrops with one ``get_many``, collapsing rows
+    that share a canonical cache key (a season's episodes share their show's),
+    and queues at most one background warm for the keys not cached yet. A miss
+    reports ``None`` now; a later request finds the warmed artwork. This never
+    calls a provider and never substitutes the portrait poster.
+    """
+    entries = []
+    keys = set()
+    for result in results:
+        item = result.get("item")
+        if not isinstance(item, dict):
+            continue
+        item["backdrop"] = None
+        key = backdrop_cache_key(item)
+        if key:
+            entries.append((item, key))
+            keys.add(key)
+
+    if not entries:
+        return results
+
+    cached = cache.get_many(keys)
+    missing = {}
+    for item, key in entries:
+        if key in cached:
+            item["backdrop"] = _usable(cached[key])
+        elif key not in missing:
+            # One representative per canonical key: episodes of one show queue
+            # a single warm, not one per episode.
+            missing[key] = item
+
+    if missing:
+        schedule_backdrop_warm(missing.values())
+    return results
