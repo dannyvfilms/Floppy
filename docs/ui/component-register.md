@@ -1714,6 +1714,9 @@ Metadata tab cards (2026-12-06): the web Tracking dialog's Metadata sections (Ma
 
 ### GROUPED-ROWS — grouped cards, forms and breakdowns
 
+- Status: `Web Migrated`
+- Native readiness: `Ready`
+
 Fully React-owned on web, iOS and Android. No legacy row implementation remains.
 Use `GroupHeading` and `GroupSurface` for custom contents, or `GroupSection` around a headed block.
 `RowGroup` handles the surface, title, icon insets and separators for direct row children.
