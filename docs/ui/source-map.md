@@ -1848,7 +1848,9 @@ draws the actions. Sortable and the reorder endpoints stay in the list templates
 
 ## GROUPED-ROWS
 
-`frontend/ui/GroupedRows.jsx` owns the fully shared React rows and breakdown cards.
+Status: `Web Migrated`
+
+- `frontend/ui/GroupedRows.jsx` owns the fully shared React rows and breakdown cards.
 Consumers include CollectionCopies and mountCollectionCopyFields, CalendarLinks,
 DetailPage, DetailSecondary, mountDetailSidebarCard, People, IntegrationPanels,
 HistoryFeed, ListInformation, ListsFormView, MarkdownNotes, MetadataPanel,
