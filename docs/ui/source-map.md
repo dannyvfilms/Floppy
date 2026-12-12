@@ -1808,7 +1808,11 @@ Letterboxd import (#2448): `src/users/provider_ui.py` (`FILE_IMPORTS["letterboxd
 `ProviderFileImportView` on web and Expo with no new component; the server fallback is the
 `letterboxd` block in `provider_import.html` (provider Import tab island, plus the legacy modal).
 The upload (export `.zip` or loose CSVs) posts to `integrations.views.import_letterboxd`; Expo posts
-one file to `api_provider_file_import`. Verification levels are recorded with the change.
+one file to `api_provider_file_import`. Verification: web Runtime (Chromium, desktop/phone,
+light/dark); Android Runtime (Expo Go on the API 35 emulator driven to Providers → Letterboxd →
+Import, frame inspected); iOS Unverified (the app launched on an iPhone 16 Pro simulator to the
+login screen, but Maestro needs Java 17+ and only Java 8 is installed here, and idb is absent, so
+the login could not be driven; the same shared component and API served Android).
 
 Tautulli (issue #1449, 2026-11-30): `src/users/provider_forms.tautulli_forms`, `provider_guides._tautulli_guide`
 and `provider_views.ACCOUNT_CONNECTIONS["tautulli"]` feed the shared settings components on web and Expo;
