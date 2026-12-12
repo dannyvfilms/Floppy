@@ -35,6 +35,7 @@ from app.models import (
     Sources,
     Status,
 )
+from integrations.source_sync import JELLYFIN_COPY_SOURCES
 from lists.models import CustomList
 
 logger = logging.getLogger(__name__)
@@ -710,6 +711,12 @@ def _collection_identity_map(user):
     """Map entry id -> serialized source identity, for source-linked copies."""
     identity = {}
     for link in CollectionEntrySource.objects.filter(user=user):
+        # One identity per copy: a copy that also has an importer's link
+        # (API, CLZ) keeps that one, which a restore and a repeat import
+        # need. Its Jellyfin link is then not restored, and Jellyfin no
+        # longer updates that copy.
+        if link.source in JELLYFIN_COPY_SOURCES and link.entry_id in identity:
+            continue
         identity[link.entry_id] = json.dumps(
             {
                 "source": link.source,
