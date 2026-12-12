@@ -401,6 +401,26 @@ class ProgressActivityTest(TestCase):
         entry = MagicMock(status=Status.IN_PROGRESS.value, progressed_at=now)
         self.assertEqual(progress_activity(entry), now)
 
+    def test_unplayed_planning_entry_has_no_activity(self):
+        """A just-added planned entry was never played (#1797).
+
+        Its progress time is its creation time, so it must not rank as just
+        played ahead of an entry actually in progress.
+        """
+        now = timezone.now()
+        entry = MagicMock(
+            status=Status.PLANNING.value, progressed_at=now, progress=0
+        )
+        self.assertIsNone(progress_activity(entry))
+
+    def test_planning_entry_with_recorded_progress_uses_its_progress_time(self):
+        """Progress recorded against a planned entry is real play activity."""
+        now = timezone.now()
+        entry = MagicMock(
+            status=Status.PLANNING.value, progressed_at=now, progress=45
+        )
+        self.assertEqual(progress_activity(entry), now)
+
     def test_media_list_sort_value_ignores_undated_completion(self):
         """The media list ranks an undated completion below dated and playing ones."""
         from app.media_list_filters import _sort_value
@@ -408,7 +428,9 @@ class ProgressActivityTest(TestCase):
         now = timezone.now()
 
         def value(**fields):
-            media = MagicMock(spec=["status", "end_date", "progressed_at"])
+            media = MagicMock(
+                spec=["status", "end_date", "progressed_at", "progress"]
+            )
             for name, field in fields.items():
                 setattr(media, name, field)
             entry = MagicMock(media=media)
@@ -416,6 +438,14 @@ class ProgressActivityTest(TestCase):
 
         self.assertIsNone(
             value(status=Status.COMPLETED.value, end_date=None, progressed_at=now),
+        )
+        self.assertIsNone(
+            value(
+                status=Status.PLANNING.value,
+                end_date=None,
+                progressed_at=now,
+                progress=0,
+            ),
         )
         self.assertEqual(
             value(status=Status.IN_PROGRESS.value, end_date=None, progressed_at=now),

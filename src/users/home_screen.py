@@ -17,7 +17,17 @@ from django.apps import apps
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Case, F, IntegerField, Min, Q, Subquery, Value, When
+from django.db.models import (
+    Case,
+    DateTimeField,
+    F,
+    IntegerField,
+    Min,
+    Q,
+    Subquery,
+    Value,
+    When,
+)
 from django.db.models.functions import Coalesce, Lower, Replace, Trim
 from django.urls import reverse
 from django.utils import timezone
@@ -2828,9 +2838,18 @@ def _entry_recent_timestamp(entry: HomeRowEntry):
     if not media:
         return None
     progress = getattr(media, "progress", 0) or 0
+    # A planned entry with nothing recorded was never played: its progress
+    # time is its creation time, so it must not outrank entries actually
+    # in progress (#1797).
+    status = getattr(media, "aggregated_status", None) or getattr(
+        media, "status", None
+    )
+    progressed_at = getattr(media, "progressed_at", None)
+    if status == Status.PLANNING.value and not progress:
+        progressed_at = None
     candidate = (
         getattr(media, "last_played_at", None)
-        or getattr(media, "progressed_at", None)
+        or progressed_at
         or (getattr(media, "created_at", None) if progress > 0 else None)
     )
     dt_value = _coerce_datetime(candidate)
@@ -3258,9 +3277,19 @@ def _recent_sql_order(ctx, seed, direction):
     newest = source.item_rows(ctx.user).order_by("-created_at", "-id")
     recent = Subquery(
         newest.annotate(
-            value=Coalesce(
-                F("progressed_at"),
-                Case(When(progress__gt=0, then=F("created_at"))),
+            # A planned entry with nothing recorded was never played: its
+            # progress time is its creation time (#1797). Mirrors
+            # _entry_recent_timestamp's gate on the newest row.
+            value=Case(
+                When(
+                    Q(status=Status.PLANNING.value, progress=0),
+                    then=Value(None, output_field=DateTimeField()),
+                ),
+                default=Coalesce(
+                    F("progressed_at"),
+                    Case(When(progress__gt=0, then=F("created_at"))),
+                ),
+                output_field=DateTimeField(),
             ),
         ).values("value")[:1],
     )

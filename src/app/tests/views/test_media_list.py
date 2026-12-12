@@ -3047,6 +3047,66 @@ class MediaListViewTests(TestCase):
             ["Playing Now", "Finished Long Ago"],
         )
 
+    def test_game_last_played_sort_puts_unplayed_planning_last(self):
+        """Regression for #1797: a game just added as planning was never
+        played, so it must not outrank a game in progress in the Last
+        Played sort, whatever its creation time.
+        """
+        playing_item = Item.objects.create(
+            media_id="game-last-played-in-progress",
+            source=Sources.IGDB.value,
+            media_type=MediaTypes.GAME.value,
+            title="Playing Since Last Week",
+            image="http://example.com/game.jpg",
+        )
+        planned_item = Item.objects.create(
+            media_id="game-last-played-planned",
+            source=Sources.IGDB.value,
+            media_type=MediaTypes.GAME.value,
+            title="Just Added To Planning",
+            image="http://example.com/game.jpg",
+        )
+        Game.objects.bulk_create(
+            [
+                Game(
+                    item=playing_item,
+                    user=self.user,
+                    status=Status.IN_PROGRESS.value,
+                    progress=300,
+                ),
+                Game(
+                    item=planned_item,
+                    user=self.user,
+                    status=Status.PLANNING.value,
+                    progress=0,
+                ),
+            ],
+        )
+        # The in-progress game was last played days ago; the planned game's
+        # progress time is its creation time (now) from the field default.
+        Game.objects.filter(item=playing_item, user=self.user).update(
+            created_at=timezone.now() - timedelta(days=14),
+            progressed_at=timezone.now() - timedelta(days=5),
+        )
+        Game.objects.filter(item=planned_item, user=self.user).update(
+            created_at=timezone.now(),
+            progressed_at=timezone.now(),
+        )
+
+        response = self.client.get(
+            reverse("medialist", args=[MediaTypes.GAME.value])
+            + "?layout=grid&sort=end_date&direction=desc",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [
+                media.item.title
+                for media in response.context["media_list"].object_list
+            ],
+            ["Playing Since Last Week", "Just Added To Planning"],
+        )
+
     def test_game_platform_filter_uses_latest_aggregated_status(self):
         """Status filtering should honor latest aggregated status for duplicate sessions."""
         stale_item = Item.objects.create(

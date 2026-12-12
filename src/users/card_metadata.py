@@ -11,7 +11,7 @@ from functools import cache
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 
-from app.models.choices import MediaTypes
+from app.models.choices import MediaTypes, Status
 
 VERSION = 1
 MAX_LINE_FIELDS = 3
@@ -701,18 +701,25 @@ def _resolve_last_played_dt(item, media):
     if played:
         return played
 
+    # A planned entry with nothing recorded was never played: its progress
+    # time is its creation time, not a last-played date (#1797).
+    progressed_at = _from_obj(media, "progressed_at")
+    status = _from_obj(media, "aggregated_status") or _from_obj(media, "status")
+    if status == Status.PLANNING.value and not _from_obj(media, "progress"):
+        progressed_at = None
+
     if media_type == MediaTypes.SEASON.value:
         return (
             _from_obj(media, "last_watched")
             or _from_obj(media, "aggregated_end_date")
             or _from_obj(media, "end_date")
-            or _from_obj(media, "progressed_at")
+            or progressed_at
         )
 
     return (
         _from_obj(media, "aggregated_end_date")
         or _from_obj(media, "end_date")
-        or _from_obj(media, "progressed_at")
+        or progressed_at
     )
 
 

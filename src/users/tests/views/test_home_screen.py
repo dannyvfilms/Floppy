@@ -2733,13 +2733,23 @@ class HomeScreenUpcomingSortTests(SimpleTestCase):
 class HomeScreenRecentSortTests(SimpleTestCase):
     """Regression for #995: Recent sort must gate created_at on progress."""
 
-    def _entry(self, title, *, progress, last_played_at, progressed_at, created_at):
+    def _entry(
+        self,
+        title,
+        *,
+        progress,
+        last_played_at,
+        progressed_at,
+        created_at,
+        status=None,
+    ):
         item = SimpleNamespace(title=title)
         media = SimpleNamespace(
             progress=progress,
             last_played_at=last_played_at,
             progressed_at=progressed_at,
             created_at=created_at,
+            status=status,
         )
         return home_screen.HomeRowEntry(item=item, media=media)
 
@@ -2771,6 +2781,41 @@ class HomeScreenRecentSortTests(SimpleTestCase):
         self.assertEqual(
             [entry.item.title for entry in result],
             ["Actively Watched Show", "Unstarted Auto-Created Season"],
+        )
+
+    def test_unplayed_planning_entry_does_not_outrank_in_progress(self):
+        """Regression for #1797: a just-added planned game keeps its creation
+        progress time, and must not outrank a game actually in progress.
+        """
+        now = timezone.now()
+        entries = [
+            self._entry(
+                "Just Planned Game",
+                progress=0,
+                last_played_at=None,
+                progressed_at=now,
+                created_at=now,
+                status=Status.PLANNING.value,
+            ),
+            self._entry(
+                "Game In Progress",
+                progress=120,
+                last_played_at=None,
+                progressed_at=now - timedelta(days=5),
+                created_at=now - timedelta(days=30),
+                status=Status.IN_PROGRESS.value,
+            ),
+        ]
+
+        result = home_screen.sort_home_entries(
+            entries,
+            HomeSortChoices.RECENT,
+            DirectionChoices.DESC,
+        )
+
+        self.assertEqual(
+            [entry.item.title for entry in result],
+            ["Game In Progress", "Just Planned Game"],
         )
 
     def _unstarted_entry(self, title, release_datetime):

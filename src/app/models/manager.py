@@ -924,12 +924,21 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             concrete = {field.attname for field in model._meta.concrete_fields}
             if "progressed_at" in concrete:
                 # A completed entry with no watch date has no last watched
-                # value; progressed_at only records when it was logged.
+                # value; progressed_at only records when it was logged. A
+                # planned entry with no progress recorded is the same (#1797):
+                # it was never played, so its progress time is its creation
+                # time and must not outrank entries actually in progress.
+                planned_unplayed = (
+                    Q(status=Status.PLANNING.value, progress=0)
+                    if "progress" in concrete
+                    else Q(pk__in=[])
+                )
                 activity = Case(
                     When(end_date__isnull=False, then=F("end_date")),
                     When(
-                        ~Q(status=Status.COMPLETED.value),
-                        progressed_at__isnull=False,
+                        ~Q(status=Status.COMPLETED.value)
+                        & ~planned_unplayed
+                        & Q(progressed_at__isnull=False),
                         then=F("progressed_at"),
                     ),
                     default=None,
@@ -1111,6 +1120,12 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                 activity is None
                 and has_progressed_at
                 and entry.status != Status.COMPLETED.value
+                # A planned entry with nothing recorded was never played:
+                # its progress time is its creation time (#1797).
+                and not (
+                    entry.status == Status.PLANNING.value
+                    and getattr(entry, "progress", None) == 0
+                )
             ):
                 activity = entry.progressed_at
             if activity is not None:
@@ -2157,11 +2172,22 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             )
 
         if sort_filter == "last_watched":
+            # A planned entry with no progress recorded was never played;
+            # its progress time is its creation time (#1797).
+            model_concrete = {
+                field.attname for field in queryset.model._meta.concrete_fields
+            }
+            planned_unplayed = (
+                Q(status=Status.PLANNING.value, progress=0)
+                if "progress" in model_concrete
+                else Q(pk__in=[])
+            )
             activity = Case(
                 When(end_date__isnull=False, then=F("end_date")),
                 When(
-                    ~Q(status=Status.COMPLETED.value),
-                    progressed_at__isnull=False,
+                    ~Q(status=Status.COMPLETED.value)
+                    & ~planned_unplayed
+                    & Q(progressed_at__isnull=False),
                     then=F("progressed_at"),
                 ),
                 default=None,
@@ -2642,6 +2668,31 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
 
     def _sort_in_progress_media(self, media_list, sort_by):
         """Sort in-progress media based on the sort criteria."""
+
+        def _unplayed_planning(media):
+            """Report whether a planned entry has nothing recorded against it.
+
+            Its progress time is its creation time, so it must not rank by
+            recency ahead of entries actually in progress (#1797).
+            """
+            status = getattr(media, "aggregated_status", None) or getattr(
+                media, "status", None
+            )
+            return status == Status.PLANNING.value and not (
+                getattr(media, "progress", 0) or 0
+            )
+
+        def _activity_timestamp(media):
+            """Negated last-activity timestamp; 0 when there is none to rank by."""
+            if _unplayed_planning(media):
+                return 0
+            stamp = (
+                media.progressed_at
+                if media.progressed_at is not None
+                else media.created_at
+            )
+            return -timezone.datetime.timestamp(stamp)
+
         # Define primary sort functions based on sort_by
         primary_sort_functions = {
             users.models.HomeSortChoices.UPCOMING: lambda x: (
@@ -2649,10 +2700,9 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                 x.next_event.datetime if x.next_event else None,
             ),
             users.models.HomeSortChoices.RECENT: lambda x: (
-                x.progressed_at is None and not x.progress,
-                -timezone.datetime.timestamp(
-                    x.progressed_at if x.progressed_at is not None else x.created_at,
-                )
+                (x.progressed_at is None and not x.progress)
+                or _unplayed_planning(x),
+                _activity_timestamp(x)
                 if (x.progressed_at is not None or x.progress)
                 else 0,
             ),
@@ -2681,9 +2731,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             media_list,
             key=lambda x: (
                 primary_sort_function(x),
-                -timezone.datetime.timestamp(
-                    x.progressed_at if x.progressed_at is not None else x.created_at,
-                ),
+                _activity_timestamp(x),
                 x.item.title.lower(),
             ),
         )
