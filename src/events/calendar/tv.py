@@ -539,13 +539,37 @@ def process_season_episodes(item, metadata, events_bulk, tv_metadata=None):
             batch_size=100,
         )
 
+    # An episode the provider no longer lists (dropped, or renumbered away)
+    # keeps its Item, since plays may point at it, but loses its air date:
+    # once cleanup_invalid_events removes its calendar event, the released
+    # episode count falls back to dated episode Items and would count it.
+    removed_count = (
+        Item.objects.filter(
+            media_id=item.media_id,
+            source=item.source,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=item.season_number,
+            release_datetime__isnull=False,
+        )
+        .exclude(episode_number__in=episode_numbers)
+        .update(release_datetime=None)
+    )
+    if removed_count:
+        logger.info(
+            "%s - %d episode(s) no longer listed by the provider, air date cleared",
+            item,
+            removed_count,
+        )
+
     season_release_updated = False
     if earliest_release is not None and item.release_datetime != earliest_release:
         item.release_datetime = earliest_release
         item.save(update_fields=["release_datetime"])
         season_release_updated = True
 
-    return bool(new_items or items_to_update or season_release_updated)
+    return bool(
+        new_items or items_to_update or removed_count or season_release_updated
+    )
 
 
 _TVMAZE_ENTRY_UNSET = object()
