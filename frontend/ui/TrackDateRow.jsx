@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { CollectionRow, separatorStyle } from './CollectionCopies';
+import { GroupedRow, separatorStyle } from './GroupedRows';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 import { systemFillColor } from './separatorColor';
@@ -48,7 +48,7 @@ export function TrackDateRow({
   // The group's hairline, indented past the icon like its other dividers, between the row and its panel.
   const divider = <View style={[separatorStyle(palette), { marginLeft: icon ? 28 : 0 }]} />;
   return <View>
-    <CollectionRow icon={icon} label={label} palette={palette}>
+    <GroupedRow icon={icon} label={label} palette={palette}>
       <View style={styles.pills}>
         {mode && parts ? <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${labels.clear || 'Clear'}`}
           onPress={() => { onChange('', { source: 'picker' }); onModeChange(null); }}
@@ -58,7 +58,7 @@ export function TrackDateRow({
         {pill('date', parts ? formatDisplayText(parts, false, false) : (labels.notSet || 'Not set'), !parts)}
         {parts && trackTime ? pill('time', timeText(parts)) : null}
       </View>
-    </CollectionRow>
+    </GroupedRow>
     {mode ? <View style={styles.panel}>
       {divider}
       {panel ? <View style={styles.centered}>{panel}</View> : null}

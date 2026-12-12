@@ -13,7 +13,7 @@ import {
 import { ArtworkImage } from './ArtworkImage';
 import { Badge } from './Badge';
 import { Button } from './Button';
-import { CollectionExpandRow, CollectionGroup, CollectionRow } from './CollectionCopies';
+import { ExpandableRow, RowGroup, GroupedRow } from './GroupedRows';
 import { Icon } from './Icon';
 import { MediaCard } from './MediaCard';
 import { actionIcons } from './actionIcons';
@@ -424,13 +424,13 @@ export function MediumExtras({
   const colors = mergePalette(palette);
   const sections = [];
 
-  const group = (key, title, rows) => <CollectionGroup key={key} title={title} palette={colors} variant={variant}>{rows}</CollectionGroup>;
+  const group = (key, title, rows) => <RowGroup key={key} title={title} palette={colors} variant={variant}>{rows}</RowGroup>;
   const note = (key, text) => <Text key={key} style={[styles.cardCopy, { color: colors.textMuted }]}>{text}</Text>;
 
   // One card for the game's time: what you played, what you watched, and how long it takes to beat.
   if (gameLengths || youtubeWatch || playedLabel) {
     const rows = [];
-    if (playedLabel) rows.push(<CollectionRow key="played" icon={actionIcons.play} label={copy.timePlayed} value={playedLabel} palette={colors} />);
+    if (playedLabel) rows.push(<GroupedRow key="played" icon={actionIcons.play} label={copy.timePlayed} value={playedLabel} palette={colors} />);
     if (youtubeWatch) {
       const { pending } = youtubeWatch;
       const watched = youtubeWatch.seconds ? youtubeWatch.hoursLabel
@@ -446,29 +446,29 @@ export function MediumExtras({
         });
       // The Collection Summary's disclosure: the total stays visible, the channel split opens inline.
       if (channels.length) {
-        rows.push(<CollectionExpandRow key="watched" icon={actionIcons.eye} label={copy.timeWatched}
+        rows.push(<ExpandableRow key="watched" icon={actionIcons.eye} label={copy.timeWatched}
           summary={watched} busyLabel={pending ? copy.youtubeCalculating : undefined}
           palette={colors} items={channels} />);
       } else if (pending) {
-        rows.push(<CollectionRow key="watched" icon={actionIcons.eye} label={copy.timeWatched} palette={colors}>
+        rows.push(<GroupedRow key="watched" icon={actionIcons.eye} label={copy.timeWatched} palette={colors}>
           <View accessibilityLiveRegion="polite" accessibilityState={{ busy: true }} style={styles.watchPending}>
             <ActivityIndicator size="small" color={colors.textMuted}
               accessibilityLabel={youtubeWatch.seconds ? copy.youtubeCalculating : undefined} accessible={Boolean(youtubeWatch.seconds)} />
             <Text style={[styles.watchPendingText, { color: colors.textSecondary }]}>{watched}</Text>
           </View>
-        </CollectionRow>);
+        </GroupedRow>);
       } else {
-        rows.push(<CollectionRow key="watched" icon={actionIcons.eye} label={copy.timeWatched} value={watched} palette={colors} />);
+        rows.push(<GroupedRow key="watched" icon={actionIcons.eye} label={copy.timeWatched} value={watched} palette={colors} />);
       }
     }
     if (gameLengths?.available && gameLengths.cards?.length) {
       const items = gameLengths.cards.map((card, index) => ({ key: card.label || index, label: card.label, value: card.value }));
-      rows.push(<CollectionExpandRow key="beat" icon={actionIcons.alarmClock} label={copy.timeToBeat}
+      rows.push(<ExpandableRow key="beat" icon={actionIcons.alarmClock} label={copy.timeToBeat}
         summary={gameLengths.cards[0].value} items={items} palette={colors}
         // The source (HowLongToBeat) is an i button beside the label that opens its page.
         info={gameLengths.sourceUrl && onOpenSource ? { label: gameLengths.sourceLabel || 'Source', onPress: () => onOpenSource(gameLengths.sourceUrl) } : undefined} />);
     } else if (gameLengths) {
-      rows.push(<CollectionRow key="beat" icon={actionIcons.alarmClock} label={copy.timeToBeat} palette={colors} multiline
+      rows.push(<GroupedRow key="beat" icon={actionIcons.alarmClock} label={copy.timeToBeat} palette={colors} multiline
         value={gameLengths.pending ? copy.timeToBeatPending : copy.timeToBeatEmpty} />);
     }
     sections.push(<View key="time" style={styles.extraSection}>
@@ -480,15 +480,15 @@ export function MediumExtras({
 
   if (reading) {
     const rows = [];
-    if (reading.listening) rows.push(<CollectionRow key="listening" icon={actionIcons.play} label={copy.listeningTime}
+    if (reading.listening) rows.push(<GroupedRow key="listening" icon={actionIcons.play} label={copy.listeningTime}
       palette={colors} value={reading.listening} />);
-    (reading.topItems || []).forEach((item, index) => rows.push(<CollectionRow key={`item-${item.id || index}`}
+    (reading.topItems || []).forEach((item, index) => rows.push(<GroupedRow key={`item-${item.id || index}`}
       icon={actionIcons.book} label={item.title} value={item.units} palette={colors}
       onPress={onOpenItem ? () => onOpenItem(item) : undefined} chevron={!!onOpenItem} />));
-    (reading.topAuthors || []).forEach((author, index) => rows.push(<CollectionRow key={`author-${author.id || index}`}
+    (reading.topAuthors || []).forEach((author, index) => rows.push(<GroupedRow key={`author-${author.id || index}`}
       icon={actionIcons.edit} label={author.name} value={author.units} palette={colors}
       onPress={onOpenItem ? () => onOpenItem(author) : undefined} chevron={!!onOpenItem} />));
-    if (!rows.length) rows.push(<CollectionRow key="empty" icon={actionIcons.info} label={copy.noReadingData} palette={colors} />);
+    if (!rows.length) rows.push(<GroupedRow key="empty" icon={actionIcons.info} label={copy.noReadingData} palette={colors} />);
     sections.push(group('reading', copy.readingActivity, rows));
   }
 

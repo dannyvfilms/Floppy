@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { CollectionRow, separatorStyle } from './CollectionCopies';
+import { GroupedRow, separatorStyle } from './GroupedRows';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 import { systemFillColor } from './separatorColor';
@@ -60,15 +60,15 @@ export function NumberPickerRow({
   const fill = systemFillColor() || palette.surfaceStrong;
   if (inline) {
     return <View>
-      <CollectionRow icon={icon} label={label} palette={palette}>
+      <GroupedRow icon={icon} label={label} palette={palette}>
         <NumberInput value={shown} min={min} max={max} decimal={decimal} label={label} palette={palette}
           onChange={next => (next === '' && onClear ? onClear() : onChange(next))} />
-      </CollectionRow>
+      </GroupedRow>
       {error ? <Text accessibilityLiveRegion="polite" style={[styles.error, { color: palette.danger }]}>{error}</Text> : null}
     </View>;
   }
   return <View>
-    <CollectionRow icon={icon} label={label} palette={palette}>
+    <GroupedRow icon={icon} label={label} palette={palette}>
       <View style={styles.pills}>
         {open && filled && onClear ? <Pressable accessibilityRole="button" accessibilityLabel={`${label}: clear`}
           onPress={() => { onClear(); onOpenChange?.(false); }}
@@ -82,7 +82,7 @@ export function NumberPickerRow({
             {shown || placeholder}</Text>
         </Pressable>
       </View>
-    </CollectionRow>
+    </GroupedRow>
     {open ? <View>
       <View style={[separatorStyle(palette), { marginLeft: icon ? 28 : 0 }]} />
       <View style={styles.panel}>{renderWheel ? renderWheel(args) : <NumberStepper {...args} />}</View>

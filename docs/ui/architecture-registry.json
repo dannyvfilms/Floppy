@@ -1310,21 +1310,22 @@
     },
     "frontend/ui/ListsFormView.jsx": {
       "components": [
-        "ListsForm"
+        "ListsForm",
+        "ListDestinationRows"
       ],
       "register": "MEDIA-CARD",
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "The browser adapter retains its React ModalHost; Expo web uses the Detail presentation sheet. The new card sheet has not had a browser interaction pass."
+          "evidence": "Desktop and phone Chromium inspected the membership form fixture. ListDestinationRows is for the single-destination Expo picker. The browser adapter retains its React ModalHost; Expo web uses the Detail presentation sheet. The new card sheet has not had a browser interaction pass."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "A physical Duo opened the MediaCardSlot Lists sheet, verified its native rail close button at half and full height, and dismissed it; Lists form interactions remain unverified."
+          "evidence": "Expo Go on Duo and iPhone 16 Pro showed the populated Discover destination picker. A physical Duo opened the MediaCardSlot Lists sheet, verified its native rail close button at half and full height, and dismissed it; Lists form interactions remain unverified."
         },
         "android": {
           "status": "unverified",
-          "evidence": "MediaCardSlot now embeds ListsForm in the Detail presentation sheet; the Android interaction is not runtime verified."
+          "evidence": "Android API 35 rendered the populated Discover destination picker in Expo Go. MediaCardSlot now embeds ListsForm in the Detail presentation sheet; the Android interaction is not runtime verified."
         }
       }
     },
@@ -2162,14 +2163,9 @@
         "CollectionSeasonCascade",
         "CollectionCopyDialog",
         "CollectionContextCard",
-        "CollectionSummaryCard",
-        "CollectionEntryGroup",
         "CollectionEpisodeList",
         "CollectionEpisodeToggle",
-        "CollectionShowMore",
-        "CollectionSectionHeading",
-        "CollectionExpandRow",
-        "CollectionRow"
+        "CollectionShowMore"
       ],
       "register": "OWNERSHIP",
       "verification": {
@@ -2184,6 +2180,37 @@
         "android": {
           "status": "unverified",
           "evidence": "The Android Emulator rendered the CollectionExpandRow indicator before the interim watch duration and expanded the breakdown with fixture data. Copy add/edit/remove, medium fields and the season cascade were outside this review."
+        }
+      }
+    },
+    "frontend/ui/GroupedRows.jsx": {
+      "components": [
+        "BreakdownRow",
+        "GroupHeading",
+        "GroupSection",
+        "GroupSurface",
+        "RowGroup",
+        "GroupedRow",
+        "ExpandableRow",
+        "DisclosureRow",
+        "GroupedSwitchRow",
+        "GroupedSelectRow",
+        "GroupedTextRow",
+        "BreakdownCard"
+      ],
+      "register": "GROUPED-ROWS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium 1280x900 and 390x844 matched the seeded Calendar Links switches, tabs and menu, plus collapsed and expanded grouped controls. Enter toggled the accessible expanded state."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on iPhone Duo and iPhone 16 Pro showed the grouped form, Calendar Links and Discover destination rows inside the adaptive sheet. Other poses and VoiceOver unverified."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 showed the grouped form, Calendar Links and Discover rows. TalkBack unverified."
         }
       }
     },

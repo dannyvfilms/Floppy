@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { FloatingActionButton } from './FloatingActionButton';
 import { Icon } from './Icon';
-import { CollectionGroup, CollectionSelectRow } from './CollectionCopies';
+import { RowGroup, GroupedSelectRow } from './GroupedRows';
 import { RatingSheet } from './RatingSheet';
 import { actionIcons } from './actionIcons';
 
@@ -49,7 +49,7 @@ export function StatisticsPreferencesModal({ open, values, choices = {}, splitAv
       value: String(option), label: translate(field.options[option] || String(option)),
       displayLabel: field.short?.[option] ? translate(field.short[option]) : undefined,
     }));
-    return <CollectionSelectRow key={field.key} label={translate(field.label)} name={field.key}
+    return <GroupedSelectRow key={field.key} label={translate(field.label)} name={field.key}
       icon={actionIcons[field.icon]} palette={palette} options={options} value={value} popover
       displayValue={options.find(option => option.value === value)?.displayLabel} renderPicker={renderPicker}
       onChange={event => setDraft(current => ({ ...current,
@@ -58,9 +58,9 @@ export function StatisticsPreferencesModal({ open, values, choices = {}, splitAv
   }
 
   const body = <View style={styles.fields}>
-    <CollectionGroup palette={palette} variant={variant}>{FIELDS.map(fieldRow)}</CollectionGroup>
+    <RowGroup palette={palette} variant={variant}>{FIELDS.map(fieldRow)}</RowGroup>
     {splitAvailable ? <View style={styles.helpGroup}>
-      <CollectionGroup palette={palette} variant={variant}>{fieldRow(ANIME_FIELD)}</CollectionGroup>
+      <RowGroup palette={palette} variant={variant}>{fieldRow(ANIME_FIELD)}</RowGroup>
       <Text style={[styles.help, { color: palette.textMuted }]}>
         {translate('Choose how TV shows tagged as Anime via TVDB appear.')}
       </Text>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
-import { CollectionGroup, CollectionRow, CollectionSelectRow, CollectionSwitchRow, CollectionTextRow } from './CollectionCopies';
+import { RowGroup, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow } from './GroupedRows';
 import { FormError } from './MediaCardFormControls';
 
 // The Tracking tabs in the iOS grouped-list layout the Collection modal and the Media Details
@@ -15,7 +15,7 @@ function Empty({ text, palette }) {
 // A row with a second muted line beneath it, for entries that carry a detail.
 function DetailRow({ label, value, detail, palette }) {
   return <View>
-    <CollectionRow label={label} value={value} palette={palette} />
+    <GroupedRow label={label} value={value} palette={palette} />
     {detail ? <Text style={[styles.detail, { color: palette.textMuted }]}>{detail}</Text> : null}
   </View>;
 }
@@ -26,17 +26,17 @@ function TagsBody({ tab, palette, labels, onTagToggle, onTagCreate }) {
   const [error, setError] = useState('');
   const tags = tab.tags || [];
   return <View style={styles.stack}>
-    {tags.length ? <CollectionGroup title={labels.tags} palette={palette}>
+    {tags.length ? <RowGroup title={labels.tags} palette={palette}>
       {tags.map(tag => <View key={tag.id}>
-        <CollectionSwitchRow label={tag.name} value={tag.hasTag} disabled={tag.pending}
+        <GroupedSwitchRow label={tag.name} value={tag.hasTag} disabled={tag.pending}
           onValueChange={() => onTagToggle?.(tag)} palette={palette} />
         {tag.error ? <Text accessibilityRole="alert" style={[styles.detail, { color: palette.danger }]}>{tag.error}</Text> : null}
       </View>)}
-    </CollectionGroup> : <Empty text={labels.noTags} palette={palette} />}
-    <CollectionGroup palette={palette}>
-      <CollectionTextRow label={labels.newTag} value={draft} placeholder={labels.newTag} palette={palette}
+    </RowGroup> : <Empty text={labels.noTags} palette={palette} />}
+    <RowGroup palette={palette}>
+      <GroupedTextRow label={labels.newTag} value={draft} placeholder={labels.newTag} palette={palette}
         onChangeText={value => { setDraft(value); setError(''); }} />
-    </CollectionGroup>
+    </RowGroup>
     <View style={styles.actions}>
       <Button label={labels.addTag} busy={busy} disabled={busy || !draft.trim()} palette={palette} onPress={async () => {
         setBusy(true);
@@ -60,14 +60,14 @@ function MetadataBody({ tab, palette, labels, onArtworkSave }) {
   const [error, setError] = useState('');
   useEffect(() => { setImageUrl(tab.imageUrl || ''); }, [tab.imageUrl]);
   return <View style={styles.stack}>
-    {(tab.fields || []).length ? <CollectionGroup title={labels.metadata} palette={palette}>
-      {tab.fields.map(field => <CollectionRow key={field.label} label={field.label} value={field.value}
+    {(tab.fields || []).length ? <RowGroup title={labels.metadata} palette={palette}>
+      {tab.fields.map(field => <GroupedRow key={field.label} label={field.label} value={field.value}
         multiline palette={palette} />)}
-    </CollectionGroup> : null}
-    <CollectionGroup palette={palette}>
-      <CollectionTextRow label={labels.artwork} value={imageUrl} editable={Boolean(tab.canEditArtwork)}
+    </RowGroup> : null}
+    <RowGroup palette={palette}>
+      <GroupedTextRow label={labels.artwork} value={imageUrl} editable={Boolean(tab.canEditArtwork)}
         placeholder="https://" palette={palette} onChangeText={value => { setImageUrl(value); setError(''); }} />
-    </CollectionGroup>
+    </RowGroup>
     {!tab.canEditArtwork ? <Text style={[styles.detail, { color: palette.textMuted }]}>{labels.artworkUnavailable}</Text> : null}
     <View style={styles.actions}>
       <Button label={labels.saveArtwork} busy={busy} disabled={busy || !tab.canEditArtwork} palette={palette}
@@ -89,21 +89,21 @@ function MetadataBody({ tab, palette, labels, onArtworkSave }) {
 function EntriesBody({ tab, palette, title, emptyText }) {
   const entries = tab.entries || [];
   if (!entries.length) return <Empty text={emptyText} palette={palette} />;
-  return <CollectionGroup title={title} palette={palette}>
+  return <RowGroup title={title} palette={palette}>
     {entries.map(entry => <DetailRow key={entry.id} label={entry.title} value={entry.date}
       detail={entry.detail} palette={palette} />)}
-  </CollectionGroup>;
+  </RowGroup>;
 }
 
 function StatusHistoryBody({ tab, palette, labels }) {
   const changes = tab.changes || [];
   if (!changes.length) return <Empty text={labels.noStatusChanges} palette={palette} />;
-  return <CollectionGroup title={labels.statusHistory} palette={palette}>
+  return <RowGroup title={labels.statusHistory} palette={palette}>
     {changes.map(change => <DetailRow key={change.id}
       label={`${change.old ? `${change.old} → ` : ''}${change.next || labels.noStatus}`}
       value={change.date} palette={palette}
       detail={change.reason ? `by ${change.reason}` : labels.sourceNotRecorded} />)}
-  </CollectionGroup>;
+  </RowGroup>;
 }
 
 function DiscoverBody({ tab, palette, labels, onDiscoverToggle, renderSelectPicker }) {
@@ -114,13 +114,13 @@ function DiscoverBody({ tab, palette, labels, onDiscoverToggle, renderSelectPick
   useEffect(() => { setValue(initial); }, [initial]);
   const changed = value !== initial;
   return <View style={styles.stack}>
-    <CollectionGroup title={labels.discoverTitle || labels.discover} palette={palette}>
-      <CollectionSelectRow label={labels.discoverStatus || 'Status'} value={value} palette={palette}
+    <RowGroup title={labels.discoverTitle || labels.discover} palette={palette}>
+      <GroupedSelectRow label={labels.discoverStatus || 'Status'} value={value} palette={palette}
         renderPicker={renderSelectPicker} filter popover
         options={[{ value: 'visible', label: labels.discoverVisible || 'Visible' },
           { value: 'hidden', label: labels.discoverHiddenOption || 'Hidden' }]}
         onChange={event => setValue(event.target.value)} />
-    </CollectionGroup>
+    </RowGroup>
     {labels.discoverHelp ? <Text style={[styles.detail, { color: palette.textMuted }]}>{labels.discoverHelp}</Text> : null}
     <View style={styles.actions}>
       <Button label={labels.save || 'Save'} tone={changed ? 'primary' : 'surface'} busy={busy} palette={palette}

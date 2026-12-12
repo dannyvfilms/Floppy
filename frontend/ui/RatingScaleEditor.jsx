@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { CollectionGroup, CollectionRow, CollectionTextRow, separatorStyle } from './CollectionCopies';
+import { RowGroup, GroupedRow, GroupedTextRow, separatorStyle } from './GroupedRows';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 import { NumberInput, NumberStepper } from './NumberPickerRow';
@@ -133,18 +133,18 @@ export function RatingScaleEditor({
     title={draft.id ? labels.editTitle : labels.newTitle} subtitle={labels.subtitle}
     primaryLabel={busy ? labels.saving : labels.save} onPrimary={save} primaryBusy={busy} cancelLabel={labels.cancel}
     danger={draft.id && onDelete ? <View style={styles.deleteBlock}>
-      <CollectionGroup palette={palette}>
-        <CollectionRow key="delete" label={labels.delete} tone="danger" palette={palette} onPress={busy ? undefined : onDelete} />
-      </CollectionGroup>
+      <RowGroup palette={palette}>
+        <GroupedRow key="delete" label={labels.delete} tone="danger" palette={palette} onPress={busy ? undefined : onDelete} />
+      </RowGroup>
       <Text style={[styles.hint, { color: palette.textMuted }]}>{labels.deleteHint}</Text>
     </View> : null}>
-    <CollectionGroup palette={palette}>
-      <CollectionTextRow key="name" label={labels.name} value={draft.name} placeholder={labels.namePlaceholder}
+    <RowGroup palette={palette}>
+      <GroupedTextRow key="name" label={labels.name} value={draft.name} placeholder={labels.namePlaceholder}
         error={errors.name} palette={palette} onChangeText={name => onChange({ ...draft, name })} />
-    </CollectionGroup>
+    </RowGroup>
     {error ? <Text accessibilityRole="alert" style={[styles.error, { color: palette.danger, paddingHorizontal: 0 }]}>{error}</Text> : null}
     {errors.criteria ? <Text accessibilityLiveRegion="polite" style={[styles.error, { color: palette.danger, paddingHorizontal: 0 }]}>{errors.criteria}</Text> : null}
-    {tiers.map(tier => <CollectionGroup key={tier.weight} palette={palette} title={`${labels.weight} ${tier.weight}`}>
+    {tiers.map(tier => <RowGroup key={tier.weight} palette={palette} title={`${labels.weight} ${tier.weight}`}>
       {tier.items.length ? <View key="items">
         <ReorderList items={tier.items} keyForItem={item => item.id} labelForItem={item => item.name || labels.criterionName}
           icon={actionIcons.grip} palette={palette} gap={0}
@@ -154,14 +154,14 @@ export function RatingScaleEditor({
             {criterionBlock(item, handle)}
           </View>} />
       </View> : null}
-      {draft.criteria.length < MAX_CRITERIA ? <CollectionRow key="add" icon={actionIcons.plus} tone="accent"
+      {draft.criteria.length < MAX_CRITERIA ? <GroupedRow key="add" icon={actionIcons.plus} tone="accent"
         label={labels.addCriterion} palette={palette}
         onPress={() => onChange(addCriterion(draft, tier.weight))} /> : null}
-    </CollectionGroup>)}
-    {draft.tiers < MAX_TIERS ? <CollectionGroup palette={palette}>
-      <CollectionRow key="tier" icon={actionIcons.plus} tone="accent" label={labels.addTier} palette={palette}
+    </RowGroup>)}
+    {draft.tiers < MAX_TIERS ? <RowGroup palette={palette}>
+      <GroupedRow key="tier" icon={actionIcons.plus} tone="accent" label={labels.addTier} palette={palette}
         onPress={() => onChange(addTier(draft))} />
-    </CollectionGroup> : null}
+    </RowGroup> : null}
   </RatingSheet>;
 }
 

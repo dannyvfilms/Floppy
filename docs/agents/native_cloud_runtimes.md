@@ -67,3 +67,13 @@ npx eas-cli build --profile native-preview --platform ios      # or android
 EAS Workflows can run Maestro flows on cloud devices after a build (Expo's "e2e tests"
 workflow docs). Write that workflow in your own fork. There is deliberately no `.eas/workflows`
 file or CI job in this repository.
+
+To inspect grouped controls in the real adaptive sheet, run
+`EXPO_PUBLIC_SHEET_PREVIEW=grouped npx expo start --port 8091` from `expo/`.
+Clear the name to see validation, expand Genres and switch Calendar Links feeds.
+This fixture uses local selections and the shared picker without account URLs.
+The default sheet example remains available with `EXPO_PUBLIC_SHEET_PREVIEW=1`.
+
+Use `EXPO_PUBLIC_SHEET_PREVIEW=discover` to compare the Discover list destination
+sheet. Picking a sample list dismisses the sheet and displays the chosen name
+without making a request.

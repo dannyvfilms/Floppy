@@ -2,9 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { Button } from './Button';
-import {
-  CollectionGroup, CollectionRow, CollectionSectionHeading, CollectionSelectRow, CollectionTextRow,
-} from './CollectionCopies';
+import { RowGroup, GroupedRow, GroupHeading, GroupedSelectRow, GroupedTextRow } from './GroupedRows';
 import { DateTimePicker } from './DateTimePicker';
 
 // One section of the Tracking window's Metadata tab, built from the same grouped-card rows as
@@ -22,20 +20,20 @@ export function MetadataSection({
     const key = spec.name || spec.href || spec.label;
     let control;
     if (spec.type === 'link') {
-      return <CollectionRow key={key} icon={icon} label={spec.label} chevron palette={palette}
+      return <GroupedRow key={key} icon={icon} label={spec.label} chevron palette={palette}
         linkProps={linkProps?.(spec.href)} />;
     }
     if (spec.type === 'value') {
-      control = <CollectionRow icon={icon} label={spec.label} value={spec.value} palette={palette} />;
+      control = <GroupedRow icon={icon} label={spec.label} value={spec.value} palette={palette} />;
     } else if (spec.type === 'select') {
-      control = <CollectionSelectRow icon={icon} label={spec.label} value={values[spec.name] ?? ''}
+      control = <GroupedSelectRow icon={icon} label={spec.label} value={values[spec.name] ?? ''}
         options={spec.options} onChange={({ target }) => change(target.value)} filter popover palette={palette} />;
     } else if (spec.type === 'date') {
-      control = <CollectionRow icon={icon} label={spec.label} palette={palette}>
+      control = <GroupedRow icon={icon} label={spec.label} palette={palette}>
         <DateTimePicker value={values[spec.name] ?? ''} onChange={change} palette={palette} />
-      </CollectionRow>;
+      </GroupedRow>;
     } else {
-      control = <CollectionTextRow icon={icon} label={spec.label} required={spec.required}
+      control = <GroupedTextRow icon={icon} label={spec.label} required={spec.required}
         multiline={spec.type === 'multiline'} value={values[spec.name] ?? ''} placeholder={spec.placeholder}
         keyboardType={spec.type === 'number' ? 'decimal-pad' : undefined} onChangeText={change}
         palette={palette} />;
@@ -49,24 +47,24 @@ export function MetadataSection({
 
   return <View style={styles.section}>
     <View style={styles.intro}>
-      <CollectionSectionHeading title={model.title} palette={palette} variant={variant} />
+      <GroupHeading title={model.title} palette={palette} variant={variant} />
       {model.help ? <Text style={[styles.help, muted]}>{model.help}</Text> : null}
       {(model.paragraphs || []).map(text => <Text key={text}
         style={[styles.help, { color: palette.textSecondary }]}>{text}</Text>)}
     </View>
-    {model.rows?.length ? <CollectionGroup palette={palette} variant={variant}>
+    {model.rows?.length ? <RowGroup palette={palette} variant={variant}>
       {model.rows.map(row)}
-    </CollectionGroup> : null}
+    </RowGroup> : null}
     {model.note ? <Text style={[styles.help, muted]}>{model.note}</Text> : null}
     {model.submit ? <View style={styles.actions}>
       <Button label={model.submit.label} busy={busy} disabled={busy} palette={palette} onPress={onSubmit} />
     </View> : null}
     {model.search ? <>
       {model.search.help ? <Text style={[styles.help, muted]}>{model.search.help}</Text> : null}
-      <CollectionGroup palette={palette} variant={variant}>
-        <CollectionTextRow label={model.search.label || 'Search'} value={query} onChangeText={onQuery}
+      <RowGroup palette={palette} variant={variant}>
+        <GroupedTextRow label={model.search.label || 'Search'} value={query} onChangeText={onQuery}
           onFocus={onSearchFocus} placeholder={model.search.placeholder} palette={palette} />
-      </CollectionGroup>
+      </RowGroup>
       {results}
     </> : null}
   </View>;
