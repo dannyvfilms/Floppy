@@ -23,7 +23,13 @@ from app.models.episode_runtimes import (
     build_season_runtime_index,
     default_runtime_minutes,
 )
-from app.tv_show_facts import SeasonFacts, ShowFacts, tv_show_facts
+from app.tv_show_facts import (
+    SeasonFacts,
+    ShowFacts,
+    annotate_released_progress,
+    tracked_shows,
+    tv_show_facts,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -138,15 +144,30 @@ def build_time_left_records(user, entries, now=None):
     item and nothing else (``get_media_list(prefetch_graph=False)``), or None
     for an item nothing tracks. Costs a fixed number of queries; no season,
     play or episode model is built.
+
+    A ``TrackedShow`` already carries its facts and, once annotated, its
+    released breakdown, so those are read instead of queried again.
     """
     tracked = [entry.media for entry in entries if entry.media is not None]
-    facts = tv_show_facts(user, [media.pk for media in tracked])
+    missing_facts = [
+        media for media in tracked if getattr(media, "facts", None) is None
+    ]
+    facts = (
+        tv_show_facts(user, [media.pk for media in missing_facts])
+        if missing_facts
+        else {}
+    )
+    missing_breakdowns = [
+        media
+        for media in tracked
+        if getattr(media, "released_episode_breakdown", None) is None
+    ]
     breakdowns = (
         BasicMedia.objects.released_episode_breakdowns(
-            {(media.item.media_id, media.item.source) for media in tracked},
+            {(media.item.media_id, media.item.source) for media in missing_breakdowns},
             now,
         )
-        if tracked
+        if missing_breakdowns
         else {}
     )
 
@@ -169,8 +190,10 @@ def build_time_left_records(user, entries, now=None):
                 ),
             )
             continue
-        show = facts.get(media.pk) or ShowFacts()
-        breakdown = breakdowns.get((item.media_id, item.source), {})
+        show = getattr(media, "facts", None) or facts.get(media.pk) or ShowFacts()
+        breakdown = getattr(media, "released_episode_breakdown", None)
+        if breakdown is None:
+            breakdown = breakdowns.get((item.media_id, item.source), {})
         end_date = show.end_date
         records.append(
             TimeLeftRecord(
@@ -194,6 +217,21 @@ def build_time_left_records(user, entries, now=None):
             ),
         )
     return records
+
+
+def build_time_left_records_for_items(user, items, now=None):
+    """Return time-left records for item candidates from the library engine.
+
+    Each show's facts and released breakdown are read once and attached to a
+    ``TrackedShow``, so the cold ranking and the page's progress annotation
+    share one breakdown read.
+    """
+    shows = tracked_shows(user, items)
+    annotate_released_progress(list(shows.values()), now)
+    entries = [
+        SimpleNamespace(item=item, media=shows.get(item.pk)) for item in items
+    ]
+    return build_time_left_records(user, entries, now)
 
 
 def is_caught_up_record(record, item):
