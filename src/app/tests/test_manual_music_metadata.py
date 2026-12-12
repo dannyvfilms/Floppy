@@ -5,6 +5,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from api.tests.base import FloppyApiTestCase
 from app.models import (
     Album,
     Artist,
@@ -137,3 +138,63 @@ class ManualMusicMetadataTests(TestCase):
         self.assertIn("artist_name", form.fields)
         self.assertIn("album_title", form.fields)
         self.assertIn("track_number", form.fields)
+
+
+class ManualMusicMetadataApiTests(FloppyApiTestCase):
+    """The app's metadata endpoint relinks the same tracked row, never a copy."""
+
+    def _create_manual_music(self):
+        item = Item.objects.create(
+            media_id="api-manual-music-item",
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.MUSIC.value,
+            title="API Old Song",
+        )
+        music = Music.objects.create(
+            user=self.user1,
+            item=item,
+            status=Status.COMPLETED.value,
+            end_date=timezone.now(),
+        )
+        return item, music
+
+    def test_api_relinks_relationships_without_creating_a_listen(self):
+        item, music = self._create_manual_music()
+        history_count = music.history.count()
+
+        response = self.call_api(
+            "patch",
+            "api_item_metadata",
+            args=(item.id,),
+            payload={
+                "artist_name": "API Artist",
+                "album_title": "API Album",
+                "track_number": 4,
+                "disc_number": 1,
+            },
+            headers=self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        music.refresh_from_db()
+        self.assertEqual(music.id, music.id)
+        self.assertEqual(music.artist.name, "API Artist")
+        self.assertEqual(music.album.title, "API Album")
+        self.assertEqual(music.track.track_number, 4)
+        self.assertEqual(music.track.source, Sources.MANUAL.value)
+        self.assertEqual(music.history.count(), history_count)
+        self.assertEqual(Item.objects.filter(pk=item.id).count(), 1)
+
+    def test_another_user_cannot_relink_the_item(self):
+        item, _music = self._create_manual_music()
+
+        response = self.call_api(
+            "patch",
+            "api_item_metadata",
+            args=(item.id,),
+            payload={"artist_name": "Stolen Artist"},
+            headers=self.auth_headers2,
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(Artist.objects.filter(name="Stolen Artist").exists())

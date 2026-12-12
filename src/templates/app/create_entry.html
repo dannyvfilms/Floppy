@@ -213,11 +213,14 @@
           </div>
         </div>
 
-        <!-- Title field (TV, Movie, Anime, Manga, Game, Book) -->
+        <!-- Title field (TV, Movie, Anime, Manga, Game, Book, Music track) -->
         <div x-show="showField('title')">
-          <label class="block text-sm font-medium mb-2 text-[var(--color-text-secondary)]">{% translate "Title" %}</label>
+          <label class="block text-sm font-medium mb-2 text-[var(--color-text-secondary)]">
+            <span x-show="mediaType !== 'music'">{% translate "Title" %}</span>
+            <span x-show="mediaType === 'music'">{% translate "Track title" %}</span>
+          </label>
           <input class="w-full p-2 bg-[var(--color-surface-strong)] rounded-md text-[var(--color-text)] border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] appearance-none"
-                 placeholder="{% translate "Enter title" %}"
+                 :placeholder="mediaType === 'music' ? '{% translate "Enter the track title" %}' : '{% translate "Enter title" %}'"
                  name="title"
                  type="text"
                  value="">

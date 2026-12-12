@@ -7,6 +7,7 @@ from decimal import Decimal, InvalidOperation
 from http import HTTPStatus as HTTP  # noqa: N814
 
 from django.conf import settings
+from django.db.models import Q
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
@@ -230,7 +231,10 @@ def _album_activity(user, album):
         "first_listened": first,
         "last_listened": last,
         "library_track_count": len(entries),
-        "total_tracks": Track.objects.filter(album=album).count(),
+        "total_tracks": visible_music_catalog(
+            Track.objects.filter(album=album),
+            user,
+        ).count(),
     }
 
 
@@ -291,7 +295,10 @@ class MusicArtistsView(drf_views.APIView):
         artist_id = request.data.get("artist_id")
         musicbrainz_id = request.data.get("musicbrainz_id")
         if artist_id:
-            artist = Artist.objects.filter(id=artist_id).first()
+            artist = visible_music_catalog(
+                Artist.objects.filter(id=artist_id),
+                request.user,
+            ).first()
         elif musicbrainz_id:
             try:
                 artist = fork_services_music.get_or_create_artist_from_musicbrainz(
@@ -495,9 +502,12 @@ class MusicArtistAlbumsView(drf_views.APIView):
 class MusicArtistSyncView(drf_views.APIView):
     """Force a discography sync for an artist (mirrors the web sync view)."""
 
-    def post(self, _request, artist_id):
+    def post(self, request, artist_id):
         """Sync albums from MusicBrainz; returns the synced album count."""
-        artist = Artist.objects.filter(id=artist_id).first()
+        artist = visible_music_catalog(
+            Artist.objects.filter(id=artist_id),
+            request.user,
+        ).first()
         if artist is None:
             return Response({"detail": "Artist not found."}, status=HTTP.NOT_FOUND)
         try:
@@ -516,11 +526,17 @@ class MusicArtistPlaysView(drf_views.APIView):
     """Delete all of the caller's plays for an artist."""
 
     def delete(self, request, artist_id):
-        """Remove every Music play for the artist's albums."""
-        artist = Artist.objects.filter(id=artist_id).first()
+        """Remove every Music play for the artist's albums and tracks."""
+        artist = visible_music_catalog(
+            Artist.objects.filter(id=artist_id),
+            request.user,
+        ).first()
         if artist is None:
             return Response({"detail": "Artist not found."}, status=HTTP.NOT_FOUND)
-        entries = Music.objects.filter(user=request.user, album__artist=artist)
+        entries = Music.objects.filter(
+            Q(album__artist=artist) | Q(track__artist=artist),
+            user=request.user,
+        ).distinct()
         count = entries.count()
         entries.delete()
         return Response({"deleted_plays": count}, status=HTTP.OK)
@@ -535,7 +551,10 @@ class MusicArtistRelationsView(drf_views.APIView):
         """Return normalized membership relations with the caller's trackers."""
         from app.music_views import _build_artist_relations
 
-        artist = Artist.objects.filter(id=artist_id).first()
+        artist = visible_music_catalog(
+            Artist.objects.filter(id=artist_id),
+            request.user,
+        ).first()
         if artist is None:
             return Response({"detail": "Artist not found."}, status=HTTP.NOT_FOUND)
 
@@ -555,9 +574,12 @@ class MusicArtistMembersSyncView(drf_views.APIView):
     """Force a band-member sync for an artist (mirrors the web lazy sync)."""
 
     @extend_schema(request=None, responses={200: OpenApiTypes.OBJECT})
-    def post(self, _request, artist_id):
+    def post(self, request, artist_id):
         """Sync members from MusicBrainz; returns the synced member count."""
-        artist = Artist.objects.filter(id=artist_id).first()
+        artist = visible_music_catalog(
+            Artist.objects.filter(id=artist_id),
+            request.user,
+        ).first()
         if artist is None:
             return Response({"detail": "Artist not found."}, status=HTTP.NOT_FOUND)
         try:
@@ -767,7 +789,10 @@ class MusicAlbumPlaysView(drf_views.APIView):
 
     def delete(self, request, album_id):
         """Remove every Music play for the album."""
-        album = Album.objects.filter(id=album_id).first()
+        album = visible_music_catalog(
+            Album.objects.filter(id=album_id),
+            request.user,
+        ).first()
         if album is None:
             return Response({"detail": "Album not found."}, status=HTTP.NOT_FOUND)
         entries = Music.objects.filter(user=request.user, album=album)
@@ -1161,7 +1186,10 @@ class MusicAlbumReleasesView(drf_views.APIView):
     @_OBJ_READ
     def get(self, request, album_id):
         """Return the releases (optionally filtered by `q`) and the selection."""
-        album = Album.objects.filter(id=album_id).first()
+        album = visible_music_catalog(
+            Album.objects.filter(id=album_id),
+            request.user,
+        ).first()
         if album is None:
             return Response({"detail": "Album not found."}, status=HTTP.NOT_FOUND)
         releases = []
@@ -1199,7 +1227,10 @@ class MusicAlbumReleasesView(drf_views.APIView):
     @_OBJ_WRITE
     def post(self, request, album_id):
         """Choose a release and refresh the tracklist from it."""
-        album = Album.objects.filter(id=album_id).first()
+        album = visible_music_catalog(
+            Album.objects.filter(id=album_id),
+            request.user,
+        ).first()
         if album is None:
             return Response({"detail": "Album not found."}, status=HTTP.NOT_FOUND)
         release_id = str(request.data.get("release_id") or "").strip()

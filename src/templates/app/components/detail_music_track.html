@@ -46,8 +46,9 @@
 
 <div class="flex flex-col md:flex-row gap-12 md:gap-10">
   <div class="w-full md:w-1/4 md:max-w-[250px] mx-auto lg:mx-0">
-    <h2 class="text-xl font-bold mb-4">{% translate "Details" %}</h2>
-    <div class="bg-[var(--color-surface)] p-4 rounded-lg text-center md:text-start">
+    {% if track.track_number or track.duration_formatted or recording_runtime or recording_release_date %}
+      <h2 class="text-xl font-bold mb-4">{% translate "Details" %}</h2>
+      <div class="bg-[var(--color-surface)] p-4 rounded-lg text-center md:text-start">
       {% if track.track_number %}
         <div class="mb-4">
           <h3 class="text-sm font-semibold text-[var(--color-text-muted)]">{% translate "TRACK" %}</h3>
@@ -76,7 +77,8 @@
           <p class="text-[var(--color-text-secondary)]">{{ recording_release_date|user_date_format:user }}</p>
         </div>
       {% endif %}
-    </div>
+      </div>
+    {% endif %}
 
     {% if track_genres %}
       <h2 class="text-xl font-bold mb-4 mt-6">{% translate "Genres" %}</h2>

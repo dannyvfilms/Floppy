@@ -1545,6 +1545,7 @@ def _create_manual_music(request, form):
             user=request.user,
             item_form=form,
             tracker_form=media_form,
+            item=item,
         )
     except manual_music.ManualMusicError as error:
         logger.exception("Manual music validation failed")

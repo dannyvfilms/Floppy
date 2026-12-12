@@ -52,6 +52,13 @@ def resolve_artist(user, *, artist=None, name=""):
     name = _clean_name(name)
     if not name:
         raise ManualMusicError({"parent_artist": ["Select or create an artist."]})
+    existing = Artist.objects.filter(
+        owner=user,
+        source=Sources.MANUAL.value,
+        name__iexact=name,
+    ).first()
+    if existing is not None:
+        return existing
     return Artist.objects.create(
         name=name,
         source=Sources.MANUAL.value,
@@ -73,6 +80,14 @@ def resolve_album(user, *, artist, album=None, title=""):
     title = _clean_name(title)
     if not title:
         return None
+    existing = Album.objects.filter(
+        owner=user,
+        source=Sources.MANUAL.value,
+        artist=artist,
+        title__iexact=title,
+    ).first()
+    if existing is not None:
+        return existing
     return Album.objects.create(
         title=title,
         artist=artist,
@@ -130,7 +145,7 @@ def _create_manual_track(
         ) from error
 
 
-def save_manual_music(*, user, item_form, tracker_form):
+def save_manual_music(*, user, item_form, tracker_form, item=None):
     """Create the catalog rows, manual Item and tracked Music row atomically."""
     with transaction.atomic():
         data = item_form.cleaned_data
@@ -154,7 +169,8 @@ def save_manual_music(*, user, item_form, tracker_form):
             disc_number=data.get("disc_number"),
         )
 
-        item = item_form.save(commit=False)
+        if item is None:
+            item = item_form.save(commit=False)
         item.source = Sources.MANUAL.value
         item.media_id = item.media_id or Item.generate_manual_id()
         item.save()
@@ -189,12 +205,20 @@ def update_manual_music_relationships(
     if not artist_name:
         raise ManualMusicError({"artist_name": ["Artist is required."]})
 
-    artist = (
-        _visible_artists(user)
-        .filter(name__iexact=artist_name)
-        .order_by("-source", "id")
-        .first()
-    )
+    # Keep an unchanged provider relationship. A renamed artist or album is an
+    # explicit manual choice: reuse the viewer's own manual row of that name,
+    # never silently attach the item to a different provider catalog row.
+    artist = music.artist
+    if artist is None or artist.name.casefold() != artist_name.casefold():
+        artist = (
+            Artist.objects.filter(
+                owner=user,
+                source=Sources.MANUAL.value,
+                name__iexact=artist_name,
+            )
+            .order_by("id")
+            .first()
+        )
     if artist is None:
         artist = Artist.objects.create(
             name=artist_name,
@@ -205,12 +229,22 @@ def update_manual_music_relationships(
     album_title = _clean_name(album_title)
     album = None
     if album_title:
-        album = (
-            _visible_albums(user)
-            .filter(artist=artist, title__iexact=album_title)
-            .order_by("-source", "id")
-            .first()
-        )
+        album = music.album
+        if (
+            album is None
+            or album.artist_id not in (None, artist.id)
+            or album.title.casefold() != album_title.casefold()
+        ):
+            album = (
+                Album.objects.filter(
+                    owner=user,
+                    source=Sources.MANUAL.value,
+                    artist=artist,
+                    title__iexact=album_title,
+                )
+                .order_by("id")
+                .first()
+            )
         if album is None:
             album = Album.objects.create(
                 title=album_title,

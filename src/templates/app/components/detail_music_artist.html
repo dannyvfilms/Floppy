@@ -314,16 +314,20 @@
       {% else %}
         <div class="bg-[var(--color-surface)] p-6 rounded-lg text-center">
           <p class="text-[var(--color-text-muted)]">
-            {% if artist.musicbrainz_id %}
+            {% if artist.source == 'manual' %}
+              {% translate "This artist was created manually. Add releases with Create Custom Entry." %}
+            {% elif artist.musicbrainz_id %}
               {% translate "No releases found for this artist on MusicBrainz." %}
             {% else %}
               {% translate "This artist doesn't have a MusicBrainz ID, so releases can't be populated automatically." %}
             {% endif %}
           </p>
-          <a href="{% url 'search' %}?q={{ artist.name|urlencode }}&media_type=music"
-             class="inline-block mt-4 px-4 py-2 bg-rose-600 text-white rounded-md hover:bg-rose-700 transition-colors">
-            {% blocktranslate trimmed with value_1=artist.name %}Search for {{ value_1 }}{% endblocktranslate %}
-          </a>
+          {% if artist.source != 'manual' %}
+            <a href="{% url 'search' %}?q={{ artist.name|urlencode }}&media_type=music"
+               class="inline-block mt-4 px-4 py-2 bg-rose-600 text-white rounded-md hover:bg-rose-700 transition-colors">
+              {% blocktranslate trimmed with value_1=artist.name %}Search for {{ value_1 }}{% endblocktranslate %}
+            </a>
+          {% endif %}
         </div>
       {% endif %}
     </section>

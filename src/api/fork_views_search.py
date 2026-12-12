@@ -81,6 +81,7 @@ class ManualEntryView(drf_views.APIView):
                     user=request.user,
                     item_form=form,
                     tracker_form=tracking,
+                    item=item,
                 )
             except manual_music.ManualMusicError as error:
                 return Response({"errors": error.errors}, status=HTTP.BAD_REQUEST)
