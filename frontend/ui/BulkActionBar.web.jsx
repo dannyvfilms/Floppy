@@ -32,6 +32,7 @@ const glyphs = {
     <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" /></Glyph>,
   more: <Glyph><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" />
     <circle cx="5" cy="12" r="1" /></Glyph>,
+  trash: <Icon spec={actionIcons.trash} size={18} color="currentColor" />,
   check: <Glyph><path d="M20 6 9 17l-5-5" /></Glyph>,
   close: <Glyph><path d="M18 6 6 18" /><path d="m6 6 12 12" /></Glyph>,
 };

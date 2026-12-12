@@ -3876,6 +3876,7 @@ def media_list(request, media_type):
             list_url=reverse("bulk_list_add"),
             collection_url=reverse("bulk_collection_quick_add"),
             tag_url=reverse("tag_bulk_toggle"),
+            delete_url=reverse("bulk_delete"),
             select_all_url=(
                 reverse("medialist", args=[route_media_type]) + "?bulk_ids=1"
                 if use_sql_media_pagination

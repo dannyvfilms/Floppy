@@ -575,6 +575,12 @@ export function createRemoteLibraryActions(request) {
         method: 'POST', json: { item_ids: [...new Set(rows.map(row => row.identity.itemId))] },
       });
     },
+    bulkDelete({ rows }) {
+      return request('/api/v1/library/bulk/delete/', {
+        method: 'POST',
+        json: { item_ids: [...new Set(rows.map(row => row.identity.itemId).filter(itemId => itemId != null))] },
+      });
+    },
     bulkAddToList({ listId, rows }) {
       return request(`/api/v1/lists/${encodeURIComponent(listId)}/items/bulk/`, {
         method: 'POST', json: { item_ids: [...new Set(rows.map(row => row.identity.itemId))] },
@@ -646,6 +652,7 @@ export function createLocalLibraryActions(reason) {
     loadTags: async () => ({ results: [] }),
     bulkStatus: async () => ({ local: true, reason }),
     bulkCollection: async () => ({ local: true, reason }),
+    bulkDelete: async () => ({ local: true, reason }),
     bulkAddToList: async () => ({ local: true, reason }),
     bulkTag: async () => ({ local: true, reason }),
     update: async () => ({ local: true, reason }),

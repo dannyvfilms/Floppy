@@ -136,6 +136,8 @@ class ListPageBulkActionDataTests(TestCase):
         self.assertEqual(data["listUrl"], reverse("bulk_list_add"))
         self.assertEqual(data["collectionUrl"], reverse("bulk_collection_quick_add"))
         self.assertEqual(data["tagUrl"], reverse("tag_bulk_toggle"))
+        # Bulk delete is a library action; list pages do not offer it.
+        self.assertEqual(data["deleteUrl"], "")
         self.assertTrue(data["csrfToken"])
         self.assertTrue(data["statuses"])
         self.assertEqual([entry["label"] for entry in data["lists"]], ["Target List"])

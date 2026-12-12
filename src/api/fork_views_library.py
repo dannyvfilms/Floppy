@@ -157,6 +157,7 @@ class BulkResultSerializer(serializers.Serializer):
     success = serializers.BooleanField()
     message = serializers.CharField(required=False)
     updated = serializers.IntegerField(required=False)
+    deleted = serializers.IntegerField(required=False)
     created = serializers.IntegerField(required=False)
     added = serializers.IntegerField(required=False)
     already_present = serializers.IntegerField(required=False)
@@ -402,6 +403,23 @@ class LibraryBulkStatusView(_BulkView):
         form = {"item_ids": _ids_field(data), "status": data["status"]}
         return _bulk_response(
             *_call_web_view(bulk_action_views.bulk_status_update, request, form),
+        )
+
+
+class LibraryBulkDeleteView(_BulkView):
+    """Delete the caller's trackers for the selected items."""
+
+    @extend_schema(
+        operation_id="bulkLibraryDelete",
+        request=BulkItemsSerializer,
+        responses={200: BulkResultSerializer},
+    )
+    def post(self, request):
+        """Remove the selected items from the caller's library."""
+        data = self.validated(request)
+        form = {"item_ids": _ids_field(data)}
+        return _bulk_response(
+            *_call_web_view(bulk_action_views.bulk_delete, request, form),
         )
 
 

@@ -657,6 +657,11 @@ urlpatterns = [
         views.bulk_collection_quick_add,
         name="bulk_collection_quick_add",
     ),
+    path(
+        "bulk/delete",
+        views.bulk_delete,
+        name="bulk_delete",
+    ),
     path("tag_create", views.tag_create, name="tag_create"),
     path("tag_delete", views.tag_delete, name="tag_delete"),
 ]
