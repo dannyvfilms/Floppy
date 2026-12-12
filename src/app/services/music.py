@@ -12,6 +12,12 @@ from django.utils.dateparse import parse_date
 from app.log_safety import exception_summary
 from app.models import Album, AlbumArtist, Artist, Item, Music, Track
 from app.models.music import ArtistMember
+from app.services.album_merge import (
+    AlbumMergeBlockedError,
+    merge_albums,
+    merged_album_survivor,
+    survivor_for_identity,
+)
 from app.services.tracker_fold import fold_tracker_into
 
 logger = logging.getLogger(__name__)
@@ -52,6 +58,18 @@ def album_for_media_id(media_id, user=None):
         )
     else:
         matches = []
+    if not matches:
+        # A confirmed merge recorded where this id went; resolve it exactly
+        # instead of guessing by title or asking MusicBrainz.
+        alias_survivor = None
+        if media_id.startswith("album-") and album_pk.isdigit():
+            alias_survivor = merged_album_survivor(int(album_pk))
+        elif media_id:
+            alias_survivor = survivor_for_identity(
+                None, "", release_id=media_id,
+            ) or survivor_for_identity(None, "", group_id=media_id)
+        if alias_survivor is not None:
+            matches = [alias_survivor]
     if not matches and media_id and not media_id.startswith("album-"):
         matches = _albums_for_stale_release_id(media_id)
     if not matches:
@@ -1434,97 +1452,31 @@ def _preferred_album(candidates: list[Album], user=None) -> Album:
 
 
 def merge_album_records(source_album: Album, target_album: Album) -> Album:
-    """Merge a duplicate album row into the canonical album row."""
+    """Merge a duplicate album row into the canonical album row.
+
+    Thin wrapper over the shared album merge service
+    (``app.services.album_merge``), which owns eligibility, track mapping,
+    tracker folding and the durable merge alias. A blocked plan leaves both
+    rows untouched and returns the target, so read-path canonicalisation
+    never fails a page over an unmergeable duplicate.
+    """
     if source_album.id == target_album.id:
         return target_album
-
-    from app.models import AlbumTracker, Music
-
-    updates = set()
-    if (
-        (not target_album.image or target_album.image == settings.IMG_NONE)
-        and source_album.image
-        and source_album.image != settings.IMG_NONE
-    ):
-        target_album.image = source_album.image
-        updates.add("image")
-    if not target_album.musicbrainz_release_id and source_album.musicbrainz_release_id:
-        target_album.musicbrainz_release_id = source_album.musicbrainz_release_id
-        updates.add("musicbrainz_release_id")
-    if (
-        not target_album.musicbrainz_release_group_id
-        and source_album.musicbrainz_release_group_id
-    ):
-        target_album.musicbrainz_release_group_id = (
-            source_album.musicbrainz_release_group_id
+    try:
+        return merge_albums(
+            source_album,
+            target_album,
+            automatic=True,
+            origin="canonical",
         )
-        updates.add("musicbrainz_release_group_id")
-    if not target_album.release_date and source_album.release_date:
-        target_album.release_date = source_album.release_date
-        updates.add("release_date")
-    if not target_album.release_type and source_album.release_type:
-        target_album.release_type = source_album.release_type
-        updates.add("release_type")
-    if not target_album.genres and source_album.genres:
-        target_album.genres = source_album.genres
-        updates.add("genres")
-    if not target_album.implied_genres and source_album.implied_genres:
-        target_album.implied_genres = source_album.implied_genres
-        updates.add("implied_genres")
-    if updates:
-        target_album.save(update_fields=list(updates))
-        _sync_album_music_item_genres(target_album)
-
-    for credit in source_album.artist_credits.select_related("artist"):
-        obj, created = AlbumArtist.objects.get_or_create(
-            album=target_album,
-            artist=credit.artist,
-            defaults={
-                "position": credit.position,
-                "join_phrase": credit.join_phrase,
-            },
+    except AlbumMergeBlockedError as exc:
+        logger.warning(
+            "Skipped merging album %s into %s: %s",
+            source_album.id,
+            target_album.id,
+            exc,
         )
-        if not created and credit.join_phrase and not obj.join_phrase:
-            obj.join_phrase = credit.join_phrase
-            obj.save(update_fields=["join_phrase"])
-
-    for tracker in AlbumTracker.objects.filter(album=source_album):
-        existing = AlbumTracker.objects.filter(
-            user=tracker.user,
-            album=target_album,
-        ).first()
-        if existing:
-            fold_tracker_into(tracker, existing)
-            tracker.delete()
-        else:
-            tracker.album = target_album
-            tracker.save(update_fields=["album"])
-
-    for music in Music.objects.filter(album=source_album):
-        target_track = None
-        if music.track_id:
-            target_track = target_album.tracklist.filter(
-                musicbrainz_recording_id=music.track.musicbrainz_recording_id,
-            ).first()
-        Music.objects.filter(pk=music.pk).update(
-            album=target_album,
-            track=target_track,
-        )
-
-    for track in source_album.tracklist.all():
-        conflict = target_album.tracklist.filter(
-            disc_number=track.disc_number,
-            track_number=track.track_number,
-        ).first()
-        if conflict:
-            track.delete()
-        else:
-            track.album = target_album
-            track.save(update_fields=["album"])
-
-    source_album.delete()
-    return target_album
-
+        return target_album
 
 def canonicalize_album(album: Album, user=None) -> Album:
     """Merge duplicate MusicBrainz album rows and return the canonical row."""
@@ -1878,14 +1830,34 @@ def sync_album_metadata(album: Album, *, get_release=None, ensure_release_id=Non
                 .first()
             )
             if canonical:
-                Music.objects.filter(album=album).update(album=canonical)
-                if not canonical.musicbrainz_release_id:
-                    canonical.musicbrainz_release_id = album.musicbrainz_release_id
-                    canonical.save(update_fields=["musicbrainz_release_id"])
-                album.delete()
+                try:
+                    merged = merge_albums(
+                        album,
+                        canonical,
+                        automatic=True,
+                        verified_identity=True,
+                        origin="enrichment",
+                    )
+                except AlbumMergeBlockedError as exc:
+                    logger.warning(
+                        "Skipped merging album %s into canonical %s: %s",
+                        album.id,
+                        canonical.id,
+                        exc,
+                    )
+                    return {
+                        "album": album,
+                        "merged_into": None,
+                        "synced_tracks": 0,
+                        "missing_release": False,
+                        "error": (
+                            "This album duplicates another album and could "
+                            "not be merged automatically."
+                        ),
+                    }
                 return {
-                    "album": canonical,
-                    "merged_into": canonical,
+                    "album": merged,
+                    "merged_into": merged,
                     "synced_tracks": 0,
                     "missing_release": False,
                     "error": None,
@@ -2087,7 +2059,6 @@ def merge_artist_records(source_artist: Artist, target_artist: Artist) -> Artist
 
     from app.models import (
         Album,
-        AlbumTracker,
         ArtistTracker,
         Music,
     )
@@ -2107,118 +2078,60 @@ def merge_artist_records(source_artist: Artist, target_artist: Artist) -> Artist
             tracker.artist = target_artist
             tracker.save(update_fields=["artist"])
 
-    def _merge_album_into_target(source_album: Album, target_album: Album):
-        updates = set()
-        if (
-            (not target_album.image or target_album.image == settings.IMG_NONE)
-            and source_album.image
-            and source_album.image != settings.IMG_NONE
-        ):
-            target_album.image = source_album.image
-            updates.add("image")
-        if (
-            not target_album.musicbrainz_release_id
-            and source_album.musicbrainz_release_id
-        ):
-            target_album.musicbrainz_release_id = source_album.musicbrainz_release_id
-            updates.add("musicbrainz_release_id")
-        if (
-            not target_album.musicbrainz_release_group_id
-            and source_album.musicbrainz_release_group_id
-        ):
-            # Check for conflicts before setting - another album on this artist might already have this release_group_id
-            conflict = (
-                Album.objects.filter(
-                    artist=target_album.artist,
-                    musicbrainz_release_group_id=source_album.musicbrainz_release_group_id,
-                )
-                .exclude(id=target_album.id)
-                .first()
-            )
-            if not conflict:
-                target_album.musicbrainz_release_group_id = (
-                    source_album.musicbrainz_release_group_id
-                )
-                updates.add("musicbrainz_release_group_id")
-            else:
-                logger.debug(
-                    "Skipping musicbrainz_release_group_id merge from '%s' (id=%s) to '%s' (id=%s): "
-                    "conflicts with album '%s' (id=%s) for artist %s",
-                    source_album.title,
-                    source_album.id,
-                    target_album.title,
-                    target_album.id,
-                    conflict.title,
-                    conflict.id,
-                    target_album.artist.name if target_album.artist else "Unknown",
-                )
-        if not target_album.release_date and source_album.release_date:
-            target_album.release_date = source_album.release_date
-            updates.add("release_date")
-        if not target_album.release_type and source_album.release_type:
-            target_album.release_type = source_album.release_type
-            updates.add("release_type")
-        if updates:
-            try:
-                target_album.save(update_fields=list(updates))
-            except IntegrityError as e:
-                logger.warning(
-                    "Failed to merge album '%s' (id=%s) into '%s' (id=%s): %s. "
-                    "Skipping metadata merge.",
-                    source_album.title,
-                    source_album.id,
-                    target_album.title,
-                    target_album.id,
-                    e,
-                )
-                target_album.refresh_from_db()
-
-        # Merge album trackers
-        for tracker in AlbumTracker.objects.filter(album=source_album):
-            existing = AlbumTracker.objects.filter(
-                user=tracker.user,
-                album=target_album,
-            ).first()
-            if existing:
-                fold_tracker_into(tracker, existing)
-                tracker.delete()
-            else:
-                tracker.album = target_album
-                tracker.save(update_fields=["album"])
-
-        # Re-point music entries to the canonical album
-        Music.objects.filter(album=source_album).update(album=target_album, track=None)
-
-        # Dropping the source album will also drop its tracks; music.track is SET_NULL
-        source_album.delete()
-
-    # Move albums over; if a collision happens, merge then delete source
+    # Move albums over; on a collision fold the album into the conflicting
+    # target album through the shared merge service. The only constraint
+    # that can fire here is the shared release group, so the conflict search
+    # below is that group first, then release, then title - each guarded
+    # against None, which would otherwise match an arbitrary row.
     for album in Album.objects.filter(artist=source_artist):
         album.artist = target_artist
         try:
             album.save(update_fields=["artist"])
             continue
         except IntegrityError:
-            conflict = (
-                Album.objects.filter(
+            conflict = None
+            if album.musicbrainz_release_group_id:
+                conflict = Album.objects.filter(
                     artist=target_artist,
                     musicbrainz_release_group_id=album.musicbrainz_release_group_id,
                 ).first()
-                or Album.objects.filter(
+            if conflict is None and album.musicbrainz_release_id:
+                conflict = Album.objects.filter(
                     artist=target_artist,
                     musicbrainz_release_id=album.musicbrainz_release_id,
                 ).first()
-                or Album.objects.filter(
+            if conflict is None:
+                conflict = Album.objects.filter(
                     artist=target_artist,
                     title=album.title,
                 ).first()
-            )
-            if conflict:
-                _merge_album_into_target(album, conflict)
-            else:
-                # As a last resort, drop the conflicting album to avoid blocking merge
-                Music.objects.filter(album=album).update(album=None, track=None)
-                album.delete()
+            if conflict is not None:
+                try:
+                    merge_albums(
+                        album,
+                        conflict,
+                        automatic=True,
+                        verified_identity=True,
+                        allow_artist_mismatch=True,
+                        origin="artist_merge",
+                    )
+                    continue
+                except AlbumMergeBlockedError as exc:
+                    logger.warning(
+                        "Artist merge could not fold album '%s' (id=%s) into "
+                        "'%s' (id=%s): %s. Keeping the album unaffiliated "
+                        "rather than deleting it.",
+                        album.title,
+                        album.id,
+                        conflict.title,
+                        conflict.id,
+                        exc,
+                    )
+            # No foldable conflict (or the fold was blocked): keep the album
+            # and everything on it, just without an artist, instead of
+            # orphaning its plays and deleting the row.
+            album.artist = None
+            album.save(update_fields=["artist"])
 
     # Move orphaned music entries that reference the artist directly
     Music.objects.filter(artist=source_artist).update(artist=target_artist)

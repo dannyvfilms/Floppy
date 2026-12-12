@@ -175,6 +175,55 @@ class MusicReleasePreference(models.Model):
         return f"{self.user_id}:{self.album_id}->release/{self.release_id}"
 
 
+class AlbumMergeAlias(models.Model):
+    """Durable record that one album row was merged into another.
+
+    Album rows are shared catalogue rows, so a merge rewrites every user's
+    trackers at once. The alias is the exact source-to-survivor mapping a
+    merge produced (plus the track mapping), kept in the database instead of
+    a cache entry with a TTL: old links and saved list items resolve through
+    it after any cache flush, and an import that would recreate the merged
+    album is pointed at the survivor instead. Plain integer ids are stored,
+    not foreign keys, because the source row is deleted by the merge itself.
+    """
+
+    source_album_pk = models.PositiveIntegerField(unique=True, db_index=True)
+    survivor_album_pk = models.PositiveIntegerField(db_index=True)
+    source_title = models.CharField(max_length=255, blank=True, default="")
+    source_release_id = models.CharField(
+        max_length=36, blank=True, default="", db_index=True
+    )
+    source_release_group_id = models.CharField(
+        max_length=36, blank=True, default="", db_index=True
+    )
+    # The survivor's artist at merge time; plain id so merging or deleting
+    # the source artist cannot cascade-delete the alias.
+    artist_pk = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+    # ``{"<source track pk>": <survivor-side track pk>}`` where a moved track
+    # maps to itself under its new album.
+    track_map = models.JSONField(default=dict, blank=True)
+    # How the merge happened: "manual", "automatic", "scrobble_dedupe",
+    # "enrichment", "artist_merge" or "canonical".
+    origin = models.CharField(max_length=32, blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="album_merges",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Model and field configuration."""
+
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        """Return the recorded source-to-survivor mapping."""
+        return f"Album {self.source_album_pk} merged into {self.survivor_album_pk}"
+
+
 class AlbumArtist(models.Model):
     """Album artist."""
 
