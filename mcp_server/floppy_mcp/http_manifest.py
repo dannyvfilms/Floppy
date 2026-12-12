@@ -127,6 +127,16 @@ MCP_HTTP_MANIFEST = (
     ),
     HTTPRoute("track_media", "post", canonical_openapi_path("media/{media_type}")),
     HTTPRoute(
+        "manage_consumption_batch",
+        "post",
+        canonical_openapi_path("consumptions/batch"),
+    ),
+    HTTPRoute(
+        "manage_consumption_batch",
+        "get",
+        canonical_openapi_path("consumptions/batch/{operation_id}"),
+    ),
+    HTTPRoute(
         "untrack_media",
         "delete",
         canonical_openapi_path("media/{media_type}/{source}/{media_id}"),

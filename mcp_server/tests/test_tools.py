@@ -698,6 +698,7 @@ async def test_every_public_tool_is_registered_on_the_dispatcher():
         "get_task_status",
         "list_custom_lists",
         "list_tracked_media",
+        "manage_consumption_batch",
         "log_episode_play",
         "log_podcast_play",
         "log_song_play",
@@ -981,3 +982,90 @@ async def test_permanent_watch_and_relationship_routes(api_base_url):
             "target": str(b),
         }
         assert detail.call_count == 1
+
+
+async def test_manage_consumption_batch_defaults_to_plan(api_base_url):
+    items = [
+        {"client_ref": "a", "media_type": "game", "source": "igdb", "media_id": "1"}
+    ]
+    with respx.mock:
+        route = respx.post(f"{api_base_url}/consumptions/batch").mock(
+            return_value=ok({"dry_run": True, "results": []}),
+        )
+        result = await server.manage_consumption_batch(items=items)
+        payload = json.loads(route.calls.last.request.content)
+        assert payload == {"execute": False, "items": items}
+        assert result == {"dry_run": True, "results": []}
+
+
+async def test_manage_consumption_batch_execute_returns_operation(api_base_url):
+    items = [
+        {"client_ref": "a", "media_type": "game", "source": "igdb", "media_id": "1"}
+    ]
+    with respx.mock:
+        route = respx.post(f"{api_base_url}/consumptions/batch").mock(
+            return_value=Response(
+                202, json={"operation_id": "op-1", "task_id": "task-1"}
+            ),
+        )
+        result = await server.manage_consumption_batch(
+            action="execute", operation_id="op-1", items=items
+        )
+        payload = json.loads(route.calls.last.request.content)
+        assert payload["execute"] is True
+        assert payload["operation_id"] == "op-1"
+        assert result["operation"]["outcome"] == "queued"
+        assert result["operation"]["verify"]["action"] == "status"
+
+
+async def test_manage_consumption_batch_status_reads_receipts(api_base_url):
+    with respx.mock:
+        route = respx.get(f"{api_base_url}/consumptions/batch/op-1").mock(
+            return_value=ok({"operation_id": "op-1", "counts": {}, "results": []}),
+        )
+        result = await server.manage_consumption_batch(
+            action="status", operation_id="op-1"
+        )
+        assert route.called
+        assert result["operation_id"] == "op-1"
+
+
+async def test_manage_consumption_batch_reports_older_server(api_base_url):
+    with respx.mock:
+        respx.post(f"{api_base_url}/consumptions/batch").mock(
+            return_value=Response(404, json={"detail": "Not found."}),
+        )
+        result = await server.manage_consumption_batch(
+            items=[
+                {
+                    "client_ref": "a",
+                    "media_type": "game",
+                    "source": "igdb",
+                    "media_id": "1",
+                }
+            ]
+        )
+        assert result["error_kind"] == "unsupported"
+        assert result["write_state"] == "not_applied"
+
+
+async def test_manage_consumption_batch_flags_unknown_execute_outcome(api_base_url):
+    with respx.mock:
+        respx.post(f"{api_base_url}/consumptions/batch").mock(
+            side_effect=httpx.ReadTimeout("timed out"),
+        )
+        result = await server.manage_consumption_batch(
+            action="execute",
+            operation_id="op-1",
+            items=[
+                {
+                    "client_ref": "a",
+                    "media_type": "game",
+                    "source": "igdb",
+                    "media_id": "1",
+                }
+            ],
+        )
+        assert result["error_kind"] == "unknown_write_outcome"
+        assert result["write_state"] == "uncertain"
+        assert result["operation_id"] == "op-1"

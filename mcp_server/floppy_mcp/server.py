@@ -845,6 +845,123 @@ async def track_media(  # noqa: C901, PLR0911, PLR0912
     return _envelope(result, "appended" if tracked else "created", media, None)
 
 
+def _batch_error(
+    error: dict[str, Any], action: str, operation_id: str | None
+) -> dict[str, Any]:
+    """Classify a failed batch request, separating dry-run from a real write."""
+    code = error.get("status_code")
+    if code in {httpx.codes.NOT_FOUND, httpx.codes.METHOD_NOT_ALLOWED}:
+        return {
+            **error,
+            "error_kind": "unsupported",
+            "write_state": "not_applied",
+            "detail": (
+                "This Floppy server predates the consumption batch API; "
+                "track items one at a time with track_media."
+            ),
+        }
+    if action == "plan":
+        classified = _classify_write_error(error)
+        classified.pop("write_state", None)  # a dry run never writes
+        return classified
+    classified = _classify_write_error(error)
+    if operation_id:
+        classified["operation_id"] = operation_id
+        classified["verify"] = {
+            "tool": "manage_consumption_batch",
+            "action": "status",
+            "operation_id": operation_id,
+            "note": (
+                "If write_state is uncertain, read the operation result instead "
+                "of executing again; receipts are keyed by operation_id."
+            ),
+        }
+    return classified
+
+
+@mcp.tool()
+async def manage_consumption_batch(  # noqa: PLR0911
+    action: Literal["plan", "execute", "status"] = "plan",
+    items: list[dict[str, Any]] | None = None,
+    operation_id: str | None = None,
+) -> Any:
+    """Plan, execute, or read a batch of historical consumptions.
+
+    Resolve every title with resolve_game first and pass its exact
+    source/media_id; this tool does no fuzzy title matching. Scope is
+    provider-backed creates/appends: no manual, video or episode items and no
+    edits to existing entries.
+
+    action="plan" (default) validates items and writes nothing. Each item is
+    an object with client_ref, media_type, source, media_id and the tracking
+    fields accepted by track_media (status/score/progress/dates/notes), plus
+    optional skip_if_existing={"status": ..., "overlaps": true}. The result
+    lists each item's outcome: would_create, would_append, skip, ambiguous,
+    invalid, unavailable or not_found, with the item's existing consumptions
+    so you decide what counts as a duplicate. Fix invalid/ambiguous items
+    before executing.
+
+    action="execute" requires operation_id and writes each item in its own
+    short transaction. Reuse the same operation_id and the exact same items
+    when retrying; the client_ref set is fixed on the first execute and a
+    changed payload is refused. Returns 202 queued with a task_id, or 200
+    when everything already finished.
+
+    action="status" reads the durable per-item receipts for operation_id
+    (pending, running, created, skipped, failed, interrupted) with each
+    consumption_id. A task id alone is not a durable result; poll status.
+    Executing has no dry-run fallback: omitting action or execute means plan.
+    """
+    if action == "status":
+        if not operation_id:
+            return {
+                "error": True,
+                "error_kind": "invalid_input",
+                "write_state": "not_applied",
+                "detail": 'action="status" requires operation_id',
+            }
+        return await _call("get", f"consumptions/batch/{operation_id}")
+
+    if not items:
+        return {
+            "error": True,
+            "error_kind": "invalid_input",
+            "write_state": "not_applied",
+            "detail": f'action="{action}" requires a non-empty items list',
+        }
+    if action == "execute" and not operation_id:
+        return {
+            "error": True,
+            "error_kind": "invalid_input",
+            "write_state": "not_applied",
+            "detail": 'action="execute" requires a stable operation_id',
+        }
+
+    payload: dict[str, Any] = {"execute": action == "execute", "items": items}
+    if operation_id:
+        payload["operation_id"] = operation_id
+    result = await _write("post", "consumptions/batch", json=payload)
+    if isinstance(result, dict) and result.get("error"):
+        return _batch_error(result, action, operation_id)
+    if action == "plan":
+        return result
+    operation = {
+        "operation_id": operation_id,
+        "outcome": "queued"
+        if isinstance(result, dict) and result.get("task_id")
+        else "finished",
+        "verify": {
+            "tool": "manage_consumption_batch",
+            "action": "status",
+            "operation_id": operation_id,
+        },
+    }
+    if isinstance(result, dict):
+        operation["task_id"] = result.get("task_id")
+        return {**result, "operation": operation}
+    return {"result": result, "operation": operation}
+
+
 @mcp.tool()
 async def untrack_media(
     media_type: str,

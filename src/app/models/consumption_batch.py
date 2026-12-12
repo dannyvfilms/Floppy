@@ -33,6 +33,10 @@ class ConsumptionBatchItem(models.Model):
     )
     consumption_id = models.BigIntegerField(null=True, blank=True)
     detail = models.JSONField(default=dict, blank=True)
+    # Ownership fence: a claim writes a fresh token and only the worker holding
+    # that token may finish the row or commit its consumption. A stale worker
+    # whose lease was reclaimed sees a different token and rolls back.
+    claim_token = models.UUIDField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
