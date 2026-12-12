@@ -543,23 +543,34 @@ def process_season_episodes(item, metadata, events_bulk, tv_metadata=None):
     # keeps its Item, since plays may point at it, but loses its air date:
     # once cleanup_invalid_events removes its calendar event, the released
     # episode count falls back to dated episode Items and would count it.
-    removed_count = (
-        Item.objects.filter(
-            media_id=item.media_id,
-            source=item.source,
-            media_type=MediaTypes.EPISODE.value,
-            season_number=item.season_number,
-            release_datetime__isnull=False,
-        )
-        .exclude(episode_number__in=episode_numbers)
-        .update(release_datetime=None)
-    )
-    if removed_count:
-        logger.info(
-            "%s - %d episode(s) no longer listed by the provider, air date cleared",
-            item,
-            removed_count,
-        )
+    removed_count = 0
+    unlisted = Item.objects.filter(
+        media_id=item.media_id,
+        source=item.source,
+        media_type=MediaTypes.EPISODE.value,
+        season_number=item.season_number,
+        release_datetime__isnull=False,
+    ).exclude(episode_number__in=episode_numbers)
+    if unlisted.exists():
+        declared_count = _declared_episode_count(tv_metadata, item.season_number)
+        if declared_count == len(set(episode_numbers)):
+            removed_count = unlisted.update(release_datetime=None)
+            logger.info(
+                "%s - %d episode(s) no longer listed by the provider, "
+                "air date cleared",
+                item,
+                removed_count,
+            )
+        else:
+            # A truncated or partial episode list looks exactly like a
+            # removal; only the show's own season count tells them apart.
+            logger.warning(
+                "%s - provider lists %d episode(s) but declares %s for the "
+                "season; keeping air dates of unlisted episodes",
+                item,
+                len(set(episode_numbers)),
+                declared_count,
+            )
 
     season_release_updated = False
     if earliest_release is not None and item.release_datetime != earliest_release:
@@ -570,6 +581,18 @@ def process_season_episodes(item, metadata, events_bulk, tv_metadata=None):
     return bool(
         new_items or items_to_update or removed_count or season_release_updated
     )
+
+
+def _declared_episode_count(tv_metadata, season_number):
+    """Return the episode count the show payload declares for a season, or None."""
+    seasons = ((tv_metadata or {}).get("related") or {}).get("seasons") or []
+    for season in seasons:
+        if season.get("season_number") == season_number:
+            try:
+                return int(season.get("episode_count"))
+            except (TypeError, ValueError):
+                return None
+    return None
 
 
 _TVMAZE_ENTRY_UNSET = object()

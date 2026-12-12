@@ -599,13 +599,10 @@ class CalendarTVTests(CalendarFixturesMixin, TestCase):
             logs.output,
         )
 
-    def test_episode_the_provider_removed_no_longer_counts_as_released(self):
-        """A renumbered season must not keep counting the episode it lost.
+    def _refresh_three_episode_season_with_two_listed(self, declared_count):
+        """Store episodes 1-3, then refresh with a provider listing only 1-2.
 
-        TMDB listed three episodes for a season, then dropped one and
-        renumbered the rest. The calendar refresh deletes the event for the
-        last number; the episode item must stop counting as released too,
-        or the show reads 2/3 played when there are only two episodes.
+        Returns whether the refresh reported a change, and episode 3's item.
         """
         from events.calendar.main import cleanup_invalid_events, save_events
 
@@ -639,22 +636,55 @@ class CalendarTVTests(CalendarFixturesMixin, TestCase):
                     ],
                 },
                 events_bulk,
+                tv_metadata={
+                    "related": {
+                        "seasons": [
+                            {"season_number": 1, "episode_count": declared_count},
+                        ],
+                    },
+                },
             )
         save_events(events_bulk)
         cleanup_invalid_events(events_bulk)
 
-        self.assertTrue(changed)
-        key = (self.season_item.media_id, self.season_item.source)
-        breakdown = BasicMedia.objects.released_episode_breakdowns({key})
-        self.assertEqual(breakdown[key], {1: 2})
-        removed = Item.objects.get(
+        third = Item.objects.get(
             media_id=self.season_item.media_id,
             source=self.season_item.source,
             media_type=MediaTypes.EPISODE.value,
             season_number=1,
             episode_number=3,
         )
+        return changed, third
+
+    def test_episode_the_provider_removed_no_longer_counts_as_released(self):
+        """A renumbered season must not keep counting the episode it lost.
+
+        TMDB listed three episodes for a season, then dropped one and
+        renumbered the rest. The calendar refresh deletes the event for the
+        last number; the episode item must stop counting as released too,
+        or the show reads 2/3 played when there are only two episodes.
+        """
+        changed, removed = self._refresh_three_episode_season_with_two_listed(
+            declared_count=2,
+        )
+
+        self.assertTrue(changed)
+        key = (self.season_item.media_id, self.season_item.source)
+        breakdown = BasicMedia.objects.released_episode_breakdowns({key})
+        self.assertEqual(breakdown[key], {1: 2})
         self.assertIsNone(removed.release_datetime)
+
+    def test_truncated_episode_list_keeps_unlisted_air_dates(self):
+        """A list shorter than the show's own season count is not a removal.
+
+        The show still declares three episodes, so the missing one is a
+        truncated or partial response; its air date must survive.
+        """
+        _changed, kept = self._refresh_three_episode_season_with_two_listed(
+            declared_count=3,
+        )
+
+        self.assertIsNotNone(kept.release_datetime)
 
     def test_process_season_episodes_handles_missing_tvdb_and_episodes(self):
         """A season without TVDB data or episodes should not add events."""
