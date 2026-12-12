@@ -184,6 +184,11 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_music.MusicTrackScoreView": {"PATCH": "music:write"},
     "api.fork_views_music.MusicBulkPlaysView": {"POST": "music:write"},
     "api.fork_views_music.MusicArtistAlbumsView": {"GET": "music:read"},
+    # Merging shared catalogue rows rewrites every user's trackers: session
+    # or first-party app only (the views also require a superuser).
+    "api.fork_views_music.MusicArtistAlbumMergeCandidatesView": {"GET": NEVER},
+    "api.fork_views_music.MusicArtistAlbumMergePreviewView": {"POST": NEVER},
+    "api.fork_views_music.MusicArtistAlbumMergesView": {"POST": NEVER},
     "api.fork_views_music.MusicArtistRelationsView": {"GET": "music:read"},
     "api.fork_views_music.MusicArtistMembersSyncView": {"POST": "music:write"},
     "api.fork_views_music.MusicAlbumSyncView": {"POST": "music:write"},

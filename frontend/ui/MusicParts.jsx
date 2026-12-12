@@ -85,7 +85,7 @@ function Genres({ values, palette }) {
 }
 
 export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDate, renderScore, renderProviderScore,
-  renderNotes, onOpenAlbum, onOpenArtist, onTrack, onHistory, onRate, onSyncMembers, onOpenNotes, onMoreAlbums }) {
+  renderNotes, onOpenAlbum, onOpenArtist, onTrack, onHistory, onRate, onSyncMembers, onOpenNotes, onMoreAlbums, onMergeAlbums }) {
   const collection = artist.collection || {};
   const facts = [fact('type', 'TYPE', artist.type), fact('origin', 'ORIGIN', artist.origin),
     fact('formed', artist.type === 'Group' ? 'FORMED' : 'BORN', artist.formed),
@@ -122,7 +122,8 @@ export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDa
         ? <Section key={title} title={title} palette={palette}>
           <MusicRelationGrid relations={relations} palette={cardPalette} onOpen={onOpenArtist} />
         </Section> : null)}
-      <Section title="Discography" palette={palette}>
+      <Section title="Discography" palette={palette}
+        action={onMergeAlbums ? <Button label="Merge albums" tone="surface" onPress={onMergeAlbums} /> : null}>
         {(artist.discography || []).map(group => <View key={group.label} style={styles.section}>
           <Text accessibilityRole="header" style={[styles.groupHeading, { color: palette.text }]}>{group.label}</Text>
           <MusicAlbumGrid albums={group.albums} palette={cardPalette} onOpen={onOpenAlbum} />
@@ -135,6 +136,59 @@ export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDa
         </View>)}
       </Section>
     </MusicDetailLayout>
+  </View>;
+}
+
+/** Duplicate-album picker content; the host screen supplies the modal chrome. */
+export function AlbumMergePicker({ groups = [], palette, sourceId, survivorId, plan, busy = false, error,
+  onPickSource, onPickSurvivor, onPreview, onConfirm }) {
+  const ready = sourceId != null && survivorId != null && sourceId !== survivorId && !busy;
+  const albumLine = album => [album.releaseType || 'Unknown type', album.year,
+    album.trackCount != null ? count(album.trackCount, 'track', 'tracks') : null].filter(Boolean).join(' · ');
+  const pickList = (label, selectedId, onPick) => <View style={styles.section}>
+    <Text accessibilityRole="header" style={[styles.groupHeading, { color: palette.text }]}>{label}</Text>
+    {groups.map(group => <View key={group.title} style={styles.section}>
+      <Text style={[styles.mergeGroupTitle, { color: palette.textMuted }]}>{group.title}</Text>
+      {group.albums.map(album => {
+        const selected = album.id === selectedId;
+        return <Pressable key={album.id} accessibilityRole="button" accessibilityState={{ selected }}
+          accessibilityLabel={album.title} onPress={() => onPick(album.id)}
+          style={({ pressed }) => [styles.mergeRow, { borderColor: palette.border }, pressed && styles.mergePressed]}>
+          <View style={styles.historyText}>
+            <Text numberOfLines={2} style={[styles.body, { color: palette.text, fontWeight: selected ? '700' : undefined }]}>{album.title}</Text>
+            <Text style={[styles.mergeMeta, { color: palette.textMuted }]}>{albumLine(album)}</Text>
+          </View>
+          {selected ? <Badge label="Selected" size="sm" tone="outline"
+            palette={{ outline: { color: palette.textSecondary, borderColor: palette.border, borderWidth: 1 } }} /> : null}
+        </Pressable>;
+      })}
+    </View>)}
+  </View>;
+  return <View style={styles.section}>
+    <Text style={[styles.body, { color: palette.textSecondary }]}>
+      Pick the duplicate to remove and the album to keep. Merging is permanent and affects every user's library for these albums.
+    </Text>
+    {error ? <Text style={[styles.body, { color: palette.textSecondary }]}>{error}</Text> : null}
+    {!groups.length
+      ? <Text style={[styles.body, { color: palette.textMuted }]}>No duplicate albums for this artist. Albums sharing a title will appear here.</Text>
+      : <>
+        {pickList('Album to remove', sourceId, onPickSource)}
+        {pickList('Album to keep', survivorId, onPickSurvivor)}
+        {plan ? <View style={styles.section}>
+          <Text accessibilityRole="header" style={[styles.groupHeading, { color: palette.text }]}>Preview</Text>
+          <Text style={[styles.body, { color: palette.textSecondary }]}>
+            {`Remove “${plan.source?.title || ''}” and keep “${plan.survivor?.title || ''}”. `}
+            {`${count(plan.counts.matchedTracks, 'track', 'tracks')} matched, ${count(plan.counts.movedTracks, 'track', 'tracks')} moved over; `}
+            {`${count(plan.viewer.sourceListens, 'play of yours is', 'plays of yours are')} on the removed album.`}
+          </Text>
+          {(plan.warnings || []).map(warning => <Text key={warning} style={[styles.body, { color: palette.textSecondary }]}>{warning}</Text>)}
+          {(plan.blockedReasons || []).map(reason => <Text key={reason} style={[styles.body, { color: palette.textSecondary }]}>{reason}</Text>)}
+          {plan.eligible
+            ? <Button label="Merge albums" tone="danger-solid" busy={busy} disabled={busy} onPress={onConfirm} />
+            : <Text style={[styles.body, { color: palette.textSecondary }]}>This merge is blocked; nothing has been changed.</Text>}
+        </View>
+          : <Button label="Preview merge" tone="surface" busy={busy} disabled={!ready} onPress={onPreview} />}
+      </>}
   </View>;
 }
 
@@ -262,4 +316,7 @@ const styles = StyleSheet.create({
   empty: { padding: 16 }, stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 24 },
   stat: { padding: 12, borderRadius: 8, alignItems: 'center' }, statLabel: { fontSize: 12, lineHeight: 16, fontWeight: '600', marginBottom: 4 },
   statValue: { fontSize: 18, lineHeight: 28, fontWeight: '700' }, website: { fontSize: 14, lineHeight: 20, marginBottom: 16 },
+  mergeGroupTitle: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  mergeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderRadius: 8 },
+  mergePressed: { opacity: 0.7 }, mergeMeta: { fontSize: 13, lineHeight: 18 },
 });
