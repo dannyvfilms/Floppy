@@ -25,6 +25,7 @@ from app.models import (
     Manga,
     MediaTypes,
     Movie,
+    ReviewVisibility,
     Season,
 )
 from app.services.episode_coordinates import (
@@ -95,10 +96,10 @@ def resolve_episode_coordinate_for_request(
 
 MEDIA_MODIFIABLE_FIELDS = {
     MediaTypes.MOVIE.value: {
-        "score", "status", "start_date", "end_date", "notes", "entry_source",
+        "score", "status", "start_date", "end_date", "notes", "entry_source", "review_visibility", "review_contains_spoilers",
     },
-    MediaTypes.TV.value: {"score", "status", "notes", "entry_source"},
-    MediaTypes.SEASON.value: {"score", "status", "notes", "entry_source"},
+    MediaTypes.TV.value: {"score", "status", "notes", "entry_source", "review_visibility", "review_contains_spoilers"},
+    MediaTypes.SEASON.value: {"score", "status", "notes", "entry_source", "review_visibility", "review_contains_spoilers"},
     MediaTypes.EPISODE.value: {"end_date", "entry_source"},
     MediaTypes.ANIME.value: {
         "score",
@@ -108,6 +109,8 @@ MEDIA_MODIFIABLE_FIELDS = {
         "end_date",
         "notes",
         "entry_source",
+        "review_visibility",
+        "review_contains_spoilers",
     },
     MediaTypes.MANGA.value: {
         "score",
@@ -117,6 +120,8 @@ MEDIA_MODIFIABLE_FIELDS = {
         "end_date",
         "notes",
         "entry_source",
+        "review_visibility",
+        "review_contains_spoilers",
     },
     MediaTypes.GAME.value: {
         "score",
@@ -126,6 +131,8 @@ MEDIA_MODIFIABLE_FIELDS = {
         "end_date",
         "notes",
         "entry_source",
+        "review_visibility",
+        "review_contains_spoilers",
     },
     MediaTypes.BOOK.value: {
         "score",
@@ -135,6 +142,8 @@ MEDIA_MODIFIABLE_FIELDS = {
         "end_date",
         "notes",
         "entry_source",
+        "review_visibility",
+        "review_contains_spoilers",
     },
     MediaTypes.COMIC.value: {
         "score",
@@ -144,6 +153,8 @@ MEDIA_MODIFIABLE_FIELDS = {
         "end_date",
         "notes",
         "entry_source",
+        "review_visibility",
+        "review_contains_spoilers",
     },
     MediaTypes.BOARDGAME.value: {
         "score",
@@ -153,6 +164,8 @@ MEDIA_MODIFIABLE_FIELDS = {
         "end_date",
         "notes",
         "entry_source",
+        "review_visibility",
+        "review_contains_spoilers",
     },
 }
 
@@ -935,6 +948,11 @@ def validate_body(body, media_type):
             filtered_body, error = _validate_status(filtered_body)
             if error:
                 return filtered_body, error
+
+    if "review_visibility" in filtered_body and (
+        filtered_body["review_visibility"] not in ReviewVisibility.values
+    ):
+        return filtered_body, "Invalid review_visibility."
 
     filtered_body, error = _validate_dates(filtered_body)
     if error:

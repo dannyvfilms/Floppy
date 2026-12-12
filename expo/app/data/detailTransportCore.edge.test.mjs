@@ -154,10 +154,12 @@ test('trackingFromState maps the state consumptions and rejects untracked items'
     {
       id: 9, status: 'Paused', score: 8, progress: 12,
       startDate: 'Jan. 1, 2026', endDate: 'Feb. 1, 2026', notes: 'n',
+      reviewVisibility: 'private', reviewContainsSpoilers: false,
     },
   );
   assert.deepEqual(trackingFromState({ tracked: true }), {
     id: null, status: '', score: null, progress: null, startDate: '', endDate: '', notes: '',
+    reviewVisibility: 'private', reviewContainsSpoilers: false,
   });
 });
 
@@ -165,7 +167,7 @@ test('notes drop blank rows and keep the consumption id as a string', () => {
   assert.deepEqual(notesFromConsumptions(undefined), []);
   assert.deepEqual(
     notesFromConsumptions([null, { notes: '   ', consumption_id: 2 }, { notes: 'hi', consumption_id: 3, end_date: '2026-02-01' }]),
-    [{ id: '3', text: 'hi', date: 'Feb. 1, 2026' }],
+    [{ id: '3', text: 'hi', date: 'Feb. 1, 2026', reviewVisibility: 'private', reviewContainsSpoilers: false }],
   );
 });
 

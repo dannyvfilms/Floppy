@@ -1,0 +1,44 @@
+{% load i18n %}
+{% load app_tags %}
+{% load user_tags %}
+
+{# One review as a browsable card; `show_author` adds the byline on profile surfaces. #}
+<article class="rounded-lg bg-[var(--color-surface)] p-3">
+  <div class="flex gap-3">
+    {% if review.image %}
+      <a href="{% url 'review_detail' review_uuid=review.review_uuid %}"
+         class="shrink-0"
+         tabindex="-1"
+         aria-hidden="true">
+        <img src="{{ review.image|image_url }}"
+             alt=""
+             loading="lazy"
+             class="w-16 aspect-[2/3] object-cover rounded bg-[var(--color-surface-strong)]">
+      </a>
+    {% endif %}
+    <div class="min-w-0">
+      <h3 class="font-semibold text-[var(--color-text)]">
+        <a href="{% url 'review_detail' review_uuid=review.review_uuid %}"
+           class="hover:underline">{{ review.title }}</a>
+      </h3>
+      <p class="text-xs text-[var(--color-text-muted)]">
+        {{ review.kind_label }}
+        {% if show_author %}· {{ review.author_username }}{% endif %}
+        {% if review.date %}· {{ review.date|user_date_format:user }}{% endif %}
+        {% if review.score_display %}· ★ {{ review.score_display }}{% endif %}
+      </p>
+      {% if show_visibility %}
+        <p class="mt-1 inline-block rounded bg-[var(--color-surface-strong)] px-2 py-0.5 text-xs font-medium text-[var(--color-text)]">
+          {{ review.visibility_label }}
+        </p>
+      {% endif %}
+      {% if review.contains_spoilers %}
+        <p class="mt-1 inline-block rounded bg-[var(--color-surface-strong)] px-2 py-0.5 text-xs font-semibold text-[var(--color-text)]">
+          {% translate "Contains spoilers" %}
+        </p>
+      {% elif review.excerpt %}
+        <p class="mt-2 text-sm text-[var(--color-text-secondary)] line-clamp-3">{{ review.excerpt }}</p>
+      {% endif %}
+    </div>
+  </div>
+</article>

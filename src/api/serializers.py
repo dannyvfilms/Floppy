@@ -688,6 +688,10 @@ class EpisodeSerializer(serializers.ModelSerializer):
                 "start_date": instance.start_date,
                 "end_date": instance.end_date,
                 "notes": instance.notes,
+                "review_visibility": getattr(instance, "review_visibility", "private"),
+                "review_contains_spoilers": bool(
+                    getattr(instance, "review_contains_spoilers", False)
+                ),
                 "source": instance.entry_source,
                 "lists": lists_by_item_id.get(item.id, []),
                 "next_episode": None,
@@ -898,6 +902,10 @@ class HistorySerializer(serializers.Serializer):
                 "start_date": getattr(instance, "start_date", None),
                 "end_date": instance.end_date,
                 "notes": getattr(instance, "notes", ""),
+                "review_visibility": getattr(instance, "review_visibility", "private"),
+                "review_contains_spoilers": bool(
+                    getattr(instance, "review_contains_spoilers", False)
+                ),
                 "source": getattr(instance, "entry_source", ""),
                 # FORK: client-supplied play id, so a syncing client can match
                 # its own event to the stored play after a restart.
@@ -917,6 +925,10 @@ class HistorySerializer(serializers.Serializer):
                 "start_date": instance.start_date,
                 "end_date": instance.end_date,
                 "notes": tracker.notes,
+                "review_visibility": getattr(tracker, "review_visibility", "private"),
+                "review_contains_spoilers": bool(
+                    getattr(tracker, "review_contains_spoilers", False)
+                ),
                 "source": instance.entry_source,
                 "external_id": instance.external_id,
             }
@@ -946,6 +958,10 @@ class HistorySerializer(serializers.Serializer):
             "notes": instance.notes
             if hasattr(instance, "notes") and instance.notes is not None
             else None,
+            "review_visibility": getattr(instance, "review_visibility", None),
+            "review_contains_spoilers": bool(
+                getattr(instance, "review_contains_spoilers", False)
+            ),
             "source": instance.entry_source
             if hasattr(instance, "entry_source") and instance.entry_source is not None
             else None,
@@ -1169,6 +1185,10 @@ class MediaSerializer(serializers.ModelSerializer):
             else None,
             "end_date": instance.end_date if hasattr(instance, "end_date") else None,
             "notes": instance.notes if hasattr(instance, "notes") else None,
+            "review_visibility": getattr(instance, "review_visibility", None),
+            "review_contains_spoilers": bool(
+                getattr(instance, "review_contains_spoilers", False)
+            ),
             "source": instance.entry_source if hasattr(instance, "entry_source") else None,
             "lists": lists,
             "next_episode": next_episode,

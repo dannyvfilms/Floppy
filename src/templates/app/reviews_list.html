@@ -1,0 +1,75 @@
+{% extends base_template %}
+{% load i18n %}
+{% load static %}
+{% load app_tags %}
+
+{% block title %}
+  {% blocktranslate with username=profile_user.username %}Reviews by {{ username }} - Floppy{% endblocktranslate %}
+{% endblock title %}
+
+{% block content %}
+  <div class="mb-6">
+    <h1 class="text-3xl font-bold mb-2">
+      {% blocktranslate with username=profile_user.username %}{{ username }}'s reviews{% endblocktranslate %}
+    </h1>
+    <p class="text-[var(--color-text-muted)]">
+      <a href="{% url 'user_profile' username=profile_user.username %}"
+         class="text-[var(--color-link)] hover:text-[var(--color-link-hover)]">{% translate "Back to profile" %}</a>
+    </p>
+  </div>
+
+  <form method="get" class="flex flex-wrap items-end gap-3 mb-6">
+    <label class="text-sm text-[var(--color-text-secondary)]">
+      {% translate "Search" %}
+      <input type="search"
+             name="q"
+             value="{{ search_query }}"
+             class="mt-1 block rounded-md border border-gray-600 bg-[var(--color-page-bg)] px-2 py-1.5 text-[var(--color-text)]">
+    </label>
+    <label class="text-sm text-[var(--color-text-secondary)]">
+      {% translate "Media type" %}
+      <select name="media_type"
+              class="mt-1 block rounded-md border border-gray-600 bg-[var(--color-page-bg)] px-2 py-1.5 text-[var(--color-text)]">
+        {% for media_type in media_types %}
+          <option value="{{ media_type }}"
+                  {% if current_media_type == media_type %}selected{% endif %}>{{ media_type }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="text-sm text-[var(--color-text-secondary)]">
+      {% translate "Sort" %}
+      <select name="sort"
+              class="mt-1 block rounded-md border border-gray-600 bg-[var(--color-page-bg)] px-2 py-1.5 text-[var(--color-text)]">
+        <option value="newest" {% if current_sort == "newest" %}selected{% endif %}>{% translate "Newest first" %}</option>
+        <option value="oldest" {% if current_sort == "oldest" %}selected{% endif %}>{% translate "Oldest first" %}</option>
+        <option value="highest" {% if current_sort == "highest" %}selected{% endif %}>{% translate "Highest rated" %}</option>
+        <option value="title" {% if current_sort == "title" %}selected{% endif %}>{% translate "Title" %}</option>
+      </select>
+    </label>
+    <button type="submit"
+            class="rounded-md bg-[var(--color-surface-strong)] px-4 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
+      {% translate "Apply" %}
+    </button>
+  </form>
+
+  {% if reviews %}
+    <div class="grid gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+      {% for review in reviews %}
+        {% include "app/components/review_card.html" with review=review show_visibility=is_own_profile %}
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="flex flex-col items-center justify-center py-16 bg-[var(--color-surface)] rounded-lg">
+      <div class="text-center max-w-md mx-auto p-6">
+        <h3 class="text-xl font-semibold mb-2">{% translate "No Reviews" %}</h3>
+        <p class="text-[var(--color-text-muted)]">
+          {% if is_own_profile %}
+            {% translate "Notes you publish as reviews will appear here. Open any media in your library and make its note public." %}
+          {% else %}
+            {% translate "This user hasn't published any reviews yet." %}
+          {% endif %}
+        </p>
+      </div>
+    </div>
+  {% endif %}
+{% endblock content %}

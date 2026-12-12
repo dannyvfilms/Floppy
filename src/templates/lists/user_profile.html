@@ -39,4 +39,23 @@
       </div>
     </div>
   {% endif %}
+
+  {% if profile_reviews %}
+    <section class="mt-10" aria-label="{% translate "Reviews" %}">
+      <div class="flex items-center gap-2 mb-4">
+        <h2 class="text-lg font-semibold text-[var(--color-text)]">{% translate "Reviews" %}</h2>
+        <span class="text-xs text-[var(--color-text-muted)]">
+          {% blocktranslate trimmed with value_1=profile_reviews_count count count=profile_reviews_count %}{{ value_1 }} review{% plural %}{{ value_1 }} reviews{% endblocktranslate %}
+        </span>
+        <a href="{% url 'user_reviews' username=profile_username %}" class="ml-auto text-sm text-[var(--color-link)] hover:text-[var(--color-link-hover)]">
+          {% translate "View all reviews" %}
+        </a>
+      </div>
+      <div class="grid gap-6 grid-cols-1 sm:grid-cols-2">
+        {% for review in profile_reviews %}
+          {% include "app/components/review_card.html" with review=review show_visibility=is_own_profile %}
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
 {% endblock content %}

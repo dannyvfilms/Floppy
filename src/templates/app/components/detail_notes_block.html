@@ -61,6 +61,18 @@
          style="max-height: 12rem; overflow: hidden;"
          :style="isExpanded ? 'max-height: none; overflow: visible;' : 'max-height: 12rem; overflow: hidden;'"
          class="rounded-lg border border-gray-700 bg-[var(--color-surface)] p-4 text-sm text-[var(--color-text-secondary)]"></div>
+    {% if not public_notes_view|default:False and entry.review_uuid and entry.notes %}
+      <p class="mt-1 text-xs text-[var(--color-text-muted)]">
+        {% if entry.review_visibility == "public" %}
+          {% translate "Public review" %}
+        {% elif entry.review_visibility == "unlisted" %}
+          {% translate "Unlisted review" %}
+        {% else %}
+          {% translate "Private note" %}
+        {% endif %}
+        · <a href="{% url 'review_detail' review_uuid=entry.review_uuid %}" class="text-[var(--color-link)] hover:text-[var(--color-link-hover)]">{% translate "Manage review" %}</a>
+      </p>
+    {% endif %}
     <div class="mt-3 flex items-center gap-2">
       <button x-show="isClamped"
               @click="isExpanded = !isExpanded"

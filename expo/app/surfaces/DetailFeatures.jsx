@@ -219,17 +219,51 @@ function MediaCardActionHost({ open, action, palette: colors, onClose, children 
   </AdaptivePresentationSheet>;
 }
 
+const REVIEW_VISIBILITIES = [
+  ['private', 'Private'],
+  ['unlisted', 'Unlisted'],
+  ['public', 'Public'],
+];
+
 function NotesDialog({ open, note, busy, error, onSave, onClose }) {
   const [draft, setDraft] = useState('');
-  useEffect(() => { if (open) setDraft(note?.text || ''); }, [open, note]);
+  const [visibility, setVisibility] = useState('private');
+  const [spoilers, setSpoilers] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    setDraft(note?.text || '');
+    setVisibility(note?.reviewVisibility || 'private');
+    setSpoilers(Boolean(note?.reviewContainsSpoilers));
+  }, [open, note]);
   return <MediaCardActionHost open={open} action={{ title: 'Notes' }} palette={palette} onClose={onClose}>
     <TextInput accessibilityLabel="Notes" multiline value={draft} onChangeText={setDraft}
       placeholderTextColor={palette.textMuted} style={styles.notesInput} textAlignVertical="top" />
+    <Text style={[styles.dialogText, { color: palette.textMuted }]}>Review visibility</Text>
+    <View accessibilityRole="radiogroup" accessibilityLabel="Review visibility"
+      style={{ flexDirection: 'row', gap: 8, marginVertical: 6 }}>
+      {REVIEW_VISIBILITIES.map(([value, label]) => {
+        const selected = visibility === value;
+        return <Pressable key={value} accessibilityRole="radio" accessibilityState={{ selected }}
+          accessibilityLabel={label} onPress={() => setVisibility(value)}
+          style={{ borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: selected ? palette.accent : palette.surfaceStrong }}>
+          <Text style={{ color: selected ? palette.onAccentStrong : palette.text, fontSize: 13, fontWeight: '600' }}>{label}</Text>
+        </Pressable>;
+      })}
+    </View>
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: spoilers }}
+      accessibilityLabel="Contains spoilers" onPress={() => setSpoilers(current => !current)}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}>
+      <Text style={{ color: spoilers ? palette.accent : palette.textMuted, fontSize: 16 }}>{spoilers ? '☑' : '☐'}</Text>
+      <Text style={[styles.dialogText, { color: palette.text }]}>Contains spoilers</Text>
+    </Pressable>
     {error ? <Text style={[styles.dialogText, { color: palette.danger }]}>{error}</Text> : null}
     <View style={styles.dialogActions}>
       <Button label="Cancel" tone="surface" palette={palette.button} onPress={onClose} />
       <Button label="Save" tone="primary" disabled={busy} busy={busy} palette={palette.button}
-        onPress={() => onSave(draft)} />
+        onPress={() => onSave(draft, {
+          review_visibility: draft.trim() ? visibility : 'private',
+          review_contains_spoilers: spoilers,
+        })} />
     </View>
   </MediaCardActionHost>;
 }
@@ -808,16 +842,18 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   const openNotes = useCallback(note => {
     const target = note || ('noteTarget' in tracking ? tracking.noteTarget : tracking.tracking && {
       id: String(tracking.tracking.id), text: tracking.tracking.notes,
+      reviewVisibility: tracking.tracking.reviewVisibility,
+      reviewContainsSpoilers: tracking.tracking.reviewContainsSpoilers,
     });
     // Notes belong to an entry: an untracked item opens the track dialog instead.
     if (!target || target.id === 'null') { openTrack(); return; }
     setDialog({ kind: 'notes', busy: false, error: '', data: target });
   }, [tracking, openTrack]);
 
-  const saveNotes = useCallback(async text => {
+  const saveNotes = useCallback(async (text, review) => {
     setDialog(current => ({ ...current, busy: true, error: '' }));
     try {
-      await saveEntryNotes(dialog.data.identity || identity, dialog.data.id, text);
+      await saveEntryNotes(dialog.data.identity || identity, dialog.data.id, text, review);
       closeDialog();
       reload();
     } catch (cause) {

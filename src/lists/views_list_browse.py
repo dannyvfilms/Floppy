@@ -23,6 +23,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from app import helpers
+from app.models.choices import ReviewVisibility
+from app.services import reviews as review_service
 from app.templatetags import app_tags
 from integrations.imports import trakt as trakt_imports
 from integrations.models import MDBListAccount, TraktAccount
@@ -119,6 +121,18 @@ def user_profile(request, username):
     # Determine if this is the current user's own profile
     is_own_profile = request.user.is_authenticated and request.user == profile_user
 
+    # Reviews row (issue #2449): public reviews for visitors, every review
+    # (including private/unlisted) on the owner's own profile.
+    review_entries = review_service.reviews_for_user(
+        profile_user,
+        visibilities=(
+            None if is_own_profile else [ReviewVisibility.PUBLIC]
+        ),
+    )
+    presented_reviews = review_service.apply_reviews_query(
+        [review_service.review_context(entry) for entry in review_entries]
+    )
+
     # Determine base template: use public template for anonymous users, regular for authenticated
     public_view = not request.user.is_authenticated
     base_template = "base_public.html" if public_view else "base.html"
@@ -127,6 +141,7 @@ def user_profile(request, username):
         request,
         "lists/user_profile.html",
         {
+            "user": request.user,
             "profile_user": profile_user,
             "custom_lists": public_lists,
             "tag_sections": tag_sections,
@@ -134,6 +149,8 @@ def user_profile(request, username):
             "public_view": public_view,
             "base_template": base_template,
             "profile_username": username,
+            "profile_reviews": presented_reviews[:4],
+            "profile_reviews_count": len(presented_reviews),
         },
     )
 

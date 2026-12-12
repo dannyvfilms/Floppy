@@ -769,6 +769,9 @@ Status: `Legacy`
 - `src/static/js/libraries/marked-12.0.2.min.js`
 - `src/templates/app/components/detail_notes_block.html`
 - `src/templates/app/components/markdown_notes.html`
+- `src/templates/app/components/review_card.html`
+- `src/templates/app/review_detail.html`
+- `src/templates/app/reviews_list.html`
 - `src/templates/app/components/music_track_notes.html`
 - `src/templates/app/components/music_track_notes_button.html`
 

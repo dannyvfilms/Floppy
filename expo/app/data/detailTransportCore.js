@@ -414,6 +414,8 @@ export function trackingFromState(state, detail) {
     startDate: dateLabel(consumption.start_date),
     endDate: dateLabel(consumption.end_date),
     notes: String(consumption.notes || ''),
+    reviewVisibility: consumption.review_visibility || 'private',
+    reviewContainsSpoilers: Boolean(consumption.review_contains_spoilers),
   };
 }
 
@@ -431,6 +433,8 @@ export function trackingEntriesFromPayload(payload = {}) {
       startedLabel: formatUserDate(entry.start_date),
       finishedLabel: formatUserDate(entry.end_date),
       notes: entry.notes || '',
+      reviewVisibility: entry.review_visibility || 'private',
+      reviewContainsSpoilers: Boolean(entry.review_contains_spoilers),
       editable: Boolean(entry.can_edit),
       identity: { ...entry.identity, mediaType: entry.media_type || entry.identity?.detailType || entry.identity?.mediaType,
         ...(entry.identity?.mediaType === 'anime' ? { libraryMediaType: 'anime' } : {}) },
@@ -447,6 +451,8 @@ export function notesFromConsumptions(rows) {
       id: String(row.consumption_id),
       text: String(row.notes),
       date: dateLabel(row.end_date || row.progressed_at || row.created),
+      reviewVisibility: row.review_visibility || 'private',
+      reviewContainsSpoilers: Boolean(row.review_contains_spoilers),
     }));
 }
 
