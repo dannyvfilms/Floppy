@@ -76,6 +76,34 @@
         <p class="text-xs text-[var(--color-text-muted)] mb-4">
           {% translate "Only known provider image hosts are cached (including TMDB, TVDB, MyAnimeList, IGDB, Open Library, Hardcover, ComicVine, BoardGameGeek, MusicBrainz, Pocket Casts, iTunes, Kitsu, and AniList). Manual URLs, local services, placeholders, and unknown hosts stay unchanged." %}
         </p>
+        {% if archive_enabled %}
+          <div class="rounded-md bg-[var(--color-surface)] px-4 py-3 mb-4 text-sm">
+            <p class="font-medium mb-1">{% translate "Local library archive" %}</p>
+            <p class="text-[var(--color-text-muted)] mb-3">
+              {% translate "Tracked covers and stored metadata are kept under the Floppy data directory. Archived artwork is protected from stale cleanup and Clear Image Cache while the item stays tracked." %}
+            </p>
+            <p class="text-[var(--color-text-muted)] mb-3">
+              {% translate "LOCAL_ARCHIVE is on, so image caching is forced on even if the saved preference is off." %}
+            </p>
+            <div class="grid gap-3 sm:grid-cols-3 mb-3">
+              <div><span class="block text-xs text-[var(--color-text-muted)]">{% translate "Tracked items" %}</span><span class="font-medium">{{ archive_stats.tracked_items }}</span></div>
+              <div><span class="block text-xs text-[var(--color-text-muted)]">{% translate "Archived artwork" %}</span><span class="font-medium">{{ archive_stats.ready_assets }}</span></div>
+              <div><span class="block text-xs text-[var(--color-text-muted)]">{% translate "Pending" %}</span><span class="font-medium">{{ archive_stats.pending_assets }}</span></div>
+              <div><span class="block text-xs text-[var(--color-text-muted)]">{% translate "Unavailable" %}</span><span class="font-medium">{{ archive_stats.unavailable_assets }}</span></div>
+              <div><span class="block text-xs text-[var(--color-text-muted)]">{% translate "Known missing" %}</span><span class="font-medium">{{ archive_stats.missing_assets }}</span></div>
+              <div><span class="block text-xs text-[var(--color-text-muted)]">{% translate "Archive size" %}</span><span class="font-medium">{{ archive_size }}</span></div>
+            </div>
+            {% if not archive_stats.storage_writable %}
+              <p class="text-[var(--color-error-text)] mb-3">{% translate "Archive storage is not writable. Existing good files are kept; new artwork will be retried after storage is repaired." %}</p>
+            {% endif %}
+            {% if request.user.is_superuser %}
+              <form method="post" action="{% url 'reconcile_local_archive' %}">
+                {% csrf_token %}
+                {% button _("Reconcile archive now") "primary" "sm" submit=True %}
+              </form>
+            {% endif %}
+          </div>
+        {% endif %}
         {% if request.user.is_superuser %}
           <div class="flex flex-wrap items-center gap-3">
             <form method="post" action="{% url 'update_image_cache' %}" class="flex items-center gap-3">

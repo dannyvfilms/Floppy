@@ -321,8 +321,12 @@ export function advancedFromPayload(payload) {
     imageCache: {
       isSuperuser,
       enabled: Boolean(payload?.imageEnabled),
+      configured: payload?.imageConfigured ?? Boolean(payload?.imageEnabled),
       count: payload?.imageCount || 0,
       size: payload?.imageSize || '0 B',
+      archiveEnabled: Boolean(payload?.archiveEnabled),
+      archive: payload?.archive || {},
+      archiveSize: payload?.archiveSize || '0 B',
     },
     serverPort: { canManage: isSuperuser, ...(payload?.serverPort || {}) },
   };
@@ -434,6 +438,7 @@ export function createRemoteSettingsActions(request, { authType = 'session' } = 
     loadAdvanced: () => get('/api/v1/user/advanced/'),
     setImageCache: enabled => send('PUT', '/api/v1/user/advanced/image-cache/', { enabled: Boolean(enabled) }),
     clearImageCache: () => send('DELETE', '/api/v1/user/advanced/image-cache/'),
+    reconcileLocalArchive: () => send('POST', '/api/v1/user/advanced/local-archive/', {}),
     clearCache: kind => send('DELETE', `/api/v1/user/advanced/caches/${encodeURIComponent(kind)}/`),
     saveServerPort: port => send('PUT', '/api/v1/user/advanced/server-port/', { port }),
     resetServerPort: () => send('DELETE', '/api/v1/user/advanced/server-port/'),

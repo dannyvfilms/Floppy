@@ -44,6 +44,11 @@ urlpatterns = [
         name="image_cache",
     ),
     path(
+        "local-archive/<str:token>",
+        views.serve_local_archive,
+        name="local_archive",
+    ),
+    path(
         "covers/<str:name>",
         cover_views.serve_local_cover,
         name="local_cover",

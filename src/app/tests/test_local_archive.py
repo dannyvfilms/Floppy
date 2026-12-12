@@ -1,0 +1,353 @@
+"""Durable local-archive inventory, retention and failure tests."""
+
+import os
+import tempfile
+import time
+from io import BytesIO
+from unittest.mock import Mock, patch
+
+import requests
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+from PIL import Image
+
+from app import image_cache, local_archive
+from app.models import (
+    TV,
+    ArchiveAsset,
+    ArchiveAssetUrl,
+    ArchiveEntry,
+    Episode,
+    Item,
+    MediaTypes,
+    Movie,
+    Season,
+    Sources,
+    Status,
+)
+
+User = get_user_model()
+POSTER = "https://image.tmdb.org/t/p/original/poster.jpg"
+POSTER_2 = "https://image.tmdb.org/t/p/original/poster-2.jpg"
+
+
+def _png_bytes():
+    output = BytesIO()
+    Image.new("RGB", (2, 2), "red").save(output, format="PNG")
+    return output.getvalue()
+
+
+def _response(body, *, status_code=200, content_type="image/png", **headers):
+    response = Mock()
+    response.status_code = status_code
+    response.headers = {"Content-Type": content_type, **headers}
+    response.is_redirect = status_code in {301, 302, 303, 307, 308}
+    response.is_permanent_redirect = status_code in {301, 308}
+    response.iter_content.side_effect = lambda chunk_size: [body]
+    response.close = Mock()
+    return response
+
+
+class LocalArchiveTests(TestCase):
+    """Exercise tracked scope, pinning, failure handling and settings."""
+
+    def setUp(self):
+        self.data_dir = tempfile.TemporaryDirectory()
+        self.settings_override = override_settings(
+            FLOPPY_DATA_DIR=self.data_dir.name,
+            LOCAL_ARCHIVE=True,
+        )
+        self.settings_override.enable()
+        cache.clear()
+        cache.delete(image_cache.SETTING_CACHE_KEY)
+        image_cache.set_enabled(False)
+        self.user = User.objects.create_user(username="archive-user", password="x")
+        self.other = User.objects.create_user(username="archive-other", password="x")
+
+    def tearDown(self):
+        cache.clear()
+        self.settings_override.disable()
+        self.data_dir.cleanup()
+
+    def _item(self, media_id="archive-item", title="Archive Item", image=POSTER):
+        return Item.objects.create(
+            media_id=media_id,
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.MOVIE.value,
+            title=title,
+            image=image,
+        )
+
+    def _track(self, item, user=None):
+        return Movie.objects.create(
+            item=item,
+            user=user or self.user,
+            status=Status.COMPLETED.value,
+        )
+
+    def _archive(self, body=None, **response_kwargs):
+        body = body or _png_bytes()
+        return patch(
+            "app.image_cache.requests.get",
+            return_value=_response(
+                body,
+                **{"Content-Length": str(len(body))},
+                **response_kwargs,
+            ),
+        )
+
+    def test_disabled_mode_does_nothing(self):
+        self._track(self._item())
+        with override_settings(LOCAL_ARCHIVE=False):
+            summary = local_archive.reconcile()
+        self.assertFalse(summary["enabled"])
+        self.assertFalse(ArchiveEntry.objects.exists())
+
+    def test_tracked_scope_includes_show_children_not_untracked_items(self):
+        show = Item.objects.create(
+            media_id="show",
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.TV.value,
+            title="Show",
+        )
+        TV.objects.create(item=show, user=self.user, status=Status.IN_PROGRESS.value)
+        season_item = Item.objects.create(
+            media_id="show",
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.SEASON.value,
+            title="Season",
+            season_number=1,
+        )
+        season = Season.objects.create(
+            item=season_item,
+            user=self.user,
+            related_tv=TV.objects.get(item=show),
+            status=Status.IN_PROGRESS.value,
+        )
+        episode_item = Item.objects.create(
+            media_id="show",
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.EPISODE.value,
+            title="Episode",
+            season_number=1,
+            episode_number=1,
+        )
+        Episode.objects.create(item=episode_item, related_season=season)
+        untracked = self._item(media_id="untracked", title="Untracked")
+
+        with patch.object(local_archive, "_process_entry", return_value={}):
+            summary = local_archive.reconcile()
+
+        self.assertEqual(summary["processed"], 3)
+        ids = set(ArchiveEntry.objects.values_list("item_id", flat=True))
+        self.assertEqual(ids, {show.id, season_item.id, episode_item.id})
+        self.assertNotIn(untracked.id, ids)
+
+    def test_repeated_reconcile_reuses_one_disk_copy_and_manifest(self):
+        item = self._item()
+        self._track(item)
+        with self._archive() as fetch:
+            local_archive.reconcile()
+            local_archive.reconcile()
+        fetch.assert_called_once()
+        self.assertEqual(ArchiveAsset.objects.filter(status="ready").count(), 1)
+        data_path, _metadata = image_cache._paths(POSTER)
+        self.assertTrue(data_path.exists())
+
+    def test_two_users_sharing_one_item_keep_one_entry_and_one_copy(self):
+        item = self._item()
+        self._track(item, self.user)
+        self._track(item, self.other)
+        with self._archive() as fetch:
+            local_archive.reconcile()
+        fetch.assert_called_once()
+        self.assertEqual(ArchiveAsset.objects.count(), 1)
+        self.assertEqual(local_archive.status()["tracked_items"], 1)
+
+    def test_cleanup_and_clear_cache_protect_retained_archive(self):
+        self._track(self._item())
+        with self._archive():
+            local_archive.reconcile()
+        data_path, metadata_path = image_cache._paths(POSTER)
+        old = time.time() - image_cache.CACHE_STALE_AFTER_SECONDS - 1
+        os.utime(data_path, (old, old))
+        os.utime(metadata_path, (old, old))
+
+        self.assertEqual(image_cache.cleanup_stale_images()["removed_count"], 0)
+        self.assertTrue(data_path.exists())
+        self.assertEqual(image_cache.clear_cache()["removed_count"], 0)
+        self.assertTrue(data_path.exists())
+
+    def test_changed_url_with_failed_replacement_serves_last_good_archive(self):
+        item = self._item()
+        self._track(item)
+        with self._archive():
+            local_archive.reconcile()
+        asset = ArchiveAsset.objects.get()
+        old_url = asset.url
+
+        item.image = POSTER_2
+        item.save(update_fields=["image"])
+        failed = _response(b"", status_code=503)
+        with patch("app.image_cache.requests.get", return_value=failed):
+            local_archive.reconcile()
+
+        asset.refresh_from_db()
+        self.assertEqual(asset.url, old_url)
+        self.assertEqual(asset.status, ArchiveAsset.Status.READY)
+        self.assertTrue(ArchiveAssetUrl.objects.filter(url_hash=local_archive._hash(POSTER_2)).exists())
+        rewritten = image_cache.rewrite_image_url(POSTER_2)
+        self.assertTrue(rewritten.startswith("/local-archive/"))
+        response = self.client.get(rewritten)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), _png_bytes())
+
+    def test_permanent_404_is_known_missing_and_not_retried(self):
+        item = self._item(image=POSTER_2)
+        self._track(item)
+        with patch("app.image_cache.requests.get", return_value=_response(b"", status_code=404)):
+            local_archive.reconcile()
+        asset = ArchiveAsset.objects.get()
+        self.assertEqual(asset.status, ArchiveAsset.Status.MISSING)
+        self.assertIsNone(asset.next_attempt_at)
+
+    def test_transient_failure_backs_off_and_keeps_existing_bytes(self):
+        item = self._item()
+        self._track(item)
+        with self._archive():
+            local_archive.reconcile()
+        item.image = POSTER_2
+        item.save(update_fields=["image"])
+        with patch(
+            "app.image_cache.requests.get",
+            side_effect=requests.ConnectionError("offline"),
+        ):
+            local_archive.reconcile()
+        asset = ArchiveAsset.objects.get()
+        self.assertEqual(asset.status, ArchiveAsset.Status.READY)
+        self.assertTrue(image_cache.has_cached_image(asset.url))
+        self.assertIsNotNone(asset.next_attempt_at)
+
+    def test_storage_failure_reports_unavailable_without_fetching(self):
+        self._track(self._item())
+        with patch.object(local_archive, "_storage_ready", return_value=False):
+            with patch("app.image_cache.requests.get") as fetch:
+                local_archive.reconcile()
+        fetch.assert_not_called()
+        asset = ArchiveAsset.objects.get()
+        self.assertEqual(asset.status, ArchiveAsset.Status.UNAVAILABLE)
+        self.assertIn("storage", asset.last_error)
+
+    def test_provider_down_skips_the_socket_and_reports_unavailable(self):
+        self._track(self._item())
+        cache.set("provider_down:manual", True, 60)
+        with patch("app.image_cache.requests.get") as fetch:
+            local_archive.reconcile()
+        fetch.assert_not_called()
+        asset = ArchiveAsset.objects.get()
+        self.assertEqual(asset.status, ArchiveAsset.Status.UNAVAILABLE)
+        self.assertIn("marked down", asset.last_error)
+
+    def test_archive_manifest_never_stores_request_credentials(self):
+        self._track(self._item())
+        with patch(
+            "app.image_cache._authenticated",
+            side_effect=lambda url: f"{url}?devid=instance-secret",
+        ):
+            with self._archive():
+                local_archive.reconcile()
+        asset = ArchiveAsset.objects.get()
+        self.assertEqual(asset.url, POSTER)
+        self.assertNotIn("instance-secret", asset.url)
+        self.assertNotIn("instance-secret", asset.url_hash)
+
+    def test_last_tracked_reference_releases_assets_without_deleting_shared_copy(self):
+        item = self._item()
+        movie = self._track(item)
+        with self._archive():
+            local_archive.reconcile()
+        movie.delete()
+        local_archive.reconcile()
+        entry = ArchiveEntry.objects.get()
+        self.assertFalse(entry.tracked)
+        self.assertFalse(ArchiveAsset.objects.get().retained)
+
+    def test_missing_metadata_is_filled_once_and_known_absence_is_recorded(self):
+        item = self._item()
+        item.source = Sources.TMDB.value
+        item.synopsis = ""
+        item.save(update_fields=["source", "synopsis"])
+        self._track(item)
+        metadata = {
+            "title": item.title,
+            "image": POSTER,
+            "synopsis": "",
+            "media_id": item.media_id,
+            "source": item.source,
+            "media_type": item.media_type,
+        }
+        with patch("app.tasks_metadata_cache._fetch_item_metadata", return_value=metadata) as fetch:
+            with self._archive():
+                local_archive.reconcile()
+                local_archive.reconcile()
+        fetch.assert_called_once()
+        entry = ArchiveEntry.objects.get()
+        self.assertEqual(entry.metadata_status, ArchiveEntry.MetadataStatus.COMPLETE)
+        self.assertIn("synopsis", entry.missing_fields)
+        item.refresh_from_db()
+        self.assertIsNotNone(item.metadata_fetched_at)
+
+    def test_genuinely_missing_image_is_a_known_absence_fetched_once(self):
+        item = self._item(image="")
+        item.source = Sources.TMDB.value
+        item.save(update_fields=["source", "image"])
+        self._track(item)
+        metadata = {
+            "title": item.title,
+            "image": "",
+            "synopsis": "A synopsis.",
+            "media_id": item.media_id,
+            "source": item.source,
+            "media_type": item.media_type,
+        }
+        with patch("app.tasks_metadata_cache._fetch_item_metadata", return_value=metadata) as fetch:
+            local_archive.reconcile()
+            local_archive.reconcile()
+        fetch.assert_called_once()
+        entry = ArchiveEntry.objects.get()
+        self.assertEqual(entry.metadata_status, ArchiveEntry.MetadataStatus.COMPLETE)
+        self.assertIn("image", entry.missing_fields)
+
+    def test_newly_tracked_comic_issue_queues_archive_after_commit(self):
+        from app.models import ComicIssue
+
+        item = Item.objects.create(
+            media_id="issue-1",
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.COMIC_ISSUE.value,
+            title="Issue One",
+            image=POSTER,
+        )
+        with patch.object(local_archive, "request_reconcile", return_value=True) as queue:
+            with self.captureOnCommitCallbacks(execute=True):
+                ComicIssue.objects.create(
+                    item=item,
+                    user=self.user,
+                    status=Status.COMPLETED.value,
+                    progress=1,
+                )
+        queue.assert_called_once_with()
+
+    def test_archive_status_counts_and_support_reconcile_queue(self):
+        self._track(self._item())
+        with self._archive():
+            local_archive.reconcile()
+        summary = local_archive.status()
+        self.assertEqual(summary["tracked_items"], 1)
+        self.assertEqual(summary["ready_assets"], 1)
+        self.assertGreater(summary["bytes"], 0)
+        with override_settings(LOCAL_ARCHIVE=False):
+            self.assertFalse(local_archive.request_reconcile())

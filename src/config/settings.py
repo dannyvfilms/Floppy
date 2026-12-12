@@ -200,6 +200,17 @@ if not SECRET_KEY:
         raise ImproperlyConfigured(msg)
 
 
+# Durable local archive of tracked media. When enabled, image caching is
+# effectively on and tracked artwork is protected from stale cleanup and Clear
+# Cache; disabling it restores the saved image-cache preference without
+# deleting archived files. See docs/architecture/local-archive.md.
+LOCAL_ARCHIVE = config("LOCAL_ARCHIVE", default=False, cast=bool)
+LOCAL_ARCHIVE_BATCH_SIZE = config(
+    "LOCAL_ARCHIVE_BATCH_SIZE",
+    default=by_tier(25, 50, 100),
+    cast=int,
+)
+
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = config("DEBUG", default=False, cast=bool)
 ENABLE_DEBUG_TOOLBAR = DEBUG and config(
@@ -2207,6 +2218,12 @@ CELERY_BEAT_SCHEDULE = {
     "cleanup_image_cache": {
         "task": "Cleanup image cache",
         "schedule": crontab(hour=4, minute=0),
+    },
+    # A missed tracking signal or a failed fetch is repaired here. Startup and
+    # every tracked-item write also queue a deduplicated run.
+    "reconcile_local_archive": {
+        "task": "Reconcile local archive",
+        "schedule": crontab(hour=2, minute=45),
     },
     "purge_expired_discover_caches": {
         "task": "Purge expired Discover caches",

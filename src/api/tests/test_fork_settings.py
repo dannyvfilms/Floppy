@@ -555,6 +555,9 @@ class AdvancedAboutTests(SettingsTestCase):
         ).json()
         self.assertTrue(data["isSuperuser"])
         self.assertIn("imageEnabled", data)
+        self.assertIn("imageConfigured", data)
+        self.assertIn("archiveEnabled", data)
+        self.assertIn("archive", data)
         self.assertIn("serverPort", data)
         self.assertNotIn("csrfToken", data["serverPort"])
         self.assertIn("logs", data["icons"])
@@ -565,6 +568,7 @@ class AdvancedAboutTests(SettingsTestCase):
         for method, name in (
             ("put", "api_settings_image_cache"),
             ("delete", "api_settings_image_cache"),
+            ("post", "api_settings_local_archive"),
             ("put", "api_settings_server_port"),
             ("delete", "api_settings_server_port"),
         ):
@@ -601,6 +605,22 @@ class AdvancedAboutTests(SettingsTestCase):
             self.assertEqual(
                 ApplicationSettings.objects.get(pk=1).image_caching_enabled, enabled
             )
+
+    def test_superuser_queues_local_archive_reconcile(self):
+        from django.test import override_settings
+
+        self.make_superuser()
+        with override_settings(LOCAL_ARCHIVE=True):
+            with patch("app.local_archive.request_reconcile", return_value=True) as queue:
+                response = self.call_api(
+                    "post",
+                    "api_settings_local_archive",
+                    payload={},
+                    headers=self.auth_headers,
+                )
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        queue.assert_called_once_with(retry=True)
+        self.assertIn("archive", response.json())
 
     def test_cache_clear(self):
         response = self.call_api(

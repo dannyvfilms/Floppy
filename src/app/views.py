@@ -455,6 +455,15 @@ def serve_image_cache(request, token):
     return image_cache.serve_cached_image(token, request)
 
 
+@login_not_required
+@require_GET
+def serve_local_archive(request, token):
+    """Serve retained artwork for a tracked entity without provider access."""
+    from app import local_archive
+
+    return local_archive.serve_archived_image(token, request)
+
+
 def home(request):
     """Home page with media items in progress."""
     try:

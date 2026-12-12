@@ -25,6 +25,9 @@ services:
       # Keep DEBUG off in production: the debug toolbar slows every request
       # and disables Django's cached template loader.
       - DEBUG=False
+      # Opt-in durable archive of tracked covers and stored metadata. Back up
+      # the data directory with the database; see docs/architecture/local-archive.md.
+      # - LOCAL_ARCHIVE=true
       # Floppy listens on 8000 by default. To change the internal listener,
       # set FLOPPY_PORT and change the published mapping to the same port.
       # Example:

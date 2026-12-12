@@ -49,6 +49,13 @@ turns every poster into a placeholder.
 With image caching disabled, the browser loads the provider URL directly, so
 offline artwork depends on the browser cache. Floppy still renders the page.
 
+`LOCAL_ARCHIVE=true` makes artwork ownership-driven instead of access-driven:
+tracked covers are fetched in the background and pinned against stale cleanup
+and Clear Cache, so a tracked item's poster survives both an unused cache and a
+provider outage. It also fills missing stored metadata for tracked Items. See
+[local archive](local-archive.md) for the exact tracked scope, retention and
+backup contract.
+
 ## What works from stored data
 
 - Home, the media lists, custom lists, collection, tags, calendar, History and
