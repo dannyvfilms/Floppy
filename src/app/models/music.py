@@ -416,7 +416,9 @@ class ArtistTracker(models.Model):
         default=ReviewVisibility.PRIVATE,
     )
     review_contains_spoilers = models.BooleanField(default=False)
-    review_uuid = models.UUIDField(default=uuid.uuid4, editable=False, db_index=True)
+    review_uuid = models.UUIDField(
+        null=True, blank=True, default=uuid.uuid4, editable=False, db_index=True
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -484,7 +486,9 @@ class AlbumTracker(models.Model):
         default=ReviewVisibility.PRIVATE,
     )
     review_contains_spoilers = models.BooleanField(default=False)
-    review_uuid = models.UUIDField(default=uuid.uuid4, editable=False, db_index=True)
+    review_uuid = models.UUIDField(
+        null=True, blank=True, default=uuid.uuid4, editable=False, db_index=True
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

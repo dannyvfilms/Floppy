@@ -2734,7 +2734,9 @@ class Episode(models.Model):
         default=ReviewVisibility.PRIVATE,
     )
     review_contains_spoilers = models.BooleanField(default=False)
-    review_uuid = models.UUIDField(default=uuid.uuid4, editable=False, db_index=True)
+    review_uuid = models.UUIDField(
+        null=True, blank=True, default=uuid.uuid4, editable=False, db_index=True
+    )
     entry_source = models.CharField(max_length=50, blank=True, default="")
     dropped = models.BooleanField(default=False)
     # A rating for an episode nobody has watched. It is not a play, so the

@@ -157,7 +157,12 @@ class Media(models.Model):
         default=ReviewVisibility.PRIVATE,
     )
     review_contains_spoilers = models.BooleanField(default=False)
-    review_uuid = models.UUIDField(default=uuid.uuid4, editable=False, db_index=True)
+    # Nullable so adding the column on SQLite never remakes the table (a
+    # remake would drop the raw-SQL guard triggers other migrations made);
+    # the Python default and migration backfill assign every row a uuid.
+    review_uuid = models.UUIDField(
+        null=True, blank=True, default=uuid.uuid4, editable=False, db_index=True
+    )
     # How this row was created: a short free-text label. Built-in writers use
     # conventional values ("plex", "jellyfin", "trakt", "manual", …); the user
     # can override it with any text (e.g. "Theatre") from the edit UI. Named

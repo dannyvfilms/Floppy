@@ -377,6 +377,8 @@
     "max_progress": 1,
     "notes": "",
     "progress": 1,
+    "review_contains_spoilers": false,
+    "review_visibility": "private",
     "score": 7.0,
     "status": "In progress"
   },
@@ -405,6 +407,8 @@
       "progress_is_percentage": false,
       "progress_unit": null,
       "reading_time": null,
+      "review_contains_spoilers": false,
+      "review_visibility": "private",
       "scale_max": 10,
       "score": 7.0,
       "start_date": "2025-12-16T12:00:00+00:00",

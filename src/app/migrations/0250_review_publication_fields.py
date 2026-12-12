@@ -29,6 +29,31 @@ REVIEW_MODELS = [
 ]
 
 
+def _identity_triggers():
+    from importlib import import_module
+
+    return import_module("app.migrations.0238_identity_database_triggers")
+
+
+def drop_identity_triggers(apps, schema_editor):
+    """Drop the guard triggers before our table remakes (see install below)."""
+    _identity_triggers().uninstall(apps, schema_editor)
+
+
+def reinstall_identity_triggers(apps, schema_editor):
+    """Reinstall the provider-switch guard triggers after our table remakes.
+
+    Adding the review columns remakes each tracker table on SQLite, and
+    the remake drops the custom guard triggers 0238 installed (they are
+    not indexes Django knows to recreate); worse, renaming a table that
+    another table's trigger body references fails outright. So 0243 drops
+    the triggers first and reinstalls them last; reversing the migration
+    drops them again before the reverse remakes and reinstalls on the way
+    out. The installer is idempotent on SQLite and PostgreSQL alike.
+    """
+    _identity_triggers().install(apps, schema_editor)
+
+
 def assign_review_uuids(apps, schema_editor):
     """Give every existing row its own review uuid.
 
@@ -54,6 +79,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.RunPython(drop_identity_triggers, reinstall_identity_triggers),
         AddFieldIfNotExists(
             model_name="albumtracker",
             name="review_contains_spoilers",
@@ -62,7 +88,9 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="albumtracker",
             name="review_uuid",
-            field=models.UUIDField(db_index=True, default=uuid.uuid4, editable=False),
+            field=models.UUIDField(
+                blank=True, db_index=True, default=uuid.uuid4, editable=False, null=True
+            ),
         ),
         AddFieldIfNotExists(
             model_name="albumtracker",
@@ -85,7 +113,9 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="anime",
             name="review_uuid",
-            field=models.UUIDField(db_index=True, default=uuid.uuid4, editable=False),
+            field=models.UUIDField(
+                blank=True, db_index=True, default=uuid.uuid4, editable=False, null=True
+            ),
         ),
         AddFieldIfNotExists(
             model_name="anime",
@@ -108,7 +138,9 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="artisttracker",
             name="review_uuid",
-            field=models.UUIDField(db_index=True, default=uuid.uuid4, editable=False),
+            field=models.UUIDField(
+                blank=True, db_index=True, default=uuid.uuid4, editable=False, null=True
+            ),
         ),
         AddFieldIfNotExists(
             model_name="artisttracker",
@@ -131,7 +163,9 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="basicmedia",
             name="review_uuid",
-            field=models.UUIDField(db_index=True, default=uuid.uuid4, editable=False),
+            field=models.UUIDField(
+                blank=True, db_index=True, default=uuid.uuid4, editable=False, null=True
+            ),
         ),
         AddFieldIfNotExists(
             model_name="basicmedia",
@@ -154,7 +188,9 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="boardgame",
             name="review_uuid",
-            field=models.UUIDField(db_index=True, default=uuid.uuid4, editable=False),
+            field=models.UUIDField(
+                blank=True, db_index=True, default=uuid.uuid4, editable=False, null=True
+            ),
         ),
         AddFieldIfNotExists(
             model_name="boardgame",
@@ -177,7 +213,9 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="book",
             name="review_uuid",
-            field=models.UUIDField(db_index=True, default=uuid.uuid4, editable=False),
+            field=models.UUIDField(
+                blank=True, db_index=True, default=uuid.uuid4, editable=False, null=True
+            ),
         ),
         AddFieldIfNotExists(
             model_name="book",
@@ -200,7 +238,9 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="comic",
             name="review_uuid",
-            field=models.UUIDField(db_index=True, default=uuid.uuid4, editable=False),
+            field=models.UUIDField(
+                blank=True, db_index=True, default=uuid.uuid4, editable=False, null=True
+            ),
         ),
         AddFieldIfNotExists(
             model_name="comic",
@@ -223,7 +263,9 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="comicissue",
             name="review_uuid",
-            field=models.UUIDField(db_index=True, default=uuid.uuid4, editable=False),
+            field=models.UUIDField(
+                blank=True, db_index=True, default=uuid.uuid4, editable=False, null=True
+            ),
         ),
         AddFieldIfNotExists(
             model_name="comicissue",
@@ -246,7 +288,9 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="episode",
             name="review_uuid",
-            field=models.UUIDField(db_index=True, default=uuid.uuid4, editable=False),
+            field=models.UUIDField(
+                blank=True, db_index=True, default=uuid.uuid4, editable=False, null=True
+            ),
         ),
         AddFieldIfNotExists(
             model_name="episode",
@@ -269,7 +313,9 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="game",
             name="review_uuid",
-            field=models.UUIDField(db_index=True, default=uuid.uuid4, editable=False),
+            field=models.UUIDField(
+                blank=True, db_index=True, default=uuid.uuid4, editable=False, null=True
+            ),
         ),
         AddFieldIfNotExists(
             model_name="game",
@@ -292,7 +338,9 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="manga",
             name="review_uuid",
-            field=models.UUIDField(db_index=True, default=uuid.uuid4, editable=False),
+            field=models.UUIDField(
+                blank=True, db_index=True, default=uuid.uuid4, editable=False, null=True
+            ),
         ),
         AddFieldIfNotExists(
             model_name="manga",
@@ -315,7 +363,9 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="movie",
             name="review_uuid",
-            field=models.UUIDField(db_index=True, default=uuid.uuid4, editable=False),
+            field=models.UUIDField(
+                blank=True, db_index=True, default=uuid.uuid4, editable=False, null=True
+            ),
         ),
         AddFieldIfNotExists(
             model_name="movie",
@@ -338,7 +388,9 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="music",
             name="review_uuid",
-            field=models.UUIDField(db_index=True, default=uuid.uuid4, editable=False),
+            field=models.UUIDField(
+                blank=True, db_index=True, default=uuid.uuid4, editable=False, null=True
+            ),
         ),
         AddFieldIfNotExists(
             model_name="music",
@@ -361,7 +413,9 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="podcast",
             name="review_uuid",
-            field=models.UUIDField(db_index=True, default=uuid.uuid4, editable=False),
+            field=models.UUIDField(
+                blank=True, db_index=True, default=uuid.uuid4, editable=False, null=True
+            ),
         ),
         AddFieldIfNotExists(
             model_name="podcast",
@@ -384,7 +438,9 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="podcastshowtracker",
             name="review_uuid",
-            field=models.UUIDField(db_index=True, default=uuid.uuid4, editable=False),
+            field=models.UUIDField(
+                blank=True, db_index=True, default=uuid.uuid4, editable=False, null=True
+            ),
         ),
         AddFieldIfNotExists(
             model_name="podcastshowtracker",
@@ -407,7 +463,9 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="season",
             name="review_uuid",
-            field=models.UUIDField(db_index=True, default=uuid.uuid4, editable=False),
+            field=models.UUIDField(
+                blank=True, db_index=True, default=uuid.uuid4, editable=False, null=True
+            ),
         ),
         AddFieldIfNotExists(
             model_name="season",
@@ -430,7 +488,9 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="tv",
             name="review_uuid",
-            field=models.UUIDField(db_index=True, default=uuid.uuid4, editable=False),
+            field=models.UUIDField(
+                blank=True, db_index=True, default=uuid.uuid4, editable=False, null=True
+            ),
         ),
         AddFieldIfNotExists(
             model_name="tv",
@@ -453,7 +513,9 @@ class Migration(migrations.Migration):
         AddFieldIfNotExists(
             model_name="video",
             name="review_uuid",
-            field=models.UUIDField(db_index=True, default=uuid.uuid4, editable=False),
+            field=models.UUIDField(
+                blank=True, db_index=True, default=uuid.uuid4, editable=False, null=True
+            ),
         ),
         AddFieldIfNotExists(
             model_name="video",
@@ -469,4 +531,5 @@ class Migration(migrations.Migration):
             ),
         ),
         migrations.RunPython(assign_review_uuids, migrations.RunPython.noop),
+        migrations.RunPython(reinstall_identity_triggers, drop_identity_triggers),
     ]
