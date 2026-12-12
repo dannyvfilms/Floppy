@@ -44,6 +44,8 @@ Configure the server with two environment variables:
   `localhost`, `::1` with any port). This only configures Host validation; it
   does not authenticate clients or configure TLS. Stdio users can leave it
   unset.
+- `FLOPPY_MCP_ALLOWED_ORIGINS` — optional comma-separated browser Origins
+  accepted by the same validation. Leave it unset for non-browser MCP clients.
 
 The Floppy host also publishes these API references:
 
@@ -115,6 +117,47 @@ The MCP endpoint is served at `/mcp`. Host validation is not authentication
 or TLS: do not expose a server holding a user's API token to untrusted clients
 just because its Host is allowed.
 
+For the authenticated hosted endpoint instead of a token-from-the-environment
+server, run the bundled hosted app:
+
+```bash
+FLOPPY_MCP_HOSTED=true \
+FLOPPY_MCP_API_URL=http://127.0.0.1:8000 \
+uv run --no-sync uvicorn floppy_mcp.hosted:app --host 127.0.0.1 --port 9000
+```
+
+## Hosted HTTP endpoint
+
+Set `FLOPPY_MCP_HTTP_ENABLED=true` on a Docker install to start the supervised
+MCP process and expose one stable endpoint at the existing Floppy origin:
+
+```
+https://floppy.example.com/mcp
+```
+
+The endpoint is off by default so small hosts do not pay for an idle process.
+Point an HTTP MCP client at that URL and send the connecting user's app token
+as `Authorization: Bearer <token>`. Create the token under
+Settings → Access & Tokens → App tokens with only the scopes that client needs
+(for example `catalog:read` and `media:write`; list access can be bound to
+specific lists). A read-only token cannot write, and revocation in Access &
+Tokens rejects the next request immediately.
+
+Hosted mode is **manual bearer-token authentication**, not a hosted OAuth
+authorization server. It does not advertise OAuth discovery or accept OAuth
+tokens issued by another service. The container sets `FLOPPY_MCP_API_URL` to
+its own loopback origin, so tool calls and credential validation stay inside
+the same trusted Floppy service even when `FLOPPY_URL` names the public site.
+The process never falls back to `FLOPPY_TOKEN`; each request carries only the
+caller's token, and Streamable HTTP sessions are stateless.
+
+Behind the container's Nginx, set `FLOPPY_MCP_ALLOWED_HOSTS` to the public
+authority the client sends (including a non-standard port if the proxy keeps
+it), for example `floppy.example.com`. The bundled proxy disables buffering and
+keeps the streaming route open, and an unauthenticated or disabled `/mcp`
+returns a JSON 401 or 404 rather than a login redirect. Serve the proxy over
+HTTPS; the container's listener is loopback-only.
+
 ## Agent Skill
 
 The server ships one first-party skill, `floppy-history`, for carefully
@@ -157,6 +200,7 @@ and tells an agent to fall back or stop when an older instance lacks them.
 | `track_media` | Start or update tracking (status/score/progress/dates) |
 | `untrack_media` | Remove a tracked item (or season/episode) |
 | `update_progress` | Increase/decrease progress by one unit |
+| `manage_rewatch` | Read a show/season rewatch run, or start/stop/cancel it by `run_key` |
 | `log_episode_play` | Record a TV episode watch |
 | `log_song_play` | Record a music listen |
 | `log_podcast_play` | Record a podcast episode play |
@@ -164,7 +208,7 @@ and tells an agent to fall back or stop when an older instance lacks them.
 | `manage_list` | Create/rename/delete lists; add/remove tracked items |
 | `manage_tags` | Create/rename/delete tags; tag/untag items |
 | `get_history` | Day-grouped consumption timeline |
-| `get_statistics` | Full statistics dashboard for a date range |
+| `get_statistics` | Full statistics dashboard for a date range, optionally one `media_type` |
 | `run_import` | Queue a one-off library import (mal/anilist/kitsu/steam) |
 | `get_task_status` | Poll a background task (import, bulk play, sync, ...) |
 | `manage_settings` | Read/update user preferences |

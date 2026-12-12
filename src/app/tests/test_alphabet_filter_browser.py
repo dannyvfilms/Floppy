@@ -42,10 +42,6 @@ def settled_box(page, selector):
 class AlphabetBrowserTests(SerialStaticLiveServerTestCase):
     """Use real Django responses, bundled React and the existing HTMX runtime."""
 
-    # Browser layout can overshoot on very short viewports in hosted Chromium.
-    # Keep this acceptance test running as a diagnostic until the rail's
-    # responsive positioning and clipping behavior are verified and repaired.
-    @tag("flaky_alphabet_rail")
     def test_alphabet_navigation_fallback_themes_and_lifecycle(self):
         """Check desktop/mobile, current form state, remounts and unchanged results."""
         cache.clear()
@@ -186,6 +182,46 @@ class AlphabetBrowserTests(SerialStaticLiveServerTestCase):
                     page.screenshot(
                         path=str(Path(screenshots) / f"{theme}-{scheme}-react.png")
                     )
+
+            # Card hydration can replace the first poster without resizing the
+            # grid. Verify that the rail follows such a change and recovers.
+            grid_before_probe = page.locator(".media-grid").bounding_box()
+            probe_top = page.evaluate(
+                """() => {
+                  const grid = document.querySelector('.media-grid');
+                  const poster = grid.querySelector('img').getBoundingClientRect();
+                  const top = Math.ceil(poster.top) + 7;
+                  const probe = document.createElement('img');
+                  probe.dataset.alphabetAnchorProbe = 'true';
+                  probe.alt = '';
+                  probe.style.cssText = `position: fixed; top: ${top}px; left: 0; width: 1px; height: 1px;`;
+                  grid.prepend(probe);
+                  return top;
+                }"""
+            )
+            page.wait_for_function(
+                "top => Math.abs(document.querySelector('.alphabet-rail').getBoundingClientRect().top - top) <= 1",
+                arg=probe_top,
+            )
+            grid_after_probe = page.locator(".media-grid").bounding_box()
+            for dimension in grid_before_probe:
+                self.assertAlmostEqual(
+                    grid_before_probe[dimension], grid_after_probe[dimension], delta=1
+                )
+            page.locator('[data-alphabet-anchor-probe="true"]').evaluate(
+                "probe => probe.remove()"
+            )
+            page.wait_for_function(
+                """() => {
+                  const rail = document.querySelector('.alphabet-rail');
+                  const grid = document.querySelector('.media-grid');
+                  const poster = grid.querySelector('img')?.getBoundingClientRect();
+                  const anchor = poster?.width && poster?.height
+                    ? poster.top : grid.getBoundingClientRect().top;
+                  return Math.abs(rail.getBoundingClientRect().top
+                    - Math.max(96, Math.ceil(anchor))) <= 1;
+                }"""
+            )
 
             # Check visible glyph ink, not its full-width Unicode advance box.
             glyph = Image.open(

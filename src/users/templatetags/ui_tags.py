@@ -448,13 +448,24 @@ def _button_attrs(attrs):
     return kept
 
 
-@register.simple_tag
-def progress_changer(media, csrf_token=""):
+@register.simple_tag(takes_context=True)
+def progress_changer(context, media, csrf_token="", library_card=False):
     """Render the shared quick progress controls with a working server fallback."""
+    from django.middleware.csrf import get_token
+
     from app.media_card_model import progress_changer_model
 
+    if not csrf_token:
+        request = context.get("request")
+        if request is not None:
+            try:
+                csrf_token = get_token(request)
+            except (AttributeError, TypeError):
+                csrf_token = ""
     return render_to_string("users/components/progress_changer.html", {
-        "props": progress_changer_model(media, csrf_token),
+        "props": progress_changer_model(
+            media, csrf_token, library_card=library_card,
+        ),
         "props_id": f"progress-changer-{uuid4().hex}",
     })
 

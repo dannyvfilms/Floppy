@@ -892,6 +892,7 @@ source = { editable = "mcp_server" }
 dependencies = [
     { name = "httpx" },
     { name = "mcp" },
+    { name = "starlette" },
 ]
 
 [package.optional-dependencies]
@@ -910,6 +911,7 @@ requires-dist = [
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24" },
     { name = "pyyaml", marker = "extra == 'dev'", specifier = ">=6.0" },
     { name = "respx", marker = "extra == 'dev'", specifier = ">=0.21" },
+    { name = "starlette", specifier = ">=0.37" },
 ]
 provides-extras = ["dev"]
 
