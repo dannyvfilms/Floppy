@@ -18,6 +18,7 @@ const defaultLabels = {
  */
 export function ProgressDialog({
   visible = true,
+  renderSheet,
   title,
   model,
   labels,
@@ -32,6 +33,25 @@ export function ProgressDialog({
   const colors = { ...progressFallbackPalette, ...palette };
   const text = { ...defaultLabels, ...labels };
   const canCancel = Boolean(model?.runKey && onCancelRewatch);
+  const cancel = canCancel
+    ? <Pressable accessibilityRole="button"
+      accessibilityState={{ busy: cancelling, disabled: cancelling }}
+      disabled={cancelling}
+      onPress={() => onCancelRewatch()}
+      style={({ focused }) => [styles.cancel, focused && colors.focusStyle]}>
+      <Text style={[styles.cancelText, { color: cancelling ? colors.textMuted : colors.textSecondary }]}>
+        {cancelling ? text.cancelling : text.cancelRewatch}
+      </Text>
+    </Pressable>
+    : null;
+  const breakdown = <ProgressBreakdown model={model}
+    labels={labels}
+    palette={colors}
+    status={status}
+    cancelling={cancelling}
+    onOpenSeason={onOpenSeason}
+    onOpenEpisode={onOpenEpisode} />;
+  if (renderSheet) return renderSheet({ open: visible, title, onClose, children: <>{cancel}{breakdown}</> });
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={() => onClose?.()}>
     <View style={styles.root}>
       <Pressable accessible={false}
@@ -51,27 +71,11 @@ export function ProgressDialog({
               style={({ focused }) => [styles.close, focused && colors.focusStyle]}>
               <Text style={[styles.closeText, { color: colors.textMuted }]}>×</Text>
             </ModalCloseButton>
-            {canCancel
-              ? <Pressable accessibilityRole="button"
-                accessibilityState={{ busy: cancelling, disabled: cancelling }}
-                disabled={cancelling}
-                onPress={() => onCancelRewatch()}
-                style={({ focused }) => [styles.cancel, focused && colors.focusStyle]}>
-                <Text style={[styles.cancelText, { color: cancelling ? colors.textMuted : colors.textSecondary }]}>
-                  {cancelling ? text.cancelling : text.cancelRewatch}
-                </Text>
-              </Pressable>
-              : null}
+            {cancel}
           </View>
         </View>
         <ScrollView style={styles.bodyWrap} contentContainerStyle={styles.body}>
-          <ProgressBreakdown model={model}
-            labels={labels}
-            palette={colors}
-            status={status}
-            cancelling={cancelling}
-            onOpenSeason={onOpenSeason}
-            onOpenEpisode={onOpenEpisode} />
+          {breakdown}
         </ScrollView>
       </View>
     </View>

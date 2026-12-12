@@ -19,6 +19,10 @@ async function loadRenderer() {
       export { default as React, act } from 'react';
       export { createRoot } from 'react-dom/client';
       export { renderToStaticMarkup } from 'react-dom/server';
+      export { ListForm } from './frontend/ui/ListFormView';
+      export { ListInformationModal } from './frontend/ui/ListInformation';
+      export { CollectionCopyDialog } from './frontend/ui/CollectionCopies';
+      export { ProgressDialog } from './frontend/ui/ProgressDialog';
       export { ListDestinationRows } from './frontend/ui/ListsFormView';
       export { useDiscoverSurface } from './expo/app/surfaces/DiscoverSlot';
       export { ExpandableRow } from './frontend/ui/GroupedRows';
@@ -43,7 +47,7 @@ async function loadRenderer() {
 
 const {
   React, act, createRoot, renderToStaticMarkup, DetailView, ExpandableRow, setActiveAuthSession,
-  ListDestinationRows, useDiscoverSurface,
+  ListDestinationRows, useDiscoverSurface, ListForm, ListInformationModal, CollectionCopyDialog, ProgressDialog,
   loadDetailModel, featureIdentity, useDetailFeatures, loadCollectionEntries,
 } = await loadRenderer();
 
@@ -201,4 +205,29 @@ test('a late Discover load or save cannot replace a reopened list picker', async
   await open('Third');
   await act(async () => requests[2].resolve({}));
   assert.equal(picker().picker.title, 'Third');
+});
+
+test('browse sheets keep their content and dismissal with exactly one host', () => {
+  const onClose = () => {};
+  for (const [component, props, title, editor, content] of [
+    [ListForm, { mode: 'edit', list: { name: 'Films' } }, 'Edit List', true, 'Films'],
+    [ListForm, {}, 'Create New List', true, 'Visibility'],
+    [ListInformationModal, { open: true, itemsCount: 7 }, 'List Information', false, 'Total items'],
+    [CollectionCopyDialog, { visible: true, item: { title: 'Pilot' } }, 'Collection Entry', true, 'Pilot'],
+    [ProgressDialog, { title: 'Pilot', model: { runKey: 'a' }, onCancelRewatch() {} }, 'Pilot', false, 'Cancel rewatch'],
+  ]) {
+    let calls = 0;
+    const renderSheet = sheet => {
+      calls += 1;
+      assert.equal(sheet.open, true);
+      assert.equal(sheet.title, title);
+      assert.equal(sheet.onClose, onClose);
+      assert.equal(Boolean(sheet.editor), editor);
+      return sheet.children;
+    };
+    const markup = renderToStaticMarkup(React.createElement(component, { palette: {}, onClose, renderSheet, ...props }));
+    assert.equal(calls, 1);
+    assert.ok(markup.includes(content), title);
+    assert.doesNotMatch(markup, /role="dialog"/);
+  }
 });

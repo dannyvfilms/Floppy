@@ -371,6 +371,7 @@ export function CollectionContextCard({ context, palette: suppliedPalette, varia
 export function CollectionCopyDialog({
   visible = false,
   embedded = false,
+  renderSheet,
   item,
   context,
   showExisting = true,
@@ -406,7 +407,7 @@ export function CollectionCopyDialog({
   if (!item) return null;
   const completeness = item.completeness;
   const content = <>
-        <ScrollView style={styles.dialogScroll} contentContainerStyle={[styles.dialogContent, embedded && { gap: sectionSpacing(viewport.width) }]}
+        <ScrollView style={styles.dialogScroll} contentContainerStyle={[styles.dialogContent, (embedded || renderSheet) && { gap: sectionSpacing(viewport.width) }]}
           keyboardShouldPersistTaps="handled">
           {context !== undefined ? <CollectionContextCard context={context} palette={palette} /> : null}
           {!embedded ? <View style={styles.itemHeader}>
@@ -454,6 +455,8 @@ export function CollectionCopyDialog({
             palette={palette} busy={busy} disabled={busy} onPress={onSave} /></View> : null}
         </View>
   </>;
+  if (renderSheet) return renderSheet({ open: visible, title: labels.title, onClose, editor: true,
+    children: <View style={styles.embedded}>{content}</View> });
   if (embedded) return <View style={styles.embedded}>{content}</View>;
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
     <View style={[styles.overlay, { backgroundColor: palette.overlay }]}>

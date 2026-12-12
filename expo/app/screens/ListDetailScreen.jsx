@@ -1,3 +1,5 @@
+import { renderSelectRowPicker } from '../surfaces/SelectRowPicker';
+import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Linking, Modal, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Screen } from '../components/Screen';
@@ -1317,7 +1319,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
         onBrowse={() => navigate?.('Search', { query: '' })} />}
       footer={<ListPeople people={list.people} palette={LIST_PALETTE} onOpen={openPerson} />}
       dialogs={<>
-        <ListInformationModal
+        <ListInformationModal renderSheet={renderBrowseSheet}
           open={infoOpen}
           onClose={() => setInfoOpen(false)}
           palette={LIST_PALETTE}
@@ -1345,7 +1347,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
           onRemoveMember={removeMember}
           onOpenLink={openShareLink} />
 
-        {editOpen ? <ListForm
+        {editOpen ? <ListForm renderSheet={renderBrowseSheet} renderSelectPicker={renderSelectRowPicker}
           key={list.id || 'edit'}
           mode="edit"
           list={editList}

@@ -1,3 +1,4 @@
+import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CollectionView } from '../../../frontend/pages/CollectionView';
 import { CollectionCopyDialog } from '../../../frontend/ui/CollectionCopies';
@@ -526,7 +527,7 @@ export default function CollectionScreen({ navigate }) {
       onLoadMore={loadMore}
       onLoadMoreGroup={loadMoreGroup}
       onOpenCopy={item => openCopy(items.find(entry => entry.id === item.id) || item)}>
-      <CollectionCopyDialog
+      <CollectionCopyDialog renderSheet={renderBrowseSheet}
         renderSelectPicker={renderSelectRowPicker}
         visible={!!selectedItem}
         item={selectedItem}

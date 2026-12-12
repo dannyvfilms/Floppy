@@ -77,3 +77,7 @@ The default sheet example remains available with `EXPO_PUBLIC_SHEET_PREVIEW=1`.
 Use `EXPO_PUBLIC_SHEET_PREVIEW=discover` to compare the Discover list destination
 sheet. Picking a sample list dismisses the sheet and displays the chosen name
 without making a request.
+
+### Browse fixtures and multiple screens
+
+Set `EXPO_PUBLIC_BROWSE_PREVIEW` to `info`, `edit`, `progress` or `copy` before starting Metro to inspect local examples. Clear it for normal routing. When a simulator has multiple displays, use `xcrun simctl io <device> enumerate` and set `FLOPPY_IOS_DEVICE` to its UDID and `FLOPPY_IOS_DISPLAY` to the active display UUID for `scripts/native_shots.sh`. Inspect the resulting frame to confirm the pose.
