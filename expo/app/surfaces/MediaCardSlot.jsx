@@ -587,6 +587,7 @@ const SlotCard = React.memo(function SlotCard({
 export default function MediaCardSlot({
   items = [],
   onProgressUpdate,
+  onRate,
   onOpenDetail,
   onOpenLink,
   readOnly = false,
@@ -653,6 +654,9 @@ export default function MediaCardSlot({
     if (!hasMediaCardTransport()) return;
     try {
       await saveScore(item.model.identity, score);
+      // The host surface may need the saved rating (Home reloads the row the
+      // card came from, so a filtered row drops the item just rated).
+      try { await onRate?.(item, score); } catch (error) { /* the rating itself saved */ }
     } catch (error) {
       setRatings(current => {
         const next = { ...current };
