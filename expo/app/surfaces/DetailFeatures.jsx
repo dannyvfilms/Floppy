@@ -12,7 +12,6 @@ import { CollectionCopyDialog, collectionSeasonEpisodes } from '../../../fronten
 import { renderSelectRowPicker } from './SelectRowPicker';
 import { brightAccent } from './brightAccent';
 import { renderMonthYearWheels, renderNumberWheel, renderTimeWheels } from './TrackDatePanels';
-import { ListsForm } from '../../../frontend/ui/ListsFormView';
 import { getActiveAuthSession } from '../data/authSession';
 import { AdaptivePresentationSheet, renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { TrackPresentation } from './TrackPresentation';
@@ -26,10 +25,7 @@ import { TagAssignmentDialog } from '../../../frontend/ui/TagManagement';
 import { TrackDialog } from '../../../frontend/ui/TrackDialog';
 import { RequestPanel } from '../../../frontend/ui/IntegrationPanels';
 import {
-  applyListToggle,
   initialTrackValues,
-  listsMembership,
-  normalizeListsModel,
   normalizeTrackForm,
 } from '../../../frontend/ui/mediaCardForms';
 import {
@@ -46,11 +42,10 @@ import {
 import { DetailTrackingHistory } from '../../../frontend/ui/DetailSecondary';
 import { DetailEpisodeHeader } from '../../../frontend/ui/DetailEpisode';
 import { ArtworkPicker, EditionPicker } from '../../../frontend/ui/ArtworkPicker';
-import { createListTransport } from '../data/listTransport';
 import { pickCoverImage } from '../data/imagePicker';
 import { formatUserDate } from '../data/userDate';
 import { floppyEditionOptions } from '../../../frontend/ui/floppyIdentity';
-import { listLabels } from './MediaCardSlot';
+import { ListsAction } from './MediaCardSlot';
 import {
   identityKey as detailIdentityKey,
   mediaPath,
@@ -95,7 +90,6 @@ import {
 import {
   createTag,
   deleteTrack,
-  loadLists,
   loadTags,
   loadTrack,
   loadEpisodeRuntime,
@@ -106,7 +100,6 @@ import {
   saveTrack,
   setDiscoverHidden,
   setTags,
-  toggleList,
   unwatchEpisode,
 } from './mediaCardTransport';
 import { badgePalette, mediaCardPalette, palette as themePalette, progressDetailPalette, ratingPalette, spacing } from '../theme';
@@ -777,29 +770,9 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   }, [createAndApplyTag, dialog.data, identity]);
 
   // Lists for the page item, or for an issue's own identity.
-  const openLists = useCallback(async (target = identity, itemTitle = title) => {
-    const blank = { membership: {}, model: null, pending: {}, errors: {} };
-    setDialog({ kind: 'lists', busy: true, error: '', target, data: { status: 'loading', ...blank } });
-    try {
-      const data = normalizeListsModel(await loadLists(target, itemTitle));
-      setDialog({ kind: 'lists', busy: false, error: '', target, data: { ...blank, status: 'ready', model: data, membership: listsMembership(data) } });
-    } catch {
-      setDialog({ kind: 'lists', busy: false, error: '', target, data: { status: 'error', ...blank } });
-    }
+  const openLists = useCallback((target = identity, itemTitle = title) => {
+    setDialog({ kind: 'lists', target, mediaTitle: itemTitle });
   }, [identity, title]);
-
-  const toggleListMembership = useCallback(async list => {
-    const data = dialog.data;
-    if (!data || data.pending[list.id]) return;
-    const patch = value => setDialog(current => ({ ...current, data: { ...current.data, ...value(current.data) } }));
-    patch(current => ({ pending: { ...current.pending, [list.id]: true }, errors: { ...current.errors, [list.id]: '' } }));
-    try {
-      const result = await toggleList(dialog.target || identity, list.id, Boolean(data.membership[list.id]));
-      patch(current => ({ membership: applyListToggle(current.membership, list.id, result.hasItem), pending: { ...current.pending, [list.id]: false } }));
-    } catch (cause) {
-      patch(current => ({ pending: { ...current.pending, [list.id]: false }, errors: { ...current.errors, [list.id]: cause?.message || listLabels.toggleFailed } }));
-    }
-  }, [dialog.data, dialog.target, identity]);
 
   const openNotes = useCallback(note => {
     const target = note || ('noteTarget' in tracking ? tracking.noteTarget : tracking.tracking && {
@@ -1323,27 +1296,10 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
         </View>
       </View>)}
     </MediaCardActionHost>
-    <AdaptivePresentationSheet isPresented={dialog.kind === 'lists'} onDismiss={closeDialog} onClose={closeDialog}
+    <AdaptivePresentationSheet isPresented={dialog.kind === 'lists'} snapPoints={['full']} onDismiss={closeDialog} onClose={closeDialog}
       title="Lists" titleColor={formPalette.text} containerColor={themePalette.sidebar}>
-      {dialog.kind === 'lists' && dialog.data ? <ListsForm
-        model={dialog.data.model}
-        membership={dialog.data.membership}
-        tag=""
-        status={dialog.data.status}
-        pending={dialog.data.pending}
-        errors={dialog.data.errors}
-        labels={listLabels}
-        palette={formPalette}
-        showHeader={false}
-        embedded
-        onTagChange={() => {}}
-        onRetry={() => openLists(dialog.target || identity)}
-        onCreate={async name => {
-          await createListTransport().create({ name });
-          await openLists(dialog.target || identity);
-        }}
-        onClose={closeDialog}
-        onToggle={toggleListMembership} /> : null}
+      {dialog.kind === 'lists' ? <ListsAction key={detailIdentityKey(dialog.target)}
+        action={{ media: dialog.target, mediaTitle: dialog.mediaTitle }} onClose={closeDialog} /> : null}
     </AdaptivePresentationSheet>
     {progress.data ? <ProgressDialog renderSheet={renderBrowseSheet}
       visible={progress.open}

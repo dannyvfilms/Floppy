@@ -258,3 +258,5 @@ See `frontend/ui/CalendarLinks.jsx` for responsive switches and `frontend/ui/Lis
 ### Browse sheets
 
 Use `renderBrowseSheet` in `expo/app/components/AdaptivePresentationSheet.jsx` for native list, progress and copy dialogs. Read panels use sheet scrolling. Editors provide their own scroll view and footer. Keep the action and dismissal callbacks in the feature.
+
+Membership editing on People, Media Details and cards uses ListsAction in `expo/app/surfaces/MediaCardSlot.jsx`. The transport in `expo/app/surfaces/mediaCardTransport.js` joins all pages of membership IDs to editable lists. `GET /api/v1/lists/?editable=1` limits results to manual lists owned or edited by the caller and respects token write bindings before pagination. Omit the parameter to browse all visible lists. Mutations retain their own checks.

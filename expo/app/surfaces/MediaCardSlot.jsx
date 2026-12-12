@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, FlatList, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, FlatList, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
 import { createListTransport } from '../data/listTransport';
 import { identityKey } from '../data/detailTransportCore';
@@ -32,6 +32,7 @@ import {
   deleteTrack,
   hasMediaCardTransport,
   loadLists,
+  loadPersonLists,
   loadTrack,
   loadTrackTabs,
   reorderListItem,
@@ -43,6 +44,7 @@ import {
   setDiscoverHidden,
   setTags,
   toggleList,
+  togglePersonList,
 } from './mediaCardTransport';
 
 export const surface = {
@@ -162,9 +164,10 @@ function updateTab(tabs, id, updater) {
   return tabs.map(tab => (tab.id === id ? updater(tab) : tab));
 }
 
-function ListsAction({ action, onClose }) {
+export function ListsAction({ action, onClose }) {
   const transportReady = hasMediaCardTransport();
   const identity = action?.media || null;
+  const person = identity?.kind === 'person';
   const [model, setModel] = useState(null);
   const [status, setStatus] = useState('loading');
   const [membership, setMembership] = useState({});
@@ -178,7 +181,8 @@ function ListsAction({ action, onClose }) {
     let alive = true;
     setStatus('loading');
     setErrors({});
-    loadLists(identity, action.mediaTitle || identity.title || '')
+    const load = person ? loadPersonLists : loadLists;
+    load(identity, action.mediaTitle || identity.title || '')
       .then(data => {
         if (!alive) return;
         const next = normalizeListsModel(data);
@@ -188,7 +192,8 @@ function ListsAction({ action, onClose }) {
       })
       .catch(() => { if (alive) setStatus('error'); });
     return () => { alive = false; };
-  }, [attempt, transportReady, identity?.mediaType, identity?.source, identity?.mediaId, action?.mediaTitle]);
+  }, [attempt, transportReady, person, identity?.personId, identity?.mediaType, identity?.source,
+    identity?.mediaId, identity?.seasonNumber, identity?.episodeNumber, action?.mediaTitle]);
 
   async function toggle(list) {
     if (pending[list.id]) return;
@@ -196,7 +201,8 @@ function ListsAction({ action, onClose }) {
     setErrors(current => ({ ...current, [list.id]: '' }));
     try {
       const has = Boolean(membership[list.id]);
-      const data = await toggleList(identity, list.id, has);
+      const update = person ? togglePersonList : toggleList;
+      const data = await update(identity, list.id, has);
       setMembership(current => applyListToggle(current, list.id, data.hasItem));
     } catch (error) {
       setErrors(current => ({ ...current, [list.id]: error.message || listLabels.toggleFailed }));
@@ -209,14 +215,15 @@ function ListsAction({ action, onClose }) {
     return <SignInPrompt />;
   }
 
-  return <ListsForm
+  return <ListsForm renderSelectPicker={renderSelectRowPicker}
     model={model}
     membership={membership}
     tag={tag}
     status={status}
     pending={pending}
     errors={errors}
-    labels={listLabels}
+    labels={person ? { ...listLabels, addTo: 'Add person to %s', removeFrom: 'Remove person from %s',
+      createPlaceholder: 'Favourite actors' } : listLabels}
     palette={formPalette}
     showHeader={false}
     embedded
@@ -835,14 +842,16 @@ export default function MediaCardSlot({
       onDismiss={() => setPendingAction(null)} onClose={() => setPendingAction(null)}
       title={pendingAction?.modal === 'track' ? 'Tracking' : 'Lists'} titleColor={formPalette.text}
       containerColor={palette.sidebar}
+      // The membership editor pins its footer. Android's half detent clips
+      // the lower half of a full-size host, including those actions.
+      snapPoints={pendingAction?.modal === 'lists' ? ['full'] : undefined}
       railItems={pendingAction?.modal === 'track' ? trackRail : null} railValue={trackTab} onRailChange={setTrackTab}>
       {({ rail }) => pendingAction?.modal === 'track' ? <View style={{ flex: 1, paddingHorizontal: 16 }}>
         <TrackAction key={pendingAction?.target || 'track'} action={pendingAction} onClose={() => setPendingAction(null)}
           railTabs={rail} activeTab={trackTab} onTabChange={setTrackTab} onTabs={setTrackTabs} />
-      </View> : pendingAction?.modal === 'lists' ? <ScrollView keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}>
+      </View> : pendingAction?.modal === 'lists' ?
         <ListsAction key={pendingAction?.target || 'lists'} action={pendingAction} onClose={() => setPendingAction(null)} />
-      </ScrollView> : null}
+        : null}
     </AdaptivePresentationSheet>}
     <MediaCardActionHost action={pendingAction} open={!!pendingAction && !['track', 'lists'].includes(pendingAction.modal)} labels={labels}
       palette={mediaCardPalette} onClose={() => setPendingAction(null)}>

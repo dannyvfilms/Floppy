@@ -19,6 +19,7 @@ async function loadRenderer() {
       export { default as React, act } from 'react';
       export { createRoot } from 'react-dom/client';
       export { renderToStaticMarkup } from 'react-dom/server';
+      export { ListsAction } from './expo/app/surfaces/MediaCardSlot';
       export { ListForm } from './frontend/ui/ListFormView';
       export { ListInformationModal } from './frontend/ui/ListInformation';
       export { CollectionCopyDialog } from './frontend/ui/CollectionCopies';
@@ -47,7 +48,7 @@ async function loadRenderer() {
 
 const {
   React, act, createRoot, renderToStaticMarkup, DetailView, ExpandableRow, setActiveAuthSession,
-  ListDestinationRows, useDiscoverSurface, ListForm, ListInformationModal, CollectionCopyDialog, ProgressDialog,
+  ListsAction, ListDestinationRows, useDiscoverSurface, ListForm, ListInformationModal, CollectionCopyDialog, ProgressDialog,
   loadDetailModel, featureIdentity, useDetailFeatures, loadCollectionEntries,
 } = await loadRenderer();
 
@@ -230,4 +231,41 @@ test('browse sheets keep their content and dismissal with exactly one host', () 
     assert.ok(markup.includes(content), title);
     assert.doesNotMatch(markup, /role="dialog"/);
   }
+});
+
+test('list membership filters a person and ignores a previous title response', async t => {
+  const doc = installFakeDom();
+  const root = createRoot(doc.createElement('div'));
+  const deferred = [];
+  const calls = [];
+  const lists = [
+    { id: 1, name: 'Weekend', owner: { username: 'me' }, tags: ['Family'] },
+    { id: 2, name: 'Classics', owner: { username: 'me' }, tags: ['Cinema'] },
+  ];
+  setActiveAuthSession({ user: { username: 'me' }, request: async (path, options) => {
+    calls.push([path, options.method]);
+    if (path === '/api/v1/lists/') return { results: lists };
+    if (options.method === 'GET') return new Promise(resolve => deferred.push(resolve));
+    return null;
+  } });
+  t.after(async () => { await act(async () => root.unmount()); setActiveAuthSession(null); });
+  let form;
+  function Probe({ media }) {
+    form = ListsAction({ action: { media }, onClose() {} });
+    return null;
+  }
+  const show = media => act(async () => root.render(React.createElement(Probe, { key: media.kind, media })));
+  await show({ kind: 'media', mediaType: 'movie', source: 'tmdb', mediaId: '5' });
+  await show({ kind: 'person', source: 'tmdb', personId: '7' });
+  await act(async () => deferred[1]({ results: [{ list_id: 1 }] }));
+  await act(async () => deferred[0]({ results: [] }));
+  assert.equal(form.props.membership['1'], true);
+  await act(async () => form.props.onTagChange('Cinema'));
+  const html = renderToStaticMarkup(React.cloneElement(form, { renderSelectPicker: () => null }));
+  assert.match(html, /Classics/);
+  assert.doesNotMatch(html, /Weekend/);
+  assert.match(html, /Add person to Classics/);
+  await act(async () => form.props.onToggle(form.props.model.lists[1]));
+  assert.deepEqual(calls.at(-1), ['/api/v1/people/tmdb/7/lists/2/', 'PUT']);
+  assert.equal(form.props.membership['2'], true);
 });

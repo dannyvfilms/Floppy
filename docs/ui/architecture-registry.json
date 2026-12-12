@@ -1316,16 +1316,16 @@
       "register": "MEDIA-CARD",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Desktop and phone Chromium inspected the membership form fixture. ListDestinationRows is for the single-destination Expo picker. The browser adapter retains its React ModalHost; Expo web uses the Detail presentation sheet. The new card sheet has not had a browser interaction pass."
+          "status": "verified",
+          "evidence": "ListsForm.web adapter in desktop and phone Chromium with local JSON. Changed tags and reset to All lists. Single-destination Discover remains an Expo consumer."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Inspected in the Expo shell on 16 Pro and Duo cover with local data."
+          "evidence": "Inspected in the Expo shell on 16 Pro and Duo cover with local data. Checked grouped tag picker and footer on the membership sheet."
         },
         "android": {
           "status": "verified",
-          "evidence": "Inspected in the Expo shell on API 35 with local data."
+          "evidence": "Inspected in the Expo shell on API 35 with local data. Checked grouped tag picker and footer on the membership sheet."
         }
       }
     },

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from './Button';
-import { RowGroup, GroupedRow, GroupedTextRow } from './GroupedRows';
+import { RowGroup, GroupedRow, GroupedSelectRow, GroupedTextRow } from './GroupedRows';
 import { sectionSpacing } from './sectionSpacing';
 import { FormError, FormHeader, FormSelect, FormStatus, FormTextField } from './MediaCardFormControls';
 import { ALL_LISTS, listsCount, listsCountLabel, visibleLists } from './mediaCardForms';
@@ -81,6 +81,7 @@ export function ListsForm({
   onClose,
   showHeader = true,
   embedded = false,
+  renderSelectPicker,
   closeRef,
   nativeID,
 }) {
@@ -95,7 +96,7 @@ export function ListsForm({
   const count = model ? listsCount(model, membership) : 0;
   const countLabel = listsCountLabel(labels, count);
   const tagOptions = model?.tags?.length
-    ? [{ value: ALL_LISTS, label: labels.allLists }, ...model.tags.map(entry => ({ value: entry, label: entry }))]
+    ? [{ value: ALL_LISTS, label: labels.allLists, displayLabel: labels.allLists }, ...model.tags.map(entry => ({ value: entry, label: entry }))]
     : [];
 
   async function submitCreate() {
@@ -136,16 +137,18 @@ export function ListsForm({
   if (embedded) {
     const ready = status === 'ready' && model;
     const ghostFooter = { ...palette, ghost };
-    return <View nativeID={nativeID} style={styles.embedded}>
-      <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll}
+    return <View nativeID={nativeID} style={[StyleSheet.absoluteFill, styles.embedded]}>
+      <ScrollView keyboardShouldPersistTaps="handled" style={styles.embeddedScroll} nestedScrollEnabled
         contentContainerStyle={{ gap: sectionSpacing(width), paddingBottom: 8 }}>
         {status === 'loading' ? <FormStatus message={labels.loading} tone="loading" palette={palette} /> : null}
         {status === 'error' ? <View style={styles.stack}>
           <FormError message={text(labels, 'loadFailed')} palette={palette} />
           <Button label={labels.retry} tone="surface" onPress={onRetry} palette={palette} />
         </View> : null}
-        {ready && tagOptions.length ? <FormSelect label={labels.filterByTag} value={tag} options={tagOptions}
-          onChange={value => onTagChange?.(value)} palette={palette} /> : null}
+        {ready && tagOptions.length ? <RowGroup palette={palette}>
+          <GroupedSelectRow label={labels.filterByTag} value={tag} options={tagOptions} palette={palette}
+            renderPicker={renderSelectPicker} onChange={event => onTagChange?.(event.target.value)} />
+        </RowGroup> : null}
         {ready && shown.length ? <RowGroup title={count > 0 ? countLabel : undefined} palette={palette}>
           {shown.map(list => {
             const has = Boolean(membership[list.id]);
@@ -233,7 +236,8 @@ const styles = StyleSheet.create({
   rowError: { flexBasis: '100%', fontSize: 12, lineHeight: 17 },
   empty: { fontSize: 13 },
   footer: { flexDirection: 'row', gap: 8 },
-  embedded: { flex: 1, paddingHorizontal: 16 },
+  embedded: { paddingHorizontal: 16 },
+  embeddedScroll: { flex: 1 },
   rowAction: { marginLeft: 'auto', alignSelf: 'center' },
   embeddedFooter: { flexDirection: 'row', gap: 8, paddingTop: 12, paddingBottom: 8 },
   footerStack: { gap: 12 },

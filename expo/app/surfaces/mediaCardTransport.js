@@ -1,3 +1,4 @@
+import { fetchAllPages } from '../data/listTransportCore.js';
 import { libraryTrackingPath } from '../data/libraryTransportCore.js';
 import { collectionCopySummary, episodeActionPath, floppyModel, mediaPath } from '../data/detailTransportCore.js';
 import { getActiveAuthSession } from '../data/authSession.js';
@@ -500,26 +501,32 @@ export async function loadTrackTabs(identity, preloadedDetail) {
   ]);
 }
 
-export async function loadLists(identity, title) {
+// Item and person pickers use different membership endpoints, but share
+// editable lists, tags and pagination. Older servers ignore the query filter.
+async function membershipModel(itemId, title, path) {
   const [all, membership] = await Promise.all([
-    request('/api/v1/lists/', { query: { limit: 200 } }),
-    request(`${mediaPath(identity)}/lists/`, { query: { limit: 200 } }),
+    fetchAllPages(request, '/api/v1/lists/', { editable: 1 }),
+    fetchAllPages(request, path),
   ]);
-  const memberIds = new Set(resultList(membership).map(entry => String(entry.list_id)));
-  return {
-    itemId: identity.itemId || identity.mediaId,
-    title: title || identity.title || '',
-    lists: resultList(all).map(list => ({
+  const username = activeAuth()?.user?.username;
+  const memberIds = new Set(membership.results.map(entry => String(entry.list_id)));
+  const lists = all.results
+    .filter(list => !list.is_smart && (!username || list.owner?.username === username
+      || list.collaborators?.some(member => member.username === username)))
+    .map(list => ({
       id: String(list.id),
       name: list.name,
       hasItem: memberIds.has(String(list.id)),
-      tags: [],
-    })),
-    tags: [],
-    selectedTag: '',
-    toggleUrl: '',
-    csrfToken: config.csrfToken,
-  };
+      tags: (Array.isArray(list.tags) ? list.tags : [])
+        .filter(tag => typeof tag === 'string' && tag.trim()).map(tag => tag.trim()),
+    }));
+  const tags = [...new Set(lists.flatMap(list => list.tags))]
+    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  return { itemId, title, lists, tags, selectedTag: '' };
+}
+
+export function loadLists(identity, title) {
+  return membershipModel(identity.itemId || identity.mediaId, title || identity.title || '', `${mediaPath(identity)}/lists/`);
 }
 
 export async function toggleList(identity, listId, hasItem) {
@@ -530,33 +537,9 @@ export async function toggleList(identity, listId, hasItem) {
   return { hasItem: !hasItem };
 }
 
-function canEditList(list) {
-  const username = getActiveAuthSession()?.user?.username || '';
-  if (!username) return false;
-  return list.owner?.username === username
-    || (Array.isArray(list.collaborators) && list.collaborators.some(member => member.username === username));
-}
-
-// A person's lists use the same popup model as a media item's.
-export async function loadPersonLists(identity, name) {
-  const base = `/api/v1/people/${encodeURIComponent(identity.source)}/${encodeURIComponent(identity.personId)}/lists/`;
-  const [all, membership] = await Promise.all([
-    request('/api/v1/lists/', { query: { limit: 200 } }),
-    request(base),
-  ]);
-  const memberIds = new Set(resultList(membership).map(entry => String(entry.list_id)));
-  return {
-    itemId: identity.personId,
-    title: name || '',
-    lists: resultList(all)
-      // Only lists the viewer can edit: /api/v1/lists/ also returns lists they merely view.
-      .filter(list => !list.is_smart && canEditList(list))
-      .map(list => ({ id: String(list.id), name: list.name, hasItem: memberIds.has(String(list.id)), tags: [] })),
-    tags: [],
-    selectedTag: '',
-    toggleUrl: '',
-    csrfToken: config.csrfToken,
-  };
+export function loadPersonLists(identity, name) {
+  const path = `/api/v1/people/${encodeURIComponent(identity.source)}/${encodeURIComponent(identity.personId)}/lists/`;
+  return membershipModel(identity.personId, name || '', path);
 }
 
 export async function togglePersonList(identity, listId, hasItem) {

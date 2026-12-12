@@ -43,6 +43,8 @@ import {
   configureMediaCardTransport,
   hasMediaCardTransport,
   loadLists,
+  loadPersonLists,
+  togglePersonList,
   loadTrack,
   loadEpisodeRuntime,
   saveTrack,
@@ -999,4 +1001,36 @@ test('a score can be typed in tenths with a decimal comma or point', () => {
   const fields = { fields: [{ name: 'score', type: 'number', min: 0, max: 10 }] };
   assert.deepEqual(validateTrackValues(fields, { score: scoreInputToStored('7,5', 10) }), {});
   assert.ok(validateTrackValues(fields, { score: scoreInputToStored('11', 10) }).score);
+});
+
+test('media and People pickers share editable tags and membership across pages', async () => {
+  const calls = [];
+  const auth = { user: { username: 'you' }, request: async (path, options) => {
+    calls.push({ path, options });
+    if (options.method !== 'GET') return null;
+    if (path === '/api/v1/lists/') {
+      assert.equal(options.query.editable, 1);
+      return { pagination: { total: 201 }, results: options.query.offset
+        ? [{ id: 5, collaborators: [{ username: 'you' }], tags: ['Drama'] }]
+        : [{ id: 1, owner: auth.user, tags: [' Sci-Fi ', 'Drama', null, ''] },
+          { id: 2, owner: auth.user, tags: ['Computed'], is_smart: true },
+          { id: 3, owner: { username: 'other' }, tags: ['Read only'] }] };
+    }
+    return { pagination: { total: 201 }, results: [{ list_id: options.query.offset ? 5 : 2 }] };
+  } };
+  configureMediaCardTransport({ auth });
+  try {
+    const person = { kind: 'person', source: 'tmdb', personId: '42' };
+    const media = { mediaType: 'movie', source: 'tmdb', mediaId: '42' };
+    for (const result of [await loadPersonLists(person, 'Actor'), await loadLists(media, 'Film')]) {
+      assert.deepEqual(result.tags, ['Drama', 'Sci-Fi']);
+      assert.deepEqual(result.lists.map(row => [row.id, row.hasItem]), [['1', false], ['5', true]]);
+      assert.equal(result.lists[0].tags[0], 'Sci-Fi');
+    }
+    await togglePersonList(person, 5, true);
+    assert.equal(calls.at(-1).path, '/api/v1/people/tmdb/42/lists/5/');
+    assert.equal(calls.at(-1).options.method, 'DELETE');
+  } finally {
+    resetMediaCardTransport();
+  }
 });

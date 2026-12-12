@@ -463,7 +463,7 @@ export function smartOptionsFromPayload(payload) {
 }
 
 // GET .../lists/ pages: fetch every page so the hub never stops at one.
-async function fetchAllPages(request, path, baseQuery) {
+export async function fetchAllPages(request, path, baseQuery) {
   const results = [];
   let offset = 0;
   for (;;) {
