@@ -15,7 +15,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
-from app import carousel
+from app import carousel, custom_metadata
 from app import models as app_models
 from app.activity_builders import (
     _build_detail_activity_state,
@@ -489,6 +489,36 @@ def _child_row(raw, *, media_type, parent_media_type, source, media_id, public_v
     }
 
 
+def _apply_edited_comic_issue_titles(metadata, source):
+    """Prefer an issue's edited title over the provider's placeholder name."""
+    for key in ("issues", "episodes"):
+        rows = metadata.get(key)
+        if not isinstance(rows, list) or not rows:
+            continue
+        media_ids = [
+            str(row["media_id"])
+            for row in rows
+            if isinstance(row, dict) and row.get("media_id")
+        ]
+        if not media_ids:
+            continue
+        items = {
+            str(item.media_id): item
+            for item in Item.objects.filter(
+                source=source,
+                media_type=MediaTypes.COMIC_ISSUE.value,
+                media_id__in=media_ids,
+            )
+        }
+        updated = []
+        for row in rows:
+            item = items.get(str(row.get("media_id"))) if isinstance(row, dict) else None
+            title = custom_metadata.edited_title(item) if item else None
+            updated.append({**row, "title": title} if title else row)
+        metadata = {**metadata, key: updated}
+    return metadata
+
+
 def _gallery_slide(gallery, name):
     """One slide of a detail carousel, or an empty dict when it has none."""
     return (gallery or {}).get(name) or {}
@@ -725,6 +755,12 @@ class DetailPageView(drf_views.APIView):
         metadata = dict(metadata) if isinstance(metadata, dict) else {}
         rt_metadata = (provider_metadata or {}) if detail_type == "season" else metadata
         rt_season_number = season_number if detail_type == "season" else None
+        if item is not None and custom_metadata.provider_edit_fields(item):
+            # Edits made on top of a provider display apply here too; the
+            # viewer's private field selection below still wins for video.
+            metadata = custom_metadata.build_provider_overlay_metadata(metadata, item)
+        if media_type == MediaTypes.COMIC.value:
+            metadata = _apply_edited_comic_issue_titles(metadata, source)
         if selection:
             metadata = metadata_fields.apply_metadata_fields(
                 metadata, selection, detail_kind=identity.kind

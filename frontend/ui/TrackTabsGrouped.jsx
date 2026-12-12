@@ -54,11 +54,21 @@ function TagsBody({ tab, palette, labels, onTagToggle, onTagCreate }) {
   </View>;
 }
 
-function MetadataBody({ tab, palette, labels, onArtworkSave }) {
+function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave }) {
   const [imageUrl, setImageUrl] = useState(tab.imageUrl || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => { setImageUrl(tab.imageUrl || ''); }, [tab.imageUrl]);
+  const editorFields = tab.canEditMetadata && onMetadataSave ? (tab.editorFields || []) : [];
+  const [drafts, setDrafts] = useState(() => Object.fromEntries(
+    editorFields.map(field => [field.name, field.value || '']),
+  ));
+  const [metaBusy, setMetaBusy] = useState(false);
+  const [metaError, setMetaError] = useState('');
+  const [metaNotice, setMetaNotice] = useState('');
+  useEffect(() => {
+    setDrafts(Object.fromEntries((tab.editorFields || []).map(field => [field.name, field.value || ''])));
+  }, [tab.editorFields]);
   return <View style={styles.stack}>
     {(tab.fields || []).length ? <CollectionGroup title={labels.metadata} palette={palette}>
       {tab.fields.map(field => <CollectionRow key={field.label} label={field.label} value={field.value}
@@ -83,6 +93,35 @@ function MetadataBody({ tab, palette, labels, onArtworkSave }) {
         }} />
     </View>
     {error ? <FormError message={error} palette={palette} /> : null}
+    {editorFields.length ? <View style={styles.stack}>
+      <CollectionGroup title={labels.editMetadata || 'Edit metadata'} palette={palette}>
+        {editorFields.map(field => <CollectionTextRow key={field.name} label={field.label}
+          value={drafts[field.name] ?? ''} placeholder={field.placeholder || undefined}
+          multiline={field.widget === 'textarea'}
+          keyboardType={field.widget === 'number' ? 'decimal-pad' : undefined}
+          palette={palette}
+          onChangeText={value => { setDrafts(current => ({ ...current, [field.name]: value })); setMetaError(''); setMetaNotice(''); }} />)}
+      </CollectionGroup>
+      <Text style={[styles.detail, { color: palette.textMuted }]}>
+        {labels.editMetadataHelp || 'Your edits stay applied on top of the provider; fields you leave unchanged keep following it.'}
+      </Text>
+      <View style={styles.actions}>
+        <Button label={labels.saveMetadata || 'Save metadata'} busy={metaBusy} disabled={metaBusy}
+          palette={palette}
+          onPress={async () => {
+            setMetaBusy(true); setMetaError(''); setMetaNotice('');
+            try {
+              await onMetadataSave?.({ ...drafts });
+              setMetaNotice(labels.metadataSaved || 'Metadata saved.');
+            } catch (cause) {
+              setMetaError(cause.message || labels.metadataFailed || 'Could not save this metadata.');
+            }
+            setMetaBusy(false);
+          }} />
+      </View>
+      {metaError ? <FormError message={metaError} palette={palette} /> : null}
+      {metaNotice ? <Text accessibilityLiveRegion="polite" style={[styles.detail, { color: palette.success || palette.text }]}>{metaNotice}</Text> : null}
+    </View> : null}
   </View>;
 }
 
@@ -144,7 +183,7 @@ export function GroupedTabBody({ tab, palette, labels, handlers }) {
   if (tab.kind === 'tags') return <TagsBody tab={tab} palette={palette} labels={labels}
     onTagToggle={handlers.onTagToggle} onTagCreate={handlers.onTagCreate} />;
   if (tab.kind === 'metadata') return <MetadataBody tab={tab} palette={palette} labels={labels}
-    onArtworkSave={handlers.onArtworkSave} />;
+    onArtworkSave={handlers.onArtworkSave} onMetadataSave={handlers.onMetadataSave} />;
   if (tab.kind === 'collection') return <EntriesBody tab={tab} palette={palette} title={labels.collection}
     emptyText={labels.noCollection} />;
   if (tab.kind === 'plays') return <EntriesBody tab={tab} palette={palette} title={tab.label || labels.plays}

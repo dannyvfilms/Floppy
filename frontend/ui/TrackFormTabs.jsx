@@ -148,11 +148,21 @@ function TagsBody({ tab, palette, labels, onTagToggle, onTagCreate }) {
   </View>;
 }
 
-function MetadataBody({ tab, palette, labels, onArtworkSave }) {
+function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave }) {
   const [imageUrl, setImageUrl] = useState(tab.imageUrl || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => { setImageUrl(tab.imageUrl || ''); }, [tab.imageUrl]);
+  const editorFields = tab.canEditMetadata && onMetadataSave ? (tab.editorFields || []) : [];
+  const [drafts, setDrafts] = useState(() => Object.fromEntries(
+    editorFields.map(field => [field.name, field.value || '']),
+  ));
+  const [metaBusy, setMetaBusy] = useState(false);
+  const [metaError, setMetaError] = useState('');
+  const [metaNotice, setMetaNotice] = useState('');
+  useEffect(() => {
+    setDrafts(Object.fromEntries((tab.editorFields || []).map(field => [field.name, field.value || ''])));
+  }, [tab.editorFields]);
   return <View style={styles.stack}>
     {(tab.fields || []).map(field => <View key={field.label} style={styles.detailRow}>
       <Text style={[styles.detailLabel, { color: palette.textMuted }]}>{field.label}</Text>
@@ -177,6 +187,35 @@ function MetadataBody({ tab, palette, labels, onArtworkSave }) {
     </View>
     {!tab.canEditArtwork ? <Text style={[styles.help, { color: palette.textMuted }]}>{labels.artworkUnavailable}</Text> : null}
     {error ? <FormError message={error} palette={palette} /> : null}
+    {editorFields.length ? <View style={styles.stack}>
+      <Text style={[styles.detailLabel, { color: palette.textMuted }]}>{labels.editMetadata || 'Edit metadata'}</Text>
+      {editorFields.map(field => <FormTextField key={field.name} label={field.label}
+        value={drafts[field.name] ?? ''} placeholder={field.placeholder || undefined}
+        multiline={field.widget === 'textarea'}
+        keyboardType={field.widget === 'number' ? 'decimal-pad' : 'default'}
+        help={field.help || undefined}
+        palette={palette}
+        onChangeText={value => { setDrafts(current => ({ ...current, [field.name]: value })); setMetaError(''); setMetaNotice(''); }} />)}
+      <Text style={[styles.help, { color: palette.textMuted }]}>
+        {labels.editMetadataHelp || 'Your edits stay applied on top of the provider; fields you leave unchanged keep following it.'}
+      </Text>
+      <View style={styles.inline}>
+        <View style={styles.grow} />
+        <Button label={labels.saveMetadata || 'Save metadata'} busy={metaBusy} disabled={metaBusy}
+          onPress={async () => {
+            setMetaBusy(true); setMetaError(''); setMetaNotice('');
+            try {
+              await onMetadataSave?.({ ...drafts });
+              setMetaNotice(labels.metadataSaved || 'Metadata saved.');
+            } catch (cause) {
+              setMetaError(cause.message || labels.metadataFailed || 'Could not save this metadata.');
+            }
+            setMetaBusy(false);
+          }} palette={palette} />
+      </View>
+      {metaError ? <FormError message={metaError} palette={palette} /> : null}
+      {metaNotice ? <Text accessibilityLiveRegion="polite" style={[styles.help, { color: palette.success || palette.text }]}>{metaNotice}</Text> : null}
+    </View> : null}
   </View>;
 }
 
@@ -297,7 +336,7 @@ function TabContent({ tab, palette, labels, handlers }) {
   if (tab.kind === 'tags') return <TagsBody tab={tab} palette={palette} labels={labels}
     onTagToggle={handlers.onTagToggle} onTagCreate={handlers.onTagCreate} />;
   if (tab.kind === 'metadata') return <MetadataBody tab={tab} palette={palette} labels={labels}
-    onArtworkSave={handlers.onArtworkSave} />;
+    onArtworkSave={handlers.onArtworkSave} onMetadataSave={handlers.onMetadataSave} />;
   if (tab.kind === 'collection') return <CollectionBody tab={tab} palette={palette} labels={labels} />;
   if (tab.kind === 'plays') return <PlaysBody tab={tab} palette={palette} labels={labels} />;
   if (tab.kind === 'status-history') return <StatusHistoryBody tab={tab} palette={palette} labels={labels} />;
@@ -317,6 +356,7 @@ export function TrackTabs({
   onTagToggle,
   onTagCreate,
   onArtworkSave,
+  onMetadataSave,
   onDiscoverToggle,
   sidebar = false,
   grouped = false,
@@ -330,7 +370,7 @@ export function TrackTabs({
     ? tabs : [{ id: 'general', label: labels.general }, ...tabs];
   const active = allTabs.find(tab => tab.id === activeId) || allTabs[0];
   const body = <TabBody tab={active} palette={palette} labels={labels} handlers={{
-    generalContent, onRetry, onTagToggle, onTagCreate, onArtworkSave, onDiscoverToggle,
+    generalContent, onRetry, onTagToggle, onTagCreate, onArtworkSave, onMetadataSave, onDiscoverToggle,
     grouped, renderSelectPicker,
   }} />;
   if (sidebar) {
