@@ -7,7 +7,7 @@ from django.core.validators import (
 from django.db import models
 from model_utils import FieldTracker
 
-from app.models.choices import Status
+from app.models.choices import Sources, Status
 from app.models.media import Media
 
 
@@ -15,6 +15,20 @@ class Artist(models.Model):
     """Model for music artists."""
 
     name = models.CharField(max_length=255)
+    source = models.CharField(
+        max_length=32,
+        choices=Sources.choices,
+        default=Sources.MUSICBRAINZ.value,
+        help_text="Where this artist came from; manual artists are private.",
+    )
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="manual_music_artists",
+        null=True,
+        blank=True,
+        help_text="The user who created a private manual artist.",
+    )
     sort_name = models.CharField(max_length=255, blank=True, default="")
     musicbrainz_id = models.CharField(
         max_length=36,
@@ -73,6 +87,20 @@ class Album(models.Model):
     """Model for music albums."""
 
     title = models.CharField(max_length=255)
+    source = models.CharField(
+        max_length=32,
+        choices=Sources.choices,
+        default=Sources.MUSICBRAINZ.value,
+        help_text="Where this album came from; manual albums are private.",
+    )
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="manual_music_albums",
+        null=True,
+        blank=True,
+        help_text="The user who created a private manual album.",
+    )
     musicbrainz_release_id = models.CharField(
         max_length=36,
         null=True,
@@ -250,13 +278,37 @@ class Track(models.Model):
     """Model for music tracks (like Episode for TV).
 
     This represents a track from MusicBrainz metadata, independent of user tracking.
-    Populated from MusicBrainz when an album is viewed.
+    Populated from MusicBrainz when an album is viewed. A manual track may have no
+    album and belongs only to the user who created it.
     """
 
     album = models.ForeignKey(
         Album,
         on_delete=models.CASCADE,
         related_name="tracklist",
+        null=True,
+        blank=True,
+    )
+    artist = models.ForeignKey(
+        Artist,
+        on_delete=models.CASCADE,
+        related_name="tracks",
+        null=True,
+        blank=True,
+    )
+    source = models.CharField(
+        max_length=32,
+        choices=Sources.choices,
+        default=Sources.MUSICBRAINZ.value,
+        help_text="Where this track came from; manual tracks are private.",
+    )
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="manual_music_tracks",
+        null=True,
+        blank=True,
+        help_text="The user who created a private manual track.",
     )
     title = models.CharField(max_length=500)
     musicbrainz_recording_id = models.CharField(
@@ -310,6 +362,25 @@ class Track(models.Model):
     def runtime_minutes(self):
         """Return the track duration in whole minutes for date shortcuts."""
         return self.duration_ms // 60000 if self.duration_ms else ""
+
+
+def is_manual_music(obj):
+    """Return True when a catalog object was deliberately created by a user."""
+    return getattr(obj, "source", None) == Sources.MANUAL.value
+
+
+def visible_music_catalog(queryset, user):
+    """Limit an Artist, Album or Track queryset to provider and viewer-owned rows.
+
+    Manual catalog rows are private to the user who created them. Provider rows
+    have no owner and stay visible to everyone. Signed-out callers never see
+    private rows.
+    """
+    if user is not None and getattr(user, "is_authenticated", False):
+        return queryset.filter(
+            models.Q(source=Sources.MUSICBRAINZ.value) | models.Q(owner=user),
+        )
+    return queryset.filter(source=Sources.MUSICBRAINZ.value)
 
 
 class Music(Media):

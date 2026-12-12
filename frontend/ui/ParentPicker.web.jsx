@@ -59,14 +59,15 @@ function interpolate(text, values) {
   ));
 }
 
-function requestRows(url, query) {
+function requestRows(url, query, filterId = '') {
   return new Promise((resolve, reject) => {
     const htmx = window.htmx;
     if (!htmx?.ajax) {
       reject(new Error('htmx is unavailable'));
       return;
     }
-    const endpoint = `${url}?q=${encodeURIComponent(query)}&format=json`;
+    const filterValue = filterId ? (document.getElementById(filterId)?.value || '') : '';
+    const endpoint = `${url}?q=${encodeURIComponent(query)}&format=json${filterValue ? `&artist_id=${encodeURIComponent(filterValue)}` : ''}`;
     htmx.ajax('GET', endpoint, {
       target: document.body,
       swap: 'none',
@@ -92,11 +93,39 @@ export function ParentPicker({ props }) {
   const labels = props.labels || {};
   const selectedLabel = useRef(null);
   const requestSequence = useRef(0);
+  const previousFilter = useRef(null);
+  const [filterValue, setFilterValue] = useState('');
   const [query, setQuery] = useState('');
   const [rows, setRows] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [state, setState] = useState('idle');
   const [retryToken, setRetryToken] = useState(0);
+
+  useEffect(() => {
+    const input = props.filterInputId ? document.getElementById(props.filterInputId) : null;
+    if (!input) return undefined;
+    const update = () => setFilterValue(input.value || '');
+    update();
+    input.addEventListener('change', update);
+    return () => input.removeEventListener('change', update);
+  }, [props.filterInputId]);
+
+  useEffect(() => {
+    if (!props.filterInputId) return;
+    if (previousFilter.current === null) {
+      previousFilter.current = filterValue;
+      return;
+    }
+    if (previousFilter.current === filterValue) return;
+    previousFilter.current = filterValue;
+    selectedLabel.current = null;
+    setSelectedId(null);
+    setQuery('');
+    setRows([]);
+    setState('idle');
+    const hidden = document.getElementById(props.hiddenInputId);
+    if (hidden) hidden.value = '';
+  }, [filterValue, props.filterInputId, props.hiddenInputId]);
 
   const needle = query.trim();
 
@@ -118,7 +147,7 @@ export function ParentPicker({ props }) {
     const timer = setTimeout(() => {
       const sequence = requestSequence.current + 1;
       requestSequence.current = sequence;
-      requestRows(props.url, needle)
+      requestRows(props.url, needle, props.filterInputId)
         .then(results => {
           if (sequence !== requestSequence.current) return;
           setRows(results);
@@ -131,7 +160,7 @@ export function ParentPicker({ props }) {
         });
     }, 250);
     return () => clearTimeout(timer);
-  }, [needle, props.url, retryToken]);
+  }, [needle, props.url, props.filterInputId, filterValue, retryToken]);
 
   function select(row) {
     const label = row.label || row.title;

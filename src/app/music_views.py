@@ -29,6 +29,7 @@ from app.models import (
     Sources,
     Track,
 )
+from app.models.music import visible_music_catalog
 from app.services import bulk_music_tracking
 from app.services import music as sync_services
 from app.tag_views import build_detail_tag_sections
@@ -211,6 +212,25 @@ def _music_entry_for_track(user, track):
     from app import fork_services_music
 
     return fork_services_music.music_entry_for_track(user, track)
+
+
+def _visible_artist_or_404(user, artist_id):
+    """Return an artist the viewer may see, or raise 404 for a private one."""
+    return get_object_or_404(
+        visible_music_catalog(Artist.objects.all(), user),
+        id=artist_id,
+    )
+
+
+def _visible_album_or_404(user, album_id):
+    """Return an album the viewer may see, or raise 404 for a private one."""
+    return get_object_or_404(
+        visible_music_catalog(
+            Album.objects.select_related("artist"),
+            user,
+        ),
+        id=album_id,
+    )
 
 
 def _recording_genre_names(recording):
@@ -421,19 +441,24 @@ def _build_music_detail_secondary_actions(
     delete_confirm,
 ):
     """Return shared secondary action metadata for music detail pages."""
-    return [
+    actions = [
         {
             "kind": "link",
             "title": "View your activity history",
             "url": history_url,
             "icon": "history",
         },
-        {
-            "kind": "button",
-            "title": sync_title,
-            "hx_post": sync_url,
-            "icon": "circle-spinning-clockwise",
-        },
+    ]
+    if sync_url:
+        actions.append(
+            {
+                "kind": "button",
+                "title": sync_title,
+                "hx_post": sync_url,
+                "icon": "circle-spinning-clockwise",
+            },
+        )
+    actions.append(
         {
             "kind": "button",
             "title": delete_title,
@@ -442,7 +467,8 @@ def _build_music_detail_secondary_actions(
             "confirm": delete_confirm,
             "button_classes": "border-red-500/20 bg-red-500/10 text-red-100 hover:bg-red-500/20",
         },
-    ]
+    )
+    return actions
 
 
 def _render_music_tracker_modal(
@@ -704,7 +730,12 @@ def _render_music_artist_details(request, artist):
         request.user,
         all_albums,
     )
-    missing_cover_count = sum(1 for album in all_albums if not album.image)
+    standalone_tracks = music_artist_page.standalone_tracks(request.user, artist)
+    missing_cover_count = sum(
+        1
+        for album in all_albums
+        if not album.image and album.source != Sources.MANUAL.value
+    )
 
     artist_tracker = ArtistTracker.objects.filter(
         user=request.user,
@@ -799,7 +830,7 @@ def _render_music_artist_details(request, artist):
         "artist": artist,
         "media": {
             "media_type": MediaTypes.MUSIC.value,
-            "source": Sources.MUSICBRAINZ.value,
+            "source": artist.source,
             "media_id": artist.musicbrainz_id or f"artist-{artist.id}",
             "title": artist.name,
             "image": artist.image or settings.IMG_NONE,
@@ -815,7 +846,9 @@ def _render_music_artist_details(request, artist):
         "detail_primary_action": detail_primary_action,
         "detail_secondary_actions": _build_music_detail_secondary_actions(
             history_url=detail_history_url,
-            sync_url=reverse("sync_artist_discography", args=[artist.id]),
+            sync_url=""
+            if artist.source == Sources.MANUAL.value
+            else reverse("sync_artist_discography", args=[artist.id]),
             sync_title="Sync discography from MusicBrainz",
             delete_url=reverse("delete_all_artist_plays", args=[artist.id]),
             delete_title="Delete all plays for this artist",
@@ -824,6 +857,7 @@ def _render_music_artist_details(request, artist):
         "detail_collection_mode": "music_artist",
         "detail_link_sections": detail_link_sections,
         "discography_groups": discography_groups,
+        "standalone_tracks": standalone_tracks,
         "band_members": band_members,
         "member_of_bands": member_of_bands,
         "missing_relation_image_count": missing_relation_image_count,
@@ -869,10 +903,13 @@ def album_track_rows(user, album, *, offset=0, limit=None):
     """
     # The album (and its artist) is already in hand; joining it per track row
     # re-read the same columns once per track.
-    all_tracks = Track.objects.filter(album=album).order_by(
-        "disc_number",
-        "track_number",
-        "title",
+    all_tracks = (
+        visible_music_catalog(Track.objects.filter(album=album), user)
+        .order_by(
+            "disc_number",
+            "track_number",
+            "title",
+        )
     )
     entries = Music.objects.filter(user=user, album=album).select_related("item")
     if limit is not None:
@@ -1073,7 +1110,7 @@ def _render_music_album_details(request, artist, album):
         "album_display_image": album_display_image,
         "media": {
             "media_type": MediaTypes.MUSIC.value,
-            "source": Sources.MUSICBRAINZ.value,
+            "source": album.source,
             "media_id": (
                 album.musicbrainz_release_id
                 or album.musicbrainz_release_group_id
@@ -1121,7 +1158,9 @@ def _render_music_album_details(request, artist, album):
         "detail_primary_action": detail_primary_action,
         "detail_secondary_actions": _build_music_detail_secondary_actions(
             history_url=detail_history_url,
-            sync_url=reverse("sync_album_metadata", args=[album.id]),
+            sync_url=""
+            if album.source == Sources.MANUAL.value
+            else reverse("sync_album_metadata", args=[album.id]),
             sync_title="Sync album metadata and tracks from MusicBrainz",
             delete_url=reverse("delete_all_album_plays", args=[album.id]),
             delete_title="Delete all plays for this album",
@@ -1144,7 +1183,9 @@ def _render_music_album_details(request, artist, album):
 @require_GET
 def music_artist_details(request, artist_id, artist_slug):
     """Return the canonical shared music artist detail page."""
-    artist = Artist.objects.filter(id=artist_id).first()
+    artist = visible_music_catalog(Artist.objects.all(), request.user).filter(
+        id=artist_id,
+    ).first()
     if artist is None:
         target_url = _merged_redirect("artist", artist_id)
         if target_url:
@@ -1159,8 +1200,12 @@ def music_album_details(request, artist_id, artist_slug, album_id, album_slug):
     from app.services.music import canonicalize_album
 
     album = (
-        Album.objects.select_related("artist")
-        .prefetch_related("artist_credits__artist")
+        visible_music_catalog(
+            Album.objects.select_related("artist").prefetch_related(
+                "artist_credits__artist",
+            ),
+            request.user,
+        )
         .filter(id=album_id)
         .first()
     )
@@ -1184,7 +1229,8 @@ def music_album_details(request, artist_id, artist_slug, album_id, album_slug):
 @require_GET
 def music_album_track_rows(request, album_id):
     """Return the next page of an album's track rows for the infinite scroll."""
-    album = get_object_or_404(Album.objects.select_related("artist"), id=album_id)
+    album = _visible_album_or_404(request.user, album_id)
+
     try:
         offset = max(int(request.GET.get("offset", 0)), 0)
     except (TypeError, ValueError):
@@ -1196,7 +1242,10 @@ def music_album_track_rows(request, album_id):
         limit=ALBUM_TRACK_PAGE_SIZE,
     )
     end = offset + ALBUM_TRACK_PAGE_SIZE
-    has_more = Track.objects.filter(album=album).count() > end
+    has_more = (
+        visible_music_catalog(Track.objects.filter(album=album), request.user).count()
+        > end
+    )
     _preference, selected_release = _selected_music_release(request.user, album)
     return render(
         request,
@@ -1216,12 +1265,12 @@ def music_album_track_rows(request, album_id):
 def _render_music_track_details(request, track):
     """Render a music track through the shared media details template."""
     album = track.album
-    artist = album.artist
+    artist = track.artist or (album.artist if album else None)
     music_entry = _music_entry_for_track(request.user, track)
     track_genres = _track_page_genres(track)
     recording_display = {"release_date": "", "runtime": "", "image": ""}
     repair_polling = False
-    if music_entry is None:
+    if music_entry is None and not music_page_repair.is_manual_music(track):
         # Cache only; a missing recording is fetched in the background.
         recording, missing = music_page_repair.track_recording_lookup(track)
         if missing:
@@ -1229,7 +1278,9 @@ def _render_music_track_details(request, track):
         if recording and not track_genres:
             track_genres = _recording_genre_names(recording)
         recording_display = _recording_display(track, recording)
-    album_display_image = album.image or settings.IMG_NONE
+    album_display_image = (album.image if album else "") or (
+        artist.image if artist else ""
+    ) or settings.IMG_NONE
     if recording_display["image"] and album_display_image in ("", settings.IMG_NONE):
         album_display_image = recording_display["image"]
     context = {
@@ -1252,7 +1303,7 @@ def _render_music_track_details(request, track):
         "track_history": _track_play_history(music_entry),
         "media": {
             "media_type": MediaTypes.MUSIC.value,
-            "source": Sources.MUSICBRAINZ.value,
+            "source": track.source,
             "media_id": track.musicbrainz_recording_id or f"track-{track.id}",
             "title": track.title,
             "image": album_display_image,
@@ -1265,13 +1316,41 @@ def _render_music_track_details(request, track):
     return render(request, "app/media_details.html", context)
 
 
+@require_POST
+def music_track_play(request, track_id):
+    """Add a listen for a track, including one deliberately without an album."""
+    track = get_object_or_404(
+        visible_music_catalog(
+            Track.objects.select_related("album__artist", "artist"),
+            request.user,
+        ),
+        id=track_id,
+    )
+    from app import fork_services_music
+
+    fork_services_music.record_song_play(
+        request.user,
+        track.album,
+        track=track,
+    )
+    messages.success(
+        request,
+        gettext("Added listen for %(value_1)s") % {"value_1": track.title},
+    )
+    return redirect(_music_track_detail_url(track))
+
+
 @require_http_methods(["GET", "POST"])
 def music_track_notes(request, track_id):
     """Edit private track notes without recording a listen."""
     from app import helpers
 
     track = get_object_or_404(
-        Track.objects.select_related("album__artist"), id=track_id
+        visible_music_catalog(
+            Track.objects.select_related("album__artist", "artist"),
+            request.user,
+        ),
+        id=track_id,
     )
     music = _music_entry_for_track(request.user, track)
     form = MusicTrackNotesForm(
@@ -1317,13 +1396,41 @@ def music_track_details(
 ):
     """Return the canonical shared music track detail page."""
     track = get_object_or_404(
-        Track.objects.select_related("album__artist"),
+        visible_music_catalog(
+            Track.objects.select_related("album__artist", "artist"),
+            request.user,
+        ),
         id=track_id,
     )
     if track.album_id != album_id:
         return redirect(_music_track_detail_url(track))
     album = track.album
     if album.artist_id and album.artist_id != artist_id:
+        return redirect(_music_track_detail_url(track))
+    if track.artist_id and track.artist_id != artist_id:
+        return redirect(_music_track_detail_url(track))
+    return _render_music_track_details(request, track)
+
+
+@require_GET
+def music_track_details_no_album(
+    request,
+    artist_id,
+    artist_slug,
+    track_id,
+    track_slug,
+):
+    """Return the detail page for a track that deliberately has no album."""
+    track = get_object_or_404(
+        visible_music_catalog(
+            Track.objects.select_related("album__artist", "artist"),
+            request.user,
+        ),
+        id=track_id,
+    )
+    if track.album_id:
+        return redirect(_music_track_detail_url(track))
+    if track.artist_id and track.artist_id != artist_id:
         return redirect(_music_track_detail_url(track))
     return _render_music_track_details(request, track)
 
@@ -1332,7 +1439,10 @@ def music_track_details(
 def track_detail(request, track_id):
     """Redirect a short track URL to the canonical shared detail page."""
     track = get_object_or_404(
-        Track.objects.select_related("album__artist"),
+        visible_music_catalog(
+            Track.objects.select_related("album__artist", "artist"),
+            request.user,
+        ),
         id=track_id,
     )
     return redirect(_music_track_detail_url(track))
@@ -1506,7 +1616,7 @@ def create_album_from_search(request, musicbrainz_release_id):
 @require_GET
 def artist_detail(request, artist_id):
     """Redirect legacy music artist URLs to the canonical shared detail page."""
-    artist = get_object_or_404(Artist, id=artist_id)
+    artist = _visible_artist_or_404(request.user, artist_id)
     return redirect(_music_artist_detail_url(artist))
 
 
@@ -1519,7 +1629,7 @@ def prefetch_artist_covers(request, artist_id):
     """
     from app.tasks import prefetch_album_covers_batch
 
-    artist = get_object_or_404(Artist, id=artist_id)
+    artist = _visible_artist_or_404(request.user, artist_id)
 
     all_albums = music_artist_page.artist_albums(request.user, artist, merge=False)
     # Groups the viewer expanded keep their length when the covers redraw.
@@ -1528,7 +1638,11 @@ def prefetch_artist_covers(request, artist_id):
         all_albums,
         shown=music_artist_page.parse_shown(request.GET.getlist("shown")),
     )
-    missing_cover_count = sum(1 for album in all_albums if not album.image)
+    missing_cover_count = sum(
+        1
+        for album in all_albums
+        if not album.image and album.source != Sources.MANUAL.value
+    )
 
     poll_for_covers = missing_cover_count > 0
     if missing_cover_count:
@@ -1577,7 +1691,7 @@ def artist_discography_more(request, artist_id):
     line up as they would had the page drawn them all; it is bounded by what
     the viewer asked to see, a page at a time.
     """
-    artist = get_object_or_404(Artist, id=artist_id)
+    artist = _visible_artist_or_404(request.user, artist_id)
     try:
         offset = max(int(request.GET.get("offset", 0)), 0)
     except (TypeError, ValueError):
@@ -1604,7 +1718,7 @@ def prefetch_artist_relation_images(request, artist_id):
     This runs after the artist page loads to avoid blocking the initial render.
     Returns the updated members/also-in grid HTML.
     """
-    artist = get_object_or_404(Artist, id=artist_id)
+    artist = _visible_artist_or_404(request.user, artist_id)
 
     band_members, member_of_bands, missing_relation_image_count = (
         _build_artist_relations(
@@ -1640,7 +1754,7 @@ def prefetch_artist_relation_images(request, artist_id):
 @require_GET
 def album_detail(request, album_id):
     """Redirect legacy music album URLs to the canonical shared detail page."""
-    album = get_object_or_404(Album.objects.select_related("artist"), id=album_id)
+    album = _visible_album_or_404(request.user, album_id)
     return redirect(_music_album_detail_url(album))
 
 
@@ -1651,7 +1765,7 @@ def sync_artist_discography_view(request, artist_id):
     from app.services.music_scrobble import dedupe_artist_albums
     from app.tasks import prefetch_album_covers_batch
 
-    artist = get_object_or_404(Artist, id=artist_id)
+    artist = _visible_artist_or_404(request.user, artist_id)
 
     count = sync_artist_discography(artist, force=True)
     if count:
@@ -1704,7 +1818,7 @@ def artist_track_modal(request, artist_id):
     from app.models import ArtistTracker
     from app.tasks_music import populate_album_tracks_batch
 
-    artist = get_object_or_404(Artist, id=artist_id)
+    artist = _visible_artist_or_404(request.user, artist_id)
 
     # Queue background population for albums whose tracks haven't been fetched yet
     albums_needing_tracks = list(
@@ -1744,7 +1858,7 @@ def artist_save(request):
     from app.models import ArtistTracker
 
     artist_id = request.POST.get("artist_id")
-    artist = get_object_or_404(Artist, id=artist_id)
+    artist = _visible_artist_or_404(request.user, artist_id)
     discover_tab_cache.mark_active_from_request(
         request,
         fallback_media_type=MediaTypes.MUSIC.value,
@@ -1800,7 +1914,7 @@ def artist_delete(request):
     from app.models import ArtistTracker
 
     artist_id = request.POST.get("artist_id")
-    artist = get_object_or_404(Artist, id=artist_id)
+    artist = _visible_artist_or_404(request.user, artist_id)
     discover_tab_cache.mark_active_from_request(
         request,
         fallback_media_type=MediaTypes.MUSIC.value,

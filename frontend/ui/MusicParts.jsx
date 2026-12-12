@@ -85,7 +85,7 @@ function Genres({ values, palette }) {
 }
 
 export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDate, renderScore, renderProviderScore,
-  renderNotes, onOpenAlbum, onOpenArtist, onTrack, onHistory, onRate, onSyncMembers, onOpenNotes, onMoreAlbums }) {
+  renderNotes, onOpenAlbum, onOpenArtist, onOpenTrack, onTrack, onHistory, onRate, onSyncMembers, onOpenNotes, onMoreAlbums }) {
   const collection = artist.collection || {};
   const facts = [fact('type', 'TYPE', artist.type), fact('origin', 'ORIGIN', artist.origin),
     fact('formed', artist.type === 'Group' ? 'FORMED' : 'BORN', artist.formed),
@@ -122,6 +122,16 @@ export function ArtistPage({ artist, albums = [], palette, cardPalette, formatDa
         ? <Section key={title} title={title} palette={palette}>
           <MusicRelationGrid relations={relations} palette={cardPalette} onOpen={onOpenArtist} />
         </Section> : null)}
+      {artist.standaloneTracks?.length ? <Section title="Tracks without an album" palette={palette}>
+        <View style={[styles.rows, { backgroundColor: palette.surface }]}>
+          {artist.standaloneTracks.map(track => <Pressable key={track.id} accessibilityRole="button"
+            accessibilityLabel={track.title} onPress={() => onOpenTrack?.(track)}
+            style={[styles.trackRow, { borderBottomColor: palette.border }]}>
+            <Text style={[styles.body, { color: palette.text }]}>{track.title}</Text>
+            <Text style={[styles.body, { color: palette.textMuted }]}>{track.duration || ''}</Text>
+          </Pressable>)}
+        </View>
+      </Section> : null}
       <Section title="Discography" palette={palette}>
         {(artist.discography || []).map(group => <View key={group.label} style={styles.section}>
           <Text accessibilityRole="header" style={[styles.groupHeading, { color: palette.text }]}>{group.label}</Text>
@@ -178,10 +188,10 @@ export function TrackPage({ album, track, palette, formatDate, formatListenDate,
   onBack, onRate, onAddListen, onOpenNotes, onDeleteListen, onOpenHistory }) {
   const listens = track.listens || [];
   const facts = [fact('track', 'TRACK', track.number ? `${track.number}${track.disc > 1 ? ` (Disc ${track.disc})` : ''}` : ''),
-    fact('duration', 'DURATION', track.duration), fact('released', 'RELEASE DATE', album.releaseDate ? formatDate(album.releaseDate) : '')].filter(Boolean);
+    fact('duration', 'DURATION', track.duration), fact('released', 'RELEASE DATE', album?.releaseDate ? formatDate(album.releaseDate) : '')].filter(Boolean);
   return <View>
-    <MusicDetailHero image={album.image} title={track.title} palette={palette}
-      subtitle={[album.artistName, album.title].filter(Boolean).join(' • ')} onSubtitle={onBack}>
+    <MusicDetailHero image={album?.image} title={track.title} palette={palette}
+      subtitle={[album?.artistName, album?.title].filter(Boolean).join(' • ')} onSubtitle={onBack}>
       <View style={styles.scores}>{renderScore(track.score, onRate)}</View>
       <Actions>
         <Button label="Add listen" onPress={onAddListen} />
@@ -189,7 +199,7 @@ export function TrackPage({ album, track, palette, formatDate, formatListenDate,
         <Button label="Activity history" tone="surface" onPress={onOpenHistory} />
       </Actions>
     </MusicDetailHero>
-    <MusicDetailLayout sidebar={<><DetailMetadata facts={facts} palette={palette} /><Genres values={track.genres || album.genres} palette={palette} /></>}>
+    <MusicDetailLayout sidebar={<><DetailMetadata facts={facts} palette={palette} /><Genres values={track.genres || album?.genres} palette={palette} /></>}>
       <Notes value={track.notes} palette={palette} renderNotes={renderNotes} onOpenNotes={onOpenNotes} />
       <Section title="Play history" palette={palette}>
         <View style={[styles.rows, { backgroundColor: palette.surface }]}>
@@ -258,6 +268,7 @@ const styles = StyleSheet.create({
   section: { gap: 16 }, headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   heading: { fontSize: 20, lineHeight: 28, fontWeight: '700' }, largeHeading: { fontSize: 24, lineHeight: 32 },
   groupHeading: { fontSize: 18, lineHeight: 28, fontWeight: '600' }, more: { flexDirection: 'row', justifyContent: 'center', alignSelf: 'stretch' }, rows: { borderRadius: 8, overflow: 'hidden' },
+  trackRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 12, borderBottomWidth: 1 },
   historyRow: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16, borderBottomWidth: 1 }, historyText: { flex: 1 },
   empty: { padding: 16 }, stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 24 },
   stat: { padding: 12, borderRadius: 8, alignItems: 'center' }, statLabel: { fontSize: 12, lineHeight: 16, fontWeight: '600', marginBottom: 4 },

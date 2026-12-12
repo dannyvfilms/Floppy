@@ -3,6 +3,7 @@ import logging
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import models
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
@@ -17,18 +18,20 @@ from app.forms import AlbumTrackerForm
 from app.models import (
     Album,
     AlbumTracker,
-    Artist,
     CollectionEntry,
     MediaTypes,
     Music,
     MusicReleasePreference,
     Track,
 )
+from app.models.music import visible_music_catalog
 from app.music_views import (
     _build_music_album_activity_subtitle,
     _music_activity_date_range,
     _music_album_detail_url,
     _render_music_tracker_modal,
+    _visible_album_or_404,
+    _visible_artist_or_404,
     music_play_summaries,
     music_track_play_fields,
 )
@@ -74,7 +77,7 @@ def _music_release_search_text(release):
 @require_GET
 def list_music_releases(request, album_id):
     """List MusicBrainz releases for an album's release group."""
-    album = get_object_or_404(Album, id=album_id)
+    album = _visible_album_or_404(request.user, album_id)
     query = (request.GET.get("q") or "").strip().casefold()
     releases = []
     if album.musicbrainz_release_group_id:
@@ -131,7 +134,7 @@ def list_music_releases(request, album_id):
 @require_POST
 def set_music_release(request, album_id):
     """Persist a validated per-user MusicBrainz release choice."""
-    album = get_object_or_404(Album, id=album_id)
+    album = _visible_album_or_404(request.user, album_id)
     return_url = helpers.normalize_navigation_url(request.POST.get("return_url"))
     release_id = (request.POST.get("release_id") or "").strip()
 
@@ -188,7 +191,7 @@ def set_music_release(request, album_id):
 
 def album_track_modal(request, album_id):
     """Return the shared tracking form modal for a music album."""
-    album = get_object_or_404(Album, id=album_id)
+    album = _visible_album_or_404(request.user, album_id)
     tracker = AlbumTracker.objects.filter(user=request.user, album=album).first()
     form = AlbumTrackerForm(
         instance=tracker,
@@ -212,7 +215,7 @@ def album_track_modal(request, album_id):
 def album_save(request):
     """Save an album tracker - mirrors artist_save."""
     album_id = request.POST.get("album_id")
-    album = get_object_or_404(Album, id=album_id)
+    album = _visible_album_or_404(request.user, album_id)
     discover_tab_cache.mark_active_from_request(
         request,
         fallback_media_type=MediaTypes.MUSIC.value,
@@ -259,7 +262,7 @@ def album_save(request):
 def album_delete(request):
     """Delete an album tracker - mirrors artist_delete."""
     album_id = request.POST.get("album_id")
-    album = get_object_or_404(Album, id=album_id)
+    album = _visible_album_or_404(request.user, album_id)
     discover_tab_cache.mark_active_from_request(
         request,
         fallback_media_type=MediaTypes.MUSIC.value,
@@ -288,8 +291,18 @@ def song_save(request):
         fallback_media_type=MediaTypes.MUSIC.value,
     )
 
-    album = get_object_or_404(Album, id=album_id)
-    track = get_object_or_404(Track, id=track_id) if track_id else None
+    album = get_object_or_404(
+        visible_music_catalog(Album.objects.all(), request.user),
+        id=album_id,
+    )
+    track = (
+        get_object_or_404(
+            visible_music_catalog(Track.objects.filter(album=album), request.user),
+            id=track_id,
+        )
+        if track_id
+        else None
+    )
 
     # A blank date means "now" and is resolved in the service. A date that was
     # supplied but cannot be read is a different case: recording it as "now"
@@ -384,7 +397,7 @@ def song_save(request):
             album,
             album_tracker,
             len(user_music_entries),
-            Track.objects.filter(album=album).count(),
+            visible_music_catalog(Track.objects.filter(album=album), request.user).count(),
             first_listened,
             last_listened,
             collapse_same_day,
@@ -456,7 +469,7 @@ def song_save(request):
 @require_POST
 def delete_all_album_plays_view(request, album_id):
     """Delete all music plays (listens) for an album."""
-    album = get_object_or_404(Album, id=album_id)
+    album = _visible_album_or_404(request.user, album_id)
 
     music_entries = Music.objects.filter(
         user=request.user,
@@ -489,12 +502,12 @@ def delete_all_album_plays_view(request, album_id):
 @require_POST
 def delete_all_artist_plays_view(request, artist_id):
     """Delete all music plays (listens) for an artist."""
-    artist = get_object_or_404(Artist, id=artist_id)
+    artist = _visible_artist_or_404(request.user, artist_id)
 
     music_entries = Music.objects.filter(
+        models.Q(album__artist=artist) | models.Q(track__artist=artist),
         user=request.user,
-        album__artist=artist,
-    )
+    ).distinct()
 
     count = music_entries.count()
     if count > 0:
@@ -524,7 +537,7 @@ def sync_album_metadata_view(request, album_id):
     """Manually trigger metadata sync for an album."""
     from app.services.music import sync_album_metadata
 
-    album = get_object_or_404(Album, id=album_id)
+    album = _visible_album_or_404(request.user, album_id)
     result = sync_album_metadata(
         album,
         get_release=musicbrainz.get_release,

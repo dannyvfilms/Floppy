@@ -29,6 +29,7 @@ from django.db import IntegrityError, models, transaction
 
 from app.log_safety import exception_summary
 from app.models import Album, Artist, Track
+from app.models.music import is_manual_music
 
 logger = logging.getLogger(__name__)
 
@@ -137,7 +138,10 @@ def has_duplicate_album_titles(artist) -> bool:
     if artist is None:
         return False
     seen = set()
-    for title in Album.objects.filter(artist=artist).values_list("title", flat=True):
+    for title in Album.objects.filter(
+        artist=artist,
+        source="musicbrainz",
+    ).values_list("title", flat=True):
         norm = _normalized_title(title)
         if norm in seen:
             return True
@@ -150,6 +154,8 @@ def has_duplicate_album_titles(artist) -> bool:
 
 def artist_repair_reasons(artist) -> list[str]:
     """Return what the artist page is missing or due, without writing."""
+    if is_manual_music(artist):
+        return []
     from app.providers import musicbrainz
     from app.services.music import artist_members_need_sync, needs_discography_sync
 
@@ -185,6 +191,8 @@ def artist_repair_reasons(artist) -> list[str]:
 
 def album_repair_reasons(album, user=None) -> list[str]:
     """Return what the album page is missing or due, without writing."""
+    if is_manual_music(album):
+        return []
     from app.models import MusicReleasePreference
     from app.providers import musicbrainz
     from app.services import music as music_services
@@ -226,6 +234,8 @@ def track_recording_lookup(track):
     """
     from app.providers import musicbrainz
 
+    if is_manual_music(track):
+        return None, False
     recording_id = (track.musicbrainz_recording_id or "").strip()
     if not recording_id:
         query = _track_search_query(track)
@@ -290,6 +300,8 @@ def _queue(kind, object_id, reasons, task, *args) -> bool:
 
 def queue_artist_repair(artist, reasons) -> bool:
     """Queue the artist repair; True when the page should poll for it."""
+    if is_manual_music(artist):
+        return False
     from app.tasks_music import repair_music_artist_page
 
     return _queue("artist", artist.id, reasons, repair_music_artist_page, artist.id)
@@ -297,6 +309,8 @@ def queue_artist_repair(artist, reasons) -> bool:
 
 def queue_album_repair(album, reasons, user=None) -> bool:
     """Queue the album repair; True when the page should poll for it."""
+    if is_manual_music(album):
+        return False
     from app.tasks_music import repair_music_album_page
 
     user_id = user.id if user is not None else None
@@ -312,6 +326,8 @@ def queue_album_repair(album, reasons, user=None) -> bool:
 
 def queue_track_lookup(track) -> bool:
     """Queue the recording lookup for an unlistened track; True to poll."""
+    if is_manual_music(track):
+        return False
     from app.tasks_music import repair_music_track_page
 
     return _queue("track", track.id, ["recording"], repair_music_track_page, track.id)
@@ -332,9 +348,21 @@ def _dedupe_and_remember(artist):
     """Run ``dedupe_artist_albums`` and point removed albums at their survivor."""
     from app.services.music_scrobble import dedupe_artist_albums
 
-    before = dict(Album.objects.filter(artist=artist).values_list("id", "title"))
+    if is_manual_music(artist):
+        return
+    before = dict(
+        Album.objects.filter(artist=artist, source="musicbrainz").values_list(
+            "id",
+            "title",
+        ),
+    )
     dedupe_artist_albums(artist)
-    after = dict(Album.objects.filter(artist=artist).values_list("id", "title"))
+    after = dict(
+        Album.objects.filter(artist=artist, source="musicbrainz").values_list(
+            "id",
+            "title",
+        ),
+    )
     survivors = {}
     for album_id in sorted(after):
         survivors.setdefault(_normalized_title(after[album_id]), album_id)
@@ -353,6 +381,8 @@ def _resolve_artist_mbid(artist):
     """
     from app.services import music as sync_services
 
+    if is_manual_music(artist):
+        return artist
     if not cache.add(
         _mbid_resolve_key(artist.id),
         True,
@@ -439,6 +469,8 @@ def run_artist_repair(artist_id) -> dict:
     artist = Artist.objects.filter(id=artist_id).first()
     if artist is None:
         return summary
+    if is_manual_music(artist):
+        return summary
 
     if not artist.musicbrainz_id:
         try:
@@ -497,6 +529,8 @@ def _heal_incomplete_album(album):
     from app.services.music_scrobble import _choose_primary_album
 
     artist = album.artist
+    if is_manual_music(album):
+        return album
     if not cache.add(_album_heal_key(album.id), True, ARTIST_VIEW_SYNC_SECONDS):
         return album
     sync_artist_discography(artist, force=True)
@@ -528,6 +562,8 @@ def run_album_repair(album_id, user_id=None) -> dict:
     summary = {"album": album_id, "tracks": 0}
     album = Album.objects.select_related("artist").filter(id=album_id).first()
     if album is None:
+        return summary
+    if is_manual_music(album):
         return summary
     artist = album.artist
 
@@ -608,8 +644,10 @@ def run_track_lookup(track_id) -> dict:
     """Fetch the MusicBrainz recording an unlistened track page shows."""
     from app.providers import musicbrainz
 
-    track = Track.objects.select_related("album__artist").filter(id=track_id).first()
+    track = Track.objects.select_related("album__artist", "artist").filter(id=track_id).first()
     if track is None:
+        return {"track": track_id, "found": False}
+    if is_manual_music(track):
         return {"track": track_id, "found": False}
     recording_id = (track.musicbrainz_recording_id or "").strip()
     try:

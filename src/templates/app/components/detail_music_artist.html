@@ -294,21 +294,40 @@
 
     <section class="mb-8" {% detail_section_attrs user "music_artist" "content" "discography" %}>
       <h2 class="text-xl font-bold mb-4">{% translate "Discography" %}</h2>
+      {% if standalone_tracks %}
+        <div class="mb-6">
+          <h2 class="text-xl font-bold mb-4">{% translate "Tracks without an album" %}</h2>
+          <div class="bg-[var(--color-surface)] rounded-lg divide-y divide-[var(--color-surface-border)]">
+            {% for track in standalone_tracks %}
+              <a href="{{ track|music_track_url }}"
+                 class="flex items-center justify-between gap-4 px-4 py-3 text-sm text-[var(--color-text)] hover:bg-[var(--color-surface-muted)] transition-colors duration-200">
+                <span class="truncate">{{ track.title }}</span>
+                <span class="shrink-0 text-[var(--color-text-muted)]">{% include "app/icons/chevron-right.svg" with classes="w-4 h-4" %}</span>
+              </a>
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+
       {% if discography_groups %}
         {% include "app/components/artist_discography_container.html" with discography_groups=discography_groups artist=artist missing_cover_count=missing_cover_count poll_for_covers=poll_for_covers user=user only %}
       {% else %}
         <div class="bg-[var(--color-surface)] p-6 rounded-lg text-center">
           <p class="text-[var(--color-text-muted)]">
-            {% if artist.musicbrainz_id %}
+            {% if artist.source == 'manual' %}
+              {% translate "This artist was created manually. Add releases with Create Custom Entry." %}
+            {% elif artist.musicbrainz_id %}
               {% translate "No releases found for this artist on MusicBrainz." %}
             {% else %}
               {% translate "This artist doesn't have a MusicBrainz ID, so releases can't be populated automatically." %}
             {% endif %}
           </p>
-          <a href="{% url 'search' %}?q={{ artist.name|urlencode }}&media_type=music"
-             class="inline-block mt-4 px-4 py-2 bg-rose-600 text-white rounded-md hover:bg-rose-700 transition-colors">
-            {% blocktranslate trimmed with value_1=artist.name %}Search for {{ value_1 }}{% endblocktranslate %}
-          </a>
+          {% if artist.source != 'manual' %}
+            <a href="{% url 'search' %}?q={{ artist.name|urlencode }}&media_type=music"
+               class="inline-block mt-4 px-4 py-2 bg-rose-600 text-white rounded-md hover:bg-rose-700 transition-colors">
+              {% blocktranslate trimmed with value_1=artist.name %}Search for {{ value_1 }}{% endblocktranslate %}
+            </a>
+          {% endif %}
         </div>
       {% endif %}
     </section>
