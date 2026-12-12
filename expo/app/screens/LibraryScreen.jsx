@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { AlphabetBar } from '../../../frontend/ui/AlphabetBar.native';
 import { getActiveAuthSession } from '../data/authSession';
@@ -40,6 +40,14 @@ const STATUSES = [
   { value: 'dropped', label: 'Dropped' },
   { value: 'no_status', label: 'No Status' },
 ];
+const STATUS_BY_SLUG = { planning: 'Planning', in_progress: 'In progress', paused: 'Paused', completed: 'Completed', dropped: 'Dropped' };
+// Filter values arrive as slugs ('in_progress') from the filter bar and as
+// labels ('In progress') from saved views; normalize both to the slug.
+function statusSlug(value) {
+  const text = String(value || '').trim();
+  const byLabel = Object.entries(STATUS_BY_SLUG).find(([, label]) => label === text);
+  return byLabel ? byLabel[0] : text.toLowerCase().replace(/\s+/g, '_');
+}
 const SORTS = [
   { value: 'date_added', label: 'Date added' },
   { value: 'title', label: 'Title' },
@@ -56,6 +64,7 @@ const SORTS = [
   { value: 'author', label: 'Author' },
   { value: 'popularity', label: 'Popularity' },
   { value: 'next_episode_air_date', label: 'Episode air date' },
+  { value: 'activity_or_release', label: 'Activity & Releases' },
   { value: 'time_left', label: 'Time left' },
 ];
 const RANGE_UNITS = [
@@ -199,6 +208,10 @@ function LibraryPage({ params, navigate }) {
   }), [filters, groupBy, mediaType, querySearch, subview]);
   const queryKey = JSON.stringify(queryState);
   const activeQueryKey = useRef(queryKey);
+  // Server rows fetched for this query. A quick-progress update can remove a
+  // row from the filtered results; the next page still starts after every row
+  // fetched so far, not after the rows still on screen.
+  const fetchedCount = useRef(0);
 
   useEffect(() => {
     const timer = setTimeout(() => setQuerySearch(search.trim()), 250);
@@ -224,6 +237,7 @@ function LibraryPage({ params, navigate }) {
       .then(payload => {
         if (!active) return;
         const nextRows = mediaRowsFromPayload(payload, { subview });
+        fetchedCount.current = nextRows.length;
         setRows(nextRows);
         const value = Number(payload?.pagination?.total);
         setTotal(Number.isFinite(value) ? value : null);
@@ -415,9 +429,11 @@ function LibraryPage({ params, navigate }) {
     setLoadingMore(true);
     setError('');
     try {
-      const payload = await transport.load({ ...queryState, limit: PAGE_LIMIT, offset: rows.length });
+      const payload = await transport.load({ ...queryState, limit: PAGE_LIMIT, offset: fetchedCount.current });
       if (activeQueryKey.current === requestedQuery) {
-        setRows(current => [...current, ...mediaRowsFromPayload(payload, { subview })]);
+        const nextRows = mediaRowsFromPayload(payload, { subview });
+        fetchedCount.current += nextRows.length;
+        setRows(current => [...current, ...nextRows]);
         setHasMore(Boolean(payload?.pagination?.next));
       }
     } catch (cause) {
@@ -428,6 +444,30 @@ function LibraryPage({ params, navigate }) {
       setLoadingMore(false);
     }
   }
+
+  // A card's quick -/+ write returns the updated row: fold it into the loaded
+  // row so the card's progress, status and next episode refresh in place, and
+  // drop the row when its new status leaves the active status filter (the
+  // server-side cursor in fetchedCount keeps paging aligned). No reload, so
+  // pagination and scroll position stay put.
+  const handleProgressUpdate = useCallback((item, updated) => {
+    const row = item?.row;
+    if (!row || !updated || updated.progress == null) return;
+    const merged = { ...(row.media || {}), ...updated };
+    const refreshed = mediaRowsFromPayload({ results: [merged] }, { subview })[0];
+    if (!refreshed) return;
+    const wanted = (filters.statuses || []).map(statusSlug).filter(slug => slug && slug !== 'all');
+    const statusText = refreshed.cells?.status?.text;
+    const leavesFilter = wanted.length > 0 && statusText && statusText !== '—'
+      && !wanted.includes(statusSlug(statusText));
+    setRows(current => (leavesFilter
+      ? current.filter(candidate => candidate.id !== row.id)
+      : current.map(candidate => (candidate.id === row.id ? { ...refreshed, id: row.id } : candidate))));
+    if (leavesFilter) {
+      setTotal(current => (current == null ? current : Math.max(0, current - 1)));
+      setSelectedRows(current => current.filter(id => id !== row.id));
+    }
+  }, [filters.statuses, subview]);
 
   function toggleSelected(id) {
     setSelectedRows(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
@@ -497,9 +537,10 @@ function LibraryPage({ params, navigate }) {
       let all = rows;
       let more = hasMore;
       while (more && activeQueryKey.current === requestedQuery) {
-        const payload = await transport.load({ ...queryState, limit: ALL_MATCHING_LIMIT, offset: all.length });
+        const payload = await transport.load({ ...queryState, limit: ALL_MATCHING_LIMIT, offset: fetchedCount.current });
         const next = mediaRowsFromPayload(payload, { subview });
         if (!next.length) break;
+        fetchedCount.current += next.length;
         all = [...all, ...next];
         more = Boolean(payload?.pagination?.next);
       }
@@ -665,7 +706,7 @@ function LibraryPage({ params, navigate }) {
       </View>}
       renderScroll={gridView ? ({ header, footer, ready }) => <LibraryGrid rows={ready ? rows : undefined}
         selecting={selectionMode} selected={selectedRows} onToggle={toggleSelected} groupBy={groupBy}
-        onOpen={openRow} onOpenHistory={() => navigate('History')} onRate={onRate}
+        onOpen={openRow} onOpenHistory={() => navigate('History')} onRate={onRate} onProgressUpdate={handleProgressUpdate}
         header={header} footer={footer} scrollProps={scrollProps}
         onEndReached={ready && !loading ? loadMore : undefined} /> : undefined}
       content={gridView

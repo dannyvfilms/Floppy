@@ -18,10 +18,15 @@ SCHEMA_REGENERATION_COMMAND = (
     "--fail-on-warn --validate --file src/api/contracts/openapi.yaml"
 )
 
+# The reviewed API contract version. Application release version is reported
+# separately by /api/v1/info/ and /api/v1/capabilities/.
+CONTRACT_VERSION = "1.0.0"
+
 VERIFIED_OPERATIONS = frozenset(
     {(route.path, route.method.upper()) for route in MCP_HTTP_MANIFEST}
     | {
         ("/api/v1/info/", "GET"),
+        ("/api/v1/capabilities/", "GET"),
         ("/apis/listenbrainz/1/submit-listens/", "POST"),
         ("/apis/listenbrainz/1/user/{username}/listens/", "GET"),
         ("/apis/listenbrainz/1/stats/user/{username}/artists/", "GET"),
@@ -182,7 +187,7 @@ described by `detail` only.
 STATIC_SPECTACULAR_SETTINGS = {
     "TITLE": "Floppy verified MCP and grounding API",
     "DESCRIPTION": INTEGRATION_GUIDE,
-    "VERSION": "1.0.0",
+    "VERSION": CONTRACT_VERSION,
     "COMPONENT_SPLIT_PATCH": False,
     "SERVERS": [{"url": "../"}],
     "PREPROCESSING_HOOKS": ["api.schema_contract.filter_verified_endpoints"],
@@ -563,6 +568,7 @@ EXPECTED_SCHEMA_ERRORS: frozenset[SchemaFinding] = frozenset(
         ("api.fork_views_discover.HomeRowView", "serializer-unresolved"),
         ("api.fork_views_discover.HomeView", "serializer-unresolved"),
         ("api.fork_views_integrations.ExportCsvView", "serializer-unresolved"),
+        ("api.fork_views_integrations.ExportPortableView", "serializer-unresolved"),
         ("api.fork_views_integrations.ExportTemplateView", "serializer-unresolved"),
         ("api.fork_views_integrations.ImportDispatchView", "serializer-unresolved"),
         ("api.fork_views_lists.ListActivityView", "serializer-unresolved"),

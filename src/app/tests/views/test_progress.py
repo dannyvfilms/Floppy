@@ -1,4 +1,5 @@
 import datetime
+import json
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
@@ -467,6 +468,97 @@ class ProgressEditTV(TestCase):
         self.assertEqual(
             Episode.objects.filter(related_season=self.season).count(),
             0,
+        )
+
+
+    def _library_post(self, operation="increase", media_type=None, instance_id=None):
+        return self.client.post(
+            reverse(
+                "progress_edit",
+                kwargs={
+                    "media_type": media_type or MediaTypes.TV.value,
+                    "instance_id": instance_id or self.tv.id,
+                },
+            ),
+            {"operation": operation, "library_card": "1"},
+        )
+
+    def test_library_page_shows_changer_only_when_preference_on(self):
+        """The TV and Season library grids carry the changer behind the opt-in."""
+        off = self.client.get(reverse("medialist", args=[MediaTypes.TV.value]))
+        self.assertEqual(off.status_code, 200)
+        self.assertNotContains(off, "data-library-progress")
+
+        self.user.show_library_progress_controls = True
+        self.user.save(update_fields=["show_library_progress_controls"])
+
+        on = self.client.get(reverse("medialist", args=[MediaTypes.TV.value]))
+        self.assertContains(on, "data-library-progress")
+        self.assertContains(on, f'id="progress-tv-{self.tv.id}"')
+        self.assertContains(on, '"libraryCard": true')
+
+        seasons = self.client.get(reverse("medialist", args=[MediaTypes.SEASON.value]))
+        self.assertContains(seasons, f'id="progress-season-{self.season.id}"')
+
+    def test_library_increase_sends_card_update_for_completed_card(self):
+        """Completing the final episode reports the new status, bar and lines."""
+        response = self._library_post(
+            media_type=MediaTypes.SEASON.value, instance_id=self.season.id,
+        )
+        self.assertEqual(response.status_code, 200)
+        detail = json.loads(response["HX-Trigger"])["floppyCardUpdate"]
+        self.assertEqual(detail["status"], Status.COMPLETED.value)
+        self.assertIn("progressBar", detail)
+        self.assertIn("lines", detail)
+        self.assertTrue(
+            Episode.objects.filter(
+                related_season=self.season,
+                item__episode_number=2,
+            ).exists(),
+        )
+
+    def test_non_library_increase_omits_card_lines(self):
+        """Home keeps the lighter update: status only, no library lines."""
+        response = self.client.post(
+            reverse(
+                "progress_edit",
+                kwargs={
+                    "media_type": MediaTypes.TV.value,
+                    "instance_id": self.tv.id,
+                },
+            ),
+            {"operation": "increase"},
+        )
+        detail = json.loads(response["HX-Trigger"])["floppyCardUpdate"]
+        self.assertNotIn("lines", detail)
+        self.assertNotIn("progressBar", detail)
+
+    def test_completed_card_leaves_the_in_progress_library_filter(self):
+        """After completion the filtered Seasons library no longer lists it."""
+        self.user.show_library_progress_controls = True
+        self.user.save(update_fields=["show_library_progress_controls"])
+        self._library_post(
+            media_type=MediaTypes.SEASON.value, instance_id=self.season.id,
+        )
+
+        listing = self.client.get(
+            reverse("medialist", args=[MediaTypes.SEASON.value]),
+            {"status": Status.IN_PROGRESS.value},
+        )
+        self.assertNotContains(listing, f'id="progress-season-{self.season.id}"')
+
+    def test_library_increase_logs_rewatch_episode(self):
+        """An open rewatch pass logs its first episode again from the library."""
+        self._library_post()
+        self.tv.start_rewatch()
+
+        response = self._library_post()
+        self.assertEqual(response.status_code, 200)
+        detail = json.loads(response["HX-Trigger"])["floppyCardUpdate"]
+        self.assertEqual(detail["status"], Status.IN_PROGRESS.value)
+        self.assertEqual(
+            Episode.objects.filter(related_season=self.season).count(),
+            3,
         )
 
 

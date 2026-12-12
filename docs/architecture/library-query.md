@@ -117,6 +117,16 @@ The engine also pages separate entries by tracker row. Several specialized surfa
     sorts by when it was last played. Custom list detail keeps `end_date` as
     the literal completion date because its label says "End Date". The API
     accepts both: `end_date` is unchanged, `last_watched` is opt-in.
+  - **"Activity & Releases" is the later of activity and release.** Its value
+    is the most recent of the Last Watched activity and the latest eligible
+    release that has already occurred: for a show, the latest released
+    episode past its watch progress (dropped seasons, future and undated
+    episodes never count, `attach_episode_queue`'s eligible set); for a
+    season, the same within the season; for other media, the item's release
+    date once released. Generic metadata writes are not activity, and a
+    future release cannot promote an item. Types that store their dates
+    compute it in SQL; shows and seasons price their episodes in the batched
+    scan, as the next-episode air date does.
 
 ## Two paths, derived rather than listed
 
@@ -363,9 +373,9 @@ declaring the capability, with no new option lists to maintain.
 - Python predicates: provider availability, author, progress, and a season's
   effective status where it has to be derived.
 - Python sorts: time to beat, author, runtime, time watched, next episode air
-  date, time left, a show's dates, progress and plays, and Home's Up Next,
-  upcoming, completion and episodes-left orders. These scan the SQL-narrowed
-  candidates.
+  date, time left, a show's dates, progress and plays, a show's or season's
+  Activity & Releases value, and Home's Up Next, upcoming, completion and
+  episodes-left orders. These scan the SQL-narrowed candidates.
   - Time to beat and author read only the candidate items; movies' runtime
     and time watched read light rows; shows' runtime and time watched read
     facts.

@@ -87,6 +87,24 @@ info:
     name: AGPL-3.0
     url: https://www.gnu.org/licenses/agpl-3.0.html
 paths:
+  /api/v1/capabilities/:
+    get:
+      operationId: getCapabilities
+      description: Return the capability manifest for any authenticated credential.
+      tags:
+      - api
+      security:
+      - bearerAuth: []
+      - ApiKeyAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CapabilitiesResponse'
+          description: ''
+      x-required-scope: any
   /api/v1/discover/:
     get:
       operationId: api_v1_discover_retrieve
@@ -1931,6 +1949,16 @@ paths:
       operationId: api_v1_lists_items_retrieve
       description: Get items of a list.
       parameters:
+      - in: query
+        name: include
+        schema:
+          type: string
+        description: 'Optional comma-separated extra item fields. `backdrop` adds
+          `results[].item.backdrop`: a 16:9 artwork URL, or null when no usable backdrop
+          is cached yet. Omitted means not requested. A null does not always mean
+          the artwork does not exist: a background warm may fill it for a later request,
+          so clients should use their own fallback and avoid polling every null. Applies
+          to the full representation.'
       - in: path
         name: list_id
         schema:
@@ -2064,6 +2092,16 @@ paths:
         schema:
           type: string
         description: Music-only implied genre filter.
+      - in: query
+        name: include
+        schema:
+          type: string
+        description: 'Optional comma-separated extra item fields. `backdrop` adds
+          `results[].item.backdrop`: a 16:9 artwork URL, or null when no usable backdrop
+          is cached yet. Omitted means not requested. A null does not always mean
+          the artwork does not exist: a background warm may fill it for a later request,
+          so clients should use their own fallback and avoid polling every null. Applies
+          to the full representation.'
       - in: query
         name: initial
         schema:
@@ -2224,6 +2262,7 @@ paths:
         schema:
           type: string
           enum:
+          - activity_or_release
           - added
           - author
           - critic_rating
@@ -2445,6 +2484,16 @@ paths:
           type: string
         description: Music-only implied genre filter.
       - in: query
+        name: include
+        schema:
+          type: string
+        description: 'Optional comma-separated extra item fields. `backdrop` adds
+          `results[].item.backdrop`: a 16:9 artwork URL, or null when no usable backdrop
+          is cached yet. Omitted means not requested. A null does not always mean
+          the artwork does not exist: a background warm may fill it for a later request,
+          so clients should use their own fallback and avoid polling every null. Applies
+          to the full representation.'
+      - in: query
         name: initial
         schema:
           type: string
@@ -2608,6 +2657,7 @@ paths:
         schema:
           type: string
           enum:
+          - activity_or_release
           - added
           - author
           - critic_rating
@@ -7908,6 +7958,88 @@ paths:
       x-required-scope: any
 components:
   schemas:
+    CapabilitiesApi:
+      type: object
+      description: API contract revision and the reviewed operations it covers.
+      properties:
+        version:
+          type: string
+        manifest_revision:
+          type: integer
+        contract_url:
+          type: string
+        documentation_url:
+          type: string
+        operations:
+          type: array
+          items:
+            type: string
+          description: Sorted "METHOD /path" pairs from the reviewed contract.
+      required:
+      - contract_url
+      - documentation_url
+      - manifest_revision
+      - operations
+      - version
+    CapabilitiesApplication:
+      type: object
+      description: Installed application release, kept separate from the API contract.
+      properties:
+        version:
+          type: string
+        debug:
+          type: boolean
+      required:
+      - debug
+      - version
+    CapabilitiesAuthentication:
+      type: object
+      description: Who may read the manifest and how capabilities relate to authorization.
+      properties:
+        required:
+          type: boolean
+        any_scope:
+          type: boolean
+        schemes:
+          type: array
+          items:
+            type: string
+        note:
+          type: string
+      required:
+      - any_scope
+      - note
+      - required
+      - schemes
+    CapabilitiesResponse:
+      type: object
+      description: Machine-readable server capabilities, versions and supported writes.
+      properties:
+        application:
+          $ref: '#/components/schemas/CapabilitiesApplication'
+        api:
+          $ref: '#/components/schemas/CapabilitiesApi'
+        authentication:
+          $ref: '#/components/schemas/CapabilitiesAuthentication'
+        scopes:
+          type: object
+          additionalProperties:
+            type: string
+          description: Scope identifier to the access it grants.
+        media_types:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/MediaTypeCapability'
+          description: Media type to its sources and writable fields.
+        imports:
+          $ref: '#/components/schemas/ImportCapabilities'
+      required:
+      - api
+      - application
+      - authentication
+      - imports
+      - media_types
+      - scopes
     CompleteEpisodeResponse:
       type: object
       description: Episode detail uses the same envelope with numbers inside details.
@@ -8653,6 +8785,35 @@ components:
       - count
       - hastily_seconds
       - normally_seconds
+    ImportCapabilities:
+      type: object
+      description: Import discovery data derived from the dispatch maps.
+      properties:
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportServiceCapability'
+      required:
+      - services
+    ImportServiceCapability:
+      type: object
+      description: One import service, its transport and the modes it really executes.
+      properties:
+        service:
+          type: string
+        transport:
+          $ref: '#/components/schemas/TransportEnum'
+        credential:
+          type: string
+        modes:
+          type: array
+          items:
+            type: string
+      required:
+      - credential
+      - modes
+      - service
+      - transport
     InfoResponse:
       type: object
       description: Exact public info response.
@@ -9128,6 +9289,28 @@ components:
       anyOf:
       - $ref: '#/components/schemas/TrackedMediaEnvelope'
       - $ref: '#/components/schemas/SyncMediaEnvelope'
+    MediaTypeCapability:
+      type: object
+      description: Writable fields a media type's tracker row and play rows actually
+        store.
+      properties:
+        sources:
+          type: array
+          items:
+            type: string
+        writable_fields:
+          type: array
+          items:
+            type: string
+        play_writable_fields:
+          type: array
+          items:
+            type: string
+          description: Present when the media type has its own play rows. These fields
+            can differ from the tracker row; do not assume the tracker set.
+      required:
+      - sources
+      - writable_fields
     MediaTypeStatus:
       type: object
       description: Whether the media type of this item is enabled for the user.
@@ -9743,6 +9926,16 @@ components:
         image_url:
           type: string
           format: uri
+    TransportEnum:
+      enum:
+      - username
+      - token
+      - file
+      type: string
+      description: |-
+        * `username` - username
+        * `token` - token
+        * `file` - file
   securitySchemes:
     ApiKeyAuth:
       type: apiKey

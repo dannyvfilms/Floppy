@@ -43,11 +43,23 @@ export function HomeReorderList({ items, keyForItem, labelForItem, renderItem, o
   }
   // A drag ends with a click on the row; callers ignore it.
   const justDragged = () => Date.now() - draggedAt.current < 400;
-  const handle = <View role="button" tabIndex={0} aria-label={handleLabel}
+  // SortableJS owns pointer drags; the keyboard moves the same row by one
+  // position, so reordering does not depend on a mouse or a touch gesture.
+  const handle = index => <View role="button" tabIndex={0} aria-keyshortcuts="ArrowUp ArrowDown"
+    aria-label={`${handleLabel}: ${labelForItem(items[index])}`}
+    onKeyDown={event => {
+      if (disabled) return;
+      const key = event?.nativeEvent?.key || event?.key;
+      if (key !== 'ArrowUp' && key !== 'ArrowDown') return;
+      event.preventDefault?.();
+      const target = index + (key === 'ArrowUp' ? -1 : 1);
+      if (target < 0 || target >= items.length) return;
+      onMove(index, target);
+    }}
     style={[{ width: 24, height: 32, alignItems: 'center', justifyContent: 'center', cursor: 'grab', flexShrink: 0 }, handleStyle]}>
     <Icon spec={icon} color={palette.textMuted} size={16} />
   </View>;
   return <View ref={container} style={{ gap }}>
-    {items.map((item, index) => <View key={keyForItem(item)}>{renderItem(item, index, handle, justDragged)}</View>)}
+    {items.map((item, index) => <View key={keyForItem(item)}>{renderItem(item, index, handle(index), justDragged)}</View>)}
   </View>;
 }
