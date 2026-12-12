@@ -100,7 +100,8 @@ test('cards and home payloads round-trip and drop the server icon svg', () => {
     { card_metadata: { types: { movie: ['poster'] } }, clickable_media_cards: true },
   );
   assert.deepEqual(homeFromPayload(undefined).values, {
-    sections: [],
+    rows: [],
+    mediaTypes: [],
     showMediaTypeHeaders: false,
     mediaTypeChipsEnabled: false,
     mediaTypeChipStyle: '',
@@ -109,9 +110,10 @@ test('cards and home payloads round-trip and drop the server icon svg', () => {
   assert.deepEqual(home.sections, [{ key: 'a' }]);
   assert.equal(home.values.showMediaTypeHeaders, true);
   assert.deepEqual(
-    homeBody({ sections: [{ key: 'a' }], showMediaTypeHeaders: true, mediaTypeChipsEnabled: true }),
+    homeBody({ rows: [{ media_type: 'movie' }], mediaTypes: [{ media_type: 'movie', media_type_chip_color: '#222222' }], showMediaTypeHeaders: true, mediaTypeChipsEnabled: true }),
     {
-      sections: [{ key: 'a' }],
+      rows: [{ media_type: 'movie' }],
+      media_types: [{ media_type: 'movie', media_type_chip_color: '#222222' }],
       show_media_type_headers: true,
       media_type_chips_enabled: true,
       media_type_chip_style: undefined,

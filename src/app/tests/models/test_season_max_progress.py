@@ -7,6 +7,7 @@ from django.core.cache import cache
 from django.test import TestCase
 
 from app.models import MediaManager, MediaTypes, Season
+from app.providers import services
 from app.tests.test_query_counts import SEASONS_PER_SHOW, seed_tv_library
 
 SHOWS = 2
@@ -58,3 +59,25 @@ class SeasonMaxProgressTests(TestCase):
         self.assertEqual(mock_metadata.call_count, SHOWS)
         # The database count still gives every season a value.
         self.assertTrue(all(hasattr(season, "max_progress") for season in second))
+
+    @patch("app.providers.services.get_media_metadata")
+    def test_lookup_uses_the_interactive_timeout_cap(self, mock_metadata):
+        """A season list is a page render, not a background job (#2273)."""
+        timeouts = []
+
+        def bundle(media_type, media_id, source, season_numbers, **_kwargs):
+            timeouts.append(services.request_timeout())
+            return {
+                f"season/{number}": {"max_progress": 42} for number in season_numbers
+            }
+
+        mock_metadata.side_effect = bundle
+        MediaManager().annotate_max_progress(self._seasons(), MediaTypes.SEASON.value)
+
+        self.assertTrue(timeouts)
+        self.assertTrue(
+            all(
+                timeout <= services.REQUEST_TIMEOUT_INTERACTIVE
+                for timeout in timeouts
+            ),
+        )
