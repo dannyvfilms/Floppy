@@ -27,6 +27,15 @@ _EXPORT_MODULES = {
     ),
     **dict.fromkeys(
         (
+            "JELLYFIN_MEDIA_INFO_TASK_NAME",
+            "JELLYFIN_VERSION_CHECK_TASK_NAME",
+            "check_removed_jellyfin_versions",
+            "store_jellyfin_media_info",
+        ),
+        "integrations.tasks._jellyfin_collection",
+    ),
+    **dict.fromkeys(
+        (
             "JELLYFIN_PULL_INTERVAL_MINUTES",
             "JELLYFIN_PULL_TASK_NAME",
             "pull_jellyfin_history",

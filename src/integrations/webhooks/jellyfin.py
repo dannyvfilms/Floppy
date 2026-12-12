@@ -11,7 +11,16 @@ from django.utils.dateparse import parse_datetime
 
 from app import live_playback
 from app.log_safety import mapping_keys, presence_map
-from app.models import TV, Episode, Item, ItemProviderLink, MediaTypes, Movie, Sources
+from app.models import (
+    TV,
+    CollectionEntry,
+    Episode,
+    Item,
+    ItemProviderLink,
+    MediaTypes,
+    Movie,
+    Sources,
+)
 from app.providers import services
 from app.services import metadata_resolution
 from app.services.completion import select_preferred_activity_entry
@@ -32,8 +41,16 @@ from integrations.imports.helpers import (
     find_item_across_buckets,
 )
 from integrations.jellyfin_client import JellyfinClient, JellyfinClientError
+from integrations.jellyfin_collection import (
+    connection_key,
+    jellyfin_links_remain,
+    normalize_jellyfin_id,
+    release_jellyfin_version,
+    title_is_locked,
+)
 from integrations.models import CollectionSourceState
 from integrations.source_sync import (
+    JELLYFIN_COPY_SOURCES,
     remove_collection_source_state,
     set_source_page,
     upsert_collection_source_state,
@@ -64,6 +81,10 @@ JELLYFIN_TEMPLATE_OUTDATED_TTL = 30 * 24 * 60 * 60
 # Set while episode library events arrive without SeriesId (#2108), i.e. from
 # a template that predates the field.
 JELLYFIN_SERIES_ID_MISSING_KEY = "jellyfin_series_id_missing:{user_id}"
+# The blank copy an ItemAdded made, for a retry or redelivery of that event.
+# Kept longer than the redelivery window (docs/architecture/webhook-delivery.md).
+JELLYFIN_PLACEHOLDER_KEY = "jellyfin_placeholder:{user_id}:{event_id}:{item_id}"
+JELLYFIN_PLACEHOLDER_TTL = 2 * 60 * 60
 
 
 def jellyfin_template_outdated(user_id) -> bool:
@@ -152,6 +173,16 @@ def source_instance_ids(user, account):
     return account.id, account.id
 
 
+def _can_call_back(account):
+    """Whether Floppy can read items from this connection's server."""
+    return bool(
+        account is not None
+        and account.base_url
+        and account.api_key
+        and account.jellyfin_user_id
+    )
+
+
 def release_connection_sources(user, account):
     """Drop a connection's stored collection and page records before it is removed.
 
@@ -159,10 +190,23 @@ def release_connection_sources(user, account):
     hands those keys to the next oldest. Without this, that connection's own
     records (stored under its id) would be orphaned and the removed server's
     records would be read as the survivor's. A lone connection is left as is,
-    as before, so reconnecting the same server keeps its data.
+    as before, so reconnecting the same server keeps its data. The removed
+    connection's copies stay in the collection, only their links go: the next
+    server matches them like any other copy.
     """
+    from app.models import CollectionEntrySource
     from integrations.models import CollectionSourceState, SourcePage
 
+    links = CollectionEntrySource.objects.filter(
+        user=user,
+        source__in=JELLYFIN_COPY_SOURCES,
+    )
+    collection_id, page_id = source_instance_ids(user, account)
+    # Even for a lone connection: a link to a server that is gone would keep
+    # its copy from being matched by the next one.
+    links.filter(
+        source_record_id__startswith=f"{connection_key(collection_id)}:",
+    ).delete()
     others = list(user.jellyfin_accounts.exclude(pk=account.pk).order_by("id"))
     if not others:
         return
@@ -171,7 +215,6 @@ def release_connection_sources(user, account):
         source=JELLYFIN_COLLECTION_SOURCE,
     )
     pages = SourcePage.objects.filter(user=user, source=JELLYFIN_COLLECTION_SOURCE)
-    collection_id, page_id = source_instance_ids(user, account)
     states.filter(source_instance_id=collection_id).delete()
     pages.filter(source_instance_id=page_id).delete()
     oldest_id = user.jellyfin_accounts.order_by("id").values_list("id", flat=True).first()
@@ -179,6 +222,11 @@ def release_connection_sources(user, account):
         heir = others[0]
         states.filter(source_instance_id=heir.id).update(source_instance_id=None)
         pages.filter(source_instance_id=heir.id).update(source_instance_id=0)
+        heir_prefix = f"{connection_key(heir.id)}:"
+        for link in links.filter(source_record_id__startswith=heir_prefix):
+            version_id = link.source_record_id.removeprefix(heir_prefix)
+            link.source_record_id = f"{connection_key(None)}:{version_id}"
+            link.save(update_fields=["source_record_id", "updated_at"])
 
 
 def _decode_item_titles(payload):
@@ -560,6 +608,12 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
             )
             return
 
+        settled_item_ids = set()
+        if event_type != "ItemAdded":
+            # Before the provider-id gate: a removed item's copies are found
+            # by its Jellyfin id alone.
+            settled_item_ids = self._release_copies(payload, user)
+
         if not any(ids.values()):
             logger.warning(
                 "Ignoring Jellyfin collection event because no provider ID was found.",
@@ -600,19 +654,38 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
             )
             return
 
+        placeholder_id = None
+        queue_media_info = queue_version_check = False
         with transaction.atomic():
             if item_type == "Episode":
                 if not self._lock_reported_episode(item, ids):
                     return
                 self._record_episode_report(user, item, account, payload, ids)
             if event_type == "ItemAdded":
-                upsert_collection_source_state(
+                had_copy = CollectionEntry.objects.filter(user=user, item=item).exists()
+                entry = upsert_collection_source_state(
                     user=user,
                     item=item,
                     source=JELLYFIN_COLLECTION_SOURCE,
                     source_instance_id=collection_instance_id,
                 )
                 logger.info("Added %s to Jellyfin collection ownership", item.title)
+                placeholder_id = self._placeholder_id(
+                    user,
+                    item,
+                    None if had_copy or entry is None else entry.pk,
+                )
+                queue_media_info = True
+            elif item.id in settled_item_ids:
+                pass
+            elif jellyfin_links_remain(
+                user=user,
+                item=item,
+                key=connection_key(collection_instance_id),
+            ):
+                # Another version or library on this server still has the title.
+                logger.info("Kept %s: Jellyfin still has another copy", item.title)
+                queue_version_check = True
             else:
                 remove_collection_source_state(
                     user=user,
@@ -621,7 +694,118 @@ class JellyfinWebhookProcessor(BaseWebhookProcessor):
                     source_instance_id=collection_instance_id,
                 )
                 logger.info("Removed %s from Jellyfin collection ownership", item.title)
+                # A copy task is linking this title: check again after it.
+                queue_version_check = title_is_locked(user.id, item.id)
+        # Queued once the block has committed, so a task sees the copy it reads.
+        if queue_media_info:
+            self._queue_media_info(payload, user, account, item, placeholder_id)
+        if queue_version_check:
+            self._queue_version_check(user, account, item)
         self._save_page(event_type, payload, user, item, page_instance_id, account)
+
+    def _placeholder_id(self, user, item, created_id):
+        """Return the blank copy this event made, also on a repeat of it.
+
+        A retried or redelivered event finds the copy its first run made, so
+        that copy stays Jellyfin's to fill and to remove.
+        """
+        event_id = getattr(self, "_event_id", None)
+        if not event_id:
+            return created_id
+        key = JELLYFIN_PLACEHOLDER_KEY.format(
+            user_id=user.id,
+            event_id=event_id,
+            item_id=item.id,
+        )
+        if created_id is not None:
+            cache.set(key, created_id, JELLYFIN_PLACEHOLDER_TTL)
+            return created_id
+        return cache.get(key)
+
+    def _release_copies(self, payload, user):
+        """Unlink, give back or delete the copies of a version Jellyfin removed.
+
+        Once no version of the title is left on this server, its ownership
+        record goes too, even when the event carries no provider id. When
+        other versions stay linked, the server is asked which of them are
+        gone. Returns the ids of the titles settled here.
+        """
+        version_id = (payload.get("Item") or {}).get("Id")
+        account, ambiguous = attribute_connection(user, payload)
+        if ambiguous or not normalize_jellyfin_id(version_id):
+            return set()
+        collection_instance_id, _page_instance_id = source_instance_ids(user, account)
+        key = connection_key(collection_instance_id)
+        item_ids = release_jellyfin_version(user=user, key=key, version_id=version_id)
+        for item in Item.objects.filter(id__in=item_ids):
+            if jellyfin_links_remain(user=user, item=item, key=key):
+                self._queue_version_check(user, account, item)
+            else:
+                remove_collection_source_state(
+                    user=user,
+                    item=item,
+                    source=JELLYFIN_COLLECTION_SOURCE,
+                    source_instance_id=collection_instance_id,
+                )
+        return item_ids
+
+    def _queue_version_check(self, user, account, item):
+        """Queue asking the server which of the title's versions are gone."""
+        if not _can_call_back(account):
+            return
+        from integrations.tasks._jellyfin_collection import (
+            JELLYFIN_MEDIA_INFO_DELAY_SECONDS,
+            check_removed_jellyfin_versions,
+        )
+
+        try:
+            check_removed_jellyfin_versions.apply_async(
+                kwargs={
+                    "user_id": user.id,
+                    "account_id": account.id,
+                    "item_id": item.id,
+                },
+                countdown=JELLYFIN_MEDIA_INFO_DELAY_SECONDS,
+            )
+        except Exception:
+            logger.warning(
+                "Could not queue the Jellyfin version check for %s",
+                item.title,
+                exc_info=True,
+            )
+
+    def _queue_media_info(self, payload, user, account, item, placeholder_id):
+        """Queue reading the added item's versions and streams from the server.
+
+        Only for a connection Floppy can call back; a webhook-only setup
+        keeps recording ownership alone. ``placeholder_id`` is the blank copy
+        this event created, if any: Jellyfin's to fill and to remove.
+        """
+        jellyfin_id = normalize_jellyfin_id((payload.get("Item") or {}).get("Id"))
+        if not (jellyfin_id and _can_call_back(account)):
+            return
+        from integrations.tasks._jellyfin_collection import (
+            JELLYFIN_MEDIA_INFO_DELAY_SECONDS,
+            store_jellyfin_media_info,
+        )
+
+        try:
+            store_jellyfin_media_info.apply_async(
+                kwargs={
+                    "user_id": user.id,
+                    "account_id": account.id,
+                    "item_id": item.id,
+                    "jellyfin_item_id": jellyfin_id,
+                    "placeholder_id": placeholder_id,
+                },
+                countdown=JELLYFIN_MEDIA_INFO_DELAY_SECONDS,
+            )
+        except Exception:
+            logger.warning(
+                "Could not queue the Jellyfin media info update for %s",
+                item.title,
+                exc_info=True,
+            )
 
     def _save_page(
         self,
