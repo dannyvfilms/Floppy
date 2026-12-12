@@ -5,7 +5,7 @@ An MCP (Model Context Protocol) server that wraps the Floppy REST API
 track, and manage a user's Floppy library — with the same level of
 access as the web UI.
 
-Rather than exposing every REST route 1:1, this server groups them into 20
+Rather than exposing every REST route 1:1, this server groups them into 25
 agent-shaped tools (`search_media`, `track_media`, `manage_list`, ...) so an
 agent's tool list stays legible and each call maps to a coherent user
 intent.
@@ -34,14 +34,16 @@ Configure the server with two environment variables:
   logs, screenshots, or shared shell history. If it is exposed, regenerate it
   in Settings → Integrations. Sent as an `X-API-Key` header.
 - `FLOPPY_MCP_ALLOWED_HOSTS` — optional comma-separated HTTP Host authorities
-  accepted by Streamable HTTP host validation. Behind a reverse proxy,
-  FastMCP's DNS-rebinding protection can reject an unlisted incoming Host with
+  accepted by Streamable HTTP host validation. Behind a reverse proxy, the
+  server's DNS-rebinding protection can reject an unlisted incoming Host with
   HTTP 421. Allow the MCP endpoint's public authority here; this is distinct
   from `FLOPPY_URL`, which points to the Floppy API.
   Include a non-standard port when the proxy sends one, for example
   `mcp.example.com,mcp.example.com:8443`.
-  This only configures Host validation; it does not authenticate clients or
-  configure TLS. Stdio users can leave it unset.
+  When unset, the SDK keeps its loopback-only defaults (`127.0.0.1`,
+  `localhost`, `::1` with any port). This only configures Host validation; it
+  does not authenticate clients or configure TLS. Stdio users can leave it
+  unset.
 - `FLOPPY_MCP_ALLOWED_ORIGINS` — optional comma-separated browser Origins
   accepted by the same validation. Leave it unset for non-browser MCP clients.
 
@@ -95,7 +97,28 @@ The source workspace is installed from the shared root lock, so changes under
 `uv sync --locked` again when dependency metadata or `uv.lock` changes. The
 Docker exec path above stays current automatically.
 
-For streamable-HTTP transport instead of stdio, run the bundled hosted app:
+For streamable-HTTP transport instead of stdio, use the HTTP entry point or
+the ASGI app factory (both apply `FLOPPY_MCP_ALLOWED_HOSTS`):
+
+```bash
+FLOPPY_URL=https://floppy.example.com \
+FLOPPY_TOKEN='replace-with-your-api-token' \
+FLOPPY_MCP_ALLOWED_HOSTS=mcp.example.com \
+uv run --no-sync floppy-mcp-http
+```
+
+or run it under an ASGI server:
+
+```bash
+uv run --no-sync uvicorn floppy_mcp.server:create_app --factory --host 0.0.0.0 --port 8001
+```
+
+The MCP endpoint is served at `/mcp`. Host validation is not authentication
+or TLS: do not expose a server holding a user's API token to untrusted clients
+just because its Host is allowed.
+
+For the authenticated hosted endpoint instead of a token-from-the-environment
+server, run the bundled hosted app:
 
 ```bash
 FLOPPY_MCP_HOSTED=true \
@@ -134,6 +157,33 @@ it), for example `floppy.example.com`. The bundled proxy disables buffering and
 keeps the streaming route open, and an unauthenticated or disabled `/mcp`
 returns a JSON 401 or 404 rather than a login redirect. Serve the proxy over
 HTTPS; the container's listener is loopback-only.
+
+## Agent Skill
+
+The server ships one first-party skill, `floppy-history`, for carefully
+reconstructing historical plays (especially games) without guessing editions,
+inventing dates or duplicating an existing play. Its instructions live in
+`floppy_mcp/skills/floppy-history/SKILL.md` and are served at
+`skill://floppy-history/SKILL.md`.
+
+There are two ways to get it, and neither changes the normal tool list:
+
+- **Skills extension (SEP-2640).** A client that supports
+  `io.modelcontextprotocol/skills` sees the extension in the server
+  capabilities and can call `skills/list` and `skills/get`. The manifest gives
+  the skill's `SKILL.md` URI with its SHA-256 digest and byte size; the file
+  itself is read with ordinary `resources/read`. Clients that do not implement
+  the extension ignore it and keep using the tools.
+- **Manual fallback.** Any client, or a person, can read the same packaged
+  `SKILL.md` from the source tree or the Docker image
+  (`/floppy/mcp_server/floppy_mcp/skills/floppy-history/SKILL.md`) and install
+  it as a local Agent Skill. Pair manual copies with a release tag rather than
+  a moving checkout.
+
+Discovery is progressive: the skill is not injected into the tool list or the
+default conversation. A host decides when to fetch it. The skill only names
+delivered tools such as `resolve_game`, `get_media_state` and `track_media`,
+and tells an agent to fall back or stop when an older instance lacks them.
 
 ## Tools
 
@@ -195,12 +245,20 @@ HTTPS; the container's listener is loopback-only.
   the item's consumptions already include one with the same dates, progress and
   status. That is a read-then-write check, not a server lock, so two concurrent
   identical requests can still both write.
-  For a server-enforced guarantee pass `idempotency_key`: it is sent as the
+  For retry protection that does not depend on re-reading history, pass
+  `idempotency_key` with `mode: "new_play"`: it is sent as the
   `Idempotency-Key` header on the create, and repeating the same key and
   arguments (for 24 hours) replays the first success (`outcome: "skipped"`,
   `reason` "replayed") instead of appending another play. The same key with
-  different arguments is refused (`IDEMPOTENCY_KEY_REUSED`). Use one key per
-  intended play, such as `"zelda-botw-2019-03-07"`.
+  different arguments is refused (`IDEMPOTENCY_KEY_REUSED`). A key is
+  append-only, so `auto`/`update` with a key is refused before writing; use
+  one key per intended play, such as `"zelda-botw-2019-03-07"`.
+
+  The replay receipt is kept in the server cache, separately from the database
+  write. It protects an ordinary retry, but a cache flush/restart, or a crash
+  after the write commits but before the receipt is stored, can still allow a
+  duplicate. Treat it as strong retry protection, not an absolute guarantee:
+  after an uncertain outcome, read the item's history before retrying.
 
   Logging a historical game play, safe to retry after a timeout:
 
@@ -273,9 +331,10 @@ membership, tags, history, statistics, settings, and async task dispatch.
 
 - One shared `httpx.AsyncClient` per process (`client.py`), created lazily
   on first request so `FLOPPY_URL`/`FLOPPY_TOKEN` can be set after
-  import (useful in tests).
+  import (useful in tests). The server lifespan closes it once when the
+  server stops, so a fresh process (or test) starts a new connection.
 - `_call()` in `server.py` is the single place that turns REST errors into
   a structured payload — no tool duplicates that error handling.
-- Not a 1:1 route mirror by design — see the plan rationale: ~15–20
+- Not a 1:1 route mirror by design — see the plan rationale: a couple dozen
   agent-shaped tools beat ~150 raw endpoint wrappers for an agent's context
   budget and decision quality.

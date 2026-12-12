@@ -339,13 +339,17 @@ Status: `Web Migrated`
 - `src/templates/app/components/alphabet_results_empty.html`
 - `frontend/ui/AlphabetBar.web.jsx`
 - `frontend/ui/AlphabetBar.native.jsx`
+
+The web adapter observes the result tree, so replacing the first poster during
+card hydration repositions the rail without a grid resize.
+
 ## FILTERS
 
 Status: `Partial / coexisting`
 
 - The shared `DropdownMenu.jsx` radio row exposes the active Title operator through its checked state. `FilterBar.jsx` reuses it for web and native Title comparisons.
+- Activity & Releases sort (#1261): `frontend/ui/FilterBar.jsx` groups the `activity_or_release` sort under the Date level (`isDateSort`) for web and Expo; `expo/app/screens/LibraryScreen.jsx` supplies the label in its `SORTS` list. The web entry comes from `MediaSortChoices` via the server-rendered sort choices. Consumers: web media lists and the native Library. `Partial / coexisting`; browser verified, iOS/Android rendering of the menu not verified (see the component register entry).
 - Videos' Format section (canonical `video_format`: Short-form, Regular video, Livestream, Livestream replay, Unknown) is data-driven on both consumers: the native `FilterBar` section comes from `libraryFilterSections`/`show_video_formats` in `libraryTransportCore.js`, and the web Alpine menu (`filter_menu.html`, `libraryFilterState.js`) renders the same server options. The web menu remains `Partial / coexisting` legacy (its full migration is the existing page-migration condition, not this change); no new legacy component was created.
-
 - `frontend/ui/FilterBar.jsx`
 - `frontend/ui/SettingsMenu.jsx`
 - `frontend/ui/keyboardOverlapContext.js`
@@ -663,6 +667,8 @@ Status: `Partial / coexisting` — Expo uses the shared detail composition; the 
 - `frontend/ui/DetailComposition.jsx`
 - `frontend/ui/DetailPage.jsx` (action bar, score row with named Tomatometer and Popcornmeter cards, collection, notes, related grid, issue and episode cards; mounted by `expo/app/surfaces/DetailFeatures.jsx`)
 - `frontend/ui/DetailEpisode.jsx` (episode title line and picker; mounted by `expo/app/surfaces/DetailFeatures.jsx`)
+- 2026-11-23 `absoluteFillObject` removal for React Native 0.88: `frontend/ui/SelectField.jsx`, `frontend/ui/BulkActionBar.native.jsx`, `frontend/ui/People.jsx`, `frontend/ui/PeopleToolbar.jsx`, `frontend/ui/PreferencesForm.jsx`, `frontend/ui/DetailPage.jsx`, `frontend/settings/AppearanceEditor.jsx`, `frontend/users/UsersManagement.jsx`, `expo/app/components/BarcodeScannerModal.jsx`; guard `expo/app/styleSheetCompat.test.mjs`.
+- 2026-11-23 Android accessibility roles: `role` instead of `accessibilityRole` for web-only ARIA roles in `frontend/ui/MediaTable.jsx`, `frontend/ui/SetupGuide.jsx`, `frontend/ui/controls/FeatureList.jsx`, `frontend/ui/AlphabetBar.jsx`, `frontend/ui/BulkActions.jsx`, `frontend/providers/ProviderPageView.jsx`, `frontend/pages/SettingsSidebarView.jsx`, `frontend/errors/ErrorRecovery.jsx`, `frontend/ui/mountCollectionBrowser.jsx`, `expo/app/surfaces/TableSlot.jsx`, `expo/app/surfaces/MediaCardSlot.jsx`; guard in `expo/app/styleSheetCompat.test.mjs`.
 - 2026-11-23 native Track sheet progress cap: `expo/app/surfaces/mediaCardTransport.js` (`progressMax`).
 
 ## CHILDREN
@@ -696,6 +702,8 @@ TrackForm keeps the accepted tabbed dialog and field composition. Date shortcuts
 Episode runtime resolution: the web episode shell requests a missing runtime after load; `mountTrackForm` supplies it to the shared `TrackForm`. Expo `DetailFeatures` and `mediaCardTransport` do the same and save both dates through the episode watch API. These consumers remain partial/coexisting with server-owned episode shells and forms; retire those fallbacks after all remaining consumers migrate. Web: Chromium episode-dialog interaction verified. iOS: the shared form was exercised in an Expo Go simulator fixture; the complete authenticated detail flow was not verified. Android: the shared form was exercised in an Expo Go emulator fixture; the complete authenticated detail flow was not verified.
 
 Song and podcast episode consumers in `fill_track_song.html` mount TrackDialog through `mountTrackForm.jsx`. The adapter hides the legacy shell and moves its preview and history into TrackForm while mounted; the legacy shell remains the web fallback. Native tracking uses shared form surfaces without this web adapter. Retire the fallback after preview and history actions have shared presentation. Browser: podcast open, close, save and fallback tested in Chromium. iOS: runtime unverified. Android: runtime unverified.
+
+The podcast show page, paginated episode rows, post-save replacement row and episode track modal share one episode/show/history adapter contract in `src/app/podcast_views.py`. The post-save row now carries the same episode description, episode-or-show artwork and runtime as the first page, and every surface reads one newest-first completed-play list. No template or reusable component changed, so presentation ownership and retirement conditions above are unchanged. Tests: `app.tests.views.test_podcast_show_detail`. Browser, iOS and Android rendering were not recaptured for this data-only change; the existing Chromium podcast coverage above still applies.
 
 Shared `ManualEntryView` is consumed by native `SearchScreen` create-entry mode and the shell /create route. Search transport supplies structured options, owner-scoped parents and web-form validation. Browser manual-entry/remaining popup consumers stay server-owned until parity and web adoption. Expo searched and selected Deep Field, created season 99, and the test entry was removed and verified absent; final layout comparison pending. iOS/Android not verified, Primitives.
 
@@ -1243,6 +1251,8 @@ PR #1878: The browser file-import mount now supplies a DOM chooser to the univer
 
 YouTube Takeout accepts `.tgz`/`.tar.gz` in the shared `ProviderFileImportView.jsx` upload model and the retained Django fallback. A focused Chromium browser check verifies the React-mounted provider picker accept list and description; React owns the provider-page import card, while the server fallback serves legacy import surfaces. Retire the fallback when those surfaces are removed. iOS/Android remain unverified.
 
+Floppy/Yamtrack backup import advertises `.csv.gz`/`.gz` in the same shared model and Django fallback; the importer detects gzip by signature, and older plain `.csv` uploads are unchanged. Targeted server-render and importer tests cover the accept list and compact round trip; Chromium on macOS inspected the mounted import modal's copy and `.csv.gz` accept value. iOS/Android runtime remains unverified.
+
 ## SET-ACTIVITY
 
 Status: `Partial / coexisting`
@@ -1313,11 +1323,12 @@ Status: `Partial / coexisting`
 
 Shared RssFeedCard accepts a session-required model from DataSettingsSlot. Bearer clients show password sign-in guidance instead of a credential-bearing RSS URL; other Data cards and browser/session defaults remain. Existing ownership and retirement conditions remain; transport checks cover denial handling, while browser appearance and actual iOS/Android runtime for this state are not verified.
 
-`DataSettingsSlot` adapts the shared export, scheduled-export, history and library-maintenance cards, with optional title icons from `actionIcons` and the `SettingsCard` page variant. API duplicate counts determine repair visibility. Shared presentation is React-owned; web Data templates remain coexisting until lower controls reach parity. Browser Data compared at 375x812, still partial. iOS: Not verified. Android: Not verified. Native readiness: Primitives.
+`DataSettingsSlot` adapts the shared export, scheduled-export, history and library-maintenance cards, with optional title icons from `actionIcons` and the `SettingsCard` page variant. API duplicate counts determine repair visibility. Shared presentation is React-owned; web Data templates remain coexisting until lower controls reach parity. The portable export card (`src/templates/users/components/portable_export_card.html`, included by the Data page) uses the shared `settings_card` shell with a server-owned body linking to the read-only ZIP; native Data does not expose it yet, because the app has no binary ZIP save flow (carve-out). Browser Data compared at 375x812, still partial. iOS: Not verified. Android: Not verified. Native readiness: `Primitives`.
 
 Status: `Partial / coexisting`
 
 - `src/templates/users/components/export_controls.html` (backup status region mounts `frontend/settings/BackupStatus.jsx`; fallback kept)
+- `src/templates/users/components/portable_export_card.html` (shared `settings_card` shell with a server-owned link to the portable ZIP; included by the Data page)
 - `src/templates/users/components/library_danger_zone.html`
 - `src/templates/users/data_management.html`
 - `src/templates/users/export_data.html`

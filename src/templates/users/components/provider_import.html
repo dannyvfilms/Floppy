@@ -2575,7 +2575,7 @@
                class="text-[var(--color-text-muted)] hover:text-[var(--color-link)] transition-colors p-1 rounded-md hover:bg-[var(--color-surface-hover)]"
                title="{% translate "View CSV format documentation" %}">{% include "app/icons/info.svg" with classes="w-4 h-4" %}</a>
           </div>
-          <p class="text-sm text-[var(--color-text-muted)] mb-3">{% translate "Import a Floppy backup (media + lists)" %}</p>
+          <p class="text-sm text-[var(--color-text-muted)] mb-3">{% translate "Import a Floppy backup (media + lists), plain or gzip-compressed" %}</p>
           <form method="post"
                 action="{% url 'import_yamtrack' %}"
                 enctype="multipart/form-data">
@@ -2588,7 +2588,7 @@
                    :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
                    :disabled="standardImportsDisabled()">
               <input name="yamtrack_csv"
-                     accept=".csv"
+                     accept=".csv,.csv.gz,.gz"
                      class="hidden"
                      type="file"
                      :disabled="standardImportsDisabled()"
@@ -2727,7 +2727,7 @@
                class="text-[var(--color-text-muted)] hover:text-[var(--color-link)] transition-colors p-1 rounded-md hover:bg-[var(--color-surface-hover)]"
                title="{% translate "View CSV format documentation" %}">{% include "app/icons/info.svg" with classes="w-4 h-4" %}</a>
           </div>
-          <p class="text-sm text-[var(--color-text-muted)] mb-3">{% translate "Import a CSV exported from Yamtrack (media + lists)" %}</p>
+          <p class="text-sm text-[var(--color-text-muted)] mb-3">{% translate "Import a CSV exported from Yamtrack (media + lists), plain or gzip-compressed" %}</p>
           <form method="post"
                 action="{% url 'import_yamtrack' %}"
                 enctype="multipart/form-data">
@@ -2740,7 +2740,7 @@
                    :class="!standardImportsDisabled() ? 'bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer' : 'bg-gray-600 text-gray-400 cursor-not-allowed'"
                    :disabled="standardImportsDisabled()">
               <input name="yamtrack_csv"
-                     accept=".csv"
+                     accept=".csv,.csv.gz,.gz"
                      class="hidden"
                      type="file"
                      :disabled="standardImportsDisabled()"

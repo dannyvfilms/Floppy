@@ -10,12 +10,15 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import AsyncIterator  # noqa: TC003 - lifespan annotation.
+from contextlib import asynccontextmanager
 from datetime import datetime
+from importlib.metadata import PackageNotFoundError, version
 from typing import Any, Literal
-from uuid import UUID  # noqa: TC003 - FastMCP resolves tool annotations at runtime.
+from uuid import UUID  # noqa: TC003 - MCPServer resolves tool annotations at runtime.
 
 import httpx
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 
 from .client import (
@@ -25,20 +28,59 @@ from .client import (
     get_client,
 )
 from .resolve import resolve_candidates
+from .skill import SKILL_URI, Skills, skill_text
 
-_allowed_hosts = [
-    host.strip()
-    for host in os.environ.get("FLOPPY_MCP_ALLOWED_HOSTS", "").split(",")
-    if host.strip()
-]
-_allowed_origins = [
-    origin.strip()
-    for origin in os.environ.get("FLOPPY_MCP_ALLOWED_ORIGINS", "").split(",")
-    if origin.strip()
-]
 
-mcp = FastMCP(
+def _allowed_hosts() -> list[str]:
+    """Return the HTTP Host authorities accepted by host validation."""
+    return [
+        host.strip()
+        for host in os.environ.get("FLOPPY_MCP_ALLOWED_HOSTS", "").split(",")
+        if host.strip()
+    ]
+
+
+def _allowed_origins() -> list[str]:
+    """Return the browser Origins accepted by host validation."""
+    return [
+        origin.strip()
+        for origin in os.environ.get("FLOPPY_MCP_ALLOWED_ORIGINS", "").split(",")
+        if origin.strip()
+    ]
+
+
+def _transport_security() -> TransportSecuritySettings | None:
+    """Build HTTP transport security from the environment, when configured.
+
+    Returned ``None`` lets the SDK apply its loopback-only defaults, so stdio
+    and unconfigured HTTP servers stay protected.
+    """
+    hosts = _allowed_hosts()
+    origins = _allowed_origins()
+    if not hosts and not origins:
+        return None
+    return TransportSecuritySettings(allowed_hosts=hosts, allowed_origins=origins)
+
+
+def _package_version() -> str:
+    try:
+        return version("floppy-mcp")
+    except PackageNotFoundError:
+        return "0.0.0"
+
+
+@asynccontextmanager
+async def _lifespan(_server: MCPServer) -> AsyncIterator[None]:
+    """Close the process-wide REST client when the server stops."""
+    try:
+        yield
+    finally:
+        await get_client().aclose()
+
+
+mcp = MCPServer(
     name="floppy",
+    version=_package_version(),
     instructions=(
         "Tools for tracking movies, TV, anime, manga, books, comics, games, "
         "board games, music, and podcasts in a user's Floppy library, plus "
@@ -46,18 +88,8 @@ mcp = FastMCP(
         "search_media before track_media when you don't already have a "
         "known source/media_id — track_media requires exact identifiers."
     ),
-    # Hosted HTTP requests are independent and carry their own bearer token
-    # (see hosted.py); a fresh server per request keeps sessions from being
-    # shared between accounts. Stdio ignores this setting.
-    stateless_http=True,
-    transport_security=(
-        TransportSecuritySettings(
-            allowed_hosts=_allowed_hosts,
-            allowed_origins=_allowed_origins,
-        )
-        if (_allowed_hosts or _allowed_origins)
-        else None
-    ),
+    lifespan=_lifespan,
+    extensions=[Skills()],
 )
 
 
@@ -90,6 +122,16 @@ async def domain_context() -> str:
         return await fetch_public_contract("api/context.jsonld")
     except (FloppyAPIError, FloppyConfigError, httpx.RequestError) as exc:
         return json.dumps(_error_payload(exc))
+
+
+@mcp.resource(SKILL_URI)
+async def floppy_history_skill() -> str:
+    """Return the first-party historical-play backfill skill (SKILL.md).
+
+    Served as an ordinary resource so clients without the Skills extension can
+    still read it; extension-aware clients discover it through skills/list.
+    """
+    return skill_text()
 
 
 # The REST API's wire format for status is a numeric code, not the display
@@ -379,7 +421,9 @@ async def manage_rewatch(
             json=body,
         )
     return await _call(
-        "post", f"media/{media_type}/{source}/{media_id}/rewatch", json=body,
+        "post",
+        f"media/{media_type}/{source}/{media_id}/rewatch",
+        json=body,
     )
 
 
@@ -637,8 +681,17 @@ async def track_media(  # noqa: C901, PLR0911, PLR0912
 
     idempotency_key makes a retried create safe at the server: resending the
     same key and arguments replays the first success (outcome "skipped", with
-    reason "replayed") instead of appending another play. Use a fresh key per
-    intended play, and reuse it only to retry that same call.
+    reason "replayed") instead of appending another play. Because a key only
+    protects the append itself, it requires mode="new_play" (or new_play=True);
+    auto/update retries are refused before writing so they cannot silently
+    PATCH a different current entry. Use a fresh key per intended play, and
+    reuse it only to retry that same call.
+
+    The replay receipt lives in the server cache for 24 hours, separately from
+    the database write. It is strong protection against an ordinary retry, but
+    a cache flush/restart, or a crash after the write commits but before the
+    receipt is stored, can still allow a duplicate. After an uncertain outcome
+    read the verify reference first.
 
     Failures carry error_kind (invalid_input, not_found, conflict, busy,
     unreachable, backend_error, unknown_write_outcome) and write_state
@@ -656,6 +709,17 @@ async def track_media(  # noqa: C901, PLR0911, PLR0912
             "error_kind": "invalid_input",
             "write_state": "not_applied",
             "detail": 'new_play=True conflicts with mode="update"',
+        }
+    if idempotency_key and not new_play:
+        return {
+            "error": True,
+            "error_kind": "invalid_input",
+            "write_state": "not_applied",
+            "detail": (
+                'idempotency_key requires mode="new_play" (or new_play=True); '
+                "an auto/update retry could otherwise silently edit the "
+                "current consumption instead of replaying the original create"
+            ),
         }
     try:
         status_code = _status_code(status)
@@ -1204,6 +1268,30 @@ async def manage_settings(action: str, fields: dict[str, Any] | None = None) -> 
     if action == "update":
         return await _call("patch", "user/preferences", json=fields or {})
     return {"error": True, "detail": f"Unknown action: {action}"}
+
+
+def create_app() -> Any:
+    """Return the Streamable HTTP ASGI app with host validation applied.
+
+    ``FLOPPY_MCP_ALLOWED_HOSTS`` is read here rather than at import so the
+    app factory and ``run_http`` share the same contract. Leave it unset to
+    keep the SDK's loopback-only defaults. HTTP requests are stateless so a
+    hosted caller's bearer token (see hosted.py) is never shared across
+    sessions; stdio ignores this setting.
+    """
+    return mcp.streamable_http_app(
+        stateless_http=True,
+        transport_security=_transport_security(),
+    )
+
+
+def run_http() -> None:
+    """Run Streamable HTTP with the environment's host validation settings."""
+    mcp.run(
+        transport="streamable-http",
+        stateless_http=True,
+        transport_security=_transport_security(),
+    )
 
 
 def main() -> None:

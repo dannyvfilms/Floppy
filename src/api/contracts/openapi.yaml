@@ -2036,6 +2036,16 @@ paths:
       operationId: api_v1_lists_items_retrieve
       description: Get items of a list.
       parameters:
+      - in: query
+        name: include
+        schema:
+          type: string
+        description: 'Optional comma-separated extra item fields. `backdrop` adds
+          `results[].item.backdrop`: a 16:9 artwork URL, or null when no usable backdrop
+          is cached yet. Omitted means not requested. A null does not always mean
+          the artwork does not exist: a background warm may fill it for a later request,
+          so clients should use their own fallback and avoid polling every null. Applies
+          to the full representation.'
       - in: path
         name: list_id
         schema:
@@ -2169,6 +2179,16 @@ paths:
         schema:
           type: string
         description: Music-only implied genre filter.
+      - in: query
+        name: include
+        schema:
+          type: string
+        description: 'Optional comma-separated extra item fields. `backdrop` adds
+          `results[].item.backdrop`: a 16:9 artwork URL, or null when no usable backdrop
+          is cached yet. Omitted means not requested. A null does not always mean
+          the artwork does not exist: a background warm may fill it for a later request,
+          so clients should use their own fallback and avoid polling every null. Applies
+          to the full representation.'
       - in: query
         name: initial
         schema:
@@ -2329,6 +2349,7 @@ paths:
         schema:
           type: string
           enum:
+          - activity_or_release
           - added
           - author
           - critic_rating
@@ -2550,6 +2571,16 @@ paths:
           type: string
         description: Music-only implied genre filter.
       - in: query
+        name: include
+        schema:
+          type: string
+        description: 'Optional comma-separated extra item fields. `backdrop` adds
+          `results[].item.backdrop`: a 16:9 artwork URL, or null when no usable backdrop
+          is cached yet. Omitted means not requested. A null does not always mean
+          the artwork does not exist: a background warm may fill it for a later request,
+          so clients should use their own fallback and avoid polling every null. Applies
+          to the full representation.'
+      - in: query
         name: initial
         schema:
           type: string
@@ -2713,6 +2744,7 @@ paths:
         schema:
           type: string
           enum:
+          - activity_or_release
           - added
           - author
           - critic_rating
@@ -2840,7 +2872,11 @@ paths:
         Send an `Idempotency-Key` header to make a retry safe: repeating the
         same key and body replays the first success (header
         `Idempotent-Replayed: true` and `idempotent_replayed: true` in the body) instead of appending another play. The
-        same key with a different body is refused with 422.
+        same key with a different body is refused with 422. The receipt is
+        cache-backed for 24 hours and separate from the database write, so it
+        protects an ordinary retry but not a cache flush/restart or a crash
+        after the write commits; read the item's history after an uncertain
+        outcome.
 
         `progress` set here (and returned by every media/history endpoint) is
         always this one consumption's own value, never a sum across a user's
@@ -2857,8 +2893,10 @@ paths:
         description: 'Optional. Repeating the same key and body replays the first
           success (`idempotent_replayed: true`) instead of appending another play;
           the same key with a different body returns 422 `IDEMPOTENCY_KEY_REUSED`.
-          Records last 24 hours. Use after a timeout or 499, when the write may have
-          committed.'
+          Records last 24 hours in the server cache, separately from the database
+          write: an ordinary retry is protected, but a cache flush/restart or a crash
+          after the write commits can still allow a duplicate. Read the item''s history
+          after an uncertain outcome.'
       - in: path
         name: media_type
         schema:

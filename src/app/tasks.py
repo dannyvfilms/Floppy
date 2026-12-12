@@ -194,6 +194,7 @@ from app.tasks_discover import (  # noqa: E402
 from app.tasks_episode import (  # noqa: E402
     populate_episode_runtime_data,
     populate_episode_runtime_queue,
+    reconcile_lowered_season_episode_counts,
 )
 from app.tasks_external_ids import (  # noqa: E402
     enqueue_due_external_ids_backfill_retries,
@@ -1525,6 +1526,7 @@ __all__ = [
     "reconcile_game_groups_backfill",
     "reconcile_genre_backfill",
     "reconcile_igdb_rating_backfill",
+    "reconcile_lowered_season_episode_counts",
     "reconcile_podcast_website_backfill",
     "reconcile_provider_backfill",
     "reconcile_trakt_popularity",
