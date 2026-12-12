@@ -148,8 +148,10 @@ jobs:
               'from django.conf import settings; import os, redis; assert settings.VERSION == os.environ["VERSION"] == "ci-smoke"; assert settings.COMMIT_SHA == os.environ["COMMIT_SHA"]; assert redis.Redis.from_url(settings.REDIS_URL).ping()'
             timeout 30 docker exec "$SMOKE_APP" python -c \
               'import importlib.metadata; import floppy_mcp; assert importlib.metadata.version("floppy-mcp")'
-            timeout 10 docker exec "$SMOKE_APP" sh -c \
-              'timeout 5 floppy-mcp </dev/null; status=$?; [ "$status" -eq 0 ] || [ "$status" -eq 124 ]'
+            # A real MCP handshake over stdio for every documented entry point,
+            # not just "the package imports and the command exits": initialize,
+            # list tools and resources, then shut down within a bounded timeout.
+            timeout 60 docker exec "$SMOKE_APP" python /floppy/mcp_server/stdio_smoke.py
             # The startup-scan observability path (heartbeat, status sidecar,
             # timeout marking) must actually be present in the image, not just
             # in source.
