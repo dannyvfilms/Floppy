@@ -1459,6 +1459,12 @@ paths:
     get:
       operationId: api_v1_lists_retrieve
       description: Retrieve the lists for the authenticated user.
+      parameters:
+      - in: query
+        name: editable
+        schema:
+          type: boolean
+        description: Only show manual lists where the caller can change membership.
       tags:
       - api
       security:

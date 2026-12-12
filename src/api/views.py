@@ -415,6 +415,16 @@ def _sort_lists_by_last_watched(user, custom_lists, sort_order):
 class ListsView(drf_views.APIView):
     """Lists view."""
 
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "editable",
+                bool,
+                OpenApiParameter.QUERY,
+                description="Only show manual lists where the caller can change membership.",
+            ),
+        ],
+    )
     def get(self, request):
         """Retrieve the lists for the authenticated user."""
         user = request.user
@@ -429,6 +439,17 @@ class ListsView(drf_views.APIView):
             user,
             search=search,
         )
+
+        # Filter before pagination, including for token sessions without a
+        # username on the client. Writes still check permissions separately.
+        if request.GET.get("editable", "").lower() in {"1", "true"}:
+            custom_lists = custom_lists.filter(
+                pk__in=CustomList.objects.get_editable_lists(user).values("pk"),
+                is_smart=False,
+            )
+            bound = getattr(request.auth, "writable_list_ids", None)
+            if bound:
+                custom_lists = custom_lists.filter(pk__in=bound)
 
         # Lists holding at least one item of this media type, like the web
         # hub's "All Types" filter.

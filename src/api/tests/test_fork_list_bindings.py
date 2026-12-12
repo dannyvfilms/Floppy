@@ -60,6 +60,19 @@ class ListWriteBindingTests(_BindingFixtures):
 
         self.assertNotEqual(response.status_code, HTTP.FORBIDDEN)
 
+    def test_membership_picker_respects_write_binding(self):
+        """The editable picker excludes a readable list outside this token."""
+        response = self.client.get(
+            "/api/v1/lists/",
+            {"editable": 1},
+            **self.token_for([self.bound_list.pk]),
+        )
+        self.assertEqual(response.status_code, HTTP.OK)
+        self.assertEqual(
+            [row["id"] for row in response.json()["results"]],
+            [self.bound_list.pk],
+        )
+
     def test_a_bound_token_may_write_its_list(self):
         """The list it was given still works."""
         headers = self.token_for([self.bound_list.id])

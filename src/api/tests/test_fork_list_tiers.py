@@ -163,6 +163,34 @@ class ListTierApiTests(FloppyApiTestCase):
 class ListViewersAndFieldsTests(FloppyApiTestCase):
     """Viewers by username and the smart/tags/notes list fields."""
 
+    def test_editable_filter_precedes_pagination(self):
+        """The picker includes manual collaborations and never viewer-only lists."""
+        owned = CustomList.objects.create(
+            name="Picker owned", owner=self.user1, tags=["Travel"],
+        )
+        shared = CustomList.objects.create(name="Picker shared", owner=self.user2)
+        shared.collaborators.add(self.user1)
+        viewed = CustomList.objects.create(name="Picker read", owner=self.user2)
+        viewed.viewers.add(self.user1)
+        CustomList.objects.create(name="Picker auto", owner=self.user1, is_smart=True)
+
+        def load(**query):
+            response = self.client.get(
+                "/api/v1/lists/",
+                {"search": "Picker ", **query},
+                **self.auth_headers,
+            )
+            self.assertEqual(response.status_code, HTTP.OK)
+            return response.json()
+
+        self.assertEqual(load()["pagination"]["total"], 4)
+        self.assertEqual(load(editable=1, limit=1)["pagination"]["total"], 2)
+        rows = load(editable="true")["results"]
+        self.assertEqual({row["id"]: row["tags"] for row in rows}, {
+            owned.id: ["Travel"],
+            shared.id: [],
+        })
+
     def test_put_viewers_by_username(self):
         """PUT replaces the viewer set; unknown names are 404."""
         custom_list = CustomList.objects.create(name="Shared", owner=self.user1)
