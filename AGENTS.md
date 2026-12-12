@@ -50,6 +50,17 @@ and deliver the strongest available evidence without overstating its level.
 Use the existing UI architecture/parity checks and screenshot workflows as
 evidence for the gate; their success alone does not establish task completion.
 
+## Mandatory interaction selection
+
+Before any UI edit run `npm run ui:find -- <interaction>` and follow the
+[interaction contract](docs/architecture/ui-modernization.md#interaction-contract-required-before-ui-edits).
+Record the family, owner, mounted example and API fit before implementation.
+Reuse or extend that owner. Supply behavior through props and adapters. Include
+the selection line in UI pull requests. Run the architecture check against the
+target revision. No new suppressions, duplicate controls or owner reclassification.
+Mechanical ports retain the visual baseline. Authorized modernization replaces
+obsolete variants under the contract with documented comparisons and full parity.
+
 ## Standing UI migration rule
 
 Whenever an agent creates, edits, or updates a UI component—including copy or

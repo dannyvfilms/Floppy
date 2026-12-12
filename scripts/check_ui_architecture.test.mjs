@@ -200,3 +200,65 @@ test('native error-report adapter resolves shared presentation without a self-im
   assert.ok(metafile.inputs['frontend/errors/ErrorReportPanel.jsx'],
     'the native adapter must bundle the shared traceback panel');
 });
+
+import { addedConstructions, addedTemplateControls, validatePatterns, verifySelection } from './ui_patterns.mjs';
+
+const controlDebt = (after, before = '', file = 'expo/app/screens/Example.jsx') =>
+  addedConstructions(before, after, file).map(f => f.id);
+
+test('design ownership follows aliases, factories, wrappers and platform files', () => {
+  const forms = [
+    "export {Modal as Overlay} from 'react-native'",
+    "import { Modal as Pop } from 'react-native'; export const Wrap = () => <Pop/>",
+    "import * as RN from 'react-native'; const Pop = RN.Modal; const v = <Pop/>",
+    "const {Modal: Pop} = require('react-native'); const v = <Pop/>",
+    "import React from 'react'; import * as RN from 'react-native'; React.createElement(RN.Modal)",
+    "import {Modal as Host} from '../ui/Modal'; function Local() { return <Host/> }",
+  ];
+  for (const file of ['frontend/ui/Other.jsx','frontend/ui/Other.web.jsx','expo/app/screens/Other.ios.jsx']) {
+    for (const src of forms) assert.deepEqual(controlDebt(src,'',file), ['sheet']);
+  }
+  assert.deepEqual(controlDebt('const v = <AdaptivePresentationSheet><View><Pressable onPress={open}><Text>Item</Text></Pressable></View></AdaptivePresentationSheet>'), []);
+});
+
+test('ratchet is per file and occurrence, insensitive to comments and formatting', () => {
+  const old = 'const v = <Switch value={a}/>';
+  assert.deepEqual(controlDebt('// old\nconst v=<Switch value={a} />', old), []);
+  assert.deepEqual(controlDebt(old + ';const extra=<Switch value={a}/>', old), ['group']);
+  assert.deepEqual(controlDebt('const v = <Switch value={b}/>', old), ['group']);
+  assert.deepEqual(controlDebt('', old), []);
+  assert.deepEqual(controlDebt(old, '', 'frontend/ui/CollectionCopies.jsx'), []);
+});
+
+test('reject music tracking, picker, footer and confirmation duplicates', () => {
+  assert.deepEqual(controlDebt('function Another({score,notes,status}) {return <View><RatingStars/><MarkdownNotes/></View>}'), ['tracking']);
+  assert.deepEqual(controlDebt('const v=<DateTimePicker trackTime={false}/>'), ['date']);
+  assert.deepEqual(controlDebt('const v=<View><Button tone="surface"/><Button busy={saving}/></View>'), ['action']);
+  assert.deepEqual(controlDebt('const v=<><Button/><Button tone="danger-solid"/></>'), ['confirmation']);
+  assert.deepEqual(controlDebt("import {Pressable as Option} from 'react-native'; const v=<Option accessibilityState={{selected}}/>"), ['selection']);
+  assert.deepEqual(controlDebt('const v=<Button tone="primary" size="sm"/>'), ['action']);
+  assert.deepEqual(controlDebt('const v=<Button style={css}/>'), ['action']);
+  assert.deepEqual(controlDebt('const v=<TrackDialog renderSheet={renderSheet}/>'), []);
+});
+
+test('web and server controls follow the same interaction contract', () => {
+  assert.deepEqual(controlDebt('const v=<input type="date"/>'), ['date']);
+  assert.deepEqual(controlDebt('window.confirm(message)'), ['confirmation']);
+  const old = '<button>Old</button>';
+  assert.deepEqual(addedTemplateControls(old, old + '<!-- <select> --><input type="hidden">'), []);
+  assert.deepEqual(addedTemplateControls(old, old + old + '<dialog></dialog>').map(([id]) => id), ['action','sheet']);
+});
+
+test('catalog ownership, consumer references and explicit PR selection are required', () => {
+  const {patterns} = JSON.parse(readFileSync('docs/ui/architecture-registry.json'));
+  assert.deepEqual(validatePatterns(patterns, patterns), []);
+  assert.deepEqual(verifySelection('UI families: sheet, tracking', patterns), []);
+  for (const body of ['', 'UI families: made-up']) assert.ok(verifySelection(body, patterns).length);
+  const copy = structuredClone(patterns);
+  delete copy.group;
+  copy.sheet.owners['frontend/ui/Button.jsx'] = ['Button'];
+  copy.clone = copy.markdown;
+  copy.date.example = 'frontend/ui/Spinner.jsx';
+  const errors = validatePatterns(copy, patterns).join('\n');
+  for (const problem of ['group: canonical','sheet: canonical','duplicate canonical','evaluated families','catalog example']) assert.match(errors,new RegExp(problem));
+});

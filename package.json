@@ -15,6 +15,7 @@
   "scripts": {
     "build:ui": "node scripts/build_ui.mjs",
     "check:ui": "node scripts/build_ui.mjs --check",
+    "ui:find": "node scripts/ui_patterns.mjs",
     "check:ui-architecture": "node scripts/check_ui_architecture.mjs",
     "test:ui-architecture": "node --test scripts/check_ui_architecture.test.mjs",
     "test:js": "python3 scripts/check_js_tests.py && npm run test:ui-architecture && npm run test:js-logic && npm run test:ui-render && npm --prefix expo run test:transport",

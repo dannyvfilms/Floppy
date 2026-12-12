@@ -14,6 +14,10 @@ For a bug: what someone saw, why it happened, and how this stops it.
 
 <!-- Fixes #123 / Refs #456 -->
 
+<!-- For UI changes, run npm run ui:find. Add a standalone line outside this
+comment like "UI families: tracking, date". Name the owner and example you
+inspected, any missing capability and why reuse or extension fits. -->
+
 ## Before and after
 
 <!--

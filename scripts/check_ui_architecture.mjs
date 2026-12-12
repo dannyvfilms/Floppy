@@ -1,3 +1,4 @@
+import { checkPatterns } from './ui_patterns.mjs';
 import { parse } from '@babel/parser';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -280,6 +281,7 @@ function main() {
   const errors = validateRegistry(registry, base, files, path => readFileSync(resolve(root, path), 'utf8'), undefined, readBase);
   errors.push(...inspectUniversal(readFileSync(resolve(root, 'expo/App.js'), 'utf8'), 'expo/App.js'));
   const repositoryFiles = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: root, encoding: 'utf8' }).split('\0');
+  errors.push(...checkPatterns(registry, base, repositoryFiles, readBase));
   for (const path of repositoryFiles) {
     if (!/\.(jsx|tsx)$/.test(path) || path.startsWith('frontend/') || !existsSync(resolve(root, path))) continue; // deleted in the working tree: nothing to inspect
     if (isNativeAppShellPresentation(path)) {
