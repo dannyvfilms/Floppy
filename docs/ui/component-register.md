@@ -1747,3 +1747,7 @@ native adapter can supply the full membership model. Browser verification covere
 the desktop and phone membership fixture. The populated single-add picker was
 inspected on iOS Duo and 16 Pro and separately on Android API 35. Retry, saving
 and stale requests have render or transport coverage only.
+
+## Shell previews
+
+AppFrame owns the native signed-in shell boundary. PreviewFrame reuses it for Library, List Details, grouped controls and Discover list destinations. The native Library fixture uses the real windowed grid. Standalone component renders remain useful for control tests until a shell preview exists for each route. Browser controls are independent of the Expo frame. iOS Expo Go covers Duo cover and 16 Pro. Android Expo Go covers API 35. Only a display change verifies folding.

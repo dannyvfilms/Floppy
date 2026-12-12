@@ -77,3 +77,7 @@ The default sheet example remains available with `EXPO_PUBLIC_SHEET_PREVIEW=1`.
 Use `EXPO_PUBLIC_SHEET_PREVIEW=discover` to compare the Discover list destination
 sheet. Picking a sample list dismisses the sheet and displays the chosen name
 without making a request.
+
+### Rail-aware review
+
+Library, List Details and sheet previews run in the production shell via PreviewFrame. Supply `?orientation=landscape_left`, `landscape_right` or `portrait` on the preview route or set `EXPO_PUBLIC_PREVIEW_ORIENTATION` before Metro starts. Leave it unset to rotate freely. Check the resulting orientation, toolbar edge, header, first and last controls and nested pickers in the captured image. A forced orientation does not change the fold.

@@ -1869,3 +1869,7 @@ for editable-list loading, selection and saving. `expo/app/surfaces/DiscoverList
 hosts `ListDestinationRows` from `frontend/ui/ListsFormView.jsx` in the adaptive
 sheet. The old native modal is retired. The web `frontend/ui/ModalHost.web.jsx`
 keeps the React membership editor. See the register for platform evidence.
+
+## Native review frames
+
+`expo/App.js` provides AppFrame to `expo/app/components/PreviewFrame.jsx` and the signed-in app. Library, list and sheet previews under `expo/app/routes/` reuse this React shell. Screen.ios owns scrolling gutters. Floating controls stay in the shell pane. See [shell previews](component-register.md#shell-previews) for scope and remaining standalone cases.

@@ -1321,11 +1321,11 @@
         },
         "ios": {
           "status": "unverified",
-          "evidence": "Expo Go on Duo and iPhone 16 Pro showed the populated Discover destination picker. A physical Duo opened the MediaCardSlot Lists sheet, verified its native rail close button at half and full height, and dismissed it; Lists form interactions remain unverified."
+          "evidence": "Expo Go on Duo and iPhone 16 Pro showed the populated Discover destination picker. A physical Duo opened the MediaCardSlot Lists sheet, verified its native rail close button at half and full height, and dismissed it; Lists form interactions remain unverified. Discover destinations inspected in the production Expo shell on 16 Pro and Duo cover."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Android API 35 rendered the populated Discover destination picker in Expo Go. MediaCardSlot now embeds ListsForm in the Detail presentation sheet; the Android interaction is not runtime verified."
+          "evidence": "Android API 35 rendered the populated Discover destination picker in Expo Go. MediaCardSlot now embeds ListsForm in the Detail presentation sheet; the Android interaction is not runtime verified. Discover destinations inspected in the production Expo shell on API 35."
         }
       }
     },
@@ -2206,11 +2206,11 @@
         },
         "ios": {
           "status": "verified",
-          "evidence": "Expo Go on iPhone Duo and iPhone 16 Pro showed the grouped form, Calendar Links and Discover destination rows inside the adaptive sheet. Other poses and VoiceOver unverified."
+          "evidence": "Expo Go on iPhone Duo and iPhone 16 Pro showed the grouped form, Calendar Links and Discover destination rows inside the adaptive sheet. Other poses and VoiceOver unverified. Grouped controls inspected in the production Expo shell on 16 Pro and Duo cover."
         },
         "android": {
           "status": "verified",
-          "evidence": "Expo Go on Android API 35 showed the grouped form, Calendar Links and Discover rows. TalkBack unverified."
+          "evidence": "Expo Go on Android API 35 showed the grouped form, Calendar Links and Discover rows. TalkBack unverified. Grouped controls inspected in the production Expo shell on API 35."
         }
       }
     },

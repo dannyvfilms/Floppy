@@ -250,3 +250,7 @@ module rather than adding another.
 
 Use `frontend/ui/GroupedRows.jsx` for grouped action, input and disclosure rows or segmented summary cards.
 See `frontend/ui/CalendarLinks.jsx` for responsive switches and `frontend/ui/ListInformation.jsx` for breakdowns.
+
+### Expo preview layout
+
+`expo/app/components/PreviewFrame.jsx` mounts the same AppFrame exported by `expo/App.js` as the signed-in app. See [device poses](device-poses.md#verifying-a-page-against-the-rail) for the scroll and inset contract.

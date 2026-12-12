@@ -1,3 +1,4 @@
+import { PreviewFrame } from '../components/PreviewFrame';
 import React from 'react';
 import ListDetailScreen from '../screens/ListDetailScreen';
 import { listSummaryFromPayload } from '../data/listTransportCore';
@@ -37,11 +38,13 @@ async function fixtureRequest(path) {
 }
 
 export default function ListPreview() {
-  return <ListDetailScreen
-    params={{
-      list: listSummaryFromPayload(payload, 'smoke'),
-      listTransport: { request: fixtureRequest },
-    }}
-    onBack={() => {}}
-    navigate={() => {}} />;
+  return <PreviewFrame active="lists">
+    <ListDetailScreen
+      params={{
+        list: listSummaryFromPayload(payload, 'smoke'),
+        listTransport: { request: fixtureRequest },
+      }}
+      onBack={() => {}}
+      navigate={() => {}} />
+  </PreviewFrame>;
 }
