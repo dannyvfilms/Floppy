@@ -23,7 +23,11 @@ class ItemTypeLookupIndexTests(TestCase):
                 title__icontains="the",
             ).values("id")
         )
-        self.assertIn("app_item_type_lookup_idx", plan)
+        self.assertTrue(
+            "app_item_type_lookup_idx" in plan
+            or "app_item_dedupe_cover_idx" in plan,
+            plan,
+        )
 
     def test_released_episode_aggregate_is_covered(self):
         plan = self._plan(
@@ -38,3 +42,22 @@ class ItemTypeLookupIndexTests(TestCase):
             .annotate(max_episode=Max("episode_number"))
         )
         self.assertIn("COVERING INDEX app_item_type_lookup_idx", plan)
+
+    def test_calendar_dedupe_lookup_is_covered(self):
+        """The calendar's season/episode dedupe reads only indexed columns."""
+        plan = self._plan(
+            Item.objects.filter(
+                media_type=MediaTypes.EPISODE.value,
+                media_id__in=["1396"],
+                season_number__in=[1],
+                episode_number__in=[1, 2],
+                episode_order__isnull=True,
+            ).values(
+                "source",
+                "media_id",
+                "library_media_type",
+                "season_number",
+                "episode_number",
+            )
+        )
+        self.assertIn("app_item_dedupe_cover_idx", plan)

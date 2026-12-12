@@ -112,8 +112,17 @@ def _chunks(db_path: str, page_size: int, page_count: int, conn):
             yield first, handle.read(_CHUNK_PAGES * page_size)
 
 
-def sweep(db_path: str, deadline: float | None = None) -> dict:
-    """Return ``{"pages": n, "problems": [...]}``; raises on expiry/unavailable."""
+def sweep(
+    db_path: str,
+    deadline: float | None = None,
+    on_batch=None,
+) -> dict:
+    """Return ``{"pages": n, "problems": [...]}``; raises on expiry/unavailable.
+
+    ``on_batch`` runs between chunks of pages so background callers can pause
+    while a request is using the disk. Exceptions from the deadline are checked
+    before each chunk as before.
+    """
     conn = sqlite3.connect(
         f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True, timeout=5
     )
@@ -237,6 +246,8 @@ def sweep(db_path: str, deadline: float | None = None) -> dict:
                         (pgno, struct.unpack_from(">I", blob, offset + 8)[0])
                     )
             seen += count
+            if on_batch is not None:
+                on_batch()
         if seen != page_count:
             bad(f"read {seen} pages, header says {page_count}")
 

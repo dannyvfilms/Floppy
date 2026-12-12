@@ -1828,6 +1828,13 @@ class ImportRun(models.Model):
         indexes = [
             models.Index(fields=["user", "-started_at"]),
             models.Index(fields=["user", "status"]),
+            # The write fence asks "is a destructive import running?" by
+            # status and source, with no user: the user indexes cannot answer
+            # that, so every check-in scanned the whole table.
+            models.Index(
+                fields=["status", "source"],
+                name="integration_status_source_idx",
+            ),
         ]
 
     def __str__(self):
