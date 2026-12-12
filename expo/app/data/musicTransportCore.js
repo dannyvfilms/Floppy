@@ -417,8 +417,10 @@ export function mapManagedEpisode(episode) {
   };
 }
 
-// Form values to the snake_case body of POST/PATCH episodes; blank optional
-// fields are left out so the form defaults apply.
+// Form values to the snake_case body of POST/PATCH episodes. A field the
+// form gathered (even blank) is sent, so clearing it in the edit form clears
+// it on the server; a field the caller never supplied is omitted, which on
+// PATCH preserves the stored value.
 export function managedEpisodeBody(values) {
   const body = { title: String(values.title || '').trim() };
   [
@@ -432,7 +434,7 @@ export function managedEpisodeBody(values) {
     ['imageUrl', 'image'],
   ].forEach(([from, to]) => {
     const value = values[from];
-    if (value !== undefined && value !== null && String(value).trim() !== '') body[to] = String(value).trim();
+    if (value !== undefined && value !== null) body[to] = String(value).trim();
   });
   return body;
 }

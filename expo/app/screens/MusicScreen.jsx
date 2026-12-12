@@ -886,7 +886,7 @@ export default function MusicScreen({ params, transport: injectedTransport }) {
   function deleteManagedEpisode(episode) {
     askConfirm({
       title: 'Delete this episode?',
-      message: `"${episode.title}" and its plays are removed.`,
+      message: `"${episode.title}" will be removed. Its play history stays in your account.`,
       confirmLabel: 'Delete episode',
       async onConfirm() {
         const result = await run('deleteManagedEpisode', { episodeId: episode.id }, 'The episode could not be deleted.');
