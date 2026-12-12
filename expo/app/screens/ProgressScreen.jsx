@@ -1,3 +1,4 @@
+import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import React, { useCallback } from 'react';
 import { ProgressPageView } from '../../../frontend/pages/ProgressPageView';
 import { useProgressPage } from '../../../frontend/pages/useProgressPage';
@@ -22,7 +23,7 @@ export default function ProgressScreen({ navigate }) {
   // The theme palettes are live objects, so they are read on every render.
   const themed = { ...palette, ...progressDetailPalette, accentText: palette.accentContrast };
   return <Screen chrome={false} contentStyle={{ paddingTop: 24 }}>
-    <ProgressPageView page={page} palette={themed}
+    <ProgressPageView renderSheet={renderBrowseSheet} page={page} palette={themed}
       onOpenShow={row => navigate('Detail', { href: row.url })}
       onOpenEpisode={episode => navigate('Detail', { href: episode.href })}
       onOpenSeasonOrEpisode={href => navigate('Detail', { href })} />

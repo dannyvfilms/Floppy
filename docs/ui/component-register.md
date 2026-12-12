@@ -1747,3 +1747,10 @@ native adapter can supply the full membership model. Browser verification covere
 the desktop and phone membership fixture. The populated single-add picker was
 inspected on iOS Duo and 16 Pro and separately on Android API 35. Retry, saving
 and stale requests have render or transport coverage only.
+
+## Browse dialogs and editors
+
+- LISTS and GROUPED-ROWS — Lists creation and List Details editing share the React `ListForm` with grouped text, visibility and switch controls. Put explanatory text in the switch help prop. List information uses `ListInformationModal`. Django list templates coexist until the browser adapter covers sharing, validation and redirects.
+- PROGRESS and OWNERSHIP — Progress and Media Details share the breakdown in `ProgressDialog`. Collection and Media Details share `CollectionCopyDialog`. React owns these bodies. Supply a native host with `renderSheet` or use the embedded editor in Details. Keep the browser modal until focus, keyboard dismissal and backdrop behavior have an equivalent host.
+
+Chromium desktop and phone fixtures cover all four bodies. iOS Expo Go covers 16 Pro and Duo cover. Android Expo Go covers API 35. These previews exercise local data, excluding persistence and Django form submission.

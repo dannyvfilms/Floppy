@@ -1,9 +1,10 @@
 import { Modal } from './Modal';
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { RowGroup, GroupedTextRow, GroupedSelectRow, GroupedSwitchRow } from './GroupedRows';
 import { Badge } from './Badge';
 import { Button } from './Button';
-import { FormError, FormHeader, FormSelect, FormTextField } from './MediaCardFormControls';
+import { FormError, FormHeader, FormTextField } from './MediaCardFormControls';
 
 const DEFAULT_PALETTE = {
   background: '#18181b',
@@ -116,24 +117,6 @@ function uniqueTags(values) {
   return result;
 }
 
-function ToggleRow({ label, help, checked, disabled, onChange, colors, labels }) {
-  return <View style={[styles.toggleRow, { backgroundColor: colors.surfaceStrong, opacity: disabled ? 0.6 : 1 }]}>
-    <View style={styles.toggleCopy}>
-      <Text style={[styles.toggleLabel, { color: colors.textSecondary }]}>{label}</Text>
-      {help ? <Text style={[styles.help, { color: colors.textMuted }]}>{help}</Text> : null}
-      {disabled ? <Text style={[styles.help, { color: colors.textMuted }]}>{labels.publicOnly}</Text> : null}
-    </View>
-    <Switch
-      accessibilityLabel={label}
-      accessibilityState={{ checked, disabled: !!disabled }}
-      disabled={!!disabled}
-      onValueChange={value => onChange?.(value)}
-      value={!!checked}
-      trackColor={{ false: colors.surfaceMuted, true: colors.accentStrong }}
-      thumbColor={colors.text} />
-  </View>;
-}
-
 function UsernameAdder({ role, colors, labels, onAdd }) {
   const [value, setValue] = useState('');
   const name = value.trim();
@@ -164,6 +147,8 @@ function UsernameAdder({ role, colors, labels, onAdd }) {
 
 export function ListForm({
   mode = 'create',
+  renderSheet,
+  renderSelectPicker,
   list = {},
   tagSuggestions = [],
   collaboratorSuggestions = [],
@@ -230,134 +215,138 @@ export function ListForm({
 
   const availableTags = uniqueTags(tagSuggestions).filter(tag => !tags.includes(tag));
   const availablePeople = (collaboratorSuggestions || []).filter(person => !members.some(member => member.id === person.id));
+  const title = isEdit ? copy.editTitle : copy.createTitle;
+  const visibilityHelp = visibility === 'public' ? copy.publicHelp
+    : visibility === 'unlisted' ? copy.unlistedHelp : copy.privateHelp;
+  // The native host owns the close control. Keep one form body for both hosts.
+  const body = <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled
+    style={renderSheet ? styles.sheetScroll : styles.scroll} contentContainerStyle={styles.body}>
+    <RowGroup palette={colors}>
+      <GroupedTextRow label={copy.name} required value={name} onChangeText={setName}
+        error={errors.name} palette={colors} />
+      <GroupedTextRow label={copy.description} value={description} multiline
+        onChangeText={setDescription} palette={colors} />
+      <GroupedSelectRow label={copy.visibility} value={visibility} palette={colors}
+        renderPicker={renderSelectPicker} options={[
+          { value: 'public', label: copy.public },
+          { value: 'unlisted', label: copy.unlisted },
+          { value: 'private', label: copy.private },
+        ]} onChange={event => setVisibility(event.target.value)} />
+    </RowGroup>
+    <Text style={[styles.help, { color: colors.textMuted }]}>{visibilityHelp}</Text>
+
+    {isLinkVisible ? <View style={[styles.panel, { backgroundColor: colors.surfaceStrong }]}>
+      <FormTextField label={copy.publicSlug} value={publicSlug} onChangeText={setPublicSlug}
+        error={errors.publicSlug} help={copy.publicSlugHelp} palette={colors} />
+      <Text style={[styles.help, { color: colors.textMuted }]}>
+        {currentUrl ? `${copy.currentUrl} ${currentUrl}` : copy.saveForUrl}
+      </Text>
+      {urlPrefix ? <Text style={[styles.help, { color: colors.textMuted }]}>{urlPrefix}</Text> : null}
+    </View> : null}
+
+    <RowGroup palette={colors}>
+      <GroupedSwitchRow label={copy.includeNotes} value={includeNotes} disabled={!isLinkVisible}
+        help={[copy.includeNotesHelp, !isLinkVisible && copy.publicOnly].filter(Boolean).join(' ')}
+        onValueChange={setIncludeNotes} palette={colors} />
+      <GroupedSwitchRow label={copy.allowRecommendations} value={allowRecommendations} disabled={!isPublic}
+        help={[copy.allowRecommendationsHelp, !isPublic && copy.publicOnly].filter(Boolean).join(' ')}
+        onValueChange={setAllowRecommendations} palette={colors} />
+      <GroupedSwitchRow label={copy.smart} value={isSmart} help={copy.smartHelp}
+        onValueChange={setIsSmart} palette={colors} />
+    </RowGroup>
+
+    <View style={styles.field}>
+      <FormTextField label={copy.tags} value={tagText} onChangeText={setTagText}
+        help={copy.tagsHelp} error={errors.tags} palette={colors} />
+      {tags.length ? <View style={styles.chipRow}>
+        {tags.map(tag => <Badge key={tag} label={tag} tone="outline" palette={badges} />)}
+      </View> : null}
+      {availableTags.length ? <View style={styles.field}>
+        <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.tagSuggestions}</Text>
+        <View style={styles.chipRow}>
+          {availableTags.map(tag => <Badge key={tag} label={`+ ${tag}`} tone="outline"
+            palette={badges} onPress={() => addTag(tag)} />)}
+        </View>
+      </View> : null}
+    </View>
+
+    <View style={styles.field}>
+      <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.collaborators}</Text>
+      <Text style={[styles.help, { color: colors.textMuted }]}>{copy.collaboratorsHelp}</Text>
+      {members.filter(member => member.role !== 'viewer').map(member => <View key={member.id} style={[styles.memberRow, { borderColor: colors.border }]}>
+        <View style={styles.memberCopy}>
+          <Text style={[styles.memberName, { color: colors.text }]}>{member.name}</Text>
+          {member.handle ? <Text style={[styles.help, { color: colors.textMuted }]}>{member.handle}</Text> : null}
+        </View>
+        <Badge label={member.role === 'owner'
+          ? copy.owner
+          : member.role === 'viewer' ? copy.viewer : copy.collaborator}
+          tone={member.role === 'owner' ? 'indigo' : 'outline'} palette={badges} />
+        {member.role !== 'owner' ? <Button label={copy.remove} tone="ghost-danger"
+          onPress={() => removeMember(member.id)} palette={colors} /> : null}
+      </View>)}
+      {availablePeople.length ? <View style={styles.field}>
+        <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.addCollaborator}</Text>
+        <View style={styles.chipRow}>
+          {availablePeople.map(person => <Badge key={person.id} label={`+ ${person.name}`}
+            tone="outline" palette={badges} onPress={() => addMember(person.name)} />)}
+        </View>
+      </View> : null}
+      <UsernameAdder role="collaborator" colors={colors} labels={copy} onAdd={addMember} />
+    </View>
+
+    <View style={styles.field}>
+      <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.viewers}</Text>
+      <Text style={[styles.help, { color: colors.textMuted }]}>{copy.viewersHelp}</Text>
+      {members.filter(member => member.role === 'viewer').map(member =>
+        <View key={member.id} style={[styles.memberRow, { borderColor: colors.border }]}>
+          <View style={styles.memberCopy}>
+            <Text style={[styles.memberName, { color: colors.text }]}>{member.name}</Text>
+            {member.handle ? <Text style={[styles.help, { color: colors.textMuted }]}>{member.handle}</Text> : null}
+          </View>
+          <Badge label={copy.viewer} tone="outline" palette={badges} />
+          <Button label={copy.remove} tone="ghost-danger"
+            onPress={() => removeMember(member.id)} palette={colors} />
+        </View>)}
+      {availablePeople.length ? <View style={styles.chipRow}>
+        {availablePeople.map(person => <Badge key={`view-${person.id}`} label={`+ ${person.name}`}
+          tone="outline" palette={badges} onPress={() => addMember(person.name, 'viewer')} />)}
+      </View> : null}
+      <UsernameAdder role="viewer" colors={colors} labels={copy} onAdd={addMember} />
+    </View>
+
+    <FormError message={errors.form} palette={colors} />
+
+    {isEdit && confirmDelete ? <View style={[styles.confirm, { borderColor: colors.danger }]}>
+      <Text style={[styles.confirmText, { color: colors.danger }]}>{copy.deleteConfirm}</Text>
+      <View style={styles.actions}>
+        <Button label={copy.deleteYes} tone="danger-solid" onPress={() => onDelete?.(list)} />
+        <Button label={copy.cancel} tone="surface" onPress={() => setConfirmDelete(false)} />
+      </View>
+    </View> : null}
+
+    <View style={styles.actions}>
+      <Button label={isEdit ? copy.submitEdit : copy.submitCreate} tone="primary"
+        busy={pending} disabled={pending} onPress={submit} palette={colors} />
+      <Button label={copy.cancel} tone="surface" onPress={onClose} palette={colors} />
+      {isEdit ? <Button label={copy.delete}
+        tone={canDelete ? 'danger-solid' : 'surface'} disabled={!canDelete || pending}
+        accessibilityLabel={canDelete ? copy.delete : `${copy.delete} (${copy.owner} only)`}
+        onPress={() => setConfirmDelete(true)} palette={colors} /> : null}
+    </View>
+  </ScrollView>;
+  if (renderSheet) return renderSheet({ open: true, title, onClose, editor: true, children: body });
   return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
     <View style={styles.overlay}>
       <Pressable accessible={false} accessibilityLabel={copy.close} onPress={onClose}
         style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0, 0, 0, 0.65)' }]} />
-      <View accessibilityViewIsModal role="dialog" accessibilityLabel={isEdit ? copy.editTitle : copy.createTitle}
+      <View accessibilityViewIsModal role="dialog" accessibilityLabel={title}
         style={[styles.dialog, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <View style={styles.headerBlock}>
-          <FormHeader title={isEdit ? copy.editTitle : copy.createTitle} closeLabel={copy.close}
+          <FormHeader title={title} closeLabel={copy.close}
             onClose={onClose} palette={colors} />
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll}
-          contentContainerStyle={styles.body}>
-          <FormTextField label={copy.name} required value={name} onChangeText={setName}
-            error={errors.name} palette={colors} />
-          <FormTextField label={copy.description} value={description} multiline
-            onChangeText={setDescription} error={errors.description} palette={colors} />
-
-          <FormSelect label={copy.visibility} value={visibility} palette={colors}
-            options={[
-              { value: 'public', label: copy.public },
-              { value: 'unlisted', label: copy.unlisted },
-              { value: 'private', label: copy.private },
-            ]}
-            onChange={value => setVisibility(value)}
-            help={visibility === 'public'
-              ? copy.publicHelp
-              : visibility === 'unlisted' ? copy.unlistedHelp : copy.privateHelp} />
-
-          {isLinkVisible ? <View style={[styles.panel, { backgroundColor: colors.surfaceStrong }]}>
-            <FormTextField label={copy.publicSlug} value={publicSlug} onChangeText={setPublicSlug}
-              error={errors.publicSlug} help={copy.publicSlugHelp} palette={colors} />
-            <Text style={[styles.help, { color: colors.textMuted }]}>
-              {currentUrl ? `${copy.currentUrl} ${currentUrl}` : copy.saveForUrl}
-            </Text>
-            {urlPrefix ? <Text style={[styles.help, { color: colors.textMuted }]}>{urlPrefix}</Text> : null}
-          </View> : null}
-
-          <View style={styles.toggleGroup}>
-            <ToggleRow label={copy.includeNotes} help={copy.includeNotesHelp}
-              checked={includeNotes} disabled={!isLinkVisible} onChange={setIncludeNotes}
-              colors={colors} labels={copy} />
-            <ToggleRow label={copy.allowRecommendations} help={copy.allowRecommendationsHelp}
-              checked={allowRecommendations} disabled={!isPublic} onChange={setAllowRecommendations}
-              colors={colors} labels={copy} />
-            <ToggleRow label={copy.smart} help={copy.smartHelp}
-              checked={isSmart} onChange={setIsSmart} colors={colors} labels={copy} />
-          </View>
-
-          <View style={styles.field}>
-            <FormTextField label={copy.tags} value={tagText} onChangeText={setTagText}
-              help={copy.tagsHelp} error={errors.tags} palette={colors} />
-            {tags.length ? <View style={styles.chipRow}>
-              {tags.map(tag => <Badge key={tag} label={tag} tone="outline" palette={badges} />)}
-            </View> : null}
-            {availableTags.length ? <View style={styles.field}>
-              <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.tagSuggestions}</Text>
-              <View style={styles.chipRow}>
-                {availableTags.map(tag => <Badge key={tag} label={`+ ${tag}`} tone="outline"
-                  palette={badges} onPress={() => addTag(tag)} />)}
-              </View>
-            </View> : null}
-          </View>
-
-          <View style={styles.field}>
-            <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.collaborators}</Text>
-            <Text style={[styles.help, { color: colors.textMuted }]}>{copy.collaboratorsHelp}</Text>
-            {members.filter(member => member.role !== 'viewer').map(member => <View key={member.id} style={[styles.memberRow, { borderColor: colors.border }]}>
-              <View style={styles.memberCopy}>
-                <Text style={[styles.memberName, { color: colors.text }]}>{member.name}</Text>
-                {member.handle ? <Text style={[styles.help, { color: colors.textMuted }]}>{member.handle}</Text> : null}
-              </View>
-              <Badge label={member.role === 'owner'
-                ? copy.owner
-                : member.role === 'viewer' ? copy.viewer : copy.collaborator}
-                tone={member.role === 'owner' ? 'indigo' : 'outline'} palette={badges} />
-              {member.role !== 'owner' ? <Button label={copy.remove} tone="ghost-danger"
-                onPress={() => removeMember(member.id)} palette={colors} /> : null}
-            </View>)}
-            {availablePeople.length ? <View style={styles.field}>
-              <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.addCollaborator}</Text>
-              <View style={styles.chipRow}>
-                {availablePeople.map(person => <Badge key={person.id} label={`+ ${person.name}`}
-                  tone="outline" palette={badges} onPress={() => addMember(person.name)} />)}
-              </View>
-            </View> : null}
-            <UsernameAdder role="collaborator" colors={colors} labels={copy} onAdd={addMember} />
-          </View>
-
-          <View style={styles.field}>
-            <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.viewers}</Text>
-            <Text style={[styles.help, { color: colors.textMuted }]}>{copy.viewersHelp}</Text>
-            {members.filter(member => member.role === 'viewer').map(member =>
-              <View key={member.id} style={[styles.memberRow, { borderColor: colors.border }]}>
-                <View style={styles.memberCopy}>
-                  <Text style={[styles.memberName, { color: colors.text }]}>{member.name}</Text>
-                  {member.handle ? <Text style={[styles.help, { color: colors.textMuted }]}>{member.handle}</Text> : null}
-                </View>
-                <Badge label={copy.viewer} tone="outline" palette={badges} />
-                <Button label={copy.remove} tone="ghost-danger"
-                  onPress={() => removeMember(member.id)} palette={colors} />
-              </View>)}
-            {availablePeople.length ? <View style={styles.chipRow}>
-              {availablePeople.map(person => <Badge key={`view-${person.id}`} label={`+ ${person.name}`}
-                tone="outline" palette={badges} onPress={() => addMember(person.name, 'viewer')} />)}
-            </View> : null}
-            <UsernameAdder role="viewer" colors={colors} labels={copy} onAdd={addMember} />
-          </View>
-
-          <FormError message={errors.form} palette={colors} />
-
-          {isEdit && confirmDelete ? <View style={[styles.confirm, { borderColor: colors.danger }]}>
-            <Text style={[styles.confirmText, { color: colors.danger }]}>{copy.deleteConfirm}</Text>
-            <View style={styles.actions}>
-              <Button label={copy.deleteYes} tone="danger-solid" onPress={() => onDelete?.(list)} />
-              <Button label={copy.cancel} tone="surface" onPress={() => setConfirmDelete(false)} />
-            </View>
-          </View> : null}
-
-          <View style={styles.actions}>
-            <Button label={isEdit ? copy.submitEdit : copy.submitCreate} tone="primary"
-              busy={pending} disabled={pending} onPress={submit} palette={colors} />
-            <Button label={copy.cancel} tone="surface" onPress={onClose} palette={colors} />
-            {isEdit ? <Button label={copy.delete}
-              tone={canDelete ? 'danger-solid' : 'surface'} disabled={!canDelete || pending}
-              accessibilityLabel={canDelete ? copy.delete : `${copy.delete} (${copy.owner} only)`}
-              onPress={() => setConfirmDelete(true)} palette={colors} /> : null}
-          </View>
-        </ScrollView>
+        {body}
       </View>
     </View>
   </Modal>;
@@ -370,12 +359,9 @@ const styles = StyleSheet.create({
   dialog: { width: '100%', maxWidth: 640, maxHeight: '92%', borderWidth: 1, borderRadius: 12, overflow: 'hidden' },
   headerBlock: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 },
   scroll: { flexGrow: 0 },
+  sheetScroll: { flex: 1 },
   body: { paddingHorizontal: 20, paddingBottom: 20, gap: 14 },
   panel: { borderRadius: 8, padding: 12, gap: 8 },
-  toggleGroup: { gap: 8 },
-  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 8, padding: 12 },
-  toggleCopy: { flex: 1, minWidth: 0, gap: 2 },
-  toggleLabel: { fontSize: 14, fontWeight: '600' },
   field: { gap: 6 },
   groupLabel: { fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
   help: { fontSize: 12, lineHeight: 17 },

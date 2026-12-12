@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { Text, View } from 'react-native';
 import { SheetCloseButton } from './SheetCloseButton';
-import { SheetContainer, SheetHost, useNativeSheetClose } from './SheetHost';
+import { palette } from '../theme';
+import { SheetBodyScrollView, SheetContainer, SheetHost, useNativeSheetClose } from './SheetHost';
 import { useSheetInsets } from './useSheetInsets';
 import { Title } from '../../../frontend/ui/Title';
 import { RailModalHost, RailModalProvider } from '../../../frontend/ui/Modal';
@@ -48,4 +49,16 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
       {onDismissed ? <SheetDismissal onDismissed={onDismissed} /> : null}
     </View></RailModalProvider></SheetHost>
   </SheetContainer>;
+}
+
+// Read-only panels share system scrolling. Editors own the keyboard-aware
+// scroll view and footer and need the full detent when a field takes focus.
+export function renderBrowseSheet({ open, title, onClose, children, editor = false }) {
+  return <AdaptivePresentationSheet isPresented={open} title={title} titleColor={palette.text}
+    containerColor={palette.sidebar} onDismiss={onClose} onClose={onClose}
+    snapPoints={editor ? ['full'] : ['half', 'full']}>
+    {editor ? children : <SheetBodyScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, gap: 12 }}>
+      {children}
+    </SheetBodyScrollView>}
+  </AdaptivePresentationSheet>;
 }

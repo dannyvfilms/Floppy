@@ -1,3 +1,5 @@
+import { renderSelectRowPicker } from '../surfaces/SelectRowPicker';
+import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Linking, Modal, Pressable, StyleSheet, TextInput, Text, View } from 'react-native';
 import { Icon, SearchIcon } from '../../../frontend/ui/Icon';
@@ -361,7 +363,7 @@ export default function ListsScreen({ navigate }) {
         {importKind ? <ListImportDialog kind={importKind} transport={transport}
           onClose={() => setImportKind(null)}
           onDone={() => setReloadToken(current => current + 1)} /> : null}
-        {form ? <ListForm
+        {form ? <ListForm renderSheet={renderBrowseSheet} renderSelectPicker={renderSelectRowPicker}
         key={form.listId || (form.smart ? 'create-smart' : 'create')}
         mode={form.mode}
         list={formList}

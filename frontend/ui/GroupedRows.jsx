@@ -206,12 +206,12 @@ export function DisclosureRow({ icon, label, open, onPress, palette: suppliedPal
   </View>;
 }
 
-export function GroupedSwitchRow({ icon, label, value, onValueChange, disabled = false, palette: suppliedPalette, variant = 'native' }) {
+export function GroupedSwitchRow({ icon, label, help, value, onValueChange, disabled = false, palette: suppliedPalette, variant = 'native' }) {
   const palette = groupPalette(suppliedPalette);
   const web = variant === 'web';
-  return <GroupedRow icon={icon} label={label} palette={palette}>
+  const row = <GroupedRow icon={icon} label={label} palette={palette}>
     <View style={styles.switchSlot}>
-      <Switch accessibilityLabel={label} value={!!value} disabled={disabled}
+      <Switch accessibilityLabel={label} accessibilityHint={help} value={!!value} disabled={disabled}
         // Web matches the desktop OptionSwitch colors; Expo keeps the system switch look.
         trackColor={web ? { false: palette.surfaceMuted, true: palette.accentStrong } : { false: palette.surfaceStrong, true: palette.accent }}
         thumbColor={web ? (value ? palette.accentContrast : palette.textSecondary) : '#ffffff'}
@@ -219,6 +219,11 @@ export function GroupedSwitchRow({ icon, label, value, onValueChange, disabled =
         onValueChange={onValueChange} />
     </View>
   </GroupedRow>;
+  if (!help) return row;
+  return <View style={disabled && styles.disabled}>
+    {row}
+    <Text style={[styles.switchHelp, { color: palette.textMuted }]}>{help}</Text>
+  </View>;
 }
 
 // `renderPicker` lets a platform supply its own control (iOS passes the Liquid Glass
@@ -308,6 +313,8 @@ const styles = StyleSheet.create({
   rowArea: { minHeight: 66, fontSize: 16, lineHeight: 22, textAlignVertical: 'top' },
   rowInput: { flex: 1, minWidth: 80, fontSize: 16, textAlign: 'right', paddingVertical: 0 },
   rowError: { fontSize: 12, lineHeight: 17, paddingBottom: 8 },
+  disabled: { opacity: 0.65 },
+  switchHelp: { fontSize: 13, lineHeight: 18, paddingBottom: 12 },
   switchSlot: { height: 50, justifyContent: 'center', alignItems: 'center' },
   selectTrigger: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
   contextSection: { gap: 10 },

@@ -14,7 +14,7 @@ import { brightAccent } from './brightAccent';
 import { renderMonthYearWheels, renderNumberWheel, renderTimeWheels } from './TrackDatePanels';
 import { ListsForm } from '../../../frontend/ui/ListsFormView';
 import { getActiveAuthSession } from '../data/authSession';
-import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
+import { AdaptivePresentationSheet, renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { TrackPresentation } from './TrackPresentation';
 import { withIdentityFooter } from './TrackIdentityFooter';
 import { RatingStarIcon } from '../../../frontend/ui/RatingStarIcon.native';
@@ -1345,7 +1345,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
         onClose={closeDialog}
         onToggle={toggleListMembership} /> : null}
     </AdaptivePresentationSheet>
-    {progress.data ? <ProgressDialog
+    {progress.data ? <ProgressDialog renderSheet={renderBrowseSheet}
       visible={progress.open}
       title={title}
       model={progress.data.model}

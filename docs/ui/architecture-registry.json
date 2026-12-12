@@ -1154,15 +1154,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium against the Django app: desktop title icon, mobile floating button, dropdown order and the Alpine panel (regular and smart lists); plus the Expo web export of the shared panel at desktop and phone widths."
+          "evidence": "Chromium against the Django app: desktop title icon, mobile floating button, dropdown order and the Alpine panel (regular and smart lists); plus the Expo web export of the shared panel at desktop and phone widths. List information inspected in Chromium desktop and phone React Native Web fixtures. Local data only."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Expo Go on the iPhone Duo simulator rendered list detail with the title information icon (level 1 header frame). Opening the panel was not tapped through on iOS: no idb installed and Maestro requires Java 17, which is unavailable; the same shared panel was opened on Android and Expo Web."
+          "status": "verified",
+          "evidence": "List information inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only."
         },
         "android": {
           "status": "verified",
-          "evidence": "Android API 35 emulator in Expo Go: narrow-width floating information button visible, tapped open to the full List Information sheet (description, counts, completion bar, media types, visibility, people)."
+          "evidence": "Android API 35 emulator in Expo Go: narrow-width floating information button visible, tapped open to the full List Information sheet (description, counts, completion bar, media types, visibility, people). List information inspected in Expo Go on API 35 emulator. Local data only."
         }
       }
     },
@@ -1457,16 +1457,16 @@
       "register": "LISTS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Not mounted on the Django lists page; the existing server-rendered list form remains the active web consumer. The web bundle builds. The shared form now includes unlisted visibility and view-only viewer shares. Browser: not compared."
+          "status": "verified",
+          "evidence": "List editor (Django still uses server forms) inspected in Chromium desktop and phone React Native Web fixtures. Local data only."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "List editor (Django still uses server forms) inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "List editor (Django still uses server forms) inspected in Expo Go on API 35 emulator. Local data only."
         }
       }
     },
@@ -2170,16 +2170,16 @@
       "register": "OWNERSHIP",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Desktop and phone Chromium verified the copy dialog opens from Collection cards and table rows, the tapped copy's edit form is focused (focusedCopyId), the other copy stays listed, saving Location changed only that copy, delete reduced the count on reopen, and Escape returned to the page. Earlier CollectionExpandRow indicator and CollectionContextCard rendering were inspected in the PWA. The Django modal retains its editing forms."
+          "status": "verified",
+          "evidence": "Copy editor inspected in Chromium desktop and phone React Native Web fixtures. Local data only."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "The iOS Simulator rendered the CollectionExpandRow indicator before the interim duration with fixture data. The expanded episode-based resolution breakdown and copy editing remain unverified."
+          "status": "verified",
+          "evidence": "Copy editor inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "The Android Emulator rendered the CollectionExpandRow indicator before the interim watch duration and expanded the breakdown with fixture data. Copy add/edit/remove, medium fields and the season cascade were outside this review."
+          "status": "verified",
+          "evidence": "Copy editor inspected in Expo Go on API 35 emulator. Local data only."
         }
       }
     },
@@ -2202,15 +2202,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium 1280x900 and 390x844 matched the seeded Calendar Links switches, tabs and menu, plus collapsed and expanded grouped controls. Enter toggled the accessible expanded state."
+          "evidence": "Chromium 1280x900 and 390x844 matched the seeded Calendar Links switches, tabs and menu, plus collapsed and expanded grouped controls. Enter toggled the accessible expanded state. Grouped switch help in list editor inspected in Chromium desktop and phone React Native Web fixtures. Local data only."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Expo Go on iPhone Duo and iPhone 16 Pro showed the grouped form, Calendar Links and Discover destination rows inside the adaptive sheet. Other poses and VoiceOver unverified."
+          "evidence": "Expo Go on iPhone Duo and iPhone 16 Pro showed the grouped form, Calendar Links and Discover destination rows inside the adaptive sheet. Other poses and VoiceOver unverified. Grouped switch help in list editor inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only."
         },
         "android": {
           "status": "verified",
-          "evidence": "Expo Go on Android API 35 showed the grouped form, Calendar Links and Discover rows. TalkBack unverified."
+          "evidence": "Expo Go on Android API 35 showed the grouped form, Calendar Links and Discover rows. TalkBack unverified. Grouped switch help in list editor inspected in Expo Go on API 35 emulator. Local data only."
         }
       }
     },
@@ -2866,16 +2866,16 @@
       "register": "PROGRESS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Mounted through the browser detail adapter and compiled into the web bundles; dialog opening, Escape and focus were not exercised in a browser."
+          "status": "verified",
+          "evidence": "Progress breakdown inspected in Chromium desktop and phone React Native Web fixtures. Local data only."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not exercised."
+          "status": "verified",
+          "evidence": "Progress breakdown inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native progress slot; no emulator dialog pass was performed."
+          "status": "verified",
+          "evidence": "Progress breakdown inspected in Expo Go on API 35 emulator. Local data only."
         }
       }
     },
