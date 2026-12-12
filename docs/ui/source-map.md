@@ -833,7 +833,9 @@ The artist relation and album grids are React islands over server-rendered fallb
 - `src/templates/app/components/detail_music_album_track_rows.html` (one page of album track rows plus the scroll trigger that loads the next page from `music_album_track_rows`; links in later pages return to the album page)
 - `src/templates/app/components/music_repair_poll.html` (hidden poller on an artist, album or track page while its background repair runs; reloads the page when `music_repair_status` reports it finished, or follows a merge to the surviving album or artist)
 - `src/templates/app/components/detail_music_album_activity_subtitle.html`
-- `src/templates/app/components/detail_music_artist.html`
+- `src/templates/app/components/detail_music_artist.html` (superuser-only "Merge albums" button beside the Discography heading; ordinary layout unchanged for everyone else)
+- `src/templates/app/components/album_merge_picker.html` (server fragment: pick the duplicate to remove and the album to keep from raw same-title groups; web-only implementation of the picker, following this page's existing server-rendered modal pattern, while the native picker content is the shared `AlbumMergePicker`)
+- `src/templates/app/components/album_merge_preview.html` (server fragment: both albums, track mapping counts and the viewer's own affected counts, blocked reasons, and the confirm form)
 - `src/templates/app/components/detail_music_track.html`
 - `src/templates/app/components/detail_music_track_actions.html`
 - `src/templates/app/components/detail_music_track_button.html`

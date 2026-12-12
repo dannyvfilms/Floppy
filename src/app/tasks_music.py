@@ -681,7 +681,7 @@ def enrich_albums_task(user_id: int):
     enrich_music_library_task processes artists. Uses the same proven search/matching
     logic from resolve_artist_mbid adapted for albums.
     """
-    from app.models import Album, AlbumTracker, Item, Music
+    from app.models import Album, Item, Music
     from app.services.music import (
         backfill_music_runtimes,
         link_music_to_tracks,
@@ -885,86 +885,31 @@ def enrich_albums_task(user_id: int):
                                 existing.musicbrainz_release_group_id or "None",
                             )
                             try:
-                                # Merge album into existing (similar to _merge_album_into_target logic)
-                                updates = set()
-                                if (
-                                    (
-                                        not existing.image
-                                        or existing.image == settings.IMG_NONE
-                                    )
-                                    and album.image
-                                    and album.image != settings.IMG_NONE
-                                ):
-                                    existing.image = album.image
-                                    updates.add("image")
-                                if (
-                                    not existing.musicbrainz_release_id
-                                    and album.musicbrainz_release_id
-                                ):
-                                    existing.musicbrainz_release_id = (
-                                        album.musicbrainz_release_id
-                                    )
-                                    updates.add("musicbrainz_release_id")
-                                if (
-                                    not existing.musicbrainz_release_group_id
-                                    and album.musicbrainz_release_group_id
-                                ):
-                                    existing.musicbrainz_release_group_id = (
-                                        album.musicbrainz_release_group_id
-                                    )
-                                    updates.add("musicbrainz_release_group_id")
-                                if not existing.release_date and album.release_date:
-                                    existing.release_date = album.release_date
-                                    updates.add("release_date")
-                                if not existing.release_type and album.release_type:
-                                    existing.release_type = album.release_type
-                                    updates.add("release_type")
-                                if updates:
-                                    existing.save(update_fields=list(updates))
+                                # Fold through the shared merge service: it
+                                # folds trackers losslessly, relinks plays
+                                # to mapped tracks, repoints release
+                                # preferences and records the alias, all in
+                                # one transaction.
+                                from app.services.album_merge import merge_albums
 
-                                # Merge album trackers
-                                for tracker in AlbumTracker.objects.filter(album=album):
-                                    existing_tracker = AlbumTracker.objects.filter(
-                                        user=tracker.user,
-                                        album=existing,
-                                    ).first()
-                                    if existing_tracker:
-                                        if tracker.start_date and (
-                                            not existing_tracker.start_date
-                                            or tracker.start_date
-                                            < existing_tracker.start_date
-                                        ):
-                                            existing_tracker.start_date = (
-                                                tracker.start_date
-                                            )
-                                            existing_tracker.save(
-                                                update_fields=["start_date"]
-                                            )
-                                        tracker.delete()
-                                    else:
-                                        tracker.album = existing
-                                        tracker.save(update_fields=["album"])
-
-                                # Re-point music entries to the canonical album
-                                Music.objects.filter(album=album).update(
-                                    album=existing, track=None
+                                merged_album = merge_albums(
+                                    album,
+                                    existing,
+                                    automatic=True,
+                                    verified_identity=True,
+                                    origin="enrichment",
                                 )
-
-                                # Delete the source album
-                                album.delete()
-                                album = existing  # Use existing for further processing  # noqa: PLW2901  # deliberate in-loop normalisation
                                 merged += 1
                                 logger.info(
                                     "enrich_albums_task: SUCCESS - merged album '%s' (id=%s) into '%s' (id=%s, release_group_id=%s) via variant '%s'",
-                                    album.title
-                                    if hasattr(album, "title")
-                                    else "Unknown",
-                                    album.id if hasattr(album, "id") else "Unknown",
+                                    album.title,
+                                    album.id,
                                     existing.title,
                                     existing.id,
                                     existing.musicbrainz_release_group_id or "None",
                                     variant or "None",
                                 )
+                                album = merged_album  # noqa: PLW2901  # deliberate in-loop normalisation
                             except Exception as merge_exc:
                                 logger.warning(
                                     "enrich_albums_task: merge FAILED for '%s' (id=%s) into '%s' (id=%s): %s",
@@ -977,7 +922,9 @@ def enrich_albums_task(user_id: int):
                                     merge_exc,
                                     exc_info=True,
                                 )
-                                # After failed merge, album might be invalid - skip remaining processing
+                                # A blocked merge wrote nothing; the album
+                                # is still there to enrich on its own. Only
+                                # a deleted row stops this iteration.
                                 if not album.pk:
                                     logger.warning(
                                         "enrich_albums_task: album '%s' invalid after failed merge, skipping remaining processing",

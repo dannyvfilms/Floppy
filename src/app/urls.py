@@ -444,6 +444,21 @@ urlpatterns = [
         name="artist_track_modal",
     ),
     path(
+        "music/artist/<int:artist_id>/album-merges/",
+        views.artist_album_merge_picker,
+        name="artist_album_merge_picker",
+    ),
+    path(
+        "music/artist/<int:artist_id>/album-merges/preview/",
+        views.artist_album_merge_preview,
+        name="artist_album_merge_preview",
+    ),
+    path(
+        "music/artist/<int:artist_id>/album-merges/merge/",
+        views.artist_album_merge_commit,
+        name="artist_album_merge_commit",
+    ),
+    path(
         "music/artist/save/",
         views.artist_save,
         name="artist_save",

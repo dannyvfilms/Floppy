@@ -523,16 +523,20 @@ BULK_WRITE_SITES = {
         "inside state_transaction and invalidates the user's sync contexts.",
     ),
     # --- Music --------------------------------------------------------------
-    ("app/services/music.py", "merge_album_records", "Music"): CATALOGUE_RELINK,
+    # Every album merge path (canonicalisation, scrobble dedupe, enrichment,
+    # artist merges, the manual artist-page action) repoints plays through
+    # the shared service, which clears each affected user's library caches
+    # and remembers the merge on commit.
+    ("app/services/album_merge.py", "merge_albums", "Music"): Refresh(
+        changes=CATALOGUE_RELINK.changes,
+        view_caches="On commit, album_merge clears each affected user's "
+        "library caches (clear_library_view_caches) and remembers the "
+        "merge pointer.",
+        statistics=CATALOGUE_RELINK.statistics,
+        history=CATALOGUE_RELINK.history,
+        watch_state=_WS_SCOPED,
+    ),
     ("app/services/music.py", "merge_artist_records", "Music"): CATALOGUE_RELINK,
-    (
-        "app/services/music.py",
-        "merge_artist_records._merge_album_into_target",
-        "Music",
-    ): (CATALOGUE_RELINK),
-    ("app/services/music.py", "sync_album_metadata", "Music"): CATALOGUE_RELINK,
-    ("app/services/music_scrobble.py", "_dedupe_albums", "Music"): CATALOGUE_RELINK,
-    ("app/tasks_music.py", "enrich_albums_task", "Music"): CATALOGUE_RELINK,
     ("app/tasks_music.py", "enrich_music_library_task", "Music"): Refresh(
         changes="Relinks tracks to their album, artist and track records.",
         view_caches=CATALOGUE_RELINK.view_caches,

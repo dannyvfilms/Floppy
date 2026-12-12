@@ -591,6 +591,10 @@ EXPECTED_SCHEMA_ERRORS: frozenset[SchemaFinding] = frozenset(
         ("api.fork_views_music.MusicAlbumPlaysView", "serializer-unresolved"),
         ("api.fork_views_music.MusicAlbumTracksView", "serializer-unresolved"),
         ("api.fork_views_music.MusicAlbumsView", "serializer-unresolved"),
+        (
+            "api.fork_views_music.MusicArtistAlbumMergeCandidatesView",
+            "serializer-unresolved",
+        ),
         ("api.fork_views_music.MusicArtistDetailView", "serializer-unresolved"),
         ("api.fork_views_music.MusicArtistPlaysView", "serializer-unresolved"),
         ("api.fork_views_music.MusicArtistSyncView", "serializer-unresolved"),

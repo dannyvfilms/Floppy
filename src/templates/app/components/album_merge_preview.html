@@ -1,0 +1,83 @@
+{% load i18n %}
+<div class="rounded-2xl border border-[var(--color-surface-border)] bg-[var(--color-page-bg)] p-5 shadow-2xl text-[var(--color-text)]">
+  <div class="flex items-start justify-between gap-3 mb-4">
+    <h3 class="text-lg font-bold">{% translate "Merge these albums?" %}</h3>
+    <button type="button" class="text-sm text-[var(--color-text-muted)] cursor-pointer" @click="mergeOpen = false">{% translate "Close" %}</button>
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+    <div class="rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] p-3">
+      <p class="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)] mb-2">{% translate "Remove" %}</p>
+      <div class="flex items-center gap-3">
+        {% if plan.source.image %}<img src="{{ plan.source.image }}" alt="" class="size-14 rounded-md object-cover shrink-0">{% endif %}
+        <div class="min-w-0">
+          <p class="font-semibold truncate">{{ plan.source.title }}</p>
+          <p class="text-xs text-[var(--color-text-muted)]">
+            {% if plan.source.release_type %}{{ plan.source.release_type }}{% else %}{% translate "Unknown type" %}{% endif %}{% if plan.source.year %} · {{ plan.source.year }}{% endif %} · {{ plan.source.track_count }} {% translate "tracks" %}
+          </p>
+          {% if plan.source.musicbrainz_release_group_id %}<p class="text-[11px] text-[var(--color-text-muted)] break-all">RG {{ plan.source.musicbrainz_release_group_id }}</p>{% endif %}
+          {% if plan.source.musicbrainz_release_id %}<p class="text-[11px] text-[var(--color-text-muted)] break-all">R {{ plan.source.musicbrainz_release_id }}</p>{% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] p-3">
+      <p class="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)] mb-2">{% translate "Keep" %}{% if plan.suggested_survivor_id == plan.survivor.id %} · {% translate "suggested" %}{% endif %}</p>
+      <div class="flex items-center gap-3">
+        {% if plan.survivor.image %}<img src="{{ plan.survivor.image }}" alt="" class="size-14 rounded-md object-cover shrink-0">{% endif %}
+        <div class="min-w-0">
+          <p class="font-semibold truncate">{{ plan.survivor.title }}</p>
+          <p class="text-xs text-[var(--color-text-muted)]">
+            {% if plan.survivor.release_type %}{{ plan.survivor.release_type }}{% else %}{% translate "Unknown type" %}{% endif %}{% if plan.survivor.year %} · {{ plan.survivor.year }}{% endif %} · {{ plan.survivor.track_count }} {% translate "tracks" %}
+          </p>
+          {% if plan.survivor.musicbrainz_release_group_id %}<p class="text-[11px] text-[var(--color-text-muted)] break-all">RG {{ plan.survivor.musicbrainz_release_group_id }}</p>{% endif %}
+          {% if plan.survivor.musicbrainz_release_id %}<p class="text-[11px] text-[var(--color-text-muted)] break-all">R {{ plan.survivor.musicbrainz_release_id }}</p>{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <dl class="text-sm grid grid-cols-2 gap-x-4 gap-y-1 mb-4">
+    <div class="flex justify-between gap-2"><dt class="text-[var(--color-text-muted)]">{% translate "Tracks matched" %}</dt><dd>{{ plan.counts.matched_tracks }}</dd></div>
+    <div class="flex justify-between gap-2"><dt class="text-[var(--color-text-muted)]">{% translate "Tracks moved over" %}</dt><dd>{{ plan.counts.moved_tracks }}</dd></div>
+    <div class="flex justify-between gap-2"><dt class="text-[var(--color-text-muted)]">{% translate "Plays to move" %}</dt><dd>{{ plan.counts.source_music_entries }}</dd></div>
+    <div class="flex justify-between gap-2"><dt class="text-[var(--color-text-muted)]">{% translate "Library entries combined" %}</dt><dd>{{ plan.counts.tracker_conflicts }}</dd></div>
+    <div class="flex justify-between gap-2"><dt class="text-[var(--color-text-muted)]">{% translate "Your plays on the removed album" %}</dt><dd>{{ plan.viewer.source_listens }}</dd></div>
+    <div class="flex justify-between gap-2"><dt class="text-[var(--color-text-muted)]">{% translate "Release choices combined" %}</dt><dd>{{ plan.counts.release_preference_conflicts }}</dd></div>
+  </dl>
+
+  {% if plan.warnings %}
+    <ul class="mb-4 flex flex-col gap-1">
+      {% for warning in plan.warnings %}
+        <li class="text-sm rounded-md bg-amber-500/10 border border-amber-500/30 px-3 py-2">{{ warning }}</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+
+  {% if plan.blocked_reasons %}
+    <ul class="mb-4 flex flex-col gap-1">
+      {% for reason in plan.blocked_reasons %}
+        <li class="text-sm rounded-md bg-rose-600/10 border border-rose-600/30 px-3 py-2">{{ reason }}</li>
+      {% endfor %}
+    </ul>
+    <p class="text-sm text-[var(--color-text-muted)] mb-4">{% translate "This merge is blocked. Correct the album identity or resolve the track conflict first; nothing has been changed." %}</p>
+  {% endif %}
+
+  <form hx-post="{% url 'artist_album_merge_commit' artist.id %}" hx-swap="none"
+        x-data="{ merging: false }"
+        @submit="merging = true"
+        class="flex items-center justify-between gap-2">
+    <input type="hidden" name="source_album_id" value="{{ plan.source.id }}">
+    <input type="hidden" name="survivor_album_id" value="{{ plan.survivor.id }}">
+    <button type="button"
+            class="px-4 py-2 rounded-md border border-[var(--color-surface-border)] text-sm cursor-pointer"
+            hx-get="{% url 'artist_album_merge_picker' artist.id %}"
+            hx-target="#artist-album-merge-modal-{{ artist.id }}"
+            hx-swap="innerHTML">{% translate "Back" %}</button>
+    <button type="submit"
+            {% if not plan.eligible %}disabled{% endif %}
+            :disabled="merging"
+            class="px-4 py-2 rounded-md bg-rose-700 hover:bg-rose-800 text-white text-sm font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+      {% translate "Merge albums" %}
+    </button>
+  </form>
+</div>

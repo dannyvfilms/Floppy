@@ -77,6 +77,7 @@ from app.models.metadata_observation import MetadataFieldOverride, MetadataObser
 from app.models.music import (
     Album,
     AlbumArtist,
+    AlbumMergeAlias,
     AlbumTracker,
     Artist,
     ArtistMember,
@@ -136,6 +137,7 @@ __all__ = [
     "ActiveAnimeQuerySet",
     "Album",
     "AlbumArtist",
+    "AlbumMergeAlias",
     "AlbumTracker",
     "Anime",
     "ApplicationSettings",

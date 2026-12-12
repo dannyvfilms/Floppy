@@ -123,6 +123,7 @@ SpecialModels = [
     "Artist",
     "Album",
     "AlbumArtist",
+    "AlbumMergeAlias",
     "ArtistMember",
     "Track",
     "ArtistTracker",

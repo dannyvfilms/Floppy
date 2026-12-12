@@ -206,6 +206,71 @@ export function mapArtistPayload(payload) {
       ? payload.total_releases
       : discography.reduce((sum, group) => sum + group.count, 0),
     discography,
+    // Merging shared catalogue albums is a superuser-only action; the
+    // server still enforces it, this only decides whether to offer it.
+    canMergeAlbums: Boolean(payload.can_merge_albums),
+  };
+}
+
+// One raw album row from the merge-candidates payload, with its track count.
+export function mapAlbumMergeCandidate(payload) {
+  const album = mapAlbumPayload(payload);
+  if (!album) return null;
+  return {
+    ...album,
+    trackCount: payload.track_count == null ? null : Number(payload.track_count),
+    releaseId: payload.musicbrainz_release_id || '',
+    releaseGroupId: payload.musicbrainz_release_group_id || '',
+  };
+}
+
+export function mapAlbumMergeCandidates(payload) {
+  if (!payload || !Array.isArray(payload.groups)) return [];
+  return payload.groups.map(group => ({
+    title: group.title || '',
+    albums: (group.albums || []).map(mapAlbumMergeCandidate).filter(Boolean),
+  })).filter(group => group.albums.length > 1);
+}
+
+function mapMergeAlbumSummary(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  return {
+    id: numericId(payload.id),
+    title: payload.title || '',
+    artistId: numericId(payload.artist_id),
+    artistName: payload.artist_name || '',
+    releaseType: payload.release_type || '',
+    year: payload.year == null ? '' : String(payload.year),
+    image: payload.image || '',
+    releaseId: payload.musicbrainz_release_id || '',
+    releaseGroupId: payload.musicbrainz_release_group_id || '',
+    trackCount: payload.track_count == null ? null : Number(payload.track_count),
+  };
+}
+
+// The read-only plan behind the merge confirmation: eligibility, the exact
+// track mapping counts, and the caller's own affected counts.
+export function mapAlbumMergePlan(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const counts = payload.counts || {};
+  const viewer = payload.viewer || {};
+  return {
+    eligible: Boolean(payload.eligible),
+    blockedReasons: Array.isArray(payload.blocked_reasons) ? payload.blocked_reasons : [],
+    warnings: Array.isArray(payload.warnings) ? payload.warnings : [],
+    source: mapMergeAlbumSummary(payload.source),
+    survivor: mapMergeAlbumSummary(payload.survivor),
+    suggestedSurvivorId: numericId(payload.suggested_survivor_id),
+    counts: {
+      matchedTracks: Number(counts.matched_tracks || 0),
+      movedTracks: Number(counts.moved_tracks || 0),
+      sourceMusicEntries: Number(counts.source_music_entries || 0),
+      trackerConflicts: Number(counts.tracker_conflicts || 0),
+      releasePreferenceConflicts: Number(counts.release_preference_conflicts || 0),
+    },
+    viewer: {
+      sourceListens: Number(viewer.source_listens || 0),
+    },
   };
 }
 
@@ -503,6 +568,21 @@ export function createRemoteMusicActions(request) {
         method: 'DELETE',
       });
     },
+    loadAlbumMergeCandidates({ artistId }) {
+      return request(api(`/music/artists/${encodeURIComponent(artistId)}/album-merges/candidates/`));
+    },
+    previewAlbumMerge({ artistId, sourceAlbumId, survivorAlbumId }) {
+      return request(api(`/music/artists/${encodeURIComponent(artistId)}/album-merges/preview/`), {
+        method: 'POST',
+        json: { source_album_id: sourceAlbumId, survivor_album_id: survivorAlbumId },
+      });
+    },
+    mergeAlbums({ artistId, sourceAlbumId, survivorAlbumId }) {
+      return request(api(`/music/artists/${encodeURIComponent(artistId)}/album-merges/`), {
+        method: 'POST',
+        json: { source_album_id: sourceAlbumId, survivor_album_id: survivorAlbumId },
+      });
+    },
     loadAlbum({ albumId }) {
       return request(albumPath(albumId));
     },
@@ -664,6 +744,9 @@ export function createLocalMusicActions(reason) {
     loadArtistRelations: local,
     syncArtistMembers: local,
     deleteArtistPlays: local,
+    loadAlbumMergeCandidates: local,
+    previewAlbumMerge: local,
+    mergeAlbums: local,
     loadAlbum: local,
     loadAlbumTracks: local,
     saveAlbum: local,

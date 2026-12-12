@@ -109,7 +109,18 @@ def repair_pending(kind, object_id) -> bool:
 
 
 def merged_into(kind, object_id):
-    """Return the id an artist or album was merged into, or None."""
+    """Return the id an artist or album was merged into, or None.
+
+    Albums resolve through the durable ``AlbumMergeAlias`` chain first, so
+    the redirect survives a cache flush; the cache pointer remains as a
+    fallback for merges recorded before the alias existed.
+    """
+    if kind == "album":
+        from app.services.album_merge import resolve_survivor_pk
+
+        survivor_pk = resolve_survivor_pk(object_id)
+        if survivor_pk is not None:
+            return survivor_pk
     return _cache_get(_merged_key(kind, object_id))
 
 
@@ -130,19 +141,17 @@ def _normalized_title(title):
 
 
 def has_duplicate_album_titles(artist) -> bool:
-    """Return True when ``dedupe_artist_albums`` would find a group to merge.
+    """Return True when ``dedupe_artist_albums`` would merge a pair.
 
-    One read of the artist's album titles; the merge itself runs in the task.
+    Aligned with the shared automatic eligibility policy: deliberately
+    separate same-title releases (distinct MusicBrainz identities) do not
+    queue a repair that can never merge them.
     """
     if artist is None:
         return False
-    seen = set()
-    for title in Album.objects.filter(artist=artist).values_list("title", flat=True):
-        norm = _normalized_title(title)
-        if norm in seen:
-            return True
-        seen.add(norm)
-    return False
+    from app.services.album_merge import artist_has_automatic_duplicates
+
+    return artist_has_automatic_duplicates(artist)
 
 
 # --- What a page needs (read only) ------------------------------------------
@@ -332,16 +341,13 @@ def _dedupe_and_remember(artist):
     """Run ``dedupe_artist_albums`` and point removed albums at their survivor."""
     from app.services.music_scrobble import dedupe_artist_albums
 
-    before = dict(Album.objects.filter(artist=artist).values_list("id", "title"))
+    before = set(Album.objects.filter(artist=artist).values_list("id", flat=True))
     dedupe_artist_albums(artist)
-    after = dict(Album.objects.filter(artist=artist).values_list("id", "title"))
-    survivors = {}
-    for album_id in sorted(after):
-        survivors.setdefault(_normalized_title(after[album_id]), album_id)
-    for album_id, title in before.items():
-        if album_id in after:
-            continue
-        survivor = survivors.get(_normalized_title(title))
+    after = set(Album.objects.filter(artist=artist).values_list("id", flat=True))
+    for album_id in before - after:
+        # The merge service recorded the exact survivor; never infer it
+        # from a remaining title match.
+        survivor = merged_into("album", album_id)
         if survivor:
             remember_merge("album", album_id, survivor)
 
