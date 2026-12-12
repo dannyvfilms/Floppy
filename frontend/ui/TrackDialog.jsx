@@ -146,6 +146,7 @@ export function TrackDialog({
   renderMonthYearWheels,
   renderTimeWheels,
   renderNumberWheel,
+  renderRatingSheet,
   activeTab: controlledTab,
   onTabChange,
   railTabs = false,
@@ -258,7 +259,7 @@ groupedContent={groupedContent}
     renderSelectPicker={renderSelectPicker}
     renderMonthYearWheels={renderMonthYearWheels}
     renderTimeWheels={renderTimeWheels}
-    renderNumberWheel={renderNumberWheel} />;
+    renderNumberWheel={renderNumberWheel} renderRatingSheet={renderRatingSheet} />;
 
   if (embedded) return form;
 

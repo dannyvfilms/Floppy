@@ -282,6 +282,8 @@ See `frontend/ui/CalendarLinks.jsx` for responsive switches and `frontend/ui/Lis
 
 Use `renderBrowseSheet` in `expo/app/components/AdaptivePresentationSheet.jsx` for native list, progress and copy dialogs. Read panels use sheet scrolling. Editors provide their own scroll view and footer. Keep the action and dismissal callbacks in the feature.
 
+<Custom scores use `frontend/ui/RatingCriteriaSheet.jsx` in detail and tracking. Preferences edits their scale with `frontend/ui/RatingScaleEditor.jsx`. Both use RatingSheet for actions. Expo passes `renderRatingSheet` from `expo/app/components/AdaptivePresentationSheet.jsx` for host geometry, system dismissal and keyboard scrolling.
+
 ### Mobile Grid
 
 Use `libraryGridLayout` in `frontend/ui/mediaCardSizing.js`. The browser preference observer lives in `frontend/ui/shelfWidth.web.js` and the account reader in `expo/app/data/useMobileGridLayout.js`. See the [layout register](../ui/component-register.md#choosing-a-card-layout) for consumers.

@@ -22,7 +22,7 @@ import { mediaCardPalette, palette, spacing } from '../theme';
 import { renderSelectRowPicker } from './SelectRowPicker';
 import { brightAccent } from './brightAccent';
 import { renderMonthYearWheels, renderNumberWheel, renderTimeWheels } from './TrackDatePanels';
-import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
+import { renderRatingSheet, AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
 import { trackRailItems } from './TrackPresentation';
 import { withIdentityFooter } from './TrackIdentityFooter';
 import HomeProgress from './HomeProgress';
@@ -381,6 +381,7 @@ function TrackAction({ action, onClose, railTabs = false, activeTab, onTabChange
       renderMonthYearWheels={renderMonthYearWheels}
       renderTimeWheels={renderTimeWheels}
       renderNumberWheel={renderNumberWheel}
+      renderRatingSheet={renderRatingSheet}
     railTabs={railTabs}
     activeTab={activeTab}
     onTabChange={onTabChange}

@@ -56,7 +56,7 @@ export function RatingScaleButton({
  * Desktop web uses whole-number inputs; phones and native use pills that open a wheel (halves up to 10).
  */
 export function RatingCriteriaSheet({
-  open, scale, values, onChange, onClose, onCancel, palette, labels: suppliedLabels, renderWheel, subtitle,
+  open, scale, values, onChange, onClose, onCancel, palette, labels: suppliedLabels, renderWheel, renderRatingSheet, subtitle,
 }) {
   const labels = { ...DEFAULT_LABELS, ...suppliedLabels };
   const [openRow, setOpenRow] = useState(null);
@@ -77,7 +77,7 @@ export function RatingCriteriaSheet({
   </RowGroup>;
 
   // Done keeps what was entered; Cancel, the close button and a tap outside put the earlier values back (`onCancel`).
-  return <RatingSheet open={open} palette={palette} onClose={onCancel || onClose} closeLabel={labels.close}
+  return <RatingSheet renderSheet={renderRatingSheet} open={open} palette={palette} onClose={onCancel || onClose} closeLabel={labels.close}
     title={labels.title} subtitle={subtitle || scale.name} primaryLabel={labels.done} onPrimary={onClose}
     cancelLabel={labels.cancel}>
     {rating}

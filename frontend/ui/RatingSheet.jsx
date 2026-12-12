@@ -12,11 +12,24 @@ import { Title } from './Title';
 const MOBILE_MAX_WIDTH = 640;
 
 export function RatingSheet({
-  open, title, subtitle, onClose, children, footer, palette, closeLabel = 'Close', fitContent = false,
+  renderSheet, open, title, subtitle, onClose, children, footer, palette, closeLabel = 'Close', fitContent = false,
   primaryLabel, onPrimary, primaryBusy = false, primaryDisabled = false, cancelLabel = 'Cancel', danger,
 }) {
   const { width, height } = useWindowDimensions();
   const mobile = width < MOBILE_MAX_WIDTH;
+  const actions = footer || (onPrimary ? <View style={[styles.footer, { borderColor: palette.border }, !renderSheet && mobile && { paddingBottom: 30 }]}>
+    <View style={styles.footerButton}>
+      <Button label={cancelLabel} tone="ghost" size="lg" width="full" onPress={onClose}
+        palette={{ ...palette, ghost: { background: 'transparent', pressed: palette.surfaceStrong,
+          hovered: palette.surfaceStrong, text: palette.textSecondary, border: palette.border } }} />
+    </View>
+    <View style={styles.footerButton}>
+      <Button label={primaryLabel} size="lg" width="full" palette={palette} busy={primaryBusy}
+        disabled={primaryBusy || primaryDisabled} onPress={onPrimary} />
+    </View>
+  </View> : null);
+  if (renderSheet) return renderSheet({ open, title, subtitle, onClose, actions,
+    children: <>{children}{danger}</> });
   const card = mobile
     ? { width: '100%', maxHeight: '94%', height: fitContent ? undefined : '94%', borderTopLeftRadius: 16, borderTopRightRadius: 16 }
     : { width: Math.min(560, width - 32), maxHeight: Math.min(760, height - 48), borderRadius: 14 };
@@ -40,17 +53,7 @@ export function RatingSheet({
           {children}
           {danger}
         </ScrollView>
-        {footer || (onPrimary ? <View style={[styles.footer, { borderColor: palette.border }, mobile && { paddingBottom: 30 }]}>
-          <View style={styles.footerButton}>
-            <Button label={cancelLabel} tone="ghost" size="lg" width="full" onPress={onClose}
-              palette={{ ...palette, ghost: { background: 'transparent', pressed: palette.surfaceStrong,
-                hovered: palette.surfaceStrong, text: palette.textSecondary, border: palette.border } }} />
-          </View>
-          <View style={styles.footerButton}>
-            <Button label={primaryLabel} size="lg" width="full" palette={palette} busy={primaryBusy}
-              disabled={primaryBusy || primaryDisabled} onPress={onPrimary} />
-          </View>
-        </View> : null)}
+        {actions}
       </View>
     </View>
   </Modal>;
