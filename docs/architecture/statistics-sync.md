@@ -216,6 +216,13 @@ or rendered. The change needs no cache or schema bump: the snapshot format
 (references) is unchanged, and an entry cached with whole rows before an
 upgrade renders exactly as a narrow one.
 
+The reading rollups do not keep their titles in the payload, but they read the
+same wide item table for release dates and authors. That pass projects only
+`id`, `authors`, `release_datetime`, `source`, `media_type` and `media_id`
+instead of loading whole rows; on a synthetic 2,000-title fixture with provider
+JSON the load fell from about a second to about 25 ms, for the same authors and
+release years.
+
 The ranges do not share their walk over the day payloads. On the profiled
 library (3,414 active days) the walks of every bounded range together cost
 about a quarter of a second of CPU per heavy pass, against several seconds for

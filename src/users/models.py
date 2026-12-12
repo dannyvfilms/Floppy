@@ -115,6 +115,7 @@ class MediaSortChoices(models.TextChoices):
     START_DATE = "start_date", _("Start Date")
     END_DATE = "end_date", _("Last Watched")
     NEXT_EPISODE_AIR_DATE = "next_episode_air_date", _("Episode Air Date")
+    ACTIVITY_OR_RELEASE = "activity_or_release", _("Activity & Releases")
     TIME_LEFT = "time_left", _("Time Left")
 
 
@@ -1421,6 +1422,10 @@ class User(AbstractUser):
         default=QuickSeasonUpdateChoices.NONE,
         choices=QuickSeasonUpdateChoices.choices,
         help_text="Controls quick season update buttons and next-episode pill on home screen cards",
+    )
+    show_library_progress_controls = models.BooleanField(
+        default=False,
+        help_text="Show quick -/+ progress buttons under TV and Season cards on library pages",
     )
     show_planned_on_home = models.CharField(
         max_length=20,
