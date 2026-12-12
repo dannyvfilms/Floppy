@@ -916,7 +916,7 @@ Status: `Partial / coexisting`. Web mounts `TvProviderSwitch` over the server fo
 Status: `Partial / coexisting` — Expo uses shared related cards; browser section chrome and Steam DLC cards remain server-owned.
 
 - `src/templates/app/components/detail_secondary_content.html` (related and DLC sections, the Book "Format" and "Narrator" facts, and the manual podcast manager trigger)
-- `frontend/ui/DetailRelated.jsx`
+- `frontend/ui/DetailRelated.jsx`, `frontend/ui/relatedTitleModel.js` (Related Titles mode picker and local category filtering per #2335; categories come from `app.detail_related` on web props and the native `related_sections` payload, modes persist per media type via `DetailRelatedTheme.web` on web and `expo/app/data/relatedTitlePreferences.js` on native)
 
 ## HISTORY
 

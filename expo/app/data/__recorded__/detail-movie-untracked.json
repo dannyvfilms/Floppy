@@ -239,6 +239,14 @@
   "rating_visibility": {},
   "read_only": false,
   "related_sections": [],
+  "related_supported_categories": [
+    "collections",
+    "sequels",
+    "prequels",
+    "similar",
+    "related",
+    "remakes"
+  ],
   "relationships": [],
   "score_chips": [],
   "season_options": [],

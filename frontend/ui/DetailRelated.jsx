@@ -3,6 +3,11 @@ import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'r
 import { MediaCard } from './MediaCard';
 import { dlcCardModel } from './cardModels';
 import { RatingStars } from './RatingStars';
+import { ToolbarMenu } from './StatisticsToolbar';
+import {
+  normalizeRelatedMode, relatedModeLabel, relatedModeOptions,
+  selectRelatedSections, selectSteamDlcs,
+} from './relatedTitleModel';
 
 const DEFAULT_LABELS = {
   showMore: 'Show more',
@@ -15,6 +20,9 @@ const DEFAULT_LABELS = {
   noStatus: 'No Status',
   rate: 'Rate',
   close: 'Close',
+  relatedTitle: 'Related titles',
+  relatedAll: 'All',
+  relatedCategories: {},
 };
 
 const DEFAULT_PALETTE = {
@@ -145,6 +153,8 @@ export function DetailRelated({
   labels,
   palette,
   status = 'ready',
+  mode,
+  onModeChange,
   onOpen,
   onOpenLink,
   onOpenExternal,
@@ -168,6 +178,47 @@ export function DetailRelated({
   const cardWidth = viewportWidth > 480 && viewportWidth <= 600 ? Math.min(computedWidth, 108) : computedWidth;
   const sections = (model?.sections || []).filter(section => section?.items?.length);
   const steamDlcs = model?.steamDlcs || [];
+  const mediaType = model?.mediaType || '';
+  const modeOptions = relatedModeOptions({
+    sections, steamDlcs, supportedCategories: model?.supportedCategories || [], mediaType,
+  });
+  const [internalMode, setInternalMode] = useState('all');
+  const activeMode = normalizeRelatedMode(mode ?? internalMode, modeOptions);
+  const pickMode = value => {
+    setInternalMode(value);
+    onModeChange?.(value);
+  };
+  const visibleSections = selectRelatedSections(sections, activeMode, mediaType);
+  const visibleSteamDlcs = selectSteamDlcs(steamDlcs, activeMode);
+  // ToolbarMenu expects the full surface palette; the card palette this
+  // component receives is mapped onto it so one picker serves both surfaces.
+  const menuPalette = {
+    ...colors,
+    surface: colors.card,
+    surfaceStrong: colors.placeholder,
+    surfaceMuted: colors.placeholder,
+    background: colors.card,
+    accent: colors.progressFill || colors.link,
+    accentStrong: colors.progressFill || colors.link,
+    accentContrast: '#ffffff',
+    danger: colors.danger || '#ef4444',
+    overlay: 'rgba(0, 0, 0, 0.5)',
+    radius: 12,
+    radiusSmall: 8,
+  };
+  const modeHeader = modeOptions.length > 1 ? <View style={styles.headerRow}>
+    <Text accessibilityRole="header" aria-level={2} style={[styles.sectionTitle, { color: colors.text }]}>
+      {copy.relatedTitle}
+    </Text>
+    <ToolbarMenu id="related-titles" label={relatedModeLabel(activeMode, copy)}
+      accessibilityLabel={`${copy.relatedTitle}: ${relatedModeLabel(activeMode, copy)}`}
+      compact align="end"
+      items={modeOptions.map(value => ({
+        value, label: relatedModeLabel(value, copy), checked: value === activeMode,
+        onPress: () => pickMode(value),
+      }))}
+      closeLabel={copy.close} palette={menuPalette} />
+  </View> : null;
 
   if (status === 'loading') {
     return <View style={styles.state}>
@@ -184,7 +235,8 @@ export function DetailRelated({
 
   return <View style={[styles.root, web && styles.rootWeb]}
     onLayout={event => setMeasuredWidth(event.nativeEvent.layout.width)}>
-    {sections.map(section => <RelatedSection key={section.id || section.label}
+    {modeHeader}
+    {visibleSections.map(section => <RelatedSection key={section.id || section.label}
       section={section}
       columns={columns}
       cardWidth={cardWidth}
@@ -202,7 +254,7 @@ export function DetailRelated({
       renderRating={renderRating}
       renderActionIcon={renderActionIcon}
       web={web} />)}
-    <SteamDlcSection dlcs={steamDlcs} width={width} labels={copy} palette={colors}
+    <SteamDlcSection dlcs={visibleSteamDlcs} width={width} labels={copy} palette={colors}
       onOpenExternal={onOpenExternal} web={web} />
   </View>;
 }
@@ -211,6 +263,7 @@ const styles = StyleSheet.create({
   root: { gap: 24, width: '100%' },
   rootWeb: { gap: 32, marginBottom: 32 },
   section: { gap: 16, width: '100%' },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, width: '100%' },
   sectionTitle: { fontSize: 20, fontWeight: '700', lineHeight: 28 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start' },
   activeCard: { borderWidth: 2, borderRadius: 10 },

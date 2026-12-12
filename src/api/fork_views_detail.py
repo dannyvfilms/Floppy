@@ -34,7 +34,12 @@ from app.detail_builders import (
     build_book_formats,
     build_detail_link_sections,
 )
-from app.detail_related import enrich_detail_related_cards, enrich_detail_seasons
+from app.detail_related import (
+    enrich_detail_related_cards,
+    enrich_detail_seasons,
+    related_category,
+    supported_related_categories,
+)
 from app.detail_secondary_props import (
     genre_library_counts,
     nonempty_list,
@@ -864,7 +869,7 @@ class DetailPageView(drf_views.APIView):
                     continue
                 cards = [card for entry in _nonempty_list(entries) if (card := _media_card(entry, public_view=public_view, viewer=viewer, can_write=can_write))]
                 if cards:
-                    related_sections.append({"id": key, "label": section_labels.get(key, key.replace("_", " ").title()), "items": cards})
+                    related_sections.append({"id": key, "category": related_category(key, media_type), "label": section_labels.get(key, key.replace("_", " ").title()), "items": cards})
 
         person_rows = _build_detail_person_rows(metadata, item=item)
         people = {
@@ -1107,6 +1112,7 @@ class DetailPageView(drf_views.APIView):
             "score_chips": _primitive(score_chips),
             "tag_sections": _primitive(tag_sections),
             "related_sections": related_sections,
+            "related_supported_categories": supported_related_categories(media_type),
             "people": people,
             "children": children,
             "providers": providers,

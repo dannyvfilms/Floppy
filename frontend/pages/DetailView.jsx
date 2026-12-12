@@ -127,6 +127,8 @@ export function DetailView({
   heroViewport,
   shelfCardWidth,
   railComponent: RailComponent = Rail,
+  relatedMode,
+  onRelatedModeChange,
 }) {
   const copy = { ...detailLabels, ...(labels || {}) };
   const { width } = useWindowDimensions();
@@ -164,9 +166,13 @@ export function DetailView({
     cast: model.people?.cast?.length ? <PeopleSection title="Cast" people={model.people.cast} palette={palette} onOpen={onOpenPerson} cardWidth={shelfCardWidth} RailComponent={RailComponent} /> : null,
     crew: model.people?.crew?.length ? <PeopleSection title="Crew" people={model.people.crew} palette={palette} onOpen={onOpenPerson} cardWidth={shelfCardWidth} RailComponent={RailComponent} /> : null,
     related: related.length || model.steamDlcs?.length ? <DetailRelated
-      model={{ sections: related, steamDlcs: model.steamDlcs || [] }} labels={model.relatedLabels || labels}
+      model={{ sections: related, steamDlcs: model.steamDlcs || [],
+        mediaType: model.identity?.mediaType || model.mediaType || '',
+        supportedCategories: model.relatedSupportedCategories || [] }}
+      labels={model.relatedLabels || labels}
       palette={palette.mediaCard || palette} onOpen={onOpenItem} onOpenLink={onOpenExternal}
-      onOpenExternal={onOpenExternal} onRate={onRate} /> : null,
+      onOpenExternal={onOpenExternal} onRate={onRate}
+      mode={relatedMode} onModeChange={onRelatedModeChange} /> : null,
     recommendations: recommendations?.items?.length ? <RailComponent title={recommendations.label || 'Recommendations'}
       items={recommendations.items} itemWidth={shelfCardWidth || 144} itemGap={16} windowCards palette={palette}
       renderItem={item => <MediaCard model={{ ...(item.model || item), altTitle: null }} width={shelfCardWidth || 144} palette={palette.mediaCard || palette}
@@ -237,13 +243,17 @@ export function DetailView({
       {secondarySections.cast}
       {secondarySections.crew}
       {(shelfCardWidth ? related.length || model.steamDlcs?.length : model.relatedSections?.length) ? <DetailRelated
-        model={{ sections: shelfCardWidth ? related : model.relatedSections, steamDlcs: model.steamDlcs || [] }}
+        model={{ sections: shelfCardWidth ? related : model.relatedSections, steamDlcs: model.steamDlcs || [],
+          mediaType: model.identity?.mediaType || model.mediaType || '',
+          supportedCategories: model.relatedSupportedCategories || [] }}
         labels={model.relatedLabels || labels}
         palette={palette.mediaCard || palette}
         onOpen={onOpenItem}
         onOpenLink={onOpenExternal}
         onOpenExternal={onOpenExternal}
         onRate={onRate}
+        mode={relatedMode}
+        onModeChange={onRelatedModeChange}
         web={false}
       /> : null}
       {shelfCardWidth ? secondarySections.recommendations : null}

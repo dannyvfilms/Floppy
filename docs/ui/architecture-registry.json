@@ -5018,6 +5018,34 @@
         }
       }
     },
+    "frontend/ui/relatedTitleModel.js": {
+      "components": [
+        "RELATED_CATEGORY_ORDER",
+        "RELATED_CATEGORY_LABELS",
+        "STEAM_DLCS_CATEGORY",
+        "relatedCategoryForSection",
+        "relatedModeOptions",
+        "normalizeRelatedMode",
+        "selectRelatedSections",
+        "selectSteamDlcs",
+        "relatedModeLabel"
+      ],
+      "register": "DETAIL-RELATED",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "scripts/relatedTitleModel.test.mjs covers the display-mode rules and the UI bundle build passes; no browser render of the picker was run for #2335."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Same shared logic module consumed through DetailRelated on native; no iOS simulator render was run for #2335."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Same shared logic module consumed through DetailRelated on native; no Android emulator render was run for #2335."
+        }
+      }
+    },
     "frontend/ui/useDeferredYoutubeWatch.js": {
       "components": [
         "useDeferredYoutubeWatch"
