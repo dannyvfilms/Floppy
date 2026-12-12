@@ -19,6 +19,17 @@ from app.models import MetadataBackfillField
 logger = logging.getLogger(__name__)
 
 
+@shared_task(
+    name="app.tasks.reconcile_lowered_season_episode_counts",
+    ignore_result=True,
+)
+def reconcile_lowered_season_episode_counts(season_item_ids):
+    """Finish seasons a provider's lowered episode count now fully covers."""
+    from app.models import Season
+
+    return Season.reconcile_lowered_episode_counts(season_item_ids)
+
+
 @shared_task(name="app.tasks.populate_episode_runtime_queue")
 def populate_episode_runtime_queue(batch_size: int = 20):
     """Drain the episode runtime queue and process seasons in small batches."""
