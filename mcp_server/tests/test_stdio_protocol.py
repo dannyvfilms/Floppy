@@ -11,6 +11,7 @@ import os
 import subprocess
 import sys
 import threading
+from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -127,12 +128,19 @@ def test_2025_era_client_discovers_lists_and_reads(fake_api):
         assert all(tool["inputSchema"] for tool in tools)
 
         resources = session.request(3, "resources/list")["result"]["resources"]
-        assert "floppy://domain-context" in {r["uri"] for r in resources}
+        uris = {r["uri"] for r in resources}
+        assert "floppy://domain-context" in uris
+        assert "skill://floppy-history/SKILL.md" in uris
 
         read = session.request(4, "resources/read", {"uri": "floppy://domain-context"})[
             "result"
         ]
         assert json.loads(read["contents"][0]["text"])["@context"]["@version"] == 1.1
+
+        skill = session.request(
+            5, "resources/read", {"uri": "skill://floppy-history/SKILL.md"}
+        )["result"]
+        assert skill["contents"][0]["text"].startswith("---\nname: floppy-history\n")
     finally:
         returncode, stdout, stderr = session.close()
 
@@ -171,3 +179,66 @@ async def test_current_v2_client_reads_resource_and_writes(fake_api):
         )
         assert not result.is_error
         assert "updated" in result.model_dump_json()
+
+
+async def test_skill_extension_lists_gets_and_serves_matching_bytes(fake_api):
+    from mcp import Client
+    from mcp.client.stdio import StdioServerParameters
+    from mcp.shared.exceptions import MCPError
+    from mcp_types.jsonrpc import INVALID_PARAMS
+
+    from floppy_mcp.skill import (
+        EXTENSION_ID,
+        SKILL_URI,
+        GetSkillParams,
+        GetSkillRequest,
+        GetSkillResult,
+        ListSkillsRequest,
+        ListSkillsResult,
+    )
+
+    parameters = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "floppy_mcp.server"],
+        env=_server_env(fake_api),
+        cwd=REPO_ROOT,
+    )
+
+    async with Client(parameters) as client:
+        capabilities = client.server_capabilities
+        assert capabilities.extensions is not None
+        assert EXTENSION_ID in capabilities.extensions
+
+        listing = await client.session.send_request(
+            ListSkillsRequest(), ListSkillsResult
+        )
+        [entry] = listing.skills
+        assert entry.uri == SKILL_URI
+        [resource] = entry.resources
+        assert resource.uri == SKILL_URI
+
+        fetched = await client.session.send_request(
+            GetSkillRequest(params=GetSkillParams(uri=SKILL_URI)), GetSkillResult
+        )
+        assert fetched.skill.uri == SKILL_URI
+
+        read = await client.read_resource(SKILL_URI)
+        raw = read.contents[0].text.encode("utf-8")
+        assert len(raw) == resource.size
+        assert f"sha256:{sha256(raw).hexdigest()}" == resource.digest
+
+        tools = await client.list_tools()
+        tool_names = {tool.name for tool in tools.tools}
+        assert {"resolve_game", "get_media_state", "track_media"} <= tool_names
+
+        resources = await client.list_resources()
+        uris = {item.uri for item in resources.resources}
+        assert SKILL_URI in uris
+        assert "floppy://domain-context" in uris
+
+        with pytest.raises(MCPError) as unknown:
+            await client.session.send_request(
+                GetSkillRequest(params=GetSkillParams(uri="skill://other/SKILL.md")),
+                GetSkillResult,
+            )
+        assert unknown.value.code == INVALID_PARAMS
