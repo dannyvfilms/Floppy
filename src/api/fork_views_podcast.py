@@ -413,6 +413,9 @@ class PodcastShowEpisodesView(drf_views.APIView):
 
         return Response(
             {
+                "sort": first_payload.get("sort"),
+                "direction": first_payload.get("direction"),
+                "sorts": first_payload.get("sorts") or [],
                 "pagination": {
                     "total": total_count,
                     "limit": limit,

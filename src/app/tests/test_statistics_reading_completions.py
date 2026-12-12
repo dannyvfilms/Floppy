@@ -201,3 +201,55 @@ class ReadingCompletionAggregationTests(TestCase):
                 all_time = get_statistics_data(user, None, None)[f"{media_type}_consumption"]
                 self.assertEqual(all_time["completions"]["total"], 4)
                 self.assertEqual(sorted(all_time["completed_lengths"]), [100, 200, 300, 400])
+
+
+class ReadingItemProjectionTests(TestCase):
+    """Reading rollups load only the item columns they read (#1912)."""
+
+    def test_loader_leaves_wide_item_columns_deferred(self):
+        book = Item.objects.create(
+            media_id="projected-book",
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.BOOK.value,
+            title="Projected Book",
+            authors=["Author One"],
+            number_of_pages=300,
+            watch_providers={"US": {"flatrate": [{"provider_name": "x"}]}},
+            synopsis="s" * 2000,
+            release_datetime=datetime.datetime(2020, 1, 1, tzinfo=datetime.UTC),
+        )
+
+        item = stats_reading._fetch_reading_items_with_authors([book.pk])[book.pk]
+
+        deferred = item.get_deferred_fields()
+        self.assertIn("watch_providers", deferred)
+        self.assertIn("synopsis", deferred)
+        self.assertIn("number_of_pages", deferred)
+        self.assertNotIn("authors", deferred)
+        self.assertNotIn("release_datetime", deferred)
+        self.assertEqual(item.authors, ["Author One"])
+        self.assertEqual(item.release_datetime.year, 2020)
+
+    def test_loader_still_resolves_authors_from_persisted_credits(self):
+        from app.models import CreditRoleType, ItemPersonCredit, Person
+
+        item = Item.objects.create(
+            media_id="credited-book",
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.BOOK.value,
+            title="Credited Book",
+            synopsis="s" * 2000,
+        )
+        person = Person.objects.create(
+            source=Sources.MANUAL.value, source_person_id="author-1", name="Credited Author"
+        )
+        ItemPersonCredit.objects.create(
+            item=item, person=person, role_type=CreditRoleType.AUTHOR.value
+        )
+
+        fetched = stats_reading._fetch_reading_items_with_authors([item.pk])[item.pk]
+
+        self.assertEqual(
+            [author["name"] for author in stats_reading._extract_item_authors(fetched)],
+            ["Credited Author"],
+        )

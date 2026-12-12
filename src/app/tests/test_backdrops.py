@@ -242,3 +242,107 @@ class BackdropWarmTests(TestCase):
     def test_cached_backdrop_or_warm_queues_a_cold_item(self, mock_apply):
         self.assertIsNone(backdrops.cached_backdrop_or_warm(_tv_item()))
         mock_apply.assert_called_once()
+
+
+class AttachListBackdropsTests(TestCase):
+    """The opt-in list field reads one page from cache and warms the misses."""
+
+    def setUp(self):
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+
+    def _row(self, **overrides):
+        return {"item": _tv_item(**overrides)}
+
+    def test_emits_null_when_not_cached_and_queues_a_warm(self):
+        results = [self._row(media_type=MediaTypes.MOVIE.value, media_id="7")]
+
+        with patch.object(backdrops, "schedule_backdrop_warm") as warm:
+            backdrops.attach_list_backdrops(results)
+
+        self.assertIsNone(results[0]["item"]["backdrop"])
+        warm.assert_called_once()
+        self.assertEqual(len(warm.call_args[0][0]), 1)
+
+    def test_emits_cached_backdrop(self):
+        cache.set("tmdb_backdrop_tv_1396", BACKDROP_URL, 60)
+        results = [self._row()]
+
+        with patch.object(backdrops, "schedule_backdrop_warm") as warm:
+            backdrops.attach_list_backdrops(results)
+
+        self.assertEqual(results[0]["item"]["backdrop"], BACKDROP_URL)
+        warm.assert_not_called()
+
+    def test_unsupported_item_is_null_and_never_warmed(self):
+        results = [
+            self._row(
+                source=Sources.MANUAL.value,
+                media_type=MediaTypes.BOOK.value,
+                media_id="book-1",
+            ),
+        ]
+
+        with patch.object(backdrops, "schedule_backdrop_warm") as warm:
+            backdrops.attach_list_backdrops(results)
+
+        self.assertIn("backdrop", results[0]["item"])
+        self.assertIsNone(results[0]["item"]["backdrop"])
+        warm.assert_not_called()
+
+    def test_known_absence_is_null_and_not_warmed_again(self):
+        cache.set("tmdb_backdrop_tv_1396", settings.IMG_NONE, 60)
+        results = [self._row()]
+
+        with patch.object(backdrops, "schedule_backdrop_warm") as warm:
+            backdrops.attach_list_backdrops(results)
+
+        self.assertIsNone(results[0]["item"]["backdrop"])
+        warm.assert_not_called()
+
+    def test_episodes_sharing_a_show_warm_once(self):
+        results = [
+            self._row(
+                media_type=MediaTypes.EPISODE.value,
+                media_id="1396",
+                season_number=1,
+                episode_number=index,
+            )
+            for index in range(1, 21)
+        ]
+
+        with patch.object(backdrops, "schedule_backdrop_warm") as warm:
+            backdrops.attach_list_backdrops(results)
+
+        self.assertTrue(all(row["item"]["backdrop"] is None for row in results))
+        self.assertEqual(len(warm.call_args[0][0]), 1)
+
+    @patch(
+        "app.tasks_backdrops.warm_backdrops_task.apply_async",
+        side_effect=RuntimeError("broker down"),
+    )
+    def test_broker_failure_leaves_the_page_intact(self, mock_apply):
+        results = [self._row(media_type=MediaTypes.MOVIE.value, media_id="8")]
+
+        backdrops.attach_list_backdrops(results)
+
+        self.assertIsNone(results[0]["item"]["backdrop"])
+        mock_apply.assert_called_once()
+
+    def test_tvdb_cross_reference_reads_the_show_key(self):
+        cache.set("tmdb_backdrop_tv_1396", BACKDROP_URL, 60)
+        results = [
+            self._row(
+                source=Sources.TVDB.value,
+                media_id="81189",
+                provider_external_ids={"tmdb_id": "1396"},
+            ),
+        ]
+
+        with patch.object(backdrops, "schedule_backdrop_warm") as warm:
+            backdrops.attach_list_backdrops(results)
+
+        self.assertEqual(results[0]["item"]["backdrop"], BACKDROP_URL)
+        warm.assert_not_called()

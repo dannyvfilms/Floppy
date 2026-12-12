@@ -407,9 +407,32 @@ def _collection_browser_item(entry, user):
     ctx.update(_card_render_context(ctx))
     card = card_model(ctx)
     completeness = getattr(entry, "completeness", None)
+    # The Collection page opens this copy's collection modal (the same
+    # server-rendered dialog the media page uses) instead of navigating to
+    # the media page; the card href stays as the secondary details link.
+    # Season/episode items carry their numbers as query params, matching
+    # the detail page's modal button.
+    modal_media_type = item.media_type
+    if modal_media_type not in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value) and (
+        item.library_media_type == MediaTypes.ANIME.value
+    ):
+        modal_media_type = MediaTypes.ANIME.value
+    modal_url = reverse(
+        "collection_modal",
+        args=[item.source, modal_media_type, item.media_id],
+    )
+    modal_params = {}
+    if modal_media_type in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value):
+        if item.season_number is not None:
+            modal_params["season_number"] = item.season_number
+        if modal_media_type == MediaTypes.EPISODE.value and item.episode_number is not None:
+            modal_params["episode_number"] = item.episode_number
+    if modal_params:
+        modal_url = f"{modal_url}?{urlencode(modal_params)}"
     return {
         "id": entry.id,
         "href": card.get("href", ""),
+        "modalUrl": modal_url,
         "title": card.get("title", ""),
         "mediaType": item.media_type,
         "mediaTypeLabel": str(app_tags.media_type_readable_plural(item.media_type)),
@@ -1889,6 +1912,8 @@ def build_collection_modal_context(
     season_number=None,
     episode_number=None,
     metadata=None,
+    focus_entry_id=None,
+    embedded=False,
 ):
     """Build reusable collection form context for modals and modal tabs."""
     item, metadata = _resolve_collection_item(
@@ -1957,6 +1982,12 @@ def build_collection_modal_context(
         "episode_audit_entries": episode_audit_entries,
         "form": form,
         "return_url": return_url,
+        # The copy the caller tapped (Collection page cards are per-entry):
+        # its edit form opens focused, the other copies stay listed.
+        "focus_entry_id": focus_entry_id,
+        # Hosted inside a caller's own dialog, so the modal drops its
+        # standalone card wrapper and its title/close header.
+        "embedded": embedded,
         "collection_fields": collection_fields,
         **_custom_fields_fragment_context(request, item),
     }
@@ -1987,6 +2018,8 @@ def collection_modal(request, source, media_type, media_id):
             media_id,
             season_number=season_number,
             episode_number=episode_number,
+            focus_entry_id=_parse_optional_int(request.GET.get("entry_id")),
+            embedded=request.GET.get("embedded") == "1",
         ),
     )
     response["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
