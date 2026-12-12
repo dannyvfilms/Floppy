@@ -1,3 +1,4 @@
+import datetime
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -9,6 +10,7 @@ from app.models import (
     Movie,
     Podcast,
     PodcastEpisode,
+    PodcastPlay,
     PodcastShow,
     PodcastShowTracker,
     Sources,
@@ -174,6 +176,68 @@ class ManualPodcastEpisodeViewsTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["ok"])
         self.assertFalse(PodcastEpisode.objects.filter(id=episode.id).exists())
+
+    def _record_play(self, episode):
+        from app.services import podcast_plays
+
+        play, created = podcast_plays.create_play(
+            self.user,
+            self.show,
+            episode=episode,
+            episode_uuid=episode.episode_uuid,
+            end_date=datetime.datetime(2026, 1, 2, tzinfo=datetime.UTC),
+        )
+        self.assertTrue(created)
+        return Podcast.objects.get(user=self.user, show=self.show), play
+
+    def test_edit_episode_preserves_identity_and_plays(self):
+        """Renaming an episode edits it in place; no new tracker or play."""
+        episode = PodcastEpisode.objects.create(
+            show=self.show,
+            episode_uuid="manual-episode",
+            title="Old Title",
+        )
+        tracker, play = self._record_play(episode)
+
+        response = self.client.post(
+            reverse("podcast_episode_edit", args=[episode.id]),
+            {"format": "json", "title": "New Title"},
+            headers={"Accept": "application/json"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        episode.refresh_from_db()
+        self.assertEqual(episode.episode_uuid, "manual-episode")
+        tracker.refresh_from_db()
+        self.assertEqual(tracker.episode_id, episode.id)
+        self.assertEqual(PodcastPlay.objects.filter(podcast=tracker).count(), 1)
+        self.assertTrue(PodcastPlay.objects.filter(id=play.id).exists())
+
+    def test_delete_episode_preserves_plays_and_history(self):
+        """Deleting the catalog row keeps the listen; the manager promises it."""
+        episode = PodcastEpisode.objects.create(
+            show=self.show,
+            episode_uuid="manual-episode",
+            title="Delete Me",
+        )
+        tracker, play = self._record_play(episode)
+
+        response = self.client.post(
+            reverse("podcast_episode_delete", args=[episode.id]),
+            {"format": "json"},
+            headers={"Accept": "application/json"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(PodcastEpisode.objects.filter(id=episode.id).exists())
+        tracker.refresh_from_db()
+        self.assertIsNone(tracker.episode_id)
+        self.assertEqual(tracker.item.title, "Delete Me")
+        self.assertTrue(PodcastPlay.objects.filter(id=play.id).exists())
+        self.assertEqual(tracker.plays.count(), 1)
+
+        history = self.client.get(reverse("history"))
+        self.assertEqual(history.status_code, 200)
 
     def test_provider_show_is_not_manageable(self):
         show = PodcastShow.objects.create(

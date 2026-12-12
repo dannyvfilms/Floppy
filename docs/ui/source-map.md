@@ -854,6 +854,7 @@ Status: `Partial / coexisting`
 - `frontend/ui/PodcastEpisodeManager.jsx`
 - `frontend/ui/mountPodcastEpisodeManager.jsx`
 - `src/templates/app/podcast_episodes_manage.html`
+- Native consumer unchanged in ownership (2026-12-12, #1719 residuals): `expo/app/components/MusicParts.jsx` (`ManageEpisodesModal`) via `expo/app/screens/MusicScreen.jsx`, transport in `expo/app/data/musicTransportCore.js`; only the delete-confirmation copy and the PATCH body blank handling changed.
 
 ## PEOPLE
 
