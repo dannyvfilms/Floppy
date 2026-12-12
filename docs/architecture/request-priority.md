@@ -41,7 +41,11 @@ drops it if the process dies, so it cannot stick.
 A task that is already running is not paused. A long task that reads a lot
 should call `request_lanes.wait_for_quiet` between batches.
 
-The SQLite verification slice does not use this: it runs without Django.
+The SQLite verification slice runs without Django, so it reads the same
+`REQUEST_PRIORITY_DIR` setting and probes the same `floppy-foreground.lock`
+marker directly. It pauses between verification units and between page-sweep
+chunks while a request holds the marker, then continues after its own bounded
+wait so a busy server cannot starve verification.
 
 ## Reproducing slow-disk behaviour
 
