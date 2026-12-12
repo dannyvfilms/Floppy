@@ -1,4 +1,4 @@
-import { parse } from '@babel/parser';
+import { parse, parseExpression } from '@babel/parser';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -16,6 +16,21 @@ function walk(node, visit) {
     if (Array.isArray(value)) value.forEach(child => walk(child, visit));
     else if (value?.type) walk(value, visit);
   }
+}
+
+// JSON.parse silently keeps only the last value for a duplicate key. Check
+// the original object syntax, including escape-equivalent paths, first.
+export function parseRegistry(text) {
+  const registry = JSON.parse(text);
+  walk(parseExpression(text), node => {
+    if (node.type !== 'ObjectExpression') return;
+    const keys = new Set();
+    for (const { key } of node.properties) {
+      if (keys.has(key.value)) throw new Error(`Duplicate registry key "${key.value}" at line ${key.loc.start.line}. Consolidate ownership and retain verification evidence.`);
+      keys.add(key.value);
+    }
+  });
+  return registry;
 }
 
 export function validatePatterns(patterns, previous, source = read) {
@@ -81,6 +96,9 @@ const controls = {
 };
 const implementations = names => names.map(n => (n.includes('/') ? n : shared + n) + '.jsx');
 const roleFamily = { radio: 'selection', checkbox: 'selection', menuitem: 'selection', switch: 'group', tab: 'navigation' };
+// These catalog-era exports have no live consumers. Keep the page view
+// importable while its legacy modal bodies are retired.
+const obsolete = { TrackingModal: 'tracking', DateEntryModal: 'date', NotesModal: 'markdown', SheetModal: 'sheet' };
 const raw = new Set(['Pressable', 'TouchableOpacity', 'TouchableHighlight', 'TouchableWithoutFeedback']);
 const tones = new Set(['primary','surface','danger-solid','danger-deep','ghost-danger']);
 
@@ -119,7 +137,7 @@ export function constructions(source, file) {
     };
     if (name === 'Button' && from !== 'react-native') {
       if (['style','className','danger','flat','secondary','small'].some(k => props.has(k)) ||
-          (literal('tone') && !tones.has(literal('tone'))) ||
+          (literal('tone') && !tones.has(literal('tone')) && !(literal('tone') === 'ghost' && props.has('palette'))) ||
           (literal('width') && !['auto','full'].includes(literal('width'))) ||
           (literal('size') && !['sm','base','lg'].includes(literal('size')))) report('action', 'unsupported Button override');
       if (literal('tone') === 'primary' && literal('size') === 'sm') report('action','compact primary action');
@@ -135,7 +153,7 @@ export function constructions(source, file) {
       if (state?.properties?.some(p => ['checked','selected'].includes(p.key?.name))) report('selection','custom selection state',['SelectField','DropdownMenu','CollectionCopies','TrackFormTabs']);
       const style = props.get('style');
       if (role === 'button' && style) walk(style, n => {
-        if (n.key?.name === 'backgroundColor') report('action','locally painted button',['Button','IconButton']);
+        if (n.key?.name === 'backgroundColor') report('action','locally painted button',['Button','IconButton','DateTimePicker']);
       });
     }
     if (name === 'DateTimePicker' && file.startsWith('expo/app/') && props.has('trackTime')) {
@@ -154,6 +172,17 @@ export function constructions(source, file) {
   walk(program, n => {
     if (n.type === 'ExportNamedDeclaration' && n.source?.value === 'react-native') {
       for (const specifier of n.specifiers) check(specifier, specifier.local, []);
+    }
+    if (['ImportDeclaration','ExportNamedDeclaration','ExportAllDeclaration'].includes(n.type) &&
+        /(?:^|\/)MusicView(?:\.jsx)?$/.test(n.source?.value || '')) {
+      for (const specifier of n.specifiers || [n]) {
+        const original = specifier.imported?.name || specifier.local?.name;
+        const wildcard = ['ImportNamespaceSpecifier','ExportAllDeclaration'].includes(specifier.type);
+        if (wildcard || Object.hasOwn(obsolete, original)) findings.push({
+          id: obsolete[original] || 'tracking', reason: 'obsolete MusicView modal import',
+          line: n.loc.start.line, key: fingerprint(specifier),
+        });
+      }
     }
     if (n.type === 'JSXElement') check(n, n.openingElement.name, n.openingElement.attributes, n.children);
     if (n.type === 'JSXFragment') check(n, null, [], n.children);
@@ -202,12 +231,41 @@ export function addedTemplateControls(before, after) {
   });
 }
 
-export function verifySelection(body, patterns) {
+export function verifySelection(body, patterns, required = []) {
   const selected = body.match(/^UI families:[ \t]*(.+)$/im)?.[1]?.trim().split(/[,\s]+/) || [];
   if (!selected.length || !selected.every(id => Object.hasOwn(patterns, id))) {
     return ['Run npm run ui:find and add a line such as "UI families: sheet, tracking" to the PR body. Explain which consumer and API you checked.'];
   }
-  return [];
+  const missing = [...new Set(required)].filter(id => !selected.includes(id));
+  return missing.length ? [`UI families must include the registered decision for ${missing.join(', ')}. Run npm run ui:find to check the consumer.`] : [];
+}
+
+// Review a stack without changing branches or treating a branch's older
+// checker as the authority. This reviews additions, not the full CI gate.
+export function auditRange(base, head, patterns) {
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+  const commit = ref => git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}').trim();
+  const tip = commit(head);
+  const start = git('merge-base', commit(base), tip).trim();
+  const changed = git('diff', '--no-renames', '--name-status', '-z', '--diff-filter=AM', start, tip, '--',
+    'frontend', 'expo/app', 'expo/App.js', 'src/templates').split('\0');
+  const errors = [];
+  for (let i = 0; i + 1 < changed.length; i += 2) {
+    const file = changed[i + 1];
+    const template = file.startsWith('src/templates/') && file.endsWith('.html');
+    if (!template && (!/\.[mc]?[jt]sx?$/.test(file) || /\.test\./.test(file))) continue;
+    const before = changed[i] === 'A' ? '' : git('show', start + ':' + file);
+    const after = git('show', tip + ':' + file);
+    const added = template ? addedTemplateControls(before, after).map(([id,line]) =>
+      ({id, line, reason:'new server control'})) : addedConstructions(before, after, file);
+    for (const issue of added) errors.push(describe(file, issue, patterns));
+  }
+  return errors;
+}
+
+function describe(file, {line, id, reason}, patterns) {
+  const names = Object.values(patterns[id].owners).flat().join(', ');
+  return `${file}:${line}: ${reason}. Reuse or extend ${names}. Run npm run ui:find -- ${id}`;
 }
 
 export function checkPatterns(registry, base, paths, readBase) {
@@ -218,6 +276,7 @@ export function checkPatterns(registry, base, paths, readBase) {
   const untracked = execFileSync('git', ['ls-files','--others','--exclude-standard','-z'], { encoding:'utf8' }).split('\0');
   for (const file of untracked) changed.add(file);
   let presentation = false;
+  const required = [];
   for (const file of paths) {
     if (changed.has(file) && existsSync(file) && /^src\/templates\/.*\.html$/.test(file)) {
       presentation = true;
@@ -232,27 +291,37 @@ export function checkPatterns(registry, base, paths, readBase) {
     const entry = registry.universal?.[file] || registry.platform?.[file] || registry.web_adapters?.[file];
     if (entry && !previous && file.startsWith('frontend/ui/') && /\.[jt]sx$/.test(file)) {
       const decision = entry.design;
-      if (!decision?.families?.length || !decision.families.every(id => Object.hasOwn(patterns, id)) ||
+      if (!Array.isArray(decision?.families) || !decision.families.length || !decision.families.every(id => Object.hasOwn(patterns, id)) ||
           !decision.reuse?.trim() || !['composition','extension','new'].includes(decision.kind) ||
           (decision.kind === 'new' && !decision.gap?.trim())) {
         errors.push(`${file}: run npm run ui:find and register design.families, kind, reuse and any new control gap`);
-      }
+      } else required.push(...decision.families);
     }
-    for (const { line, id, reason } of addedConstructions(previous, read(file), file)) {
-      const names = Object.values(patterns[id].owners).flat().join(', ');
-      errors.push(`${file}:${line}: ${reason}. Reuse or extend ${names}. Run npm run ui:find -- ${id}`);
+    for (const issue of addedConstructions(previous, read(file), file)) {
+      errors.push(describe(file, issue, patterns));
     }
   }
   if (presentation && process.env.GITHUB_EVENT_NAME === 'pull_request') {
-    errors.push(...verifySelection(JSON.parse(read(process.env.GITHUB_EVENT_PATH)).pull_request.body || '', patterns));
+    errors.push(...verifySelection(JSON.parse(read(process.env.GITHUB_EVENT_PATH)).pull_request.body || '', patterns, required));
   }
   return errors;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { patterns } = JSON.parse(read('docs/ui/architecture-registry.json'));
+  const { patterns } = parseRegistry(read('docs/ui/architecture-registry.json'));
+  if (process.argv[2] === '--audit') {
+    if (process.argv.length !== 5) throw new Error('Usage: npm run ui:audit -- <base> <head>');
+    const issues = auditRange(process.argv[3], process.argv[4], patterns);
+    console.log(issues.join('\n') || 'No added competing constructs detected. Check the actual interaction and evidence.');
+    process.exit(issues.length ? 1 : 0);
+  }
   const query = process.argv.slice(2).join(' ').trim().toLowerCase();
-  const hits = Object.hasOwn(patterns, query) ? [[query, patterns[query]]] : Object.entries(patterns).filter(([id, p]) => id === query || query.split(/\s+/).every(t => JSON.stringify([id,p]).toLowerCase().includes(t)));
+  const hits = Object.hasOwn(patterns, query) ? [[query, patterns[query]]] :
+    Object.entries(patterns).filter(([id, p]) => {
+      const terms = [id, ...Object.keys(p.owners), ...Object.values(p.owners).flat(),
+        p.use, p.platforms, p.avoid, ...(p.search || [])].join(' ').toLowerCase();
+      return query.split(/\s+/).every(t => terms.includes(t));
+    });
   if (!hits.length) {
     console.error('No match. Inspect these families before proposing a component:', Object.keys(patterns).join(', '));
     process.exitCode = 1;

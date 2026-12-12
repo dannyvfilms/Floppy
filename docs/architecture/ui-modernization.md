@@ -80,6 +80,14 @@ transport fields in templates. Implementation privileges are scoped to specific
 modules. A previously declared successor can take over when the old exports retire.
 Review policy edits separately from feature changes.
 
+For a stacked or older PR, run `npm run ui:audit -- <base> <head>` from the
+checkout containing the current policy. It compares the merge base with the head
+without switching branches. This diagnostic reports control additions. Run the
+normal architecture gate separately for metadata, ledgers and classifications.
+The unused modal exports from MusicView are deprecated. Import the page view by
+name for its mounted album and relationship parts. Use the named interaction
+families for tracking, date selection, notes and sheets.
+
 Static checks cover common syntax, including import aliases. Dynamic styles,
 arbitrary wrappers, indirect data flow, visual hierarchy, correct API choice and
 assistive technology still need human review. Compare the selected consumer to

@@ -15,6 +15,7 @@
       "avoid": "Raw Modal, competing backdrops, stacked sheet for each step"
     },
     "navigation": {
+      "search": ["header", "toolbar", "duo", "safe area"],
       "owners": {
         "expo/app/components/Screen.jsx": [
           "Screen"
@@ -29,6 +30,7 @@
       "avoid": "Window-sized grids, handwritten status bar padding"
     },
     "group": {
+      "search": ["manage episodes", "management", "form", "list", "section", "preferences"],
       "successor": {
         "frontend/ui/GroupedRows.jsx": [
           "RowGroup",
@@ -53,6 +55,7 @@
       "avoid": "Local row borders, raw TextInput or Switch, hand drawn checkmarks"
     },
     "selection": {
+      "search": ["context menu", "radio", "checkbox", "more", "ellipsis", "sort", "filter"],
       "owners": {
         "frontend/ui/SelectField.jsx": [
           "SelectField"
@@ -69,6 +72,7 @@
       "avoid": "Fixed anchors, radio Pressables, raw select"
     },
     "action": {
+      "search": ["save", "add episode", "editor footer", "buttons", "actions"],
       "owners": {
         "frontend/ui/Button.jsx": [
           "Button"
@@ -83,6 +87,7 @@
       "avoid": "Local styled footer, custom colors, small primary submit"
     },
     "confirmation": {
+      "search": ["delete", "remove", "removal", "confirmation dialog"],
       "owners": {
         "frontend/settings/ConfirmDialog.jsx": [
           "ConfirmDialog"
@@ -94,6 +99,7 @@
       "avoid": "Inline delete buttons as confirmation, window.confirm"
     },
     "tracking": {
+      "search": ["music", "album", "artist", "podcast", "listen", "episode", "log", "watch", "update progress"],
       "owners": {
         "frontend/ui/TrackDialog.jsx": [
           "TrackDialog"
@@ -111,6 +117,7 @@
       "avoid": "Separate media-specific tracking form"
     },
     "date": {
+      "search": ["add listen", "play", "calendar", "date picker", "time picker"],
       "owners": {
         "frontend/ui/TrackDateRow.jsx": [
           "TrackDateRow"
@@ -142,6 +149,7 @@
       "avoid": "Local stars or numeric keyboard as a picker"
     },
     "markdown": {
+      "search": ["private notes", "formatting", "editor"],
       "owners": {
         "frontend/ui/MarkdownNotes.jsx": [
           "MarkdownNotes"
@@ -167,6 +175,7 @@
       "avoid": "Flat log strings or per-row button bars"
     },
     "media": {
+      "search": ["shelves", "cards", "library", "collection"],
       "owners": {
         "frontend/ui/MediaCard.jsx": [
           "MediaCard"
@@ -4539,46 +4548,6 @@
           "evidence": "The ranking variant rendered in an Android Expo preview; a History list runtime pass remains pending."
         }
       }
-    },
-    "frontend/ui/ScrollEdgeBlur.jsx": {
-      "components": [
-        "ScrollEdgeBlur"
-      ],
-      "register": "SHELL",
-      "verification": {
-        "web": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "ios": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "android": {
-          "status": "unverified",
-          "evidence": "No Android runtime pass."
-        }
-      }
-    },
-    "frontend/ui/FrostedSurface.jsx": {
-      "components": [
-        "FrostedSurface"
-      ],
-      "register": "SHELL",
-      "verification": {
-        "web": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "ios": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "android": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        }
-      }
     }
   },
   "legacy": {},
@@ -6994,94 +6963,6 @@
         "android": {
           "status": "unverified",
           "evidence": "Not run."
-        }
-      }
-    },
-    "frontend/ui/ScrollEdgeBlur.native.jsx": {
-      "kind": "presentation",
-      "register": "SHELL",
-      "components": [
-        "ScrollEdgeBlur"
-      ],
-      "purpose": "Native gradient tint under the floating search bar, with stepped blur layers on iOS.",
-      "verification": {
-        "web": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "ios": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "android": {
-          "status": "unverified",
-          "evidence": "No Android runtime pass."
-        }
-      }
-    },
-    "frontend/ui/ScrollEdgeBlur.web.jsx": {
-      "kind": "presentation",
-      "register": "SHELL",
-      "components": [
-        "ScrollEdgeBlur"
-      ],
-      "purpose": "Masked backdrop-filter blur and tint under the floating search bar in Expo web.",
-      "verification": {
-        "web": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "ios": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "android": {
-          "status": "unverified",
-          "evidence": "No Android runtime pass."
-        }
-      }
-    },
-    "frontend/ui/FrostedSurface.native.jsx": {
-      "kind": "presentation",
-      "register": "SHELL",
-      "components": [
-        "FrostedSurface"
-      ],
-      "purpose": "Native frosted layer behind the floating search bar (iOS blur).",
-      "verification": {
-        "web": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "ios": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "android": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        }
-      }
-    },
-    "frontend/ui/FrostedSurface.web.jsx": {
-      "kind": "presentation",
-      "register": "SHELL",
-      "components": [
-        "FrostedSurface"
-      ],
-      "purpose": "Browser frosted layer behind the floating search bar.",
-      "verification": {
-        "web": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "ios": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
-        },
-        "android": {
-          "status": "unverified",
-          "evidence": "Pending runtime pass."
         }
       }
     }

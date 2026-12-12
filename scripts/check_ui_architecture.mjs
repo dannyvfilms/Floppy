@@ -1,4 +1,4 @@
-import { checkPatterns } from './ui_patterns.mjs';
+import { checkPatterns, parseRegistry } from './ui_patterns.mjs';
 import { parse } from '@babel/parser';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -269,7 +269,7 @@ export function validateRegistry(registry, base, sourceFiles, readSource, docume
 }
 
 function main() {
-  const registry = JSON.parse(readFileSync(resolve(root, registryPath), 'utf8'));
+  const registry = parseRegistry(readFileSync(resolve(root, registryPath), 'utf8'));
   const files = filesUnder(resolve(root, 'frontend'));
   const base = baseRegistry();
   const readBase = base ? path => {

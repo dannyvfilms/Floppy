@@ -201,7 +201,7 @@ test('native error-report adapter resolves shared presentation without a self-im
     'the native adapter must bundle the shared traceback panel');
 });
 
-import { addedConstructions, addedTemplateControls, validatePatterns, verifySelection } from './ui_patterns.mjs';
+import { addedConstructions, addedTemplateControls, parseRegistry, validatePatterns, verifySelection } from './ui_patterns.mjs';
 
 const controlDebt = (after, before = '', file = 'expo/app/screens/Example.jsx') =>
   addedConstructions(before, after, file).map(f => f.id);
@@ -250,9 +250,10 @@ test('web and server controls follow the same interaction contract', () => {
 });
 
 test('catalog ownership, consumer references and explicit PR selection are required', () => {
-  const {patterns} = JSON.parse(readFileSync('docs/ui/architecture-registry.json'));
+  const {patterns} = parseRegistry(readFileSync('docs/ui/architecture-registry.json','utf8'));
   assert.deepEqual(validatePatterns(patterns, patterns), []);
   assert.deepEqual(verifySelection('UI families: sheet, tracking', patterns), []);
+  assert.ok(verifySelection('UI families: history', patterns, ['tracking']).length);
   for (const body of ['', 'UI families: made-up']) assert.ok(verifySelection(body, patterns).length);
   const copy = structuredClone(patterns);
   delete copy.group;
@@ -261,4 +262,22 @@ test('catalog ownership, consumer references and explicit PR selection are requi
   copy.date.example = 'frontend/ui/Spinner.jsx';
   const errors = validatePatterns(copy, patterns).join('\n');
   for (const problem of ['group: canonical','sheet: canonical','duplicate canonical','evaluated families','catalog example']) assert.match(errors,new RegExp(problem));
+});
+
+test('registry never silently loses an owner or platform record to a duplicate key', () => {
+  assert.throws(() => parseRegistry('{"universal":{"Button":1,"Button":2}}'), /Duplicate registry key "Button"/);
+  assert.throws(() => parseRegistry('{"web":1,"\\u0077eb":2}'), /Duplicate registry key "web"/);
+  assert.deepEqual(parseRegistry('{"a":{"web":1},"b":{"web":2}}'), {a:{web:1},b:{web:2}});
+});
+
+test('retire the unused MusicView modal API while retaining live album and relation parts', () => {
+  assert.deepEqual(controlDebt("import { MusicView } from '../pages/MusicView'"), []);
+  assert.deepEqual(controlDebt("import { TrackingModal as Edit } from '../pages/MusicView'"), ['tracking']);
+  assert.deepEqual(controlDebt("export { DateEntryModal as Picker } from './MusicView.jsx'"), ['date']);
+  assert.deepEqual(controlDebt("export * from './MusicView'"), ['tracking']);
+  assert.deepEqual(controlDebt('const v=<Button tone="ghost" palette={palette}/>'), []);
+  assert.deepEqual(controlDebt('const v=<Button tone="purple" palette={palette}/>'), ['action']);
+  const step = 'const v=<Pressable accessibilityRole="button" style={{backgroundColor:color}}/>';
+  assert.deepEqual(controlDebt(step,'','frontend/ui/DateTimePicker.jsx'), []);
+  assert.deepEqual(controlDebt(step,'','expo/app/screens/DateTimePicker.jsx'), ['action']);
 });
