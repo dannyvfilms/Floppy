@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from celery.exceptions import SoftTimeLimitExceeded
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -45,6 +46,20 @@ class ImportRunProvenanceTests(TestCase):
         """Set up a test user."""
         self.credentials = {"username": "test", "password": "12345"}
         self.user = get_user_model().objects.create_user(**self.credentials)
+
+    def test_running_import_fence_query_uses_status_source_index(self):
+        """The check-in write fence asks by status and source, not user."""
+        if connection.vendor != "sqlite":
+            self.skipTest("EXPLAIN QUERY PLAN output is SQLite-specific")
+        queryset = ImportRun.objects.filter(
+            source="trakt",
+            status__in=[ImportRun.Status.RUNNING, ImportRun.Status.FAILED],
+        ).exclude(phase__in=["", "complete", "expired"])
+        sql, params = queryset.query.sql_with_params()
+        with connection.cursor() as cursor:
+            cursor.execute("EXPLAIN QUERY PLAN " + sql, params)
+            plan = " | ".join(row[3] for row in cursor.fetchall())
+        self.assertIn("integration_status_source_idx", plan)
 
     def test_import_media_creates_completed_run_and_tags_rows(self):
         """A successful import creates an ImportRun and tags the rows it made."""
