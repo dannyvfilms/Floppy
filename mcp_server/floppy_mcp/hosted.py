@@ -23,7 +23,7 @@ from starlette.routing import Mount
 
 from . import client as client_module
 from .client import FloppyAPIError, FloppyConfigError, validate_token
-from .server import mcp
+from .server import _transport_security, mcp
 
 if TYPE_CHECKING:
     from starlette.types import ASGIApp, Receive, Scope, Send
@@ -112,7 +112,10 @@ class HostedAuthMiddleware:
 
 def create_app(validator: TokenValidator = validate_token) -> Starlette:
     """Build the authenticated Streamable HTTP ASGI application."""
-    transport = mcp.streamable_http_app()
+    transport = mcp.streamable_http_app(
+        stateless_http=True,
+        transport_security=_transport_security(),
+    )
 
     @asynccontextmanager
     async def lifespan(_app: Starlette):
