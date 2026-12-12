@@ -108,7 +108,7 @@ def _int(value):
         return None
 
 
-def _parse_date(value):
+def _parse_calendar_date(value):
     """Parse a ``YYYY-MM-DD`` calendar date (an ISO datetime keeps its date part)."""
     match = _DATE_RE.match((value or "").strip())
     if not match:
@@ -428,7 +428,7 @@ class LetterboxdExport:
         if section in ("diary", "reviews"):
             raw_date = _pick(row, "watcheddate", "watched")
             if raw_date:
-                watched_date = _parse_date(raw_date)
+                watched_date = _parse_calendar_date(raw_date)
                 if watched_date is None:
                     self._parse_counts["invalid_dates"] += 1
 
@@ -439,7 +439,7 @@ class LetterboxdExport:
             "imdb_id": imdb_id,
             "rating": rating,
             "watched_date": watched_date,
-            "logged_date": _parse_date(_pick(row, "date")),
+            "logged_date": _parse_calendar_date(_pick(row, "date")),
             "review": _clean_review(_pick(row, "review", "reviewtext")),
             "tags": _split_tags(_pick(row, "tags", "tag")),
             "rewatch": _pick(row, "rewatch", "rewatched").lower() in _TRUTHY,
