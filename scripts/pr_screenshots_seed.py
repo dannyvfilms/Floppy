@@ -42,8 +42,11 @@ album_kwargs = {
     "album_id": album.id,
     "album_slug": slugify(album.title),
 }
+letterboxd_path = resolve("provider_detail", slug="letterboxd")
 paths = {
     "home": resolve("home"),
+    "providers": resolve("providers"),
+    "letterboxd-import": f"{letterboxd_path}?tab=import" if letterboxd_path else None,
     "library": resolve("medialist", media_type="movie"),
     "history": resolve("history"),
     "podcast-list": resolve("list_detail", list_reference=library.podcast_list.pk),

@@ -1740,6 +1740,65 @@ def _is_trakt_export_payload(name, path):
 
 
 @require_POST
+def import_letterboxd(request):
+    """View for importing a Letterboxd data export: the .zip or its loose .csv files.
+
+    Loose .csv uploads are repackaged into a staged zip so the Celery task
+    always receives a single path.
+    """
+    uploads = request.FILES.getlist("letterboxd_export")
+    if not uploads:
+        messages.error(request, "A Letterboxd export file is required.")
+        return _integration_redirect(request)
+
+    staged_files = _stage_uploads_or_message(request, uploads, "Letterboxd export")
+    if staged_files is None:
+        return _integration_redirect(request)
+
+    mode = request.POST["mode"]
+    if mode not in helpers.LETTERBOXD_IMPORT_MODES:
+        for path in staged_files:
+            discard_staged_upload(path)
+        messages.error(request, helpers.LETTERBOXD_IMPORT_UNSUPPORTED_MODE_MESSAGE)
+        return _integration_redirect(request, connected_slug="letterboxd")
+
+    if len(staged_files) == 1 and staged_payload_is_zip(staged_files[0]):
+        archive_path = staged_files[0]
+    else:
+        payloads = [
+            (upload.name, path)
+            for upload, path in zip(uploads, staged_files, strict=True)
+        ]
+        try:
+            archive_path = str(build_staged_zip(payloads))
+        except OSError:
+            logger.exception("Could not build staged Letterboxd export archive")
+            messages.error(
+                request,
+                "The Letterboxd export could not be prepared. Check available disk space and try again.",
+            )
+            return _integration_redirect(request)
+        finally:
+            for path in staged_files:
+                discard_staged_upload(path)
+
+    if _queue_staged_task_or_message(
+        request,
+        tasks.import_letterboxd,
+        user_id=request.user.id,
+        file=archive_path,
+        mode=mode,
+        staged_paths=(archive_path,),
+    ) is False:
+        return _integration_redirect(request, connected_slug="letterboxd")
+    messages.info(
+        request,
+        "The task to import your Letterboxd data export has been queued.",
+    )
+    return _integration_redirect(request, connected_slug="letterboxd")
+
+
+@require_POST
 def import_hltb(request):
     """View for importing game date from HowLongToBeat."""
     file = request.FILES.get("hltb_csv")

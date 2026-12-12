@@ -1313,7 +1313,7 @@ templates are compatibility/composition sources, not equally active parallel pag
 - Browser adapter repair (#1878): `frontend/providers/transport.web.js` implements a user-gesture chooser for the universal `FilePicker`; `mountFileImport.jsx` supplies browser `File` objects to the form transport. Native picking remains platform-owned. Fallback file forms remain synchronized with saved preferences even across Alpine subtree boundaries, and external provider URLs remain real links.
 - Inventory (Playwright and server-render checked; iOS/Android unverified): single-file and
   small upload forms use `FileImport.jsx` through `provider_ui.FILE_IMPORTS` (Yamtrack/Floppy, HLTB,
-  Playnite, Grouvee, IMDb, Goodreads, StoryGraph, YouTube, WeTrakr, Hardcover, TV Time, MDBList), with
+  Playnite, Grouvee, IMDb, Goodreads, StoryGraph, YouTube, WeTrakr, Letterboxd, Hardcover, TV Time, MDBList), with
   `file_import_fallback.html` as the hidden-until-mount fallback. Credentials on every provider
   Connection tab use `Credentials.jsx` (`provider_ui.provider_credentials`). Account-style connections use
   `AccountConnection.jsx` via `provider_views.ACCOUNT_CONNECTIONS` / `INSTANCE_CONNECTIONS` (Kapowarr,

@@ -149,6 +149,13 @@ TRAKT_EXPORT_UNSUPPORTED_MODE_MESSAGE = (
     "The Trakt data export import supports only the 'new' and 'overwrite' modes."
 )
 
+# The Letterboxd export importer runs the same full stage loop over an archive,
+# so it accepts the same modes for the same reason.
+LETTERBOXD_IMPORT_MODES = ("new", "overwrite")
+LETTERBOXD_IMPORT_UNSUPPORTED_MODE_MESSAGE = (
+    "The Letterboxd import supports only the 'new' and 'overwrite' modes."
+)
+
 
 class MediaImportError(PublicMessageError):
     """Custom exception for import errors."""

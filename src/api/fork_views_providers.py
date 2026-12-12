@@ -334,6 +334,7 @@ FILE_IMPORT_EXTENSIONS = {
     "yamtrack": (".csv",),
     "trakt-collection": (".csv",),
     "trakt-export": (".zip", ".json", ".csv"),
+    "letterboxd": (".zip", ".csv"),
     "hltb": (".csv",),
     "playnite": (".csv",),
     "grouvee": (".json", ".zip"),
@@ -471,6 +472,17 @@ class ProviderFileImportView(drf_views.APIView):
         mode = _resolve_mode(request)
         if mode is None:
             return Response({"detail": "Invalid mode."}, status=HTTP.BAD_REQUEST)
+        if service == "letterboxd":
+            from integrations.imports import helpers as import_helpers
+
+            if mode not in import_helpers.LETTERBOXD_IMPORT_MODES:
+                return Response(
+                    {
+                        "detail": import_helpers.LETTERBOXD_IMPORT_UNSUPPORTED_MODE_MESSAGE,
+                        "choices": list(import_helpers.LETTERBOXD_IMPORT_MODES),
+                    },
+                    status=HTTP.BAD_REQUEST,
+                )
         body = _json_body(request)
         name = str(body.get("name") or f"{slug}.csv")
         if slug == "trakt" and name.lower().endswith(".csv"):

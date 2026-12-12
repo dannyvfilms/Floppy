@@ -174,6 +174,7 @@ urlpatterns = [
     ),
     path("import/tvtime", views.import_tvtime, name="import_tvtime"),
     path("import/wetrakr", views.import_wetrakr, name="import_wetrakr"),
+    path("import/letterboxd", views.import_letterboxd, name="import_letterboxd"),
     path(
         "import/wetrakr/account",
         views.import_wetrakr_account,
