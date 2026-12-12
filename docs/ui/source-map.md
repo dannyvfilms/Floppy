@@ -1870,6 +1870,10 @@ hosts `ListDestinationRows` from `frontend/ui/ListsFormView.jsx` in the adaptive
 sheet. The old native modal is retired. The web `frontend/ui/ModalHost.web.jsx`
 keeps the React membership editor. See the register for platform evidence.
 
+## Native review frames
+
+`expo/App.js` provides AppFrame to `expo/app/components/PreviewFrame.jsx` and the signed-in app. Library, list and sheet previews under `expo/app/routes/` reuse this React shell. Screen.ios owns scrolling gutters. Floating controls stay in the shell pane. See [shell previews](component-register.md#shell-previews) for scope and remaining standalone cases.
+
 ## Browse presentation
 
-`expo/app/components/AdaptivePresentationSheet.jsx` exports `renderBrowseSheet`. Lists and ListDetail screens pass it to ListFormView and ListInformation as applicable. ProgressScreen passes it through ProgressPageView and DetailFeatures supplies it to ProgressDialog. CollectionScreen supplies it to CollectionCopies. GroupedRows owns switch labels and help. The React bodies retain their standalone web hosts and server list forms coexist as described in the [register](component-register.md#browse-dialogs-and-editors). `expo/app/routes/browse-preview.jsx` isolates these states for review.
+`expo/app/components/AdaptivePresentationSheet.jsx` exports `renderBrowseSheet`. Lists and ListDetail screens pass it to ListFormView and ListInformation as applicable. ProgressScreen passes it through ProgressPageView and DetailFeatures supplies it to ProgressDialog. CollectionScreen supplies it to CollectionCopies. GroupedRows owns switch labels and help. The React bodies retain their standalone web hosts and server list forms coexist as described in the [register](component-register.md#browse-dialogs-and-editors). `expo/app/routes/browse-preview.jsx` renders these states in PreviewFrame. List Details places FloatingActionTrigger in the safe pane outside the scrolling body.

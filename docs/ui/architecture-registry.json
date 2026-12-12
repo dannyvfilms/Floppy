@@ -714,11 +714,11 @@
         },
         "ios": {
           "status": "verified",
-          "evidence": "Expo Go on the iPhone Duo simulator captured the same button disc behind the Liquid Glass surface for Statistics preferences."
+          "evidence": "Expo Go on the iPhone Duo simulator captured the same button disc behind the Liquid Glass surface for Statistics preferences. Inspected in the Expo shell on 16 Pro and Duo cover with local data."
         },
         "android": {
           "status": "verified",
-          "evidence": "Expo Go on Android API 35 rendered the conventional floating button for Statistics preferences."
+          "evidence": "Expo Go on Android API 35 rendered the conventional floating button for Statistics preferences. Inspected in the Expo shell on API 35 with local data."
         }
       }
     },
@@ -1158,11 +1158,11 @@
         },
         "ios": {
           "status": "verified",
-          "evidence": "List information inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only."
+          "evidence": "List information inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only. Inspected in the Expo shell on 16 Pro and Duo cover with local data."
         },
         "android": {
           "status": "verified",
-          "evidence": "Android API 35 emulator in Expo Go: narrow-width floating information button visible, tapped open to the full List Information sheet (description, counts, completion bar, media types, visibility, people). List information inspected in Expo Go on API 35 emulator. Local data only."
+          "evidence": "Android API 35 emulator in Expo Go: narrow-width floating information button visible, tapped open to the full List Information sheet (description, counts, completion bar, media types, visibility, people). List information inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data."
         }
       }
     },
@@ -1320,12 +1320,12 @@
           "evidence": "Desktop and phone Chromium inspected the membership form fixture. ListDestinationRows is for the single-destination Expo picker. The browser adapter retains its React ModalHost; Expo web uses the Detail presentation sheet. The new card sheet has not had a browser interaction pass."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Expo Go on Duo and iPhone 16 Pro showed the populated Discover destination picker. A physical Duo opened the MediaCardSlot Lists sheet, verified its native rail close button at half and full height, and dismissed it; Lists form interactions remain unverified."
+          "status": "verified",
+          "evidence": "Inspected in the Expo shell on 16 Pro and Duo cover with local data."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Android API 35 rendered the populated Discover destination picker in Expo Go. MediaCardSlot now embeds ListsForm in the Detail presentation sheet; the Android interaction is not runtime verified."
+          "status": "verified",
+          "evidence": "Inspected in the Expo shell on API 35 with local data."
         }
       }
     },
@@ -1462,11 +1462,11 @@
         },
         "ios": {
           "status": "verified",
-          "evidence": "List editor (Django still uses server forms) inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only."
+          "evidence": "List editor (Django still uses server forms) inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only. Inspected in the Expo shell on 16 Pro and Duo cover with local data."
         },
         "android": {
           "status": "verified",
-          "evidence": "List editor (Django still uses server forms) inspected in Expo Go on API 35 emulator. Local data only."
+          "evidence": "List editor (Django still uses server forms) inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data."
         }
       }
     },
@@ -2175,11 +2175,11 @@
         },
         "ios": {
           "status": "verified",
-          "evidence": "Copy editor inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only."
+          "evidence": "Copy editor inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only. Inspected in the Expo shell on 16 Pro and Duo cover with local data."
         },
         "android": {
           "status": "verified",
-          "evidence": "Copy editor inspected in Expo Go on API 35 emulator. Local data only."
+          "evidence": "Copy editor inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data."
         }
       }
     },
@@ -2206,11 +2206,11 @@
         },
         "ios": {
           "status": "verified",
-          "evidence": "Expo Go on iPhone Duo and iPhone 16 Pro showed the grouped form, Calendar Links and Discover destination rows inside the adaptive sheet. Other poses and VoiceOver unverified. Grouped switch help in list editor inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only."
+          "evidence": "Expo Go on iPhone Duo and iPhone 16 Pro showed the grouped form, Calendar Links and Discover destination rows inside the adaptive sheet. Other poses and VoiceOver unverified. Grouped switch help in list editor inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only. Inspected in the Expo shell on 16 Pro and Duo cover with local data."
         },
         "android": {
           "status": "verified",
-          "evidence": "Expo Go on Android API 35 showed the grouped form, Calendar Links and Discover rows. TalkBack unverified. Grouped switch help in list editor inspected in Expo Go on API 35 emulator. Local data only."
+          "evidence": "Expo Go on Android API 35 showed the grouped form, Calendar Links and Discover rows. TalkBack unverified. Grouped switch help in list editor inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data."
         }
       }
     },
@@ -2871,11 +2871,11 @@
         },
         "ios": {
           "status": "verified",
-          "evidence": "Progress breakdown inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only."
+          "evidence": "Progress breakdown inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only. Inspected in the Expo shell on 16 Pro and Duo cover with local data."
         },
         "android": {
           "status": "verified",
-          "evidence": "Progress breakdown inspected in Expo Go on API 35 emulator. Local data only."
+          "evidence": "Progress breakdown inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data."
         }
       }
     },

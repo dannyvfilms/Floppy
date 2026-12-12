@@ -1748,9 +1748,15 @@ the desktop and phone membership fixture. The populated single-add picker was
 inspected on iOS Duo and 16 Pro and separately on Android API 35. Retry, saving
 and stale requests have render or transport coverage only.
 
+## Shell previews
+
+AppFrame owns the native signed-in shell boundary. PreviewFrame reuses it for Library, List Details, grouped controls and Discover list destinations. The native Library fixture uses the real windowed grid. Standalone component renders remain useful for control tests until a shell preview exists for each route. Browser controls are independent of the Expo frame. iOS Expo Go covers Duo cover and 16 Pro. Android Expo Go covers API 35. Only a display change verifies folding.
+
 ## Browse dialogs and editors
 
 - LISTS and GROUPED-ROWS — Lists creation and List Details editing share the React `ListForm` with grouped text, visibility and switch controls. Put explanatory text in the switch help prop. List information uses `ListInformationModal`. Django list templates coexist until the browser adapter covers sharing, validation and redirects.
 - PROGRESS and OWNERSHIP — Progress and Media Details share the breakdown in `ProgressDialog`. Collection and Media Details share `CollectionCopyDialog`. React owns these bodies. Supply a native host with `renderSheet` or use the embedded editor in Details. Keep the browser modal until focus, keyboard dismissal and backdrop behavior have an equivalent host.
 
 Chromium desktop and phone fixtures cover all four bodies. iOS Expo Go covers 16 Pro and Duo cover. Android Expo Go covers API 35. These previews exercise local data, excluding persistence and Django form submission.
+
+List Details uses the shared React FloatingActionButton. The iOS FloatingActionTrigger keeps the glass treatment and offsets from the shell pane once. The Android trigger and browser positioning already use the content edge. Shell review covers the list button and all four browse sheets on Duo cover, 16 Pro and API 35.

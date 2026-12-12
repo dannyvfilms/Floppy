@@ -125,3 +125,5 @@ For an anonymous preview omit `storage_state`. A comparison case can include
 Use inspected frames from `scripts/native_shots.sh`. Unlike browser captures these
 are embedded as supplied, without masking. Keep secrets out of the frames.
 Native pairs remain visible when switching browser viewport.
+
+A comparison case can set `"native_only": true` with `native_frames` to append shell or rotation checks to a browser report without repeating an unrelated browser URL. Label the display and rail edge. Retain the web comparison for the underlying component.
