@@ -292,10 +292,13 @@ function GridView({ mobileGridLayout, items, labels, palette, onOpenCopy, onOpen
   const { width } = useWindowDimensions();
   const [available, setAvailable] = useState();
   const grid = libraryGridLayout(width, mobileGridLayout, available);
-  const cardWidth = width > 768 ? 164 : grid.width;
+  // Desktop browser cards fill CSS grid tracks. Keep their class width
+  // overridable even when the sidebar leaves a phone-sized pane.
+  const desktop = width > 768 && (Boolean(renderCard) || !available || available >= 600);
+  const cardWidth = desktop ? 164 : grid.width;
   return <View style={[styles.grid, { gap: grid.gap }]} testID="collection-grid"
     onLayout={event => setAvailable(event.nativeEvent.layout.width || undefined)}>
-    {items.map(item => <View key={item.id} style={width > 768 ? styles.desktopItem : { width: cardWidth }} testID="collection-grid-item">
+    {items.map(item => <View key={item.id} style={desktop ? styles.desktopItem : { width: cardWidth }} testID="collection-grid-item">
       {renderCard ? renderCard(item, cardHandlers(item, labels, onOpenCopy, onOpenItem)) : <MediaCard model={cardModel(item)} width={cardWidth} palette={{
         ...palette,
         card: palette.surface,
@@ -308,7 +311,10 @@ function GridView({ mobileGridLayout, items, labels, palette, onOpenCopy, onOpen
 
 function RowView({ mobileGridLayout, items, groups, labels, palette, onOpenCopy, onOpenItem, onLoadMoreGroup, renderCard }) {
   const { width } = useWindowDimensions();
-  const cardWidth = width <= 600 ? shelfCardWidth(width, mobileGridLayout) : 164;
+  const [available, setAvailable] = useState();
+  const pane = Math.min(width, (available ?? width) + 32);
+  const grid = libraryGridLayout(width, mobileGridLayout, available);
+  const cardWidth = pane <= 600 ? Math.min(shelfCardWidth(pane, mobileGridLayout), grid.width) : 164;
   const resolvedGroups = useMemo(() => {
     if (groups?.length) return groups;
     const byType = new Map();
@@ -323,7 +329,8 @@ function RowView({ mobileGridLayout, items, groups, labels, palette, onOpenCopy,
       items: rows,
     }));
   }, [items, groups]);
-  return <View style={styles.rows}>
+  return <View style={styles.rows}
+    onLayout={event => setAvailable(event.nativeEvent.layout.width || undefined)}>
     {resolvedGroups.map(group => {
       const rows = group.items || [];
       const loaded = group.loadedCount ?? rows.length;

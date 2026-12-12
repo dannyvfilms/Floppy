@@ -249,3 +249,5 @@ module rather than adding another.
 ### Mobile Grid
 
 Use `libraryGridLayout` in `frontend/ui/mediaCardSizing.js`. The browser preference observer lives in `frontend/ui/shelfWidth.web.js` and the account reader in `expo/app/data/useMobileGridLayout.js`. See the [layout register](../ui/component-register.md#choosing-a-card-layout) for consumers.
+
+Browse card sizing lives in `frontend/ui/mediaCardSizing.js`. Pass the window for the layout breakpoint and the measured usable pane for card arithmetic. `MediaCardSlot` subtracts flattened Screen content padding once for a virtualized Library. Grouped Library, ListResults and CollectionBrowser measure inside that padding.

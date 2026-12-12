@@ -39,3 +39,15 @@ test('browse grids fit whole cards inside measured phone gutters and side rails'
   assert.equal(libraryGridLayout(640, 'comfortable').width, 168);
   assert.deepEqual(libraryGridLayout(1024), libraryGridLayout(1024, 'comfortable'));
 });
+
+test('a rail, rotation or a narrower pane changes the grid without losing the last card', () => {
+  // Window and padded content widths from the shell, including both rail edges.
+  for (const [window, available, columns] of [
+    [466, 360, 3], [678, 572, 4], [678, 572, 4], [669, 625, 5],
+    [951, 845, 4], [951, 357, 3], [466, 360, 3], [393, 349, 3], [852, 728, 4],
+  ]) {
+    const { width, gap } = libraryGridLayout(window, 'compact', available);
+    assert.equal(Math.floor((available + gap) / (width + gap)), columns);
+  }
+  assert.equal(libraryGridLayout(951, 'comfortable', 360).width, 174);
+});

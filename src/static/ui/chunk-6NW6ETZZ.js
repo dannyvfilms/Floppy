@@ -1,1 +1,0 @@
-function s(c){let a=c>=760?4:c>=560?3:2;return Math.min(184,Math.max(128,(c-32-(a-1)*12)/a))}var p=110;function f(c,a="compact",o=c-32){if(c>=769)return{width:s(c),gap:12};let n=a!=="comfortable",t=n?3:2,r=c<=480?1/0:n?108:168,m=Math.floor((o-(t-1)*12)/t);return{width:Math.max(1,Math.min(r,m)),gap:12}}export{p as a,f as b};

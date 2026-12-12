@@ -165,7 +165,8 @@ export function ListResultGrid({
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
   const { width } = useWindowDimensions();
-  const { width: cardWidth, gap } = libraryGridLayout(width, mobileGridLayout);
+  const [available, setAvailable] = useState();
+  const { width: cardWidth, gap } = libraryGridLayout(width, mobileGridLayout, available);
   const ratingRenderer = renderRating || ((props) => <RatingStars
     scaleMax={props.scaleMax}
     value={props.value}
@@ -173,7 +174,8 @@ export function ListResultGrid({
     onSelect={props.onSelect}
     palette={props.palette}
     renderStar={lit => <Text style={[styles.pickerStar, { color: lit ? props.palette.lit : props.palette.unlit }]}>★</Text>} />);
-  return <View style={[styles.grid, { gap }]}>
+  return <View style={[styles.grid, { gap }]}
+    onLayout={event => setAvailable(event.nativeEvent.layout.width || undefined)}>
     {items.map(item => <View key={item.id} style={{ width: cardWidth }}>
       <MediaCard
         model={cardModel(item, sort, canEdit)}

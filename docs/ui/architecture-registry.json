@@ -1182,11 +1182,11 @@
         },
         "ios": {
           "status": "verified",
-          "evidence": "List result grid (Django uses media-grid CSS) inspected in Expo Go on iPhone 16 Pro and Duo cover. Local preview data only."
+          "evidence": "List result grid (Django uses media-grid CSS) inspected in Expo Go on iPhone 16 Pro and Duo cover. Local preview data only. Inspected measured content widths in the Expo shell with fixture data."
         },
         "android": {
           "status": "verified",
-          "evidence": "List result grid (Django uses media-grid CSS) inspected in Expo Go on API 35. Local preview data only."
+          "evidence": "List result grid (Django uses media-grid CSS) inspected in Expo Go on API 35. Local preview data only. Inspected measured content widths in the Expo shell with fixture data."
         }
       }
     },
@@ -2147,11 +2147,11 @@
         },
         "ios": {
           "status": "verified",
-          "evidence": "Both grid densities and compact shelf inspected in Expo Go on iPhone 16 Pro and Duo cover. Local preview data only."
+          "evidence": "Both grid densities and compact shelf inspected in Expo Go on iPhone 16 Pro and Duo cover. Local preview data only. Inspected measured content widths in the Expo shell with fixture data."
         },
         "android": {
           "status": "verified",
-          "evidence": "Both grid densities and compact shelf inspected in Expo Go on API 35. Local preview data only."
+          "evidence": "Both grid densities and compact shelf inspected in Expo Go on API 35. Local preview data only. Inspected measured content widths in the Expo shell with fixture data."
         }
       }
     },
@@ -4780,11 +4780,11 @@
         },
         "ios": {
           "status": "verified",
-          "evidence": "Device Hub iPhone Duo (iOS 27.2) hot-reloaded the shared 110 pt Home shelf and compact Now Playing sizing; both right edges align at 110 pt × 3 plus the Home rail's 16 pt × 2 gaps. Comfortable and desktop variants were not exercised on iOS. Library, Collection and List Details columns inspected in Expo Go on iPhone 16 Pro and Duo cover. Local preview data only."
+          "evidence": "Device Hub iPhone Duo (iOS 27.2) hot-reloaded the shared 110 pt Home shelf and compact Now Playing sizing; both right edges align at 110 pt × 3 plus the Home rail's 16 pt × 2 gaps. Comfortable and desktop variants were not exercised on iOS. Library, Collection and List Details columns inspected in Expo Go on iPhone 16 Pro and Duo cover. Local preview data only. Inspected measured content widths in the Expo shell with fixture data."
         },
         "android": {
           "status": "verified",
-          "evidence": "Library, Collection and List Details columns inspected in Expo Go on API 35. Local preview data only."
+          "evidence": "Library, Collection and List Details columns inspected in Expo Go on API 35. Local preview data only. Inspected measured content widths in the Expo shell with fixture data."
         }
       }
     },

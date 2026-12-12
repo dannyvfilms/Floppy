@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { libraryGridLayout } from '../../../frontend/ui/mediaCardSizing';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
@@ -18,6 +18,7 @@ export default function LibraryGrid({
 }) {
   const { width } = useWindowDimensions();
   const mobileGridLayout = useMobileGridLayout();
+  const [groupWidth, setGroupWidth] = useState();
   const { libraryQuick } = useAccountDisplay();
   // The library preference decides; the review preview passes `showProgress`.
   const progressEnabled = showProgress ?? libraryQuick;
@@ -57,10 +58,12 @@ export default function LibraryGrid({
       onEndReached={onEndReached}
       scrollProps={scrollProps} />;
   }
-  const { width: mobileWidth, gap } = libraryGridLayout(width, mobileGridLayout);
+  const available = groupWidth || width - spacing.lg * 2;
+  const { width: mobileWidth, gap } = libraryGridLayout(width, mobileGridLayout, available);
   // Large grouped sections keep their existing full-width, five-column limit.
-  const columns = Math.min(5, Math.max(3, Math.floor((width + gap) / 196)));
-  const cardWidth = width <= 768 ? mobileWidth : (width - spacing.lg * 2 - (columns - 1) * gap) / columns;
+  const columns = Math.min(5, Math.max(3, Math.floor((available + spacing.lg * 2 + gap) / 196)));
+  const cardWidth = width <= 768 || available < 600
+    ? mobileWidth : Math.floor((available - (columns - 1) * gap) / columns);
 
   const buckets = new Map();
   rows.forEach(row => {
@@ -75,7 +78,8 @@ export default function LibraryGrid({
 
   // Grouped rows (games, artists, albums) keep the plain card; the quick
   // progress changer rides the item grid through MediaCardSlot above.
-  const grouped = <View style={styles.content}>
+  const grouped = <View style={styles.content}
+    onLayout={event => setGroupWidth(event.nativeEvent.layout.width || undefined)}>
     {groups.map(([groupName, groupRows]) => <View key={groupName} style={styles.section}>
       {groupBy !== 'item' ? <Text style={styles.groupTitle}>{groupName}</Text> : null}
       <View style={[styles.grid, { gap }]}>{groupRows.map(row => {

@@ -1721,3 +1721,5 @@ Use `libraryGridLayout` for wrapping poster grids and `shelfCardWidth` for phone
 - LISTS and Library — ListResults, grouped LibraryGrid and virtualized MediaCardSlot share mobile metrics. Browser Library and List Details already follow the preference via server grid CSS. Retire the wrappers when React owns pagination, sorting and selection.
 
 Chromium desktop and phone component previews cover the grids and shelves. iOS Expo Go covers 16 Pro and Duo cover. Android Expo Go covers API 35. The native previews also cover tracked Library cards. These checks use local data.
+
+**LISTS / PLAYBACK — usable width.** React owns grid metrics in ListResults, LibraryGrid, MediaCardSlot and CollectionBrowser including row shelves. Measure inside the shell after padding on each layout change. Virtualized grids use identical space for column count and card width. Server CSS continues to own browser Library and list grids until their page migration.
