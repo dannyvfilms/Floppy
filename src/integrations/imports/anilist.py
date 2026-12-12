@@ -180,10 +180,12 @@ class AniListImporter:
                                 large
                             }
                             idMal
+                            volumes
                         }
                         status
                         score(format: POINT_10_DECIMAL)
                         progress
+                        progressVolumes
                         startedAt {
                             year
                             month
@@ -327,6 +329,13 @@ class AniListImporter:
         if content["status"] == "REPEATING" and repeats_count == 0:
             repeats_count = 1
 
+        total_volumes = content["media"].get("volumes")
+        if not isinstance(total_volumes, int) or total_volumes <= 0:
+            total_volumes = None
+        current_volumes = content.get("progressVolumes")
+        if not isinstance(current_volumes, int) or current_volumes < 0:
+            current_volumes = None
+
         if repeats_count >= 1:
             for _ in range(repeats_count):
                 max_progress = content["media"].get("episodes") or content["media"].get(
@@ -343,6 +352,10 @@ class AniListImporter:
                     end_date=None,
                     notes=content["notes"] or "",
                 )
+                if media_type == MediaTypes.MANGA.value:
+                    # A completed reread read the whole series; only the
+                    # current partial volume count belongs to the live entry.
+                    instance.progress_volumes = total_volumes
                 instance._history_date = updated_at
                 self.bulk_media[media_type].append(instance)
 
@@ -356,6 +369,8 @@ class AniListImporter:
             end_date=self._get_date(content["completedAt"]),
             notes=content["notes"] or "",
         )
+        if media_type == MediaTypes.MANGA.value:
+            instance.progress_volumes = current_volumes
         instance._history_date = updated_at
 
         self.bulk_media[media_type].append(instance)

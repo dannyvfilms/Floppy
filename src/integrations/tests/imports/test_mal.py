@@ -519,3 +519,51 @@ class ImportMALExistingTitles(TestCase):
         self.assertFalse(Anime.objects.filter(pk=row.pk).exists())
         replaced = Anime.objects.get(user=self.user, item__media_id="1")
         self.assertEqual(replaced.progress, 4)
+
+    def test_manga_volumes_advance_without_chapter_progress(self):
+        row = self._track(
+            MediaTypes.MANGA.value,
+            progress=10,
+            progress_volumes=2,
+            status=Status.IN_PROGRESS.value,
+        )
+        entry = self._entry("manga", num_chapters_read=10, num_volumes_read=5)
+        entry["node"]["num_volumes"] = 20
+
+        self._run(manga=[entry])
+
+        row.refresh_from_db()
+        self.assertEqual((row.progress, row.progress_volumes), (10, 5))
+
+    def test_missing_remote_volumes_do_not_wipe_local_volumes(self):
+        row = self._track(
+            MediaTypes.MANGA.value,
+            progress=10,
+            progress_volumes=4,
+            status=Status.IN_PROGRESS.value,
+        )
+
+        self._run(manga=[self._entry("manga", num_chapters_read=10)])
+
+        row.refresh_from_db()
+        self.assertEqual(row.progress_volumes, 4)
+
+    def test_new_manga_import_keeps_current_volumes_and_completed_reread_total(self):
+        entry = self._entry(
+            "manga",
+            num_chapters_read=20,
+            num_volumes_read=4,
+            num_times_reread=1,
+            status="completed",
+        )
+        entry["node"]["num_volumes"] = 10
+
+        self._run(manga=[entry])
+
+        rows = list(
+            Manga.objects.filter(user=self.user).order_by("progress_volumes"),
+        )
+        self.assertEqual(
+            [(row.progress, row.progress_volumes) for row in rows],
+            [(20, 4), (0, 10)],
+        )

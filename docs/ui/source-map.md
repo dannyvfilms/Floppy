@@ -1486,6 +1486,8 @@ Status: `Partial / coexisting`
 
 PR #1878: the Track dialog adapter (`mountTrackForm.jsx`) posts its payload, mirrors the card's Alpine open flag when it has no legacy modal root, and `mediaCardForms.js` passes date shortcuts and runtime through to `TrackForm.jsx`; shared status options set `aria-checked`.
 
+Manga volume progress (#1567): `src/app/forms.py` (`MangaForm`), `src/app/track_modal_views.py` (field order), `src/templates/app/components/detail_secondary_content.html` (volume line), `src/api/fork_views_detail.py` and `expo/app/data/detailTransportCore.js` / `expo/app/surfaces/detailActions.mjs` (native detail and tracking labels). Shared `TrackForm` is unchanged and renders the new server field; no new component or browser API was added.
+
 Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.jsx`, `DateTimePicker.jsx`, `TagManagement.jsx` and `CollectionCopies.jsx` render the v26.10.29 layout (title bar, icon sidebar, two-column General grid, dropdown selects, date chips, Delete / Update footer) from the shared React form. Browser verified; iOS and Android not verified.
 
 - `frontend/auth/AccountSecurity.jsx`

@@ -18,6 +18,10 @@ export function trackingFactsFromPayload(payload) {
     const max = tracking.max_progress;
     facts.push({ label: 'Progress', value: max ? `${tracking.progress} / ${max}` : String(tracking.progress) });
   }
+  if (tracking?.progress_volumes != null) {
+    const max = tracking.max_progress_volumes;
+    facts.push({ label: 'Volumes', value: max ? `${tracking.progress_volumes} / ${max}` : String(tracking.progress_volumes) });
+  }
   return facts;
 }
 

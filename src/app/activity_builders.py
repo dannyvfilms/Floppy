@@ -97,6 +97,15 @@ def _build_detail_activity_subtitle(
             getattr(current_instance, "formatted_progress", None),
             include_max=True,
         )
+        if (
+            media_type == MediaTypes.MANGA.value
+            and getattr(current_instance, "progress_volumes", None) is not None
+        ):
+            volume_total = media_metadata.get("max_progress_volumes")
+            primary_text = (
+                f"{primary_text} · Vol. {current_instance.progress_volumes}"
+                + (f"/{volume_total}" if volume_total else "")
+            )
         duration_text = _format_detail_activity_duration(
             play_stats.get("total_minutes"),
             "read",

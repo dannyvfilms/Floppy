@@ -292,6 +292,9 @@ def extract_item_metadata_values(metadata: dict | None) -> dict[str, object]:
         "creators": _coerce_truthy_list(details.get("people"), allow_scalar=False),
         "runtime": details.get("runtime") or "",
         "provider_episode_count": _coerce_episode_count(raw_episode_count),
+        "provider_volume_count": _coerce_volume_count(
+            payload.get("max_progress_volumes") or details.get("number_of_volumes"),
+        ),
         "provider_popularity": payload.get("provider_popularity"),
         "provider_rating": payload.get("provider_rating", payload.get("score")),
         "provider_rating_count": payload.get(
@@ -323,6 +326,15 @@ def extract_item_metadata_values(metadata: dict | None) -> dict[str, object]:
     }
 
 
+def _coerce_volume_count(value):
+    """Return a positive provider volume total, or None for unknown/zero."""
+    try:
+        count = int(value)
+    except (TypeError, ValueError):
+        return None
+    return count if count > 0 else None
+
+
 def apply_provider_episode_count(item, metadata: dict | None) -> list[str]:
     """Apply a provider episode count to an episodic Item."""
     if item.media_type not in EPISODE_COUNT_MEDIA_TYPES:
@@ -334,6 +346,19 @@ def apply_provider_episode_count(item, metadata: dict | None) -> list[str]:
 
     item.provider_episode_count = value
     return ["provider_episode_count"]
+
+
+def apply_provider_volume_count(item, metadata: dict | None) -> list[str]:
+    """Apply a provider volume total to a manga Item without erasing a known one."""
+    if item.media_type != MediaTypes.MANGA.value:
+        return []
+
+    value = extract_item_metadata_values(metadata)["provider_volume_count"]
+    if value is None or item.provider_volume_count == value:
+        return []
+
+    item.provider_volume_count = value
+    return ["provider_volume_count"]
 
 
 def provider_observations_writable():
@@ -426,6 +451,7 @@ def apply_item_metadata(
                 setattr(item, field_name, values[field_name])
                 update_fields.append(field_name)
         update_fields.extend(apply_provider_episode_count(item, metadata))
+        update_fields.extend(apply_provider_volume_count(item, metadata))
 
     if (
         include_release

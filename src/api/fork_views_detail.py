@@ -146,7 +146,7 @@ def _owned_entries(user, item):
 _nonempty_list = nonempty_list
 
 
-def _tracking_entries(viewer, item, *, public_view, can_write, media_type, tracked=None, season_metadata=None):
+def _tracking_entries(viewer, item, *, public_view, can_write, media_type, tracked=None, season_metadata=None, metadata=None):
     """Return bounded actual consumptions, separate from the audit change log.
 
     ``tracked`` is the row the page already loaded; it is reused rather than
@@ -207,6 +207,13 @@ def _tracking_entries(viewer, item, *, public_view, can_write, media_type, track
                 entry.max_progress = maximum
     else:
         app_models.BasicMedia.objects.annotate_max_progress(entries, item.media_type)
+    max_progress_volumes = None
+    if item.media_type == app_models.MediaTypes.MANGA.value:
+        max_progress_volumes = (metadata or {}).get("max_progress_volumes")
+        if max_progress_volumes is None:
+            max_progress_volumes = getattr(item, "provider_volume_count", None)
+        for entry in entries:
+            entry.max_progress_volumes = max_progress_volumes
     results = []
     for entry in entries:
         physical = item if entry.item_id == item.pk else entry.item
@@ -225,10 +232,12 @@ def _tracking_entries(viewer, item, *, public_view, can_write, media_type, track
             "display_score": _primitive(viewer.scale_score_for_display(entry.score)) if viewer.ratings_enabled else None,
             "scale_max": viewer.rating_scale_max,
             "progress": entry.progress,
+            "progress_volumes": getattr(entry, "progress_volumes", None),
             "formatted_progress": getattr(entry, "formatted_progress", None),
             "progress_unit": getattr(entry, "progress_unit", ""),
             "progress_is_percentage": getattr(entry, "progress_is_percentage", False),
             "max_progress": getattr(entry, "max_progress", None),
+            "max_progress_volumes": getattr(entry, "max_progress_volumes", None),
             "completed_episode_count": entry.completed_episode_count if item.media_type in {"tv", "season"} else None,
             "reading_time": getattr(entry, "reading_time", None),
             "start_date": _primitive(entry.start_date), "end_date": _primitive(entry.end_date),
@@ -1003,7 +1012,10 @@ class DetailPageView(drf_views.APIView):
             "status": getattr(tracked, "status", None),
             "score": getattr(tracked, "score", None),
             "progress": progress,
+            "progress_volumes": getattr(tracked, "progress_volumes", None),
             "max_progress": metadata.get("max_progress"),
+            "max_progress_volumes": metadata.get("max_progress_volumes")
+            or getattr(item, "provider_volume_count", None),
             "notes": getattr(tracked, "notes", ""),
         }
         history = []
@@ -1023,6 +1035,7 @@ class DetailPageView(drf_views.APIView):
             viewer, item, public_view=public_view, can_write=can_write, media_type=media_type,
             tracked=tracked,
             season_metadata=metadata if detail_type == "season" else None,
+            metadata=metadata,
         )
         is_authenticated = bool(viewer)
         layout_family = {

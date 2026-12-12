@@ -744,3 +744,69 @@ class ReadingTimeFormTest(TestCase):
         form = BookForm(instance=Book(item=item, user=self.user))
 
         self.assertNotIn("reading_time", form.fields)
+
+
+class MangaVolumeProgressFormTest(TestCase):
+    """Manga tracks volumes beside chapters without touching other reading types."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="volume-reader",
+            password="12345",
+        )
+        self.item = Item.objects.create(
+            media_id="volume-1",
+            source=Sources.MAL.value,
+            media_type=MediaTypes.MANGA.value,
+            title="One Piece",
+        )
+
+    def data(self, **extra):
+        return {
+            "media_id": self.item.media_id,
+            "source": self.item.source,
+            "media_type": MediaTypes.MANGA.value,
+            "status": Status.IN_PROGRESS.value,
+            "progress": 64,
+            "progress_volumes": 7,
+            **extra,
+        }
+
+    def test_form_saves_volumes_beside_chapters(self):
+        form = MangaForm(
+            self.data(),
+            instance=Manga(item=self.item, user=self.user),
+        )
+
+        self.assertTrue(form.is_valid(), form.errors)
+        manga = form.save()
+        self.assertEqual((manga.progress, manga.progress_volumes), (64, 7))
+
+    def test_older_client_omission_keeps_the_stored_volume_count(self):
+        manga = Manga.objects.create(
+            item=self.item,
+            user=self.user,
+            progress=12,
+            progress_volumes=3,
+            status=Status.IN_PROGRESS.value,
+        )
+        payload = self.data()
+        payload.pop("progress_volumes")
+
+        form = MangaForm(payload, instance=manga)
+
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.save().progress_volumes, 3)
+
+    def test_negative_volume_count_is_rejected(self):
+        form = MangaForm(
+            self.data(progress_volumes=-1),
+            instance=Manga(item=self.item, user=self.user),
+        )
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("progress_volumes", form.errors)
+
+    def test_other_reading_forms_do_not_gain_a_volume_field(self):
+        self.assertNotIn("progress_volumes", BookForm().fields)
+        self.assertNotIn("progress_volumes", ComicForm().fields)

@@ -561,6 +561,11 @@ class Item(CalendarTriggerMixin, models.Model):
         blank=True,
         help_text="Total episode count reported by the metadata provider",
     )
+    provider_volume_count = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Total volume count reported by the metadata provider",
+    )
     series_name = models.TextField(null=True, blank=True)
     series_position = models.FloatField(null=True, blank=True)
     metadata_migration_pinned_at = models.DateTimeField(
