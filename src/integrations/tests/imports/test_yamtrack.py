@@ -1,5 +1,6 @@
 from csv import DictReader, DictWriter
 from datetime import UTC, datetime
+from gzip import compress as gzip_compress
 from io import BytesIO, StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -160,6 +161,18 @@ class PortableCatalogCsvTests(TestCase):
         )
         existing.refresh_from_db()
         self.assertEqual(existing.notes, "Sibling note")
+
+    def test_gzip_compressed_backup_imports_like_the_plain_one(self):
+        archive = self.backup(self.owner).encode()
+        counts, warnings = yamtrack.importer(
+            BytesIO(gzip_compress(archive)), self.viewer, "new"
+        )
+        self.assertEqual(counts.get("movie"), 1)
+        self.assertEqual(warnings, "")
+        self.assertEqual(
+            Movie.objects.get(user=self.viewer).notes,
+            "Original note",
+        )
 
     def test_typed_list_row_without_definition_keeps_ambiguous_names_private(self):
         exported = CustomList.objects.create(owner=self.owner, name="Films")

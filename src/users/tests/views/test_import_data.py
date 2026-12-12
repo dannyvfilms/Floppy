@@ -423,6 +423,8 @@ class ImportDataViewTests(TestCase):
                 if route == "import_youtube_takeout":
                     self.assertIn(".tgz", form)
                     self.assertIn(".tar.gz", form)
+                if route == "import_yamtrack":
+                    self.assertIn(".csv.gz", form)
                 if route == "import_clz":
                     self.assertIn("One Time Import", html[:form_start])
                 else:
