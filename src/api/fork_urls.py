@@ -17,6 +17,7 @@ from . import (
     fork_views_library_changes,
     fork_views_list_imports,
     fork_views_lists,
+    fork_views_media_associations,
     fork_views_metadata,
     fork_views_music,
     fork_views_onboarding,
@@ -625,6 +626,26 @@ urlpatterns = [
         r"^videos/(?P<source>[^/]+)/(?P<media_id>[^/]+)/game/?$",
         fork_views_video.VideoGameView.as_view(),
         name="api_video_game",
+    ),
+    re_path(
+        r"^videos/(?P<source>[^/]+)/(?P<media_id>[^/]+)/associations/?$",
+        fork_views_media_associations.VideoAssociationsView.as_view(),
+        name="api_video_associations",
+    ),
+    re_path(
+        r"^videos/(?P<source>[^/]+)/(?P<media_id>[^/]+)/associations/(?P<association_id>\d+)/?$",
+        fork_views_media_associations.VideoAssociationDetailView.as_view(),
+        name="api_video_association_detail",
+    ),
+    re_path(
+        r"^associations/candidates/?$",
+        fork_views_media_associations.VideoAssociationCandidatesView.as_view(),
+        name="api_association_candidates",
+    ),
+    re_path(
+        r"^associations/personal/?$",
+        fork_views_media_associations.PersonalMediaView.as_view(),
+        name="api_association_personal_media",
     ),
     re_path(
         r"^videos/(?P<source>[^/]+)/(?P<media_id>[^/]+)/plays/(?P<external_id>.+?)/?$",

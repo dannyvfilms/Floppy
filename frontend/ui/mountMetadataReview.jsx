@@ -203,6 +203,7 @@ function MetadataSectionAdapter({ host, props }) {
   useEffect(() => () => clearTimeout(timer.current), []);
 
   return <MetadataSection model={model} palette={palette} variant="web" values={values} busy={busy}
+    onRemoveAssociation={spec => submitForm(spec.removeAction, props.csrf, { return_url: spec.returnUrl || '' })}
     onChange={(name, value) => setValues(current => ({ ...current, [name]: value }))}
     onSubmit={() => {
       setBusy(true);

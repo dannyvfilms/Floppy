@@ -119,6 +119,7 @@ SpecialModels = [
     "VideoGameLink",
     "BookListeningSession",
     "VideoGameTag",
+    "MediaAssociation",
     "BasicMedia",
     "Artist",
     "Album",

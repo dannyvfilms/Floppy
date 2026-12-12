@@ -11,6 +11,7 @@ from django.utils.http import urlencode
 from django.utils.translation import gettext as _
 
 from app.models import MediaTypes
+from app.services import media_associations as association_service
 from app.templatetags import app_tags
 from users.templatetags import user_tags
 
@@ -398,7 +399,54 @@ def _grouped(ctx):
     }
 
 
+_TYPE_LABELS = {value: str(label) for value, label in MediaTypes.choices}
+
+
+def _associations(ctx):
+    user = ctx.get("user")
+    item = ctx.get("metadata_item")
+    if not (user and item and association_service.user_tracks_item(user, item)):
+        return None
+    rows = []
+    for association in association_service.associations_for_source(user, item):
+        if association.target_item is not None:
+            label = association.target_item.title
+            kind = _(_TYPE_LABELS.get(association.target_item.media_type, association.target_item.media_type))
+        else:
+            label = association.target_person.name
+            kind = _("Person")
+        rows.append(
+            {
+                "type": "association",
+                "id": association.pk,
+                "label": label,
+                "value": kind,
+                "removeLabel": _("Remove"),
+                "removeAction": reverse("association_remove", args=[association.pk]),
+                "returnUrl": ctx.get("return_url", ""),
+            }
+        )
+    return {
+        "title": _("Related Media"),
+        "help": _(
+            "Link this media to titles or people it relates to, such as an "
+            "interview with an actor about a show. Only you can see these links."
+        ),
+        "rows": rows,
+        "search": {
+            "label": _("Add association"),
+            "resultsId": "association-results",
+            "placeholder": _("Search titles and people..."),
+            "url": _with_query(
+                reverse("association_candidates", args=[item.id]),
+                return_url=ctx.get("return_url", ""),
+            ),
+        },
+    }
+
+
 _SECTIONS = {
+    "associations": _associations,
     "match": _match,
     "provider": _provider,
     "language": _language,
