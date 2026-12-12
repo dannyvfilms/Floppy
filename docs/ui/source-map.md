@@ -351,6 +351,7 @@ Status: `Partial / coexisting`
 - Activity & Releases sort (#1261): `frontend/ui/FilterBar.jsx` groups the `activity_or_release` sort under the Date level (`isDateSort`) for web and Expo; `expo/app/screens/LibraryScreen.jsx` supplies the label in its `SORTS` list. The web entry comes from `MediaSortChoices` via the server-rendered sort choices. Consumers: web media lists and the native Library. `Partial / coexisting`; browser verified, iOS/Android rendering of the menu not verified (see the component register entry).
 - Videos' Format section (canonical `video_format`: Short-form, Regular video, Livestream, Livestream replay, Unknown) is data-driven on both consumers: the native `FilterBar` section comes from `libraryFilterSections`/`show_video_formats` in `libraryTransportCore.js`, and the web Alpine menu (`filter_menu.html`, `libraryFilterState.js`) renders the same server options. The web menu remains `Partial / coexisting` legacy (its full migration is the existing page-migration condition, not this change); no new legacy component was created.
 - `frontend/ui/FilterBar.jsx`
+- `frontend/ui/mountFilterBar.jsx` — its `sortDefault` intent posts list-page saved-sort saves (**#1761**) to `list_sort_default` and refreshes the menu state in place; `expo/app/screens/ListDetailScreen.jsx` does the same through `listTransportCore`'s `loadSortDefault`/`saveSortDefault` (`GET`/`PUT`/`DELETE /api/v1/lists/{id}/sort-default/`), hydrating the effective sort before items load. Server state comes from `lists.sort_preferences` via `app.filter_bar` props.
 - `frontend/ui/SettingsMenu.jsx`
 - `frontend/ui/keyboardOverlapContext.js`
 - `frontend/ui/devicePose.js`, `frontend/settings/pose.web.js` (settled-pose re-apply and reflow after rotation, #2354), `expo/app/data/useDevicePose.js`, `expo/app/components/PoseBadge.jsx` (device poses; see `docs/architecture/device-poses.md`)
@@ -1251,6 +1252,8 @@ PR #1878: The browser file-import mount now supplies a DOM chooser to the univer
 
 YouTube Takeout accepts `.tgz`/`.tar.gz` in the shared `ProviderFileImportView.jsx` upload model and the retained Django fallback. A focused Chromium browser check verifies the React-mounted provider picker accept list and description; React owns the provider-page import card, while the server fallback serves legacy import surfaces. Retire the fallback when those surfaces are removed. iOS/Android remain unverified.
 
+Floppy/Yamtrack backup import advertises `.csv.gz`/`.gz` in the same shared model and Django fallback; the importer detects gzip by signature, and older plain `.csv` uploads are unchanged. Targeted server-render and importer tests cover the accept list and compact round trip; Chromium on macOS inspected the mounted import modal's copy and `.csv.gz` accept value. iOS/Android runtime remains unverified.
+
 ## SET-ACTIVITY
 
 Status: `Partial / coexisting`
@@ -1715,7 +1718,6 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/mountDetailRelated.jsx`
 - `frontend/ui/mountDeviceApproval.jsx`
 - `frontend/ui/mountDeviceConnect.jsx`
-- `frontend/ui/mountFilterBar.jsx`
 - `src/templates/app/components/filter_bar.html` (island host for the toolbar's Filters, Status and Sort dropdowns; props from `src/app/filter_bar.py`)
 - `frontend/ui/mountSettingsMenu.jsx`
 - `frontend/ui/mountHistoryFeed.jsx`

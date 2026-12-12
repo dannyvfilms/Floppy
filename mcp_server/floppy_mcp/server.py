@@ -28,6 +28,7 @@ from .client import (
     get_client,
 )
 from .resolve import resolve_candidates
+from .skill import SKILL_URI, Skills, skill_text
 
 
 def _allowed_hosts() -> list[str]:
@@ -88,6 +89,7 @@ mcp = MCPServer(
         "known source/media_id — track_media requires exact identifiers."
     ),
     lifespan=_lifespan,
+    extensions=[Skills()],
 )
 
 
@@ -120,6 +122,16 @@ async def domain_context() -> str:
         return await fetch_public_contract("api/context.jsonld")
     except (FloppyAPIError, FloppyConfigError, httpx.RequestError) as exc:
         return json.dumps(_error_payload(exc))
+
+
+@mcp.resource(SKILL_URI)
+async def floppy_history_skill() -> str:
+    """Return the first-party historical-play backfill skill (SKILL.md).
+
+    Served as an ordinary resource so clients without the Skills extension can
+    still read it; extension-aware clients discover it through skills/list.
+    """
+    return skill_text()
 
 
 # The REST API's wire format for status is a numeric code, not the display
@@ -669,8 +681,17 @@ async def track_media(  # noqa: C901, PLR0911, PLR0912
 
     idempotency_key makes a retried create safe at the server: resending the
     same key and arguments replays the first success (outcome "skipped", with
-    reason "replayed") instead of appending another play. Use a fresh key per
-    intended play, and reuse it only to retry that same call.
+    reason "replayed") instead of appending another play. Because a key only
+    protects the append itself, it requires mode="new_play" (or new_play=True);
+    auto/update retries are refused before writing so they cannot silently
+    PATCH a different current entry. Use a fresh key per intended play, and
+    reuse it only to retry that same call.
+
+    The replay receipt lives in the server cache for 24 hours, separately from
+    the database write. It is strong protection against an ordinary retry, but
+    a cache flush/restart, or a crash after the write commits but before the
+    receipt is stored, can still allow a duplicate. After an uncertain outcome
+    read the verify reference first.
 
     Failures carry error_kind (invalid_input, not_found, conflict, busy,
     unreachable, backend_error, unknown_write_outcome) and write_state
@@ -688,6 +709,17 @@ async def track_media(  # noqa: C901, PLR0911, PLR0912
             "error_kind": "invalid_input",
             "write_state": "not_applied",
             "detail": 'new_play=True conflicts with mode="update"',
+        }
+    if idempotency_key and not new_play:
+        return {
+            "error": True,
+            "error_kind": "invalid_input",
+            "write_state": "not_applied",
+            "detail": (
+                'idempotency_key requires mode="new_play" (or new_play=True); '
+                "an auto/update retry could otherwise silently edit the "
+                "current consumption instead of replaying the original create"
+            ),
         }
     try:
         status_code = _status_code(status)

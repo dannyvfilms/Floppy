@@ -50,6 +50,34 @@
     searchMode: false,
     sort: '{{ current_sort }}',
     direction: '{{ current_direction|default:'desc' }}',
+    sortDefaultSaved: { sort: '{{ sort_default_state.sort|default:'' }}', direction: '{{ sort_default_state.direction|default:'' }}' },
+    sortDefaultOverride: { sort: '{{ sort_default_state.override.sort|default:'' }}', direction: '{{ sort_default_state.override.direction|default:'' }}' },
+    sortDefaultGlobal: { sort: '{{ sort_default_state.global.sort|default:'' }}', direction: '{{ sort_default_state.global.direction|default:'' }}' },
+    sortDefaultSource: '{{ sort_default_state.source|default:'' }}',
+    pairLabel(pair) {
+      return pair && pair.sort ? (this.sortLabels[pair.sort] || pair.sort) + ' ' + (pair.direction === 'asc' ? '↑' : '↓') : '';
+    },
+    sortDefaultStatus() {
+      if (this.sortDefaultOverride.sort) return '{% translate "Saved for this list" %}';
+      if (this.sortDefaultSource === 'smart_rule') return '{% translate "Own list order" %}';
+      return '{% translate "Using your global default" %}';
+    },
+    saveSortDefault(scope) {
+      fetch('{% url "list_sort_default" custom_list.id %}', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]')?.value || '',
+        },
+        body: JSON.stringify({ scope, sort: this.sort, direction: this.direction }),
+      }).then(response => response.ok ? response.json() : Promise.reject(new Error(String(response.status))))
+        .then(data => {
+          this.sortDefaultSaved = data.effective;
+          this.sortDefaultOverride = data.override || { sort: '', direction: '' };
+          this.sortDefaultGlobal = data.global || { sort: '', direction: '' };
+          this.sortDefaultSource = data.source;
+        }).catch(() => {});
+    },
     layout: '{{ current_layout }}',
     renderedLayout: '{{ current_layout }}',
     search: '{{ active_smart_rules.search|default:''|escapejs }}',

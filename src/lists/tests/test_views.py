@@ -1350,7 +1350,11 @@ class ListDetailViewTests(TestCase):
         self.assertEqual(response.context["current_sort"], "status")
 
     def test_release_date_sort_orders_items_and_renders_subtitles(self):
-        """Release-date sort should persist, order items, and render full dates."""
+        """Release-date sort should order items and render full dates.
+
+        Browsing with ``?sort=`` is transient (#1761): it must not rewrite
+        the saved global default, which only an explicit save changes.
+        """
         self.user.date_format = DateFormatChoices.ISO_8601
         self.user.save(update_fields=["date_format"])
 
@@ -1372,7 +1376,7 @@ class ListDetailViewTests(TestCase):
         self.assertEqual(ordered_titles, ["Test TV Show", "Test Movie", "Test Anime"])
 
         self.user.refresh_from_db()
-        self.assertEqual(self.user.list_detail_sort, "release_date")
+        self.assertEqual(self.user.list_detail_sort, "date_added")
 
         self.assertContains(response, "2019-03-10")
         self.assertContains(response, "2020-01-01")
@@ -1673,7 +1677,7 @@ class ListDetailViewTests(TestCase):
         mock_update_preference,
     ):
         """Full list detail renders the table layout when requested."""
-        mock_update_preference.side_effect = ["date_added", "table"]
+        mock_update_preference.side_effect = ["table"]
         mock_user_can_view.return_value = True
         mock_get_media_metadata.return_value = {
             "max_progress": 1,
@@ -1730,7 +1734,7 @@ class ListDetailViewTests(TestCase):
         mock_update_preference,
     ):
         """HTMX table layout requests should return the list-table partial."""
-        mock_update_preference.side_effect = ["date_added", "table"]
+        mock_update_preference.side_effect = ["table"]
         mock_user_can_view.return_value = True
         mock_get_media_metadata.return_value = {
             "max_progress": 1,
@@ -1762,7 +1766,7 @@ class ListDetailViewTests(TestCase):
         mock_update_preference,
     ):
         """Table view shows real platform values for a game-only list."""
-        mock_update_preference.side_effect = ["date_added", "table"]
+        mock_update_preference.side_effect = ["table"]
         mock_user_can_view.return_value = True
 
         game_list = CustomList.objects.create(

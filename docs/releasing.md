@@ -97,17 +97,29 @@ Carry these points into the actual release notes before publication:
    unsigned BuildKit metadata does not establish a trusted signer identity.
 
 The `verify-image` job in `docker-image.yml` now automates steps 5 and 6 on every
-publishing event, in both package namespaces: it checks that the SBOM and
-provenance subjects are the platform digests of the pushed index, then scans the
-amd64 and arm64 digests with a pinned Trivy (HIGH/CRITICAL with a fix fails the
-job; DB older than 48h fails; scanner errors fail). Reviewed exceptions go in
-`.trivyignore.yaml` with a reason and expiry. Signing is not adopted: no
-identity-bound signature exists, so trust still rests on GHCR plus digest pinning.
+publishing event. It checks that the SBOM and provenance subjects are the
+platform digests of the pushed standard index in both package namespaces, and of
+the bundled index (published under `floppy` only). It then resolves each
+platform's immutable digest and scans those exact bytes for amd64 and arm64 with
+a Trivy image pinned by version and digest (HIGH/CRITICAL with a fix fails the
+job; DB older than 48h fails; scanner errors fail). Per-platform scan output and
+DB freshness go to the job summary and an `image-scan-evidence` artifact.
+Reviewed exceptions go in `.trivyignore.yaml` with a reason and expiry;
+`scripts/tests/test_container_scan_policy.py` rejects an entry without one.
+Signing is not adopted: no identity-bound signature exists, so trust still rests
+on GHCR plus digest pinning. BuildKit's local provenance records no source
+revision, so this is subject-consistency checking, not source or signer
+verification.
 
 Publication currently rebuilds after smoke rather than promoting the tested
-digest. Post-publication verification therefore matters. If verification fails,
-stop promotion and follow the operator's backup/rollback plan; an older image
-alone cannot undo migrated data. Do not rewrite old tags to conceal a failure.
+digest, and consumer tags are pushed **before** verification and scanning run.
+Post-publication verification therefore matters: a verification failure makes
+the workflow red and opens a release issue, but it does not remove bytes users
+can already pull. The failure report covers the bundled build and `verify-image`
+itself, and says whether publication did not complete or whether published bytes
+failed verification. If verification fails, stop promotion and follow the
+operator's backup/rollback plan; an older image alone cannot undo migrated data.
+Do not rewrite old tags to conceal a failure.
 
 ## Repository settings requiring maintainer action
 

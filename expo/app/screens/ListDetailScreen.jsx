@@ -20,6 +20,7 @@ import {
   searchResultsFromPayload,
   smartOptionsFromPayload,
   smartRulesFromPayload,
+  sortPreferenceFromPayload,
   tiersFromPayload,
 } from '../data/listTransportCore';
 import { libraryMediaTypeOptions } from '../data/libraryTransportCore';
@@ -49,7 +50,7 @@ export const surface = {
   status: 'ported',
   title: 'List detail on real data',
   where: 'List detail screen: header, actions, controls, results, tiers, membership, activity and recommendations',
-  note: 'The detail page renders the shared ListDetailPageView composition. Signed-in loads page through GET /api/v1/lists/{id}/ (200 items a request, with server search, media type and the title, rating and release sorts) until the list ends, then read the saved tiers from GET .../tiers/. Smart lists (is_smart) show the rules summary and, for editors, the smart-rule editor on GET/PUT .../smart-rules/ with the option lists from .../smart-rules/options/, plus Sync now on POST .../smart-sync/; they hide the tier board and manual ordering. The tier board saves definitions, moves, fill and undo through /api/v1/lists/{id}/tiers/. Add Item and Add Recommendation search GET /api/v1/search/{type}/ and submit through PUT /api/v1/media/.../lists/{id}/ and POST /api/v1/lists/{id}/recommendations/, with approvals and denies on the same recommendation routes. Bulk status, collection, add to list and apply tag use /api/v1/library/bulk/*; custom order moves call POST .../items/reorder/. Members are added by username (PUT .../collaborators/ and .../viewers/); the edit form also saves tags, public notes and the smart flag. Export CSV reads GET .../export/ and saves the text through the platform file flow. List information (description, completion, media type mix, visibility, people, smart rule summary) opens from the title icon on wide layouts and a floating information button on narrow ones, both rendering the shared ListInformation panel, which replaces the former media-type-breakdown popover. Add Plays to History from selection, the column menu, pin to sidebar and tier PNG export are not available here. iOS/Android runtime verification is separate from the Expo compile check.',
+  note: 'The detail page renders the shared ListDetailPageView composition. Signed-in loads page through GET /api/v1/lists/{id}/ (200 items a request, with server search, media type and the title, rating and release sorts) until the list ends, then read the saved tiers from GET .../tiers/. The saved default sort hydrates from GET .../sort-default/ before items load and saves through PUT/DELETE on the same route. Smart lists (is_smart) show the rules summary and, for editors, the smart-rule editor on GET/PUT .../smart-rules/ with the option lists from .../smart-rules/options/, plus Sync now on POST .../smart-sync/; they hide the tier board and manual ordering. The tier board saves definitions, moves, fill and undo through /api/v1/lists/{id}/tiers/. Add Item and Add Recommendation search GET /api/v1/search/{type}/ and submit through PUT /api/v1/media/.../lists/{id}/ and POST /api/v1/lists/{id}/recommendations/, with approvals and denies on the same recommendation routes. Bulk status, collection, add to list and apply tag use /api/v1/library/bulk/*; custom order moves call POST .../items/reorder/. Members are added by username (PUT .../collaborators/ and .../viewers/); the edit form also saves tags, public notes and the smart flag. Export CSV reads GET .../export/ and saves the text through the platform file flow. List information (description, completion, media type mix, visibility, people, smart rule summary) opens from the title icon on wide layouts and a floating information button on narrow ones, both rendering the shared ListInformation panel, which replaces the former media-type-breakdown popover. Add Plays to History from selection, the column menu, pin to sidebar and tier PNG export are not available here. iOS/Android runtime verification is separate from the Expo compile check.',
 };
 
 // Status words the bulk endpoint accepts (app Status values).
@@ -59,6 +60,13 @@ const BULK_STATUSES = ['Completed', 'In progress', 'Paused', 'Planning', 'Droppe
 // The list API sorts these fields on the server; the rest sort on the loaded
 // items, which is complete once every page has arrived.
 const SERVER_SORTS = { title: 'title', score: 'score', release_date: 'release_datetime' };
+
+// The sorts this screen can apply; a saved web-only pick (platform, tier)
+// leaves the screen's own default in place until the user chooses here.
+const NATIVE_LIST_SORTS = [
+  'custom', 'date_added', 'end_date', 'media_type', 'progress', 'score',
+  'release_date', 'start_date', 'status', 'title',
+];
 
 const ACTIVITY_TYPE_LABELS = {
   item_added: 'Item Added',
@@ -252,6 +260,8 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   const [reloadToken, setReloadToken] = useState(0);
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState(() => defaultFilters(params?.list || {}));
+  const [sortDefault, setSortDefault] = useState(null);
+  const [sortHydrated, setSortHydrated] = useState(transport.mode !== 'server');
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkMessage, setBulkMessage] = useState('');
@@ -290,6 +300,40 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
     return () => clearTimeout(timer);
   }, [search]);
 
+  // Hydrate the saved default sort before any items load, so every page is
+  // fetched (and server-sorted) in the order the list actually opens with;
+  // applying it after the first page would leave page one in the old order.
+  useEffect(() => {
+    if (signedOut) {
+      setSortHydrated(true);
+      return undefined;
+    }
+    const listId = params?.list?.id || list.id;
+    if (!listId) return undefined;
+    let active = true;
+    transport.loadSortDefault({ listId })
+      .then(payload => {
+        if (!active) return;
+        const preference = sortPreferenceFromPayload(payload);
+        setSortDefault(preference);
+        if (preference?.saved && NATIVE_LIST_SORTS.includes(preference.saved.sort)) {
+          setFilters(current => ({
+            ...current,
+            sort: preference.saved.sort,
+            direction: preference.saved.direction,
+          }));
+        }
+        setSortHydrated(true);
+      })
+      .catch(() => {
+        if (active) setSortHydrated(true);
+      });
+    return () => { active = false; };
+    // list.id is only a fallback for the navigation param; refetching when
+    // the loaded summary lands would reset a sort the user just picked.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transport, signedOut, params?.list?.id]);
+
   const serverType = filters.mediaTypes.length === 1 ? filters.mediaTypes[0] : '';
   const serverSortField = SERVER_SORTS[filters.sort] || '';
   const serverSort = serverSortField ? `${serverSortField}_${filters.direction === 'asc' ? 'asc' : 'desc'}` : '';
@@ -301,6 +345,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
       setLoadError('');
       return undefined;
     }
+    if (!sortHydrated) return undefined;
     const listId = params?.list?.id || list.id;
     if (!listId) {
       setLoading(false);
@@ -358,7 +403,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
       }
     })();
     return () => { active = false; };
-  }, [transport, signedOut, params?.list?.id, list.id, reloadToken, serverSearch, serverType, serverSort]);
+  }, [transport, signedOut, sortHydrated, params?.list?.id, list.id, reloadToken, serverSearch, serverType, serverSort]);
 
   // Smart rules and their option lists load for editors of a smart list.
   useEffect(() => {
@@ -414,6 +459,9 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
         { value: 'table', label: 'Table' },
         ...(isSmart ? [] : [{ value: 'tiers', label: 'Tiers' }]),
       ],
+      // Hidden while editing smart rules: there the rule's own sort is
+      // being edited, and a personal default must not blur into it (#1761).
+      sortDefault: !signedOut && !rulesEditing ? sortDefault : null,
       ranges: [
         { key: 'rating', label: 'Rating', type: 'number', placeholder: '0-10' },
         {
@@ -431,7 +479,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
         },
       ],
     };
-  }, [items, isSmart, knownTypes]);
+  }, [items, isSmart, knownTypes, signedOut, rulesEditing, sortDefault]);
 
   const visibleItems = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -501,6 +549,21 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   const shareLinks = useMemo(() => shareLinksFor(list), [list.id, list.publicSlug, list.visibility]);
 
   function changeFilters(intent) {
+    // Saving a default sort never reloads items: they are already shown in
+    // the order being saved.
+    if (intent.type === 'sortDefault') {
+      const listId = params?.list?.id || list.id;
+      if (!listId || signedOut) return;
+      transport.saveSortDefault({
+        listId, scope: intent.scope, sort: intent.sort, direction: intent.direction,
+      })
+        .then(payload => {
+          const preference = sortPreferenceFromPayload(payload);
+          if (preference) setSortDefault(preference);
+        })
+        .catch(cause => setNotice(cause?.message || 'The default sort could not be saved.'));
+      return;
+    }
     setFilters(current => {
       if (intent.type === 'clear') {
         return defaultFilters(list);
