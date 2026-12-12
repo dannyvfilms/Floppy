@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { CollectionBreakdownRow, CollectionGroup, CollectionRow, CollectionSectionHeading, CollectionSummaryCard } from './CollectionCopies';
+import { BreakdownRow, RowGroup, GroupedRow, GroupHeading, BreakdownCard } from './GroupedRows';
 import { RatingSheet } from './RatingSheet';
 
 // One List Information panel for web and native: everything about a list
@@ -9,7 +9,7 @@ import { RatingSheet } from './RatingSheet';
 // single touch- and keyboard-friendly sheet. Presentation only: callers
 // pass the data they already loaded (no extra requests) and sections
 // with nothing to show are omitted. The two bars use the Collection
-// Summary's expandable stacked-bar card (`CollectionSummaryCard`); the
+// Summary's expandable stacked-bar card (`BreakdownCard`); the
 // Django pages render the same card shapes from their server context in
 // lists/components/list_information.html.
 
@@ -47,13 +47,13 @@ export function ListInformationPanel({
 
   return <View style={styles.panel}>
     {description ? <View>
-      <CollectionSectionHeading title={translate('About')} palette={palette} variant={variant} />
+      <GroupHeading title={translate('About')} palette={palette} variant={variant} />
       <Text style={[styles.description, { color: palette.textSecondary }]}>{description}</Text>
     </View> : null}
 
     {completion ? <View>
-      <CollectionSectionHeading title={translate('Items')} palette={palette} variant={variant} />
-      <CollectionSummaryCard
+      <GroupHeading title={translate('Items')} palette={palette} variant={variant} />
+      <BreakdownCard
         title={`${itemsCount} ${itemWord}`}
         meta={`${completion.percent}%`}
         caption={completion.count != null ? `${completion.count} of ${itemsCount} ${translate('completed')}` : null}
@@ -63,18 +63,18 @@ export function ListInformationPanel({
         fill={completion.percent}
         label={translate('completion breakdown')}
         palette={palette} variant={variant}>
-        <CollectionBreakdownRow label={translate('Completed')} value={String(completion.count ?? 0)}
+        <BreakdownRow label={translate('Completed')} value={String(completion.count ?? 0)}
           swatch={palette.accent} palette={palette} />
-        {remaining != null ? <CollectionBreakdownRow label={translate('Remaining')} value={String(remaining)}
+        {remaining != null ? <BreakdownRow label={translate('Remaining')} value={String(remaining)}
           swatch={palette.surfaceStrong} palette={palette} /> : null}
-      </CollectionSummaryCard>
-    </View> : <CollectionGroup title={translate('Items')} palette={palette} variant={variant}>
-      <CollectionRow label={translate('Total items')} value={String(itemsCount)} palette={palette} />
-    </CollectionGroup>}
+      </BreakdownCard>
+    </View> : <RowGroup title={translate('Items')} palette={palette} variant={variant}>
+      <GroupedRow label={translate('Total items')} value={String(itemsCount)} palette={palette} />
+    </RowGroup>}
 
     {mediaTypes.length ? <View>
-      <CollectionSectionHeading title={translate('Media Types')} palette={palette} variant={variant} />
-      <CollectionSummaryCard
+      <GroupHeading title={translate('Media Types')} palette={palette} variant={variant} />
+      <BreakdownCard
         title={`${mediaTypes.length} ${mediaTypes.length === 1 ? translate('media type') : translate('media types')}`}
         meta={`${itemsCount} ${itemWord}`}
         segments={mediaTypes.map(entry => ({
@@ -83,22 +83,22 @@ export function ListInformationPanel({
         label={translate('media type breakdown')}
         defaultExpanded
         palette={palette} variant={variant}>
-        {mediaTypes.map(entry => <CollectionBreakdownRow key={entry.value} label={entry.label}
+        {mediaTypes.map(entry => <BreakdownRow key={entry.value} label={entry.label}
           value={`${entry.count} · ${entry.percent}%`} swatch={entry.color || palette.accent} palette={palette} />)}
-      </CollectionSummaryCard>
+      </BreakdownCard>
     </View> : null}
 
-    {visibilityLabel ? <CollectionGroup title={translate('Visibility')} palette={palette} variant={variant}>
-      <CollectionRow label={translate('Visibility')} value={visibilityLabel} palette={palette} />
-    </CollectionGroup> : null}
+    {visibilityLabel ? <RowGroup title={translate('Visibility')} palette={palette} variant={variant}>
+      <GroupedRow label={translate('Visibility')} value={visibilityLabel} palette={palette} />
+    </RowGroup> : null}
 
-    {people.length ? <CollectionGroup title={translate('Shared with')} palette={palette} variant={variant}>
-      {people.map(person => <CollectionRow key={person.label} label={person.label}
+    {people.length ? <RowGroup title={translate('Shared with')} palette={palette} variant={variant}>
+      {people.map(person => <GroupedRow key={person.label} label={person.label}
         value={person.value} palette={palette} />)}
-    </CollectionGroup> : null}
+    </RowGroup> : null}
 
     {smartSummary ? <View>
-      <CollectionSectionHeading title={translate('Smart Rules')} palette={palette} variant={variant} />
+      <GroupHeading title={translate('Smart Rules')} palette={palette} variant={variant} />
       {smartSummary}
     </View> : null}
   </View>;

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from './Button';
-import { CollectionGroup, CollectionRow, CollectionTextRow } from './CollectionCopies';
+import { RowGroup, GroupedRow, GroupedTextRow } from './GroupedRows';
 import { sectionSpacing } from './sectionSpacing';
 import { FormError, FormHeader, FormSelect, FormStatus, FormTextField } from './MediaCardFormControls';
 import { ALL_LISTS, listsCount, listsCountLabel, visibleLists } from './mediaCardForms';
@@ -43,6 +43,26 @@ const DEFAULT_PALETTE = {
 
 function text(labels, key, value = '') {
   return String(labels[key] || DEFAULT_LABELS[key] || '').replace('%s', String(value));
+}
+
+// Single destination picker. The full membership editor below also supports removal and creation.
+export function ListDestinationRows({ lists, loading, error, savingId, palette, onChoose, onRetry }) {
+  if (loading) return <FormStatus message="Loading lists…" tone="loading" palette={palette} />;
+  if (!error && !lists.length) return <FormStatus palette={palette}
+    message="You have no lists you can add to yet. Create one from the Lists page." />;
+  return <View style={styles.stack}>
+    <FormError message={error} palette={palette} />
+    {lists.length ? <RowGroup palette={palette}>
+      {lists.map(list => {
+        const count = list.itemsCount ?? 0;
+        const saving = savingId === list.id;
+        return <GroupedRow key={list.id} label={list.name} palette={palette} multiline
+          value={saving ? 'Adding…' : `${count} ${count === 1 ? 'item' : 'items'}`}
+          accessibilityLabel={saving ? `Adding to ${list.name}` : `Add to ${list.name}`}
+          disabled={savingId != null} onPress={() => onChoose(list)} />;
+      })}
+    </RowGroup> : onRetry ? <Button label="Retry" tone="surface" palette={palette} onPress={onRetry} /> : null}
+  </View>;
 }
 
 export function ListsForm({
@@ -126,29 +146,29 @@ export function ListsForm({
         </View> : null}
         {ready && tagOptions.length ? <FormSelect label={labels.filterByTag} value={tag} options={tagOptions}
           onChange={value => onTagChange?.(value)} palette={palette} /> : null}
-        {ready && shown.length ? <CollectionGroup title={count > 0 ? countLabel : undefined} palette={palette}>
+        {ready && shown.length ? <RowGroup title={count > 0 ? countLabel : undefined} palette={palette}>
           {shown.map(list => {
             const has = Boolean(membership[list.id]);
             const busy = Boolean(pending[list.id]);
             return <View key={list.id}>
-              <CollectionRow label={list.name} palette={palette}>
+              <GroupedRow label={list.name} palette={palette}>
                 <View style={styles.rowAction}>
                   <Button label={busy ? '' : has ? labels.remove : labels.add} tone={has ? 'primary' : 'surface'}
                     busy={busy} disabled={busy} accessibilityLabel={has ? text(labels, 'removeFrom', list.name) : text(labels, 'addTo', list.name)}
                     palette={palette} onPress={() => onToggle?.(list)} />
                 </View>
-              </CollectionRow>
+              </GroupedRow>
               {errors[list.id] ? <Text accessibilityRole="alert" style={[styles.rowError, { color: palette.danger }]}>{errors[list.id]}</Text> : null}
             </View>;
           })}
-        </CollectionGroup> : null}
+        </RowGroup> : null}
         {ready && !shown.length ? <Text style={[styles.empty, { color: palette.textSecondary }]}>
           {model.lists.length ? labels.emptyTag : labels.emptyLists}
         </Text> : null}
-        {ready && onCreate && creating ? <CollectionGroup palette={palette}>
-          <CollectionTextRow label={labels.createName} value={name} onChangeText={setName}
+        {ready && onCreate && creating ? <RowGroup palette={palette}>
+          <GroupedTextRow label={labels.createName} value={name} onChangeText={setName}
             placeholder={labels.createPlaceholder} error={createError} palette={palette} />
-        </CollectionGroup> : null}
+        </RowGroup> : null}
       </ScrollView>
       {ready && onCreate ? <View style={styles.embeddedFooter}>
         <View style={styles.footerButton}><Button label={creating ? labels.cancel : labels.close} tone="ghost" size="lg" width="full"

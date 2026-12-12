@@ -2,9 +2,7 @@ import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from '../ui/actionIcons';
 import { Button } from '../ui/Button';
-import {
-  CollectionDisclosureRow, CollectionGroup, CollectionRow, CollectionSelectRow, CollectionTextRow,
-} from '../ui/CollectionCopies';
+import { DisclosureRow, RowGroup, GroupedRow, GroupedSelectRow, GroupedTextRow } from '../ui/GroupedRows';
 import { SelectField } from '../ui/SelectField';
 import { ProviderSettingsFormView } from './ProviderSettingsFormView';
 
@@ -117,7 +115,7 @@ function FieldOverride({ field, selection, archived, colors, buttons, onSave }) 
     finally { setBusy(false); }
   }
   return <View style={styles.section}>
-    {!archived ? <><CollectionTextRow label="Your value" value={value} onChangeText={setValue} palette={colors}
+    {!archived ? <><GroupedTextRow label="Your value" value={value} onChangeText={setValue} palette={colors}
       multiline={field === 'description'} maxLength={field === 'description' ? 50000 : 2000}
       placeholder={field === 'release_date' ? 'YYYY-MM-DD' : undefined} />
     <Text style={{ color: colors.textSecondary }}>Save an empty value to leave this field blank.</Text>
@@ -145,8 +143,8 @@ export function MetadataFieldDetails({ model, colors, buttons, onSave, variant =
   const ratings = Object.entries(model.provider_ratings || {});
   const canEdit = Boolean(field && model.metadata_field_url_template && onSave);
   if (!Object.keys(fields).length && !ratings.length && !canEdit) return null;
-  return <CollectionGroup palette={colors} variant={variant}>
-    <CollectionDisclosureRow icon={actionIcons.list} label="Metadata fields" open={open}
+  return <RowGroup palette={colors} variant={variant}>
+    <DisclosureRow icon={actionIcons.list} label="Metadata fields" open={open}
       onPress={() => setOpen(!open)} palette={colors}>
       {applicableFields.filter(row => fields[row.value]).map(({ value: key, label }) => {
         const selected = fields[key];
@@ -157,7 +155,7 @@ export function MetadataFieldDetails({ model, colors, buttons, onSave, variant =
           && ['provider', 'shared', 'manual'].includes(selected.origin);
         const image = selected.image_url || selected.value;
         return <View key={key} style={styles.field}>
-          <CollectionRow label={label} multiline palette={colors}
+          <GroupedRow label={label} multiline palette={colors}
             value={`${originLabel(selected, key, model.floppy_kind)}${blank ? ' · Intentionally blank' : ''}`} />
           {value ? <Text numberOfLines={3} style={{ color: colors.textMuted }}>{String(value)}</Text> : null}
           {(inheritedBackdrop || selectedPoster) && selected.value && /^(?:https?:\/\/|\/(?!\/))/i.test(image)
@@ -173,13 +171,13 @@ export function MetadataFieldDetails({ model, colors, buttons, onSave, variant =
         </Text>)}
       </View> : null}
       {canEdit ? <>
-        <CollectionSelectRow label="Field to edit" value={field} options={editableFields} filter popover
+        <GroupedSelectRow label="Field to edit" value={field} options={editableFields} filter popover
           palette={colors} onChange={event => setField(event.target.value)} />
         <FieldOverride key={`${field}:${fields[field]?.origin}:${fields[field]?.value}`}
           field={field} selection={fields[field]} archived={archived} colors={colors} buttons={buttons} onSave={onSave} />
       </> : null}
-    </CollectionDisclosureRow>
-  </CollectionGroup>;
+    </DisclosureRow>
+  </RowGroup>;
 }
 
 const styles = StyleSheet.create({

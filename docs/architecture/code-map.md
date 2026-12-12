@@ -245,3 +245,8 @@ rg -n "\.year\b|\[:4\]|fromisoformat\(|parse_date\(" src --glob '!**/tests/**'
 If a copy exists, use it, or make the existing one public in its subject
 module. If several private copies exist, consolidate them in one subject
 module rather than adding another.
+
+### Grouped forms and summaries
+
+Use `frontend/ui/GroupedRows.jsx` for grouped action, input and disclosure rows or segmented summary cards.
+See `frontend/ui/CalendarLinks.jsx` for responsive switches and `frontend/ui/ListInformation.jsx` for breakdowns.

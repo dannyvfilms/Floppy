@@ -264,24 +264,27 @@ export function useDiscoverSurface({ navigate, transport: injectedTransport } = 
   // chosen one (the same route the web's list modal toggles).
   function openListPicker(cardItem) {
     const lists = createListTransport(session ? { auth: session } : {});
-    setListPicker({ card: cardItem, title: cardItem.title, lists: [], loading: true, error: '', savingId: null });
+    // A dismissed load or save must never replace a newer picker, even for the same card.
+    const request = { card: cardItem, title: cardItem.title, lists: [], loading: true, error: '', savingId: null };
+    setListPicker(request);
     lists.load().then(payload => {
       const rows = listsFromPayload(payload, session?.user?.username).filter(list => list.canEdit && !list.isSmart);
-      setListPicker(current => (current ? { ...current, lists: rows, loading: false } : current));
+      setListPicker(current => (current === request ? { ...current, lists: rows, loading: false } : current));
     }).catch(cause => {
-      setListPicker(current => (current ? { ...current, loading: false, error: cause?.message || 'Your lists could not be loaded.' } : current));
+      setListPicker(current => (current === request ? { ...current, loading: false, error: cause?.message || 'Your lists could not be loaded.' } : current));
     });
   }
 
   function chooseList(list) {
     const target = listPicker?.card;
-    if (!target) return;
-    setListPicker(current => ({ ...current, savingId: list.id, error: '' }));
+    if (!target || listPicker.savingId != null) return;
+    const saving = { ...listPicker, savingId: list.id, error: '' };
+    setListPicker(saving);
     createListTransport(session ? { auth: session } : {}).addItem({ listId: list.id, item: target }).then(() => {
-      setListPicker(null);
+      setListPicker(current => current === saving ? null : current);
       showToast(`Added "${target.title}" to ${list.name}.`);
     }).catch(cause => {
-      setListPicker(current => (current ? { ...current, savingId: null, error: cause?.message || `Could not add "${target.title}" to ${list.name}.` } : current));
+      setListPicker(current => (current === saving ? { ...current, savingId: null, error: cause?.message || `Could not add "${target.title}" to ${list.name}.` } : current));
     });
   }
 
@@ -331,7 +334,8 @@ export function useDiscoverSurface({ navigate, transport: injectedTransport } = 
     onUndo: undo,
     onDismissRefreshStatus: dismissRefreshStatus,
     onDismissToast: dismissToast,
-    children: <DiscoverListPicker picker={listPicker} onChoose={chooseList} onClose={() => setListPicker(null)} />,
+    children: <DiscoverListPicker picker={listPicker} onChoose={chooseList}
+      onRetry={() => openListPicker(listPicker.card)} onClose={() => setListPicker(null)} />,
   };
 }
 

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { CollectionGroup, CollectionRow } from './CollectionCopies';
+import { RowGroup, GroupedRow } from './GroupedRows';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 import { NumberPickerRow } from './NumberPickerRow';
@@ -31,12 +31,12 @@ export function RatingScaleButton({
   const shown = formatResult(value);
   if (grouped) {
     return <View>
-      <CollectionRow icon={icon} label={label} palette={palette} onPress={onPress} accessibilityLabel={`${label}: ${shown || placeholder}`}>
+      <GroupedRow icon={icon} label={label} palette={palette} onPress={onPress} accessibilityLabel={`${label}: ${shown || placeholder}`}>
         <View style={styles.rowEnd}>
           <Text style={[styles.rowValue, { color: shown ? palette.textSecondary : palette.textMuted }]}>{shown || placeholder}</Text>
           <Icon spec={actionIcons.chevronRight} color={palette.textMuted} size={16} />
         </View>
-      </CollectionRow>
+      </GroupedRow>
       {error ? <Text accessibilityLiveRegion="polite" style={[styles.error, { color: palette.danger }]}>{error}</Text> : null}
     </View>;
   }
@@ -67,28 +67,28 @@ export function RatingCriteriaSheet({
   const setValue = (criterion, next) => onChange(`${CRITERION_PREFIX}${criterion.id}`, next);
   const backToCalculated = () => { onChange('score_is_manual', ''); onChange('score', summary.computed === null ? '' : String(summary.computed)); };
 
-  const rating = <CollectionGroup palette={palette}>
+  const rating = <RowGroup palette={palette}>
     <NumberPickerRow key="rating" label={labels.rating} min={0} max={10} step={0.5} palette={palette} inline={inline} decimal
       value={summary.shown === null ? '' : summary.shown} display={summary.shown === null ? '' : formatResult(summary.shown)}
       startAt={summary.computed ?? 5} renderWheel={renderWheel} placeholder={labels.notRated}
       open={openRow === 'rating'} onOpenChange={next => setOpenRow(next ? 'rating' : null)}
       onChange={next => { onChange('score', next); onChange('score_is_manual', '1'); }}
       onClear={backToCalculated} />
-  </CollectionGroup>;
+  </RowGroup>;
 
   // Done keeps what was entered; Cancel, the close button and a tap outside put the earlier values back (`onCancel`).
   return <RatingSheet open={open} palette={palette} onClose={onCancel || onClose} closeLabel={labels.close}
     title={labels.title} subtitle={subtitle || scale.name} primaryLabel={labels.done} onPrimary={onClose}
     cancelLabel={labels.cancel}>
     {rating}
-    {tiers.map(tier => <CollectionGroup key={tier.weight} palette={palette}
+    {tiers.map(tier => <RowGroup key={tier.weight} palette={palette}
       title={tiers.length > 1 ? `${labels.weight} ${tier.weight}` : undefined}>
       {tier.items.map(criterion => <NumberPickerRow key={criterion.id} label={criterion.name}
         min={criterion.min} max={criterion.max} step={inline ? 1 : criterionStep(criterion)} palette={palette}
         inline={inline} value={values[`${CRITERION_PREFIX}${criterion.id}`]} renderWheel={renderWheel}
         open={openRow === criterion.id} onOpenChange={next => setOpenRow(next ? criterion.id : null)}
         onChange={next => setValue(criterion, next)} onClear={() => setValue(criterion, '')} />)}
-    </CollectionGroup>)}
+    </RowGroup>)}
   </RatingSheet>;
 }
 

@@ -5,7 +5,7 @@ import { actionIcons } from './actionIcons';
 import { Badge } from './Badge';
 import { Button } from './Button';
 import { Button as FilterButton } from './Button.jsx';
-import { CollectionGroup, CollectionRow, CollectionSelectRow, CollectionTextRow } from './CollectionCopies';
+import { RowGroup, GroupedRow, GroupedSelectRow, GroupedTextRow } from './GroupedRows';
 import { DateTimePicker } from './DateTimePicker';
 import { DropdownItem, DropdownSeparator } from './DropdownMenu';
 import { toggleDropdownSelection } from './dropdownMetrics';
@@ -569,7 +569,7 @@ export function HistoryFilterPanel({
           ...current, [name]: choice ? toggleDropdownSelection(current[name], choice) : [],
         })),
       }));
-    return <CollectionSelectRow label={label} icon={icon} name={name} palette={colors}
+    return <GroupedSelectRow label={label} icon={icon} name={name} palette={colors}
       value={pickerValue} options={pickerOptions} multiple={multiple} displayValue={summary} iconChevron
       renderPicker={renderPicker}
       onChange={({ target }) => change(name, multiple
@@ -628,14 +628,14 @@ export function HistoryFilterPanel({
   }
 
   return <View style={styles.filterPanel}>
-    <CollectionGroup palette={colors}>
+    <RowGroup palette={colors}>
       {layout ? selectRow({ name: 'layout', label: copy.layout, icon: actionIcons.grid,
         choices: [{ value: 'grid', label: copy.layoutGrid }, { value: 'list', label: copy.layoutList }] }) : null}
       {selectRow({ name: 'mediaTypes', label: copy.mediaType, icon: actionIcons.funnel,
         choices: mediaTypes, multiple: true })}
       {selectRow({ name: 'mode', label: copy.viewMode, icon: actionIcons.list,
         choices: [{ value: 'activity', label: copy.activity }, { value: 'release', label: copy.release }] })}
-      <CollectionRow label={copy.genre} icon={actionIcons.tag} palette={colors}
+      <GroupedRow label={copy.genre} icon={actionIcons.tag} palette={colors}
         value={hasNativeGenreMenu ? undefined : genreSummary} chevron={!hasNativeGenreMenu && Boolean(groups.length)}
         accessibilityLabel={`${copy.genre}: ${genreSummary}`}
         onPress={!hasNativeGenreMenu && groups.length ? () => setGenreMenu(groups.length === 1 ? groups[0].key : 'groups') : undefined}>
@@ -647,8 +647,8 @@ export function HistoryFilterPanel({
           })),
           onToggle: (_, name) => toggleGenre(name),
         }) : null}
-      </CollectionRow>
-    </CollectionGroup>
+      </GroupedRow>
+    </RowGroup>
     {genreMenu ? <DialogShell title={currentGroup?.label || copy.genre} colors={colors}
       closeLabel={copy.close} onClose={() => setGenreMenu(null)}>
       {currentGroup && groups.length > 1 ? <>
@@ -670,19 +670,19 @@ export function HistoryFilterPanel({
       <DropdownSeparator palette={colors} />
       <DropdownItem label={copy.close} palette={colors} onPress={() => setGenreMenu(null)} />
     </DialogShell> : null}
-    <CollectionGroup title={copy.dateRange} palette={colors}>
+    <RowGroup title={copy.dateRange} palette={colors}>
       {['from', 'to'].map(name => <TrackDateRow key={name} label={copy[name]} icon={actionIcons.calendar}
         value={state[name]} palette={colors} mode={openDate === name ? 'date' : null}
         onModeChange={mode => setOpenDate(mode ? name : null)} onChange={value => change(name, value)}
         renderMonthYear={renderMonthYear} />)}
-    </CollectionGroup>
-    <CollectionGroup palette={colors}>
-      {onSaveView ? <CollectionRow label={copy.saveView} icon={actionIcons.bookmarkPlus} tone="accent" palette={colors}
+    </RowGroup>
+    <RowGroup palette={colors}>
+      {onSaveView ? <GroupedRow label={copy.saveView} icon={actionIcons.bookmarkPlus} tone="accent" palette={colors}
         onPress={() => setNaming(current => !current)} /> : null}
-      {naming && onSaveView ? <CollectionTextRow label={copy.saveViewName} value={viewName}
+      {naming && onSaveView ? <GroupedTextRow label={copy.saveViewName} value={viewName}
         onChangeText={value => setViewName(value.slice(0, 100))} palette={colors} /> : null}
-      <CollectionRow label={copy.clearFilters} icon={actionIcons.x} palette={colors} onPress={onClear} />
-    </CollectionGroup>
+      <GroupedRow label={copy.clearFilters} icon={actionIcons.x} palette={colors} onPress={onClear} />
+    </RowGroup>
     {naming && onSaveView ? <FilterButton label={copy.save} width="full" palette={actions}
       disabled={!viewName.trim()}
       onPress={() => {
