@@ -245,3 +245,7 @@ rg -n "\.year\b|\[:4\]|fromisoformat\(|parse_date\(" src --glob '!**/tests/**'
 If a copy exists, use it, or make the existing one public in its subject
 module. If several private copies exist, consolidate them in one subject
 module rather than adding another.
+
+### Mobile Grid
+
+Use `libraryGridLayout` in `frontend/ui/mediaCardSizing.js`. The browser preference observer lives in `frontend/ui/shelfWidth.web.js` and the account reader in `expo/app/data/useMobileGridLayout.js`. See the [layout register](../ui/component-register.md#choosing-a-card-layout) for consumers.

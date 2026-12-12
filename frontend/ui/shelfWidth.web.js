@@ -14,6 +14,17 @@ const currentWidth = () => shelfCardWidth(
   mobileGridLayout(),
 );
 
+// Collection and Discover grids need the setting itself, independent of shelf size.
+export function useMobileGridLayout() {
+  const [layout, setLayout] = useState(mobileGridLayout);
+  useEffect(() => {
+    const observer = new MutationObserver(() => setLayout(mobileGridLayout()));
+    observer.observe(document.body, { attributes: true, attributeFilter: ['data-mobile-grid'] });
+    return () => observer.disconnect();
+  }, []);
+  return layout;
+}
+
 export function useShelfCardWidth() {
   const [width, setWidth] = useState(currentWidth);
   useEffect(() => {

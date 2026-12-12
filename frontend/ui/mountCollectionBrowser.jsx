@@ -1,3 +1,4 @@
+import { useMobileGridLayout } from './shelfWidth.web';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Pressable, Text, View } from 'react-native';
@@ -67,6 +68,7 @@ function assign(url) {
 }
 
 function Adapter({ host, props }) {
+  const mobileGridLayout = useMobileGridLayout();
   const [palette, setPalette] = useState(readPalette);
   const [model, setModel] = useState(() => props.model || props || { items: [] });
   const [loadingMore, setLoadingMore] = useState(false);
@@ -266,6 +268,7 @@ function Adapter({ host, props }) {
 
   return <>
     <CollectionView
+      mobileGridLayout={mobileGridLayout}
       title=""
       subtitle=""
       items={model.items || []}

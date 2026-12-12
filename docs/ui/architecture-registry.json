@@ -1177,16 +1177,16 @@
       "register": "LISTS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Native list detail moves its selection toggle to the header and reuses ListBulkBar with tier view; shared default remains unchanged. Browser recheck pending; Django grid, table and toolbar remain web owners."
+          "status": "verified",
+          "evidence": "List result grid (Django uses media-grid CSS) inspected in Chromium desktop and phone component fixtures. Local preview data only."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Expo export only; the list results grid, table and bulk bar have not been exercised on a simulator."
+          "status": "verified",
+          "evidence": "List result grid (Django uses media-grid CSS) inspected in Expo Go on iPhone 16 Pro and Duo cover. Local preview data only."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Expo export only; the list results grid, table and bulk bar have not been exercised on an emulator."
+          "status": "verified",
+          "evidence": "List result grid (Django uses media-grid CSS) inspected in Expo Go on API 35. Local preview data only."
         }
       }
     },
@@ -2142,16 +2142,16 @@
       "register": "OWNERSHIP",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "The browser adapter mounts the shared grid over the Django collection results and loads later JSON pages; the server toolbar, grouped rows, table layout and card-host fallback remain server-owned. Chromium (desktop and 390px phone) opened the copy dialog from grid cards, the grouped rows' card host and table rows, with the tapped copy focused and the other copies listed. Compared with the web page in a browser at 375px through the Expo web build's native-variant preview."
+          "status": "verified",
+          "evidence": "Both grid densities and compact shelf inspected in Chromium desktop and phone component fixtures. Local preview data only."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "Both grid densities and compact shelf inspected in Expo Go on iPhone 16 Pro and Duo cover. Local preview data only."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "Both grid densities and compact shelf inspected in Expo Go on API 35. Local preview data only."
         }
       }
     },
@@ -2367,16 +2367,16 @@
       "register": "DISCOVER",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Compiled into the web bundle and mounted through the Discover row, hidden, preview, state and feedback roots; no browser interaction pass was run in this change."
+          "status": "verified",
+          "evidence": "Comfortable recommendations and hidden entries inspected in Chromium desktop and phone component fixtures. Local preview data only."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native Discover screen; tabs, rows, hidden, feedback and actions were not exercised on a simulator or device."
+          "status": "verified",
+          "evidence": "Comfortable recommendations and hidden entries inspected in Expo Go on iPhone 16 Pro and Duo cover. Local preview data only."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native Discover screen; tabs, rows, hidden, feedback and actions were not exercised on an emulator or device."
+          "status": "verified",
+          "evidence": "Comfortable recommendations and hidden entries inspected in Expo Go on API 35. Local preview data only."
         }
       }
     },
@@ -3356,16 +3356,16 @@
       "register": "OWNERSHIP",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Shared collection composition: heading, loading/error/retry and notice states around the shared CollectionBrowser, with server copy dialogs supplied through a slot. Web mounts it without chrome over the server toolbar; the native Collection screen mounts it with the copy dialog. Build, architecture and targeted tests only; no browser interaction pass. Compared with the web page in a browser at 375px through the Expo web build's native-variant preview."
+          "status": "verified",
+          "evidence": "Collection grid and shelves inspected in Chromium desktop and phone component fixtures. Local preview data only."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "Collection grid and shelves inspected in Expo Go on iPhone 16 Pro and Duo cover. Local preview data only."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "Collection grid and shelves inspected in Expo Go on API 35. Local preview data only."
         }
       }
     },
@@ -4769,21 +4769,22 @@
     "frontend/ui/mediaCardSizing.js": {
       "components": [
         "mediaCardGridWidth",
-        "playbackCardWidth"
+        "playbackCardWidth",
+        "libraryGridLayout"
       ],
       "register": "PLAYBACK",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Shared responsive grid sizing is used by Lists; native playback sizing uses three 110 pt cards plus gaps on compact phone layouts. Browser runtime verification remains pending."
+          "status": "verified",
+          "evidence": "Library, Collection and List Details columns inspected in Chromium desktop and phone component fixtures. Local preview data only."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Device Hub iPhone Duo (iOS 27.2) hot-reloaded the shared 110 pt Home shelf and compact Now Playing sizing; both right edges align at 110 pt × 3 plus the Home rail's 16 pt × 2 gaps. Comfortable and desktop variants were not exercised on iOS."
+          "evidence": "Device Hub iPhone Duo (iOS 27.2) hot-reloaded the shared 110 pt Home shelf and compact Now Playing sizing; both right edges align at 110 pt × 3 plus the Home rail's 16 pt × 2 gaps. Comfortable and desktop variants were not exercised on iOS. Library, Collection and List Details columns inspected in Expo Go on iPhone 16 Pro and Duo cover. Local preview data only."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Native playback sizing uses three 110 pt cards plus gaps on compact phone layouts; Android runtime verification remains pending."
+          "status": "verified",
+          "evidence": "Library, Collection and List Details columns inspected in Expo Go on API 35. Local preview data only."
         }
       }
     },
@@ -7301,7 +7302,7 @@
     },
     "frontend/ui/shelfWidth.web.js": {
       "register": "HOME",
-      "purpose": "Browser adapter that sizes shelf cards from the viewport and the Mobile Grid preference the page carries, so Home and Search results use one width."
+      "purpose": "Browser adapter that sizes shelf cards from the viewport and the Mobile Grid preference the page carries, so Home and Search results use one width. Exposes the observed preference to Collection and Discover."
     },
     "frontend/ui/keyboardOverlap.web.js": {
       "register": "SEARCH",

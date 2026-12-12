@@ -1,10 +1,11 @@
 import React, { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { actionIcons } from '../ui/actionIcons';
 import { Badge } from '../ui/Badge';
 import { Icon } from '../ui/Icon';
 import { MediaCard } from '../ui/MediaCard';
 import { RefreshNotice } from '../ui/RefreshNotice';
+import { libraryGridLayout } from '../ui/mediaCardSizing';
 import { Rail } from '../ui/Rail';
 
 const defaultPalette = {
@@ -188,23 +189,16 @@ function DiscoverCard({
 
 const gridGap = 16;
 const mobileGridGap = 12;
-const mobileCardCap = 108;
 const gridMinCardWidth = 180;
-const compactColumns = 3;
 
-export function mediaGridMetrics(width) {
-  if (!width) return { columns: compactColumns, gap: gridGap, cardWidth: undefined };
-  const gap = width <= 768 ? mobileGridGap : gridGap;
+export function mediaGridMetrics(width, mobileGridLayout, viewportWidth = width + 32) {
+  if (!width) return { columns: 3, gap: gridGap, cardWidth: undefined };
   if (width <= 600) {
-    return {
-      columns: compactColumns,
-      gap,
-      cardWidth: Math.min((width - gap * (compactColumns - 1)) / compactColumns, mobileCardCap),
-    };
+    const { width: cardWidth, gap } = libraryGridLayout(Math.min(viewportWidth, 768), mobileGridLayout, width);
+    return { columns: Math.floor((width + gap + 0.01) / (cardWidth + gap)), gap, cardWidth };
   }
-  const columns = width >= 480
-    ? Math.max(1, Math.floor((width + gap) / (gridMinCardWidth + gap)))
-    : compactColumns;
+  const gap = width <= 768 ? mobileGridGap : gridGap;
+  const columns = Math.max(1, Math.floor((width + gap) / (gridMinCardWidth + gap)));
   return { columns, gap, cardWidth: (width - gap * (columns - 1)) / columns };
 }
 
@@ -219,8 +213,10 @@ export function DiscoverRow({
   renderRating,
   renderActionIcon,
   readOnly = false,
+  mobileGridLayout,
   initialGridWidth = 0,
 }) {
+  const { width: viewportWidth } = useWindowDimensions();
   const [gridWidth, setGridWidth] = useState(initialGridWidth || 0);
   const onGridLayout = useCallback(event => {
     const width = event?.nativeEvent?.layout?.width || 0;
@@ -232,7 +228,7 @@ export function DiscoverRow({
   const emptyLabel = row.emptyLabel || (row.continueRow ? copy.rowEmptyContinue : copy.rowEmptyDefault);
   const items = row.items || [];
   const squareRow = items[0]?.mediaType === 'podcast' || items[0]?.mediaType === 'music';
-  const { cardWidth, gap } = mediaGridMetrics(gridWidth);
+  const { cardWidth, gap } = mediaGridMetrics(gridWidth, mobileGridLayout, viewportWidth);
   return <View nativeID={`discover-row-${row.key}`} style={styles.row}>
     <View style={styles.rowHeading}>
       <View style={styles.rowHeadingText}>
@@ -290,8 +286,10 @@ export function DiscoverHidden({
   onRate,
   renderRating,
   renderActionIcon,
+  mobileGridLayout,
   initialGridWidth = 0,
 }) {
+  const { width: viewportWidth } = useWindowDimensions();
   const [gridWidth, setGridWidth] = useState(initialGridWidth || 0);
   const onGridLayout = useCallback(event => {
     const width = event?.nativeEvent?.layout?.width || 0;
@@ -301,7 +299,7 @@ export function DiscoverHidden({
   const copy = copyFor(labels);
   const total = count == null ? entries.length : count;
   const totalLabel = countLabelOverride || countLabel(copy, total);
-  const { cardWidth, gap } = mediaGridMetrics(gridWidth);
+  const { cardWidth, gap } = mediaGridMetrics(gridWidth, mobileGridLayout, viewportWidth);
   if (!entries.length) {
     return <View style={styles.hidden}>
       <View style={styles.hiddenHeading}>
@@ -372,6 +370,7 @@ function ToolbarButton({ label, onPress, disabled, palette, primary = false, chi
 }
 
 export function DiscoverScreen({
+  mobileGridLayout,
   mediaOptions = [],
   selectedMediaType = 'all',
   onSelectMedia,
@@ -419,11 +418,11 @@ export function DiscoverScreen({
       toastStyle={toastStyle} onDismissRefreshStatus={onDismissRefreshStatus}
       onDismissToast={onDismissToast} onUndo={onUndo} />
     {isHidden
-      ? <DiscoverHidden entries={hidden.entries || []} count={hidden.count}
+      ? <DiscoverHidden mobileGridLayout={mobileGridLayout} entries={hidden.entries || []} count={hidden.count}
         countLabel={hidden.countLabel} labels={labels}
         palette={palette} onOpenCard={onOpenCard} onOpenLink={onOpenLink} onAction={onAction}
         onRate={onRate} renderRating={renderRating} renderActionIcon={renderActionIcon} />
-      : <DiscoverRows rows={rows} loading={loading} labels={labels} palette={palette}
+      : <DiscoverRows mobileGridLayout={mobileGridLayout} rows={rows} loading={loading} labels={labels} palette={palette}
         onOpenCard={onOpenCard} onOpenLink={onOpenLink} onAction={onAction} onRate={onRate}
         renderRating={renderRating} renderActionIcon={renderActionIcon} />}
   </View>;

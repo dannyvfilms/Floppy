@@ -18,8 +18,24 @@ test('library grid fits three compact columns at phone width', () => {
   assert.equal(phone.gap, 12);
   assert.ok(phone.width * 3 + phone.gap * 2 <= 390 - 32 + 0.001);
   const narrowPhone = libraryGridLayout(375, 'compact');
-  assert.ok(Math.abs(narrowPhone.width * 3 + narrowPhone.gap * 2 - (375 - 32)) < 0.001);
+  assert.equal(narrowPhone.width, 106);
   const comfortable = libraryGridLayout(390, 'comfortable');
   assert.ok(comfortable.width * 2 + comfortable.gap <= 390 - 32 + 0.001);
   assert.ok(libraryGridLayout(1200).width >= 128);
+});
+
+test('browse grids fit whole cards inside measured phone gutters and side rails', () => {
+  for (const [layout, columns] of [['compact', 3], ['comfortable', 2]]) {
+    for (const viewport of [320, 375, 390, 411.43, 440, 466, 480]) {
+      for (const available of [viewport - 32, viewport - 48.25]) {
+        const { width, gap } = libraryGridLayout(viewport, layout, available);
+        const unused = available - width * columns - gap * (columns - 1);
+        assert.ok(Number.isInteger(width));
+        assert.ok(unused >= 0 && unused < columns);
+      }
+    }
+  }
+  assert.equal(libraryGridLayout(640).width, 108);
+  assert.equal(libraryGridLayout(640, 'comfortable').width, 168);
+  assert.deepEqual(libraryGridLayout(1024), libraryGridLayout(1024, 'comfortable'));
 });

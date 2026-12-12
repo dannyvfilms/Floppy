@@ -1,3 +1,4 @@
+import { useMobileGridLayout } from '../data/useMobileGridLayout';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Linking, Modal, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Screen } from '../components/Screen';
@@ -234,6 +235,7 @@ function DialogFrame({ title, subtitle, onClose, children }) {
 }
 
 export default function ListDetailScreen({ params, onBack, navigate }) {
+  const mobileGridLayout = useMobileGridLayout();
   const { width } = useWindowDimensions();
   const transport = useMemo(
     () => createListTransport(params?.listTransport),
@@ -1286,6 +1288,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
         onUndoFill={undoTierFill}
         onExport={openTierExport}
         onOpenItem={openItem} /></> : <ListResults
+        mobileGridLayout={mobileGridLayout}
         items={visibleItems}
         layout={filters.view}
         sort={filters.sort}
