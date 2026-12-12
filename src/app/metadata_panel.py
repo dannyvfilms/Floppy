@@ -258,8 +258,9 @@ def _custom(ctx):
     return {
         "title": _("Custom Metadata"),
         "help": _(
-            "These overrides only affect this item while Custom is selected as the "
-            "display provider."
+            "Correct or complete this title's metadata. Your edits stay applied "
+            "on top of the provider shown above; fields you leave unchanged "
+            "keep following that provider."
         ),
         "rows": [_form_row(field) for field in form],
         "submit": {

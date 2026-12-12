@@ -238,6 +238,30 @@ class DetailPageTests(FloppyApiTestCase):
 
     @patch(
         "api.fork_views_detail.services.get_media_metadata",
+        return_value={
+            "title": "Movie One",
+            "genres": ["Drama"],
+            "details": {"runtime": "2h"},
+            "related": {},
+        },
+    )
+    def test_provider_edited_genres_overlay_the_detail(self, _metadata):
+        """Fields edited on top of a provider stay applied in the API detail."""
+        item = self.items_by_type[MediaTypes.MOVIE.value][0]
+        item.manual_metadata = {
+            "genres": ["Comedy", "Satire"],
+            "_provider_edit_fields": ["genres"],
+        }
+        item.save(update_fields=["manual_metadata"])
+        response = self.client.get(
+            f"/api/v1/media/{item.media_type}/{item.source}/{item.media_id}/detail/",
+            **self.auth_headers,
+        )
+        body = response.json()
+        self.assertEqual(body["sections"][0]["items"], ["Comedy", "Satire"])
+
+    @patch(
+        "api.fork_views_detail.services.get_media_metadata",
         return_value={"title": "Movie One", "genres": ["Drama"]},
     )
     def test_untracked_signed_in_user_gets_no_other_users_tracking(self, _metadata):

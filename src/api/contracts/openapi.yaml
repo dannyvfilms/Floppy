@@ -260,6 +260,11 @@ paths:
                     type: string
                     description: Private edit URL. Replace {field} with the field
                       name.
+                  editor:
+                    type: object
+                    description: Editable custom-metadata specs and current values
+                      for PATCH on the item metadata route.
+                    additionalProperties: true
                   children:
                     type: object
                     properties:
@@ -482,6 +487,11 @@ paths:
                     type: string
                     description: Private edit URL. Replace {field} with the field
                       name.
+                  editor:
+                    type: object
+                    description: Editable custom-metadata specs and current values
+                      for PATCH on the item metadata route.
+                    additionalProperties: true
           description: ''
         '400':
           content:
@@ -632,6 +642,11 @@ paths:
                     type: string
                     description: Private edit URL. Replace {field} with the field
                       name.
+                  editor:
+                    type: object
+                    description: Editable custom-metadata specs and current values
+                      for PATCH on the item metadata route.
+                    additionalProperties: true
           description: ''
         '400':
           content:
@@ -3577,6 +3592,11 @@ paths:
                     type: string
                     description: Private edit URL. Replace {field} with the field
                       name.
+                  editor:
+                    type: object
+                    description: Editable custom-metadata specs and current values
+                      for PATCH on the item metadata route.
+                    additionalProperties: true
           description: ''
         '404':
           content:
@@ -3865,6 +3885,11 @@ paths:
                     type: string
                     description: Private edit URL. Replace {field} with the field
                       name.
+                  editor:
+                    type: object
+                    description: Editable custom-metadata specs and current values
+                      for PATCH on the item metadata route.
+                    additionalProperties: true
           description: ''
         '404':
           content:
@@ -4273,6 +4298,11 @@ paths:
                     type: string
                     description: Private edit URL. Replace {field} with the field
                       name.
+                  editor:
+                    type: object
+                    description: Editable custom-metadata specs and current values
+                      for PATCH on the item metadata route.
+                    additionalProperties: true
                   children:
                     type: object
                     properties:
@@ -4961,6 +4991,11 @@ paths:
                     type: string
                     description: Private edit URL. Replace {field} with the field
                       name.
+                  editor:
+                    type: object
+                    description: Editable custom-metadata specs and current values
+                      for PATCH on the item metadata route.
+                    additionalProperties: true
           description: ''
       x-required-scope: metadata:read
   /api/v1/media/{media_type}/{source}/{media_id}/progress/:
@@ -5466,6 +5501,11 @@ paths:
                     type: string
                     description: Private edit URL. Replace {field} with the field
                       name.
+                  editor:
+                    type: object
+                    description: Editable custom-metadata specs and current values
+                      for PATCH on the item metadata route.
+                    additionalProperties: true
           description: ''
         '404':
           content:
