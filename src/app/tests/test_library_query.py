@@ -178,6 +178,36 @@ class LastWatchedSortTests(LibraryQueryTestCase):
             [self.active.item_id, self.completed.item_id],
         )
 
+    def test_unplayed_planning_entry_has_no_last_watched_value(self):
+        """A just-added planned entry was never played (#1797).
+
+        Its progress time is its creation time, so it sorts after an entry
+        actually in progress, in both directions, on the SQL and scan paths.
+        """
+        planned_item = Item.objects.create(
+            media_id="last-watched-planned",
+            source=Sources.TMDB.value,
+            media_type=MOVIE,
+            title="Added To Planning Today",
+            image="https://example.com/i.jpg",
+        )
+        planned = self.track(
+            planned_item,
+            status=Status.PLANNING.value,
+            end_date=None,
+            progressed_at=self.now,
+        )
+        for direction in ("desc", "asc"):
+            with self.subTest(direction=direction):
+                executor = LibraryQueryExecutor(
+                    self.user,
+                    _query(sort=SortSpec("last_watched", direction)),
+                )
+                sql_ids = [item.pk for item in executor.page(0, 100).items]
+                scan_ids = [row[-1] for row in executor._scan_ranked]
+                self.assertEqual(sql_ids, scan_ids)
+                self.assertEqual(sql_ids[-1], planned_item.pk)
+
     def test_duplicate_rows_use_the_latest_activity(self):
         """An in-progress row wins over an older completed row for one item."""
         item = Item.objects.create(
