@@ -10483,3 +10483,17 @@ button.tier-label:hover .tier-label-edit, button.tier-label:focus-visible .tier-
 html[data-viewport-inset] {
   background-color: var(--color-sidebar);
 }
+
+/* Unfolded and upright in the installed app, the Duo's clock and Wi-Fi sit in the top
+   right corner, about 16px below the middle of a header that starts at the very top. The
+   system insets that would say so read 0 after a rotation (#2354), so use the pose: drop
+   the header onto their row and keep its controls out from under them. */
+@media (min-width: 600px) and (max-width: 767.98px) and (orientation: portrait) and (display-mode: standalone) {
+  html[data-pose="open-vertical"] {
+    --header-safe-top: 1rem;
+  }
+
+  html[data-pose="open-vertical"] .app-topbar__inner {
+    padding-right: max(1rem, var(--safe-right), 8rem);
+  }
+}

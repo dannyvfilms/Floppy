@@ -187,6 +187,10 @@ The closed front screen is 466 x 678. `window.screen` reports that in every pose
   only) and `html[data-viewport-inset]` paints the canvas in the header's colour (`--color-sidebar`), so the
   header reaches the top of the screen. The header's controls stay in the drawable area. Verified by logic test
   only; on-device confirmation is still needed.
+- **Open and upright in the installed app, the header follows the pose, not the insets (#2354).** The status icons
+  sit about 16px below the middle of a header that starts at y=0, and `env()` reads 0 after a rotation, so the
+  header drops 1rem (`--header-safe-top`) and reserves 8rem at its right whenever `data-pose="open-vertical"` in
+  standalone display mode. Verified from on-device recordings only.
 - **Do not reset a safe-area padding in a size-based rule.** A `padding-right: 1rem` for the closed Duo in landscape
   once pushed the search bar into the rail.
 - To check, use the presets in `src/app/tests/duo_presets.py`. To screenshot a real page in Chrome, give a preset's
