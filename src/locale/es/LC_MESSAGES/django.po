@@ -2253,7 +2253,7 @@ msgstr ""
 "completar esta vista."
 
 #: app/home_presentation.py:149 templates/app/home.html:131
-msgid "Open Home Screen Settings"
+msgid "Configure Home Screen"
 msgstr "Abrir configuración de Inicio"
 
 #: app/local_covers.py:98

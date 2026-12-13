@@ -271,32 +271,53 @@ class UserCardPreviewView(drf_views.APIView):
 
 # /api/v1/user/home-screen/
 class UserHomeScreenView(drf_views.APIView):
-    """Read or save the Home screen sections, headers and media-type chips."""
+    """Read or save the Home screen rows, headers and media-type chips.
+
+    The payload carries the row-centric editor shape (`rows` in global Home
+    order plus per-media-type `media_types` metadata) and, for existing
+    clients, the same rows grouped as legacy `sections`.
+    """
 
     @staticmethod
     def _payload(user):
         from app.icon_specs import icon_spec
-        from users.home_screen import serialize_settings_sections
+        from users.home_screen import (
+            serialize_settings_editor,
+            serialize_settings_sections,
+        )
         from users.media_type_chips import (
             HOME_MEDIA_TYPE_CHIP_TYPES,
             default_media_type_chip_color,
             normalize_media_type_chip_colors,
         )
 
-        sections = serialize_settings_sections(user)
         saved_colors = normalize_media_type_chip_colors(
             user.home_media_type_chip_colors
         )
-        for section in sections:
-            section["icon"] = icon_spec(section["icon_svg"])
-            media_type = section["media_type"]
-            section["media_type_chip_color"] = (
+
+        def chip_color(media_type):
+            return (
                 saved_colors.get(media_type, default_media_type_chip_color(media_type))
                 if media_type in HOME_MEDIA_TYPE_CHIP_TYPES
                 else None
             )
+
+        sections = serialize_settings_sections(user)
+        for section in sections:
+            section["icon"] = icon_spec(section["icon_svg"])
+            section["media_type_chip_color"] = chip_color(section["media_type"])
+
+        editor = serialize_settings_editor(user)
+        for media_type_entry in editor["media_types"]:
+            media_type_entry["icon"] = icon_spec(media_type_entry.pop("icon_svg"))
+            media_type_entry["media_type_chip_color"] = chip_color(
+                media_type_entry["media_type"]
+            )
+
         return {
             "sections": sections,
+            "rows": editor["rows"],
+            "media_types": editor["media_types"],
             "show_media_type_headers": user.home_show_media_type_headers,
             "media_type_chips_enabled": user.home_media_type_chips_enabled,
             "media_type_chip_style": user.home_media_type_chip_style,
@@ -335,7 +356,11 @@ class UserHomeScreenView(drf_views.APIView):
         body = _json_body(request)
         user = request.user
         try:
-            save_home_screen_configuration(user, json.dumps(body.get("sections", [])))
+            if "rows" in body:
+                configuration = {"rows": body.get("rows") or []}
+            else:
+                configuration = body.get("sections", [])
+            save_home_screen_configuration(user, json.dumps(configuration))
         except HomeScreenValidationError as exc:
             return Response({"detail": " ".join(exc.messages)}, status=HTTP.BAD_REQUEST)
         fields = []
@@ -356,11 +381,14 @@ class UserHomeScreenView(drf_views.APIView):
                 user.home_media_type_chip_style = style
                 fields.append("home_media_type_chip_style")
         submitted = {
-            section["media_type"]: section.get("media_type_chip_color")
-            for section in body.get("sections", [])
-            if isinstance(section, dict)
-            and section.get("media_type") in HOME_MEDIA_TYPE_CHIP_TYPES
-            and section.get("media_type_chip_color")
+            entry["media_type"]: entry.get("media_type_chip_color")
+            for entry in [
+                *(body.get("media_types") or []),
+                *(body.get("sections") or []),
+            ]
+            if isinstance(entry, dict)
+            and entry.get("media_type") in HOME_MEDIA_TYPE_CHIP_TYPES
+            and entry.get("media_type_chip_color")
         }
         if submitted:
             colors = normalize_media_type_chip_colors(user.home_media_type_chip_colors)

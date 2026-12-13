@@ -30,7 +30,7 @@ from app.models import (
 )
 from app.providers import services
 from app.services import metadata_resolution
-from app.services.floppy_identity import linked_item_groups
+from app.services.floppy_identity import items_with_linked_peers, linked_item_groups
 from integrations.imports import helpers as import_helpers
 from integrations.models import TraktAccount
 from lists.models import CustomList, CustomListItem, list_membership_item_ids
@@ -124,7 +124,10 @@ def get_public_list_for_item(list_reference, item):
 
 
 def _get_completed_item_ids(user, item_ids):
-    return set(_completed_items(user).filter(pk__in=item_ids).values_list("pk", flat=True))
+    candidate_items = Item.objects.filter(pk__in=item_ids)
+    return set(
+        _completed_candidate_items(user, candidate_items).values_list("pk", flat=True)
+    )
 
 
 def _get_item_last_watched_dates(user, item_ids):
@@ -213,48 +216,160 @@ def _get_item_last_watched_dates(user, item_ids):
     return item_last_watched
 
 
-def _completed_items(user):
-    from django.db.models import Exists, OuterRef
+def _completed_candidate_items(user, candidate_items):
+    """Return the candidate items completed by ``user``, directly or via a linked peer.
 
-    from app.library_query.spec import ROUTING_MODEL
-    from app.library_query.trackers import tracker_sources
+    Work stays bounded by ``candidate_items`` (a displayed page's memberships):
+    linked peers are resolved for those items only, and each media type's
+    tracker lookup is restricted to that expanded set as a subquery, so a
+    huge unrelated library is never scanned. Semantics match the former
+    library-wide query: completed tracker rows (dropped episodes excluded,
+    podcast shows and completed albums included), expanded to live members
+    of the viewer's title groups, intersected back with the candidates.
+    """
     from app.models import Episode, PodcastShowTracker
-    from app.services.floppy_identity import items_with_linked_peers
 
-    completed = Q(pk__in=Episode.objects.filter(
-        related_season__user=user, status=Status.COMPLETED.value, dropped=False,
-    ).values("item_id"))
-    for media_type in MediaTypes.values:
+    expanded = items_with_linked_peers(candidate_items.order_by(), user)
+    media_types = set(
+        expanded.order_by().values_list("media_type", flat=True).distinct()
+    )
+    if not media_types:
+        return Item.objects.none()
+
+    direct_ids = set()
+    for media_type in media_types:
         if media_type == MediaTypes.EPISODE.value:
+            direct_ids.update(
+                Episode.objects.filter(
+                    related_season__user=user,
+                    status=Status.COMPLETED.value,
+                    dropped=False,
+                    item_id__in=expanded.values("pk"),
+                )
+                .order_by()
+                .values_list("item_id", flat=True)
+                .distinct()
+            )
             continue
         try:
             model = apps.get_model("app", media_type)
         except LookupError:
             continue
-        completed |= Q(
-            pk__in=model.objects.filter(
+        direct_ids.update(
+            model.objects.filter(
                 user=user,
                 status=Status.COMPLETED.value,
-            ).values("item_id"),
+                item_id__in=expanded.values("pk"),
+            )
+            .order_by()
+            .values_list("item_id", flat=True)
+            .distinct()
         )
-    show_tracker = PodcastShowTracker.objects.filter(
-        user=user,
-        status=Status.COMPLETED.value,
-        show__podcast_uuid=OuterRef("media_id"),
-        show__source=OuterRef("source"),
+        if media_type == MediaTypes.PODCAST.value:
+            podcasts = expanded.filter(media_type=MediaTypes.PODCAST.value)
+            show_pairs = set(
+                PodcastShowTracker.objects.filter(
+                    user=user,
+                    status=Status.COMPLETED.value,
+                    show__podcast_uuid__in=podcasts.values("media_id"),
+                    show__source__in=podcasts.values("source"),
+                )
+                .order_by()
+                .values_list("show__podcast_uuid", "show__source")
+                .distinct()
+            )
+            if show_pairs:
+                for item_id, media_id, source in podcasts.filter(
+                    media_id__in={uuid for uuid, _source in show_pairs}
+                ).values_list("pk", "media_id", "source"):
+                    if (media_id, source) in show_pairs:
+                        direct_ids.add(item_id)
+        elif media_type == MediaTypes.MUSIC.value:
+            direct_ids.update(_completed_album_item_ids(user, expanded))
+
+    if not direct_ids:
+        return Item.objects.none()
+    direct_items = Item.objects.filter(pk__in=direct_ids)
+    return items_with_linked_peers(direct_items, user).filter(
+        pk__in=candidate_items.values("pk")
     )
-    completed |= Q(pk__in=Item.objects.filter(
-        media_type=MediaTypes.PODCAST.value,
-    ).filter(Exists(show_tracker)).values("pk"))
-    source = tracker_sources(user, MediaTypes.MUSIC.value, ROUTING_MODEL, include_albums=True)[0]
-    completed |= Q(pk__in=source.item_ids(user, Q(status=Status.COMPLETED.value)))
-    return items_with_linked_peers(Item.objects.filter(completed).order_by(), user)
+
+
+def _completed_album_item_ids(user, expanded):
+    """Return expanded music item ids completed through an album tracker.
+
+    Only albums matching the expanded items' MusicBrainz keys (or sharing
+    their release group) are considered, then the shared ``AlbumSource``
+    resolution runs restricted to those albums.
+    """
+    from itertools import batched
+
+    from app.library_query.spec import ROUTING_MODEL
+    from app.library_query.trackers import tracker_sources
+    from app.models import Album
+
+    music_items = list(
+        expanded.filter(
+            media_type=MediaTypes.MUSIC.value, source=Sources.MUSICBRAINZ.value
+        ).values_list("pk", "media_id")
+    )
+    if not music_items:
+        return set()
+    keys = {media_id for _item_id, media_id in music_items if media_id}
+    if not keys:
+        return set()
+    local_ids = {
+        int(key.removeprefix("album-"))
+        for key in keys
+        if key.startswith("album-") and key.removeprefix("album-").isdigit()
+    }
+    matching = Album.objects.filter(
+        Q(musicbrainz_release_id__in=keys)
+        | Q(musicbrainz_release_group_id__in=keys)
+        | Q(pk__in=local_ids)
+    ).values_list("pk", "musicbrainz_release_group_id")
+    album_ids = set()
+    groups = set()
+    for album_id, group_id in matching:
+        album_ids.add(album_id)
+        if group_id:
+            groups.add(group_id)
+    if groups:
+        album_ids.update(
+            Album.objects.filter(musicbrainz_release_group_id__in=groups).values_list(
+                "pk", flat=True
+            )
+        )
+    if not album_ids:
+        return set()
+    source = tracker_sources(
+        user, MediaTypes.MUSIC.value, ROUTING_MODEL, include_albums=True
+    )[0]
+    music_ids = {item_id for item_id, _media_id in music_items}
+    completed = set()
+    for batch in batched(sorted(album_ids), 500):
+        album_item_ids = source.item_ids(
+            user, Q(status=Status.COMPLETED.value, album_id__in=batch)
+        )
+        completed.update(
+            set(album_item_ids.values_list("pk", flat=True)) & music_ids
+        )
+    return completed
 
 
 def _get_list_completed_counts(user, list_ids):
+    list_ids = list(list_ids or [])
+    if not list_ids:
+        return {}
+    candidate_items = Item.objects.filter(
+        pk__in=CustomListItem.objects.filter(
+            custom_list_id__in=list_ids
+        ).values("item_id")
+    )
+    completed = _completed_candidate_items(user, candidate_items)
     return dict(
         CustomListItem.objects.filter(
-            custom_list_id__in=list_ids, item_id__in=_completed_items(user).values("pk"),
+            custom_list_id__in=list_ids, item_id__in=completed.values("pk"),
         )
         .order_by()
         .values("custom_list_id")

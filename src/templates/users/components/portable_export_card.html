@@ -1,0 +1,13 @@
+{% load i18n ui_tags %}
+{# Web-only carve-out: the native app has no binary ZIP save flow yet. #}
+{% translate "Portable export" as portable_title %}
+{% settings_card title=portable_title %}
+<p class="text-sm text-[var(--color-text-muted)]">
+  {% translate "Download a ZIP of plain CSV files for spreadsheets and personal tools: library titles, individual plays, ratings, progress, custom lists and owned media. Each file has a header row and a README explains every column, unit and blank value. This is a separate read-only format; it does not replace the CSV backup and cannot be restored by Floppy." %}
+</p>
+<a href="{% url 'export_portable' %}"
+   class="inline-flex items-center gap-2 px-4 py-2 bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-border)] transition-colors rounded-md text-sm text-[var(--color-text-secondary)]">
+  {% include "app/icons/download.svg" with classes="w-4 h-4" %}
+  {% translate "Download portable export (.zip)" %}
+</a>
+{% endsettings_card %}

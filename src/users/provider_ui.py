@@ -35,8 +35,8 @@ MAX_ACTIVITY_PAGES = 1000
 
 
 FILE_IMPORTS = {
-    "yamtrack": ("import_yamtrack", "yamtrack_csv", ".csv", "Import a Floppy backup (media + lists)", "Select CSV File"),
-    "yamtrack_native": ("import_yamtrack", "yamtrack_csv", ".csv", "Import a CSV exported from Yamtrack (media + lists)", "Select CSV File"),
+    "yamtrack": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", "Import a Floppy backup (media + lists), plain or gzip-compressed", "Select CSV File"),
+    "yamtrack_native": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", "Import a CSV exported from Yamtrack (media + lists), plain or gzip-compressed", "Select CSV File"),
     "hltb": ("import_hltb", "hltb_csv", ".csv", "Import games", "Select CSV File"),
     "playnite": ("import_playnite", "playnite_csv", ".csv", "Import a Playnite library backup", "Select CSV File"),
     "grouvee": ("import_grouvee", "grouvee_json", ".json,.zip", "Import games", "Select File"),

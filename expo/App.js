@@ -206,17 +206,23 @@ export default function App() {
   const ActiveScreen = active ? STACK_SCREENS[active.screen] : TAB_SCREENS[tab];
   const tabParams = tab === 'library' ? { mediaType: libraryType } : undefined;
 
-  return <NativeRoot style={[styles.root, { paddingTop: statusBarInset }]}>
-    <NativeStatusBar backgroundColor={palette.background} />
-    <ShellSlot standalone={active?.screen === 'Onboarding'} overlaySearch={active?.screen === 'Detail'}
+  return <AppFrame standalone={active?.screen === 'Onboarding'} overlaySearch={active?.screen === 'Detail'}
       softScrollEdge={active?.screen === 'Statistics'} active={tab} activeHref={activeHref} canGoBack={Boolean(active) || tab !== 'home'} onBack={back} onNavigate={openTab} onOpenHref={openHref}
       onOpenSearch={params => navigate('Search', params)}
       onOpenSuggestion={item => navigate('Detail', { item })}>
-      <View style={styles.body}>
-        {active
-          ? <ActiveScreen params={active.params} navigate={navigate} onBack={back} />
-          : <ActiveScreen navigate={navigate} params={tabParams} onOpenTab={openTab} />}
-      </View>
+    {active
+      ? <ActiveScreen params={active.params} navigate={navigate} onBack={back} />
+      : <ActiveScreen navigate={navigate} params={tabParams} onOpenTab={openTab} />}
+  </AppFrame>;
+}
+
+// Review routes use this same boundary so safe areas, search and modal hosts
+// respond to the device pose exactly as they do on an authenticated page.
+export function AppFrame({ children, ...shell }) {
+  return <NativeRoot style={[styles.root, { paddingTop: statusBarInset }]}>
+    <NativeStatusBar backgroundColor={palette.background} />
+    <ShellSlot {...shell}>
+      <View style={styles.body}>{children}</View>
     </ShellSlot>
   </NativeRoot>;
 }

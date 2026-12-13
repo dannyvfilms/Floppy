@@ -94,6 +94,34 @@ class CollectionListViewTest(TestCase):
         self.assertEqual(item["card"]["rating"]["label"], "8.5")
         self.assertIn("actions", item["card"])
 
+    def test_browser_item_carries_its_collection_modal_url(self):
+        """Each browser item points at the media page's collection modal for its item."""
+        entry = CollectionEntry.objects.create(
+            user=self.user,
+            item=self.item,
+            media_type="Blu-ray",
+            resolution="1080p",
+        )
+        self.client.login(**self.credentials)
+
+        response = self.client.get(reverse("collection_list"))
+
+        item = response.context["collection_browser_props"]["items"][0]
+        self.assertEqual(item["id"], entry.id)
+        self.assertEqual(
+            item["modalUrl"],
+            reverse(
+                "collection_modal",
+                kwargs={
+                    "source": Sources.TMDB.value,
+                    "media_type": MediaTypes.MOVIE.value,
+                    "media_id": "1234",
+                },
+            ),
+        )
+        # The details href stays available as the secondary action.
+        self.assertTrue(item["href"])
+
     def test_table_layout_uses_the_shared_browser(self):
         """The shared browser owns the table and its paginated JSON pages."""
         CollectionEntry.objects.create(
@@ -1110,6 +1138,67 @@ class CollectionModalViewTest(TestCase):
         self.assertEqual(response.context["entry"], entry)
         self.assertEqual(response.context["existing_entries"].count(), 1)
         self.assertFalse(response.context["form"].instance.pk)
+
+    def test_collection_modal_focuses_the_tapped_copy(self):
+        """entry_id marks that copy focused with its edit form open; others stay listed."""
+        self.client.login(**self.credentials)
+
+        first_entry = CollectionEntry.objects.create(
+            user=self.user,
+            item=self.item,
+            media_type="Blu-ray",
+            resolution="1080p",
+        )
+        second_entry = CollectionEntry.objects.create(
+            user=self.user,
+            item=self.item,
+            media_type="DVD",
+            resolution="480p",
+        )
+
+        response = self.client.get(
+            reverse(
+                "collection_modal",
+                kwargs={
+                    "source": Sources.TMDB.value,
+                    "media_type": MediaTypes.MOVIE.value,
+                    "media_id": "1234",
+                },
+            ),
+            {"entry_id": second_entry.id},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["focus_entry_id"], second_entry.id)
+        self.assertContains(response, 'data-collection-focused-entry="true"', count=1)
+        self.assertContains(
+            response,
+            f'data-collection-entry-id="{second_entry.id}"',
+        )
+        self.assertContains(response, "editing: true", count=1)
+        self.assertContains(response, f'id="collection-edit-form-{first_entry.id}"')
+
+    def test_collection_modal_embedded_omits_its_own_header(self):
+        """The Collection page hosts the dialog, so the fragment drops its title bar."""
+        self.client.login(**self.credentials)
+        url = reverse(
+            "collection_modal",
+            kwargs={
+                "source": Sources.TMDB.value,
+                "media_type": MediaTypes.MOVIE.value,
+                "media_id": "1234",
+            },
+        )
+
+        standalone = self.client.get(url)
+        embedded = self.client.get(url, {"embedded": "1"})
+
+        self.assertContains(standalone, 'class="bg-[var(--color-surface)] p-6 rounded-lg"')
+        self.assertContains(standalone, '@click="collectionOpen = false"')
+        self.assertNotContains(embedded, 'class="bg-[var(--color-surface)] p-6 rounded-lg"')
+        self.assertNotContains(embedded, '@click="collectionOpen = false"')
+        # The shared add/edit forms stay in both.
+        self.assertContains(embedded, 'id="collection-add-form"')
 
     def test_collection_modal_existing_entries_multiple(self):
         """Test modal renders all existing entries for the same item."""

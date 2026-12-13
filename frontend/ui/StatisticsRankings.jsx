@@ -4,7 +4,7 @@ import { actionIcons } from './actionIcons';
 import { HistoryRow } from './HistoryRow';
 import { Icon } from './Icon';
 import { RatingSheet } from './RatingSheet';
-import { distinctArtwork } from './statisticsHighlightScope';
+import { interestRows, timeOrder } from './statisticsInterestRows';
 import { ToolbarMenu } from './StatisticsToolbar';
 
 const ROW_HEIGHT = 76;
@@ -34,7 +34,6 @@ const duration = minutes => {
   const rest = total % 60;
   return hours ? `${hours}h ${String(rest).padStart(2, '0')}min` : `${rest}min`;
 };
-const timeOrder = (a, b) => b.minutes - a.minutes || b.count - a.count || a.title.localeCompare(b.title);
 const platformFamily = title => {
   if (/playstation|\bps[1-5pv]\b/i.test(title)) return 'PlayStation';
   if (/nintendo|\bwii\b|\bgame\s?boy\b|\b(?:snes|nes|3ds|ds)\b/i.test(title)) return 'Nintendo';
@@ -56,29 +55,6 @@ export function StatisticsSectionHeading({ title, subtitle, icon, tint, palette,
     </View>
     {menu}
   </View>;
-}
-
-function interestRows(groups, kinds, contributors) {
-  const merged = new Map();
-  for (const kind of kinds) {
-    for (const row of groups?.[kind] || []) {
-      if (!merged.has(row.group)) merged.set(row.group, { ...row, key: row.group, minutes: 0, count: 0, rows: [] });
-      const match = merged.get(row.group);
-      match.minutes += row.minutes;
-      match.count += row.count;
-      match.rows.push(...row.rows.map(key => contributors[key]).filter(Boolean));
-    }
-  }
-  const ranked = [...merged.values()].sort(timeOrder).slice(0, 20).map(row => {
-    const rows = row.rows.sort(timeOrder).slice(0, 20);
-    const artworkChoices = rows.filter(entry => entry.image);
-    return { ...row, rows, artworkChoices, image: artworkChoices[0]?.image, href: artworkChoices[0]?.href };
-  });
-  return distinctArtwork(ranked).map(row => {
-    const selected = row.artworkChoices.find(choice => choice.image === row.image && choice.href === row.href);
-    return { ...row, landscape: selected?.landscape, artworkTypeLabel: selected?.typeLabel,
-      artworkKind: selected?.kind };
-  });
 }
 
 // One row per media type, from complete totals rather than the ranked titles.
@@ -180,7 +156,7 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
     kinds.some(kind => data.interests?.[key]?.[kind]?.length));
   const activeContent = contentKeys.includes(contentMode) ? contentMode : contentKeys[0];
   const activeInterest = interestKeys.includes(interestMode) ? interestMode : interestKeys[0];
-  const interests = activeInterest ? interestRows(data.interests[activeInterest], kinds, data.contributorRows || {}) : [];
+  const interests = activeInterest ? interestRows(data.interests[activeInterest], kinds, data.contributorRows || {}, activeInterest) : [];
   const total = kinds.reduce((sum, kind) => sum + (data.totals?.[kind] || 0), 0);
   const narrow = width < 370;
   const modeMenu = (id, title, modes, keys, active, change) => <Menu id={id}
@@ -204,6 +180,11 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
         onPress={() => { setDetailOpen(false); onOpenItem({ person: detail.person, href: detail.person.href }); }}>
         <Text style={[styles.profileLink, { color: palette.link }]}>View author {'\u2192'}</Text>
       </Pressable> : null}
+      {detail.studios?.length > 1 ? <>
+        <Text accessibilityRole="header"
+          style={[styles.headingTitle, { color: palette.text }]}>Studios</Text>
+        <Text style={{ color: palette.textSecondary }}>{detail.studios.join(' · ')}</Text>
+      </> : null}
       {detail.rows.length ? <Text accessibilityRole="header"
         style={[styles.headingTitle, { color: palette.text }]}>{detail.heading}</Text> : null}
       <RankedRows rows={detail.rows} palette={palette} narrow testID="stats-ranking-detail" limit={false}
@@ -241,7 +222,8 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
         menu={modeMenu('top-interests', interestsTitle, data.interestModes, interestKeys, activeInterest, setInterestMode)} />
       <RankedRows rows={interests.map(row => ({
         ...row,
-        typeLabel: activeInterest === 'genres' ? (row.artworkTypeLabel || INTEREST_LABELS.genres)
+        typeLabel: activeInterest === 'studios' && row.studioCount > 1 ? `${row.studioCount} Studios`
+          : activeInterest === 'genres' ? (row.artworkTypeLabel || INTEREST_LABELS.genres)
           : activeInterest === 'platforms' ? platformFamily(row.title) : INTEREST_LABELS[activeInterest],
         unit: (INTEREST_UNITS[activeInterest] || 'title') + (row.count === 1 ? '' : 's'),
       }))}
@@ -253,6 +235,7 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
           count: row.count,
           rows: row.rows,
           person: row.person,
+          studios: row.studios,
         })} />
     </View> : null}
     {sheet ? (renderSheet ? renderSheet(sheet) : <RatingSheet open={sheet.open} title={sheet.title} subtitle={sheet.subtitle}

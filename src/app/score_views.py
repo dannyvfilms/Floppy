@@ -135,12 +135,20 @@ def update_media_score(request, media_type, instance_id):
         score,
     )
 
+    # The slot id on the posting page carries the library/route type, while the
+    # score URL now carries the concrete tracking type. For a grouped anime
+    # show (a TV row in the anime bucket) those differ ("tv" vs "anime"), so
+    # render the slot with the library type or its OOB swap target won't match.
+    slot_media_type = media_type
+    if media.item.media_type == MediaTypes.TV.value and media.item.library_media_type:
+        slot_media_type = media.item.library_media_type
+
     chip_html = render_to_string(
         "app/components/detail_score_chip_slot.html",
         {
             "media": media.item,
             "current_instance": media,
-            "media_type": media_type,
+            "media_type": slot_media_type,
             "user": request.user,
             "user_medias": [media],
             "public_view": False,

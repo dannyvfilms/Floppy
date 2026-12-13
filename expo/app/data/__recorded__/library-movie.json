@@ -95,6 +95,7 @@
         "trakt_rating": null,
         "trakt_rating_count": null,
         "url": "/details/tmdb/movie/9400201/sample-movie",
+        "video_format": "",
         "watch_providers": {}
       },
       "item_id": "movie/tmdb/9400201",
@@ -208,6 +209,7 @@
         "trakt_rating": null,
         "trakt_rating_count": null,
         "url": "/details/tmdb/movie/9400202/no-artwork",
+        "video_format": "",
         "watch_providers": {}
       },
       "item_id": "movie/tmdb/9400202",
@@ -319,6 +321,7 @@
         "trakt_rating": null,
         "trakt_rating_count": null,
         "url": "/details/manual/movie/sample-manual-movie/the-long-title-that-wraps-across-several-lines",
+        "video_format": "",
         "watch_providers": {}
       },
       "item_id": "movie/manual/sample-manual-movie",

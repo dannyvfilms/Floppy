@@ -6039,7 +6039,7 @@ msgstr ""
 " populare questa vista."
 
 #: templates/app/home.html:122
-msgid "Open Home Screen Settings"
+msgid "Configure Home Screen"
 msgstr "Aprire le impostazioni della schermata iniziale"
 
 #: templates/app/media_details.html:11

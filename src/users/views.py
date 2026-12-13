@@ -115,8 +115,8 @@ from users.home_screen import (
     get_home_configurable_media_types,
     save_home_screen_configuration,
     search_home_screen_lists,
+    serialize_settings_editor,
     serialize_settings_filter_fields,
-    serialize_settings_sections,
     settings_editor_labels,
     toggle_home_row_direction,
 )
@@ -1207,13 +1207,13 @@ def home_screen(request):
             messages.success(request, "Home screen updated successfully.")
         return redirect("home_screen")
 
-    sections = serialize_settings_sections(request.user)
+    editor = serialize_settings_editor(request.user)
     saved_chip_colors = normalize_media_type_chip_colors(
         request.user.home_media_type_chip_colors
     )
-    for section in sections:
-        media_type = section["media_type"]
-        section["media_type_chip_color"] = (
+    for media_type_entry in editor["media_types"]:
+        media_type = media_type_entry["media_type"]
+        media_type_entry["media_type_chip_color"] = (
             saved_chip_colors.get(
                 media_type,
                 default_media_type_chip_color(media_type),
@@ -1223,14 +1223,15 @@ def home_screen(request):
         )
 
     # Resolve lazy translations while the viewer's language is active.
-    sections = json.loads(json.dumps(sections, cls=DjangoJSONEncoder))
-    # The browser draws section icons from parsed specs, as the API sends them.
-    for section in sections:
-        section["icon"] = icon_spec(section.pop("icon_svg"))
+    editor = json.loads(json.dumps(editor, cls=DjangoJSONEncoder))
+    # The browser draws the media-type icons from parsed specs, as the API sends them.
+    for media_type_entry in editor["media_types"]:
+        media_type_entry["icon"] = icon_spec(media_type_entry.pop("icon_svg"))
 
     context = {
         "home_screen_props": {
-            "sections": sections,
+            "rows": editor["rows"],
+            "mediaTypes": editor["media_types"],
             "showMediaTypeHeaders": request.user.home_show_media_type_headers,
             "mediaTypeChipsEnabled": request.user.home_media_type_chips_enabled,
             "mediaTypeChipStyle": request.user.home_media_type_chip_style,
@@ -1997,6 +1998,20 @@ def preferences(request):
             if request.user.show_recommendations != show_recommendations:
                 request.user.show_recommendations = show_recommendations
                 fields_to_update.append("show_recommendations")
+
+        show_library_progress_controls_raw = request.POST.get(
+            "show_library_progress_controls"
+        )
+        if show_library_progress_controls_raw is not None:
+            show_library_progress_controls = show_library_progress_controls_raw == "1"
+            if (
+                request.user.show_library_progress_controls
+                != show_library_progress_controls
+            ):
+                request.user.show_library_progress_controls = (
+                    show_library_progress_controls
+                )
+                fields_to_update.append("show_library_progress_controls")
 
         if (
             quick_season_update_mobile is not None

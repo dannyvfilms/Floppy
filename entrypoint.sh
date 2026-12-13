@@ -472,6 +472,11 @@ export FLOPPY_CELERY_QUEUES="${FLOPPY_CELERY_QUEUES:-celery}"
 export FLOPPY_CELERY_ROLE="${FLOPPY_CELERY_ROLE:-background}"
 export FLOPPY_START_INTERACTIVE_WORKER="${FLOPPY_START_INTERACTIVE_WORKER:-true}"
 export FLOPPY_START_DISCOVER_WORKER="${FLOPPY_START_DISCOVER_WORKER:-true}"
+case "${FLOPPY_MCP_HTTP_ENABLED:-false}" in
+    true|TRUE|True|1|yes|YES) FLOPPY_MCP_HTTP_ENABLED=true ;;
+    *) FLOPPY_MCP_HTTP_ENABLED=false ;;
+esac
+export FLOPPY_MCP_HTTP_ENABLED
 
 # Record what this boot decided. A later `docker exec ... floppy_preflight`
 # does not inherit the exports above, so without this it would re-probe the

@@ -374,7 +374,7 @@ def _resolve_mal_from_provider_link(provider, provider_media_id, season_number, 
     if not provider_media_id or season_number is None or episode_number is None:
         return None, None
 
-    link = (
+    links = sorted(
         ItemProviderLink.objects.filter(
             provider=provider,
             provider_media_type=MediaTypes.TV.value,
@@ -382,10 +382,16 @@ def _resolve_mal_from_provider_link(provider, provider_media_id, season_number, 
             season_number=season_number,
             item__source=Sources.MAL.value,
             item__media_type=MediaTypes.ANIME.value,
-        )
-        .select_related("item")
-        .first()
+        ).select_related("item"),
+        key=lambda link: (int(link.episode_offset or 0), link.item_id),
     )
+    # Several MAL entries can share one grouped season at different offsets;
+    # the episode belongs to the last entry whose offset precedes it. The
+    # caller still checks the mapped episode against that entry's total.
+    link = None
+    for candidate in links:
+        if int(candidate.episode_offset or 0) < episode_number:
+            link = candidate
     if link is None:
         return None, None
 
@@ -707,9 +713,9 @@ def grouped_sync_entries(user, tv=None, mapping_issues=None, progress_callback=N
                     item.season_number,
                     item.episode_number,
                 )
-                # One link can cover only the first cour of a split season.
-                # An episode past that entry's end belongs to a later cour,
-                # which only AniBridge knows.
+                # A link covers only its own cour of a split season. An
+                # episode past that entry's end falls back to AniBridge,
+                # which knows the later cours.
                 link_metadata = mal_id and mal_metadata(str(mal_id))
                 total = link_metadata and link_metadata.get("max_progress")
                 if not link_metadata or (total and episode_number > total):
