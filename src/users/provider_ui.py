@@ -47,6 +47,9 @@ FILE_IMPORTS = {
     "wetrakr": ("import_wetrakr", "wetrakr_export", ".zip,.csv",
                 "Upload the .zip from a WeTrakr data export, or its tracklog, ratings, notes and lists .csv files. Importing lists replaces any lists previously imported from WeTrakr.",
                 "Select File", {"fields": ("mode",), "multiple": True}),
+    "letterboxd": ("import_letterboxd", "letterboxd_export", ".zip,.csv",
+                "Upload the .zip from a Letterboxd data export, or its diary, watched, ratings, reviews and watchlist .csv files. Watched films, diary dates, ratings, reviews, tags, watchlist and lists are imported; films are matched by title and year, and anything ambiguous is skipped with a warning. Importing lists replaces any lists previously imported from Letterboxd.",
+                "Select File", {"fields": ("mode",), "multiple": True}),
     "hardcover": ("import_hardcover", "hardcover_csv", ".csv", "Import from Hardcover export (Account -> Export Data)", "Select CSV File", {
         "auto": False, "submit": "Save",
         "text_fields": (("hardcover_api_key", "Hardcover API Key", "password", "Optional: also settable in Providers > Hardcover > Connection", False),)}),
