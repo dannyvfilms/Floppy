@@ -4966,3 +4966,11 @@ button.tier-label:focus-visible .tier-label-edit {
      cannot block it. */
   z-index: 11;
 }
+
+/* An installed iOS PWA can come back from a rotation with a window shorter than the
+   large viewport, drawn lower by the difference (pose.web.js sets data-viewport-inset
+   to that many pixels). The strip above it is painted with the canvas colour, so give
+   it the header's: the header then reaches the top of the screen. */
+html[data-viewport-inset] {
+  background-color: var(--color-sidebar);
+}

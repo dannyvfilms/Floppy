@@ -86,9 +86,29 @@ function syncDebug() {
   else delete root.dataset.poseDebug;
 }
 
+// After a rotation an installed iOS PWA can keep a window shorter than the
+// large viewport (inner 951x587 while 100lvh is 669) and draw it that much
+// lower; the strip above it is painted with the page's canvas colour. The
+// difference is the only signal: getBoundingClientRect still says top 0.
+function viewportInset() {
+  if (!document.body || typeof document.createElement !== 'function') return 0;
+  const standalone = window.navigator?.standalone || window.matchMedia?.('(display-mode: standalone)')?.matches;
+  if (!standalone) return 0;
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:100lvh;visibility:hidden;pointer-events:none';
+  document.body.appendChild(probe);
+  const lvh = probe.offsetHeight;
+  probe.remove();
+  const gap = lvh - window.innerHeight;
+  return gap >= 4 ? gap : 0;
+}
+
 function apply() {
   const pose = currentPose();
   const root = document.documentElement;
+  const inset = viewportInset();
+  if (inset) root.dataset.viewportInset = String(inset);
+  else delete root.dataset.viewportInset;
   if (root.dataset.pose !== pose.key) {
     root.dataset.pose = pose.key;
     root.dataset.poseFold = pose.fold;

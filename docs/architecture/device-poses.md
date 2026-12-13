@@ -180,6 +180,13 @@ The closed front screen is 466 x 678. `window.screen` reports that in every pose
   the pose until size+orientation are stable through a rotation, and retains
   the last settled fold across an orientation flip when the short side moved
   by no more than the insets in play (a rotation does not fold the hinge).
+- **The strip above a shifted window (#2354).** The recordings show the inset window is also *drawn lower*:
+  `getBoundingClientRect` still says the header is at y=0, but 100lvh (669) exceeds `innerHeight` (587) and the
+  header renders that many pixels down, with the page's canvas colour in the gap, so the bar looks like it stops
+  short of the top. The difference is the only signal. `pose.web.js` sets `data-viewport-inset` (the gap in px, standalone
+  only) and `html[data-viewport-inset]` paints the canvas in the header's colour (`--color-sidebar`), so the
+  header reaches the top of the screen. The header's controls stay in the drawable area. Verified by logic test
+  only; on-device confirmation is still needed.
 - **Do not reset a safe-area padding in a size-based rule.** A `padding-right: 1rem` for the closed Duo in landscape
   once pushed the search bar into the rail.
 - To check, use the presets in `src/app/tests/duo_presets.py`. To screenshot a real page in Chrome, give a preset's
