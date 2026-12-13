@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -312,4 +313,28 @@ test('selection requires a changed render site bound to the catalog module', () 
 
 test('literal spread overrides do not bypass the interaction contract', () => {
   assert.deepEqual(controlDebt('<Button {...{tone:"neon"}}/>'), ['action']);
+});
+
+test('dashboard inventory retains existing debt and connects live demos to owners and screens', () => {
+  const report = JSON.parse(execFileSync('python3', ['scripts/expo_dashboard.py', '--worktree', '--json'], {
+    encoding: 'utf8', maxBuffer: 12 * 1024 * 1024,
+  }));
+  const gallery = report.rows.find(row => row.path === 'frontend/ui/InteractionGallery.jsx');
+  const used = new Set(gallery.uses.filter(u => u.kind === 'render').map(u => u.id));
+  assert.deepEqual(gallery.findings, []);
+  const demos = Object.entries(report.patterns).filter(([, pattern]) => pattern.gallery);
+  assert.deepEqual([...new Set(demos.map(([, p]) => p.gallery))].sort(), ['feedback','group','rating']);
+  for (const [id] of demos) assert.ok(used.has(id), id);
+  assert.ok(report.screens.includes('detail'));
+  assert.equal(new Set(report.rows.map(r => r.path)).size, report.rows.length);
+  for (const row of report.rows) {
+    assert.ok(row.screens.every(key => report.screens.includes(key)));
+    for (const item of [...row.uses, ...row.findings]) {
+      assert.ok(report.patterns[item.id] && item.line > 0);
+      assert.ok(!Object.hasOwn(item, 'source'));
+    }
+  }
+  const count = report.rows.reduce((sum, row) => sum + row.findings.length, 0);
+  assert.equal(Object.values(report.counts).reduce((a, b) => a + b, 0), count);
+  assert.ok(report.rows.some(row => row.reach.Web && row.reach.iOS && row.reach.Android));
 });

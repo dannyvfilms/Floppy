@@ -13,7 +13,11 @@ UI interaction selection starts at `npm run ui:find`. The patterns in
 `docs/ui/architecture-registry.json` drive `scripts/ui_patterns.mjs`, called by
 `scripts/check_ui_architecture.mjs`. Django fallback starts are parsed by
 `scripts/ui_template_controls.py`. `scripts/expo_dashboard.py` joins scan results
-to page reach and source-map IDs for `npm run ui:inventory`. See `docs/architecture/ui-modernization.md`.
+to page reach and source-map IDs for `npm run ui:inventory`.
+`frontend/ui/InteractionGallery.jsx` supplies the production examples shared
+by `frontend/ui/mountInteractionGallery.web.js` and
+`expo/app/routes/interaction-preview.jsx`. `expo/app/components/PreviewFrame.jsx`
+uses the signed-in shell. See `docs/architecture/ui-modernization.md`.
 
 ## Where things live
 

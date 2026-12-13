@@ -11,7 +11,7 @@ python3 scripts/expo_dashboard.py --serve
 ```
 
 Open <http://127.0.0.1:8765>. By default it reads the `latest` branch from git, so a commit that
-reaches `latest` appears on the open page within a few seconds. It needs only Python 3.
+reaches `latest` appears on the open page within a few seconds. Use Python 3, Node and the locked root npm dependencies.
 
 | Option | Effect |
 | --- | --- |
@@ -22,6 +22,39 @@ reaches `latest` appears on the open page within a few seconds. It needs only Py
 | (no `--serve`) | Write a one-off snapshot to `.floppy/expo-dashboard.html` and open it. |
 
 The script is `scripts/expo_dashboard.py` with its page in `scripts/expo_dashboard.template.html`.
+
+## Component gallery and interaction inventory
+
+Open the disclosure below the summary. Start with a family, choose a screen,
+then switch between candidates and canonical sites. The dashboard shows the
+owner, example, matching files, source lines and platform reach. A candidate
+is a place to inspect. Inferred screens share a register with a page root or
+a parent template. A shared file counts once in the global total and can
+appear on several screens. Use **unplaced** for missing ownership links.
+The same data is available through `npm run --silent ui:inventory -- --json`.
+
+The report scans the selected ref as data. The gallery always bundles this
+checkout’s React components and browser styles. Reload the served page or
+regenerate the snapshot after changing those modules. The report never
+executes code from the selected ref. Live inventory changes reset demo values.
+
+The `gallery` property in the interaction catalog identifies the matching
+example. Choose a family to open it or switch examples directly. From `expo/`
+run `EXPO_PUBLIC_INTERACTION_PREVIEW=group npx expo start` in development.
+Use `rating` or `feedback` to start in a different example. The native route
+uses AppFrame and Screen with real insets. Standalone mode omits the signed-in
+shell and is unsuitable for page comparisons.
+
+| Example | Try |
+| --- | --- |
+| group | Clear the required name, change visibility, lock and unlock editing. |
+| rating | Select a half star, clear the rating, format notes and preview the draft. |
+| feedback | Retry after an error and switch among saving, saved and ready states. |
+
+These are local examples. Verify actual network writes, permission gates,
+theme variants and device poses on the owning screen. Keep new examples in
+`frontend/ui/InteractionGallery.jsx`, add the catalog mapping and exercise
+both hosts. The inventory is a developer tool and never enters app data.
 
 ## What the bars mean
 
@@ -67,8 +100,8 @@ The rule is repeated in [the register's maintenance section](component-register.
 
 - Sizes count non-comment lines. Components are detected from imports and JSX, not by running the app.
 - The tree stops at another page's screen, so shared screen helpers are listed once under the page that owns them.
-- It does not read the web side's server templates, so it cannot show how much of a legacy page's
-  web counterpart is still server-rendered; it only marks pages with no web adapter.
+- Server controls enter the interaction inventory. Page conversion bars still measure
+  the native tree only. Conditional templates and dynamic imports require review.
 - Sign-offs come from the ref being read. A line added on a branch shows after it reaches `latest`,
   or immediately with `--worktree` on that branch.
-- This tool can be removed once the Expo migration is finished.
+- The component gallery and inventory remain useful after native sign-off.
