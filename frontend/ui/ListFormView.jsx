@@ -1,10 +1,12 @@
-import { Modal } from './Modal';
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { RowGroup, GroupedTextRow, GroupedSelectRow, GroupedSwitchRow } from './GroupedRows';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { RowGroup, GroupedRow, GroupedTextRow, GroupedSelectRow, GroupedSwitchRow, GroupHeading } from './GroupedRows';
 import { Badge } from './Badge';
 import { Button } from './Button';
-import { FormError, FormHeader, FormTextField } from './MediaCardFormControls';
+import { Dialog } from './controls/Dialog';
+import { Chip } from '../settings/Chip';
+import { ConfirmDialog } from '../settings/ConfirmDialog';
+import { FormError } from './MediaCardFormControls';
 
 const DEFAULT_PALETTE = {
   background: '#18181b',
@@ -90,6 +92,16 @@ function badgePalette(colors) {
   };
 }
 
+function chipPalette(colors) {
+  return {
+    badgeBorder: colors.border,
+    badgeBackground: colors.surfaceStrong,
+    badgeText: colors.textSecondary,
+    badgeHover: colors.surfaceMuted,
+    focusStyle: colors.focusStyle,
+  };
+}
+
 function normalizeTag(text) {
   return String(text || '').trim().replace(/\s+/g, ' ');
 }
@@ -145,6 +157,18 @@ function UsernameAdder({ role, colors, labels, onAdd }) {
   </View>;
 }
 
+function MemberRow({ member, colors, badges, copy, onRemove }) {
+  const roleLabel = member.role === 'owner' ? copy.owner
+    : member.role === 'viewer' ? copy.viewer : copy.collaborator;
+  return <GroupedRow label={member.name} value={member.handle || undefined} palette={colors}>
+    <View style={styles.rowControls}>
+      <Badge label={roleLabel} tone={member.role === 'owner' ? 'indigo' : 'outline'} palette={badges} />
+      {member.role !== 'owner' ? <Button label={copy.remove} tone="ghost-danger"
+        onPress={() => onRemove(member.id)} palette={colors} /> : null}
+    </View>
+  </GroupedRow>;
+}
+
 export function ListForm({
   mode = 'create',
   renderSheet,
@@ -164,6 +188,7 @@ export function ListForm({
   const colors = mergePalette(palette);
   const copy = mergeLabels(suppliedLabels);
   const badges = badgePalette(colors);
+  const chips = chipPalette(colors);
   const [name, setName] = useState(list.name || '');
   const [description, setDescription] = useState(list.description || '');
   const [visibility, setVisibility] = useState(
@@ -218,9 +243,41 @@ export function ListForm({
   const title = isEdit ? copy.editTitle : copy.createTitle;
   const visibilityHelp = visibility === 'public' ? copy.publicHelp
     : visibility === 'unlisted' ? copy.unlistedHelp : copy.privateHelp;
-  // The native host owns the close control. Keep one form body for both hosts.
-  const body = <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled
-    style={renderSheet ? styles.sheetScroll : styles.scroll} contentContainerStyle={styles.body}>
+  // Same footer as the Collection and Tracking editors: a quiet Cancel beside
+  // the one full-width primary action, outside the scroll so it stays with
+  // the keyboard. Delete is a quiet danger action of its own, never a second primary.
+  const ghostPalette = { ...colors, ghost: {
+    background: 'transparent', pressed: colors.surfaceStrong, hovered: colors.surfaceStrong,
+    text: colors.textSecondary, border: colors.border,
+  } };
+  const footer = <View style={[styles.footer, { borderColor: colors.border }]}>
+    <View style={styles.footerButton}><Button label={copy.cancel} tone="ghost" size="lg" width="full"
+      onPress={onClose} palette={ghostPalette} /></View>
+    <View style={styles.footerButton}><Button label={isEdit ? copy.submitEdit : copy.submitCreate}
+      size="lg" width="full" busy={pending} disabled={pending} onPress={submit} palette={colors} /></View>
+  </View>;
+  const confirm = <ConfirmDialog visible={confirmDelete} title={copy.delete}
+    message={copy.deleteConfirm} confirmLabel={copy.deleteYes} cancelLabel={copy.cancel}
+    busy={pending} palette={colors} onCancel={() => setConfirmDelete(false)}
+    onConfirm={() => onDelete?.(list)} />;
+  // A modal cannot stack over the presentation sheet (the sheet's portal
+  // paints over a React Native Modal on web, and the native sheet owns its
+  // canvas), so the sheet path confirms inline, under the Delete action it
+  // came from. The fallback Dialog path uses the shared ConfirmDialog.
+  const inlineConfirm = confirmDelete ? <View style={[styles.confirm, { borderColor: colors.danger }]}>
+    <Text accessibilityLiveRegion="polite" style={[styles.confirmText, { color: colors.text }]}>
+      {copy.deleteConfirm}
+    </Text>
+    <View style={styles.confirmActions}>
+      <View style={styles.footerButton}><Button label={copy.cancel} tone="surface" size="lg" width="full" disabled={pending}
+        onPress={() => setConfirmDelete(false)} palette={colors} /></View>
+      <View style={styles.footerButton}><Button label={copy.deleteYes} tone="danger-solid" size="lg" width="full" busy={pending} disabled={pending}
+        onPress={() => onDelete?.(list)} palette={colors} /></View>
+    </View>
+  </View> : null;
+  // The native host owns the close control. Keep one form body for both hosts:
+  // the sheet scrolls it above the footer, the fallback Dialog scrolls it too.
+  const body = <View style={styles.body}>
     <RowGroup palette={colors}>
       <GroupedTextRow label={copy.name} required value={name} onChangeText={setName}
         error={errors.name} palette={colors} />
@@ -235,14 +292,16 @@ export function ListForm({
     </RowGroup>
     <Text style={[styles.help, { color: colors.textMuted }]}>{visibilityHelp}</Text>
 
-    {isLinkVisible ? <View style={[styles.panel, { backgroundColor: colors.surfaceStrong }]}>
-      <FormTextField label={copy.publicSlug} value={publicSlug} onChangeText={setPublicSlug}
-        error={errors.publicSlug} help={copy.publicSlugHelp} palette={colors} />
-      <Text style={[styles.help, { color: colors.textMuted }]}>
-        {currentUrl ? `${copy.currentUrl} ${currentUrl}` : copy.saveForUrl}
-      </Text>
-      {urlPrefix ? <Text style={[styles.help, { color: colors.textMuted }]}>{urlPrefix}</Text> : null}
-    </View> : null}
+    {isLinkVisible ? <RowGroup palette={colors}>
+      <View style={styles.groupPad}>
+        <GroupedTextRow label={copy.publicSlug} value={publicSlug} onChangeText={setPublicSlug}
+          error={errors.publicSlug} palette={colors} />
+        <Text style={[styles.help, { color: colors.textMuted }]}>{copy.publicSlugHelp}</Text>
+        <Text style={[styles.help, { color: colors.textMuted }]}>
+          {currentUrl ? `${copy.currentUrl} ${currentUrl}` : urlPrefix || copy.saveForUrl}
+        </Text>
+      </View>
+    </RowGroup> : null}
 
     <RowGroup palette={colors}>
       <GroupedSwitchRow label={copy.includeNotes} value={includeNotes} disabled={!isLinkVisible}
@@ -255,121 +314,95 @@ export function ListForm({
         onValueChange={setIsSmart} palette={colors} />
     </RowGroup>
 
-    <View style={styles.field}>
-      <FormTextField label={copy.tags} value={tagText} onChangeText={setTagText}
-        help={copy.tagsHelp} error={errors.tags} palette={colors} />
-      {tags.length ? <View style={styles.chipRow}>
-        {tags.map(tag => <Badge key={tag} label={tag} tone="outline" palette={badges} />)}
-      </View> : null}
-      {availableTags.length ? <View style={styles.field}>
-        <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.tagSuggestions}</Text>
-        <View style={styles.chipRow}>
-          {availableTags.map(tag => <Badge key={tag} label={`+ ${tag}`} tone="outline"
-            palette={badges} onPress={() => addTag(tag)} />)}
-        </View>
-      </View> : null}
-    </View>
-
-    <View style={styles.field}>
-      <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.collaborators}</Text>
-      <Text style={[styles.help, { color: colors.textMuted }]}>{copy.collaboratorsHelp}</Text>
-      {members.filter(member => member.role !== 'viewer').map(member => <View key={member.id} style={[styles.memberRow, { borderColor: colors.border }]}>
-        <View style={styles.memberCopy}>
-          <Text style={[styles.memberName, { color: colors.text }]}>{member.name}</Text>
-          {member.handle ? <Text style={[styles.help, { color: colors.textMuted }]}>{member.handle}</Text> : null}
-        </View>
-        <Badge label={member.role === 'owner'
-          ? copy.owner
-          : member.role === 'viewer' ? copy.viewer : copy.collaborator}
-          tone={member.role === 'owner' ? 'indigo' : 'outline'} palette={badges} />
-        {member.role !== 'owner' ? <Button label={copy.remove} tone="ghost-danger"
-          onPress={() => removeMember(member.id)} palette={colors} /> : null}
-      </View>)}
-      {availablePeople.length ? <View style={styles.field}>
-        <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.addCollaborator}</Text>
-        <View style={styles.chipRow}>
-          {availablePeople.map(person => <Badge key={person.id} label={`+ ${person.name}`}
-            tone="outline" palette={badges} onPress={() => addMember(person.name)} />)}
-        </View>
-      </View> : null}
-      <UsernameAdder role="collaborator" colors={colors} labels={copy} onAdd={addMember} />
-    </View>
-
-    <View style={styles.field}>
-      <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.viewers}</Text>
-      <Text style={[styles.help, { color: colors.textMuted }]}>{copy.viewersHelp}</Text>
-      {members.filter(member => member.role === 'viewer').map(member =>
-        <View key={member.id} style={[styles.memberRow, { borderColor: colors.border }]}>
-          <View style={styles.memberCopy}>
-            <Text style={[styles.memberName, { color: colors.text }]}>{member.name}</Text>
-            {member.handle ? <Text style={[styles.help, { color: colors.textMuted }]}>{member.handle}</Text> : null}
+    <RowGroup palette={colors}>
+      <View style={styles.groupPad}>
+        <GroupedTextRow label={copy.tags} value={tagText} onChangeText={setTagText} multiline
+          error={errors.tags} palette={colors} />
+        <Text style={[styles.help, { color: colors.textMuted }]}>{copy.tagsHelp}</Text>
+        {tags.length ? <View style={styles.chipRow}>
+          {tags.map(tag => <Badge key={tag} label={tag} tone="outline" palette={badges} />)}
+        </View> : null}
+        {availableTags.length ? <View style={styles.field}>
+          <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.tagSuggestions}</Text>
+          <View style={styles.chipRow}>
+            {availableTags.map(tag => <Chip key={tag} label={`+ ${tag}`} pill palette={chips}
+              onPress={() => addTag(tag)} />)}
           </View>
-          <Badge label={copy.viewer} tone="outline" palette={badges} />
-          <Button label={copy.remove} tone="ghost-danger"
-            onPress={() => removeMember(member.id)} palette={colors} />
-        </View>)}
-      {availablePeople.length ? <View style={styles.chipRow}>
-        {availablePeople.map(person => <Badge key={`view-${person.id}`} label={`+ ${person.name}`}
-          tone="outline" palette={badges} onPress={() => addMember(person.name, 'viewer')} />)}
-      </View> : null}
-      <UsernameAdder role="viewer" colors={colors} labels={copy} onAdd={addMember} />
+        </View> : null}
+      </View>
+    </RowGroup>
+
+    <View style={styles.field}>
+      <GroupHeading title={copy.collaborators} palette={colors} />
+      <Text style={[styles.help, { color: colors.textMuted }]}>{copy.collaboratorsHelp}</Text>
+      <RowGroup palette={colors}>
+        {members.filter(member => member.role !== 'viewer').map(member =>
+          <MemberRow key={member.id} member={member} colors={colors} badges={badges} copy={copy}
+            onRemove={removeMember} />)}
+        {availablePeople.length ? <View style={styles.groupPad}>
+          <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.addCollaborator}</Text>
+          <View style={styles.chipRow}>
+            {availablePeople.map(person => <Chip key={person.id} label={`+ ${person.name}`} pill
+              palette={chips} onPress={() => addMember(person.name)} />)}
+          </View>
+        </View> : null}
+        <UsernameAdder role="collaborator" colors={colors} labels={copy} onAdd={addMember} />
+      </RowGroup>
+    </View>
+
+    <View style={styles.field}>
+      <GroupHeading title={copy.viewers} palette={colors} />
+      <Text style={[styles.help, { color: colors.textMuted }]}>{copy.viewersHelp}</Text>
+      <RowGroup palette={colors}>
+        {members.filter(member => member.role === 'viewer').map(member =>
+          <MemberRow key={member.id} member={member} colors={colors} badges={badges} copy={copy}
+            onRemove={removeMember} />)}
+        {availablePeople.length ? <View style={styles.groupPad}>
+          <View style={styles.chipRow}>
+            {availablePeople.map(person => <Chip key={`view-${person.id}`} label={`+ ${person.name}`} pill
+              palette={chips} onPress={() => addMember(person.name, 'viewer')} />)}
+          </View>
+        </View> : null}
+        <UsernameAdder role="viewer" colors={colors} labels={copy} onAdd={addMember} />
+      </RowGroup>
     </View>
 
     <FormError message={errors.form} palette={colors} />
 
-    {isEdit && confirmDelete ? <View style={[styles.confirm, { borderColor: colors.danger }]}>
-      <Text style={[styles.confirmText, { color: colors.danger }]}>{copy.deleteConfirm}</Text>
-      <View style={styles.actions}>
-        <Button label={copy.deleteYes} tone="danger-solid" onPress={() => onDelete?.(list)} />
-        <Button label={copy.cancel} tone="surface" onPress={() => setConfirmDelete(false)} />
-      </View>
-    </View> : null}
-
-    <View style={styles.actions}>
-      <Button label={isEdit ? copy.submitEdit : copy.submitCreate} tone="primary"
-        busy={pending} disabled={pending} onPress={submit} palette={colors} />
-      <Button label={copy.cancel} tone="surface" onPress={onClose} palette={colors} />
-      {isEdit ? <Button label={copy.delete}
-        tone={canDelete ? 'danger-solid' : 'surface'} disabled={!canDelete || pending}
+    {isEdit ? <View style={styles.deleteRow}>
+      <Button label={copy.delete} tone="ghost-danger" disabled={!canDelete || pending}
         accessibilityLabel={canDelete ? copy.delete : `${copy.delete} (${copy.owner} only)`}
-        onPress={() => setConfirmDelete(true)} palette={colors} /> : null}
-    </View>
-  </ScrollView>;
-  if (renderSheet) return renderSheet({ open: true, title, onClose, editor: true, children: body });
-  return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-    <View style={styles.overlay}>
-      <Pressable accessible={false} accessibilityLabel={copy.close} onPress={onClose}
-        style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0, 0, 0, 0.65)' }]} />
-      <View accessibilityViewIsModal role="dialog" accessibilityLabel={title}
-        style={[styles.dialog, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <View style={styles.headerBlock}>
-          <FormHeader title={title} closeLabel={copy.close}
-            onClose={onClose} palette={colors} />
-        </View>
-        {body}
-      </View>
-    </View>
-  </Modal>;
+        onPress={() => setConfirmDelete(true)} palette={colors} />
+    </View> : null}
+  </View>;
+  // The sheet measures its content, so the footer rides at the end of the
+  // scroll there (the TrackForm sheet pattern); the Dialog host has a bounded
+  // height and pins the same footer through its actions slot.
+  if (renderSheet) return renderSheet({ open: true, title, onClose, editor: true, children: <>
+    <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled
+      style={styles.sheetScroll}>{body}{inlineConfirm}{footer}</ScrollView>
+  </> });
+  return <Dialog open title={title} closeLabel={copy.close} onClose={onClose} palette={colors} actions={footer}>
+    {body}
+    {confirm}
+  </Dialog>;
 }
 
 const styles = StyleSheet.create({
-  usernameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  usernameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
   usernameInput: { flex: 1, minWidth: 0, minHeight: 40, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, fontSize: 14 },
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
-  dialog: { width: '100%', maxWidth: 640, maxHeight: '92%', borderWidth: 1, borderRadius: 12, overflow: 'hidden' },
-  headerBlock: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 },
-  scroll: { flexGrow: 0 },
   sheetScroll: { flex: 1 },
   body: { paddingHorizontal: 20, paddingBottom: 20, gap: 14 },
-  panel: { borderRadius: 8, padding: 12, gap: 8 },
+  groupPad: { paddingVertical: 10, gap: 8 },
   field: { gap: 6 },
   groupLabel: { fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
   help: { fontSize: 12, lineHeight: 17 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  memberRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, paddingTop: 8 },
-  memberCopy: { flex: 1, minWidth: 0 },
-  memberName: { fontSize: 14, fontWeight: '600' },
-  confirm: { borderWidth: 1, borderRadius: 8, padding: 12, gap: 10 },
+  rowControls: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  deleteRow: { alignItems: 'flex-start' },
+  confirm: { borderWidth: 1, borderRadius: 8, padding: 12, gap: 10, marginHorizontal: 20 },
   confirmText: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  confirmActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  footer: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, borderTopWidth: 1 },
+  footerButton: { flex: 1 },
 });

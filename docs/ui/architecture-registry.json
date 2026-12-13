@@ -756,12 +756,12 @@
           "evidence": "Web adapter and Expo export compile; the mounted breakdown was not exercised in a browser."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not exercised."
+          "status": "verified",
+          "evidence": "Breakdown inspected in the Expo shell on 16 Pro inside ProgressDialog, including the shared chevron Icon. Season toggle interaction not exercised."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled in the native shell but not opened on Android; no breakdown interaction."
+          "status": "verified",
+          "evidence": "Breakdown inspected in the Expo shell on API 35 inside ProgressDialog; cancel-rewatch pending exercised. Season toggle interaction not exercised."
         }
       }
     },
@@ -1385,7 +1385,7 @@
         },
         "android": {
           "status": "verified",
-          "evidence": "Android API 35 emulator in Expo Go: narrow-width floating information button visible, tapped open to the full List Information sheet (description, counts, completion bar, media types, visibility, people). List information inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data."
+          "evidence": "Android API 35 emulator in Expo Go: narrow-width floating information button visible, tapped open to the full List Information sheet (description, counts, completion bar, media types, visibility, people). List information inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data. Long collaborator lists wrap in the people rows without clipping (multiline), checked on API 35."
         }
       }
     },
@@ -1681,15 +1681,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "List editor (Django still uses server forms) inspected in Chromium desktop and phone React Native Web fixtures. Local data only."
+          "evidence": "List editor (Django still uses server forms) inspected in Chromium desktop and phone React Native Web fixtures. Local data only. Expo Web: grouped sections render as labelled controls, suggestion chips are buttons, the inline delete confirmation opens and cancels, and Escape dismisses the sheet; no console errors."
         },
         "ios": {
           "status": "verified",
-          "evidence": "List editor (Django still uses server forms) inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only. Inspected in the Expo shell on 16 Pro and Duo cover with local data."
+          "evidence": "List editor (Django still uses server forms) inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only. Inspected in the Expo shell on 16 Pro and Duo cover with local data. Grouped Custom URL, tags, members and footer inspected in the Expo shell on 16 Pro; interaction (sheet scrolling and the inline delete confirmation) not verified — Maestro synthetic swipes do not scroll the editor in the native sheet."
         },
         "android": {
           "status": "verified",
-          "evidence": "List editor (Django still uses server forms) inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data."
+          "evidence": "List editor (Django still uses server forms) inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data. Grouped members, chips, username adder with keyboard, and the inline delete confirmation exercised on API 35; Cancel dismissed the confirmation and Back dismissed the keyboard without closing the sheet."
         }
       }
     },
@@ -2402,7 +2402,7 @@
         },
         "android": {
           "status": "verified",
-          "evidence": "Copy editor inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data."
+          "evidence": "Copy editor inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data. Existing copies and their episode expansion exercised on API 35."
         }
       }
     },
@@ -3102,11 +3102,11 @@
         },
         "ios": {
           "status": "verified",
-          "evidence": "Progress breakdown inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only. Inspected in the Expo shell on 16 Pro and Duo cover with local data."
+          "evidence": "Progress breakdown inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only. Inspected in the Expo shell on 16 Pro and Duo cover with local data. Cancel-rewatch Button and season chevron inspected in the Expo shell on 16 Pro."
         },
         "android": {
           "status": "verified",
-          "evidence": "Progress breakdown inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data."
+          "evidence": "Progress breakdown inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data. Cancel-rewatch tapped on API 35: the shared Button pending state held for the request and restored its label afterwards."
         }
       }
     },

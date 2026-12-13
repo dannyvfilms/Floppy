@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ProgressBar, progressFallbackPalette } from './ProgressBar';
 import { Spinner } from './Spinner';
+import { Button } from './Button';
+import { Icon } from './Icon';
+import { actionIcons } from './actionIcons';
 
 const defaultLabels = {
   watched: 'Watched',
@@ -60,11 +63,13 @@ function seasonRewatchText(season, labels) {
  * whether a rewatch is open. Expansion is local interaction state.
  */
 /** The season expand/collapse chevron, shared by the breakdown and the Progress page card. */
-export function DisclosureChevron({ open, label, palette, onPress, size = 12 }) {
+export function DisclosureChevron({ open, label, palette, onPress, size = 16 }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label}
     accessibilityState={{ expanded: open }} onPress={onPress} hitSlop={12}
     style={({ focused }) => [styles.chevronButton, focused && palette?.focusStyle]}>
-    <Text style={[styles.chevron, { color: palette?.textMuted, fontSize: size }]}>{open ? '▾' : '▸'}</Text>
+    <View style={open ? { transform: [{ rotate: '180deg' }] } : undefined}>
+      <Icon spec={actionIcons.chevronDown} color={palette?.textMuted} size={size} />
+    </View>
   </Pressable>;
 }
 
@@ -112,27 +117,23 @@ export function ProgressBreakdown({ model, palette, status = 'ready', cancelling
       : null}
 
     {model?.runKey && onCancelRewatch
-      ? <Pressable accessibilityRole="button"
-        accessibilityState={{ busy: cancelling, disabled: cancelling }}
-        disabled={cancelling}
-        onPress={() => onCancelRewatch()}
-        style={({ focused }) => [styles.cancel, focused && colors.focusStyle]}>
-        <Text style={[styles.cancelText, { color: cancelling ? colors.textMuted : colors.textSecondary }]}>
-          {cancelling ? labels.cancelling : labels.cancelRewatch}
-        </Text>
-      </Pressable>
+      ? <View style={styles.cancelRow}>
+        <Button label={cancelling ? labels.cancelling : labels.cancelRewatch} tone="ghost-danger"
+          busy={cancelling} disabled={cancelling} palette={colors}
+          onPress={() => onCancelRewatch()} />
+      </View>
       : null}
 
     {seasons.length > 1
       ? <View style={styles.controls}>
-        <Pressable accessibilityRole="button" onPress={() => setAll(true)}
-          style={({ focused }) => [styles.control, focused && colors.focusStyle]}>
-          <Text style={[styles.controlText, { color: colors.textMuted }]}>{labels.expandAll}</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => setAll(false)}
-          style={({ focused }) => [styles.control, focused && colors.focusStyle]}>
-          <Text style={[styles.controlText, { color: colors.textMuted }]}>{labels.collapseAll}</Text>
-        </Pressable>
+        <Button label={labels.expandAll} tone="ghost" palette={{ ...colors, ghost: {
+          background: 'transparent', pressed: colors.surface, hovered: colors.surface,
+          text: colors.textMuted, border: 'transparent',
+        } }} onPress={() => setAll(true)} />
+        <Button label={labels.collapseAll} tone="ghost" palette={{ ...colors, ghost: {
+          background: 'transparent', pressed: colors.surface, hovered: colors.surface,
+          text: colors.textMuted, border: 'transparent',
+        } }} onPress={() => setAll(false)} />
       </View>
       : null}
 
@@ -223,16 +224,12 @@ const styles = StyleSheet.create({
   strong: { fontWeight: '700' },
   percent: { fontSize: 18, fontWeight: '700' },
   rewatchText: { fontSize: 12 },
-  cancel: { alignSelf: 'flex-end', paddingVertical: 4 },
-  cancelText: { fontSize: 12, textDecorationLine: 'underline' },
+  cancelRow: { alignItems: 'flex-end' },
   controls: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12 },
-  control: { paddingVertical: 2 },
-  controlText: { fontSize: 12 },
   seasons: { gap: 8 },
   season: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, gap: 4 },
   seasonHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   chevronButton: { paddingVertical: 2 },
-  chevron: { fontSize: 12 },
   seasonTitleButton: { flexShrink: 1 },
   seasonTitle: { fontSize: 13, fontWeight: '500' },
   dropped: { borderRadius: 9999, paddingHorizontal: 8, paddingVertical: 2 },
