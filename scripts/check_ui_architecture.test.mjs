@@ -359,7 +359,7 @@ test('registered controls can still form a poor interaction', () => {
   for (const [jsx, family] of [
     ['<View><Button/><Button tone="primary"/></View>', 'action'],
     ['<Button palette={{primary:{background:"#4338ca"}}}/>', 'action'],
-    ['<Button label="Save" busy={pending} onPress={save}/>', 'action'],
+    ['<Button icon={saveIcon} onPress={save}/>', 'action'],
     ['<Button tone="danger-solid" autoFocus/>', 'confirmation'],
     ['<RowGroup><RowGroup><GroupedRow/></RowGroup></RowGroup>', 'group'],
     ['<GroupedRow onPress={edit}><Button onPress={erase}/></GroupedRow>', 'group'],
@@ -373,10 +373,12 @@ test('registered controls can still form a poor interaction', () => {
   }
   const alias = "import {Button as Send} from './Button'; export const X=()=>";
   assert.deepEqual(controlDebt(alias + '<View><Send/><Send/></View>'), ['action']);
-  assert.deepEqual(controlDebt(alias + '<Send {...{busy:true}}/>'), ['action']);
+  assert.deepEqual(controlDebt(alias + '<Send {...{icon:saveIcon}}/>'), ['action']);
   assert.deepEqual(controlDebt('<GroupedSwitchRow variant="web"/>','','frontend/ui/Field.web.jsx'), []);
   assert.deepEqual(controlDebt('<RowGroup variant="web"/>','','frontend/ui/mountCollectionCopyFields.jsx'), []);
   assert.deepEqual(controlDebt('<ScrollView><ScrollView horizontal /></ScrollView>'), []);
+  assert.deepEqual(controlDebt('<Button icon={edit} accessibilityLabel={labels.edit}/>'), []);
+  assert.deepEqual(controlDebt('<Button label="Save" busy={pending} onPress={save}/>'), []);
   assert.deepEqual(controlDebt('<Button busy={pending} disabled={pending || invalid} palette={theme}/>'), []);
   assert.deepEqual(controlDebt('<RowGroup><GroupedSwitchRow value={enabled} onValueChange={setEnabled}/></RowGroup>'), []);
   // Intent cannot be inferred from valid JSX. Review the outcome of this callback.

@@ -318,9 +318,9 @@ export function constructions(source, file, program = syntax(source)) {
       report('group', 'wrong platform variant. Receive variant from the platform host');
     }
     if (name === 'Button' && from !== 'react-native') {
-      if (props.has('busy') && literal('busy') !== false && (!props.has('disabled') || literal('disabled') === false)
-          && !props.has(undefined)) {
-        report('action', 'busy alone does not block a second activation. Bind disabled to the pending state too');
+      if (props.has('icon') && node.type === 'JSXElement' && !children.some(c => c.type !== 'JSXText' || c.value.trim())
+          && !['label','children','accessibilityLabel','aria-label','aria-labelledby',undefined].some(key => props.has(key))) {
+        report('action', 'icon-only button has no accessible name. Supply a localized accessibilityLabel describing the action');
       }
       if (literal('tone')?.startsWith?.('danger') && props.has('autoFocus') && literal('autoFocus') !== false) {
         report('confirmation', 'do not autofocus a destructive action. Focus the safe choice or heading');

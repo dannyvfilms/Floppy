@@ -72,7 +72,7 @@
     },
     "action": {
       "choose": "Choose the committing verb first. Give one commit emphasis. Keep Cancel quiet. FormSaveBar is for persistent preferences. Pass theme tokens through, never sample colors.",
-      "check": "Double activate with a slow save. Disable while pending, preserve the accessible name and allow retry without losing edits.",
+      "check": "Activate twice during a slow save. Verify one request, the original accessible name and retry after completion. Check the installed busy behavior before relying on it.",
       "search": ["save", "add episode", "editor footer", "buttons", "actions"],
       "owners": {
         "frontend/ui/Button.jsx": [

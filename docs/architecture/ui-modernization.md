@@ -121,6 +121,15 @@ A mechanical port preserves the accepted baseline. In an authorized modernizatio
 replace obsolete variants with the contract and explain each intentional change
 against the baseline. Never preserve a defect solely to match a picture.
 
+**Check the owner before adding another rule.** A caller can pass a pending
+flag without blocking repeated activation. Test the production button adapters
+by activating twice during a simulated slow request, then once after success.
+The first interval must emit no additional writes and the last action must
+work. Until both adapters enforce that contract, bind disabled to pending too.
+The feature owns validation and concurrent writes before the first render.
+Static analysis can find a nameless icon, but cannot decide whether a label
+truthfully describes a destructive callback.
+
 ### Design authority
 
 Registration records architecture. The checks establish mechanical compliance.
