@@ -1096,7 +1096,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     }} /> : null;
   const ratingSlot = chip && customScale ? <>
     {chip}
-    <RatingCriteriaSheet open={criteriaSheet} scale={customScale} values={criteriaForm} palette={palette}
+    <RatingCriteriaSheet renderSheet={renderBrowseSheet} open={criteriaSheet} scale={customScale} values={criteriaForm} palette={palette}
       onChange={(name, value) => setCriteriaForm(current => ({ ...current, [name]: value }))}
       onClose={() => { setCriteriaSheet(false); saveCriteriaForm(); }}
       onCancel={() => { setCriteriaForm(criteriaSnapshot.current || {}); setCriteriaSheet(false); }} renderWheel={renderNumberWheel}
@@ -1260,6 +1260,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       renderMonthYearWheels={renderMonthYearWheels}
       renderTimeWheels={renderTimeWheels}
       renderNumberWheel={renderNumberWheel}
+      renderSheet={renderBrowseSheet}
       open={track.open}
       embedded
       // The web offers "Save as new entry" on a tracked entry where it offers a new entry at all.
