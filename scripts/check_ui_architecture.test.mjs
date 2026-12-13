@@ -353,7 +353,7 @@ test('each shared control must account for all and only the families in its impl
 });
 
 import { planInteraction } from './ui_patterns.mjs';
-import { approvedReview, referenceStatus, reviewScope } from './ui_review.mjs';
+import { designAccepted, referenceStatus, reviewScope } from './ui_review.mjs';
 
 test('registered controls can still form a poor interaction', () => {
   for (const [jsx, family] of [
@@ -409,18 +409,33 @@ test('review uses base ownership including platform siblings and separates sign-
   assert.deepEqual(inspect(['scripts/ui_review.mjs']), ['policy']);
 });
 
-test('design acceptance requires a current, scoped, independent human review', () => {
-  const context = { author: 'author', head: 'def', reviewers:['author','reviewer'], scopes:['action'] };
-  const yes = { user:{login:'reviewer',type:'User'}, commit_id:'def', state:'APPROVED', body:'Design accepted: action' };
-  const accepted = (...reviews) => approvedReview(reviews,context);
-  assert.equal(accepted(yes),true);
-  for (const patch of [{ user:{login:'Author',type:'User'} }, { user:{login:'reviewer',type:'Bot'} },
-    { user:{login:'unknown',type:'User'} }, { commit_id:'abc' }, { body:'looks good' },
-    { body:'Design accepted: sheet' }, { state:'DISMISSED' }, { state:'COMMENTED' }]) {
-    assert.equal(accepted({...yes,...patch}),false);
+test('design acceptance needs a maintainer for this revision, by approval or label', () => {
+  const context = { author:'author', head:'def', owner:'owner', headCommittedAt:'2026-01-01T00:00:00Z',
+    permissions:{ writer:'write', reader:'read', author:'write' }, labels:[], labelEvents:[] };
+  const review = (login, patch = {}) => ({ user:{login,type:'User'}, commit_id:'def', state:'APPROVED', body:'looks good', ...patch });
+  const accepted = (reviews, patch = {}) => designAccepted({ ...context, reviews, ...patch }).accepted;
+  // A normal approving review from a maintainer: no machine-generated text.
+  assert.equal(accepted([review('writer')]), true);
+  assert.equal(accepted([review('owner')]), true); // The owner needs no permission lookup.
+  for (const bad of [review('reader'), review('unknown'), review('Author', { commit_id:'def' }),
+    review('writer', { user:{login:'writer',type:'Bot'} }), review('writer', { commit_id:'abc' }),
+    review('writer', { state:'COMMENTED' }), review('writer', { state:'DISMISSED' })]) {
+    assert.equal(accepted([bad]), false);
   }
-  assert.equal(accepted(yes,{...yes,state:'CHANGES_REQUESTED'}),false);
-  assert.equal(accepted(yes,{...yes,state:'DISMISSED'}),false);
+  // The author's own approval never counts, even as a maintainer.
+  assert.equal(accepted([review('author'), review('writer', { commit_id:'abc' })]), false);
+  // A maintainer asking for changes blocks acceptance until they re-review.
+  assert.equal(accepted([review('writer'), review('owner', { state:'CHANGES_REQUESTED' })]), false);
+  // Sole-maintainer path: the author accepts their own revision by label.
+  const label = { event:'labeled', label:{name:'design-accepted'}, actor:{login:'owner'}, created_at:'2026-01-02T00:00:00Z' };
+  const labelled = { author:'owner', labels:['design-accepted'], labelEvents:[label] };
+  assert.equal(accepted([], labelled), true);
+  // A label from before this revision, by a non-maintainer, since removed,
+  // or without the label present does not accept the current revision.
+  assert.equal(accepted([], { ...labelled, labelEvents:[{ ...label, created_at:'2025-12-31T00:00:00Z' }] }), false);
+  assert.equal(accepted([], { ...labelled, labelEvents:[{ ...label, actor:{login:'reader'} }] }), false);
+  assert.equal(accepted([], { ...labelled, labelEvents:[label, { ...label, event:'unlabeled', created_at:'2026-01-03T00:00:00Z' }] }), false);
+  assert.equal(accepted([], { ...labelled, labels:[] }), false);
 });
 
 test('an ordinary sign-off does not approve a family and same-day changes invalidate references', () => {

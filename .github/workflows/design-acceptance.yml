@@ -1,0 +1,102 @@
+name: Design Acceptance
+
+# Deliberate maintainer attention for protected UI changes, as a check
+# separate from technical lint. The classification (scripts/ui_review.mjs)
+# passes routine compositions with no scopes. For protected changes it
+# accepts either a maintainer's approving review of the exact head commit
+# or the design-accepted label applied by a maintainer after that commit;
+# a maintainer is whoever GitHub reports write or admin permission for, so
+# there is no reviewer list to maintain. See "Design authority" in
+# docs/architecture/ui-modernization.md.
+#
+# Add the "Design acceptance" check to the required status checks that
+# gate auto-merge, so Owner Auto-merge and the merge train cannot land a
+# protected change unattended while acceptance is pending.
+on:
+  pull_request:
+    branches: [latest]
+    types: [opened, reopened, ready_for_review, synchronize, labeled, unlabeled]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+jobs:
+  design-acceptance:
+    name: Design acceptance
+    if: github.event.pull_request.base.ref == 'latest'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Fetch maintainer evidence separately, as data. No PR JavaScript
+      # runs in this step, and later steps carry no token.
+      - name: Read reviews, label events and permissions
+        id: data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews?per_page=100" > "$RUNNER_TEMP/ui-reviews.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR/events?per_page=100" > "$RUNNER_TEMP/ui-events.json"
+          logins=$({
+            jq -r '[.[][]? | .user?.login] | map(select(.)) | unique[]' "$RUNNER_TEMP/ui-reviews.json"
+            jq -r '[.[][]? | .actor?.login] | map(select(.)) | unique[]' "$RUNNER_TEMP/ui-events.json"
+          } | sort -u)
+          permissions='{}'
+          for login in $logins; do
+            level=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$login/permission" --jq '.permission' 2>/dev/null || echo unknown)
+            permissions=$(printf '%s' "$permissions" | jq --arg login "$login" --arg level "$level" '. + {($login): $level}')
+          done
+          printf '%s' "$permissions" > "$RUNNER_TEMP/ui-maintainers.json"
+          echo "head_committed_at=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" --jq '.commit.committer.date')" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the reviewed revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check design acceptance against the target policy
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          UI_REVIEWS_PATH: ${{ runner.temp }}/ui-reviews.json
+          UI_MAINTAINERS_PATH: ${{ runner.temp }}/ui-maintainers.json
+          UI_EVENTS_PATH: ${{ runner.temp }}/ui-events.json
+          UI_HEAD_COMMITTED_AT: ${{ steps.data.outputs.head_committed_at }}
+        run: |
+          set -euo pipefail
+          # The first installation has no target copy. Run the proposed rules
+          # on the installation itself. Subsequent PRs cannot relax their judge.
+          if git cat-file -e "$BASE:scripts/ui_review.mjs" 2>/dev/null; then
+            git show "$BASE:scripts/ui_review.mjs" > "$RUNNER_TEMP/design-review.mjs"
+          else
+            cp scripts/ui_review.mjs "$RUNNER_TEMP/design-review.mjs"
+          fi
+          node "$RUNNER_TEMP/design-review.mjs" --ci
+
+  # New commits invalidate label acceptance. The acceptance check also
+  # requires the label event to be newer than the head commit, so this
+  # removal is hygiene for the PR page, not the enforcement itself.
+  strip-label:
+    name: Withdraw design acceptance on new commits
+    if: >-
+      github.event_name == 'pull_request' &&
+      contains(fromJSON('["synchronize", "ready_for_review", "reopened"]'), github.event.action) &&
+      github.event.pull_request.base.ref == 'latest' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Remove the design-accepted label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/design-accepted" || true
