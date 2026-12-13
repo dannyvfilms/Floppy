@@ -1254,19 +1254,18 @@
       ],
       "register": "RATING",
       "design": {
-        "families": ["action"],
-        "kind": "new",
-        "gap": "Button has no icon-only toggle with a pressed state, and the rating popup heart already existed as a Pressable; this extracts it unchanged so the person page and the popup share one control. Needs maintainer design review.",
-        "reuse": "Button is the action owner; the heart keeps the rating popup's existing Pressable so its look and 44pt target do not change"
+        "families": ["selection", "feedback"],
+        "kind": "composition",
+        "reuse": "DropdownItem draws the labelled Favorite checkbox row under the rating stars and Spinner shows a write in flight"
       },
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium at desktop and phone widths: the person heart and the tag sheet created, applied and removed tags. Logic tests cover the store."
+          "evidence": "Chromium at desktop and phone widths: the person heart, the rating popup Favorite row on five and ten star scales, and the tag sheet created, applied, removed and deleted (nested confirmation) tags. Logic tests cover the store."
         },
         "ios": {
           "status": "verified",
-          "evidence": "iPhone 16 Pro simulator in Expo Go: the person heart filled and emptied from the Tags sheet and the sheet created tags."
+          "evidence": "iPhone 16 Pro simulator in Expo Go: the person heart, the Tags sheet (toggle, row menu, nested delete confirmation kept the tag), tagged people, the Tags index, and the media heart toggled off and on without a rating."
         },
         "android": {
           "status": "unverified",

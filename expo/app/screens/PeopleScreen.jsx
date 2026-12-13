@@ -372,7 +372,7 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
       {tagStore ? <TagAssignmentDialog embedded plain showClose={false} target="person"
         tags={tagState.tags} palette={palette} busy={tagState.busy} error={tagState.error}
         onToggle={tag => tagStore.setTag(tag)}
-        onCreate={name => { tagStore.createTag(name); return true; }}
+        onCreate={name => tagStore.createTag(name)}
         onDelete={tag => tagStore.deleteTag(tag)}
         onClose={() => tagStore.close()} /> : null}
     </AdaptivePresentationSheet>

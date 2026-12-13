@@ -48,10 +48,8 @@ export default function TagPeopleScreen({ params, navigate, onBack }) {
     {state.mode === 'ready' && !state.people.length ? <Section title={title}>
       <Text style={{ color: palette.textSecondary }}>No people have this tag yet. Add it from a person's page.</Text>
     </Section> : null}
-    {state.mode === 'ready' && state.people.length ? <Section title={title}>
-      <ListPeople title="People" palette={palette}
-        people={state.people}
-        onOpen={person => navigate?.('People', { identity: { kind: 'person', source: person.source, personId: person.personId } })} />
-    </Section> : null}
+    {state.mode === 'ready' && state.people.length ? <ListPeople title={title} palette={palette}
+      people={state.people}
+      onOpen={person => navigate?.('People', { identity: { kind: 'person', source: person.source, personId: person.personId } })} /> : null}
   </Screen>;
 }

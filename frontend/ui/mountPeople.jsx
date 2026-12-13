@@ -74,6 +74,8 @@ function readPalette() {
     accentContrast: '#ffffff',
     link: color('--color-link', '#818cf8'),
     star: '#facc15',
+    favorite: color('--color-favorite', '#fb7185'),
+    danger: color('--color-danger', '#ef4444'),
     placeholder: color('--color-surface-strong', '#3f3f46'),
     chipBackground: 'rgba(24, 24, 27, 0.92)',
     chipText: '#ffffff',
@@ -213,6 +215,7 @@ function PersonHeroWithTags({ props, palette }) {
   return <>
     <PeopleView
     part="hero"
+    variant="web"
     kind="person"
     person={props.person}
     counts={props.counts}
@@ -234,6 +237,7 @@ function PersonHeroWithTags({ props, palette }) {
     {store ? <TagAssignmentDialog
       open={tagState.open}
       target="person"
+      variant="web"
       item={{ title: props.personTags.title }}
       tags={tagState.tags}
       palette={tagPalette}

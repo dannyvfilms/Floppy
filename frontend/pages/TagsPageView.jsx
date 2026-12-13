@@ -24,6 +24,7 @@ export function TagsPageView({
   sort = 'name',
   labels = {},
   palette = {},
+  variant = 'native',
   onSortChange,
   onDelete,
   onOpenType,
@@ -71,6 +72,7 @@ export function TagsPageView({
       tags={tags}
       sort={sort}
       palette={palette}
+      variant={variant}
       showControls={false}
       emptyText={copy.empty}
       onSortChange={onSortChange}

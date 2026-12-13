@@ -167,6 +167,7 @@ export function PeopleView({
       onViewHistory={onViewHistory}
       onAddToLists={onAddToLists}
       personTags={personTags}
+      variant={variant}
       onToggleFavorite={onToggleFavorite}
       onOpenTags={onOpenTags}
       onOpenTag={onOpenTag} />;

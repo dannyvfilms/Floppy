@@ -1,6 +1,6 @@
-import { Modal } from './Modal';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { DropdownMenu, DropdownSeparator } from './DropdownMenu';
 import { RatingStars } from './RatingStars';
 import { FavoriteButton } from './FavoriteButton';
 
@@ -31,6 +31,10 @@ const fallbackPalette = {
   compactFontSize: 12,
   compactIconSize: 14,
   favorite: '#fb7185',
+  textMuted: '#a1a1aa',
+  surfaceMuted: '#3f3f46',
+  overlay: 'rgba(0, 0, 0, 0.5)',
+  danger: '#f87171',
   focusStyle: {},
   fontSize: 14,
   chipHeight: 32,
@@ -55,6 +59,7 @@ const defaultLabels = {
   prompt: 'Rate this item',
   favorite: 'Add to favorites',
   unfavorite: 'Remove from favorites',
+  favoriteRow: 'Favorite',
 };
 
 /**
@@ -82,6 +87,8 @@ export function RatingChip({
   onOpenSheet,
   favorited = false,
   onFavoriteToggle,
+  favoritePending = false,
+  favoriteError = '',
 }) {
   const [showCoverage, setShowCoverage] = useState(false);
   const colors = { ...fallbackPalette, ...palette };
@@ -99,38 +106,21 @@ export function RatingChip({
 
   const toggle = () => (scale ? onOpenSheet?.() : onOpenChange?.(!open));
 
-  // Favoriting is independent of the score: the heart keeps the popup open and
-  // never writes a rating. Five stars leave room for it inline after a divider;
-  // wider scales (ten stars, or a narrow popup) give it its own row.
-  const favoriteButton = onFavoriteToggle ? <FavoriteButton favorited={favorited}
-    onToggle={onFavoriteToggle} labels={text} idleColor={colors.textSecondary} activeColor={colors.favorite}
-    focusStyle={colors.focusStyle} /> : null;
-  const inlineFavorite = Boolean(favoriteButton) && scaleMax <= 5;
-  const popup = <Modal visible={open} transparent animationType="none" onRequestClose={close}>
-    <View style={styles.modalRoot}>
-      <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
-      <View style={[styles.popup, {
-        width: colors.popupWidth,
-        borderRadius: colors.popupRadius,
-        padding: colors.popupPadding,
-        backgroundColor: colors.surface,
-        borderColor: colors.border,
-      }, anchor ? { position: 'absolute', left: anchor.left, top: anchor.top } : null]}>
-        <View style={styles.ratingRow}>
-          <View style={styles.ratingRowStars}>
-            <RatingStars scaleMax={scaleMax} value={value} label={text.rate}
-              renderStar={renderStar} onSelect={choose} palette={colors} />
-          </View>
-          {inlineFavorite ? <View style={styles.favoriteInline}>
-            <Text accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-              aria-hidden="true" style={[styles.favoriteDivider, { color: colors.muted }]}>|</Text>
-            {favoriteButton}
-          </View> : null}
-        </View>
-        {favoriteButton && !inlineFavorite ? <View style={styles.favoriteRow}>{favoriteButton}</View> : null}
-      </View>
+  // Favoriting is independent of the score: it has its own labelled row under the stars, keeps the popup
+  // open and never writes a rating, so it works for an unrated item and on every scale.
+  const popup = <DropdownMenu open={open} onClose={close} palette={colors} closeLabel={text.close}
+    anchor={anchor ? { x: anchor.left, y: anchor.top, width: 0, height: 0 } : null} align="start"
+    preferredWidth={colors.popupWidth} estimatedHeight={onFavoriteToggle ? 120 : 64}>
+    <View style={{ padding: colors.popupPadding }}>
+      <RatingStars scaleMax={scaleMax} value={value} label={text.rate}
+        renderStar={renderStar} onSelect={choose} palette={colors} />
     </View>
-  </Modal>;
+    {onFavoriteToggle ? <>
+      <DropdownSeparator palette={colors} />
+      <FavoriteButton favorited={favorited} onToggle={onFavoriteToggle} labels={text} palette={colors}
+        pending={favoritePending} error={favoriteError} />
+    </> : null}
+  </DropdownMenu>;
 
   if (layout === 'compact') {
     return <View style={styles.root}>
@@ -289,13 +279,6 @@ const styles = StyleSheet.create({
   cardMeta: { flexShrink: 1, fontWeight: '500' },
   compactButton: { alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   compactValue: { fontWeight: '700' },
-  modalRoot: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  popup: { borderWidth: 1, overflow: 'hidden' },
-  ratingRow: { flexDirection: 'row', alignItems: 'center' },
-  ratingRowStars: { flex: 1, minWidth: 0 },
-  favoriteInline: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  favoriteDivider: { fontSize: 14 },
-  favoriteRow: { alignItems: 'flex-end', marginTop: 6 },
   // Two rows like the provider score cards beside it: the value, then its label.
   stackText: { flexShrink: 1 },
   stackValue: { fontSize: 18, lineHeight: 24, fontWeight: '600' },

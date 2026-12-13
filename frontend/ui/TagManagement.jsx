@@ -1,41 +1,15 @@
-import { Modal } from './Modal';
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Badge } from './Badge';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BulkActionDialog, BulkOptionRow } from './BulkActions';
-import { Button } from './Button';
-import { Title } from './Title';
+import { DropdownHeading, DropdownItem, DropdownMenu } from './DropdownMenu';
+import { GroupedRow, RowGroup } from './GroupedRows';
 import { Icon } from './Icon';
+import { RatingSheet } from './RatingSheet';
+import { Spinner } from './Spinner';
+import { actionIcons } from './actionIcons';
 import { TextField } from './TextField';
 import { Chip } from '../settings/Chip';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
-
-const TAG_ICON = {
-  viewBox: '0 0 24 24',
-  root: {
-    fill: 'none', stroke: 'currentColor', 'stroke-width': '2',
-    'stroke-linecap': 'round', 'stroke-linejoin': 'round',
-  },
-  children: [
-    { tag: 'path', attrs: { d: 'M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z' }, children: [] },
-    { tag: 'circle', attrs: { cx: '7.5', cy: '7.5', r: '.5', fill: 'currentColor' }, children: [] },
-  ],
-};
-
-const TRASH_ICON = {
-  viewBox: '0 0 24 24',
-  root: {
-    fill: 'none', stroke: 'currentColor', 'stroke-width': '2',
-    'stroke-linecap': 'round', 'stroke-linejoin': 'round',
-  },
-  children: [
-    { tag: 'path', attrs: { d: 'M3 6h18' }, children: [] },
-    { tag: 'path', attrs: { d: 'M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6' }, children: [] },
-    { tag: 'path', attrs: { d: 'M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2' }, children: [] },
-    { tag: 'line', attrs: { x1: '10', x2: '10', y1: '11', y2: '17' }, children: [] },
-    { tag: 'line', attrs: { x1: '14', x2: '14', y1: '11', y2: '17' }, children: [] },
-  ],
-};
 
 const FALLBACK_PALETTE = {
   background: '#18181b',
@@ -137,26 +111,33 @@ function TagTypeChips({ tag, palette, onOpenType }) {
   </View>;
 }
 
+// Where the person pressed, so the menu opens beside the button instead of at the screen edge.
+function pressAnchor(event) {
+  const native = event?.nativeEvent;
+  return native && Number.isFinite(native.pageX) ? { x: native.pageX, y: native.pageY, width: 0, height: 0 } : null;
+}
+
 function TagRow({ tag, palette, onDelete, onOpenType }) {
   const colors = mergePalette(palette);
-  return <View style={[styles.tagRow, { backgroundColor: colors.surfaceStrong }]}>
-    <View style={styles.tagBody}>
-      <View style={styles.nameRow}>
-        <Text style={{ color: colors.textMuted, fontSize: 16, lineHeight: 16 }}>
-          <Icon spec={TAG_ICON}>{'#'}</Icon>
-        </Text>
+  const [menu, setMenu] = useState(null);
+  const total = tag.count === 1 ? '1 item' : `${tag.count} items`;
+  return <View style={styles.indexRow}>
+    <View style={styles.indexHead}>
+      <View style={styles.tagBody}>
         <Text numberOfLines={1} style={[styles.tagName, { color: colors.text }]}>{tag.name}</Text>
-        <Text style={[styles.count, { color: colors.textMuted }]}>{tag.count} {tag.count === 1 ? 'item' : 'items'}</Text>
+        <Text style={[styles.count, { color: colors.textMuted }]}>{total}</Text>
       </View>
-      <TagTypeChips tag={tag} palette={colors} onOpenType={onOpenType} />
+      <Pressable accessibilityRole="button" accessibilityLabel={`More actions for ${tag.name}`} hitSlop={4}
+        onPress={event => setMenu(pressAnchor(event) || {})} style={({ pressed }) => [styles.choiceMore, { opacity: pressed ? 0.6 : 1 }]}>
+        <Icon spec={actionIcons.ellipsis} color={colors.textMuted} size={20} />
+      </Pressable>
     </View>
-    <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${tag.name} tag`}
-      onPress={() => onDelete?.(tag)}
-      style={({ hovered }) => [styles.deleteButton, hovered && { backgroundColor: 'rgba(247, 89, 89, 0.12)' }]}>
-      <Text style={{ color: colors.danger, fontSize: 16, lineHeight: 16 }}>
-        <Icon spec={TRASH_ICON}>{'×'}</Icon>
-      </Text>
-    </Pressable>
+    <TagTypeChips tag={tag} palette={colors} onOpenType={onOpenType} />
+    <DropdownMenu open={!!menu} anchor={menu?.x == null ? undefined : menu} align="end" onClose={() => setMenu(null)} palette={colors} closeLabel="Close menu">
+      <DropdownHeading palette={colors}>{tag.name}</DropdownHeading>
+      <DropdownItem label="Delete tag" danger palette={colors}
+        onPress={() => { setMenu(null); onDelete?.(tag); }} />
+    </DropdownMenu>
   </View>;
 }
 
@@ -165,6 +146,7 @@ export function TagIndex({
   sort = 'name',
   query = '',
   palette,
+  variant = 'native',
   showControls = true,
   emptyText = 'No tags yet. Add tags to items from their detail page to see them here.',
   searchPlaceholder = 'Search tags...',
@@ -194,12 +176,12 @@ export function TagIndex({
           onPress={() => onSortChange?.(option.value)} />)}
       </View>
     </> : null}
-    <View style={styles.indexList}>
-      {tags.length
-        ? tags.map(tag => <TagRow key={tag.id} tag={tag} palette={colors}
-          onDelete={onDelete} onOpenType={onOpenType} />)
-        : <Text style={[styles.empty, { color: colors.textSecondary }]}>{emptyText}</Text>}
-    </View>
+    {tags.length
+      ? <RowGroup palette={colors} variant={variant}>
+        {tags.map(tag => <TagRow key={tag.id} tag={tag} palette={colors}
+          onDelete={onDelete} onOpenType={onOpenType} />)}
+      </RowGroup>
+      : <Text style={[styles.empty, { color: colors.textSecondary }]}>{emptyText}</Text>}
   </View>;
 }
 
@@ -270,6 +252,10 @@ export function TagPreview({
   </View>;
 }
 
+// Tags are a multiple-choice list: a checkmark is membership, tapping a row adds or removes it at once
+// (every change already persists, so there is no Save). Deleting a tag from the library is a different,
+// rarer act: it sits behind each row's menu and asks for confirmation. One field both searches the list
+// and names a new tag, so there is a single Create action.
 export function TagAssignmentDialog({
   open = false,
   embedded = false,
@@ -280,6 +266,7 @@ export function TagAssignmentDialog({
   target = 'item',
   tags = [],
   palette,
+  variant = 'native',
   busy = false,
   error = '',
   onToggle,
@@ -289,26 +276,38 @@ export function TagAssignmentDialog({
 }) {
   const colors = mergePalette(palette);
   const [query, setQuery] = useState('');
-  const [newName, setNewName] = useState('');
+  const [menuTag, setMenuTag] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return tags;
-    return tags.filter(tag => tag.name.toLowerCase().includes(needle));
-  }, [query, tags]);
-  const canCreate = newName.trim().length > 0 && !busy;
+  const [pendingId, setPendingId] = useState(null);
+  const name = query.trim();
+  const needle = name.toLowerCase();
+  const filtered = useMemo(() => (needle ? tags.filter(tag => tag.name.toLowerCase().includes(needle)) : tags),
+    [needle, tags]);
+  const exists = tags.some(tag => tag.name.toLowerCase() === needle);
+  const canCreate = name.length > 0 && !exists && !busy;
 
   function close() {
     setQuery('');
-    setNewName('');
+    setMenuTag(null);
     setDeleteTarget(null);
     onClose?.();
   }
 
-  function createTag() {
+  function toggle(tag) {
+    setPendingId(tag.id);
+    Promise.resolve(onToggle?.(tag)).finally(() => setPendingId(null));
+  }
+
+  // The name stays in the field when the write fails, so it can be retried or corrected.
+  async function createTag() {
     if (!canCreate) return;
-    const created = onCreate?.(newName.trim());
-    if (created !== false) setNewName('');
+    setPendingId('new');
+    try {
+      const created = await onCreate?.(name);
+      if (created !== false) setQuery('');
+    } finally {
+      setPendingId(null);
+    }
   }
 
   function confirmDelete() {
@@ -317,108 +316,57 @@ export function TagAssignmentDialog({
     setDeleteTarget(null);
   }
 
-  // Plain: the Track modal's Tags tab, rows and an inline create form with no title or search.
-  const plainPanel = <View style={styles.plainPanel}>
-    {tags.length ? tags.map(tag => <View key={tag.id} style={[styles.plainRow, { backgroundColor: colors.surfaceStrong }]}>
-      <Text numberOfLines={1} style={[styles.plainName, { color: colors.text }]}>{tag.name}</Text>
-      <View style={styles.plainActions}>
-        <Pressable accessibilityRole="button" disabled={busy || tag.owned === false}
-          accessibilityLabel={`${tag.hasTag ? 'Remove' : 'Add'} ${tag.name} ${tag.hasTag ? 'from' : 'to'} this ${target}`}
-          onPress={() => onToggle?.(tag)}
-          style={({ hovered }) => [styles.plainAction, hovered && { backgroundColor: colors.surfaceMuted }]}>
-          <Text style={[styles.plainActionText, { color: tag.hasTag ? colors.text : colors.textSecondary }]}>
-            {tag.hasTag ? 'Remove' : 'Add'}
-          </Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" disabled={busy || tag.owned === false}
-          accessibilityLabel={`Delete ${tag.name} tag`} onPress={() => setDeleteTarget(tag)}
-          style={({ hovered }) => [styles.plainTrash, hovered && { backgroundColor: 'rgba(239, 68, 68, 0.1)' }]}>
-          <Icon spec={TRASH_ICON} color="#f87171" size={16} />
-        </Pressable>
+  const groupColors = { ...colors, textMuted: colors.textMuted };
+  const rows = filtered.map(tag => {
+    const locked = busy || tag.owned === false;
+    const pending = pendingId === tag.id && busy;
+    return <View key={tag.id} style={styles.choiceRow}>
+      <View style={styles.choiceMain}>
+        <DropdownItem accessibilityRole="checkbox" label={tag.name} checked={!!tag.hasTag} numberOfLines={1}
+          disabled={locked} palette={colors} onPress={() => toggle(tag)}
+          icon={pending ? <Spinner size={16} color={colors.textMuted} /> : null} />
       </View>
-    </View>) : <Text style={[styles.plainEmpty, { color: colors.textSecondary }]}>No tags yet. Create one below.</Text>}
-    <View style={styles.plainCreate}>
-      <View style={styles.createField}>
-        <TextField label="New tag" labelHidden value={newName} maxLength={50} placeholder="New tag..."
-          accessibilityLabel="New tag name" onChangeText={setNewName} error={error} disabled={busy}
-          palette={colors} />
-      </View>
-      <Pressable accessibilityRole="button" disabled={!newName.trim() || busy} onPress={createTag}
-        style={({ hovered }) => [styles.plainAdd, { backgroundColor: hovered ? '#6d28d9' : '#7c3aed',
-          opacity: !newName.trim() || busy ? 0.6 : 1 }]}>
-        <Text style={styles.plainAddText}>Add</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={`More actions for ${tag.name}`} hitSlop={4}
+        disabled={busy || tag.owned === false} onPress={event => setMenuTag({ tag, anchor: pressAnchor(event) })}
+        style={({ pressed }) => [styles.choiceMore, { opacity: pressed || busy ? 0.6 : 1 }]}>
+        <Icon spec={actionIcons.ellipsis} color={colors.textMuted} size={20} />
       </Pressable>
-    </View>
-  </View>;
+    </View>;
+  });
 
-  const panel = plain ? plainPanel : <View style={[styles.dialog, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-    <View style={styles.dialogHead}>
-      <View style={styles.dialogHeading}>
-        <Title size="sheet" color={colors.text}>Tags</Title>
-        {item ? <Text numberOfLines={2} style={[styles.dialogCopy, { color: colors.textMuted }]}>
-          {item.title}{item.subtitle ? ` · ${item.subtitle}` : ''}
-        </Text> : null}
-      </View>
-      {showClose ? <Button label="Close" tone="surface" disabled={busy}
-        onPress={close} palette={colors} /> : null}
-    </View>
-    <TextField
-      label="Search tags"
-      labelHidden
-      value={query}
-      placeholder="Search your tags..."
-      accessibilityLabel="Search tags"
-      onChangeText={setQuery}
-      palette={colors} />
-    <ScrollView style={styles.tagScroll} keyboardShouldPersistTaps="handled">
-      {filtered.length ? filtered.map(tag => <View key={tag.id}
-        style={[styles.assignmentRow, { backgroundColor: colors.surfaceStrong, borderColor: colors.border }]}>
-        <View style={styles.assignmentBody}>
-          <Text numberOfLines={1} style={[styles.tagName, { color: colors.text }]}>{tag.name}</Text>
-          <Badge label={tag.hasTag ? 'Applied' : 'Not applied'} size="xs"
-            palette={tag.hasTag
-              ? { success: { backgroundColor: 'rgba(16, 185, 129, 0.14)', color: colors.success } }
-              : { outline: { color: colors.textMuted, borderColor: colors.border, borderWidth: 1 } }}
-            tone={tag.hasTag ? 'success' : 'outline'} />
-        </View>
-        <View style={styles.rowActions}>
-          <Button label={tag.hasTag ? 'Remove' : 'Add'} tone={tag.hasTag ? 'surface' : 'primary'}
-            disabled={busy || tag.owned === false}
-            accessibilityLabel={`${tag.hasTag ? 'Remove' : 'Add'} ${tag.name} ${tag.hasTag ? 'from' : 'to'} this ${target}`}
-            onPress={() => onToggle?.(tag)} palette={colors} />
-          <Button label="Delete" tone="ghost-danger" disabled={busy || tag.owned === false}
-            accessibilityLabel={`Delete ${tag.name} tag`} onPress={() => setDeleteTarget(tag)}
-            palette={colors} />
-        </View>
-      </View>) : <Text style={[styles.empty, { color: colors.textSecondary }]}>
-        {tags.length ? 'No tags match this search.' : 'No tags yet. Create one below.'}
+  const panel = <View style={[styles.assign, variant === 'native' && (embedded || plain) && styles.assignNative]}>
+    <TextField label="Search or create a tag" labelHidden value={query} maxLength={50}
+      placeholder="Search or create a tag" accessibilityLabel="Search or create a tag"
+      onChangeText={setQuery} onSubmitEditing={createTag} error={error} palette={colors} />
+    {canCreate || pendingId === 'new' ? <RowGroup palette={groupColors} variant={variant}>
+      <GroupedRow icon={actionIcons.plus} tone="accent" label={`Create tag "${name}"`}
+        disabled={busy} onPress={createTag} palette={groupColors}>
+        {pendingId === 'new' && busy ? <Spinner size={16} color={colors.textMuted} /> : null}
+      </GroupedRow>
+    </RowGroup> : null}
+    {rows.length ? <RowGroup palette={groupColors} variant={variant}>{rows}</RowGroup>
+      : <Text style={[styles.empty, { color: colors.textSecondary }]}>
+        {tags.length ? 'No tags match. Create one above.' : 'No tags yet. Type a name to create your first.'}
       </Text>}
-    </ScrollView>
-    <View style={[styles.createRow, { borderColor: colors.border }]}>
-      <View style={styles.createField}>
-        <TextField
-          label="New tag"
-          labelHidden
-          value={newName}
-          maxLength={50}
-          placeholder="New tag..."
-          accessibilityLabel="New tag name"
-          onChangeText={setNewName}
-          error={error}
-          disabled={busy}
-          palette={colors} />
-      </View>
-      <Button label="Add" disabled={!newName.trim() || busy} onPress={createTag} palette={colors} />
-    </View>
   </View>;
 
-  return <>
-    {embedded ? panel : <Modal transparent visible={open} animationType="fade"
-      accessibilityViewIsModal onRequestClose={close}>
-      <View style={[styles.overlay, { backgroundColor: colors.overlay }]}>{panel}</View>
-    </Modal>}
+  const menu = <DropdownMenu open={!!menuTag} anchor={menuTag?.anchor || undefined} align="end" onClose={() => setMenuTag(null)} palette={colors} closeLabel="Close menu">
+    <DropdownHeading palette={colors}>{menuTag?.tag.name}</DropdownHeading>
+    <DropdownItem label="Delete tag from library" danger palette={colors}
+      onPress={() => { setDeleteTarget(menuTag.tag); setMenuTag(null); }} />
+  </DropdownMenu>;
+
+  const tail = <>
+    {menu}
     <TagDeleteDialog tag={deleteTarget} palette={colors} busy={busy}
       onCancel={() => setDeleteTarget(null)} onConfirm={confirmDelete} />
+  </>;
+
+  if (embedded || plain) return <>{panel}{tail}</>;
+  return <>
+    <RatingSheet open={open} title="Tags" subtitle={item?.title ? `${item.title}${item.subtitle ? ` · ${item.subtitle}` : ''}` : undefined}
+      palette={colors} closeLabel="Done" onClose={close}>{panel}</RatingSheet>
+    {tail}
   </>;
 }
 
@@ -484,15 +432,12 @@ export function TagBulkDialog({
 
 const styles = StyleSheet.create({
   stack: { gap: 12 },
-  indexList: { gap: 8 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  tagRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, borderRadius: 6, padding: 16 },
+  indexRow: { paddingHorizontal: 16, paddingVertical: 10, gap: 8 },
+  indexHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tagBody: { flex: 1, minWidth: 0, gap: 8 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  hash: { fontSize: 14, fontWeight: '700' },
   tagName: { flexShrink: 1, fontSize: 16, fontWeight: '500', lineHeight: 24 },
   count: { fontSize: 12 },
-  deleteButton: { width: 32, height: 32, borderRadius: 6, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   muted: { fontSize: 12 },
   empty: { fontSize: 13, lineHeight: 19 },
   filterCard: { borderWidth: 1, borderRadius: 10, padding: 12, gap: 10 },
@@ -502,28 +447,12 @@ const styles = StyleSheet.create({
   previewTitle: { fontSize: 11, fontWeight: '600', letterSpacing: 1.1, textTransform: 'uppercase' },
   previewEmpty: { alignItems: 'center', borderWidth: 1, borderStyle: 'dashed', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
   previewEmptyText: { fontSize: 14, fontWeight: '500' },
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
-  dialog: { width: '100%', maxWidth: 560, maxHeight: '88%', borderWidth: 1, borderRadius: 12, padding: 16, gap: 12 },
-  dialogHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
-  dialogHeading: { flex: 1, gap: 2 },
-    dialogCopy: { fontSize: 12, lineHeight: 17 },
-  plainPanel: { gap: 12 },
-plainRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, padding: 12, borderRadius: 6 },
-plainName: { flexShrink: 1, fontSize: 16 },
-plainActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-plainAction: { height: 32, paddingHorizontal: 12, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
-plainActionText: { fontSize: 14, fontWeight: '500' },
-plainTrash: { width: 32, height: 32, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
-plainEmpty: { fontSize: 16 },
-plainCreate: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 4 },
-plainAdd: { paddingHorizontal: 12, height: 40, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
-plainAddText: { color: '#ffffff', fontSize: 14 },
-tagScroll: { maxHeight: 360 },
-  assignmentRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, borderWidth: 1, borderRadius: 8, padding: 10 },
-  assignmentBody: { flex: 1, gap: 4 },
-  rowActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  createRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderTopWidth: 1, paddingTop: 12 },
-  createField: { flex: 1 },
+  assign: { gap: 12 },
+  // Native sheets hand over an unpadded body; the web hosts pad their own.
+  assignNative: { paddingHorizontal: 16 },
+  choiceRow: { flexDirection: 'row', alignItems: 'center', minHeight: 50 },
+  choiceMain: { flex: 1, minWidth: 0, minHeight: 50, justifyContent: 'center' },
+  choiceMore: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   bulkBlock: { gap: 6 },
   bulkHeading: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6 },
   bulkItem: { fontSize: 13 },

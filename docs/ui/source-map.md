@@ -1628,8 +1628,8 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/ProgressShowCard.jsx`
 - `frontend/ui/Rail.jsx` (shared horizontal rail; Statistics uses zero end padding to align two cards with its content edges)
 - `frontend/ui/Rail.web.jsx` (also warms posters ahead of the scroll once the screen's own have loaded)
-- `frontend/ui/FavoriteButton.jsx` (the shared favorite heart used by `RatingChip` and `PersonHero`), `frontend/ui/personTagsCore.js` (person tag store) and `frontend/ui/usePersonTags.js` (its hook), `expo/app/screens/TagPeopleScreen.jsx` (people for a tag), `src/templates/app/tag_people.html` (web fallback)
-- `frontend/ui/RatingChip.jsx` (shared score chip and popup; the popup also carries the favorites heart through `favorited`/`onFavoriteToggle`)
+- `frontend/ui/FavoriteButton.jsx` (the labelled Favorite row in the rating popup, plus `favoriteAction()` and `favoriteColor()` used by `PersonHero` and the native media quick row), `frontend/ui/personTagsCore.js` (person tag store) and `frontend/ui/usePersonTags.js` (its hook), `expo/app/screens/TagPeopleScreen.jsx` (people for a tag), `src/templates/app/tag_people.html` (web fallback)
+- `frontend/ui/RatingChip.jsx` (shared score chip and popup; the popup is a `DropdownMenu` with the stars and a labelled Favorite row through `favorited`/`onFavoriteToggle`)
 - `frontend/ui/NumberPickerRow.jsx`
 - `frontend/ui/inlineNumbers.js`
 - `frontend/ui/inlineNumbers.native.js`
