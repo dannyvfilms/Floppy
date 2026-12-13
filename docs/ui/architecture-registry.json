@@ -787,15 +787,15 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Portable Button accepts opt-in palette.size with explicit size taking precedence and the established web small default unchanged. Provider/setup browser comparisons at 375x812 identified height/radius gaps; final comparison of the native medium-size path is pending. Legacy form consumers and web adapters retain their current ownership."
+          "evidence": "The web slot resolves Button.web.jsx. See its Chromium evidence. Portable Button accepts opt-in palette.size with explicit size taking precedence and the established web small default unchanged. Provider/setup browser comparisons at 375x812 identified height/radius gaps; final comparison of the native medium-size path is pending. Legacy form consumers and web adapters retain their current ownership."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native Button slot; no simulator run was performed."
+          "status": "verified",
+          "evidence": "Expo Go iPhone 16 Pro and Duo cover rendered the pending Button. Adapter tests cover withheld and restored handlers. Device activation and VoiceOver unverified. The prior sizing review remains separate."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Android 15 Pixel 7 AVD: rendered primary, surface and danger buttons on Settings and Library; no press, disabled or accessibility interaction pass. Historical rendering only; the new optional palette.size path has no Android runtime verification."
+          "status": "verified",
+          "evidence": "Expo Go API 35 exposed disabled while busy. Two extra taps left the counter at one and a ready tap reached two. The prior sizing review remains separate. Earlier evidence. Android 15 Pixel 7 AVD: rendered primary, surface and danger buttons on Settings and Library; no press, disabled or accessibility interaction pass. Historical rendering only; the new optional palette.size path has no Android runtime verification."
         }
       }
     },
@@ -5798,8 +5798,8 @@
       "purpose": "Render the shared Button with browser button and anchor semantics for forms, links and htmx attributes, mapping the shared onPress, busy and auto-width contract onto the native element.",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Built into the web bundle and verified by npm run build:ui and npm run check:ui; not compared in a browser."
+          "status": "verified",
+          "evidence": "Chromium desktop and phone comparisons exercised the pending Button. Two extra clicks left the local count at one. The accessible label survived and the next ready click was accepted."
         },
         "ios": {
           "status": "unverified",
@@ -5824,12 +5824,12 @@
           "evidence": "Not applicable to this native implementation."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native Button slot; no simulator run was performed."
+          "status": "verified",
+          "evidence": "Expo Go iPhone 16 Pro and Duo cover rendered the pending Button. Adapter tests cover withheld and restored handlers. Device activation and VoiceOver unverified."
         },
         "android": {
           "status": "verified",
-          "evidence": "Android 15 Pixel 7 AVD: rendered the native Button through the Settings and Library slots; no press or accessibility interaction pass."
+          "evidence": "Expo Go API 35 exposed disabled while busy. Two extra taps left the counter at one and a ready tap reached two."
         }
       }
     },

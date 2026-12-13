@@ -16,13 +16,15 @@ export function Button({
   tone = 'primary',
   size: requestedSize,
   width = 'auto',
-  disabled = false,
+  disabled: unavailable = false,
   busy = false,
   onPress,
   accessibilityLabel,
   palette = {},
   icon,
 }) {
+  // Busy is a pending command, even when the caller has no other validation.
+  const disabled = unavailable || busy;
   const content = children ?? label;
   const size = requestedSize ?? palette.size ?? 'sm';
   // A palette may carry a tone object ({ background, pressed, ... }) under the tone's name. The app palette also
