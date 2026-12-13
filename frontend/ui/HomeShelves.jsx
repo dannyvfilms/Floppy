@@ -647,7 +647,7 @@ export function HomeShelves({
   }
 
   return <View style={[styles.stack, { gap: sectionGap }]} testID={testID}>
-    {groups.map(group => <View key={group.mediaType} style={styles.group}>
+    {groups.map(group => <View key={group.key || group.mediaType} style={styles.group}>
       {sectionHeader(group)}
       {renderBuiltRows(group.rows, group.mediaType)}
     </View>)}
@@ -659,7 +659,7 @@ export function HomeShelves({
           || loadedRows[key] || rowErrors[key];
       });
       if (!hasRenderable) return null;
-      return <View key={`deferred-${group.mediaType || group.label}`} style={styles.group}>
+      return <View key={`deferred-${group.key || group.mediaType || group.label}`} style={styles.group}>
         {sectionHeader(group)}
         {ids.map(id => renderDeferredRow(group, id))}
       </View>;

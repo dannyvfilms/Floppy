@@ -8,11 +8,12 @@ import { FloatingActionButton } from "../../../frontend/ui/FloatingActionButton"
 // button itself is transparent and the glass surface behind it is the
 // visible disc, matching the Statistics preferences trigger.
 export default function FloatingActionTrigger({ palette, icon, label, onPress, testID }) {
-  const { bottom, right } = useSafeAreaInsets();
+  const { bottom } = useSafeAreaInsets();
   const glass = isLiquidGlassAvailable();
   const button = <FloatingActionButton palette={palette} icon={icon} label={label}
     onPress={onPress} testID={testID} glass={glass} />;
-  return <View style={[styles.position, { bottom: Math.max(bottom, 16), right: Math.max(right, 16) }]}>
+  // Screen places floating controls inside NativeShell’s side insets. Only the scroll surface bleeds.
+  return <View style={[styles.position, { bottom: Math.max(bottom, 16), right: 16 }]}>
     {glass ? <GlassView isInteractive glassEffectStyle="regular" style={styles.glass}>{button}</GlassView> : button}
   </View>;
 }

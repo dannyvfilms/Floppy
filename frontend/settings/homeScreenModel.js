@@ -176,6 +176,7 @@ export function newRow(section, requestedType, clientId, copy) {
   const row = {
     id: null,
     client_id: clientId,
+    media_type: section.media_type,
     enabled: true,
     custom_title: '',
     row_type: rowType,
@@ -287,20 +288,20 @@ export function nextTagMode(mode = 'or') {
   return mode === 'and' ? 'or' : (mode === 'or' ? 'not' : 'and');
 }
 
-export function savePayload(sections) {
-  return sections.map(section => ({
-    media_type: section.media_type,
-    rows: (section.rows || []).map(row => ({
-      id: row.id,
-      enabled: true,
-      custom_title: row.custom_title || '',
-      row_type: row.row_type,
-      custom_list_id: row.custom_list_id,
-      sort_by: row.sort_by,
-      direction: row.direction,
-      recent_show: row.recent_show || 'album',
-      hide_caught_up: row.row_type === 'up_next' && row.hide_caught_up === true,
-      filters: row.filters || {},
-    })),
+// The save payload is the flat, globally ordered row list (#2356): each row
+// carries its own media type, and the list order is the Home order.
+export function savePayload(rows) {
+  return (rows || []).map(row => ({
+    id: row.id,
+    media_type: row.media_type,
+    enabled: true,
+    custom_title: row.custom_title || '',
+    row_type: row.row_type,
+    custom_list_id: row.custom_list_id,
+    sort_by: row.sort_by,
+    direction: row.direction,
+    recent_show: row.recent_show || 'album',
+    hide_caught_up: row.row_type === 'up_next' && row.hide_caught_up === true,
+    filters: row.filters || {},
   }));
 }

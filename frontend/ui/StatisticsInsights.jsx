@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { CollectionBreakdownRow, CollectionSectionHeading, CollectionSummaryCard, SWATCHES } from './CollectionCopies';
+import { BreakdownRow, GroupHeading, BreakdownCard, SWATCHES } from './GroupedRows';
 import { activityInsight, ratingInsight, statusInsight } from './statisticsInsights.mjs';
 
 export const INSIGHT_TITLES = {
@@ -23,17 +23,17 @@ function Headline({ value, caption, palette }) {
 
 function Section({ title, palette, variant, children }) {
   return <View style={styles.section}>
-    <CollectionSectionHeading title={title} palette={palette} variant={variant} />
+    <GroupHeading title={title} palette={palette} variant={variant} />
     {children}
   </View>;
 }
 
 // One section's Collection Summary card: what it adds up to, and the rows behind it.
 function Card({ rows, palette, variant, ...card }) {
-  return <CollectionSummaryCard palette={palette} variant={variant} {...card}>
+  return <BreakdownCard palette={palette} variant={variant} {...card}>
     {rows.map(row => row.divider ? <View key={row.key} style={[styles.divider, { backgroundColor: palette.border }]} />
-      : <CollectionBreakdownRow key={row.key} label={row.label} value={row.value} swatch={row.swatch} palette={palette} />)}
-  </CollectionSummaryCard>;
+      : <BreakdownRow key={row.key} label={row.label} value={row.value} swatch={row.swatch} palette={palette} />)}
+  </BreakdownCard>;
 }
 
 function Activity({ insights, selected, summary, rangeDays, palette, variant }) {

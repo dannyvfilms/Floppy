@@ -184,3 +184,11 @@ The closed front screen is 466 x 678. `window.screen` reports that in every pose
   once pushed the search bar into the rail.
 - To check, use the presets in `src/app/tests/duo_presets.py`. To screenshot a real page in Chrome, give a preset's
   insets to the DevTools command `Emulation.setSafeAreaInsetsOverride`, then confirm on the Duo with the app added to the Home Screen.
+
+## Verifying a page against the rail
+
+Use `PreviewFrame` for native page previews. It renders the production `AppFrame` (NativeRoot, ShellSlot and the page body). Mount the actual screen inside it. A fixture that only supplies content needs one `Screen`. A scrolling list must receive its `renderScroll` props, including the page insets. Keep plain fixture padding out of the shell.
+
+NativeShell reserves the rail and reports the current pane in ShellLayoutContext. Screen.ios extends the scroll surface under the rail so a gesture can begin there, then restores the gutters around the content. Measure the inner grid or rail after padding. For a FlatList subtract its resolved left and right content padding once. Recompute on layout changes, including a sidebar opening without a window resize. Place floating actions inside the padded pane. Only artwork and scroll backgrounds may bleed.
+
+Keep sheet controls in AdaptivePresentationSheet and SheetHost. Nested menus use the closest RailModalHost and measure their trigger in window coordinates. Inspect the actual buttons and text on both rail edges and after returning upright. Rotation tests do not establish a hinge transition. Record the active display and whether a screenshot uses the shell, a standalone body or a browser preset.

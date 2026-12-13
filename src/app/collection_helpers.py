@@ -1,15 +1,256 @@
 """Helper functions for extracting collection metadata from various sources."""
 
 import logging
+import re
+import unicodedata
 
 logger = logging.getLogger(__name__)
 
-# Video resolution height thresholds (in pixels), used to classify streams
-# into standard resolution buckets.
-RESOLUTION_HEIGHT_4K = 2160
-RESOLUTION_HEIGHT_1080P = 1080
-RESOLUTION_HEIGHT_720P = 720
-RESOLUTION_HEIGHT_480P = 480
+# A frame is put in a resolution bucket by its width or its height, so a
+# scope film cropped to 1920x800 is still 1080p: (label, min width, min height).
+_RESOLUTION_BUCKETS = (
+    ("8K", 6400, 3600),
+    ("4K", 3200, 2000),
+    ("1080p", 1800, 1000),
+    ("720p", 1200, 700),
+)
+_SD_PAL_MIN_HEIGHT = 481
+
+# Audio labels from best to worst, used to pick a file's main track.
+_AUDIO_RANKING = (
+    "Dolby Atmos",
+    "DTS:X",
+    "Dolby TrueHD",
+    "DTS-HD MA",
+    "PCM",
+    "FLAC",
+    "ALAC",
+    "DTS-HD HRA",
+    "Dolby Digital Plus",
+    "DTS",
+    "Dolby Digital",
+)
+_AUDIO_BY_CODEC = {
+    "truehd": "Dolby TrueHD",
+    "eac3": "Dolby Digital Plus",
+    "ac3": "Dolby Digital",
+    "aac": "AAC",
+    "flac": "FLAC",
+    "alac": "ALAC",
+    "mp3": "MP3",
+    "mp2": "MP2",
+    "opus": "Opus",
+    "vorbis": "Vorbis",
+}
+_CHANNELS_BY_COUNT = {
+    1: "Mono",
+    2: "Stereo",
+    3: "2.1",
+    4: "4.0",
+    5: "5.0",
+    6: "5.1",
+    7: "6.1",
+    8: "7.1",
+}
+_CHANNEL_LAYOUT = re.compile(r"\d+\.\d+(?:\.\d+)?")
+_COMMENTARY_WORDS = ("commentary", "commentaire", "kommentar", "descriptive")
+
+# Other spellings of one value: the API, the Trakt import (dolby_truehd,
+# hdr10_plus) and Radarr/Sonarr quality names all write these fields.
+_AV_SYNONYMS = {
+    "hdr": {"dv": "dolbyvision", "dovi": "dolbyvision"},
+    "audio_codec": {
+        "atmos": "dolbyatmos",
+        "ddplusatmos": "dolbyatmos",
+        "truehdatmos": "dolbyatmos",
+        "dolbytruehdatmos": "dolbyatmos",
+        "dolbydigitalplusatmos": "dolbyatmos",
+        "truehd": "dolbytruehd",
+        "ddplus": "dolbydigitalplus",
+        "ddp": "dolbydigitalplus",
+        "eac3": "dolbydigitalplus",
+        "dd": "dolbydigital",
+        "ac3": "dolbydigital",
+        "dtshdmasteraudio": "dtshdma",
+        "dtsma": "dtshdma",
+        "dtshr": "dtshdhra",
+        "dtshdhighresolution": "dtshdhra",
+        "lpcm": "pcm",
+        "wav": "pcm",
+        "oggopus": "opus",
+        "ogg": "vorbis",
+    },
+}
+# A resolution is compared by its class, found in any spelling: "4K",
+# "2160p", "Remux-2160p", "uhd_4k"; "hd_1080i" and "1080p" are one class.
+_RESOLUTION_CLASSES = (
+    ("8k", ("4320", "8k")),
+    ("4k", ("2160", "4k", "uhd")),
+    ("1080", ("1080",)),
+    ("720", ("720",)),
+    ("576", ("576",)),
+    ("480", ("480", "sd", "dvd")),
+)
+# HDR10+ and most Dolby Vision files carry an HDR10 base layer.
+_HDR10_FAMILY = {"hdr10", "hdr10plus", "dolbyvision"}
+# Formats a file can be labelled by its core: an Atmos file is also TrueHD
+# or Dolby Digital Plus, a DTS:X file also DTS-HD MA and DTS.
+_AUDIO_CORES = {
+    "dolbyatmos": {"dolbytruehd", "dolbydigitalplus"},
+    "dtsx": {"dtshdma", "dts"},
+    "dtshdma": {"dts"},
+    "dtshdhra": {"dts"},
+}
+
+
+def av_value_key(field, value):
+    """Return one spelling of an A/V value: casefolded letters and digits.
+
+    "Dolby Atmos" and "DD+ Atmos" give one key, "HDR10" and "HDR10+" two.
+    """
+    text = unicodedata.normalize("NFKC", str(value or "")).casefold()
+    text = "".join(char for char in text.replace("+", "plus") if char.isalnum())
+    return _AV_SYNONYMS.get(field, {}).get(text, text)
+
+
+def av_values_agree(field, stored, measured):
+    """Whether a stored value could describe the file that was measured.
+
+    Used to match a file with a copy entered elsewhere, so it is lenient
+    with spellings and precision: "Remux-2160p" agrees with "4K", "7.1.4"
+    with "7.1", "Dolby TrueHD" with "Dolby Atmos". A value that can't be
+    read (Radarr's "BR-DISK") agrees with anything.
+    """
+    if field == "resolution":
+        classes = {_resolution_class(stored), _resolution_class(measured)}
+        return None in classes or len(classes) == 1
+    if field == "audio_channels":
+        beds = {_channel_bed(stored), _channel_bed(measured)}
+        return None in beds or len(beds) == 1
+    stored_key, measured_key = (
+        av_value_key(field, stored),
+        av_value_key(field, measured),
+    )
+    if stored_key == measured_key:
+        return True
+    if field == "hdr":
+        return {stored_key, measured_key} <= _HDR10_FAMILY
+    if field == "audio_codec":
+        return stored_key in _AUDIO_CORES.get(
+            measured_key, ()
+        ) or measured_key in _AUDIO_CORES.get(stored_key, ())
+    return False
+
+
+def _resolution_class(value):
+    text = av_value_key("resolution", value)
+    return next(
+        (name for name, marks in _RESOLUTION_CLASSES if any(m in text for m in marks)),
+        None,
+    )
+
+
+def _channel_bed(value):
+    """Return "N.M" for a channel value, without height channels; else None."""
+    text = str(value or "").strip().lower()
+    if text.isdigit():
+        text = _CHANNELS_BY_COUNT.get(int(text), "").lower()
+    text = {"mono": "1.0", "stereo": "2.0"}.get(text, text)
+    match = re.match(r"(\d+)\.(\d+)", text)
+    return f"{match[1]}.{match[2]}" if match else None
+
+
+def collection_av_labels(
+    *,
+    width=None,
+    height=None,
+    video_range_type=None,
+    color_transfer=None,
+    audio_codec=None,
+    audio_profile=None,
+    audio_spatial_format=None,
+    channel_layout=None,
+    channels=None,
+):
+    """Return a file's A/V values as the collection edit form spells them.
+
+    The one place a media server's raw stream values become collection
+    labels, so every source stores the same words. Where the form has no
+    choice (DTS-HD HRA, Opus, 576p), the readable name is used.
+    """
+    return {
+        "resolution": _resolution_label(width, height),
+        "hdr": _hdr_label(video_range_type, color_transfer),
+        "audio_codec": _audio_codec_label(
+            audio_codec, audio_profile, audio_spatial_format
+        ),
+        "audio_channels": _audio_channels_label(channel_layout, channels),
+    }
+
+
+def _resolution_label(width, height):
+    # Never "1080i": the form has no interlaced choice, and Jellyfin reports
+    # a file whose field order it can't read as interlaced.
+    width, height = int(width or 0), int(height or 0)
+    if not width and not height:
+        return ""
+    return next(
+        (
+            name
+            for name, min_width, min_height in _RESOLUTION_BUCKETS
+            if width >= min_width or height >= min_height
+        ),
+        "576p" if height >= _SD_PAL_MIN_HEIGHT else "480p",
+    )
+
+
+def _hdr_label(video_range_type, color_transfer):
+    range_type = str(video_range_type or "")
+    if range_type.startswith("DOVI") and range_type != "DOVIInvalid":
+        return "Dolby Vision"
+    label = {"HDR10Plus": "HDR10+", "HDR10": "HDR10", "HLG": "HLG"}.get(range_type)
+    if label or range_type == "SDR":
+        return label or ""
+    # Unknown or invalid Dolby Vision metadata: the transfer still tells.
+    transfer = str(color_transfer or "").lower()
+    return {"smpte2084": "HDR10", "arib-std-b67": "HLG"}.get(transfer, "")
+
+
+def _audio_codec_label(codec, profile, spatial_format):
+    codec = str(codec or "").lower()
+    if not codec:
+        return ""
+    profile = str(profile or "").lower()
+    spatial = str(spatial_format or "").lower()
+    if spatial == "dolbyatmos" or "atmos" in profile:
+        return "Dolby Atmos"
+    if codec in ("dts", "dca"):
+        if spatial == "dtsx" or "dts:x" in profile or "dts-x" in profile:
+            return "DTS:X"
+        if "ma" in profile.split():
+            return "DTS-HD MA"
+        if "hra" in profile.split():
+            return "DTS-HD HRA"
+        return "DTS"
+    if codec.startswith("pcm_"):
+        return "PCM"
+    if codec.startswith("wma"):
+        return "WMA"
+    return _AUDIO_BY_CODEC.get(codec, codec.upper())
+
+
+def _audio_channels_label(channel_layout, channels):
+    layout = str(channel_layout or "").lower().split("(")[0].strip()
+    layout = {"1.0": "mono", "2.0": "stereo"}.get(layout, layout)
+    if layout in ("mono", "stereo"):
+        return layout.capitalize()
+    if _CHANNEL_LAYOUT.fullmatch(layout):
+        return layout
+    try:
+        count = int(channels or 0)
+    except (TypeError, ValueError):
+        count = 0
+    return _CHANNELS_BY_COUNT.get(count, "")
 
 
 def extract_collection_metadata_from_plex(plex_metadata):
@@ -127,137 +368,104 @@ def extract_collection_metadata_from_plex(plex_metadata):
     return result
 
 
-def extract_collection_metadata_from_jellyfin(jellyfin_metadata):
-    """Extract format metadata from Jellyfin API item response.
+def extract_collection_metadata_from_jellyfin(media_source, item=None):
+    """Return one Jellyfin version's A/V values for its collection copy.
 
-    Args:
-        jellyfin_metadata: Jellyfin metadata dict from /Items/{id} API call
-
-    Returns:
-        Dict with normalized fields: resolution, hdr, audio_codec, audio_channels, media_type
+    ``media_source`` is one entry of an item's ``MediaSources`` and ``item``
+    the item it came with. A value is None when Jellyfin has not read the
+    file's streams yet, and "" when it read them and found none (an SDR
+    file has no HDR). 3D comes from the file name, so it is always known.
+    The bitrate is the main audio track's, in kbps as the field's help text
+    says. Jellyfin reports a typical rate when the file states none, so it
+    can be an estimate; it is None only when Jellyfin gives no rate.
     """
-    if not jellyfin_metadata:
-        return {}
-
-    result = {
-        "resolution": "",
-        "hdr": "",
-        "audio_codec": "",
-        "audio_channels": "",
-        "bitrate": None,
-        "media_type": "",
-        "is_3d": False,
-    }
-
-    # Jellyfin returns MediaStreams as an array
-    media_streams = jellyfin_metadata.get("MediaStreams") or []
-    if not media_streams:
-        return result
-
-    # Find video and audio streams
-    video_stream = None
-    audio_stream = None
-
-    for stream in media_streams:
-        stream_type = stream.get("Type", "").lower()
-        if stream_type == "video" and not video_stream:
-            video_stream = stream
-        elif stream_type == "audio" and not audio_stream:
-            audio_stream = stream
-
-    # Extract video metadata
-    if video_stream:
-        width = video_stream.get("Width")
-        height = video_stream.get("Height")
-        if width and height:
-            # Derive resolution from dimensions
-            if height >= RESOLUTION_HEIGHT_4K:
-                result["resolution"] = "4k"
-            elif height >= RESOLUTION_HEIGHT_1080P:
-                result["resolution"] = "1080p"
-            elif height >= RESOLUTION_HEIGHT_720P:
-                result["resolution"] = "720p"
-            elif height >= RESOLUTION_HEIGHT_480P:
-                result["resolution"] = "480p"
-
-        # Check for HDR
-        video_range = video_stream.get("VideoRange", "").lower()
-        if "hdr" in video_range or "dolby vision" in video_range:
-            if "dolby" in video_range or "dv" in video_range:
-                result["hdr"] = "Dolby Vision"
-            else:
-                result["hdr"] = "HDR10"
-
-        # Check for 3D
-        result["is_3d"] = video_stream.get("Is3D", False)
-
-    # Extract audio metadata
-    if audio_stream:
-        codec = audio_stream.get("Codec", "")
-        if codec:
-            # Normalize codec names
-            codec_map = {
-                "dca": "DTS",
-                "dts": "DTS",
-                "truehd": "TrueHD",
-                "ac3": "AC3",
-                "aac": "AAC",
-                "eac3": "E-AC3",
-                "flac": "FLAC",
-                "mp3": "MP3",
-                "opus": "Opus",
-            }
-            codec_lower = codec.lower()
-            result["audio_codec"] = codec_map.get(codec_lower, codec)
-
-        channels = audio_stream.get("Channels")
-        if channels:
-            # Format channels: 2 -> "2.0", 6 -> "5.1", 8 -> "7.1"
-            channel_map = {
-                1: "1.0",
-                2: "2.0",
-                6: "5.1",
-                8: "7.1",
-            }
-            result["audio_channels"] = channel_map.get(channels, str(channels))
-
-        # Extract bitrate (in kbps) - Jellyfin provides bitrate in MediaSources
-        bitrate = audio_stream.get("Bitrate")
-        if not bitrate:
-            # Try MediaSources for overall bitrate
-            media_sources = jellyfin_metadata.get("MediaSources") or []
-            if media_sources:
-                bitrate = media_sources[0].get("Bitrate")
-        if bitrate:
-            try:
-                # Jellyfin bitrate is in bps, convert to kbps
-                result["bitrate"] = int(bitrate) // 1000
-            except (TypeError, ValueError):
-                result["bitrate"] = None
-
-    # Extract container from MediaSources
-    media_sources = jellyfin_metadata.get("MediaSources") or []
-    if media_sources:
-        container = media_sources[0].get("Container", "")
-        if container:
-            container_lower = container.lower()
-            if container_lower in ("mkv", "mp4", "m4v", "avi"):
-                result["media_type"] = "digital"
-
-    return result
+    is_3d = bool(
+        media_source.get("Video3DFormat") or (item or {}).get("Video3DFormat"),
+    )
+    streams = media_source.get("MediaStreams") or []
+    if not streams:
+        return {
+            "resolution": None,
+            "hdr": None,
+            "audio_codec": None,
+            "audio_channels": None,
+            "bitrate": None,
+            "is_3d": is_3d,
+        }
+    video = next((s for s in streams if s.get("Type") == "Video"), {})
+    audio = _main_audio_stream(streams) or {}
+    labels = collection_av_labels(
+        width=video.get("Width"),
+        height=video.get("Height"),
+        video_range_type=video.get("VideoRangeType"),
+        color_transfer=video.get("ColorTransfer"),
+        audio_codec=audio.get("Codec"),
+        audio_profile=audio.get("Profile"),
+        audio_spatial_format=audio.get("AudioSpatialFormat"),
+        channel_layout=audio.get("ChannelLayout"),
+        channels=audio.get("Channels"),
+    )
+    return {**labels, "bitrate": _kbps(audio.get("BitRate")), "is_3d": is_3d}
 
 
-def extract_collection_metadata_from_emby(emby_metadata):
-    """Extract format metadata from Emby API item response.
+def _kbps(bits_per_second):
+    try:
+        return round(int(bits_per_second or 0) / 1000) or None
+    except (TypeError, ValueError):
+        return None
 
-    Args:
-        emby_metadata: Emby metadata dict from /Items/{id} API call
 
-    Returns:
-        Dict with normalized fields: resolution, hdr, audio_codec, audio_channels, media_type
+def _main_audio_stream(streams):
+    """Return the track a viewer hears: the default one, or a better twin.
+
+    Commentary and description tracks are skipped unless nothing else is
+    left. The default track (else the first) is replaced only by a track in
+    the same language with at least as many channels and a better codec, so
+    a lossless track the player does not pick by default still counts.
     """
-    # Emby uses the same API structure as Jellyfin (Jellyfin is a fork of Emby)
-    return extract_collection_metadata_from_jellyfin(emby_metadata)
+    tracks = [s for s in streams if s.get("Type") == "Audio"]
+    main = [s for s in tracks if not _is_commentary(s)] or tracks
+    if not main:
+        return None
+    best = next((s for s in main if s.get("IsDefault")), main[0])
+    for stream in main:
+        if (
+            _audio_language(stream) == _audio_language(best)
+            and _channel_count(stream) >= _channel_count(best)
+            and _audio_rank(stream) > _audio_rank(best)
+        ):
+            best = stream
+    return best
+
+
+def _is_commentary(stream):
+    title = str(stream.get("Title") or "").lower()
+    return str(stream.get("Language") or "").lower() == "zxx" or any(
+        word in title for word in _COMMENTARY_WORDS
+    )
+
+
+def _audio_language(stream):
+    language = str(stream.get("Language") or "").lower()
+    return "" if language in ("und", "unk") else language
+
+
+def _channel_count(stream):
+    try:
+        return int(stream.get("Channels") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _audio_rank(stream):
+    label = _audio_codec_label(
+        stream.get("Codec"),
+        stream.get("Profile"),
+        stream.get("AudioSpatialFormat"),
+    )
+    if label not in _AUDIO_RANKING:
+        return 0
+    return len(_AUDIO_RANKING) - _AUDIO_RANKING.index(label)
 
 
 def extract_book_format_from_provider(provider_metadata, source):

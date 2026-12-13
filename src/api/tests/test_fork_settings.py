@@ -259,6 +259,35 @@ class AppearanceCardsHomeTests(SettingsTestCase):
         self.user1.refresh_from_db()
         self.assertTrue(self.user1.home_show_media_type_headers)
 
+    def test_home_screen_flat_rows_round_trip_preserves_global_order(self):
+        data = self.call_api(
+            "get", "api_settings_user_home_screen", headers=self.auth_headers
+        ).json()
+        self.assertIn("rows", data)
+        self.assertIn("media_types", data)
+        self.assertTrue(data["rows"])
+        self.assertTrue(data["media_types"])
+        self.assertIn("viewBox", data["media_types"][0]["icon"])
+
+        rows = data["rows"]
+        reversed_rows = list(reversed(rows))
+        response = self.call_api(
+            "put",
+            "api_settings_user_home_screen",
+            payload={
+                "rows": reversed_rows,
+                "media_types": data["media_types"],
+            },
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.OK, response.content)
+        def identify(row):
+            return (row["media_type"], row["row_type"], row["sort_by"])
+        self.assertEqual(
+            [identify(row) for row in response.json()["rows"]],
+            [identify(row) for row in reversed_rows],
+        )
+
     def test_home_screen_rejects_invalid_sections(self):
         response = self.call_api(
             "put",
@@ -277,7 +306,11 @@ class AppearanceCardsHomeTests(SettingsTestCase):
         )
         self.assertEqual(response.status_code, HTTP.BAD_REQUEST)
         self.assertEqual(
-            response.json(), {"detail": "Home Screen settings payload must be a list."}
+            response.json(),
+            {
+                "detail": "Home Screen settings payload must be a list of sections "
+                "or an object with rows."
+            },
         )
 
     def test_filter_fields_unknown_media_type(self):

@@ -112,6 +112,7 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_netflix.NetflixSearchView": {"GET": "imports:read"},
     "api.fork_views_integrations.ImportActivityView": {"GET": "imports:read", "POST": NEVER},
     "api.fork_views_integrations.ExportCsvView": {"GET": "exports:read"},
+    "api.fork_views_integrations.ExportPortableView": {"GET": "exports:read"},
     "api.fork_views_integrations.ExportTemplateView": {"GET": "exports:read"},
     "api.fork_views_lists.ListSmartRulesView": {
         "GET": "lists:read",
@@ -119,6 +120,11 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     },
     "api.fork_views_lists.ListSmartRuleOptionsView": {"GET": "lists:read"},
     "api.fork_views_lists.ListSmartSyncView": {"POST": "lists:write"},
+    "api.fork_views_lists.ListSortDefaultView": {
+        "GET": "lists:read",
+        "PUT": "lists:write",
+        "DELETE": "lists:write",
+    },
     "api.fork_views_lists.ListCollaboratorsView": {
         "GET": "lists:read",
         "PUT": "lists:write",
@@ -304,6 +310,8 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_detail.MediaSeasonCollectionEntriesView": {"GET": _R},
     "api.fork_views_detail.MediaEpisodeCollectionEntriesView": {"GET": _R},
     "api.fork_views_detail.MediaProgressCardView": {"GET": _R},
+    "api.fork_views_detail.MediaRewatchView": {"GET": _R, "POST": _W},
+    "api.fork_views_detail.MediaSeasonRewatchView": {"GET": _R, "POST": _W},
     "api.fork_views_detail.MediaActivityTimelineView": {"GET": _R},
     "api.fork_views_detail.MediaSeasonActivityTimelineView": {"GET": _R},
     "api.fork_views_detail.MediaEpisodeActivityTimelineView": {"GET": _R},
@@ -433,6 +441,7 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.listenbrainz_views.UserGenreActivityView": {"GET": "music:read"},
     # A client must be able to check its own credential before it knows its grants.
     "api.listenbrainz_views.ValidateTokenView": {"GET": ANY_SCOPE},
+    "api.fork_views_capabilities.CapabilitiesView": {"GET": ANY_SCOPE},
     "api.schema.LiveSchemaView": {"GET": ANY_SCOPE},
     "api.views.HealthView": {"GET": ANY_SCOPE},
     "api.views.InfoView": {"GET": ANY_SCOPE},

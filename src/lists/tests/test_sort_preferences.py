@@ -1,0 +1,207 @@
+"""Saved default sorts for list detail pages (#1761).
+
+Browsing a sort is transient; only the explicit save actions persist —
+for one list, for all lists, or clearing an override back to the global.
+"""
+
+import json
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+
+from app.models import Item, MediaTypes, Sources
+from lists.models import CustomList, CustomListItem
+from users.models import UserListSortPreference
+
+
+class ListSortPreferenceTests(TestCase):
+    """Web behaviour of the saved list sort defaults."""
+
+    def setUp(self):
+        """Create a user, a second user, and two owned lists."""
+        self.user = get_user_model().objects.create_user(
+            username="sorter", password="12345"
+        )
+        self.other = get_user_model().objects.create_user(
+            username="other", password="12345"
+        )
+        self.list1 = CustomList.objects.create(name="One", owner=self.user)
+        self.list2 = CustomList.objects.create(name="Two", owner=self.user)
+        for title, media_id in (("Beta", "1"), ("Alpha", "2")):
+            item = Item.objects.create(
+                media_id=media_id,
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.MOVIE.value,
+                title=title,
+            )
+            CustomListItem.objects.create(custom_list=self.list1, item=item)
+        self.client.force_login(self.user)
+
+    def detail_url(self, custom_list, query=""):
+        return reverse("list_detail", args=[custom_list.public_reference]) + query
+
+    def save_url(self, custom_list):
+        return reverse("list_sort_default", args=[custom_list.id])
+
+    def save(self, custom_list, **payload):
+        return self.client.post(
+            self.save_url(custom_list),
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+
+    def current(self, custom_list, query=""):
+        response = self.client.get(self.detail_url(custom_list, query))
+        self.assertEqual(response.status_code, 200)
+        return response
+
+    def test_browsing_a_sort_does_not_rewrite_the_saved_default(self):
+        """An explicit ?sort= changes this view only (#1761)."""
+        response = self.current(self.list1, "?sort=title&direction=asc")
+        self.assertEqual(response.context["current_sort"], "title")
+        self.assertEqual(response.context["current_direction"], "asc")
+
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.list_detail_sort, "date_added")
+        self.assertEqual(self.user.list_detail_direction, "")
+        self.assertFalse(
+            UserListSortPreference.objects.filter(user=self.user).exists()
+        )
+        # The saved state still reports the untouched global default.
+        state = response.context["sort_default_state"]
+        self.assertEqual(state["source"], "global")
+        self.assertEqual(state["effective"], {"sort": "date_added", "direction": "desc"})
+
+    def test_global_save_applies_on_reopen_with_its_direction(self):
+        """Saving for all lists makes every list open in that order."""
+        response = self.save(
+            self.list1, scope="global", sort="rating", direction="asc"
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["global"], {"sort": "rating", "direction": "asc"})
+        self.assertEqual(payload["source"], "global")
+
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.list_detail_sort, "rating")
+        self.assertEqual(self.user.list_detail_direction, "asc")
+
+        for custom_list in (self.list1, self.list2):
+            reopened = self.current(custom_list)
+            self.assertEqual(reopened.context["current_sort"], "rating")
+            self.assertEqual(reopened.context["current_direction"], "asc")
+
+    def test_list_override_beats_global_and_clearing_inherits_again(self):
+        """A per-list save wins on that list; clearing restores the global."""
+        self.save(self.list1, scope="global", sort="release_date", direction="desc")
+        self.save(self.list1, scope="list", sort="title", direction="asc")
+
+        overridden = self.current(self.list1)
+        self.assertEqual(overridden.context["current_sort"], "title")
+        self.assertEqual(overridden.context["sort_default_state"]["source"], "list")
+
+        inherited = self.current(self.list2)
+        self.assertEqual(inherited.context["current_sort"], "release_date")
+        self.assertEqual(inherited.context["current_direction"], "desc")
+
+        self.save(self.list1, scope="clear")
+        cleared = self.current(self.list1)
+        self.assertEqual(cleared.context["current_sort"], "release_date")
+        self.assertIsNone(cleared.context["sort_default_state"]["override"])
+
+    def test_preexisting_global_sort_derives_its_direction(self):
+        """Users saved before directions existed keep their sort default."""
+        self.user.list_detail_sort = "release_date"
+        self.user.save(update_fields=["list_detail_sort"])
+
+        response = self.current(self.list1)
+        self.assertEqual(response.context["current_sort"], "release_date")
+        self.assertEqual(response.context["current_direction"], "asc")
+
+    def test_explicit_url_beats_saved_and_direction_alone_applies(self):
+        """A URL sort wins over the saved order; ?direction= flips it only."""
+        self.save(self.list1, scope="list", sort="title", direction="asc")
+
+        explicit = self.current(self.list1, "?sort=date_added")
+        self.assertEqual(explicit.context["current_sort"], "date_added")
+        self.assertEqual(explicit.context["current_direction"], "desc")
+
+        flipped = self.current(self.list1, "?direction=desc")
+        self.assertEqual(flipped.context["current_sort"], "title")
+        self.assertEqual(flipped.context["current_direction"], "desc")
+
+    def test_two_users_keep_independent_overrides_on_a_shared_list(self):
+        """Overrides are personal to the viewing user, not the list."""
+        self.list1.viewers.add(self.other)
+        self.save(self.list1, scope="list", sort="title", direction="asc")
+
+        self.client.force_login(self.other)
+        self.save(self.list1, scope="list", sort="rating", direction="desc")
+        other_view = self.current(self.list1)
+        self.assertEqual(other_view.context["current_sort"], "rating")
+
+        self.client.force_login(self.user)
+        own_view = self.current(self.list1)
+        self.assertEqual(own_view.context["current_sort"], "title")
+
+        self.save(self.list1, scope="clear")
+        self.assertTrue(
+            UserListSortPreference.objects.filter(
+                user=self.other, custom_list=self.list1
+            ).exists()
+        )
+
+    def test_invalid_and_forbidden_saves_are_rejected(self):
+        """Bad sorts/scopes fail; private lists of others are not found."""
+        self.assertEqual(
+            self.save(self.list1, scope="list", sort="bogus", direction="asc").status_code,
+            400,
+        )
+        self.assertEqual(
+            self.save(self.list1, scope="bogus", sort="title", direction="asc").status_code,
+            400,
+        )
+        self.assertFalse(
+            UserListSortPreference.objects.filter(user=self.user).exists()
+        )
+
+        self.client.force_login(self.other)
+        response = self.save(self.list1, scope="list", sort="title", direction="asc")
+        self.assertEqual(response.status_code, 404)
+
+    def test_anonymous_viewer_gets_the_fallback_and_no_state(self):
+        """Signed-out visitors keep the old behaviour, with nothing to save."""
+        self.list1.visibility = "public"
+        self.list1.save(update_fields=["visibility"])
+        self.client.logout()
+
+        response = self.current(self.list1)
+        self.assertEqual(response.context["current_sort"], "date_added")
+        self.assertIsNone(response.context["sort_default_state"])
+
+    def test_smart_list_rule_is_the_default_until_overridden(self):
+        """Smart rule order outranks the global; editing rules ignores both."""
+        smart_list = CustomList.objects.create(
+            name="Smart",
+            owner=self.user,
+            is_smart=True,
+            smart_media_types=[MediaTypes.MOVIE.value],
+            smart_filters={"status": "all", "sort": "title", "sort_direction": "asc"},
+        )
+        self.save(self.list1, scope="global", sort="rating", direction="desc")
+
+        browsing = self.current(smart_list)
+        self.assertEqual(browsing.context["current_sort"], "title")
+        self.assertEqual(browsing.context["current_direction"], "asc")
+        self.assertEqual(browsing.context["sort_default_state"]["source"], "smart_rule")
+
+        self.save(smart_list, scope="list", sort="rating", direction="desc")
+        overridden = self.current(smart_list)
+        self.assertEqual(overridden.context["current_sort"], "rating")
+
+        editing = self.current(smart_list, "?edit_smart_rules=1")
+        self.assertEqual(editing.context["current_sort"], "title")
+        self.assertIsNone(editing.context["sort_default_state"])
+        smart_list.refresh_from_db()
+        self.assertEqual(smart_list.smart_filters["sort"], "title")

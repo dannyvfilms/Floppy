@@ -434,7 +434,9 @@ class EventManager(models.Manager):
         for anime_item in active_anime_items:
             candidates = set(by_title[_normalize_anime_title(anime_item.title)])
             for source in (Sources.TMDB.value, Sources.TVDB.value):
-                native = resolve_provider_series_id(anime_item.media_id, source)
+                native = resolve_provider_series_id(
+                    anime_item.media_id, source, allow_download=False
+                )
                 if native:
                     candidates.update(by_catalog[source, native])
             if (

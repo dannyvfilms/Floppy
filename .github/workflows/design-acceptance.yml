@@ -1,0 +1,89 @@
+name: Design Review
+
+# Identifies consequential UI design changes before merge, separately from
+# technical lint. scripts/ui_review.mjs classifies the diff and prints the
+# protected scopes with their examples; routine compositions pass with no
+# approval. Maintainer-authored PRs pass as authored: marking such a PR
+# ready for review is the maintainer's explicit acceptance, and Owner
+# Auto-merge then enables auto-merge exactly as before. Contributor-authored
+# protected changes pass only with a maintainer's approving review of the
+# exact head commit. See "Design authority" in
+# docs/architecture/ui-modernization.md.
+#
+# This check is deliberately not a required status check and needs no
+# ruleset change. Lint, tests and migration order remain the required
+# enforcement for everyone; for contributor PRs the maintainer also
+# controls the existing manual auto-merge step. Agents must never mark a
+# draft ready or approve without explicit maintainer authorization.
+on:
+  pull_request:
+    branches: [latest]
+    types: [opened, reopened, ready_for_review, synchronize]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  design-review:
+    name: Design review
+    if: github.event.pull_request.base.ref == 'latest'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Fetch maintainer evidence separately, as data. No PR JavaScript
+      # runs in this step, and later steps carry no token.
+      - name: Read reviews and permissions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews?per_page=100" > "$RUNNER_TEMP/ui-reviews.json"
+          logins=$({
+            jq -r '[.[][]? | .user?.login] | map(select(.)) | unique[]' "$RUNNER_TEMP/ui-reviews.json"
+            printf '%s\n' "$AUTHOR"
+          } | sort -u)
+          permissions='{}'
+          for login in $logins; do
+            level=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$login/permission" --jq '.permission' 2>/dev/null || echo unknown)
+            permissions=$(printf '%s' "$permissions" | jq --arg login "$login" --arg level "$level" '. + {($login): $level}')
+          done
+          # The permission endpoint needs administration access a workflow
+          # token may not have. Collaborators listed by GitHub have push
+          # access, so fill any unknown login the repository lists; the
+          # owner qualifies in the checker regardless of these lookups.
+          owner_login=${GITHUB_REPOSITORY%%/*}
+          repo_name=${GITHUB_REPOSITORY#*/}
+          for login in $(gh api graphql -f owner="$owner_login" -f name="$repo_name" \
+            -f query='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { collaborators(first: 100) { nodes { login } } } }' \
+            --jq '.data.repository.collaborators.nodes[].login' 2>/dev/null || true); do
+            permissions=$(printf '%s' "$permissions" | jq --arg login "$login" \
+              'if .[$login] and .[$login] != "unknown" then . else . + {($login): "write"} end')
+          done
+          printf '%s' "$permissions" > "$RUNNER_TEMP/ui-maintainers.json"
+
+      - name: Checkout the reviewed revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Report design scopes and acceptance
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          UI_REVIEWS_PATH: ${{ runner.temp }}/ui-reviews.json
+          UI_MAINTAINERS_PATH: ${{ runner.temp }}/ui-maintainers.json
+        run: |
+          set -euo pipefail
+          # The first installation has no target copy. Run the proposed rules
+          # on the installation itself. Subsequent PRs cannot relax their judge.
+          if git cat-file -e "$BASE:scripts/ui_review.mjs" 2>/dev/null; then
+            git show "$BASE:scripts/ui_review.mjs" > "$RUNNER_TEMP/design-review.mjs"
+          else
+            cp scripts/ui_review.mjs "$RUNNER_TEMP/design-review.mjs"
+          fi
+          node "$RUNNER_TEMP/design-review.mjs" --ci

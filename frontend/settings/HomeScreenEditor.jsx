@@ -11,7 +11,7 @@ import { HomeReorderList } from './HomeReorderList';
 import {
   applyFilter, autoTitle, chooseSort, clearFilters, fieldSelectionLabel, filterMenuFields, filterPills, format,
   hasFilters, isOptionSelected, mediaSubviewLabel, newRow, nextTagMode, rowPlaceholder,
-  savePayload, sectionPreview, sortChoices,
+  savePayload, sortChoices,
 } from './homeScreenModel';
 
 const defaultPalette = {
@@ -31,9 +31,9 @@ const defaultButtonPalette = {
 
 const defaultLabels = {
   title: 'Home screen',
-  copy: 'These groups are the rows on the home screen. Drag to reorder, click to edit.',
-  expand: 'Expand section', collapse: 'Collapse section', reorderSection: 'Reorder section', reorderRow: 'Reorder row',
-  labelColor: 'label color', noRows: 'No Home rows configured yet for this library.',
+  copy: 'These are the rows on the home screen, in order. Drag to reorder, click to edit.',
+  reorderRow: 'Reorder row',
+  labelColor: 'label color', noRows: 'No Home rows configured yet.',
   rowName: 'Row name', allItems: 'All items', filter: 'Filter', sort: 'Sort', sortA11y: 'Sort: %s',
   all: 'All', active: 'Active', any: 'Any', none: 'None', back: 'Back', closeMenu: 'Close menu',
   searchField: 'Search %s...', displayLevel: 'Display level for %s', mediaTypes: 'Media types', noMedia: 'No media',
@@ -50,14 +50,16 @@ const defaultLabels = {
   listHelp: 'Search your owned and collaborator lists. Smart lists are included here too.',
   searchLists: 'Search lists and smart lists', selected: 'Selected:', noList: 'No list selected yet',
   smartList: 'Smart list', manualList: 'Manual list',
-  mediaTypeHeaders: 'Media Type Headers', mediaTypeHeadersHelp: 'Show an icon and media type above each group of Home rows.',
+  mediaTypeHeaders: 'Media Type Headers',
+  mediaTypeHeadersHelp: 'Show the media type above each run of Home rows of the same type. When rows of different types are interleaved, the header appears again where the type changes.',
+  labelColors: 'Label colors',
   mediaTypeLabels: 'Media Type Labels', mediaTypeLabelsHelp: 'Show labels on posters in Home rows that mix media types.',
   labelAppearance: 'Label appearance', save: 'Save Home Screen', apply: 'Apply',
   colorError: 'Enter a six-digit hex color.', saveError: 'Check the highlighted rows and try again.',
   listError: 'Choose a list for each List row.',
 };
 
-const MENU_WIDTHS = { filter: 240, sort: 192, recent: 224, add: 208 };
+const MENU_WIDTHS = { filter: 240, sort: 192, recent: 224, add: 208, addList: 208 };
 const CARET_DOWN = { viewBox: '0 0 20 20', root: { fill: 'currentColor' }, children: [{ tag: 'path', attrs: { d: 'M10 14 L4.5 7 H15.5 Z' }, children: [] }] };
 const caret = d => ({ ...CARET_DOWN, children: [{ tag: 'path', attrs: { d }, children: [] }] });
 const SORT_ASC = caret('M10 5 L16 15 H4 Z');
@@ -66,11 +68,19 @@ const SORT_DESC = caret('M10 15 L4 5 H16 Z');
 /**
  * Home screen row editor for web and the app. The caller owns the values,
  * transport and persistence: `searchLists(mediaType, query)` finds lists and
- * `onExpandSection(mediaType)` loads that section's filter fields.
+ * `onExpandSection(mediaType)` loads that media type's filter fields.
+ *
+ * Rows are one flat, globally ordered list (#2356): each row carries its own
+ * media type, rows of different types can interleave, and Add Row / Add List
+ * live at the page level — the media type (and row kind) is chosen while
+ * creating. `mediaTypes` is the per-media-type metadata (label, icon, sort
+ * choices, label colour) used to draw and edit rows of that type; the model
+ * helpers take it as their `section` argument.
  */
 export function HomeScreenEditor({
   dragIcon = actionIcons.grip,
-  sections = [],
+  rows = [],
+  mediaTypes = [],
   mediaTypeChipStyles = [],
   showMediaTypeHeaders = false,
   mediaTypeChipsEnabled = false,
@@ -88,17 +98,17 @@ export function HomeScreenEditor({
   const colors = { ...defaultPalette, ...palette };
   // One corner radius for every box, as the web theme sets it.
   const styles = useMemo(() => makeStyles(colors.radius), [colors.radius]);
-  // The web page frames sections and settings with a stronger rule than its fields.
+  // The web page frames settings with a stronger rule than its fields.
   const frame = colors.strongBorder || colors.border;
   // Same breakpoint the web page used: below it the row controls become chips under the name.
   const compact = useWindowDimensions().width < 1024;
   const values = {
-    sections,
+    rows,
+    mediaTypes,
     showMediaTypeHeaders: Boolean(showMediaTypeHeaders),
     mediaTypeChipsEnabled: Boolean(mediaTypeChipsEnabled),
     mediaTypeChipStyle: mediaTypeChipStyle || mediaTypeChipStyles[0]?.value || '',
   };
-  const [expanded, setExpanded] = useState({});
   const [listEditors, setListEditors] = useState({});
   // One menu (or list suggestion popup) is open on the page at a time.
   const [menu, setMenu] = useState(null);
@@ -114,25 +124,37 @@ export function HomeScreenEditor({
   const blurTimer = useRef(null);
   const nextRowId = useRef(0);
 
-  function update(nextSections, next = {}) {
+  // The metadata entry for a media type, standing in for the old section.
+  function sectionFor(mediaType) {
+    return mediaTypes.find(entry => entry.media_type === mediaType)
+      || { media_type: mediaType, label: mediaType, sort_choices: {}, filter_fields: [] };
+  }
+
+  function update(nextRows, next = {}) {
     setError('');
-    onChange?.({ ...values, ...next, sections: nextSections });
+    onChange?.({ ...values, ...next, rows: nextRows });
   }
 
-  function updateSection(mediaType, mutate) {
-    update(sections.map(section => {
-      if (section.media_type !== mediaType) return section;
-      const copyOfSection = { ...section, rows: (section.rows || []).map(row => ({ ...row, filters: { ...(row.filters || {}) } })) };
-      mutate(copyOfSection);
-      return copyOfSection;
-    }));
-  }
-
-  function updateRow(mediaType, clientId, mutate) {
-    updateSection(mediaType, section => {
-      const row = section.rows.find(entry => entry.client_id === clientId);
-      if (row) mutate(row, section);
+  function updateMediaType(mediaType, mutate) {
+    setError('');
+    onChange?.({
+      ...values,
+      mediaTypes: mediaTypes.map(entry => {
+        if (entry.media_type !== mediaType) return entry;
+        const copyOfEntry = { ...entry };
+        mutate(copyOfEntry);
+        return copyOfEntry;
+      }),
     });
+  }
+
+  function updateRow(clientId, mutate) {
+    update(rows.map(row => {
+      if (row.client_id !== clientId) return row;
+      const copyOfRow = { ...row, filters: { ...(row.filters || {}) } };
+      mutate(copyOfRow, sectionFor(row.media_type));
+      return copyOfRow;
+    }));
   }
 
   function move(items, from, to) {
@@ -156,22 +178,20 @@ export function HomeScreenEditor({
     else setMenu({ ...info, key, anchor: null });
   }
 
-  function toggleSection(section, justDragged) {
-    if (justDragged()) return;
-    closeMenu();
-    const open = !expanded[section.media_type];
-    setExpanded(current => ({ ...current, [section.media_type]: open }));
-    if (open) onExpandSection?.(section.media_type);
-  }
-
   function addRow(mediaType, type) {
     nextRowId.current += 1;
     const clientId = `new-row-${Date.now()}-${nextRowId.current}`;
-    updateSection(mediaType, section => {
-      if (type === 'recently_unrated' && section.rows.some(row => row.row_type === 'recently_unrated')) return;
-      section.rows.push(newRow(section, type, clientId, copy));
-    });
+    const section = sectionFor(mediaType);
+    if (type === 'recently_unrated'
+      && rows.some(row => row.media_type === mediaType && row.row_type === 'recently_unrated')) return;
+    update([...rows, newRow(section, type, clientId, copy)]);
+    onExpandSection?.(mediaType);
     if (type === 'custom_list') setListEditors(current => ({ ...current, [clientId]: true }));
+  }
+
+  function removeRow(clientId) {
+    closeMenu();
+    update(rows.filter(row => row.client_id !== clientId));
   }
 
   async function findLists(section, row, query) {
@@ -193,7 +213,7 @@ export function HomeScreenEditor({
   }
 
   function chooseList(section, row, result) {
-    updateRow(section.media_type, row.client_id, entry => {
+    updateRow(row.client_id, entry => {
       entry.custom_list_id = result.id;
       entry.custom_list_name = result.name;
     });
@@ -204,13 +224,13 @@ export function HomeScreenEditor({
   async function save() {
     if (saving || disabled) return;
     closeMenu();
-    if (sections.some(section => (section.rows || []).some(row => row.row_type === 'custom_list' && !row.custom_list_id))) {
+    if (rows.some(row => row.row_type === 'custom_list' && !row.custom_list_id)) {
       setError(copy.listError);
       return;
     }
     setSaving(true);
     try {
-      await onSave?.({ values, payload: savePayload(sections) });
+      await onSave?.({ values, payload: savePayload(rows) });
     } catch (reason) {
       setError(reason?.message || copy.saveError);
     } finally {
@@ -236,7 +256,12 @@ export function HomeScreenEditor({
     return chip(key, label, {
       ...options,
       expandedState: menu?.key === key,
-      onPress: () => (menu?.key === key ? closeMenu() : openMenu(key, { kind, mediaType: section.media_type, clientId: row.client_id })),
+      onPress: () => {
+        if (menu?.key === key) { closeMenu(); return; }
+        // Filter fields load lazily for the row's media type, as they did when a section opened.
+        if (kind === 'filter') onExpandSection?.(section.media_type);
+        openMenu(key, { kind, mediaType: section.media_type, clientId: row.client_id });
+      },
     });
   }
 
@@ -261,7 +286,7 @@ export function HomeScreenEditor({
         icon: null,
         hint: copy.hideCaughtUpHelp,
         pressedState: row.hide_caught_up === true,
-        onPress: () => { closeMenu(); updateRow(section.media_type, row.client_id, entry => { entry.hide_caught_up = entry.hide_caught_up !== true; }); },
+        onPress: () => { closeMenu(); updateRow(row.client_id, entry => { entry.hide_caught_up = entry.hide_caught_up !== true; }); },
       }) : null}
       {row.row_type === 'custom_list' ? chip(`${row.client_id}:choose`, row.custom_list_name || copy.chooseList, {
         expandedState: Boolean(listEditors[row.client_id]),
@@ -303,11 +328,12 @@ export function HomeScreenEditor({
     </View>;
   }
 
-  function renderRow(section, row, index, handle) {
+  function renderRow(row, index, handle) {
+    const section = sectionFor(row.media_type);
     const pills = filterPills(section, row, copy);
     const trash = <Pressable accessibilityRole="button" accessibilityLabel={copy.deleteRow} disabled={disabled}
       testID="home-nodrag"
-      onPress={() => { closeMenu(); updateSection(section.media_type, entry => { entry.rows = entry.rows.filter(item => item.client_id !== row.client_id); }); }}
+      onPress={() => removeRow(row.client_id)}
       style={({ hovered, pressed }) => [styles.iconButton, (hovered || pressed) && { backgroundColor: colors.surfaceStrong }]}>
       {({ hovered }) => <Icon spec={actionIcons.trash} color={hovered ? colors.danger : colors.trashIcon || colors.textMuted} size={20} />}
     </Pressable>;
@@ -316,9 +342,13 @@ export function HomeScreenEditor({
         <View style={styles.rowLine}>
           {handle}
           <View style={[styles.rowTitle, compact && styles.rowTitleCompact]}>
+            <View style={styles.mediaTypeLine}>
+              {section.icon ? <Icon spec={section.icon} color={colors.sectionIcon || colors.textMuted} size={14} /> : null}
+              <Text style={[styles.small, { color: colors.textMuted }]}>{section.label || row.media_type}</Text>
+            </View>
             <TextInput accessibilityLabel={copy.rowName} maxLength={100} editable={!disabled}
               value={row.custom_title || ''} placeholder={rowPlaceholder(section, row, copy)} placeholderTextColor={colors.textMuted}
-              onChangeText={text => updateRow(section.media_type, row.client_id, entry => { entry.custom_title = text; })}
+              onChangeText={text => updateRow(row.client_id, entry => { entry.custom_title = text; })}
               onFocus={closeMenu}
               style={[styles.rowInput, { color: colors.text, borderColor: colors.surfaceHover }]} />
             {row.row_type === 'library_query' ? <View style={styles.pills}>
@@ -337,67 +367,10 @@ export function HomeScreenEditor({
     </View>;
   }
 
-  function renderSection(section, index, handle, justDragged) {
-    const open = Boolean(expanded[section.media_type]);
-    const toggle = () => toggleSection(section, justDragged);
-    const addKey = `add:${section.media_type}`;
-    const color = section.media_type_chip_color;
-    const colorName = `${section.label} ${copy.labelColor}`;
-    return <View testID={`home-section-${section.media_type}`}>
-      <View testID="home-drag-section" style={[styles.sectionHeader, { borderColor: frame, backgroundColor: colors.panel }]}>
-        {handle}
-        <Pressable accessibilityRole="button" accessibilityLabel={section.label} aria-expanded={open}
-          accessibilityState={{ expanded: open }} onPress={toggle} style={styles.sectionToggle}>
-          {section.icon ? <View style={styles.sectionIcon}><Icon spec={section.icon} color={colors.sectionIcon || colors.textMuted} size={20} /></View> : null}
-          <View style={styles.grow}>
-            <Text role="heading" aria-level={3} style={[styles.sectionName, { color: colors.textSecondary }]}>{section.label || section.media_type}</Text>
-            {!open && section.rows?.length ? <Text numberOfLines={1} style={[styles.small, { color: colors.textMuted }]}>{sectionPreview(section, copy)}</Text> : null}
-          </View>
-        </Pressable>
-        {color ? <View testID="home-nodrag" style={[styles.swatch, { borderColor: colors.surfaceHover, backgroundColor: colors.pageBackground }]}>
-          <HomeColorInput value={color} label={colorName} disabled={disabled} labels={copy} palette={colors} buttonPalette={buttonPalette}
-            onChange={next => updateSection(section.media_type, entry => { entry.media_type_chip_color = next; })} />
-        </View> : null}
-        <Pressable accessibilityRole="button" accessibilityLabel={open ? copy.collapse : copy.expand} aria-expanded={open}
-          accessibilityState={{ expanded: open }} onPress={toggle}
-          style={({ hovered }) => [styles.swatchButton, hovered && { backgroundColor: colors.surfaceHover }]}>
-          <View style={open && { transform: [{ rotate: '180deg' }] }}><Icon spec={actionIcons.chevronDown} color={colors.textMuted} size={16} /></View>
-        </Pressable>
-      </View>
-      {open ? <View style={[styles.sectionBody, { borderTopColor: frame }]}>
-        {!section.rows?.length ? <View style={[styles.empty, { borderColor: frame, backgroundColor: colors.panel }]}>
-          <Text style={[styles.body, { color: colors.textMuted }]}>{copy.noRows}</Text>
-        </View> : <View style={[styles.rows, { borderColor: colors.border }]}>
-          <HomeReorderList items={section.rows} keyForItem={row => row.client_id}
-            labelForItem={row => row.custom_title || autoTitle(section, row, copy)}
-            handleName="row" handleLabel={copy.reorderRow} icon={dragIcon}
-            handleStyle={[styles.rowHandle, { borderColor: colors.surfaceHover, backgroundColor: colors.pageBackground }]} palette={colors} disabled={disabled || saving}
-            onDragStart={closeMenu}
-            onMove={(from, to) => updateSection(section.media_type, entry => { entry.rows = move(entry.rows, from, to); })}
-            renderItem={(row, rowIndex, rowHandle) => renderRow(section, row, rowIndex, rowHandle)} />
-        </View>}
-        <View style={styles.addButtons}>
-          <Pressable ref={node => { triggers.current[addKey] = node; }} accessibilityRole="button" accessibilityLabel={copy.addRow}
-            aria-expanded={menu?.key === addKey} accessibilityState={{ expanded: menu?.key === addKey, disabled }} disabled={disabled}
-            onPress={() => (menu?.key === addKey ? closeMenu() : openMenu(addKey, { kind: 'add', mediaType: section.media_type }))}
-            style={({ hovered }) => [styles.addButton, { borderColor: colors.border, backgroundColor: hovered ? colors.surfaceMuted : colors.panel }]}>
-            <Icon spec={actionIcons.plus} color={colors.textSecondary} size={16} />
-            <Text style={[styles.addText, { color: colors.textSecondary }]}>{copy.addRow}</Text>
-          </Pressable>
-          {section.media_type !== 'all' ? <Pressable accessibilityRole="button" accessibilityLabel={copy.addList} disabled={disabled}
-            onPress={() => { closeMenu(); addRow(section.media_type, 'custom_list'); }}
-            style={({ hovered }) => [styles.addButton, { borderColor: colors.border, backgroundColor: hovered ? colors.surfaceMuted : colors.panel }]}>
-            <Icon spec={actionIcons.list} color={colors.textSecondary} size={16} />
-            <Text style={[styles.addText, { color: colors.textSecondary }]}>{copy.addList}</Text>
-          </Pressable> : null}
-        </View>
-      </View> : null}
-    </View>;
-  }
 
-  // The open menu's section and row are looked up each render, so its ticks follow the values.
-  const menuSection = menu && sections.find(section => section.media_type === menu.mediaType);
-  const menuRow = menuSection && (menuSection.rows || []).find(row => row.client_id === menu.clientId);
+  // The open menu's media type and row are looked up each render, so its ticks follow the values.
+  const menuSection = menu?.mediaType ? sectionFor(menu.mediaType) : null;
+  const menuRow = menu && rows.find(row => row.client_id === menu.clientId);
   const fields = menu?.kind === 'filter' && menuSection ? filterMenuFields(menuSection) : [];
   const field = fields.find(entry => entry.key === level);
 
@@ -421,7 +394,7 @@ export function HomeScreenEditor({
   function renderFilterMenu() {
     const apply = (key, value) => {
       let back = false;
-      updateRow(menu.mediaType, menu.clientId, row => { back = applyFilter(row, key, value); });
+      updateRow(menu.clientId, row => { back = applyFilter(row, key, value); });
       // A completed single-value choice returns to the field list, where the
       // active conditions stay visible and another can be added or changed;
       // multi-value levels stay open for more toggles.
@@ -430,7 +403,7 @@ export function HomeScreenEditor({
     if (!field) {
       return <>
         <DropdownItem label={copy.all} palette={colors} detail={hasFilters(menuSection, menuRow, copy) ? undefined : copy.active}
-          onPress={() => { updateRow(menu.mediaType, menu.clientId, (row, section) => clearFilters(section, row)); closeMenu(); }} />
+          onPress={() => { updateRow(menu.clientId, (row, section) => clearFilters(section, row)); closeMenu(); }} />
         <DropdownSeparator palette={colors} />
         {fields.filter(entry => !entry.parent).map(entry => <View key={entry.key} style={styles.menuRow}>
           <Pressable ref={focusWhen(`field:${entry.key}`)} accessibilityRole="button" accessibilityLabel={entry.label}
@@ -451,7 +424,7 @@ export function HomeScreenEditor({
         <View style={styles.grow}><DropdownBackItem label={copy.back} palette={colors} onPress={backFromLevel} /></View>
         <Text style={[styles.small, { color: colors.textMuted }]}>{field.label}</Text>
         {field.key === 'tag' ? <Pressable accessibilityRole="button" accessibilityLabel={copy.tagMode}
-          onPress={() => updateRow(menu.mediaType, menu.clientId, row => { row.filters.tag_mode = nextTagMode(row.filters.tag_mode); })}
+          onPress={() => updateRow(menu.clientId, row => { row.filters.tag_mode = nextTagMode(row.filters.tag_mode); })}
           style={[styles.tagMode, { borderColor: colors.border }]}>
           <Text style={[styles.small, { color: colors.accent, textTransform: 'uppercase' }]}>
             {{ and: copy.and, or: copy.orMode, not: copy.not }[menuRow.filters?.tag_mode || 'or']}
@@ -482,55 +455,115 @@ export function HomeScreenEditor({
     </>;
   }
 
-  function renderMenu() {
-    if (!menuSection) return null;
-    if (menu.kind === 'add') {
-      const families = menuSection.available_media_types || [];
-      const item = (type, label, icon, itemDisabled) => <DropdownItem label={label} palette={colors} disabled={itemDisabled}
-        icon={<Icon spec={icon} color={colors.textSecondary} size={16} />}
-        onPress={() => { closeMenu(); addRow(menu.mediaType, type); }} />;
-      return <>
-        {item('library_query', copy.libraryRow, actionIcons.plus)}
-        {menu.mediaType === 'all' && families.some(type => ['movie', 'tv'].includes(type)) ? item('last_watched', copy.lastWatched, actionIcons.history) : null}
-        {menu.mediaType === 'tv' || (menu.mediaType === 'all' && families.includes('tv')) ? item('up_next', copy.upNext, actionIcons.play) : null}
-        {menu.mediaType !== 'all' ? item('recently_unrated', copy.recentlyPlayed, actionIcons.history,
-          menuSection.rows.some(row => row.row_type === 'recently_unrated')) : null}
-      </>;
+  // The page-level Add Row / Add List menus: first the media type, then (for
+  // a row) the kind of row to add for that type.
+  function renderAddMenu() {
+    const typeItem = entry => <DropdownItem key={entry.media_type} label={entry.label || entry.media_type} palette={colors}
+      icon={entry.icon ? <Icon spec={entry.icon} color={colors.textSecondary} size={16} /> : null}
+      onPress={() => {
+        if (menu.kind === 'addList') { closeMenu(); addRow(entry.media_type, 'custom_list'); }
+        else goTo(`add:${entry.media_type}`);
+      }} />;
+    const choices = menu.kind === 'addList'
+      ? mediaTypes.filter(entry => entry.media_type !== 'all')
+      : mediaTypes;
+    if (menu.kind !== 'add' || !level.startsWith('add:')) {
+      return <>{choices.map(typeItem)}</>;
     }
+    const mediaType = level.slice(4);
+    const entry = sectionFor(mediaType);
+    const families = entry.available_media_types || [];
+    const item = (type, label, icon, itemDisabled) => <DropdownItem label={label} palette={colors} disabled={itemDisabled}
+      icon={<Icon spec={icon} color={colors.textSecondary} size={16} />}
+      onPress={() => { closeMenu(); addRow(mediaType, type); }} />;
+    return <>
+      <View style={styles.menuRow}>
+        <View style={styles.grow}><DropdownBackItem label={copy.back} palette={colors} onPress={() => goTo('root')} /></View>
+        <Text style={[styles.small, { color: colors.textMuted }]}>{entry.label || mediaType}</Text>
+      </View>
+      <DropdownSeparator palette={colors} />
+      {item('library_query', copy.libraryRow, actionIcons.plus)}
+      {mediaType === 'all' && families.some(type => ['movie', 'tv'].includes(type)) ? item('last_watched', copy.lastWatched, actionIcons.history) : null}
+      {mediaType === 'tv' || (mediaType === 'all' && families.includes('tv')) ? item('up_next', copy.upNext, actionIcons.play) : null}
+      {mediaType !== 'all' ? item('recently_unrated', copy.recentlyPlayed, actionIcons.history,
+        rows.some(row => row.media_type === mediaType && row.row_type === 'recently_unrated')) : null}
+    </>;
+  }
+
+  function renderMenu() {
+    if (!menu) return null;
+    if (menu.kind === 'add' || menu.kind === 'addList') return renderAddMenu();
+    if (!menuSection) return null;
     if (!menuRow) return null;
     if (menu.kind === 'filter') return renderFilterMenu();
     if (menu.kind === 'sort') {
       return sortChoices(menuSection, menuRow).map(option => choice(option.value, option.label, menuRow.sort_by === option.value, () => {
-        updateRow(menu.mediaType, menu.clientId, row => chooseSort(row, option.value));
+        updateRow(menu.clientId, row => chooseSort(row, option.value));
         closeMenu();
       }));
     }
     return recentChoices.map(option => choice(option.value, option.label, (menuRow.recent_show || 'album') === option.value, () => {
-      updateRow(menu.mediaType, menu.clientId, row => { row.recent_show = option.value; });
+      updateRow(menu.clientId, row => { row.recent_show = option.value; });
       closeMenu();
     }));
   }
 
+  const addRowKey = 'add:row';
+  const addListKey = 'add:list';
+  const addButton = (key, kind, label, icon) => <Pressable ref={node => { triggers.current[key] = node; }}
+    accessibilityRole="button" accessibilityLabel={label}
+    aria-expanded={menu?.key === key} accessibilityState={{ expanded: menu?.key === key, disabled }} disabled={disabled}
+    onPress={() => (menu?.key === key ? closeMenu() : openMenu(key, { kind }))}
+    style={({ hovered }) => [styles.addButton, { borderColor: colors.border, backgroundColor: hovered ? colors.surfaceMuted : colors.panel }]}>
+    <Icon spec={icon} color={colors.textSecondary} size={16} />
+    <Text style={[styles.addText, { color: colors.textSecondary }]}>{label}</Text>
+  </Pressable>;
+
   return <View style={[styles.card, { backgroundColor: colors.surface }]}>
     {copy.copy ? <Text style={[styles.body, { color: colors.textMuted }]}>{copy.copy}</Text> : null}
-    <HomeReorderList items={sections} keyForItem={section => section.media_type} labelForItem={section => section.label}
-      handleName="section" handleLabel={copy.reorderSection} icon={dragIcon} palette={colors} disabled={disabled || saving} gap={4}
-      onDragStart={closeMenu} onMove={(from, to) => update(move(sections, from, to))}
-      renderItem={renderSection} />
+    <View style={styles.addButtons}>
+      {addButton(addRowKey, 'add', copy.addRow, actionIcons.plus)}
+      {mediaTypes.some(entry => entry.media_type !== 'all')
+        ? addButton(addListKey, 'addList', copy.addList, actionIcons.list) : null}
+    </View>
+    {!rows.length ? <View style={[styles.empty, { borderColor: frame, backgroundColor: colors.panel }]}>
+      <Text style={[styles.body, { color: colors.textMuted }]}>{copy.noRows}</Text>
+    </View> : <View style={[styles.rows, { borderColor: colors.border }]}>
+      <HomeReorderList items={rows} keyForItem={row => row.client_id}
+        labelForItem={row => row.custom_title || autoTitle(sectionFor(row.media_type), row, copy)}
+        handleName="row" handleLabel={copy.reorderRow} icon={dragIcon}
+        handleStyle={[styles.rowHandle, { borderColor: colors.surfaceHover, backgroundColor: colors.pageBackground }]} palette={colors} disabled={disabled || saving}
+        onDragStart={closeMenu}
+        onMove={(from, to) => update(move(rows, from, to))}
+        renderItem={(row, rowIndex, rowHandle) => renderRow(row, rowIndex, rowHandle)} />
+    </View>}
 
     <View style={styles.globals}>
       <View style={[styles.global, { borderColor: frame, backgroundColor: colors.panel }]}>
         <ToggleChip value={values.showMediaTypeHeaders} label={copy.mediaTypeHeaders} help={copy.mediaTypeHeadersHelp}
-          disabled={disabled} palette={switchPalette} onChange={next => update(sections, { showMediaTypeHeaders: next })} />
+          disabled={disabled} palette={switchPalette} onChange={next => update(rows, { showMediaTypeHeaders: next })} />
       </View>
       <View style={[styles.global, { borderColor: frame, backgroundColor: colors.panel }]}>
         <ToggleChip value={values.mediaTypeChipsEnabled} label={copy.mediaTypeLabels} help={copy.mediaTypeLabelsHelp}
-          disabled={disabled} palette={switchPalette} onChange={next => update(sections, { mediaTypeChipsEnabled: next })} />
+          disabled={disabled} palette={switchPalette} onChange={next => update(rows, { mediaTypeChipsEnabled: next })} />
         {mediaTypeChipStyles.length ? <SelectField popover iconChevron id="home-chip-style" label={copy.labelAppearance}
           options={mediaTypeChipStyles} value={values.mediaTypeChipStyle} disabled={disabled}
           palette={{ ...colors, surface: colors.pageBackground }}
-          onChange={event => update(sections, { mediaTypeChipStyle: event.target.value })} /> : null}
+          onChange={event => update(rows, { mediaTypeChipStyle: event.target.value })} /> : null}
       </View>
+      {mediaTypes.some(entry => entry.media_type_chip_color) ? <View style={[styles.global, { borderColor: frame, backgroundColor: colors.panel }]}>
+        <Text style={[styles.body, { color: colors.text, fontWeight: '500' }]}>{copy.labelColors}</Text>
+        <View style={styles.labelColors}>
+          {mediaTypes.filter(entry => entry.media_type_chip_color).map(entry => <View key={entry.media_type} style={styles.labelColor}>
+            <View style={[styles.swatch, { borderColor: colors.surfaceHover, backgroundColor: colors.pageBackground }]}>
+              <HomeColorInput value={entry.media_type_chip_color} label={`${entry.label} ${copy.labelColor}`}
+                disabled={disabled} labels={copy} palette={colors} buttonPalette={buttonPalette}
+                onChange={next => updateMediaType(entry.media_type, target => { target.media_type_chip_color = next; })} />
+            </View>
+            <Text numberOfLines={1} style={[styles.small, { color: colors.textMuted }]}>{entry.label}</Text>
+          </View>)}
+        </View>
+      </View> : null}
     </View>
 
     <View style={styles.saveRow}>
@@ -540,8 +573,9 @@ export function HomeScreenEditor({
     </View>
 
     <DropdownMenu open={Boolean(menu)} anchor={menu?.anchor} palette={{ ...colors, surface: colors.surfaceStrong }}
-      closeLabel={copy.closeMenu} onClose={closeMenu} onRequestClose={field ? backFromLevel : closeMenu}
-      align={menu?.kind === 'add' ? 'start' : 'end'} preferredWidth={MENU_WIDTHS[menu?.kind] || 208}
+      closeLabel={copy.closeMenu} onClose={closeMenu}
+      onRequestClose={menu?.kind === 'add' && level.startsWith('add:') ? () => goTo('root') : (field ? backFromLevel : closeMenu)}
+      align={menu?.kind === 'add' || menu?.kind === 'addList' ? 'start' : 'end'} preferredWidth={MENU_WIDTHS[menu?.kind] || 208}
       estimatedHeight={menu?.kind === 'filter' ? 360 : 200}>
       <ScrollView keyboardShouldPersistTaps="handled">{renderMenu()}</ScrollView>
     </DropdownMenu>
@@ -553,13 +587,10 @@ const makeStyles = radius => StyleSheet.create({
   grow: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   body: { fontSize: 14, lineHeight: 20 },
   small: { fontSize: 12, lineHeight: 16 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: radius, paddingHorizontal: 12, paddingVertical: 8 },
-  sectionToggle: { flexDirection: 'row', alignItems: 'center', gap: 12, flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: 44 },
-  sectionIcon: { width: 20, height: 20, flexShrink: 0 },
-  sectionName: { fontSize: 14, lineHeight: 20, fontWeight: '500' },
+  mediaTypeLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   swatch: { borderWidth: 1, borderRadius: radius },
-  swatchButton: { width: 44, height: 44, borderRadius: radius, alignItems: 'center', justifyContent: 'center' },
-  sectionBody: { marginTop: 12, borderTopWidth: 1, paddingTop: 12, paddingBottom: 4, gap: 16 },
+  labelColors: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  labelColor: { alignItems: 'center', gap: 4, maxWidth: 96 },
   empty: { borderWidth: 1, borderStyle: 'dashed', borderRadius: radius, paddingHorizontal: 16, paddingVertical: 20 },
   rows: { borderWidth: 1, borderRadius: radius, overflow: 'hidden' },
   rowHandle: { width: 32, height: 32, borderWidth: 1, borderRadius: radius },

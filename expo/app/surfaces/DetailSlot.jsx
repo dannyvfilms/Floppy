@@ -350,13 +350,16 @@ export async function loadDetailModel(item, options = {}) {
 
   if (identity.podcastId) {
     // The show and its first episodes load together; neither needs the other.
-    const [[response, episodes]] = await Promise.all([loadShowWithEpisodes(request, identity.podcastId), datePreferences]);
+    const [[response, episodes]] = await Promise.all([loadShowWithEpisodes(request, identity.podcastId, options.childSort), datePreferences]);
     return {
       ...fromMusicPayload({ ...response, name: response.title }, item, 'show', identity.publicView),
       synopsis: { text: response.description || '', previewLines: 3 },
       children: {
         kind: 'episode',
         seasons: [],
+        sortOptions: episodes.sorts || [],
+        sort: episodes.sort || null,
+        direction: episodes.direction || null,
         episodes: asList(episodes.results || episodes).map((episode, index) => ({
           key: `podcast-episode-${episode.id || index}`,
           number: episode.episode_number || index + 1,

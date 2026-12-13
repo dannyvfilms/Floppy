@@ -1,6 +1,7 @@
 {
   "deferredGroups": [
     {
+      "key": "tv-0",
       "label": "TV Shows",
       "mediaType": "tv",
       "rowIds": [
@@ -8,6 +9,7 @@
       ]
     },
     {
+      "key": "season-1",
       "label": "TV Seasons",
       "mediaType": "season",
       "rowIds": [
@@ -15,6 +17,7 @@
       ]
     },
     {
+      "key": "movie-2",
       "label": "Movies",
       "mediaType": "movie",
       "rowIds": [
@@ -22,6 +25,7 @@
       ]
     },
     {
+      "key": "anime-3",
       "label": "Anime",
       "mediaType": "anime",
       "rowIds": [
@@ -29,6 +33,7 @@
       ]
     },
     {
+      "key": "manga-4",
       "label": "Manga",
       "mediaType": "manga",
       "rowIds": [
@@ -36,6 +41,7 @@
       ]
     },
     {
+      "key": "game-5",
       "label": "Games",
       "mediaType": "game",
       "rowIds": [
@@ -43,6 +49,7 @@
       ]
     },
     {
+      "key": "book-6",
       "label": "Books",
       "mediaType": "book",
       "rowIds": [
@@ -50,6 +57,7 @@
       ]
     },
     {
+      "key": "comic-7",
       "label": "Comics",
       "mediaType": "comic",
       "rowIds": [
@@ -57,6 +65,7 @@
       ]
     },
     {
+      "key": "boardgame-8",
       "label": "Board Games",
       "mediaType": "boardgame",
       "rowIds": [
@@ -64,6 +73,7 @@
       ]
     },
     {
+      "key": "music-9",
       "label": "Music",
       "mediaType": "music",
       "rowIds": [
@@ -71,6 +81,7 @@
       ]
     },
     {
+      "key": "podcast-10",
       "label": "Podcasts",
       "mediaType": "podcast",
       "rowIds": [
@@ -78,6 +89,7 @@
       ]
     },
     {
+      "key": "video-11",
       "label": "Videos",
       "mediaType": "video",
       "rowIds": [

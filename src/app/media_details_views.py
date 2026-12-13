@@ -37,6 +37,7 @@ from app.activity_builders import (
     _paginate_detail_episodes,
     _queue_game_lengths_refresh,
     _should_queue_game_lengths_refresh,
+    sort_detail_episodes,
 )
 from app.db_retry import run_retryable_db_operation
 from app.detail_builders import (
@@ -639,8 +640,22 @@ def media_details(
                     operation_name="podcast_show_rss_refresh",
                 )
 
-            # Newest first, undated last: the order every episode page uses.
-            episodes = podcast_views.ordered_episodes(show)
+            # The requested episode order, validated against what this
+            # viewer may sort by; newest first is the default. A public
+            # page sorts by catalog values only.
+            sort_user = None if public_view else request.user
+            episode_sort, episode_direction = podcast_views.resolve_podcast_episode_sort(
+                request.GET.get("episode_sort") or request.GET.get("sort"),
+                request.GET.get("episode_direction") or request.GET.get("direction"),
+                sort_user,
+            )
+            episode_sort_options = podcast_views.podcast_episode_sort_options(sort_user)
+            episodes = podcast_views.ordered_episodes(
+                show,
+                sort_key=episode_sort,
+                direction=episode_direction,
+                user=sort_user,
+            )
 
             # The viewer's totals are summed in SQL. A show can hold thousands
             # of listens, and the page only needs their counts and dates.
@@ -746,109 +761,11 @@ def media_details(
                 # Get all Podcast entries for this episode to aggregate history
                 all_podcasts = podcasts_by_episode.get(episode_obj.id, [])
 
-                # Create a wrapper object that aggregates history from all podcast entries
                 if all_podcasts:
-                    # Aggregate all history records from all podcast entries
-                    # Only include history records with end_date (completed plays)
-                    all_history = []
-                    for podcast in all_podcasts:
-                        # Only include history records with end_date (completed plays)
-                        all_history.extend(history_by_podcast_id.get(podcast.id, []))
-
-                    # Sort by end_date descending (most recent first) for display
-                    all_history.sort(
-                        key=lambda x: (
-                            x.end_date
-                            or timezone.datetime.min.replace(tzinfo=timezone.utc)
-                        ),
-                        reverse=True,
-                    )
-
-                    class PodcastHistoryWrapper:
-                        """Wrapper to aggregate history from multiple Podcast entries."""
-
-                        def __init__(self, podcasts, item, history_list):
-                            self.item = item
-                            self.id = podcasts[0].id if podcasts else 0
-                            self._podcasts = podcasts
-                            self._history_list = history_list
-                            in_progress_entry = next(
-                                (entry for entry in podcasts if not entry.end_date),
-                                None,
-                            )
-                            self.in_progress_instance_id = (
-                                in_progress_entry.id if in_progress_entry else None
-                            )
-
-                        @property
-                        def completed_play_count(self):
-                            """Return count of completed plays (history records with end_date)."""
-                            # Since we already filtered all_history to only include records with end_date,
-                            # we can just count the length of the filtered history_list
-                            return len(self._history_list)
-
-                        @property
-                        def has_in_progress_entry(self):
-                            return bool(self.in_progress_instance_id)
-
-                        @property
-                        def history(self):
-                            """Return a queryset-like object that aggregates all history."""
-
-                            class HistoryProxy:
-                                def __init__(self, history_list):
-                                    self._history = history_list
-
-                                def all(self):
-                                    return self._history
-
-                                def count(self):
-                                    return len(self._history)
-
-                                def filter(self, **kwargs):
-                                    # Simple filtering for history_user
-                                    if "history_user" in kwargs:
-                                        user = kwargs["history_user"]
-                                        filtered = [
-                                            h
-                                            for h in self._history
-                                            if getattr(h, "history_user", None) == user
-                                            or getattr(h, "history_user", None) is None
-                                        ]
-                                        return HistoryProxy(filtered)
-                                    return self
-
-                                def order_by(self, order):
-                                    # Re-sort based on order string (e.g., 'end_date' or '-end_date')
-                                    if order == "end_date":
-                                        sorted_list = sorted(
-                                            self._history,
-                                            key=lambda x: (
-                                                x.end_date
-                                                or timezone.datetime.min.replace(
-                                                    tzinfo=timezone.utc
-                                                )
-                                            ),
-                                        )
-                                    elif order == "-end_date":
-                                        sorted_list = sorted(
-                                            self._history,
-                                            key=lambda x: (
-                                                x.end_date
-                                                or timezone.datetime.min.replace(
-                                                    tzinfo=timezone.utc
-                                                )
-                                            ),
-                                            reverse=True,
-                                        )
-                                    else:
-                                        sorted_list = self._history
-                                    return HistoryProxy(sorted_list)
-
-                            return HistoryProxy(self._history_list)
-
-                    podcast_wrapper = PodcastHistoryWrapper(
-                        all_podcasts, enriched["item"], all_history
+                    podcast_wrapper = podcast_views.podcast_history_wrapper(
+                        all_podcasts,
+                        enriched["item"],
+                        history_by_podcast_id,
                     )
                 else:
                     podcast_wrapper = _DummyPodcastWrapper(enriched["item"])
@@ -956,6 +873,9 @@ def media_details(
                 "has_more_episodes": has_more,  # Keep for backward compatibility
                 "has_more": has_more,  # For fragment compatibility
                 "next_page": next_page,
+                "episode_sort": episode_sort,
+                "episode_direction": episode_direction,
+                "episode_sort_options": episode_sort_options,
                 "show_id": show.id,  # For API endpoint
                 # The show's website belongs in the same links popover every
                 # other detail page uses, rather than a podcast-only widget.
@@ -2146,6 +2066,7 @@ def media_details(
         )
 
     episode_load_more = None
+    episode_sort_context = {}
     if (
         render_secondary_only
         and media_type != MediaTypes.PODCAST.value
@@ -2153,6 +2074,11 @@ def media_details(
     ):
         media_metadata["episodes"] = _normalize_detail_episode_actions(
             media_metadata["episodes"],
+        )
+        media_metadata["episodes"], episode_sort_context = sort_detail_episodes(
+            request,
+            media_metadata["episodes"],
+            media_type=media_type,
         )
         media_metadata["episodes"], episode_load_more = _paginate_detail_episodes(
             request,
@@ -2346,6 +2272,7 @@ def media_details(
         "migrated_grouped_item": migrated_grouped_item,
         "migrated_grouped_title": migrated_grouped_title,
         "episode_load_more": episode_load_more,
+        **episode_sort_context,
         "detail_persistence_deferred": detail_persistence_deferred,
         "detail_return_url": detail_return_url,
         "detail_secondary_fragment_url": detail_secondary_fragment_url,
