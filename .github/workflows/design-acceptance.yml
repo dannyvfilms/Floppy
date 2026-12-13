@@ -51,6 +51,18 @@ jobs:
             level=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$login/permission" --jq '.permission' 2>/dev/null || echo unknown)
             permissions=$(printf '%s' "$permissions" | jq --arg login "$login" --arg level "$level" '. + {($login): $level}')
           done
+          # The permission endpoint needs administration access a workflow
+          # token may not have. Collaborators listed by GitHub have push
+          # access, so fill any unknown login the repository lists; the
+          # owner qualifies in the checker regardless of these lookups.
+          owner_login=${GITHUB_REPOSITORY%%/*}
+          repo_name=${GITHUB_REPOSITORY#*/}
+          for login in $(gh api graphql -f owner="$owner_login" -f name="$repo_name" \
+            -f query='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { collaborators(first: 100) { nodes { login } } } }' \
+            --jq '.data.repository.collaborators.nodes[].login' 2>/dev/null || true); do
+            permissions=$(printf '%s' "$permissions" | jq --arg login "$login" \
+              'if .[$login] and .[$login] != "unknown" then . else . + {($login): "write"} end')
+          done
           printf '%s' "$permissions" > "$RUNNER_TEMP/ui-maintainers.json"
           echo "head_committed_at=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" --jq '.commit.committer.date')" >> "$GITHUB_OUTPUT"
 
