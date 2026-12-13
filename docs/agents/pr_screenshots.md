@@ -117,3 +117,13 @@ handoff. Images and report stay outside git. The browser-state file contains log
 credentials: keep it private and delete it after capture; it is never embedded in
 the report. Normal GET navigation can still update the account's last-view
 preferences. Use throwaway data if those changes must be isolated.
+
+For an anonymous preview omit `storage_state`. A comparison case can include
+`native_frames` keyed by device or pose. Each entry maps the same side names as
+`bases` to PNG paths relative to the comparison config. For example,
+`"native_frames": {"Duo closed": {"latest": "before/duo.png", "branch": "after/duo.png"}}`.
+Use inspected frames from `scripts/native_shots.sh`. Unlike browser captures these
+are embedded as supplied, without masking. Keep secrets out of the frames.
+Native pairs remain visible when switching browser viewport.
+
+A comparison case can set `"native_only": true` with `native_frames` to append shell or rotation checks to a browser report without repeating an unrelated browser URL. Label the display and rail edge. Retain the web comparison for the underlying component.

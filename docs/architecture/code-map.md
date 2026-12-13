@@ -9,6 +9,21 @@ does not restate those rules.
 does not exist. A change that adds a module or moves a responsibility updates
 this page in the same pull request.
 
+Start UI work with `npm run ui:plan` and `npm run ui:find`.
+`scripts/ui_review.mjs` maps a diff to protected review scopes, checks signed
+design references for the discovery command, and reports maintainer design
+acceptance for `.github/workflows/design-acceptance.yml`, separate from
+technical lint. The patterns in
+`docs/ui/architecture-registry.json` drive `scripts/ui_patterns.mjs`, called by
+`scripts/check_ui_architecture.mjs`. Django fallback starts are parsed by
+`scripts/ui_template_controls.py`. `scripts/expo_dashboard.py` joins scan results
+to page reach and source-map IDs for `npm run ui:inventory`. See `docs/architecture/ui-modernization.md`.
+
+`frontend/pages/MusicView.jsx` owns music tabs, page state and the two web
+grid entry points. `expo/app/screens/MusicScreen.jsx` composes detail pages
+from `frontend/ui/MusicParts.jsx` and editor adapters from
+`expo/app/components/MusicParts.jsx`.
+
 ## Where things live
 
 Django apps live under `src/`. Paths below are repository-relative.
@@ -253,3 +268,18 @@ rg -n "\.year\b|\[:4\]|fromisoformat\(|parse_date\(" src --glob '!**/tests/**'
 If a copy exists, use it, or make the existing one public in its subject
 module. If several private copies exist, consolidate them in one subject
 module rather than adding another.
+
+### Grouped forms and summaries
+
+Use `frontend/ui/GroupedRows.jsx` for grouped action, input and disclosure rows or segmented summary cards.
+See `frontend/ui/CalendarLinks.jsx` for responsive switches and `frontend/ui/ListInformation.jsx` for breakdowns.
+
+### Expo preview layout
+
+`expo/app/components/PreviewFrame.jsx` mounts the same AppFrame exported by `expo/App.js` as the signed-in app. See [device poses](device-poses.md#verifying-a-page-against-the-rail) for the scroll and inset contract.
+
+### Mobile Grid
+
+Use `libraryGridLayout` in `frontend/ui/mediaCardSizing.js`. The browser preference observer lives in `frontend/ui/shelfWidth.web.js` and the account reader in `expo/app/data/useMobileGridLayout.js`. See the [layout register](../ui/component-register.md#choosing-a-card-layout) for consumers.
+
+Browse card sizing lives in `frontend/ui/mediaCardSizing.js`. Pass the window for the layout breakpoint and the measured usable pane for card arithmetic. `MediaCardSlot` subtracts flattened Screen content padding once for a virtualized Library. Grouped Library, ListResults and CollectionBrowser measure inside that padding.

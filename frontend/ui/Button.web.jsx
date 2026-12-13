@@ -70,6 +70,18 @@ export function Button({
     ...attrs,
     ...rest,
   };
+  // The ellipsis is visual feedback. Keep the full name available to screen readers.
+  if (busy) {
+    common['aria-busy'] = true;
+    common['aria-label'] ??= typeof content === 'string' ? content : label;
+  }
+  const blocked = disabled || busy || common.disabled;
+  if (href && blocked) {
+    // Anchors have no disabled attribute. Withhold navigation and action
+    // attributes while retaining the link's role and accessible name.
+    return <a role="link" aria-disabled="true" aria-busy={common['aria-busy']}
+      aria-label={common['aria-label']} className={common.className} style={common.style}>{body}</a>;
+  }
   if (href) return <a href={href} {...common}>{body}</a>;
-  return <button type={type} disabled={disabled} {...common}>{body}</button>;
+  return <button type={type} {...common} disabled={blocked} onClick={blocked ? undefined : common.onClick}>{body}</button>;
 }

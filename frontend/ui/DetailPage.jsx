@@ -7,7 +7,7 @@ import { relatedCardModel } from './cardModels';
 import { ProviderLogo } from './ProviderLogo';
 import { Modal } from './Modal';
 import { actionIcons } from './actionIcons';
-import { CollectionGroup, CollectionRow, CollectionSectionHeading } from './CollectionCopies';
+import { RowGroup, GroupedRow, GroupHeading } from './GroupedRows';
 import { DetailTrackSplit } from './DetailTrackSplit';
 import { DetailActivitySubtitle } from './DetailActivitySubtitle';
 
@@ -135,7 +135,7 @@ const SCORE_CARD_WIDTH = SCORE_CARD_HEIGHT * 16 / 9;
 export function DetailBlock({ title, action, palette, grouped = false, children }) {
   return <View style={styles.block}>
     <View style={styles.blockHeader}>
-      {grouped ? <View accessibilityRole="header"><CollectionSectionHeading title={title} palette={palette} /></View>
+      {grouped ? <View accessibilityRole="header"><GroupHeading title={title} palette={palette} /></View>
         : <Text accessibilityRole="header" style={[styles.blockTitle, { color: palette.text }]}>{title}</Text>}
       {action ? <Pressable accessibilityRole="button" accessibilityLabel={action.label} onPress={action.onPress}
         style={({ pressed }) => [styles.roundButton, {
@@ -181,13 +181,13 @@ export function DetailNotesBlock({ title, notes, editLabel, onEdit, palette }) {
 // With no collection data that row is all that shows.
 export function DetailCollectionBlock({ counts = [], entries, empty, palette, actionRow }) {
   const rows = [
-    ...counts.map(count => <CollectionRow key={`count-${count.label}`} icon={actionIcons.cube} label={count.label} value={count.value} palette={palette} />),
-    ...entries.map(entry => <CollectionRow key={entry.id} icon={actionIcons.disc} label={entry.title} value={entry.date || undefined} palette={palette} />),
+    ...counts.map(count => <GroupedRow key={`count-${count.label}`} icon={actionIcons.cube} label={count.label} value={count.value} palette={palette} />),
+    ...entries.map(entry => <GroupedRow key={entry.id} icon={actionIcons.disc} label={entry.title} value={entry.date || undefined} palette={palette} />),
   ];
-  if (actionRow) rows.push(<CollectionRow key="action" icon={actionIcons[actionRow.icon || 'plus']} tone="accent"
+  if (actionRow) rows.push(<GroupedRow key="action" icon={actionIcons[actionRow.icon || 'plus']} tone="accent"
     label={actionRow.label} palette={palette} onPress={actionRow.onPress} />);
-  else if (!rows.length) rows.push(<CollectionRow key="empty" icon={actionIcons.info} label={empty} palette={palette} />);
-  return <CollectionGroup palette={palette}>{rows}</CollectionGroup>;
+  else if (!rows.length) rows.push(<GroupedRow key="empty" icon={actionIcons.info} label={empty} palette={palette} />);
+  return <RowGroup palette={palette}>{rows}</RowGroup>;
 }
 
 const EPISODE_ACTION_ICONS = { watch: 'eyeClosed', unwatch: 'eye', collection: 'cube', lists: 'listAdd', history: 'history' };

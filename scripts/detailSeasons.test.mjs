@@ -19,6 +19,11 @@ async function loadRenderer() {
       export { default as React, act } from 'react';
       export { createRoot } from 'react-dom/client';
       export { renderToStaticMarkup } from 'react-dom/server';
+      export { ListDestinationRows } from './frontend/ui/ListsFormView';
+      export { useDiscoverSurface } from './expo/app/surfaces/DiscoverSlot';
+      export { Button as NativeButton } from './frontend/ui/Button.native.jsx';
+      export { Button as WebButton } from './frontend/ui/Button.web.jsx';
+      export { ExpandableRow } from './frontend/ui/GroupedRows';
       export { DetailView } from './frontend/pages/DetailView';
       export { setActiveAuthSession } from './expo/app/data/authSession';
       export { loadCollectionEntries } from './expo/app/data/detailTransport';
@@ -39,7 +44,8 @@ async function loadRenderer() {
 }
 
 const {
-  React, act, createRoot, renderToStaticMarkup, DetailView, setActiveAuthSession,
+  React, act, createRoot, renderToStaticMarkup, NativeButton, WebButton, DetailView, ExpandableRow, setActiveAuthSession,
+  ListDestinationRows, useDiscoverSurface,
   loadDetailModel, featureIdentity, useDetailFeatures, loadCollectionEntries,
 } = await loadRenderer();
 
@@ -136,4 +142,93 @@ test('season and episode collection requests retain the library from the detail 
     '/api/v1/media/tv/tmdb/42/1/2/collection/entries/',
     '/api/v1/media/anime/tmdb/42/collection/entries/',
   ]);
+});
+
+test('detail breakdown exposes one collapsed toggle with or without a separate action', () => {
+  for (const action of [null, React.createElement('button', null, 'Save')]) {
+    const markup = renderToStaticMarkup(React.createElement(ExpandableRow, {
+      label: 'Genres', items: [{ key: 'drama', label: 'Drama' }], action,
+    }));
+    assert.equal(markup.match(/aria-expanded="false"/g)?.length, 1);
+    assert.match(markup, /aria-label="Genres, expand"/);
+    assert.doesNotMatch(markup, />Drama</);
+  }
+});
+
+test('list destinations keep failed saves retryable and lock all rows during a save', () => {
+  const lists = [{ id: 1, name: 'A', itemsCount: 1 }, { id: 2, name: 'B', itemsCount: 2 }];
+  const render = props => renderToStaticMarkup(React.createElement(ListDestinationRows, {
+    lists, onChoose() {}, onRetry() {}, ...props,
+  }));
+  assert.match(render({ loading: true }), /Loading lists/);
+  assert.match(render({ lists: [] }), /no lists/);
+  assert.match(render({ lists: [], error: 'Offline' }), /Retry/);
+  const failed = render({ error: 'Save failed' });
+  assert.match(failed, /Save failed/);
+  assert.match(failed, /Add to A/);
+  assert.match(failed, />1 item</);
+  const saving = render({ savingId: 1 });
+  assert.match(saving, /Adding to A/);
+  assert.equal(saving.match(/aria-disabled="true"/g)?.length, 2);
+});
+
+test('a late Discover load or save cannot replace a reopened list picker', async t => {
+  const doc = installFakeDom();
+  const root = createRoot(doc.createElement('div'));
+  const requests = [];
+  setActiveAuthSession({ user: { username: 'viewer' }, request: (path, options) =>
+    path.includes('/lists/') ? new Promise(resolve => requests.push({ path, options, resolve })) : Promise.resolve({}) });
+  t.after(async () => { await act(async () => root.unmount()); setActiveAuthSession(null); });
+  const transport = { mode: 'server', loadRows: async () => ({}), loadHidden: async () => [] };
+  let surface;
+  function Probe() {
+    surface = useDiscoverSurface({ transport });
+    return null;
+  }
+  await act(async () => root.render(React.createElement(Probe)));
+  const open = title => act(async () => surface.onAction({
+    title, identity: { media_type: 'movie', source: 'tmdb', media_id: '42' },
+  }, { action: 'lists' }));
+  const picker = () => surface.children.props;
+  await open('First');
+  await act(async () => picker().onClose());
+  await open('Second');
+  await act(async () => requests[0].resolve([]));
+  assert.equal(picker().picker.loading, true);
+  await act(async () => requests[1].resolve([{ id: 1, name: 'Films', owner: { username: 'viewer' } }]));
+  assert.equal(picker().picker.lists.length, 1);
+  await act(async () => picker().onChoose(picker().picker.lists[0]));
+  assert.equal(requests[2].options.method, 'PUT');
+  await act(async () => picker().onClose());
+  await open('Third');
+  await act(async () => requests[2].resolve({}));
+  assert.equal(picker().picker.title, 'Third');
+});
+
+test('pending commands suppress activation and preserve their name across both Button adapters', () => {
+  const onPress = () => {};
+  const props = { label: 'Save preferences', busy: true, disabled: false, onPress };
+  const native = NativeButton(props);
+  const target = native.type(native.props).props;
+  assert.equal(target.disabled, true);
+  assert.equal(target.onPress, undefined);
+  assert.equal(target.accessibilityLabel, props.label);
+  assert.deepEqual(target.accessibilityState, { disabled: true, busy: true });
+  assert.equal(native.type({ ...native.props, busy: false }).props.onPress, onPress);
+  assert.equal(native.type({ ...native.props, busy: false, disabled: true }).props.onPress, undefined);
+
+  const web = WebButton({ ...props, type: 'submit', attrs: {disabled:false, onClick:onPress} });
+  assert.equal(web.props.disabled, true);
+  assert.equal(web.props.onClick, undefined);
+  assert.equal(web.props['aria-label'], props.label);
+  assert.equal(web.props['aria-busy'], true);
+  const link = WebButton({ ...props, href:'/next', accessibilityLabel:'Next step' });
+  assert.equal(link.props.href, undefined);
+  assert.equal(link.props['aria-label'], 'Next step');
+  assert.equal(link.props['aria-disabled'], 'true');
+  assert.equal(link.props.onClick, undefined);
+  const enabled = WebButton({ ...props, busy:false, type:'submit' });
+  assert.equal(enabled.props.type, 'submit');
+  assert.equal(enabled.props.onClick, onPress);
+  assert.equal(WebButton({ ...props, href:'/next', busy:false }).props.href, '/next');
 });

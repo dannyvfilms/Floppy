@@ -31,6 +31,9 @@ jobs:
         with:
           node-version: "22"
 
+      # Technical results only. Design review is separate
+      # (design-acceptance.yml), so a pending maintainer approval never
+      # reads as a lint failure.
       - name: Set up uv
         uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
@@ -57,10 +60,18 @@ jobs:
       - name: Verify committed UI bundles
         run: npm run check:ui
 
-      - name: Verify UI architecture
+      - name: Verify UI architecture and interaction selection
         env:
-          UI_ARCH_BASE: ${{ github.event.pull_request.base.sha || github.sha }}
-        run: npm run check:ui-architecture
+          UI_ARCH_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+        run: |
+          # Review enforcement changes independently. A feature must pass the
+          # existing rules without changing the checker in the same diff.
+          if ! git diff --quiet "$UI_ARCH_BASE" HEAD -- scripts/ui_review.mjs scripts/ui_patterns.mjs scripts/ui_template_controls.py scripts/check_ui_architecture.mjs .github/workflows/design-acceptance.yml &&
+             ! git diff --quiet "$UI_ARCH_BASE" HEAD -- frontend expo/app expo/App.js src/templates; then
+            echo "::error::Separate UI policy changes from feature changes. Run npm run ui:find for the existing owners."
+            exit 1
+          fi
+          npm run check:ui-architecture
 
       - name: Install isolated Expo proof dependencies
         working-directory: expo
@@ -71,7 +82,7 @@ jobs:
       # scripts/check_js_tests.py fails first if a test file is in no list.
       - name: JavaScript tests
         env:
-          UI_ARCH_BASE: ${{ github.event.pull_request.base.sha || github.sha }}
+          UI_ARCH_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
         run: npm run test:js
 
       - name: Export Expo platform bundles
