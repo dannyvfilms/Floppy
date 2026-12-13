@@ -115,6 +115,11 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     },
     "api.fork_views_lists.ListSmartRuleOptionsView": {"GET": "lists:read"},
     "api.fork_views_lists.ListSmartSyncView": {"POST": "lists:write"},
+    "api.fork_views_lists.ListSortDefaultView": {
+        "GET": "lists:read",
+        "PUT": "lists:write",
+        "DELETE": "lists:write",
+    },
     "api.fork_views_lists.ListCollaboratorsView": {
         "GET": "lists:read",
         "PUT": "lists:write",

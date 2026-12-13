@@ -1,5 +1,128 @@
 # Incremental cross-platform UI
 
+## Interaction contract (required before UI edits)
+
+Start with `npm run ui:find -- <interaction>` from the app root. Run without a query
+to browse. The `patterns` section of the [architecture registry](../ui/architecture-registry.json)
+owns the names, source modules, examples, states and avoided alternatives. The
+[component register](../ui/component-register.md) describes rollout and the
+[source map](../ui/source-map.md) identifies the mounted surface. A registered
+component or old screenshot alone is insufficient precedent.
+
+1. Describe the task as an interaction. Search both the task and its constituent
+   actions, for example `npm run ui:find -- tracking` and `npm run ui:find -- date`.
+2. Read the owner API and at least one actual consumer. Follow web, Expo and
+   platform suffixes through the entry points. Check page parity before editing.
+3. Write down the family, chosen implementation, example and any missing capability.
+   Reuse the semantic composition first. Extend it for a real gap. Supply values,
+   permissions, callbacks and capabilities from features. Keep visual decisions in
+   the owner and browser or OS services in adapters.
+4. Include a standalone line like `UI families: tracking, date` in the PR and explain
+   the choice. Run the architecture check against the target commit using
+   `UI_ARCH_BASE=origin/latest npm run check:ui-architecture` (use the parent branch
+   for a stack), then run the existing parity, asset and test gates.
+
+### Find existing debt and verify selection
+
+Run `npm run ui:inventory` for the checkout. Add `-- --family group --screen home`
+for file and line locations or `-- --json` for all findings and observed usage.
+For another revision use `python3 scripts/expo_dashboard.py --ref <ref> --json`.
+This reads source as data with the current policy. It includes pre-existing
+constructions, even when CI accepts an unchanged line. Compare like policy
+versions. A location counts once across all screens. An explicit tab, switch or
+radio role takes precedence over its generic selected or checked state. Reach is static import
+reach from registered roots by platform. An inferred match only shares a
+register ID with a page root. Neither establishes runtime display. Check
+shared imports, conditional rendering and server fallbacks against the source
+map. Use `--screen unplaced` for files without an inferred page. Zero findings
+means no recognized competing syntax. Some families have only positive usage
+signals. Neither a count nor a clean scan proves visual or behavioral parity.
+
+PR selection must match changed named owner implementations or rendered uses
+from catalog modules, including aliases and namespace imports. Declare all
+changed families. Existing unchanged calls, lookalike names and unused imports
+do not qualify. New shared JSX also needs a matching local design decision.
+For composition with no changed direct family usage, give a standalone
+`UI composition: <specific explanation of existing composition>` line.
+This never waives construction checks. Rehearse with
+`UI_ARCH_BASE=<base> UI_REVIEW_BODY=<path-to-body> npm run check:ui-architecture`.
+Reviewers still check prop forwarding, indirect wrappers, dynamic branches,
+disabled states and whether the chosen control fits the interaction.
+
+### What reviewers should see
+
+Apple's [sheets](https://developer.apple.com/design/human-interface-guidelines/sheets),
+[lists](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables),
+[menus](https://developer.apple.com/design/human-interface-guidelines/menus),
+[pickers](https://developer.apple.com/design/human-interface-guidelines/pickers) and
+[typography](https://developer.apple.com/design/human-interface-guidelines/typography)
+inform the conventions below. System controls supply local conventions, scaling,
+focus, calendar behavior and materials when available. Prefer them behind platform
+adapters when they preserve the model and accessibility. A grouped React surface,
+custom wheel or themed browser popover is a Floppy approximation. Review its actual
+behavior including large text, locale and input devices.
+
+| Interaction | Required composition and acceptance criteria |
+| --- | --- |
+| Navigation and sheets | Keep one active task. Present a title and a clear way back. Pair explicit completion with cancel or back. Return focus and preserve parent state after dismissal. Use a step inside the existing host for subflows. Use native navigation and system bar material where supported. Keep readable opaque surfaces when transparency is unavailable. Bound the body once and keep actions reachable with the keyboard open. |
+| Grouped management | Give each section one purpose. Put identity before secondary metadata, with the value or disclosure trailing. Use row activation for the common action and a labeled contextual menu for alternatives. Provide a visible route to swipe or long-press actions. Use one add action per collection. Grouped labels, dividers, spacing and feedback come from the row owner. |
+| Actions and confirmation | One emphasized action per task. Prefer system confirmation and cancellation placements. Floppy permits a pinned editor bar when host chrome cannot provide both. Secondary actions remain quieter, destructive actions are explicit, separated and never the safe default. Name what will be lost or retained. Prevent duplicate submits, expose pending state and preserve drafts on failure. Reserve FormSaveBar for persistent preference changes. |
+| Tracking and dates | Map media-specific capabilities to TrackDialog and TrackForm. A field can be absent without inventing another form. Keep date-only values date-only. Show current value before expansion, allow one active panel, preserve locale, precision, clear and quick actions. Use the grouped date row in native editors. Test invalid duration, required score criteria and reopen. |
+| Selection and notes | Use a switch for a binary setting, a checked menu or selector for a choice, and a labeled action for a command. Keep the measured trigger, selection and back path through nested menus. Write, Preview and formatting share one horizontally accessible toolbar. Preserve text selection, unsaved edits and preview safety. |
+| History and media | Separate event identity, action, time and detail. Use structured rows and the existing artwork and card system. Reserve artwork dimensions on load and measure the post-inset container on resize. Follow [device poses](device-poses.md) for edge ownership, scroll bleed and rotation. Only deliberate background art may sit under chrome at rest. |
+| Feedback | Distinguish initial load, no results, validation, retryable failure and saving. Keep existing content during refresh. Identify the invalid field, announce errors, and pair busy visuals with accessible text. |
+
+**Floppy choices.** Use the active theme's surface, text, secondary, muted, accent,
+border and danger roles across all [theme states](theming.md). Use Title for
+hierarchy, body text for labels and secondary text for metadata. Allow wrapping
+and font scaling. Use the existing spacing scale (4, 8, 12, 16, 24) for new
+composition, with smaller gaps inside a section than between sections. Preserve
+media aspect ratios. Check contrast without depending on color alone. Aim for
+44 pt touch targets on iOS and 48 dp on Android. Verify names, roles, checked,
+expanded, disabled and busy states, logical focus order and alternative input.
+
+On web preserve browser form submission, keyboard traversal, Escape, focus return,
+hover and responsive density. Android retains system back, touch targets and
+native picker behavior. All three must expose the same data and permitted actions.
+A mechanical port preserves the accepted baseline. In an authorized modernization
+replace obsolete variants with the contract and explain each intentional change
+against the baseline. Never preserve a defect solely to match a picture.
+
+### Ownership and enforcement
+
+New shared presentation modules under `frontend/ui/` (including JavaScript
+without JSX) record `design` in their existing architecture
+entry, for example `{"families":["selection"],"kind":"extension","reuse":"SelectField with an optional empty value"}`.
+List every directly rendered family in the file. A sibling module cannot
+supply the evidence. Use `composition` for arrangements, `extension` for owner changes and `new` only
+with a documented `gap`. A new family also records `evaluated`, `gap` and
+`verification` alongside the standard catalog fields. Existing consumer and
+owner exports must resolve. An alternative needs a separate reviewed policy
+decision describing the platform limitation, evaluated APIs, parity evidence,
+affected consumers and retirement condition. No per-feature suppression.
+
+The checker compares each file to Git, locally HEAD by default. Unchanged control
+subtrees may remain during migration. Adding, copying, moving across files or
+editing a detected competing control consumes no exemption. Removing it retires
+that debt. The same rule covers visible Django control starts. Keep hidden
+transport fields in templates. Implementation privileges are scoped to specific
+modules. A previously declared successor can take over when the old exports retire.
+Review policy edits separately from feature changes.
+
+For a stacked or older PR, run `npm run ui:audit -- <base> <head>` from the
+checkout containing the current policy. It compares the merge base with the head
+without switching branches. This diagnostic reports control additions. Run the
+normal architecture gate separately for metadata, ledgers and classifications.
+MusicView no longer exports modal or detail implementations. Import the page view by
+name for its mounted album and relationship parts. Use the named interaction
+families for tracking, date selection, notes and sheets.
+
+Static checks cover common syntax, including import aliases. Dynamic styles,
+arbitrary wrappers, indirect data flow, visual hierarchy, correct API choice and
+assistive technology still need human review. Compare the selected consumer to
+the proposed result in [review captures](../agents/pr_screenshots.md). Exercise
+both appearance and behavior. A passing check does not establish visual parity.
+
 ## Decision and limits
 
 Keep Django's server-rendered web application, backend, domain rules, integrations,

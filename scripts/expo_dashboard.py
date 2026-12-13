@@ -11,7 +11,7 @@ Reads the code (imports and JSX under expo/ and frontend/), the page registry
 (frontend/pages/registry.js), docs/ui/architecture-registry.json (agent-recorded verification)
 and docs/ui/component-register.md (owner sign-off). A file counts as signed off when a
 `- Sign-off:` line in the register lists it; the format is in docs/ui/expo-dashboard.md.
-Standard library only; nothing is written.
+Requires Node and the repository's locked npm dependencies.
 """
 import argparse, collections, http.server, json, os, re, subprocess, sys, threading, time, webbrowser
 
@@ -142,7 +142,11 @@ class Scan:
         if SRC_EXT.search(base) and self.src.isfile(base):  # an explicit extension names that exact file (how .native wrappers import their shared base)
             return base
         stem = SRC_EXT.sub('', base) if SRC_EXT.search(base) and self.src.isfile(base) else base
-        exts = EXTS_N if plat == 'n' else EXTS_W
+        if plat in ('ios', 'android'):
+            exts = ['.' + platform + ext for platform in (plat, 'native') for ext in ('.tsx', '.ts', '.jsx', '.js')]
+            exts += ['.tsx', '.ts', '.jsx', '.js', '.mjs']
+        else:
+            exts = EXTS_N if plat == 'n' else EXTS_W
         for e in exts:
             if self.src.isfile(stem + e):
                 return stem + e
@@ -196,6 +200,96 @@ class Scan:
 
     def entry(self, f):
         return self.reg.get(f) or self.reg.get(stem_of(f) + '.jsx') or self.reg.get(stem_of(f) + '.js')
+
+    def inventory(self):
+        """Count source occurrences once even when a file serves several screens."""
+        from ui_template_controls import Controls
+
+        # Run this checkout's policy. A historical ref provides data, never
+        # executable code. Do not return JSX, attributes or template contents.
+        paths = {
+            p for root in ('frontend/', 'expo/app/') for p in self.src.under(root)
+            if re.search(r'\.[mc]?[jt]sx?$', p)
+            and not re.search(r'\.(test|spec)\.|/__tests__/', p)
+        }
+        paths.add('expo/App.js')
+        sources = {p: self.src.read(p) for p in sorted(paths) if self.src.isfile(p)}
+        result = subprocess.run(
+            ['node', 'scripts/ui_patterns.mjs', '--inventory'], cwd=ROOT,
+            input=json.dumps(sources), text=True, capture_output=True, check=False,
+        )
+        if result.returncode:
+            raise RuntimeError('Interaction scan failed. Check npm ci and the reported file. ' + result.stderr[:750])
+        report = json.loads(result.stdout)
+        patterns = report['patterns']
+        records = report['files']
+        reach = collections.defaultdict(lambda: collections.defaultdict(set))
+        for page in self.pages:
+            for platform, resolver, roots in (
+                ('iOS', 'ios', page['roots']), ('Android', 'android', page['roots']),
+                ('Web', 'w', [page.get('webAdapter')]),
+            ):
+                for path in self.closure([r for r in roots if r and self.src.isfile(r)], resolver):
+                    reach[path][platform].add(page['key'])
+
+        mapped = {}
+        register = None
+        for line in self.src.read('docs/ui/source-map.md').splitlines():
+            match = re.fullmatch(r'## ([A-Z0-9_-]+)', line)
+            if match:
+                register = match[1]
+            lead = re.match(r'^- ((?:`[^`]+`(?:, | and )?)+)', line)
+            if register and lead:
+                for path in re.findall(r'`([^`]+)`', lead[1]):
+                    mapped[path] = register
+
+        parents = collections.defaultdict(set)
+        for path in sorted(self.src.under('src/templates/')):
+            if not path.endswith('.html'):
+                continue
+            parser = Controls()
+            template = self.src.read(path)
+            for child in re.findall(r'''{%\s*(?:include|extends)\s+['"]([^'"]+)['"]''', template):
+                parents['src/templates/' + child].add(path)
+            parser.feed(template)
+            parser.close()
+            records[path] = dict(uses=[], findings=[
+                dict(id=family, line=line, reason='server ' + tag.split()[0].strip('<>'))
+                for family, line, tag in parser.items
+            ])
+        owners = collections.defaultdict(set)
+        for page in self.pages:
+            for root in [*page['roots'], page.get('webAdapter')]:
+                if root:
+                    register = (self.entry(root) or {}).get('register') or mapped.get(root)
+                    if register:
+                        owners[register].add(page['key'])
+        rows = []
+        for path, record in records.items():
+            if not record['uses'] and not record['findings']:
+                continue
+            platforms = {key: sorted(value) for key, value in reach[path].items()}
+            register = (self.entry(path) or {}).get('register') or mapped.get(path)
+            # A Django fallback can have several candidate owners without
+            # appearing in the client import graph. Keep that inference explicit.
+            ancestors = {path}
+            pending = [path]
+            while pending:
+                for parent in parents.get(pending.pop(), ()):
+                    if parent not in ancestors:
+                        ancestors.add(parent)
+                        pending.append(parent)
+            inferred = sorted(owners[register].union(*(owners[mapped.get(parent)] for parent in ancestors))) if not platforms else []
+            screens = inferred or sorted({s for group in platforms.values() for s in group})
+            layer = ('template' if path.endswith('.html') else 'expo' if path.startswith('expo/')
+                     else 'adapter' if '.web.' in path or '.native.' in path or os.path.basename(path).startswith('mount')
+                     else 'frontend')
+            rows.append(dict(path=path, register=register, inferred=inferred,
+                             layer=layer, screens=screens, reach=platforms, **record))
+        rows.sort(key=lambda row: (-len(row['findings']), -len(row['screens']), row['path']))
+        return dict(scanned=len(records), policy=report['policy'], patterns=patterns, rows=rows,
+                    screens=[p['key'] for p in self.pages])
+
 
     def build(self):
         web_roots = [p for p in self.src.under('frontend/') if re.match(r"mount.*\.jsx$|.*\.web\.jsx?$|index\.js$", os.path.basename(p))]
@@ -251,7 +345,7 @@ class Scan:
         extra = [k for k in pages if k not in known]
         if extra:
             groups.append(dict(name='Other', pages=extra))
-        return dict(generated=__import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M'), source=self.src.label, unplaced=sorted(f for f in signoffs if f not in idx and stem_of(f) not in {stem_of(t) for t in idx}), groups=groups, pages=pages, files=files)
+        return dict(interactions=self.inventory(), generated=__import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M'), source=self.src.label, unplaced=sorted(f for f in signoffs if f not in idx and stem_of(f) not in {stem_of(t) for t in idx}), groups=groups, pages=pages, files=files)
 
 
 def render(data):
@@ -292,7 +386,45 @@ def main():
     ap.add_argument('--fetch', action='store_true', help='fetch the ref from its remote (at most once a minute) before scanning')
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--no-open', action='store_true')
+    ap.add_argument('--inventory', action='store_true', help='print interaction debt by family instead of opening HTML')
+    ap.add_argument('--family', help='filter inventory by canonical family')
+    ap.add_argument('--screen', help='filter inventory by page key or unplaced')
+    ap.add_argument('--json', action='store_true', help='emit the inventory as JSON')
     args = ap.parse_args()
+    if args.inventory or args.family or args.screen or args.json:
+        data = current(args)
+        report = data['interactions']
+        if args.family and args.family not in report['patterns']:
+            ap.error('unknown family, choose from ' + ', '.join(report['patterns']))
+        if args.screen and args.screen not in {*data['pages'], 'unplaced'}:
+            ap.error('unknown screen, choose from ' + ', '.join(data['pages']) + ', unplaced')
+        matches = []
+        counts = collections.Counter()
+        for item in report['rows']:
+            if args.screen and args.screen not in (item['screens'] or ['unplaced']):
+                continue
+            row = item.copy()
+            for field in ('uses', 'findings'):
+                row[field] = [v for v in row[field] if not args.family or v['id'] == args.family]
+            if row['uses'] or row['findings']:
+                matches.append(row)
+            counts.update(x['id'] for x in row['findings'])
+        if args.json:
+            print(json.dumps(dict(report, rows=matches, source=data['source'], counts=counts)))
+            return
+        print(f"{data['source']} · policy {report['policy']} · {report['scanned']} files scanned")
+        for family in sorted(report['patterns']):
+            if args.family and family != args.family:
+                continue
+            print(f"{family:16} {counts[family]:5} candidates")
+        if args.family or args.screen:
+            for row in matches:
+                for item in row['findings']:
+                    locations = ','.join(row['screens']) or 'unplaced'
+                    if row['inferred']:
+                        locations += ' (register)'
+                    print(f"{row['path']}:{item['line']}  {item['id']}  {item['reason']}  [{locations}]")
+        return
     if not args.serve:
         data = current(args)
         os.makedirs(os.path.dirname(OUT), exist_ok=True)

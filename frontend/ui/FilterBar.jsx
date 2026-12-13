@@ -72,6 +72,13 @@ const defaultLabels = {
   noOptions: 'No options found',
   editOrder: 'Edit Item Order',
   doneOrder: 'Done Editing Order',
+  saveAsDefault: 'Save as default',
+  saveForThisList: 'For this list',
+  saveForAllLists: 'For all lists',
+  useGlobalDefault: 'Use global default',
+  defaultSavedHere: 'Saved for this list',
+  defaultInherited: 'Using your global default',
+  defaultFromList: "Own list order",
 };
 
 function mergeLabels(labels) {
@@ -383,6 +390,28 @@ export function FilterBar({
     closeSheet();
   }
 
+  // Opt-in saved sort defaults (#1761): only list surfaces pass this, with
+  // pairs in the same sort vocabulary as options.sorts. Saving never
+  // changes the current view; it only records the displayed order.
+  const sortDefault = options.sortDefault || null;
+  const currentDirection = filters.direction === 'asc' ? 'asc' : 'desc';
+  const pairLabel = (pair) => (pair
+    ? `${optionLabel(options.sorts, pair.sort)} ${pair.direction === 'asc' ? '↑' : '↓'}`
+    : '');
+  const pairMatchesCurrent = (pair) => Boolean(pair)
+    && pair.sort === filters.sort
+    && (pair.direction || currentDirection) === currentDirection;
+  const savedStatusLabel = !sortDefault ? ''
+    : sortDefault.override ? copy.defaultSavedHere
+      : sortDefault.source === 'smart_rule' ? copy.defaultFromList
+        : copy.defaultInherited;
+
+  function saveSortDefault(scope) {
+    emit({ type: 'sortDefault', scope, sort: filters.sort, direction: currentDirection });
+    setMenu(null);
+    closeSheet();
+  }
+
   const activeSection = openSheet && openSheet.startsWith('section:')
     ? sections.find((section) => `section:${section.key}` === openSheet)
     : null;
@@ -686,6 +715,26 @@ export function FilterBar({
           <DropdownItem label={copy.clearStatus} palette={menuPalette}
             onPress={() => { emit({ type: 'set', key: 'statuses', value: [] }); setMenu(null); }} />
         </> : null}
+        {menu?.key === 'sort' && panel === 'sortDefault' && sortDefault ? <>
+          <DropdownBackItem label={copy.saveAsDefault} palette={menuPalette} onPress={goBack} />
+          <DropdownSeparator palette={menuPalette} />
+          <DropdownHeading palette={menuPalette}>
+            {`${optionLabel(options.sorts, filters.sort)} · ${currentDirection === 'asc' ? copy.ascending : copy.descending}`}
+          </DropdownHeading>
+          <DropdownItem accessibilityRole="menuitem" label={copy.saveForThisList} palette={menuPalette}
+            checked={pairMatchesCurrent(sortDefault.override)} detail={pairLabel(sortDefault.override)}
+            onPress={() => saveSortDefault('list')} />
+          <DropdownItem accessibilityRole="menuitem" label={copy.saveForAllLists} palette={menuPalette}
+            checked={pairMatchesCurrent(sortDefault.global)} detail={pairLabel(sortDefault.global)}
+            onPress={() => saveSortDefault('global')} />
+          <DropdownSeparator palette={menuPalette} />
+          <DropdownItem accessibilityRole="menuitem" label={copy.useGlobalDefault} palette={menuPalette}
+            disabled={!sortDefault.override} detail={pairLabel(sortDefault.global)}
+            onPress={() => saveSortDefault('clear')} />
+          <DropdownSeparator palette={menuPalette} />
+          <DropdownItem label={savedStatusLabel} disabled palette={menuPalette}
+            detail={pairLabel(sortDefault.saved)} />
+        </> : null}
         {menu?.key === 'sort' && panel === 'sortDate' ? <>
           <DropdownBackItem label={copy.date} palette={menuPalette} onPress={goBack} />
           <DropdownSeparator palette={menuPalette} />
@@ -714,11 +763,14 @@ export function FilterBar({
           return rows;
         })() : null}
       </ScrollView>
-      {/* Outside the scroll area: a short screen scrolls the sorts, never this action out of sight. */}
-      {menu?.key === 'sort' && !panel && reorder?.available ? <>
+      {/* Outside the scroll area: a short screen scrolls the sorts, never these actions out of sight. */}
+      {menu?.key === 'sort' && !panel && (reorder?.available || sortDefault) ? <>
         <DropdownSeparator palette={menuPalette} />
-        <DropdownItem label={copy.editOrder} palette={menuPalette}
-          onPress={() => { setMenu(null); emit({ type: 'reorder', value: true }); }} />
+        {sortDefault ? <DropdownItem label={copy.saveAsDefault} chevron palette={menuPalette}
+          detail={pairLabel(sortDefault.saved)}
+          onPress={() => setMenu(current => ({ ...current, panel: 'sortDefault' }))} /> : null}
+        {reorder?.available ? <DropdownItem label={copy.editOrder} palette={menuPalette}
+          onPress={() => { setMenu(null); emit({ type: 'reorder', value: true }); }} /> : null}
       </> : null}
     </DropdownMenu> : null}
 
@@ -765,7 +817,12 @@ export function FilterBar({
               options={options}
               copy={copy}
               styles={styles}
+              sortDefault={sortDefault}
+              savedStatusLabel={savedStatusLabel}
+              pairLabel={pairLabel}
+              pairMatchesCurrent={pairMatchesCurrent}
               onChoose={(value) => chooseSingle('sort', value)}
+              onSortDefault={saveSortDefault}
               onDirection={(value) => emit({ type: 'set', key: 'direction', value })} /> : null}
 
             {openSheet === 'view' ? <ViewSheet
@@ -995,7 +1052,7 @@ function StatusSheet({ filters, options, copy, styles, onToggle, onClear }) {
   </View>;
 }
 
-function SortSheet({ filters, options, copy, styles, onChoose, onDirection }) {
+function SortSheet({ filters, options, copy, styles, sortDefault, savedStatusLabel, pairLabel, pairMatchesCurrent, onChoose, onDirection, onSortDefault }) {
   return <View style={styles.sheetStack}>
     {(options.sorts || []).map((option) => <OptionRow
       key={option.value}
@@ -1025,6 +1082,15 @@ function SortSheet({ filters, options, copy, styles, onChoose, onDirection }) {
         </Pressable>
       </View>
     </Section>
+    {sortDefault ? <Section title={copy.saveAsDefault} styles={styles}>
+      <OptionRow label={copy.saveForThisList} selected={pairMatchesCurrent(sortDefault.override)}
+        disabled={false} styles={styles} onPress={() => onSortDefault('list')} />
+      <OptionRow label={copy.saveForAllLists} selected={pairMatchesCurrent(sortDefault.global)}
+        disabled={false} styles={styles} onPress={() => onSortDefault('global')} />
+      <OptionRow label={copy.useGlobalDefault} selected={false}
+        disabled={!sortDefault.override} styles={styles} onPress={() => onSortDefault('clear')} />
+      <Text style={styles.metaText}>{`${savedStatusLabel}: ${pairLabel(sortDefault.saved)}`}</Text>
+    </Section> : null}
   </View>;
 }
 

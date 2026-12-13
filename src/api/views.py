@@ -1206,8 +1206,11 @@ class MediaTypeListView(drf_views.APIView):
                     "first success (`idempotent_replayed: true`) instead of "
                     "appending another play; the same key with a different "
                     "body returns 422 `IDEMPOTENCY_KEY_REUSED`. Records last "
-                    "24 hours. Use after a timeout or 499, when the write may "
-                    "have committed."
+                    "24 hours in the server cache, separately from the "
+                    "database write: an ordinary retry is protected, but a "
+                    "cache flush/restart or a crash after the write commits "
+                    "can still allow a duplicate. Read the item's history "
+                    "after an uncertain outcome."
                 ),
             ),
         ],
@@ -1234,7 +1237,11 @@ class MediaTypeListView(drf_views.APIView):
         Send an `Idempotency-Key` header to make a retry safe: repeating the
         same key and body replays the first success (header
         `Idempotent-Replayed: true` and `idempotent_replayed: true` in the body) instead of appending another play. The
-        same key with a different body is refused with 422.
+        same key with a different body is refused with 422. The receipt is
+        cache-backed for 24 hours and separate from the database write, so it
+        protects an ordinary retry but not a cache flush/restart or a crash
+        after the write commits; read the item's history after an uncertain
+        outcome.
 
         `progress` set here (and returned by every media/history endpoint) is
         always this one consumption's own value, never a sum across a user's
