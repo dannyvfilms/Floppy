@@ -34,6 +34,12 @@ export function parseRegistry(text) {
   return registry;
 }
 
+function namedExports(source) {
+  return syntax(source).body.filter(n => n.type === 'ExportNamedDeclaration')
+    .flatMap(n => [n.declaration?.id?.name, ...n.specifiers.map(s => s.exported.name),
+      ...(n.declaration?.declarations || []).map(d => d.id.name)]).filter(Boolean);
+}
+
 export function validatePatterns(patterns, previous, source = read) {
   const errors = [];
   const names = new Set();
@@ -43,7 +49,7 @@ export function validatePatterns(patterns, previous, source = read) {
       JSON.stringify(old.successor) === JSON.stringify(next?.successor);
     const moved = old.successor && !next?.successor && JSON.stringify(old.successor) === JSON.stringify(next?.owners)
       && Object.entries(old.owners).every(([file, names]) => {
-        const exported = syntax(source(file)).body.map(n => n.declaration?.id?.name);
+        const exported = namedExports(source(file));
         return !names.some(name => exported.includes(name));
       });
     if (!same && !moved) {
@@ -61,8 +67,7 @@ export function validatePatterns(patterns, previous, source = read) {
     }
     const used = adoption(syntax(source(p.example)), p.example, patterns);
     for (const [file, components] of Object.entries(p.owners)) {
-      const exported = syntax(source(file)).body.filter(n => n.type === 'ExportNamedDeclaration')
-        .flatMap(n => [n.declaration?.id?.name, ...n.specifiers.map(s => s.exported.name), ...(n.declaration?.declarations || []).map(d => d.id.name)]);
+      const exported = namedExports(source(file));
       for (const component of components) {
         if (!exported.includes(component)) errors.push(`${file}: missing canonical export ${component}`);
         if (names.has(component)) errors.push(`${component}: duplicate canonical control`);
@@ -199,7 +204,13 @@ export function adoption(program, file, patterns, compare = false) {
         visit(value, shadowed, true, bindings);
       }
     }
-    if (n.type === 'LogicalExpression' && n.operator === '&&' && n.left.value === false) return;
+    if (n.type === 'JSXAttribute' && /^on[A-Z]/.test(n.name?.name)) return;
+    if (n.type === 'LogicalExpression' && n.left.type === 'BooleanLiteral' &&
+        ((n.operator === '&&' && !n.left.value) || (n.operator === '||' && n.left.value))) return;
+    if (n.type === 'SequenceExpression') {
+      visit(n.expressions.at(-1), shadowed, rendered, bindings);
+      return;
+    }
     if (n.type === 'ConditionalExpression' && n.test.type === 'BooleanLiteral') {
       visit(n.test.value ? n.consequent : n.alternate, shadowed, rendered, bindings);
       return;
@@ -212,6 +223,13 @@ export function adoption(program, file, patterns, compare = false) {
       const local = tag?.object?.name || tag?.name;
       const binding = tag?.property ? [namespaces.get(local), tag.property.name] : imports.get(local);
       if (binding && !shadowed.has(local)) record(...binding, n, 'render');
+    }
+    if (n.type === 'BlockStatement') {
+      for (const statement of n.body) {
+        visit(statement, shadowed, rendered, bindings);
+        if (['ReturnStatement','ThrowStatement'].includes(statement.type)) break;
+      }
+      return;
     }
     for (const [key, value] of Object.entries(n)) {
       if (ignored.has(key)) continue;
@@ -280,7 +298,7 @@ export function constructions(source, file, program = syntax(source)) {
       const role = literal('accessibilityRole') || literal('role');
       if (Object.hasOwn(roleFamily, role)) report(roleFamily[role], 'hand-built ' + role, ['SelectField','DropdownMenu','CollectionCopies','TrackFormTabs']);
       const state = props.get('accessibilityState');
-      if (state?.properties?.some(p => ['checked','selected'].includes(p.key?.name))) report('selection','custom selection state',['SelectField','DropdownMenu','CollectionCopies','TrackFormTabs']);
+      if (!Object.hasOwn(roleFamily, role) && state?.properties?.some(p => ['checked','selected'].includes(p.key?.name))) report('selection','custom selection state',['SelectField','DropdownMenu','CollectionCopies','TrackFormTabs']);
       const style = props.get('style');
       if (role === 'button' && style) walk(style, n => {
         if (n.key?.name === 'backgroundColor') report('action','locally painted button',['Button','IconButton','DateTimePicker']);
@@ -373,7 +391,25 @@ export function selectionEvidence(before, after, file, patterns) {
 }
 
 export function verifySelection(body, patterns, required = [], observed = null) {
-  body = body.replace(/<!--[\s\S]*?-->/g, '').replace(/```[\s\S]*?```/g, '');
+  // Read whole visible lines only. Deleting a hidden span can accidentally
+  // join two fragments into a declaration that wasn't present in the PR.
+  let fence = '';
+  let comment = false;
+  body = body.split(/\r?\n/).filter(line => {
+    if (fence) {
+      const end = line.trim();
+      if (end.length >= fence.length && [...end].every(c => c === fence[0])) fence = '';
+      return false;
+    }
+    const marker = !comment && line.match(/^ {0,3}(`{3,}|~{3,})/);
+    if (marker) {
+      fence = marker[1];
+      return false;
+    }
+    if (!comment && !line.includes('<!--')) return true;
+    for (const token of line.match(/<!--|--!?>/g) || []) comment = token === '<!--';
+    return false;
+  }).join('\n');
   const selected = body.match(/^UI families:[ \t]*(.+)$/im)?.[1]?.trim().split(/[,\s]+/) || [];
   if (!selected.length && observed?.length === 0 && !required.length &&
       /^UI composition:[ \t]*\S[^\r\n]{15,}$/im.test(body)) return [];
@@ -416,6 +452,23 @@ function describe(file, {line, id, reason}, patterns) {
   return `${file}:${line}: ${reason}. Reuse or extend ${names}. Run npm run ui:find -- ${id}`;
 }
 
+export function designDecisionErrors(file, decision, patterns, evidence) {
+  if (!Array.isArray(decision?.families) || !decision.families.length ||
+      !decision.families.every(id => Object.hasOwn(patterns, id)) ||
+      !decision.reuse?.trim() || !['composition','extension','new'].includes(decision.kind) ||
+      (decision.kind === 'new' && !decision.gap?.trim())) {
+    return [`${file}: run npm run ui:find and register design.families, kind, reuse and any new control gap`];
+  }
+  const errors = [];
+  for (const id of decision.families) if (!evidence.includes(id)) {
+    errors.push(`${file}: declared ${id} without rendering or implementing its owner. Run npm run ui:find -- ${id}`);
+  }
+  for (const id of evidence) if (!decision.families.includes(id)) {
+    errors.push(`${file}: include the rendered family ${id} in design.families. Run npm run ui:find -- ${id}`);
+  }
+  return errors;
+}
+
 export function checkPatterns(registry, base, paths, readBase) {
   const patterns = registry.patterns;
   if (!patterns) return ['Missing interaction catalog in architecture-registry.json'];
@@ -424,7 +477,6 @@ export function checkPatterns(registry, base, paths, readBase) {
   const untracked = execFileSync('git', ['ls-files','--others','--exclude-standard','-z'], { encoding:'utf8' }).split('\0');
   for (const file of untracked) changed.add(file);
   let presentation = false;
-  const required = [];
   const observed = [];
   for (const file of paths) {
     if (changed.has(file) && existsSync(file) && /^src\/templates\/.*\.html$/.test(file)) {
@@ -439,21 +491,12 @@ export function checkPatterns(registry, base, paths, readBase) {
     const previous = readBase?.(file) || '';
     const evidence = selectionEvidence(previous, read(file), file, patterns);
     observed.push(...evidence);
-    required.push(...evidence);
     if (evidence.length) presentation = true;
     const entry = registry.universal?.[file] || registry.platform?.[file] || registry.web_adapters?.[file];
-    if (entry && !previous && file.startsWith('frontend/ui/') && /\.[jt]sx$/.test(file)) {
-      const decision = entry.design;
-      if (!Array.isArray(decision?.families) || !decision.families.length || !decision.families.every(id => Object.hasOwn(patterns, id)) ||
-          !decision.reuse?.trim() || !['composition','extension','new'].includes(decision.kind) ||
-          (decision.kind === 'new' && !decision.gap?.trim())) {
-        errors.push(`${file}: run npm run ui:find and register design.families, kind, reuse and any new control gap`);
-      } else {
-        for (const id of decision.families) if (!evidence.includes(id)) {
-          errors.push(`${file}: declared ${id} without rendering or implementing its owner. Run npm run ui:find -- ${id}`);
-        }
-        required.push(...decision.families);
-      }
+    if (entry && !previous && file.startsWith('frontend/ui/') &&
+        (registry.universal?.[file] || registry.platform?.[file]?.kind === 'presentation' || /\.[jt]sx$/.test(file))) {
+      presentation = true;
+      errors.push(...designDecisionErrors(file, entry.design, patterns, evidence));
     }
     for (const issue of addedConstructions(previous, read(file), file)) {
       errors.push(describe(file, issue, patterns));
@@ -462,7 +505,7 @@ export function checkPatterns(registry, base, paths, readBase) {
   if (presentation && (process.env.GITHUB_EVENT_NAME === 'pull_request' || process.env.UI_REVIEW_BODY)) {
     const body = process.env.GITHUB_EVENT_NAME === 'pull_request'
       ? JSON.parse(read(process.env.GITHUB_EVENT_PATH)).pull_request.body || '' : read(process.env.UI_REVIEW_BODY);
-    errors.push(...verifySelection(body, patterns, required, observed));
+    errors.push(...verifySelection(body, patterns, observed, observed));
   }
   return errors;
 }
@@ -507,6 +550,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log(`\n${id} — ${p.use}`);
     for (const [file, names] of Object.entries(p.owners)) console.log(' ', file, names.join(', '));
     console.log('  Example', p.example, '\n ', p.platforms, '\n  Avoid', p.avoid);
+    console.log('  Candidates: npm run ui:inventory -- --family', id);
+    if (p.gallery) {
+      console.log('  Dashboard: python3 scripts/expo_dashboard.py --worktree');
+      console.log('  Expo (from expo/): EXPO_PUBLIC_INTERACTION_PREVIEW=' + p.gallery + ' npx expo start');
+    }
   }
 }
 }

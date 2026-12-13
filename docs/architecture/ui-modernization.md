@@ -29,7 +29,8 @@ for file and line locations or `-- --json` for all findings and observed usage.
 For another revision use `python3 scripts/expo_dashboard.py --ref <ref> --json`.
 This reads source as data with the current policy. It includes pre-existing
 constructions, even when CI accepts an unchanged line. Compare like policy
-versions. A location counts once across all screens. Reach is static import
+versions. A location counts once across all screens. An explicit tab, switch or
+radio role takes precedence over its generic selected or checked state. Reach is static import
 reach from registered roots by platform. An inferred match only shares a
 register ID with a page root. Neither establishes runtime display. Check
 shared imports, conditional rendering and server fallbacks against the source
@@ -89,9 +90,11 @@ against the baseline. Never preserve a defect solely to match a picture.
 
 ### Ownership and enforcement
 
-New modules under `frontend/ui/` record `design` in their existing architecture
+New shared presentation modules under `frontend/ui/` (including JavaScript
+without JSX) record `design` in their existing architecture
 entry, for example `{"families":["selection"],"kind":"extension","reuse":"SelectField with an optional empty value"}`.
-Use `composition` for arrangements, `extension` for owner changes and `new` only
+List every directly rendered family in the file. A sibling module cannot
+supply the evidence. Use `composition` for arrangements, `extension` for owner changes and `new` only
 with a documented `gap`. A new family also records `evaluated`, `gap` and
 `verification` alongside the standard catalog fields. Existing consumer and
 owner exports must resolve. An alternative needs a separate reviewed policy

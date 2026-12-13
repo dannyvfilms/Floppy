@@ -16,7 +16,9 @@ For a bug: what someone saw, why it happened, and how this stops it.
 
 <!-- For UI changes, run npm run ui:find. Add a standalone line outside this
 comment like "UI families: tracking, date". Name the owner and example you
-inspected, any missing capability and why reuse or extension fits. -->
+inspected, any missing capability and why reuse or extension fits.
+For layout or retirement without a changed direct control, explain the
+existing composition on a standalone UI composition: line instead. -->
 
 ## Before and after
 
