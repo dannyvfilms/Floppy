@@ -499,3 +499,31 @@ test('a staged preference and a management migration can compose the selected fa
   assert.ok(designDecisionErrors(file,{kind:'composition',families:['action'],reuse:'FormSaveBar submits this task'},
     patterns,['action'],['Button']).length);
 });
+
+test('the inventory reports bare raw primitives as heuristic candidates, apart from deterministic findings', () => {
+  const owner = 'frontend/ui/Button.jsx';
+  const file = 'frontend/ui/NewEditor.jsx';
+  const source = `import { Pressable, Alert } from 'react-native';
+const v = <Pressable onPress={() => Alert.alert('Delete?')} />;`;
+  const result = JSON.parse(runNode(process.execPath, ['scripts/ui_patterns.mjs', '--inventory'], {
+    input: JSON.stringify({ [file]: source, [owner]: source }), encoding: 'utf8',
+  }));
+  assert.deepEqual(result.files[file].candidates.map(c => [c.id, c.reason]),
+    [['action', 'bare Pressable'], ['confirmation', 'bare Alert.alert']]);
+  assert.deepEqual(result.files[file].findings, [], 'a candidate is not a rule violation');
+  assert.deepEqual(result.files[owner].candidates, [], 'a canonical owner is never its own debt');
+  assert.ok(result.references.action, 'each family reports its design reference status');
+});
+
+test('ui:inventory answers per file with canonical use, debt, replacement and platform reach', () => {
+  const file = 'expo/app/screens/ListDetailScreen.jsx';
+  const out = JSON.parse(runNode('python3', ['scripts/expo_dashboard.py', '--worktree', '--inventory', '--json', '--file', file], { encoding: 'utf8' }));
+  assert.deepEqual(out.rows.map(r => r.path), [file]);
+  assert.ok(out.families.action.canonical > 0, 'canonical usage is counted');
+  assert.match(out.families.action.replacement, /Button/);
+  assert.equal(out.opportunities, out.rows[0].findings.length, 'every finding counts once');
+  assert.ok(out.rows[0].findings.every(f => f.line > 0 && f.id && f.reason));
+  const catalog = runNode('python3', ['scripts/expo_dashboard.py', '--worktree', '--catalog', '--family', 'action'], { encoding: 'utf8' });
+  assert.match(catalog, /canonical\s+frontend\/ui\/Button\.jsx/);
+  assert.match(catalog, /platform variant\s+frontend\/ui\/Button\.web\.jsx/);
+});

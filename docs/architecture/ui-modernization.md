@@ -25,6 +25,20 @@ component or old screenshot alone is insufficient precedent.
 
 ### Find existing debt and verify selection
 
+**Opportunistic modernization.** Before editing a file, run
+`npm run ui:inventory -- --file <path>` (or `-- --changed` for everything you have
+touched since `origin/latest`). Each line names the construct, its confidence and the
+canonical component to use instead, with the screens and platforms that reach it.
+`deterministic` findings break a rule; fix those in code you are already changing.
+`heuristic` ones (a bare `Pressable`, `Alert.alert`, a Django control) need judgment,
+since a platform implementation can be legitimate. A family with no detector reads
+0, which is not compliance. Do not start a migration batch for debt in files you
+are not editing. `npm run ui:catalog [-- --family <id>]` lists each family's canonical
+components, platform variants, recorded verification and sign-off (unknown stays
+unknown), then the shared components that no family owns yet: each is a feature
+composition, adapter, helper or a candidate for a new or extended family, to be
+classified by the owner, never promoted by an agent.
+
 Run `npm run ui:inventory` for the checkout. Add `-- --family group --screen home`
 for file and line locations or `-- --json` for all findings and observed usage.
 For another revision use `python3 scripts/expo_dashboard.py --ref <ref> --json`.
