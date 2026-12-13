@@ -94,6 +94,11 @@ agent records what it ran under `Verification` and in the architecture registry,
 or edits a `- Sign-off:` line itself. Delete the line to revoke it. A covered file changed on a
 later day than the sign-off shows as needing re-review on the dashboard until a new line is added.
 
+File review, platform verification and precedent are separate. Only the owner
+can designate a [design reference](../architecture/ui-modernization.md#design-authority)
+on an explicit sign-off covering the example and implementations. Existing
+file sign-offs retain their scope.
+
 ### Finding work and partially modernized pages
 
 High shared leverage: `MEDIA-CARD`, `RATING`, `FILTERS`, `RAILS`, `DATE-TIME`,

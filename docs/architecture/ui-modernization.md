@@ -2,7 +2,8 @@
 
 ## Interaction contract (required before UI edits)
 
-Start with `npm run ui:find -- <interaction>` from the app root. Run without a query
+Start with `npm run ui:plan` from the app root. Choose a task, then use
+`npm run ui:find -- <interaction>`. Run without a query
 to browse. The `patterns` section of the [architecture registry](../ui/architecture-registry.json)
 owns the names, source modules, examples, states and avoided alternatives. The
 [component register](../ui/component-register.md) describes rollout and the
@@ -49,6 +50,38 @@ This never waives construction checks. Rehearse with
 Reviewers still check prop forwarding, indirect wrappers, dynamic branches,
 disabled states and whether the chosen control fits the interaction.
 
+### Choose the interaction before styling it
+
+| User intent | Starting point | Reject in review |
+| --- | --- | --- |
+| Inspect or navigate | Push a destination with Screen and a stable Back path. Place the identity before supporting facts. | A sheet that becomes a second navigation stack, a chevron that changes a value |
+| Change one value | A reversible on/off setting gets a switch. An exclusive choice shows the current value and opens a checked selector. A command gets a verb. | Several independent switches for one choice, Save for a command that already committed |
+| Edit a bounded object | One title, one scrolling form, the smallest set of required fields first, then options. Show the error at its correction. | Nested cards for single facts, repeated headings, separate scroll areas for each group |
+| Manage many items | Group by purpose. One primary row target and a reachable sibling menu, one Add per collection. Name what deletion retains. | A button strip per row, a swipe-only command, an interactive control inside another target |
+
+Use the same outcome on each platform. The feature supplies content, order,
+capabilities and effects. The owner sets scale, shape, semantic color, padding,
+divider, pressed and focus treatments. Use existing theme roles and shared
+spacing and typography. Reserve raw color for data such as a user-selected swatch.
+A new component starts with a semantic API, two alternatives tested on the same
+task, and the smallest real consumer. A novelty in appearance alone is no gap.
+
+- **iOS** — Prefer system bars, Back, sheet dismissal, confirmation roles,
+  menus and date controls. Use the leading cancel and trailing completion
+  placements where the system supplies them. Allow Dynamic Type to reflow.
+  Aim for [44 pt hit regions](https://developer.apple.com/design/human-interface-guidelines/buttons)
+  even for small icons. Apple allows more than one prominent control in a
+  view. Floppy chooses one emphasized commit per decision.
+- **Android** — Use platform picker and [dialog](https://developer.android.com/develop/ui/compose/components/dialog)
+  behavior, including Back and outside dismissal through the same draft guard.
+  Aim for [48 dp targets](https://developer.android.com/codelabs/jetpack-compose-accessibility).
+  Test keyboard insets and TalkBack order. Keep iOS material and wheel styling in iOS adapters.
+- **Web** — Use links for destinations and native form semantics for submits.
+  Verify focus order, 200% zoom and keyboard-only use. A [modal dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)
+  contains focus, supports Escape through the dismissal guard, and restores
+  focus to its trigger or a surviving neighbor. Prefer initial focus on a safe
+  action for irreversible loss. Keep hover-only actions available by keyboard.
+
 ### What reviewers should see
 
 Apple's [sheets](https://developer.apple.com/design/human-interface-guidelines/sheets),
@@ -88,11 +121,80 @@ A mechanical port preserves the accepted baseline. In an authorized modernizatio
 replace obsolete variants with the contract and explain each intentional change
 against the baseline. Never preserve a defect solely to match a picture.
 
+**Check the owner before adding another rule.** A caller can pass a pending
+flag without blocking repeated activation. Test the production button adapters
+by activating twice during a simulated slow request, then once after success.
+The first interval must emit no additional writes and the last action must
+work. Until both adapters enforce that contract, bind disabled to pending too.
+The feature owns validation and concurrent writes before the first render.
+Static analysis can find a nameless icon, but cannot decide whether a label
+truthfully describes a destructive callback.
+
+### Design authority
+
+Registration records architecture. The checks establish mechanical compliance.
+Runtime evidence describes a state on a platform. None grants design approval.
+`ui:find` names the implementation to reuse, a production example to inspect
+and a behavior to try. An unapproved example may have weak hierarchy or
+density. Reuse the API and reassess its arrangement.
+
+1. **Routine composition** — Keep the same owner, intent and behavior. Run
+   `npm run ui:review -- origin/latest` to see the scope before opening a PR.
+   Ordinary compositions require no special approval. Trace the action to its
+   write and compare success, failure and cancellation visually.
+2. **Protected change** — Owner files and platform variants, shared foundations,
+   catalog changes, sign-offs, extensions and policy changes need maintainer
+   acceptance (step 3). Check two different consumers where available, the most constrained
+   pane, long content, keyboard, larger text and a failure. Show the alternatives,
+   missing capability, impact, actual comparisons by platform and reversal plan.
+   Keep competing designs provisional. Changing a rule requires a separate PR.
+3. **Review** — On PRs targeting `latest`, the `Design review` check
+   (.github/workflows/design-acceptance.yml) classifies the diff with
+   `ui:review` and reports the protected scopes with their examples, while
+   the work is still a draft. The technical `lint` check reports only code
+   and documentation results, so a pending maintainer decision never reads
+   as a lint failure. A maintainer is the repository owner or a user
+   GitHub reports with `write` or `admin` permission; there is no separate
+   reviewer list to maintain and no particular review text is required.
+
+   - **Maintainer-authored PRs** pass the check as authored. Marking such a
+     PR ready for review is the maintainer's explicit acceptance, including
+     its design decisions, and Owner Auto-merge then enables auto-merge
+     exactly as before. Read the reported scopes before that transition;
+     there is no further label, approval or auto-merge step.
+   - **Contributor-authored PRs** pass with a maintainer's approving review
+     of the exact head commit. A maintainer whose latest review requests
+     changes blocks acceptance until they review the new revision, and a
+     new head needs a fresh approval. The check re-runs automatically on
+     review events.
+
+   No separate required status check or ruleset change is needed:
+   `lint`, tests and migration order remain the required enforcement for
+   everyone, and for contributor PRs the maintainer's existing manual
+   auto-merge step stays deliberate. Stacks are checked at integration.
+   Review changes to the workflows themselves separately under repository
+   rules.
+
+   This gate asks for deliberate maintainer attention; it is not a security
+   boundary. GitHub cannot distinguish an agent acting with maintainer
+   credentials from the maintainer, and bot reviews carry no maintainer
+   judgement. Agents must therefore never mark a draft ready, approve or
+   otherwise grant acceptance themselves without explicit maintainer
+   authorization: the accepting action stays with the human maintainer, in
+   multi-maintainer projects and for a sole maintainer.
+4. **Precedent** — Accepting a change does not promote it. Only the owner can
+   append `Design reference: <id>@<fingerprint>.` to a real owner sign-off in
+   the register covering the example and owner paths. Inspect all platform
+   variants before promotion. Obtain the fingerprint from `npm run ui:find -- <id>`.
+   Discovery reads that line from fetched `origin/latest`, never from the feature.
+   A different example, catalog entry, owner or platform variant requires
+   re-review. A file sign-off alone still means only what its author inspected.
+
 ### Ownership and enforcement
 
 New shared presentation modules under `frontend/ui/` (including JavaScript
 without JSX) record `design` in their existing architecture
-entry, for example `{"families":["selection"],"kind":"extension","reuse":"SelectField with an optional empty value"}`.
+entry, for example `{"families":["selection"],"kind":"composition","reuse":"SelectField chooses one library audience"}`.
 List every directly rendered family in the file. A sibling module cannot
 supply the evidence. Use `composition` for arrangements, `extension` for owner changes and `new` only
 with a documented `gap`. A new family also records `evaluated`, `gap` and
