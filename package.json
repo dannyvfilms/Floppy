@@ -16,6 +16,8 @@
     "build:ui": "node scripts/build_ui.mjs",
     "check:ui": "node scripts/build_ui.mjs --check",
     "ui:inventory": "python3 scripts/expo_dashboard.py --worktree --inventory",
+    "ui:plan": "node scripts/ui_patterns.mjs --plan",
+    "ui:review": "node scripts/ui_review.mjs",
     "ui:audit": "node scripts/ui_patterns.mjs --audit",
     "ui:find": "node scripts/ui_patterns.mjs",
     "check:ui-architecture": "node scripts/check_ui_architecture.mjs",

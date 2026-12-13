@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { execFileSync as runNode } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -233,7 +234,7 @@ test('ratchet is per file and occurrence, insensitive to comments and formatting
 test('reject music tracking, picker, footer and confirmation duplicates', () => {
   assert.deepEqual(controlDebt('function Another({score,notes,status}) {return <View><RatingStars/><MarkdownNotes/></View>}'), ['tracking']);
   assert.deepEqual(controlDebt('const v=<DateTimePicker trackTime={false}/>'), ['date']);
-  assert.deepEqual(controlDebt('const v=<View><Button tone="surface"/><Button busy={saving}/></View>'), ['action']);
+  assert.deepEqual(controlDebt('const v=<View><Button tone="surface"/><Button busy={saving} disabled={saving}/></View>'), ['action']);
   assert.deepEqual(controlDebt('const v=<><Button/><Button tone="danger-solid"/></>'), ['confirmation']);
   assert.deepEqual(controlDebt("import {Pressable as Option} from 'react-native'; const v=<Option accessibilityState={{selected}}/>"), ['selection']);
   assert.deepEqual(controlDebt('const v=<Button tone="primary" size="sm"/>'), ['action']);
@@ -342,11 +343,159 @@ test('one hand-built tab with selected state is one navigation candidate', () =>
 
 test('each shared control must account for all and only the families in its implementation', () => {
   const file = 'frontend/ui/Editor.js';
-  const patterns = { action: {}, group: {}, rating: {} };
-  const check = families => designDecisionErrors(file, { families, kind: 'composition', reuse: 'grouped editor' },
+  const { patterns } = parseRegistry(readFileSync('docs/ui/architecture-registry.json','utf8'));
+  const check = families => designDecisionErrors(file, { families, kind: 'composition', reuse: 'Button saves the grouped editor' },
     patterns, ['group', 'action']);
   assert.deepEqual(check(['action','group']), []);
   assert.match(check(['action'])[0], /rendered family group/);
   assert.match(check(['action','group','rating'])[0], /declared rating/);
   assert.ok(check([]).length);
+});
+
+import { planInteraction } from './ui_patterns.mjs';
+import { designAccepted, referenceStatus, reviewScope } from './ui_review.mjs';
+
+test('registered controls can still form a poor interaction', () => {
+  for (const [jsx, family] of [
+    ['<View><Button/><Button tone="primary"/></View>', 'action'],
+    ['<Button palette={{primary:{background:"#4338ca"}}}/>', 'action'],
+    ['<Button icon={saveIcon} onPress={save}/>', 'action'],
+    ['<Button tone="danger-solid" autoFocus/>', 'confirmation'],
+    ['<RowGroup><RowGroup><GroupedRow/></RowGroup></RowGroup>', 'group'],
+    ['<GroupedRow onPress={edit}><Button onPress={erase}/></GroupedRow>', 'group'],
+    ['<GroupedSwitchRow onPress={save}/>', 'group'],
+    ['<GroupedSwitchRow variant="web" />', 'group'],
+    ['<GroupedSelectRow onValueChange={setChoice}/>', 'selection'],
+    ['<ScrollView><ScrollView/></ScrollView>', 'sheet'],
+  ]) {
+    assert.deepEqual(controlDebt('const task=' + jsx), [family], jsx);
+    assert.deepEqual(controlDebt('const task=' + jsx, 'const task=' + jsx), []);
+  }
+  const alias = "import {Button as Send} from './Button'; export const X=()=>";
+  assert.deepEqual(controlDebt(alias + '<View><Send/><Send/></View>'), ['action']);
+  assert.deepEqual(controlDebt(alias + '<Send {...{icon:saveIcon}}/>'), ['action']);
+  assert.deepEqual(controlDebt('<GroupedSwitchRow variant="web"/>','','frontend/ui/Field.web.jsx'), []);
+  assert.deepEqual(controlDebt('<RowGroup variant="web"/>','','frontend/ui/mountCollectionCopyFields.jsx'), []);
+  assert.deepEqual(controlDebt('<ScrollView><ScrollView horizontal /></ScrollView>'), []);
+  assert.deepEqual(controlDebt('<Button icon={edit} accessibilityLabel={labels.edit}/>'), []);
+  assert.deepEqual(controlDebt('<Button label="Save" busy={pending} onPress={save}/>'), []);
+  assert.deepEqual(controlDebt('<Button busy={pending} disabled={pending || invalid} palette={theme}/>'), []);
+  assert.deepEqual(controlDebt('<RowGroup><GroupedSwitchRow value={enabled} onValueChange={setEnabled}/></RowGroup>'), []);
+  // Intent cannot be inferred from valid JSX. Review the outcome of this callback.
+  assert.deepEqual(controlDebt('<Button label="Keep" onPress={eraseAll}/>'), []);
+});
+
+test('a new design decision must identify the reused API and new families need an actual owner', () => {
+  const { patterns } = parseRegistry(readFileSync('docs/ui/architecture-registry.json','utf8'));
+  const check = (reuse, kind = 'composition') => designDecisionErrors('frontend/ui/Feature.jsx',
+    { families: ['action'], kind, reuse, gap: 'different screen' }, patterns, ['action']);
+  for (const text of ['yes', 'Button', 'looks good to me', 'TODO Button is here']) assert.ok(check(text).length);
+  assert.ok(check('Button commits the playlist draft','new').length);
+  assert.deepEqual(check('Button commits the playlist draft'), []);
+});
+
+test('review uses base ownership including platform siblings and separates sign-off from verification', () => {
+  const reg = { patterns: { action: { owners: { 'frontend/ui/Button.jsx': ['Button'] }, example: 'Screen.jsx' } } };
+  const inspect = (files, next = reg, ledger = '') => reviewScope(reg, next, files, '', ledger);
+  assert.deepEqual(inspect(['frontend/ui/Button.native.jsx','frontend/ui/Button.web.jsx']), ['action']);
+  assert.deepEqual(inspect(['frontend/ui/Modal.ios.jsx']), ['foundation']);
+  assert.deepEqual(inspect(['frontend/ui/Favorite.jsx'], { ...reg, universal: {
+    'frontend/ui/Favorite.jsx': { verification: { web: {status:'verified'} }, design: {kind:'composition'} },
+  }}), []);
+  assert.deepEqual(inspect([], {patterns:{}}), ['action']);
+  assert.deepEqual(inspect([], {patterns:{ ...reg.patterns, alternate: reg.patterns.action }}), ['alternate']);
+  assert.deepEqual(inspect([], {patterns:{action:{...reg.patterns.action,example:'Alternate.jsx'}}}), ['action']);
+  assert.deepEqual(inspect([],reg,'- Sign-off: owner'), ['sign-off']);
+  assert.deepEqual(inspect(['scripts/ui_review.mjs']), ['policy']);
+});
+
+test('design acceptance follows who authored the change', () => {
+  const context = { author:'contributor', head:'def', owner:'owner',
+    permissions:{ writer:'write', reader:'read', contributor:'read' } };
+  const review = (login, patch = {}) => ({ user:{login,type:'User'}, commit_id:'def', state:'APPROVED', body:'looks good', ...patch });
+  const accepted = (reviews, patch = {}) => designAccepted({ ...context, reviews, ...patch }).accepted;
+  // Maintainer-authored PRs need no further ceremony: marking ready is the
+  // maintainer's acceptance, so authorization or ownership passes as-is.
+  assert.equal(accepted([], { author:'writer' }), true);
+  assert.equal(accepted([], { author:'owner', permissions:{} }), true);
+  // Contributor PRs: a normal approving review from a maintainer, with no
+  // machine-generated text, on the exact head commit.
+  assert.equal(accepted([review('writer')]), true);
+  assert.equal(accepted([review('owner')]), true); // The owner needs no permission lookup.
+  for (const bad of [review('reader'), review('unknown'), review('contributor'),
+    review('writer', { user:{login:'writer',type:'Bot'} }), review('writer', { commit_id:'abc' }),
+    review('writer', { state:'COMMENTED' }), review('writer', { state:'DISMISSED' })]) {
+    assert.equal(accepted([bad]), false);
+  }
+  // No approval at all stays pending, and a maintainer asking for changes
+  // blocks acceptance until they re-review this revision.
+  assert.equal(accepted([]), false);
+  assert.equal(accepted([review('writer'), review('owner', { state:'CHANGES_REQUESTED' })]), false);
+});
+
+test('an ordinary sign-off does not approve a family and same-day changes invalidate references', () => {
+  const p = { owners:{ 'Button.jsx':['Button'] }, example:'Editor.jsx' };
+  const files = ['Button.jsx','Button.web.jsx','Editor.jsx'];
+  const lookup = (text, changed) => referenceStatus('action',p,files,path=>path===changed?'new':'old',text);
+  const ledger = '- Sign-off: test fixture. Covers `Button.jsx`, `Editor.jsx`.';
+  assert.equal(lookup(ledger).status,'implementation only');
+  const reviewed = ledger + ' Design reference: action@' + lookup(ledger).digest + '.';
+  assert.equal(lookup(reviewed).status,'owner reference');
+  for(const path of files) assert.equal(lookup(reviewed,path).status,'review again');
+});
+
+test('task guidance follows installed APIs without teaching a pending implementation as precedent', () => {
+  const {patterns} = parseRegistry(readFileSync('docs/ui/architecture-registry.json','utf8'));
+  assert.match(planInteraction('preference',patterns),/GroupedSelectRow/);
+  assert.match(planInteraction('management',patterns,()=>''),/ManagementRow is absent/);
+  assert.match(planInteraction('management',patterns,()=> 'export function ManagementRow(){}'),/Inspect ManagementRow/);
+  assert.match(planInteraction('novel',patterns),/alternatives/);
+});
+
+test('the inventory CLI shares design advice and catches composition defects', () => {
+  const file = 'frontend/ui/NewEditor.jsx';
+  const result = JSON.parse(runNode(process.execPath, ['scripts/ui_patterns.mjs','--inventory'], {
+    input: JSON.stringify({ [file]: 'const v=<RowGroup><RowGroup/></RowGroup>' }), encoding:'utf8',
+  }));
+  assert.match(result.files[file].findings[0].reason, /nested group/);
+  assert.match(result.patterns.group.choose, /GroupedSwitchRow/);
+});
+
+test('a staged preference and a management migration can compose the selected families', () => {
+  const {patterns} = parseRegistry(readFileSync('docs/ui/architecture-registry.json','utf8'));
+  const file = 'frontend/ui/Task.jsx';
+  const examples = [
+    {
+      families: ['group','action'], reuse: 'GroupedSelectRow selects one audience. FormSaveBar commits the draft.',
+      source: `import {RowGroup, GroupedSelectRow} from './GroupedRows';
+        import {FormSaveBar} from './FormSaveBar';
+        export function Task({audience, options, update, dirty, pending, save, error}) {
+          return <View><RowGroup title="Sharing">
+            <GroupedSelectRow label="Default audience" value={audience} options={options}
+              disabled={pending} onChange={event => update(event.target.value)}/>
+          </RowGroup><FormSaveBar dirty={dirty} saving={pending} error={error} onSave={save}/></View>
+        }`,
+    },
+    {
+      families: ['group','selection'], reuse: 'GroupedRow opens an episode. DropdownMenu keeps alternatives separate.',
+      source: `import {GroupedRow, RowGroup} from './GroupedRows';
+        import {DropdownMenu, DropdownItem} from './DropdownMenu';
+        export function Task({title, runtime, edit, menuTrigger, anchor, close, requestRemoval}) {
+          return <RowGroup><View style={{flexDirection:'row', alignItems:'center'}}>
+            <View style={{flex:1}}><GroupedRow label={title} value={runtime} onPress={edit}/></View>
+            {menuTrigger}
+            <DropdownMenu open={!!anchor} anchor={anchor} onClose={close} closeLabel="Close">
+              <DropdownItem label="Remove episode" danger onPress={requestRemoval}/>
+            </DropdownMenu></View></RowGroup>
+        }`,
+    },
+  ];
+  for (const {families, reuse, source} of examples) {
+    const evidence = selectionEvidence('',source,file,patterns);
+    assert.deepEqual(addedConstructions('',source,file), []);
+    assert.deepEqual(designDecisionErrors(file,{kind:'composition',families,reuse},patterns,evidence), []);
+    assert.deepEqual(verifySelection('UI families: '+families.join(', '),patterns,evidence,evidence), []);
+  }
+  assert.ok(designDecisionErrors(file,{kind:'composition',families:['action'],reuse:'FormSaveBar submits this task'},
+    patterns,['action'],['Button']).length);
 });
