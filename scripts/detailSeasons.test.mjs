@@ -25,6 +25,8 @@ async function loadRenderer() {
       export { ProgressDialog } from './frontend/ui/ProgressDialog';
       export { ListDestinationRows } from './frontend/ui/ListsFormView';
       export { useDiscoverSurface } from './expo/app/surfaces/DiscoverSlot';
+      export { Button as NativeButton } from './frontend/ui/Button.native.jsx';
+      export { Button as WebButton } from './frontend/ui/Button.web.jsx';
       export { ExpandableRow } from './frontend/ui/GroupedRows';
       export { DetailView } from './frontend/pages/DetailView';
       export { setActiveAuthSession } from './expo/app/data/authSession';
@@ -46,7 +48,7 @@ async function loadRenderer() {
 }
 
 const {
-  React, act, createRoot, renderToStaticMarkup, DetailView, ExpandableRow, setActiveAuthSession,
+  React, act, createRoot, renderToStaticMarkup, NativeButton, WebButton, DetailView, ExpandableRow, setActiveAuthSession,
   ListDestinationRows, useDiscoverSurface, ListForm, ListInformationModal, CollectionCopyDialog, ProgressDialog,
   loadDetailModel, featureIdentity, useDetailFeatures, loadCollectionEntries,
 } = await loadRenderer();
@@ -205,6 +207,34 @@ test('a late Discover load or save cannot replace a reopened list picker', async
   await open('Third');
   await act(async () => requests[2].resolve({}));
   assert.equal(picker().picker.title, 'Third');
+});
+
+test('pending commands suppress activation and preserve their name across both Button adapters', () => {
+  const onPress = () => {};
+  const props = { label: 'Save preferences', busy: true, disabled: false, onPress };
+  const native = NativeButton(props);
+  const target = native.type(native.props).props;
+  assert.equal(target.disabled, true);
+  assert.equal(target.onPress, undefined);
+  assert.equal(target.accessibilityLabel, props.label);
+  assert.deepEqual(target.accessibilityState, { disabled: true, busy: true });
+  assert.equal(native.type({ ...native.props, busy: false }).props.onPress, onPress);
+  assert.equal(native.type({ ...native.props, busy: false, disabled: true }).props.onPress, undefined);
+
+  const web = WebButton({ ...props, type: 'submit', attrs: {disabled:false, onClick:onPress} });
+  assert.equal(web.props.disabled, true);
+  assert.equal(web.props.onClick, undefined);
+  assert.equal(web.props['aria-label'], props.label);
+  assert.equal(web.props['aria-busy'], true);
+  const link = WebButton({ ...props, href:'/next', accessibilityLabel:'Next step' });
+  assert.equal(link.props.href, undefined);
+  assert.equal(link.props['aria-label'], 'Next step');
+  assert.equal(link.props['aria-disabled'], 'true');
+  assert.equal(link.props.onClick, undefined);
+  const enabled = WebButton({ ...props, busy:false, type:'submit' });
+  assert.equal(enabled.props.type, 'submit');
+  assert.equal(enabled.props.onClick, onPress);
+  assert.equal(WebButton({ ...props, href:'/next', busy:false }).props.href, '/next');
 });
 
 test('browse sheets keep their content and dismissal with exactly one host', () => {

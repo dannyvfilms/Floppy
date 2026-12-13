@@ -522,3 +522,133 @@ class PlayCostTests(StoredEpisodeCountTestCase):
 
         self.assertEqual(reads, 0)
         self.assertLessEqual(statements, base_statements + 1)
+
+    def test_play_cost_does_not_grow_with_earlier_plays(self):
+        """The episode stats read the season's plays in one statement."""
+        self.media_id = "cost-growth"
+        self.user = get_user_model().objects.create_user(
+            username=f"cost-growth-{get_user_model().objects.count()}",
+            password="x",
+        )
+        Item.objects.filter(media_id=self.media_id).delete()
+        season = self.build(stored_count=24)
+        provider = FakeProvider({1: 24})
+        counts = []
+        with patch(METADATA_PATH, provider):
+            for number in range(1, 6):
+                item = self._item(
+                    MediaTypes.EPISODE.value,
+                    season_number=1,
+                    episode_number=number,
+                )
+                related = Season.objects.get(pk=season.pk)
+                with CaptureQueriesContext(connection) as queries:
+                    Episode.objects.create(
+                        item=item,
+                        related_season=related,
+                        end_date=START + timedelta(days=number),
+                    )
+                counts.append(len(queries))
+
+        self.assertEqual(counts[2:], [counts[1]] * 3)
+
+
+class LoweredEpisodeCountTests(StoredEpisodeCountTestCase):
+    """A provider count that moves down can finish a season without a play."""
+
+    def lower_to(self, season, count):
+        Item.objects.filter(pk=season.item_id).update(
+            provider_episode_count=count,
+        )
+
+    def reconcile(self, season):
+        return Season.reconcile_lowered_episode_counts([season.item_id])
+
+    def test_lowered_count_completes_a_fully_watched_in_progress_season(self):
+        season = self.build(stored_count=6)
+        provider = FakeProvider({1: 4})
+        with patch(METADATA_PATH, provider):
+            for number in (1, 2, 3, 4):
+                self.play(season, number)
+
+        self.assertEqual(self.state(season)[0], Status.IN_PROGRESS.value)
+        self.lower_to(season, 4)
+        with patch(METADATA_PATH, provider):
+            changed = self.reconcile(season)
+
+        self.assertEqual(changed, 1)
+        self.assertEqual(self.state(season)[0], Status.COMPLETED.value)
+        self.assertEqual(provider.season_reads, 0)
+
+    def test_lowered_count_skips_paused_and_dropped_seasons(self):
+        for status in (Status.PAUSED.value, Status.DROPPED.value):
+            self.media_id = f"lowered-{status}"
+            season = self.build(
+                stored_count=6,
+                season_status=Status.IN_PROGRESS.value,
+            )
+            provider = FakeProvider({1: 4})
+            with patch(METADATA_PATH, provider):
+                for number in (1, 2, 3, 4):
+                    self.play(season, number)
+            Season.objects.filter(pk=season.pk).update(status=status)
+            self.lower_to(season, 4)
+
+            with patch(METADATA_PATH, provider):
+                changed = self.reconcile(season)
+
+            self.assertEqual(changed, 0)
+            self.assertEqual(self.state(season)[0], status)
+
+    def test_lowered_count_finishes_a_rewatch_pass(self):
+        season = self.build(stored_count=6)
+        provider = FakeProvider({1: 4})
+        with patch(METADATA_PATH, provider):
+            for number in (1, 2, 3, 4):
+                self.play(season, number)
+        Season.objects.get(pk=season.pk).start_rewatch(
+            started_at=START + timedelta(days=10),
+            max_progress=4,
+        )
+        with patch(METADATA_PATH, provider):
+            for number in (1, 2, 3, 4):
+                self.play(
+                    season,
+                    number,
+                    when=START + timedelta(days=11 + number),
+                )
+
+        self.assertFalse(self.state(season)[2])
+        self.lower_to(season, 4)
+        with patch(METADATA_PATH, provider):
+            changed = self.reconcile(season)
+
+        self.assertEqual(changed, 1)
+        self.assertEqual(self.state(season)[0], Status.COMPLETED.value)
+        self.assertTrue(self.state(season)[2])
+
+    def test_lowered_count_keeps_an_incomplete_rewatch_open(self):
+        season = self.build(stored_count=6)
+        provider = FakeProvider({1: 4})
+        with patch(METADATA_PATH, provider):
+            for number in (1, 2, 3, 4):
+                self.play(season, number)
+        Season.objects.get(pk=season.pk).start_rewatch(
+            started_at=START + timedelta(days=10),
+            max_progress=4,
+        )
+        with patch(METADATA_PATH, provider):
+            for number in (1, 2, 3):
+                self.play(
+                    season,
+                    number,
+                    when=START + timedelta(days=11 + number),
+                )
+
+        self.lower_to(season, 4)
+        with patch(METADATA_PATH, provider):
+            changed = self.reconcile(season)
+
+        self.assertEqual(changed, 0)
+        self.assertFalse(self.state(season)[2])
+        self.assertEqual(self.state(season)[0], Status.IN_PROGRESS.value)
