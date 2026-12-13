@@ -9,7 +9,9 @@ does not restate those rules.
 does not exist. A change that adds a module or moves a responsibility updates
 this page in the same pull request.
 
-UI interaction selection starts at `npm run ui:find`. The patterns in
+Start UI work with `npm run ui:plan` and `npm run ui:find`.
+`scripts/ui_review.mjs` maps a diff to independent review scopes and
+checks signed design references for the discovery command. The patterns in
 `docs/ui/architecture-registry.json` drive `scripts/ui_patterns.mjs`, called by
 `scripts/check_ui_architecture.mjs`. Django fallback starts are parsed by
 `scripts/ui_template_controls.py`. `scripts/expo_dashboard.py` joins scan results

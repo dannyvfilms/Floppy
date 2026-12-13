@@ -1,6 +1,8 @@
 {
   "patterns": {
     "sheet": {
+      "choose": "Edit one bounded task without losing place. Use navigation for a destination with its own history. Use a menu for a short command list.",
+      "check": "Open from a scrolled row. With the keyboard up, verify save, discard, Back or Escape, and focus return.",
       "owners": {
         "expo/app/components/AdaptivePresentationSheet.jsx": [
           "AdaptivePresentationSheet"
@@ -15,6 +17,8 @@
       "avoid": "Raw Modal, competing backdrops, stacked sheet for each step"
     },
     "navigation": {
+      "choose": "Push detail to inspect or drill down. Give it a stable title and back route. Use tabs only for peer destinations. Keep task completion in the editor.",
+      "check": "Rotate or resize with a selection. Check the first and last item, back stack, rail clearance and large titles.",
       "search": ["header", "toolbar", "duo", "safe area"],
       "owners": {
         "expo/app/components/Screen.jsx": [
@@ -30,6 +34,8 @@
       "avoid": "Window-sized grids, handwritten status bar padding"
     },
     "group": {
+      "choose": "Use RowGroup once per related set. Lead with an identifying label. Put a value, disclosure or a single editing control at the trailing edge. Use GroupedSwitchRow only for a reversible binary value.",
+      "check": "Try an unusually long value and larger type. A switch and its row must change state exactly once.",
       "search": ["manage episodes", "management", "form", "list", "section", "preferences"],
       "owners": {
         "frontend/ui/GroupedRows.jsx": [
@@ -46,6 +52,8 @@
       "avoid": "Local row borders, raw TextInput or Switch, hand drawn checkmarks"
     },
     "selection": {
+      "choose": "Choose one value with SelectField or GroupedSelectRow. Show the current value before opening. Use DropdownMenu with DropdownItem for commands. Separate destructive commands last.",
+      "check": "Open from the bottom row. Check current and disabled options, keyboard selection, nested Back and returning focus to the same trigger.",
       "search": ["context menu", "radio", "checkbox", "more", "ellipsis", "sort", "filter"],
       "owners": {
         "frontend/ui/SelectField.jsx": [
@@ -63,6 +71,8 @@
       "avoid": "Fixed anchors, radio Pressables, raw select"
     },
     "action": {
+      "choose": "Choose the committing verb first. Give one commit emphasis. Keep Cancel quiet. FormSaveBar is for persistent preferences. Pass theme tokens through, never sample colors.",
+      "check": "Double activate with a slow save. Disable while pending, preserve the accessible name and allow retry without losing edits.",
       "search": ["save", "add episode", "editor footer", "buttons", "actions"],
       "owners": {
         "frontend/ui/Button.jsx": [
@@ -78,6 +88,8 @@
       "avoid": "Local styled footer, custom colors, small primary submit"
     },
     "confirmation": {
+      "choose": "Prefer undo for reversible actions. For irreversible loss, name the object and consequence and offer a safe Cancel. ConfirmDialog uses destructive emphasis. Do not use it for routine success.",
+      "check": "Cancel, Escape or Back must write nothing. During failure the object and draft must remain recoverable.",
       "search": ["delete", "remove", "removal", "confirmation dialog"],
       "owners": {
         "frontend/settings/ConfirmDialog.jsx": [
@@ -90,6 +102,8 @@
       "avoid": "Inline delete buttons as confirmation, window.confirm"
     },
     "tracking": {
+      "choose": "Map supported values to the TrackForm model. Use TrackDialog for the task and GroupedTabBody for loaded tab content. Do not fork for a smaller set of fields.",
+      "check": "Test absent fields, zero versus unrated, missing requirements, retry, and reopen after a successful save.",
       "search": ["music", "album", "artist", "podcast", "listen", "episode", "log", "watch", "update progress"],
       "owners": {
         "frontend/ui/TrackDialog.jsx": [
@@ -108,6 +122,8 @@
       "avoid": "Separate media-specific tracking form"
     },
     "date": {
+      "choose": "Keep one active TrackDateRow panel in a grouped editor. Preserve local calendar days separately from timestamps. Use DateTimePicker only for standalone input.",
+      "check": "Test clear versus untouched, locale order, midnight, daylight saving, seconds and reopening without mutation.",
       "search": ["add listen", "play", "calendar", "date picker", "time picker"],
       "owners": {
         "frontend/ui/TrackDateRow.jsx": [
@@ -123,6 +139,8 @@
       "avoid": "Raw date inputs, custom calendars, ISO text field"
     },
     "rating": {
+      "choose": "Use RatingStars for direct scoring and a criteria sheet only when the scale requires detail. Show units. Keep display scale separate from persisted score.",
+      "check": "Check half steps, repeat to clear, zero, required criteria and cancellation with the original score intact.",
       "owners": {
         "frontend/ui/RatingCriteriaSheet.jsx": [
           "RatingCriteriaSheet"
@@ -140,6 +158,8 @@
       "avoid": "Local stars or numeric keyboard as a picker"
     },
     "markdown": {
+      "choose": "Compose MarkdownNotes with the platform Preview renderer. Keep Write, Preview and formatting together. Retain selection and draft on mode changes.",
+      "check": "Edit a range with the keyboard open. Check the last formatting action, empty preview, long notes and return to Write.",
       "search": ["private notes", "formatting", "editor"],
       "owners": {
         "frontend/ui/MarkdownNotes.jsx": [
@@ -152,6 +172,8 @@
       "avoid": "Multiline input replacing the editor"
     },
     "history": {
+      "choose": "Present one event per HistoryRow, most relevant identity first, then the action and its time. Use HistoryFeed for a sequence. Keep corrections contextual.",
+      "check": "Test repeated events, missing metadata and pagination. Close detail without losing the original scroll position.",
       "owners": {
         "frontend/ui/HistoryFeed.jsx": [
           "HistoryFeed"
@@ -166,6 +188,8 @@
       "avoid": "Flat log strings or per-row button bars"
     },
     "media": {
+      "choose": "Use MediaCard for one item and HomeShelves for a collection. Reserve the artwork aspect ratio. Pick columns from measured content width after rails, gutters and gaps.",
+      "check": "Test missing art, long titles, partial last rows, loading, rotation and a narrow pane inside a wide window.",
       "search": ["shelves", "cards", "library", "collection"],
       "owners": {
         "frontend/ui/MediaCard.jsx": [
@@ -181,6 +205,8 @@
       "avoid": "Cloned card, full-window width"
     },
     "feedback": {
+      "choose": "Use FormError near the correction and FormStatus for progress or completion. Show an empty explanation only after success. Keep existing content during refresh.",
+      "check": "Hear the error once, retry after a failure and verify the same draft. Check loading, zero results and denied access separately.",
       "owners": {
         "frontend/ui/MediaCardFormControls.jsx": [
           "FormError",

@@ -1,3 +1,4 @@
+import { referenceReader } from './ui_review.mjs';
 import { dirname, join } from 'node:path';
 import { parse, parseExpression } from '@babel/parser';
 import { createHash } from 'node:crypto';
@@ -57,13 +58,19 @@ export function validatePatterns(patterns, previous, source = read) {
     }
   }
   for (const [id, p] of Object.entries(patterns || {})) {
+    if (!/^[a-z][a-z0-9-]*$/.test(id) || ['policy','sign-off','foundation'].includes(id)) {
+      errors.push(`${id}: use a distinct lower-case family ID`);
+    }
     if (p.successor && Object.keys(p.successor).some(path => existsSync(path))) errors.push(`${id}: finish the registered transfer before adding the replacement module`);
-    if (!p.owners || !Object.keys(p.owners).length || ['example','use','platforms','avoid'].some(k => !p[k]?.trim())) {
-      errors.push(`${id}: missing owner, consumer, states, adaptations or prohibited alternatives`);
+    if (!p.owners || !Object.keys(p.owners).length || ['example','use','platforms','avoid','choose','check'].some(k => typeof p[k] !== 'string' || !p[k].trim())) {
+      errors.push(`${id}: missing owner, consumer, decision (choose), acceptance exercise (check), states, adaptations or prohibited alternatives`);
       continue;
     }
-    if (previous && !previous[id] && !['evaluated','gap','verification'].every(k => p[k]?.trim())) {
-      errors.push(`${id}: document evaluated families, gap and verification before adding a control`);
+    if (previous && !Object.hasOwn(previous,id) && (!['evaluated','gap','verification'].every(k =>
+        typeof p[k] === 'string' && p[k].trim().split(/\s+/).length >= 4) ||
+        !Object.keys(previous).some(key => p.evaluated.split(/[^a-z0-9_-]+/i).includes(key)) ||
+        Object.hasOwn(p.owners, p.example))) {
+      errors.push(`${id}: document evaluated families by ID, the missing capability, verification and a separate mounted example before adding a control`);
     }
     const used = adoption(syntax(source(p.example)), p.example, patterns);
     for (const [file, components] of Object.entries(p.owners)) {
@@ -82,6 +89,7 @@ export function validatePatterns(patterns, previous, source = read) {
 // Rules name exact implementation modules. Registering a feature, adding a new
 // pattern or choosing a different architecture classification grants no exemption.
 const shared = 'frontend/ui/';
+const webAdapters = new Set(Object.keys(JSON.parse(read('docs/ui/architecture-registry.json')).web_adapters || {}));
 const controls = {
   Modal: ['sheet', 'Modal', 'Modal.native', 'Modal.web'],
   SheetHost: ['sheet', 'expo/app/components/AdaptivePresentationSheet'],
@@ -274,16 +282,56 @@ export function constructions(source, file, program = syntax(source)) {
       if (from) for (const p of n.id.properties || []) if (p.key) aliases.set(p.value.name, { name: p.key.name, from });
     }
   });
-  function check(node, target, attrs, children = []) {
-    const { name, from } = ref(target);
+  function propsOf(attrs) {
     const expanded = attrs.flatMap(a => a.type === 'JSXSpreadAttribute' && a.argument.type === 'ObjectExpression'
       ? a.argument.properties : [a]);
-    const props = new Map(expanded.map(a => [a.name?.name || a.key?.name, a.value?.expression || a.value || true]));
+    return new Map(expanded.map(a => [a.name?.name || a.key?.name || a.key?.value, a.value?.expression || a.value || true]));
+  }
+  function check(node, target, attrs, children = []) {
+    const { name, from } = ref(target);
+    const props = propsOf(attrs);
     const literal = key => props.get(key)?.value;
     const report = (id, reason, allowed = []) => {
       if (!implementations(allowed).includes(file)) findings.push({ id, reason, line: node.loc.start.line, key: id + reason + fingerprint(node) });
     };
+    const direct = children.filter(child => child.type === 'JSXElement').map(child => child.openingElement);
+    const hasChild = (...names) => direct.some(child => names.includes(ref(child.name).name));
+    if (name === 'RowGroup' && hasChild('RowGroup', 'GroupSurface')) {
+      report('group', 'nested group surfaces hide hierarchy. Put rows inside one RowGroup or use sibling sections');
+    }
+    if (name === 'ScrollView' && hasChild('ScrollView') && !props.has('horizontal') &&
+        direct.some(child => ref(child.name).name === 'ScrollView' && !propsOf(child.attributes).has('horizontal'))) {
+      report('sheet', 'two directly nested vertical scroll owners. Let the screen or sheet own scrolling');
+    }
+    if (['SelectField','GroupedSelectRow'].includes(name) && props.has('onValueChange') && !props.has('onChange')) {
+      report('selection', 'SelectField emits onChange(event). Read event.target.value or adapt the native picker');
+    }
+    if (name === 'GroupedSwitchRow' && (props.has('onPress') || props.has('onChange'))) {
+      report('group', 'GroupedSwitchRow expects onValueChange(boolean). Use Button for a command');
+    }
+    if (name === 'GroupedRow' && props.has('onPress') && hasChild('Button','SelectField','GroupedSwitchRow')) {
+      report('group', 'nested press targets. Give the row one action or place the secondary action alongside it');
+    }
+    if (['RowGroup','GroupedSwitchRow','GroupSurface','GroupHeading'].includes(name) &&
+        ((literal('variant') === 'web' && !webAdapters.has(file) && !/\.web\.[jt]sx?$/.test(file)) ||
+        (literal('variant') === 'native' && (webAdapters.has(file) || /\.web\.[jt]sx?$/.test(file))))) {
+      report('group', 'wrong platform variant. Receive variant from the platform host');
+    }
     if (name === 'Button' && from !== 'react-native') {
+      if (props.has('busy') && literal('busy') !== false && (!props.has('disabled') || literal('disabled') === false)
+          && !props.has(undefined)) {
+        report('action', 'busy alone does not block a second activation. Bind disabled to the pending state too');
+      }
+      if (literal('tone')?.startsWith?.('danger') && props.has('autoFocus') && literal('autoFocus') !== false) {
+        report('confirmation', 'do not autofocus a destructive action. Focus the safe choice or heading');
+      }
+      const palette = props.get('palette');
+      if (palette?.type === 'ObjectExpression' && palette.properties.some(prop =>
+        ['primary','surface','ghost','danger-solid','danger-deep','ghost-danger'].includes(prop.key?.name || prop.key?.value)
+        && prop.value?.properties?.some(token => token.value?.type === 'StringLiteral' &&
+          /^(#|rgba?\(|hsla?\(|oklch\()/i.test(token.value.value)))) {
+        report('action', 'feature paints a private button tone. Pass the theme palette and choose a semantic tone');
+      }
       if (['style','className','danger','flat','secondary','small'].some(k => props.has(k)) ||
           (literal('tone') && !tones.has(literal('tone')) && !(literal('tone') === 'ghost' && props.has('palette'))) ||
           (literal('width') && !['auto','full'].includes(literal('width'))) ||
@@ -311,9 +359,17 @@ export function constructions(source, file, program = syntax(source)) {
     if (buttons.length > 1) {
       const attrs = buttons.flatMap(c => c.openingElement.attributes);
       const danger = attrs.some(a => a.name?.name === 'tone' && a.value?.value?.startsWith?.('danger'));
+      // Button defaults to primary. A dynamic tone or spread needs visual review.
+      const primary = buttons.filter(button => {
+        const values = propsOf(button.openingElement.attributes);
+        return values.get('tone')?.value === 'primary' ||
+          (!values.has('tone') && !values.has(undefined) && !values.has('secondary') && !values.has('danger'));
+      });
       if (danger || attrs.some(a => ['busy','type'].includes(a.name?.name) || a.value?.value === 'surface')) {
         report(danger ? 'confirmation' : 'action', 'independent submit or confirmation bar',
           ['FormSaveBar','frontend/settings/ConfirmDialog','TrackForm']);
+      } else if (primary.length > 1) {
+        report('action', 'competing primary buttons in one action group. Choose one commit and quiet the secondary action');
       }
     }
   }
@@ -452,7 +508,7 @@ function describe(file, {line, id, reason}, patterns) {
   return `${file}:${line}: ${reason}. Reuse or extend ${names}. Run npm run ui:find -- ${id}`;
 }
 
-export function designDecisionErrors(file, decision, patterns, evidence) {
+export function designDecisionErrors(file, decision, patterns, evidence, renderedNames) {
   if (!Array.isArray(decision?.families) || !decision.families.length ||
       !decision.families.every(id => Object.hasOwn(patterns, id)) ||
       !decision.reuse?.trim() || !['composition','extension','new'].includes(decision.kind) ||
@@ -460,6 +516,15 @@ export function designDecisionErrors(file, decision, patterns, evidence) {
     return [`${file}: run npm run ui:find and register design.families, kind, reuse and any new control gap`];
   }
   const errors = [];
+  const names = renderedNames ?? decision.families.flatMap(id => Object.values(patterns[id].owners || {}).flat());
+  const reuse = decision.reuse.trim();
+  if (!names.some(name => reuse.split(/[^a-zA-Z0-9_]+/).includes(name)) ||
+      reuse.split(/\s+/).length < 4 || /^(todo|tbd|n\/a|placeholder)\b/i.test(reuse)) {
+    errors.push(`${file}: design.reuse must name a selected API (${names.join(', ')}) and the job it performs`);
+  }
+  if (decision.kind === 'new' && !decision.families.some(id => Object.hasOwn(patterns[id].owners || {}, file))) {
+    errors.push(`${file}: a new interaction needs an explicit owner proposal and independent design review`);
+  }
   for (const id of decision.families) if (!evidence.includes(id)) {
     errors.push(`${file}: declared ${id} without rendering or implementing its owner. Run npm run ui:find -- ${id}`);
   }
@@ -496,7 +561,8 @@ export function checkPatterns(registry, base, paths, readBase) {
     if (entry && !previous && file.startsWith('frontend/ui/') &&
         (registry.universal?.[file] || registry.platform?.[file]?.kind === 'presentation' || /\.[jt]sx$/.test(file))) {
       presentation = true;
-      errors.push(...designDecisionErrors(file, entry.design, patterns, evidence));
+      const names = adoption(syntax(read(file)), file, patterns).map(use => use.name);
+      errors.push(...designDecisionErrors(file, entry.design, patterns, evidence, names));
     }
     for (const issue of addedConstructions(previous, read(file), file)) {
       errors.push(describe(file, issue, patterns));
@@ -510,17 +576,90 @@ export function checkPatterns(registry, base, paths, readBase) {
   return errors;
 }
 
+
+// Intent comes before control choice. These are starting points, never a
+// set of required imports or a second list of approved implementations.
+const tasks = {
+  preference: {
+    families: ['group','selection','action','feedback'],
+    decide: 'Is this a reversible binary preference, an exclusive choice or a command?',
+    compose: 'For a default audience show the current value with GroupedSelectRow. Save on selection or stage it with the other preferences. Use FormSaveBar only for the staged model.',
+    prove: 'Change private to shared. Restore the previous value on failure or retain a marked unsaved draft. Check reopening and a long translated option.',
+  },
+  management: {
+    families: ['group','selection','sheet','confirmation'],
+    decide: 'Which action is frequent? Which action can lose data? Trace the existing permissions, callbacks and identifiers first.',
+    compose: 'For episodes put title and runtime on one row, Edit on activation and alternatives in a visible sibling menu. Add once above the collection. Preserve history when removing an episode.',
+    prove: 'Verify empty, loading, paging, disabled and error states. Menu activation must not open Edit. Back returns to the same row and scroll offset.',
+  },
+  editor: {
+    families: ['sheet','group','action','feedback'],
+    decide: 'Is this a bounded edit or a destination with its own history? Is the data already supported by TrackForm?',
+    compose: 'Show identity, required fields, then optional details. Keep one scroll owner and one completion action. Use a substep for a picker. Preserve the draft on failure.',
+    prove: 'Open with the keyboard visible, change a field, cancel, retry after a failure, then save once and verify the persisted value.',
+  },
+  tracking: {
+    families: ['tracking','date','rating','markdown'],
+    decide: 'Which fields are supported and what do missing, cleared and zero mean for this media type?',
+    compose: 'Start with the existing tracking model. Supply values, transport and platform pickers. Do not duplicate the form for a shorter workflow.',
+    prove: 'Try a partial entry, an invalid date, an explicitly empty end date, an unrated record and reopening a saved draft.',
+  },
+  browse: {
+    families: ['navigation','media','selection','feedback'],
+    decide: 'Does the user scan peers, filter a collection or inspect one item?',
+    compose: 'Keep navigation and query stable. Use shelves for previews, a measured grid for browsing and a destination for detail. Separate filters from per-item actions.',
+    prove: 'Resize across rail positions without losing the selected filter, visible item or menu anchor. Compare empty library with no matches.',
+  },
+  novel: {
+    families: [],
+    decide: 'Name the outcome, object, frequency, reversibility and input modes. Sketch the shortest path and the failure path.',
+    compose: 'Compare two existing compositions on the same task. Prototype the missing behavior in isolation. Specify semantic props, platform responsibilities and a retirement path before adding an owner.',
+    prove: 'Bring both alternatives, the unmet constraint, real consumers and state comparisons to independent review. Registration alone gives no design authority.',
+  },
+};
+
+export function planInteraction(task, patterns, source = file => existsSync(file) ? read(file) : '') {
+  const plan = Object.hasOwn(tasks, task) && tasks[task];
+  if (!plan) return null;
+  const lines = [plan.decide, plan.compose, plan.prove];
+  for (const id of plan.families) {
+    const p = patterns[id];
+    lines.push('• ' + id + ' · ' + p.example + ' · npm run ui:find -- ' + id, '  ' + p.choose);
+  }
+  const incoming = [
+    ['management','frontend/ui/GroupedRows.jsx','ManagementRow'],
+    ['editor','frontend/ui/MediaCardFormControls.jsx','EditorActions'],
+    ['preference','frontend/ui/SelectField.jsx','SelectOption'],
+    ['tracking','frontend/ui/trackDatePanels.jsx','TrackTimeSteppers'],
+  ];
+  for (const [intent,file,name] of incoming) {
+    if (intent !== task) continue;
+    const present = namedExports(source(file)).includes(name);
+    lines.push(present ? 'Inspect ' + name + ' in ' + file + ' before extending it.' :
+      name + ' is absent here. Inspect #2457 for the proposed API. Do not import missing exports or copy the draft.');
+  }
+  lines.push('iOS · system navigation, native picker or menu, safe insets and Dynamic Type.',
+    'Android · Material controls where available, system Back, keyboard insets and TalkBack.',
+    'Web · real links and form submission, visible focus, keyboard traversal and focus return.',
+    'Trace actual imports. Run npm run ui:review against the PR base. Declare only changed direct families.');
+  return lines.join('\n');
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { patterns } = parseRegistry(read('docs/ui/architecture-registry.json'));
-  if (process.argv[2] === '--audit') {
+  if (process.argv[2] === '--plan') {
+    const plan = planInteraction(process.argv[3], patterns);
+    console.log(plan || 'Choose a task: npm run ui:plan -- ' + Object.keys(tasks).join(' | '));
+    process.exitCode = plan || !process.argv[3] ? 0 : 1;
+  } else if (process.argv[2] === '--audit') {
     if (process.argv.length !== 5) throw new Error('Usage: npm run ui:audit -- <base> <head>');
     const issues = auditRange(process.argv[3], process.argv[4], patterns);
     console.log(issues.join('\n') || 'No added competing constructs detected. Check the actual interaction and evidence.');
     process.exit(issues.length ? 1 : 0);
-  }
-  if (process.argv[2] === '--inventory') {
+  } else if (process.argv[2] === '--inventory') {
     const source = JSON.parse(readFileSync(0, 'utf8'));
     const policy = createHash('sha256').update(read('scripts/ui_patterns.mjs')).update(JSON.stringify(patterns))
+      .update(JSON.stringify([...webAdapters].sort()))
       .update(read('scripts/ui_template_controls.py')).digest('hex').slice(0, 12);
     // A stack may already contain the approved owner transfer.
     for (const p of Object.values(patterns)) {
@@ -535,26 +674,31 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     process.stdout.write(JSON.stringify({ patterns, files: result, policy }));
   } else {
-  const query = process.argv.slice(2).join(' ').trim().toLowerCase();
-  const hits = Object.hasOwn(patterns, query) ? [[query, patterns[query]]] :
-    Object.entries(patterns).filter(([id, p]) => {
-      const terms = [id, ...Object.keys(p.owners), ...Object.values(p.owners).flat(),
-        p.use, p.platforms, p.avoid, ...(p.search || [])].join(' ').toLowerCase();
-      return query.split(/\s+/).every(t => terms.includes(t));
-    });
-  if (!hits.length) {
-    console.error('No match. Inspect these families before proposing a component:', Object.keys(patterns).join(', '));
-    process.exitCode = 1;
-  }
-  for (const [id, p] of hits) {
-    console.log(`\n${id} — ${p.use}`);
-    for (const [file, names] of Object.entries(p.owners)) console.log(' ', file, names.join(', '));
-    console.log('  Example', p.example, '\n ', p.platforms, '\n  Avoid', p.avoid);
-    console.log('  Candidates: npm run ui:inventory -- --family', id);
-    if (p.gallery) {
-      console.log('  Dashboard: python3 scripts/expo_dashboard.py --worktree');
-      console.log('  Expo (from expo/): EXPO_PUBLIC_INTERACTION_PREVIEW=' + p.gallery + ' npx expo start');
+    const reference = referenceReader();
+    const query = process.argv.slice(2).join(' ').trim().toLowerCase();
+    const hits = Object.hasOwn(patterns, query) ? [[query, patterns[query]]] :
+      Object.entries(patterns).filter(([id, p]) => {
+        const terms = [id, ...Object.keys(p.owners), ...Object.values(p.owners).flat(),
+          p.use, p.platforms, p.avoid, ...(p.search || [])].join(' ').toLowerCase();
+        return query.split(/\s+/).every(t => terms.includes(t));
+      });
+    if (!hits.length) {
+      console.error('No match. Run npm run ui:plan -- novel and compare these families:', Object.keys(patterns).join(', '));
+      process.exitCode = 1;
+    }
+    for (const [id, p] of hits) {
+      console.log(`\n${id} — ${p.use}`);
+      for (const [file, names] of Object.entries(p.owners)) console.log(' ', file, names.join(', '));
+      const { status, digest } = reference(id, p);
+      console.log('  ' + p.choose);
+      console.log('  Inspect', p.example, '·', status);
+      console.log('  ' + p.platforms, '\n  Avoid', p.avoid, '\n  Check ·', p.check);
+      if (query === id) console.log('  Reference fingerprint', digest);
+      console.log('  Candidates: npm run ui:inventory -- --family', id);
+      if (p.gallery) {
+        console.log('  Dashboard: python3 scripts/expo_dashboard.py --worktree');
+        console.log('  Expo (from expo/): EXPO_PUBLIC_INTERACTION_PREVIEW=' + p.gallery + ' npx expo start');
+      }
     }
   }
-}
 }

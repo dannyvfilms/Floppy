@@ -52,13 +52,20 @@ evidence for the gate; their success alone does not establish task completion.
 
 ## Mandatory interaction selection
 
-Before any UI edit run `npm run ui:find -- <interaction>` and follow the
-[interaction contract](docs/architecture/ui-modernization.md#interaction-contract-required-before-ui-edits).
-Record the family, owner, mounted example and API fit before implementation.
-Reuse or extend that owner. Supply behavior through props and adapters. Include
-all changed families in UI pull requests. Check existing debt with
-`npm run ui:inventory -- --family <id>`. Run the architecture check against the
-target revision. No new suppressions, duplicate controls or owner reclassification.
+Before a UI edit, name the user’s goal and one primary action. Run
+`npm run ui:plan` to choose a task, then `npm run ui:find -- <family>`.
+Check the [interaction contract](docs/architecture/ui-modernization.md#interaction-contract-required-before-ui-edits).
+Trace the owner, example and actual platform imports. State the choice, expected
+failure and recovery, and why a simpler presentation would or would not work.
+An implementation example is not approval of its layout.
+
+During implementation, check `npm run ui:inventory -- --family <id>` and
+`npm run ui:review -- origin/latest` (use the parent for a stack). Test the
+suggested interaction, then the architecture check against the same base.
+Include changed direct families in the PR. Never grant design acceptance,
+write an owner sign-off, change reviewer settings, or make exceptions yourself.
+Carry unresolved design choices into independent review. Do not copy provisional
+components from another branch. Use the installed API or explicitly stack on it.
 Mechanical ports retain the visual baseline. Authorized modernization replaces
 obsolete variants under the contract with documented comparisons and full parity.
 

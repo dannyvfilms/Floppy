@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   lint:
@@ -30,6 +31,38 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
+
+      # Obtain reviews separately. No PR JavaScript runs with GH_TOKEN.
+      - name: Read independent design decisions
+        if: github.event_name == 'pull_request' && github.base_ref == 'latest'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews?per_page=100" > "$RUNNER_TEMP/ui-reviews.json"
+
+      - name: Check design authority against the target policy
+        id: design
+        if: github.event_name == 'pull_request' && github.base_ref == 'latest'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          UI_DESIGN_REVIEWERS: ${{ vars.UI_DESIGN_REVIEWERS }}
+          UI_REVIEWS_PATH: ${{ runner.temp }}/ui-reviews.json
+        run: |
+          set -euo pipefail
+          # The first installation has no target copy. Run the proposed rules
+          # on the installation itself. Subsequent PRs cannot relax their judge.
+          if git cat-file -e "$BASE:scripts/ui_review.mjs" 2>/dev/null; then
+            git show "$BASE:scripts/ui_review.mjs" > "$RUNNER_TEMP/design-review.mjs"
+          else
+            cp scripts/ui_review.mjs "$RUNNER_TEMP/design-review.mjs"
+          fi
+          # Collect technical evidence even when acceptance is pending.
+          if node "$RUNNER_TEMP/design-review.mjs" --ci; then
+            echo "accepted=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "accepted=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up uv
         uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
@@ -63,7 +96,7 @@ jobs:
         run: |
           # Review enforcement changes independently. A feature must pass the
           # existing rules without changing the checker in the same diff.
-          if ! git diff --quiet "$UI_ARCH_BASE" HEAD -- scripts/ui_patterns.mjs scripts/ui_template_controls.py scripts/check_ui_architecture.mjs &&
+          if ! git diff --quiet "$UI_ARCH_BASE" HEAD -- scripts/ui_review.mjs scripts/ui_patterns.mjs scripts/ui_template_controls.py scripts/check_ui_architecture.mjs &&
              ! git diff --quiet "$UI_ARCH_BASE" HEAD -- frontend expo/app expo/App.js src/templates; then
             echo "::error::Separate UI policy changes from feature changes. Run npm run ui:find for the existing owners."
             exit 1
@@ -96,3 +129,9 @@ jobs:
 
       - name: Audit frontend build dependencies
         run: node scripts/npm_audit_gate.mjs
+
+      - name: Require design acceptance
+        if: github.event_name == 'pull_request' && github.base_ref == 'latest' && steps.design.outputs.accepted != 'true'
+        run: |
+          echo "::error::Design review did not pass. See the design authority step for scope and next steps."
+          exit 1
