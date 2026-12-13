@@ -174,12 +174,9 @@ test('folding while rotating does not retain the open fold', () => {
 });
 
 test('a window shorter than the large viewport is marked, and the mark clears when it recovers', () => {
-  const doc = globalThis.document;
-  let lvh = 669;
-  doc.body = { appendChild: () => {} };
-  doc.createElement = () => ({ style: {}, remove: () => {}, get offsetHeight() { return lvh; } });
+  setEnv({});
+  envValues['--viewport-lvh'] = '669px';
   try {
-    setEnv({});
     setSize(951, 587);
     watchDevicePose();
     stepFrames(10);
@@ -189,7 +186,6 @@ test('a window shorter than the large viewport is marked, and the mark clears wh
     stepFrames(10);
     assert.equal(root.dataset.viewportInset, undefined);
   } finally {
-    delete doc.body;
-    delete doc.createElement;
+    delete envValues['--viewport-lvh'];
   }
 });

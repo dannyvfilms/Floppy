@@ -88,14 +88,11 @@ function syncDebug() {
 // lower; the strip above it is painted with the page's canvas colour. The
 // difference is the only signal: getBoundingClientRect still says top 0.
 function viewportInset() {
-  if (!document.body || typeof document.createElement !== 'function') return 0;
   const standalone = window.navigator?.standalone || window.matchMedia?.('(display-mode: standalone)')?.matches;
   if (!standalone) return 0;
-  const probe = document.createElement('div');
-  probe.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:100lvh;visibility:hidden;pointer-events:none';
-  document.body.appendChild(probe);
-  const lvh = probe.offsetHeight;
-  probe.remove();
+  // --viewport-lvh is a registered <length> set to 100lvh (input.css), so the
+  // computed value is pixels; no element is needed to measure it.
+  const lvh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--viewport-lvh'));
   const gap = lvh - window.innerHeight;
   return gap >= 4 ? gap : 0;
 }

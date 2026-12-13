@@ -10517,3 +10517,15 @@ html[data-viewport-inset] {
     transition: none;
   }
 }
+
+/* The large viewport height as a computed length, for pose.web.js to compare with the
+   window's height (data-viewport-inset). */
+@property --viewport-lvh {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+:root {
+  --viewport-lvh: 100lvh;
+}

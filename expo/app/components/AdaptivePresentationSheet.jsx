@@ -95,8 +95,8 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
 // scroll view and need the full detent when a field takes focus; they pass
 // cancelLabel/primaryAction for the toolbar contract and dismissGuarded
 // while a dirty or pending draft must not be lost to a gesture.
-export function renderBrowseSheet({ open, title, onClose, onRequestClose, cancelLabel, primaryAction, dismissGuarded = false, children, editor = false }) {
-  return <AdaptivePresentationSheet isPresented={open} title={title} titleColor={palette.text}
+export function renderBrowseSheet({ open, title, subtitle, subtitleColor, onClose, onRequestClose, cancelLabel, primaryAction, dismissGuarded = false, children, editor = false }) {
+  return <AdaptivePresentationSheet isPresented={open} title={title} subtitle={subtitle} subtitleColor={subtitleColor} titleColor={palette.text}
     containerColor={palette.sidebar} onClose={onClose} onRequestClose={onRequestClose}
     cancelLabel={cancelLabel} primaryAction={primaryAction} dismissGuarded={dismissGuarded}
     snapPoints={editor ? ['full'] : ['half', 'full']}>
