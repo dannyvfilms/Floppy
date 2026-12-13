@@ -28,7 +28,9 @@ async function call(props, method, path, body) {
 // result with another, so the menu keeps the person's other unsaved preference changes.
 function Adapter({ props }) {
   const [draft, setDraft] = useState(null);
-  const [busy, setBusy] = useState(false);
+  // Distinct pending states so the editor never shows a save in flight while
+  // a delete runs (or the other way round).
+  const [pendingAction, setPendingAction] = useState(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -50,7 +52,7 @@ function Adapter({ props }) {
   }
 
   async function save(next) {
-    setBusy(true);
+    setPendingAction('save');
     setError('');
     try {
       const payload = draftPayload(next);
@@ -60,12 +62,12 @@ function Adapter({ props }) {
     } catch (reason) {
       setError(reason.message);
     } finally {
-      setBusy(false);
+      setPendingAction(null);
     }
   }
 
   async function remove() {
-    setBusy(true);
+    setPendingAction('delete');
     try {
       await call(props, 'DELETE', `${draft.id}/`);
       await publish(null);
@@ -73,12 +75,12 @@ function Adapter({ props }) {
     } catch (reason) {
       setError(reason.message);
     } finally {
-      setBusy(false);
+      setPendingAction(null);
     }
   }
 
   return <RatingScaleEditor open={Boolean(draft)} draft={draft} onChange={setDraft} onSave={save} onDelete={remove}
-    onClose={() => setDraft(null)} busy={busy} error={error} palette={palette} labels={props.labels} />;
+    onClose={() => setDraft(null)} pendingAction={pendingAction} error={error} palette={palette} labels={props.labels} />;
 }
 
 export function mountRatingScaleEditor(host, props) {

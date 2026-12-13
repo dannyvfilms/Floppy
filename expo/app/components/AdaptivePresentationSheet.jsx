@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { SheetCloseButton } from './SheetCloseButton';
 import { palette } from '../theme';
 import { SheetBodyScrollView, SheetContainer, SheetHost, useNativeSheetClose } from './SheetHost';
@@ -95,8 +95,8 @@ export function AdaptivePresentationSheet({ children, title, subtitle, onClose, 
 // scroll view and need the full detent when a field takes focus; they pass
 // cancelLabel/primaryAction for the toolbar contract and dismissGuarded
 // while a dirty or pending draft must not be lost to a gesture.
-export function renderBrowseSheet({ open, title, onClose, onRequestClose, cancelLabel, primaryAction, dismissGuarded = false, children, editor = false }) {
-  return <AdaptivePresentationSheet isPresented={open} title={title} titleColor={palette.text}
+export function renderBrowseSheet({ open, title, subtitle, subtitleColor, onClose, onRequestClose, cancelLabel, primaryAction, dismissGuarded = false, children, editor = false }) {
+  return <AdaptivePresentationSheet isPresented={open} title={title} subtitle={subtitle} subtitleColor={subtitleColor} titleColor={palette.text}
     containerColor={palette.sidebar} onClose={onClose} onRequestClose={onRequestClose}
     cancelLabel={cancelLabel} primaryAction={primaryAction} dismissGuarded={dismissGuarded}
     snapPoints={editor ? ['full'] : ['half', 'full']}>
@@ -104,33 +104,4 @@ export function renderBrowseSheet({ open, title, onClose, onRequestClose, cancel
       {children}
     </SheetBodyScrollView>}
   </AdaptivePresentationSheet>;
-}
-
-// Rating editors can also open from the Tracking sheet. Use a separate
-// native presentation so the nested close action belongs to this editor.
-function RatingPresentation({ open, title, subtitle, onClose, children, actions }) {
-  const presented = useRef(open);
-  useEffect(() => { presented.current = open; }, [open]);
-  const cancel = () => {
-    // A dismissal after Done must not restore the previous rating.
-    if (!presented.current || !open) return;
-    presented.current = false;
-    onClose();
-  };
-  return <AdaptivePresentationSheet isPresented={open} title={title} subtitle={subtitle}
-    titleColor={palette.text} subtitleColor={palette.textMuted} containerColor={palette.sidebar}
-    onDismiss={cancel} onClose={cancel} snapPoints={['full']}>
-    {/* Keep the editor bounded above its footer even with many weight tiers. */}
-    <View style={StyleSheet.absoluteFill}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16 }}
-        automaticallyAdjustKeyboardInsets nestedScrollEnabled keyboardShouldPersistTaps="handled">
-        {children}
-      </ScrollView>
-      {actions}
-    </View>
-  </AdaptivePresentationSheet>;
-}
-
-export function renderRatingSheet(props) {
-  return <RatingPresentation {...props} />;
 }

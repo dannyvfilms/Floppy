@@ -327,26 +327,38 @@ test('progress fallback uses the shared Dialog host with the cancel action in it
   assert.equal(element.props.actions[0].props.tone, 'ghost-danger');
 });
 
-test('rating presentations keep grouped fields, independent cancel and commit actions, and delete', () => {
+test('rating editors use the canonical sheet toolbar contract', () => {
   const scale = { id: 2, name: 'Film score', tiers: 1,
     criteria: [{ id: 1, name: 'Story', min: 0, max: 10, weight: 1 }] };
   const calls = [];
   let sheet;
   const props = { open: true, palette: {}, onClose: () => calls.push('done'), onCancel: () => calls.push('cancel'),
-    renderRatingSheet: presentation => { sheet = presentation; return presentation.children; } };
+    renderSheet: presentation => { sheet = presentation; return presentation.children; } };
   const body = renderToStaticMarkup(React.createElement(RatingCriteriaSheet, { ...props, scale, values: {} }));
   assert.match(body, /Story/);
+  // The #2439 editor toolbar contract, not a local footer presentation: the
+  // host carries Cancel + the one primary action and owns dismissal gating.
+  assert.equal(sheet.editor, true);
+  assert.equal(sheet.title, 'Rating');
   assert.equal(sheet.subtitle, scale.name);
-  assert.match(renderToStaticMarkup(sheet.actions), /Done/);
-  sheet.onClose();
-  const [cancel, done] = sheet.actions.props.children;
-  cancel.props.children.props.onPress();
-  done.props.children.props.onPress();
-  assert.deepEqual(calls, ['cancel', 'cancel', 'done']);
+  assert.equal(sheet.cancelLabel, 'Cancel');
+  assert.equal(sheet.primaryAction.label, 'Done');
+  assert.equal(sheet.dismissGuarded, false);
+  assert.equal(typeof sheet.onRequestClose, 'function');
+  sheet.onRequestClose();
+  assert.deepEqual(calls, ['cancel'], 'a clean dismissal restores through onCancel');
+  sheet.primaryAction.onPress();
+  assert.deepEqual(calls, ['cancel', 'done']);
+  sheet.onRequestClose();
+  assert.deepEqual(calls, ['cancel', 'done'], 'a dismissal after Done must not restore again');
 
   const editor = renderToStaticMarkup(React.createElement(RatingScaleEditor, {
     ...props, draft: scale, onDelete: () => {}, busy: true,
   }));
   assert.match(editor, /Delete Rating Scale/);
-  assert.equal(sheet.actions.props.children[1].props.children.props.disabled, true);
+  assert.equal(sheet.editor, true);
+  assert.equal(sheet.primaryAction.label, 'Save');
+  assert.equal(sheet.primaryAction.pendingLabel, 'Saving…');
+  assert.equal(sheet.primaryAction.busy, true);
+  assert.equal(sheet.dismissGuarded, true, 'a pending save guards dismissal');
 });

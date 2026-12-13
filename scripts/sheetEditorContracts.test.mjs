@@ -26,6 +26,8 @@ async function loadRenderer() {
       export { ConfirmDialog } from './frontend/settings/ConfirmDialog.jsx';
       export { RailModalProvider as WebRailModalProvider, RailModalHost as WebRailModalHost, Modal as WebModal } from './frontend/ui/Modal.web.jsx';
       export { SelectField } from './frontend/ui/SelectField.jsx';
+      export { RatingCriteriaSheet } from './frontend/ui/RatingCriteriaSheet.jsx';
+      export { RatingScaleEditor } from './frontend/ui/RatingScaleEditor.jsx';
     ` },
     outfile, bundle: true, platform: 'node', format: 'cjs', logLevel: 'error',
     resolveExtensions: ['.web.jsx', '.web.js', '.jsx', '.js', '.mjs', '.ts', '.tsx'],
@@ -42,8 +44,14 @@ async function loadRenderer() {
 
 const {
   React, act, createRoot, renderToStaticMarkup, Button, WebButton, Spinner, ListForm, CollectionCopyDialog,
-  ConfirmDialog, WebRailModalProvider, WebRailModalHost, SelectField,
+  ConfirmDialog, WebRailModalProvider, WebRailModalHost, SelectField, RatingCriteriaSheet, RatingScaleEditor,
 } = await loadRenderer();
+
+const RATING_PALETTE = {
+  background: '#18181b', text: '#fafafa', textSecondary: '#d4d4d8', textMuted: '#a1a1aa',
+  surface: '#27272a', surfaceStrong: '#3f3f46', surfaceMuted: '#52525b', border: '#3f3f46',
+  accent: '#6366f1', accentStrong: '#4f46e5', accentText: '#ffffff', danger: '#ef4444', focusStyle: {},
+};
 
 function* walk(node) {
   if (typeof node === 'string') { yield node; return; }
@@ -250,4 +258,113 @@ test('collection editor uses the toolbar contract and guards dirty dismissal in 
   assert.ok(discard, 'discard confirmation is presented in the sheet');
   await act(async () => discard.props.onConfirm());
   assert.equal(closes, 1, 'Discard Changes closes without persisting');
+});
+
+test('rating criteria sheet guards dirty dismissal and never restores after Done', async t => {
+  const doc = installFakeDom();
+  const host = doc.createElement('div');
+  const rootEl = createRoot(host);
+  t.after(async () => { await act(() => rootEl.unmount()); });
+  const scale = { id: 2, name: 'Film score', tiers: 1,
+    criteria: [{ id: 1, name: 'Story', min: 0, max: 10, weight: 1 }] };
+  const calls = [];
+  let captured;
+  let setExternalValues;
+  function Probe() {
+    const [values, setValues] = React.useState({});
+    setExternalValues = setValues;
+    return React.createElement(RatingCriteriaSheet, {
+      open: true, scale, values, palette: RATING_PALETTE,
+      onChange: (key, value) => setValues(current => ({ ...current, [key]: value })),
+      onClose: () => calls.push('done'),
+      onCancel: () => { calls.push('cancel'); setValues({}); },
+      renderSheet: sheet => { captured = sheet; return sheet.children; },
+    });
+  }
+  await act(async () => rootEl.render(React.createElement(Probe)));
+  assert.equal(captured.editor, true);
+  assert.equal(captured.primaryAction.label, 'Done');
+  assert.equal(captured.dismissGuarded, false);
+  await act(async () => setExternalValues({ 'criterion:1': '9' }));
+  assert.equal(captured.dismissGuarded, true, 'edited criteria are guarded');
+  await act(async () => captured.onRequestClose());
+  assert.deepEqual(calls, [], 'dirty close is held for confirmation');
+  const discard = findAll(captured.children, n => n.type === ConfirmDialog && n.props.visible)[0];
+  assert.ok(discard, 'discard confirmation is presented');
+  assert.equal(discard.props.confirmLabel, 'Discard Changes');
+  await act(async () => discard.props.onCancel());
+  assert.deepEqual(calls, [], 'Keep Editing writes nothing and keeps the draft');
+  await act(async () => discard.props.onConfirm());
+  assert.deepEqual(calls, ['cancel'], 'Discard Changes restores through onCancel');
+  await act(async () => setExternalValues({ 'criterion:1': '9' }));
+  await act(async () => captured.primaryAction.onPress());
+  assert.deepEqual(calls, ['cancel', 'done']);
+  await act(async () => captured.onRequestClose());
+  assert.deepEqual(calls, ['cancel', 'done'], 'a dismissal after Done must not restore the previous rating');
+});
+
+test('rating scale editor guards dirty dismissal, confirms delete, and keeps pending actions distinct', async t => {
+  const doc = installFakeDom();
+  const host = doc.createElement('div');
+  const rootEl = createRoot(host);
+  t.after(async () => { await act(() => rootEl.unmount()); });
+  const scale = { id: 2, name: 'Film score', tiers: 1,
+    criteria: [{ id: 1, name: 'Story', min: 0, max: 10, weight: 1 }] };
+  let captured;
+  let closes = 0;
+  let deletes = 0;
+  let setExternalDraft;
+  function Probe() {
+    const [draft, setDraft] = React.useState(scale);
+    setExternalDraft = setDraft;
+    return React.createElement(RatingScaleEditor, {
+      open: true, draft, palette: RATING_PALETTE,
+      onChange: setDraft, onSave() {}, onDelete: () => { deletes += 1; },
+      onClose: () => { closes += 1; },
+      renderSheet: sheet => { captured = sheet; return sheet.children; },
+    });
+  }
+  await act(async () => rootEl.render(React.createElement(Probe)));
+  assert.equal(captured.editor, true);
+  assert.equal(captured.primaryAction.label, 'Save');
+  assert.equal(captured.primaryAction.pendingLabel, 'Saving…');
+  assert.equal(captured.dismissGuarded, false);
+  await act(async () => setExternalDraft({ ...scale, name: 'Films 2' }));
+  assert.equal(captured.dismissGuarded, true, 'edited draft is guarded');
+  await act(async () => captured.onRequestClose());
+  assert.equal(closes, 0, 'dirty close is held for confirmation');
+  const discard = findAll(captured.children, n => n.type === ConfirmDialog && n.props.visible)[0];
+  assert.ok(discard, 'discard confirmation is presented in the sheet');
+  assert.equal(discard.props.confirmLabel, 'Discard Changes');
+  await act(async () => discard.props.onCancel());
+  assert.equal(closes, 0, 'Keep Editing writes nothing and keeps the draft');
+  await act(async () => setExternalDraft(scale));
+  assert.equal(captured.dismissGuarded, false, 'reverting to the initial draft is clean again');
+  const deleteRow = findAll(captured.children, n => n.props?.label === 'Delete Rating Scale' && typeof n.props?.onPress === 'function')[0];
+  assert.ok(deleteRow, 'delete row is in the sheet body');
+  await act(async () => deleteRow.props.onPress());
+  const confirm = findAll(captured.children, n => n.type === ConfirmDialog && n.props.visible && n.props.confirmLabel === 'Delete Rating Scale')[0];
+  assert.ok(confirm, 'deletion needs its confirmation step');
+  await act(async () => confirm.props.onConfirm());
+  assert.equal(deletes, 1);
+
+  let pending;
+  renderToStaticMarkup(React.createElement(RatingScaleEditor, {
+    open: true, draft: scale, palette: RATING_PALETTE, pendingAction: 'delete',
+    onChange() {}, onSave() {}, onDelete() {}, onClose() {},
+    renderSheet: sheet => { pending = sheet; return sheet.children; },
+  }));
+  assert.equal(pending.primaryAction.busy, false, 'save does not appear busy during delete');
+  assert.equal(pending.primaryAction.disabled, true, 'save is blocked while delete runs');
+  assert.equal(pending.dismissGuarded, true, 'dismissal is guarded while delete runs');
+  const deleteConfirm = findAll(pending.children, n => n.type === ConfirmDialog && n.props.confirmLabel === 'Delete Rating Scale')[0];
+  assert.equal(deleteConfirm.props.busy, true, 'confirmation busy matches the delete mutation');
+
+  renderToStaticMarkup(React.createElement(RatingScaleEditor, {
+    open: true, draft: scale, palette: RATING_PALETTE, pendingAction: 'save',
+    onChange() {}, onSave() {}, onDelete() {}, onClose() {},
+    renderSheet: sheet => { pending = sheet; return sheet.children; },
+  }));
+  assert.equal(pending.primaryAction.busy, true, 'save pending shows in the toolbar primary');
+  assert.equal(pending.dismissGuarded, true, 'dismissal is guarded while save runs');
 });

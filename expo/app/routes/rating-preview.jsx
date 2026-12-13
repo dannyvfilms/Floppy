@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { PreviewFrame } from '../components/PreviewFrame';
 import { Screen } from '../components/Screen';
-import { renderRatingSheet } from '../components/AdaptivePresentationSheet';
+import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { renderNumberWheel } from '../surfaces/TrackDatePanels';
 import { palette } from '../theme';
 import { Button } from '../../../frontend/ui/Button';
@@ -20,7 +20,7 @@ export default function RatingPreview({ scene }) {
   const [draft, setDraft] = useState(scale);
   const [values, setValues] = useState(initial);
   const onClose = () => setOpen(false);
-  const common = { open, palette, onClose, renderRatingSheet, renderWheel: renderNumberWheel };
+  const common = { open, palette, onClose, renderSheet: renderBrowseSheet, renderWheel: renderNumberWheel };
   return <PreviewFrame>
     <Screen chrome={false}>
       <Button label="Open ratings" onPress={() => setOpen(true)} />

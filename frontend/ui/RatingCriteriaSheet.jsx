@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { RowGroup, GroupedRow } from './GroupedRows';
 import { Icon } from './Icon';
@@ -6,6 +6,7 @@ import { actionIcons } from './actionIcons';
 import { NumberPickerRow } from './NumberPickerRow';
 import { useInlineNumbers } from './inlineNumbers';
 import { RatingSheet } from './RatingSheet';
+import { ConfirmDialog } from '../settings/ConfirmDialog';
 import {
   CRITERION_PREFIX, criterionStep, formatResult, groupByTier, isFilled, overallSummary,
 } from './ratingScaleModel';
@@ -19,6 +20,10 @@ const DEFAULT_LABELS = {
   done: 'Done',
   cancel: 'Cancel',
   close: 'Close',
+  discardTitle: 'Discard changes?',
+  discardMessage: 'Your changes have not been saved.',
+  discardConfirm: 'Discard Changes',
+  keepEditing: 'Keep Editing',
 };
 
 /**
@@ -56,12 +61,49 @@ export function RatingScaleButton({
  * Desktop web uses whole-number inputs; phones and native use pills that open a wheel (halves up to 10).
  */
 export function RatingCriteriaSheet({
-  open, scale, values, onChange, onClose, onCancel, palette, labels: suppliedLabels, renderWheel, renderRatingSheet, subtitle,
+  open, scale, values, onChange, onClose, onCancel, palette, labels: suppliedLabels, renderWheel, renderSheet, subtitle,
 }) {
   const labels = { ...DEFAULT_LABELS, ...suppliedLabels };
   const [openRow, setOpenRow] = useState(null);
+  const [discardOpen, setDiscardOpen] = useState(false);
   const inline = useInlineNumbers();
+  // Dirty baseline: the rating values as they stood when the sheet opened.
+  // The consumer already snapshots them for Cancel/restore (TrackForm and
+  // DetailFeatures), so this copy only decides whether a dismissal must ask
+  // first; reverting every value is clean again. Captured on the open
+  // transition because these sheets stay mounted between openings.
+  const baselineRef = useRef(null);
+  const committedRef = useRef(false);
+  const snapshotOf = current => scale ? JSON.stringify(
+    ['score', 'score_is_manual', ...scale.criteria.map(criterion => `${CRITERION_PREFIX}${criterion.id}`)]
+      .map(key => [key, current?.[key] ?? ''])) : '';
+  if (!open) baselineRef.current = null;
   if (!scale) return null;
+  // Capture on the first open render (the list editor's baseline pattern);
+  // the consumer's own snapshot, taken as the sheet opened, holds the same
+  // values for the restore itself.
+  if (baselineRef.current === null) {
+    baselineRef.current = snapshotOf(values);
+    committedRef.current = false;
+  }
+  const dirty = baselineRef.current !== null && snapshotOf(values) !== baselineRef.current;
+  // Done commits through the consumer (which closes the sheet and saves), so
+  // a host dismissal delivered after Done must not restore the old rating.
+  function done() {
+    committedRef.current = true;
+    onClose?.();
+  }
+  // Every dismissal route comes through here: a dirty sheet asks first, a
+  // clean one closes, and closing after Done never restores. Discarding runs
+  // the consumer's restore (`onCancel`), exactly as Cancel always has.
+  function requestClose() {
+    if (committedRef.current || !open) return;
+    if (dirty) {
+      setDiscardOpen(true);
+      return;
+    }
+    (onCancel || onClose)?.();
+  }
   const summary = overallSummary(scale, values);
   const tiers = groupByTier(scale.criteria).filter(tier => tier.items.length);
   const setValue = (criterion, next) => onChange(`${CRITERION_PREFIX}${criterion.id}`, next);
@@ -76,10 +118,16 @@ export function RatingCriteriaSheet({
       onClear={backToCalculated} />
   </RowGroup>;
 
-  // Done keeps what was entered; Cancel, the close button and a tap outside put the earlier values back (`onCancel`).
-  return <RatingSheet renderSheet={renderRatingSheet} open={open} palette={palette} onClose={onCancel || onClose} closeLabel={labels.close}
-    title={labels.title} subtitle={subtitle || scale.name} primaryLabel={labels.done} onPrimary={onClose}
+  // Done keeps what was entered; Cancel, the close button and a tap outside put the earlier values
+  // back (`onCancel`) — after asking first while the entered values differ from the opening ones.
+  return <RatingSheet renderSheet={renderSheet} open={open} palette={palette} onClose={onCancel || onClose}
+    onRequestClose={requestClose} dismissGuarded={dirty} closeLabel={labels.close}
+    title={labels.title} subtitle={subtitle || scale.name} primaryLabel={labels.done} onPrimary={done}
     cancelLabel={labels.cancel}>
+    <ConfirmDialog visible={discardOpen} title={labels.discardTitle}
+      message={labels.discardMessage} confirmLabel={labels.discardConfirm} cancelLabel={labels.keepEditing}
+      palette={palette} onCancel={() => setDiscardOpen(false)}
+      onConfirm={() => { setDiscardOpen(false); (onCancel || onClose)?.(); }} />
     {rating}
     {tiers.map(tier => <RowGroup key={tier.weight} palette={palette}
       title={tiers.length > 1 ? `${labels.weight} ${tier.weight}` : undefined}>

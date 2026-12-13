@@ -10,7 +10,7 @@ import { useSettingsResource } from './useSettingsResource';
 import SettingsSaveBar from './SettingsSaveBar';
 import { RatingScaleEditor } from '../../../frontend/ui/RatingScaleEditor';
 import { draftFromScale, draftPayload, newDraft } from '../../../frontend/ui/ratingScaleModel';
-import { renderRatingSheet } from '../components/AdaptivePresentationSheet';
+import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { renderNumberWheel } from './TrackDatePanels';
 
 export const surface = {
@@ -315,12 +315,14 @@ function PreferencesForm({ transport, payload, lists, reload, onOpenCards }) {
 
   const [scales, setScales] = useState(meta.ratingScales);
   const [draft, setDraft] = useState(null);
-  const [scaleBusy, setScaleBusy] = useState(false);
+  // Distinct pending states so the editor never shows a save in flight while
+  // a delete runs (or the other way round).
+  const [scalePendingAction, setScalePendingAction] = useState(null);
   const [scaleError, setScaleError] = useState('');
 
   // The editor saves on its own (a scale is its own record), then the menu selects what was saved.
   async function saveScale(next) {
-    setScaleBusy(true);
+    setScalePendingAction('save');
     setScaleError('');
     try {
       const saved = await transport.saveRatingScale({ id: next.id, scale: draftPayload(next) });
@@ -331,12 +333,12 @@ function PreferencesForm({ transport, payload, lists, reload, onOpenCards }) {
     } catch (cause) {
       setScaleError(cause?.message || 'The rating scale could not be saved.');
     } finally {
-      setScaleBusy(false);
+      setScalePendingAction(null);
     }
   }
 
   async function deleteScale() {
-    setScaleBusy(true);
+    setScalePendingAction('delete');
     try {
       await transport.deleteRatingScale({ id: draft.id });
       const list = await transport.loadRatingScales();
@@ -346,14 +348,14 @@ function PreferencesForm({ transport, payload, lists, reload, onOpenCards }) {
     } catch (cause) {
       setScaleError(cause?.message || 'The rating scale could not be deleted.');
     } finally {
-      setScaleBusy(false);
+      setScalePendingAction(null);
     }
   }
 
   return <>
     <RatingScaleEditor open={Boolean(draft)} draft={draft} onChange={setDraft} onSave={saveScale}
-      onDelete={deleteScale} onClose={() => setDraft(null)} busy={scaleBusy} error={scaleError}
-      palette={settingsPalette} renderRatingSheet={renderRatingSheet} renderWheel={renderNumberWheel} />
+      onDelete={deleteScale} onClose={() => setDraft(null)} pendingAction={scalePendingAction} error={scaleError}
+      palette={settingsPalette} renderSheet={renderBrowseSheet} renderWheel={renderNumberWheel} />
     <SettingsPreferencesView
     heading={false}
     SaveBar={SettingsSaveBar}
