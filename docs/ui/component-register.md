@@ -920,6 +920,9 @@ Song and podcast episode tracking uses the shared TrackDialog and TrackForm, wit
 
 ### MUSIC — Artist/album/track and podcast composition
 
+- MusicScreen composes ArtistPage, AlbumPage, TrackPage and ShowPage from shared React MusicParts. The Expo module retains browse, row and editor callbacks. There are no Expo page copies to maintain. Web still mounts album and relation islands until the server details migrate. The web bundle is unchanged by the native adapter cleanup.
+- Chromium comparison covered the browser grid composition. Expo Go covered the release adapter on iPhone 16 Pro, Duo cover and Android API 35. The album routing test checks the mounted page identity. The other detail routes have structural evidence only in this check.
+
 - Purpose/usage: artist relations/discography, album tracks, show/episode detail.
 - Status: `Partial / coexisting`. The artist discography album grid and relation grid are React islands over Django fallbacks; album and track details, podcast pages and episode rows remain server-rendered/Alpine, with the manual-show episode manager tracked separately under `PODCAST-EPISODES`.
 - Native readiness: `Primitives`. `MusicView`, `MusicAlbumCard` and `MusicRelationCard` use React Native primitives; native runtime verification remains unperformed.
