@@ -448,6 +448,7 @@ Status: `Partial / coexisting`
 - `frontend/ui/mountBulkToolbar.jsx`
 - `frontend/ui/mountBulkActions.jsx` (mounted once from `base.html` for signed-in users; the job dock)
 - `src/app/bulk_action_views.py`, `src/app/services/bulk_show_plays.py` (endpoints and the Add Plays job; the shared `ActionMenu` lives in `frontend/ui/controls`)
+- Delete selected (#2295): library-only. Web: trash action in `mountBulkToolbar.jsx`/`BulkActionBar.web.jsx` opens the `ConfirmDialog` delete dialog in `mountBulkActions.jsx`, posting to `bulk_delete` (`src/app/bulk_actions.py` `apply_bulk_delete`, grouped by tracking model through `bulk_media_delete`). Native: danger-solid delete button on `BulkToolbar` (`BulkActions.jsx`) opens the same `ConfirmDialog` in `LibraryBulkActions.jsx`, posting via `bulkDelete` (`libraryTransportCore.js`) to `api_library_bulk_delete` (`fork_views_library.LibraryBulkDeleteView`, scope `watchlist:write`). List pages pass no `deleteUrl`, so the web action is hidden there; native ListDetail keeps remove-from-list. Verification: browser (Chromium, signed-in library); iOS Simulator and Android emulator (Expo Go, real `BulkToolbar`/`ConfirmDialog` via a no-auth preview route).
 
 ## SEARCH
 
@@ -1829,6 +1830,16 @@ Track modal follow-up (2026-11-24): Score uses the Status picker, rows follow Ex
 ListenBrainz import: `src/users/provider_ui.py` (`FILE_IMPORTS["listenbrainz"]`) feeds the shared
 `ProviderFileImportView` on web and Expo; `src/integrations/imports/listenbrainz.py` reads the upload
 and records plays through `src/integrations/webhooks/listenbrainz.py`.
+
+Letterboxd import (#2448): `src/users/provider_ui.py` (`FILE_IMPORTS["letterboxd"]`) feeds the shared
+`ProviderFileImportView` on web and Expo with no new component; the server fallback is the
+`letterboxd` block in `provider_import.html` (provider Import tab island, plus the legacy modal).
+The upload (export `.zip` or loose CSVs) posts to `integrations.views.import_letterboxd`; Expo posts
+one file to `api_provider_file_import`. Verification: web Runtime (Chromium, desktop/phone,
+light/dark); Android Runtime (Expo Go on the API 35 emulator driven to Providers → Letterboxd →
+Import, frame inspected); iOS Unverified (the app launched on an iPhone 16 Pro simulator to the
+login screen, but Maestro needs Java 17+ and only Java 8 is installed here, and idb is absent, so
+the login could not be driven; the same shared component and API served Android).
 
 Tautulli (issue #1449, 2026-11-30): `src/users/provider_forms.tautulli_forms`, `provider_guides._tautulli_guide`
 and `provider_views.ACCOUNT_CONNECTIONS["tautulli"]` feed the shared settings components on web and Expo;
