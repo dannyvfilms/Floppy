@@ -201,7 +201,7 @@ test('native error-report adapter resolves shared presentation without a self-im
     'the native adapter must bundle the shared traceback panel');
 });
 
-import { addedConstructions, addedTemplateControls, parseRegistry, selectionEvidence, validatePatterns, verifySelection } from './ui_patterns.mjs';
+import { addedConstructions, addedTemplateControls, designDecisionErrors, parseRegistry, selectionEvidence, validatePatterns, verifySelection } from './ui_patterns.mjs';
 
 const controlDebt = (after, before = '', file = 'expo/app/screens/Example.jsx') =>
   addedConstructions(before, after, file).map(f => f.id);
@@ -290,6 +290,10 @@ test('selection requires a changed render site bound to the catalog module', () 
     "import {Button as Save} from './Other'; export const Editor = () => <Save/>",
     prefix + "export const Editor = () => null",
     prefix + "export const Editor = () => false && <Save/>",
+    prefix + "export const Editor = () => true || <Save/>",
+    prefix + "export const Editor = () => (<Save/>, null)",
+    prefix + "export function Editor(){ return null; return <Save/> }",
+    prefix + "export const Editor = () => <View onPress={() => <Save/>}/>",
     prefix + "export const Editor = Save => <Save/>",
     prefix + "export function Editor(){const x = <Save/>; return null}",
     prefix + "function Unused(){return <Save/>} export const Editor = () => null",
@@ -312,4 +316,30 @@ test('selection requires a changed render site bound to the catalog module', () 
 
 test('literal spread overrides do not bypass the interaction contract', () => {
   assert.deepEqual(controlDebt('<Button {...{tone:"neon"}}/>'), ['action']);
+});
+
+test('PR selection must be visible as a complete declaration', () => {
+  const patterns = { action: {} };
+  const line = 'UI families: action';
+  for (const body of ['UI fam<!-- hidden -->ilies: action', '<!--\n' + line,
+    '~~~~md\n~~~\n' + line + '\n~~~~', '```\n' + line, '<!--\n' + line + '\n-->']) {
+    assert.ok(verifySelection(body, patterns, ['action'], ['action']).length);
+  }
+  assert.deepEqual(verifySelection('<!-- template -->\r\n' + line, patterns, ['action'], ['action']), []);
+});
+
+test('one hand-built tab with selected state is one navigation candidate', () => {
+  assert.deepEqual(controlDebt('const x=<Pressable accessibilityRole="tab" accessibilityState={{selected}}/>'), ['navigation']);
+  assert.deepEqual(controlDebt('const x=<Pressable accessibilityRole="radio" accessibilityState={{checked}}/>'), ['selection']);
+});
+
+test('each shared control must account for all and only the families in its implementation', () => {
+  const file = 'frontend/ui/Editor.js';
+  const patterns = { action: {}, group: {}, rating: {} };
+  const check = families => designDecisionErrors(file, { families, kind: 'composition', reuse: 'grouped editor' },
+    patterns, ['group', 'action']);
+  assert.deepEqual(check(['action','group']), []);
+  assert.match(check(['action'])[0], /rendered family group/);
+  assert.match(check(['action','group','rating'])[0], /declared rating/);
+  assert.ok(check([]).length);
 });
