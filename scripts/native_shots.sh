@@ -18,7 +18,13 @@ if command -v xcrun >/dev/null 2>&1; then
   while IFS='|' read -r udid name; do
     [ -n "$udid" ] || continue
     slug=$(printf '%s' "$name" | tr -c 'A-Za-z0-9' '-' | sed 's/-*$//')
-    xcrun simctl io "$udid" screenshot "$out/$label-ios-$slug.png" >/dev/null 2>&1 \
+    # A folded Duo may expose a black primary display. Target its active
+    # screen without changing which display the other simulators capture.
+    display=""
+    if [ "$udid" = "${FLOPPY_IOS_DEVICE:-}" ] && [ -n "${FLOPPY_IOS_DISPLAY:-}" ]; then
+      display="--display=$FLOPPY_IOS_DISPLAY"
+    fi
+    xcrun simctl io "$udid" screenshot ${display:+"$display"} "$out/$label-ios-$slug.png" >/dev/null 2>&1 \
       && { echo "ios     $name -> $out/$label-ios-$slug.png"; count=$((count + 1)); }
   done < <(xcrun simctl list devices booted | sed -nE 's/^ *(.*) \(([0-9A-F-]{36})\) \(Booted\).*/\2|\1/p')
 fi

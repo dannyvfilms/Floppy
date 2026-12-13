@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { mountRoot } from '../settings/root';
 import { actionIcons } from './actionIcons';
-import { CollectionGroup, CollectionRow, CollectionSectionHeading } from './CollectionCopies';
+import { RowGroup, GroupedRow, GroupHeading } from './GroupedRows';
 import { palette } from './mountCollectionCopyFields';
 import { DetailGenres, DetailMetadata, DetailStudios, DetailWatchProviders } from './DetailSecondary';
 import { detailSecondaryModel } from './detailSecondaryModel';
@@ -40,7 +40,7 @@ function Card({ props }) {
   const common = { palette, variant: 'web', onOpenLink: openLink };
   switch (props.kind) {
     case 'heading':
-      return <CollectionSectionHeading title={props.title} palette={palette} variant="web" />;
+      return <GroupHeading title={props.title} palette={palette} variant="web" />;
     case 'details': {
       const providers = model.watchProviderRegion !== 'UNSET' && Array.isArray(model.watchProviders)
         ? <DetailWatchProviders providers={model.watchProviders} region={model.watchProviderRegion}
@@ -54,10 +54,10 @@ function Card({ props }) {
     case 'studios':
       return <DetailStudios studios={model.studios} title={titles.studios} {...common} />;
     case 'collection':
-      return <CollectionGroup palette={palette} variant="web">
-        {props.payload.collection_rows.map(row => <CollectionRow key={row.key} icon={row.key === 'seasons' ? actionIcons.fourSquare : actionIcons.list}
+      return <RowGroup palette={palette} variant="web">
+        {props.payload.collection_rows.map(row => <GroupedRow key={row.key} icon={row.key === 'seasons' ? actionIcons.fourSquare : actionIcons.list}
           label={row.label} value={row.value} palette={palette} />)}
-      </CollectionGroup>;
+      </RowGroup>;
     default:
       return null;
   }

@@ -18,12 +18,16 @@ the others (#1248), and their semantics drifted apart.
 
 The engine also pages separate entries by tracker row. Several specialized surfaces keep their own ordering or pagination:
 
-- TV's "time left" order, which is grouped and caches its own order. It ranks
-  the filtered library from grouped rows (`app.tv_show_facts`,
-  `app.tv_sort.build_time_left_records`), not from hydrated seasons and plays,
-  and hydrates one page. Its groups put a caught-up show after the shows
-  still in progress, where the API and Home (episodes left) put it first.
-  Shows with nothing known stay last in both directions;
+- TV's "time left" order, which is grouped and caches its own order. It takes
+  its filtered candidates from the engine as item ids and reads the menu
+  columns as `item_values_for_menu` rows, so a cold build does not hydrate a
+  tracker and item per show. It ranks those candidates from grouped rows
+  (`app.tv_show_facts`, `app.tv_sort.build_time_left_records`), not from
+  hydrated seasons and plays, reads each show's released breakdown once, and
+  reuses that ranking result for the page's progress annotation. Its groups put
+  a caught-up show after the shows still in progress, where the API and Home
+  (episodes left) put it first. Shows with nothing known stay last in both
+  directions;
 - the podcast show view;
 - the music artist and album views;
 - Home's "recently unrated" shelf, which is bounded by its time window.
