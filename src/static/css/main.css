@@ -10485,15 +10485,22 @@ html[data-viewport-inset] {
 }
 
 /* Unfolded and upright in the installed app, the Duo's clock and Wi-Fi sit in the top
-   right corner, about 16px below the middle of a header that starts at the very top. The
-   system insets that would say so read 0 after a rotation (#2354), so use the pose: drop
-   the header onto their row and keep its controls out from under them. */
+   right corner, about 22px below the middle of a header that starts at the very top, and
+   location, recording and call indicators grow that cluster leftward to about 220px. The
+   system insets that would say so read 0 after a rotation (#2354) and a page cannot see
+   the indicators, so use the pose: drop the header onto their row and reserve their widest
+   case. The padding eases so the layout does not snap when the pose settles. */
 @media (min-width: 600px) and (max-width: 767.98px) and (orientation: portrait) and (display-mode: standalone) {
   html[data-pose="open-vertical"] {
-    --header-safe-top: 1rem;
+    --header-safe-top: 1.375rem;
+  }
+
+  .app-topbar {
+    transition: padding-top 150ms ease-out;
   }
 
   html[data-pose="open-vertical"] .app-topbar__inner {
-    padding-right: max(1rem, var(--safe-right), 8rem);
+    padding-right: max(1rem, var(--safe-right), 15rem);
+    transition: padding-right 150ms ease-out;
   }
 }
