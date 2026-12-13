@@ -59,7 +59,9 @@ Trace the owner, example and actual platform imports. State the choice, expected
 failure and recovery, and why a simpler presentation would or would not work.
 An implementation example is not approval of its layout.
 
-During implementation, check `npm run ui:inventory -- --family <id>` and
+During implementation, check `npm run ui:inventory -- --file <path>` (or `--changed`) for
+competing controls in the files you are editing and replace them with the named canonical
+component, `npm run ui:catalog` for what exists, `npm run ui:inventory -- --family <id>` and
 `npm run ui:review -- origin/latest` (use the parent for a stack). Test the
 suggested interaction, then the architecture check against the same base.
 Include changed direct families in the PR. Never grant design acceptance or
