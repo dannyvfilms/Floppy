@@ -249,11 +249,46 @@ export function adoption(program, file, patterns, compare = false) {
   return evidence;
 }
 
+// Raw primitives that `constructions` does not already flag (it owns Modal,
+// TextInput, Switch and DOM controls) but that usually hand-roll a canonical
+// family. These are heuristics, not violations: a primitive may be a legitimate platform
+// implementation, so they are reported apart from deterministic findings.
+const RAW_PRIMITIVES = {
+  Pressable: 'action', TouchableOpacity: 'action', TouchableHighlight: 'action', TouchableWithoutFeedback: 'action',
+  ActionSheetIOS: 'selection', Picker: 'selection', DateTimePicker: 'date', RNDateTimePicker: 'date',
+};
+const RAW_PACKAGES = /^react-native($|-picker|-modal|-date|-datepicker|-community\/datetimepicker|\/)|^@react-native-/;
+
+export function candidates(program, file, patterns) {
+  const owned = new Set(Object.values(patterns).flatMap(p => [...Object.keys(p.owners), ...Object.keys(p.successor || {})]));
+  if (owned.has(file)) return [];
+  const raw = new Map();
+  for (const n of program.body) {
+    if (n.type !== 'ImportDeclaration' || !RAW_PACKAGES.test(n.source.value)) continue;
+    for (const s of n.specifiers) {
+      const name = s.imported?.name || (s.type === 'ImportDefaultSpecifier' ? s.local.name : null);
+      if (name && Object.hasOwn(RAW_PRIMITIVES, name)) raw.set(s.local.name, name);
+    }
+  }
+  const found = [];
+  walk(program, n => {
+    if (n.type === 'JSXOpeningElement' && raw.has(n.name.name)) {
+      const name = raw.get(n.name.name);
+      found.push({ id: RAW_PRIMITIVES[name], reason: 'bare ' + name, line: n.loc.start.line });
+    }
+    if (n.type === 'CallExpression' && n.callee.object?.name === 'Alert' && n.callee.property?.name === 'alert') {
+      found.push({ id: 'confirmation', reason: 'bare Alert.alert', line: n.loc.start.line });
+    }
+  });
+  return found;
+}
+
 export function inspectInteractions(source, file, patterns) {
   const program = syntax(source);
   return {
     uses: adoption(program, file, patterns),
     findings: constructions(source, file, program).map(({id, reason, line}) => ({id, reason, line})),
+    candidates: candidates(program, file, patterns),
   };
 }
 
@@ -672,7 +707,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       try { result[file] = inspectInteractions(text, file, patterns); }
       catch (error) { throw new Error(`${file}: ${error.message}`); }
     }
-    process.stdout.write(JSON.stringify({ patterns, files: result, policy }));
+    const reference = referenceReader();
+    const references = Object.fromEntries(Object.entries(patterns).map(([id, p]) => [id, reference(id, p).status]));
+    process.stdout.write(JSON.stringify({ patterns, files: result, policy, references }));
   } else {
     const reference = referenceReader();
     const query = process.argv.slice(2).join(' ').trim().toLowerCase();

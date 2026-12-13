@@ -253,7 +253,7 @@ class Scan:
                 parents['src/templates/' + child].add(path)
             parser.feed(template)
             parser.close()
-            records[path] = dict(uses=[], findings=[
+            records[path] = dict(uses=[], candidates=[], findings=[
                 dict(id=family, line=line, reason='server ' + tag.split()[0].strip('<>'))
                 for family, line, tag in parser.items
             ])
@@ -266,7 +266,7 @@ class Scan:
                         owners[register].add(page['key'])
         rows = []
         for path, record in records.items():
-            if not record['uses'] and not record['findings']:
+            if not (record['uses'] or record['findings'] or record['candidates']):
                 continue
             platforms = {key: sorted(value) for key, value in reach[path].items()}
             register = (self.entry(path) or {}).get('register') or mapped.get(path)
@@ -288,6 +288,7 @@ class Scan:
                              layer=layer, screens=screens, reach=platforms, **record))
         rows.sort(key=lambda row: (-len(row['findings']), -len(row['screens']), row['path']))
         return dict(scanned=len(records), policy=report['policy'], patterns=patterns, rows=rows,
+                    references=report.get('references', {}),
                     screens=[p['key'] for p in self.pages])
 
 
@@ -378,6 +379,106 @@ def _checked_out(ref):
     return any(l == f'branch refs/heads/{ref}' for l in git('worktree', 'list', '--porcelain').split('\n'))
 
 
+def replacement(pattern):
+    """The canonical components a candidate should move to."""
+    return ', '.join(n for names in pattern['owners'].values() for n in names)
+
+
+def classify(row, item):
+    """Deterministic: the AST proves a rule broke. Heuristic: a raw primitive or Django control that may be legitimate."""
+    return 'heuristic' if item.get('reason', '').startswith('server ') or item.get('heuristic') else 'deterministic'
+
+
+def print_inventory(data, report, args, wanted):
+    """Canonical use against competing constructs, by family, with places to act on."""
+    families = [args.family] if args.family else sorted(report['patterns'])
+    stats = {f: collections.Counter() for f in families}
+    matches = []
+    for item in report['rows']:
+        if args.screen and args.screen not in (item['screens'] or ['unplaced']):
+            continue
+        if wanted and item['path'] not in wanted:
+            continue
+        row = item.copy()
+        row['findings'] = [*item['findings'], *(dict(v, heuristic=True) for v in item.get('candidates', []))]
+        row['uses'] = [v for v in item['uses'] if v['id'] in stats]
+        row['findings'] = [dict(v, kind=classify(item, v)) for v in row['findings'] if v['id'] in stats]
+        if row['uses'] or row['findings']:
+            matches.append(row)
+        for v in row['uses']:
+            stats[v['id']]['canonical'] += 1
+        for v in row['findings']:
+            stats[v['id']][v['kind']] += 1
+    opportunities = sum(c['deterministic'] + c['heuristic'] for c in stats.values())
+    if args.json:
+        print(json.dumps(dict(
+            source=data['source'], policy=report['policy'], scanned=report['scanned'], references=report.get('references', {}),
+            families={f: dict(c, replacement=replacement(report['patterns'][f])) for f, c in stats.items()},
+            opportunities=opportunities, rows=matches,
+        )))
+        return
+    scope = f" · {len(wanted)} files requested" if wanted else ''
+    print(f"{data['source']} · policy {report['policy']} · {report['scanned']} files scanned{scope}")
+    print(f"{'family':14}{'canonical':>10}{'deterministic':>15}{'heuristic':>11}")
+    for f in families:
+        c = stats[f]
+        print(f"{f:14}{c['canonical']:>10}{c['deterministic']:>15}{c['heuristic']:>11}")
+    if wanted or args.family or args.screen:
+        for row in matches:
+            places = ','.join(row['screens']) or 'unplaced'
+            if row['inferred']:
+                places += ' (register)'
+            reach = '/'.join(sorted(row['reach'])) or 'no client reach'
+            for v in sorted(row['findings'], key=lambda v: v['line']):
+                print(f"{row['path']}:{v['line']}  {v['kind']}  {v['id']}: {v['reason']}  -> {replacement(report['patterns'][v['id']])}  [{places}; {reach}]")
+        print(f"{opportunities} modernization opportunities in {sum(1 for r in matches if r['findings'])} files. "
+              'Deterministic findings break a rule. Heuristic ones need judgment: a platform implementation can be legitimate. '
+              'Families without a detector show 0, which is not compliance.')
+    else:
+        print('Narrow with --family, --screen, --file PATH or --changed to list locations.')
+
+
+def print_catalog(data, report, only):
+    """What the component library is: owners, platform variants, adapters, and the evidence recorded for them."""
+    byfile = {f[0]: f for f in data['files']}
+    claimed = set()
+    for fam, p in sorted(report['patterns'].items()):
+        if only and fam != only:
+            continue
+        print(f"\n{fam} - {p['use']}")
+        print(f"  reference: {report.get('references', {}).get(fam, 'unknown')}")
+        for path, names in p['owners'].items():
+            claimed.add(path)
+            stem = re.sub(r'\.(web|native|ios|android)?\.?jsx?$', '', path)
+            variants = sorted(v for v in _VARIANTS(stem) if v != path and os.path.isfile(os.path.join(ROOT, v)))
+            claimed.update(variants)
+            row = byfile.get(path)
+            evidence = ('web/ios/android ' + '/'.join(row[8])) if row and row[8] else 'no register verification found (unknown)'
+            signed = (' · sign-off ' + row[13]['date']) if row and row[13] else ' · no sign-off recorded'
+            print(f"  canonical  {path}  [{', '.join(names)}]  {evidence}{signed}")
+            for v in variants:
+                print(f"    platform variant  {v}")
+    if only:
+        return
+    unclaimed = []
+    for root in ('frontend/ui/', 'expo/app/components/'):
+        base = os.path.join(ROOT, root)
+        for dirpath, _, names in os.walk(base):
+            for n in names:
+                rel = os.path.relpath(os.path.join(dirpath, n), ROOT)
+                if re.search(r'\.jsx$', n) and not re.search(r'\.(test|spec)\.', n) and rel not in claimed:
+                    unclaimed.append(rel)
+    print(f"\n{len(unclaimed)} shared components are not a canonical owner or variant of one. "
+          'Each is a feature composition, adapter, internal helper or a missing canonical candidate; not yet classified:')
+    for rel in sorted(unclaimed):
+        print('  ' + rel)
+
+
+def _VARIANTS(stem):
+    return [stem + e for e in ('.jsx', '.web.jsx', '.native.jsx', '.ios.jsx', '.android.jsx', '.js', '.web.js', '.native.js')]
+
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--serve', action='store_true', help='serve a live view on localhost; the page re-checks every few seconds')
@@ -390,41 +491,26 @@ def main():
     ap.add_argument('--family', help='filter inventory by canonical family')
     ap.add_argument('--screen', help='filter inventory by page key or unplaced')
     ap.add_argument('--json', action='store_true', help='emit the inventory as JSON')
+    ap.add_argument('--file', action='append', default=[], help='only this file (repeatable); lists its opportunities')
+    ap.add_argument('--changed', nargs='?', const='origin/latest', metavar='BASE',
+                    help='only files changed since BASE (default origin/latest) plus uncommitted edits')
+    ap.add_argument('--catalog', action='store_true', help='list each family\'s components, platform variants, evidence and unclassified candidates')
     args = ap.parse_args()
-    if args.inventory or args.family or args.screen or args.json:
-        data = current(args)
+    if args.catalog or args.inventory or args.family or args.screen or args.json or args.file or args.changed:
+        data = current(args if args.worktree or args.ref != 'latest' else argparse.Namespace(**{**vars(args), 'worktree': True}))
         report = data['interactions']
         if args.family and args.family not in report['patterns']:
             ap.error('unknown family, choose from ' + ', '.join(report['patterns']))
         if args.screen and args.screen not in {*data['pages'], 'unplaced'}:
             ap.error('unknown screen, choose from ' + ', '.join(data['pages']) + ', unplaced')
-        matches = []
-        counts = collections.Counter()
-        for item in report['rows']:
-            if args.screen and args.screen not in (item['screens'] or ['unplaced']):
-                continue
-            row = item.copy()
-            for field in ('uses', 'findings'):
-                row[field] = [v for v in row[field] if not args.family or v['id'] == args.family]
-            if row['uses'] or row['findings']:
-                matches.append(row)
-            counts.update(x['id'] for x in row['findings'])
-        if args.json:
-            print(json.dumps(dict(report, rows=matches, source=data['source'], counts=counts)))
-            return
-        print(f"{data['source']} · policy {report['policy']} · {report['scanned']} files scanned")
-        for family in sorted(report['patterns']):
-            if args.family and family != args.family:
-                continue
-            print(f"{family:16} {counts[family]:5} candidates")
-        if args.family or args.screen:
-            for row in matches:
-                for item in row['findings']:
-                    locations = ','.join(row['screens']) or 'unplaced'
-                    if row['inferred']:
-                        locations += ' (register)'
-                    print(f"{row['path']}:{item['line']}  {item['id']}  {item['reason']}  [{locations}]")
-        return
+        if args.catalog:
+            return print_catalog(data, report, args.family)
+        wanted = set(args.file)
+        if args.changed:
+            names = git('diff', '--name-only', args.changed + '...HEAD').split() + git('diff', '--name-only', 'HEAD').split() \
+                + git('ls-files', '--others', '--exclude-standard').split()
+            wanted |= set(names)
+        return print_inventory(data, report, args, wanted)
     if not args.serve:
         data = current(args)
         os.makedirs(os.path.dirname(OUT), exist_ok=True)
