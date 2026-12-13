@@ -278,6 +278,10 @@ See `frontend/ui/CalendarLinks.jsx` for responsive switches and `frontend/ui/Lis
 
 `expo/app/components/PreviewFrame.jsx` mounts the same AppFrame exported by `expo/App.js` as the signed-in app. See [device poses](device-poses.md#verifying-a-page-against-the-rail) for the scroll and inset contract.
 
+### Browse sheets
+
+Use `renderBrowseSheet` in `expo/app/components/AdaptivePresentationSheet.jsx` for native list, progress and copy dialogs. Read panels use sheet scrolling. Editors provide their own scroll view and footer. Keep the action and dismissal callbacks in the feature.
+
 ### Mobile Grid
 
 Use `libraryGridLayout` in `frontend/ui/mediaCardSizing.js`. The browser preference observer lives in `frontend/ui/shelfWidth.web.js` and the account reader in `expo/app/data/useMobileGridLayout.js`. See the [layout register](../ui/component-register.md#choosing-a-card-layout) for consumers.

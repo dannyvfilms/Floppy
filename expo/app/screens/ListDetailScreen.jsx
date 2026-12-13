@@ -1,3 +1,5 @@
+import { renderSelectRowPicker } from '../surfaces/SelectRowPicker';
+import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { useMobileGridLayout } from '../data/useMobileGridLayout';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Linking, Modal, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
@@ -273,6 +275,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   const [editOpen, setEditOpen] = useState(false);
   const [formErrors, setFormErrors] = useState({});
   const [savingForm, setSavingForm] = useState(false);
+  const [deletingForm, setDeletingForm] = useState(false);
   const [activity, setActivity] = useState({ open: false, loading: false, error: '', entries: [] });
   const [recommendations, setRecommendations] = useState({ open: false, loading: false, error: '', entries: [] });
   const [addFlow, setAddFlow] = useState(null);
@@ -924,6 +927,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   }
 
   async function submitEditForm(values) {
+    if (savingForm || deletingForm) return;
     const name = String(values.name || '').trim();
     if (!name) {
       setFormErrors({ name: 'Enter a list name.' });
@@ -979,15 +983,20 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   }
 
   async function deleteList() {
+    if (savingForm || deletingForm) return;
+    setDeletingForm(true);
     try {
       await transport.remove({ listId: list.id });
-      setEditOpen(false);
-      setNotice(`"${list.name}" was deleted.`);
-      if (onBack) {
-        onBack();
-      }
     } catch (cause) {
       setFormErrors({ form: cause?.message || 'The list could not be deleted.' });
+      setDeletingForm(false);
+      return;
+    }
+    setDeletingForm(false);
+    setEditOpen(false);
+    setNotice(`"${list.name}" was deleted.`);
+    if (onBack) {
+      onBack();
     }
   }
 
@@ -1383,7 +1392,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
         onBrowse={() => navigate?.('Search', { query: '' })} />}
       footer={<ListPeople people={list.people} palette={LIST_PALETTE} onOpen={openPerson} />}
       dialogs={<>
-        <ListInformationModal
+        <ListInformationModal renderSheet={renderBrowseSheet}
           open={infoOpen}
           onClose={() => setInfoOpen(false)}
           palette={LIST_PALETTE}
@@ -1411,14 +1420,14 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
           onRemoveMember={removeMember}
           onOpenLink={openShareLink} />
 
-        {editOpen ? <ListForm
+        {editOpen ? <ListForm renderSheet={renderBrowseSheet} renderSelectPicker={renderSelectRowPicker}
           key={list.id || 'edit'}
           mode="edit"
           list={editList}
           tagSuggestions={[]}
           collaboratorSuggestions={[]}
           errors={formErrors}
-          pending={savingForm}
+          pendingAction={deletingForm ? 'delete' : savingForm ? 'save' : null}
           canDelete={!!list.canDelete}
           palette={palette}
           onSubmit={submitEditForm}

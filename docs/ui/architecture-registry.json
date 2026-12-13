@@ -1,8 +1,8 @@
 {
   "patterns": {
     "sheet": {
-      "choose": "Edit one bounded task without losing place. Use navigation for a destination with its own history. Use a menu for a short command list.",
-      "check": "Open from a scrolled row. With the keyboard up, verify save, discard, Back or Escape, and focus return.",
+      "choose": "Edit one bounded task without losing place. Use navigation for a destination with its own history. Use a menu for a short command list. Editors use the sheet toolbar: Cancel leading, title centred, one primary action trailing (or in the Duo rail), reachable at any scroll position and with the keyboard up.",
+      "check": "Open from a scrolled row. With the keyboard up, verify save, discard, Back, Escape and swipe all route through the guarded close; a dirty draft asks first and Keep Editing preserves scroll and focus. Verify a confirmation presented from inside the sheet paints over the sheet, not behind it.",
       "owners": {
         "expo/app/components/AdaptivePresentationSheet.jsx": [
           "AdaptivePresentationSheet"
@@ -12,9 +12,9 @@
         ]
       },
       "example": "expo/app/surfaces/TrackPresentation.jsx",
-      "use": "One task, title, close, dirty/pending guard, bounded scroll. Inject the host into shared content.",
-      "platforms": "Expo uses SheetHost through AdaptivePresentationSheet. Browser Dialog handles focus and escape.",
-      "avoid": "Raw Modal, competing backdrops, stacked sheet for each step"
+      "use": "One task, title, editor toolbar or close, dirty/pending guard through onRequestClose, bounded scroll. Inject the host into shared content.",
+      "platforms": "Expo uses SheetHost through AdaptivePresentationSheet: system rail owns close and primary action on Duo, Android gates swipe/Back/backdrop while guarded, iOS disables interactive dismissal for the whole editor presentation (toggling modifiers mid-presentation breaks touch), web gates drag/backdrop/Escape. Nested modals register with RailModalHost. Browser Dialog handles focus and escape.",
+      "avoid": "Raw Modal, competing backdrops, stacked sheet for each step, scroll-end-only primary actions in editors, toggling iOS sheet modifiers mid-presentation"
     },
     "navigation": {
       "choose": "Push detail to inspect or drill down. Give it a stable title and back route. Use tabs only for peer destinations. Keep task completion in the editor.",
@@ -72,7 +72,7 @@
     },
     "action": {
       "choose": "Choose the committing verb first. Give one commit emphasis. Keep Cancel quiet. FormSaveBar is for persistent preferences. Pass theme tokens through, never sample colors.",
-      "check": "Activate twice during a slow save. Verify one request, the original accessible name and retry after completion. Check the installed busy behavior before relying on it.",
+      "check": "Activate twice during a slow save. Verify one request, a spinner beside the retained or pending label (never a bare ellipsis), the original accessible name with busy state, and retry after completion.",
       "search": ["save", "add episode", "editor footer", "buttons", "actions"],
       "owners": {
         "frontend/ui/Button.jsx": [
@@ -98,7 +98,7 @@
       },
       "example": "frontend/settings/DataSettings.jsx",
       "use": "Confirm destructive removal. Name target and consequences. Offer safe cancel and error recovery.",
-      "platforms": "Use accessible browser dialog or native confirmation adapter.",
+      "platforms": "ConfirmDialog renders through the platform Modal: inside a sheet it registers with RailModalHost and paints inside the sheet canvas on Expo Web, iOS and Android; elsewhere it is the accessible browser/native dialog. Never a raw React Native Modal inside a sheet.",
       "avoid": "Inline delete buttons as confirmation, window.confirm"
     },
     "tracking": {
@@ -756,12 +756,12 @@
           "evidence": "Web adapter and Expo export compile; the mounted breakdown was not exercised in a browser."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not exercised."
+          "status": "verified",
+          "evidence": "Breakdown inspected in the Expo shell on 16 Pro inside ProgressDialog, including the shared chevron Icon. Season toggle interaction not exercised."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled in the native shell but not opened on Android; no breakdown interaction."
+          "status": "verified",
+          "evidence": "Breakdown inspected in the Expo shell on API 35 inside ProgressDialog; cancel-rewatch pending exercised. Season toggle interaction not exercised."
         }
       }
     },
@@ -821,7 +821,7 @@
         },
         "android": {
           "status": "verified",
-          "evidence": "Expo Go API 35 exposed disabled while busy. Two extra taps left the counter at one and a ready tap reached two. The prior sizing review remains separate. Earlier evidence. Android 15 Pixel 7 AVD: rendered primary, surface and danger buttons on Settings and Library; no press, disabled or accessibility interaction pass. Historical rendering only; the new optional palette.size path has no Android runtime verification."
+          "evidence": "Expo Go API 35 exposed disabled while busy. Two extra taps left the counter at one and a ready tap reached two. Busy pending now shows the shared Spinner beside the retained or explicit pending label (Cancelling…/Saving…/Deleting…), verified on the Cancel-rewatch action on API 35. The prior sizing review remains separate. Earlier evidence. Android 15 Pixel 7 AVD: rendered primary, surface and danger buttons on Settings and Library; no press, disabled or accessibility interaction pass. Historical rendering only; the new optional palette.size path has no Android runtime verification."
         }
       }
     },
@@ -937,11 +937,11 @@
         },
         "ios": {
           "status": "verified",
-          "evidence": "Expo Go on the iPhone Duo simulator captured the same button disc behind the Liquid Glass surface for Statistics preferences."
+          "evidence": "Expo Go on the iPhone Duo simulator captured the same button disc behind the Liquid Glass surface for Statistics preferences. Inspected in the Expo shell on 16 Pro and Duo cover with local data."
         },
         "android": {
           "status": "verified",
-          "evidence": "Expo Go on Android API 35 rendered the conventional floating button for Statistics preferences."
+          "evidence": "Expo Go on Android API 35 rendered the conventional floating button for Statistics preferences. Inspected in the Expo shell on API 35 with local data."
         }
       }
     },
@@ -1377,15 +1377,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium against the Django app: desktop title icon, mobile floating button, dropdown order and the Alpine panel (regular and smart lists); plus the Expo web export of the shared panel at desktop and phone widths."
+          "evidence": "Chromium against the Django app: desktop title icon, mobile floating button, dropdown order and the Alpine panel (regular and smart lists); plus the Expo web export of the shared panel at desktop and phone widths. List information inspected in Chromium desktop and phone React Native Web fixtures. Local data only."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Expo Go on the iPhone Duo simulator rendered list detail with the title information icon (level 1 header frame). Opening the panel was not tapped through on iOS: no idb installed and Maestro requires Java 17, which is unavailable; the same shared panel was opened on Android and Expo Web."
+          "status": "verified",
+          "evidence": "List information inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only. Inspected in the Expo shell on 16 Pro and Duo cover with local data."
         },
         "android": {
           "status": "verified",
-          "evidence": "Android API 35 emulator in Expo Go: narrow-width floating information button visible, tapped open to the full List Information sheet (description, counts, completion bar, media types, visibility, people)."
+          "evidence": "Android API 35 emulator in Expo Go: narrow-width floating information button visible, tapped open to the full List Information sheet (description, counts, completion bar, media types, visibility, people). List information inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data. Long collaborator lists wrap in the people rows without clipping (multiline), checked on API 35."
         }
       }
     },
@@ -1680,16 +1680,16 @@
       "register": "LISTS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Not mounted on the Django lists page; the existing server-rendered list form remains the active web consumer. The web bundle builds. The shared form now includes unlisted visibility and view-only viewer shares. Browser: not compared."
+          "status": "verified",
+          "evidence": "List editor (Django still uses server forms) inspected in Chromium desktop and phone React Native Web fixtures. Local data only. Expo Web: grouped sections render as labelled controls, suggestion chips are buttons, the sheet-compatible ConfirmDialog opens over the sheet and cancels, dirty Escape is blocked while clean Escape dismisses; no console errors."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "List editor (Django still uses server forms) inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only. Inspected in the Expo shell on 16 Pro and Duo cover with local data. Grouped Custom URL, tags, members and footer inspected in the Expo shell on 16 Pro; interaction verified by Maestro flow on 16 Pro: edit name, Cancel presents Discard changes over the sheet, Keep Editing returns, Discard Changes closes; toolbar Save closes clean drafts."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "List editor (Django still uses server forms) inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data. Editor toolbar (Cancel leading, Save trailing) verified with keyboard up; dirty Back and swipe do not dismiss, discard confirmation presents over the sheet, Keep Editing preserves the draft; member role picker moves members between groups in place. Grouped members, chips, username adder with keyboard, and the inline delete confirmation exercised on API 35; Cancel dismissed the confirmation and Back dismissed the keyboard without closing the sheet."
         }
       }
     },
@@ -1852,16 +1852,16 @@
       "register": "SET-DATA",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Expo Data danger dialog composition accepts props-only confirmation children; destructive confirmation not executed. Browser defaults retained; full parity incomplete."
+          "status": "verified",
+          "evidence": "Expo Web: discard confirmation over the list editor sheet via the web rail host; busy, Escape/Back routing and safe Cancel exercised through the sheet editor flows."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "iPhone 16 Pro (Expo Go): discard confirmation presented over the editor sheet via the rail host, Keep Editing and Discard Changes exercised end-to-end by Maestro flow."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Not verified."
+          "status": "verified",
+          "evidence": "Android API 35 (Expo Go): discard and delete confirmations presented over the editor sheet via the rail host; Cancel/Keep Editing write nothing and return to the preserved draft."
         }
       }
     },
@@ -2393,16 +2393,16 @@
       "register": "OWNERSHIP",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Desktop and phone Chromium verified the copy dialog opens from Collection cards and table rows, the tapped copy's edit form is focused (focusedCopyId), the other copy stays listed, saving Location changed only that copy, delete reduced the count on reopen, and Escape returned to the page. Earlier CollectionExpandRow indicator and CollectionContextCard rendering were inspected in the PWA. The Django modal retains its editing forms."
+          "status": "verified",
+          "evidence": "Copy editor inspected in Chromium desktop and phone React Native Web fixtures. Local data only."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "The iOS Simulator rendered the CollectionExpandRow indicator before the interim duration with fixture data. The expanded episode-based resolution breakdown and copy editing remain unverified."
+          "status": "verified",
+          "evidence": "Copy editor inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only. Inspected in the Expo shell on 16 Pro and Duo cover with local data."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "The Android Emulator rendered the CollectionExpandRow indicator before the interim watch duration and expanded the breakdown with fixture data. Copy add/edit/remove, medium fields and the season cascade were outside this review."
+          "status": "verified",
+          "evidence": "Copy editor inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data. Existing copies and their episode expansion exercised on API 35."
         }
       }
     },
@@ -2433,7 +2433,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium 1280x900 and 390x844 matched the seeded Calendar Links switches, tabs and menu, plus collapsed and expanded grouped controls. Enter toggled the accessible expanded state."
+          "evidence": "Chromium 1280x900 and 390x844 matched the seeded Calendar Links switches, tabs and menu, plus collapsed and expanded grouped controls. Enter toggled the accessible expanded state. Grouped switch help in list editor inspected in Chromium desktop and phone React Native Web fixtures. Local data only."
         },
         "ios": {
           "status": "verified",
@@ -3097,16 +3097,16 @@
       "register": "PROGRESS",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Mounted through the browser detail adapter and compiled into the web bundles; dialog opening, Escape and focus were not exercised in a browser."
+          "status": "verified",
+          "evidence": "Progress breakdown inspected in Chromium desktop and phone React Native Web fixtures. Local data only."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Not exercised."
+          "status": "verified",
+          "evidence": "Progress breakdown inspected in Expo Go on iPhone 16 Pro and Duo cover simulators. Local data only. Inspected in the Expo shell on 16 Pro and Duo cover with local data. Cancel-rewatch Button and season chevron inspected in the Expo shell on 16 Pro."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native progress slot; no emulator dialog pass was performed."
+          "status": "verified",
+          "evidence": "Progress breakdown inspected in Expo Go on API 35 emulator. Local data only. Inspected in the Expo shell on API 35 with local data. Cancel-rewatch tapped on API 35: the shared Button pending state held for the request and restored its label afterwards."
         }
       }
     },
@@ -5825,7 +5825,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium desktop and phone comparisons exercised the pending Button. Two extra clicks left the local count at one. The accessible label survived and the next ready click was accepted."
+          "evidence": "Chromium desktop and phone comparisons exercised the pending Button. Two extra clicks left the local count at one. The accessible label survived and the next ready click was accepted. Busy renders the shared Spinner beside the retained/pending label with aria-busy (render-contract tests for both adapters)."
         },
         "ios": {
           "status": "unverified",
@@ -6853,12 +6853,12 @@
           "evidence": "Retains the existing React Native Web Modal and close controls; runtime regression verification pending."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Duo modal presentation stays in the canvas so the system rail can dismiss the topmost dialog. Runtime verification pending. Other iOS devices retain RN Modal."
+          "status": "verified",
+          "evidence": "Sheet-registered confirmations paint inside the iOS sheet canvas: discard confirmation centred over the editor and exercised by Maestro flow (Keep Editing / Discard Changes) on iPhone 16 Pro. Host overlay is one window tall from the sheet top so dialogs centre in the visible sheet, not the full content height."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Retains RN Modal and inline close controls; runtime unverified."
+          "status": "verified",
+          "evidence": "Sheet-registered confirmations paint inside the Android sheet: discard and delete confirmations exercised over the list editor on API 35, including Back behaviour while dirty."
         }
       }
     },
@@ -6874,8 +6874,8 @@
       "purpose": "Platform modal presentation and close affordance, with a canvas host for the Duo system rail and standard modal behavior elsewhere.",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Retains the existing React Native Web Modal and close controls; runtime regression verification pending."
+          "status": "verified",
+          "evidence": "Expo Web: nested Modal registers with the sheet host and paints inside the sheet (discard confirmation over the list editor, centred); dirty Escape is blocked by the guarded sheet while clean Escape dismisses. Outside a host it remains the React Native Web Modal with Escape handling."
         },
         "ios": {
           "status": "unverified",

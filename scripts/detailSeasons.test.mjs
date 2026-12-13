@@ -19,6 +19,11 @@ async function loadRenderer() {
       export { default as React, act } from 'react';
       export { createRoot } from 'react-dom/client';
       export { renderToStaticMarkup } from 'react-dom/server';
+      export { ListForm } from './frontend/ui/ListFormView';
+      export { ListInformationModal } from './frontend/ui/ListInformation';
+      export { CollectionCopyDialog } from './frontend/ui/CollectionCopies';
+      export { ProgressDialog } from './frontend/ui/ProgressDialog';
+      export { Dialog } from './frontend/ui/controls/Dialog';
       export { ListDestinationRows } from './frontend/ui/ListsFormView';
       export { useDiscoverSurface } from './expo/app/surfaces/DiscoverSlot';
       export { Button as NativeButton } from './frontend/ui/Button.native.jsx';
@@ -45,7 +50,7 @@ async function loadRenderer() {
 
 const {
   React, act, createRoot, renderToStaticMarkup, NativeButton, WebButton, DetailView, ExpandableRow, setActiveAuthSession,
-  ListDestinationRows, useDiscoverSurface,
+  ListDestinationRows, useDiscoverSurface, ListForm, ListInformationModal, CollectionCopyDialog, ProgressDialog, Dialog,
   loadDetailModel, featureIdentity, useDetailFeatures, loadCollectionEntries,
 } = await loadRenderer();
 
@@ -231,4 +236,90 @@ test('pending commands suppress activation and preserve their name across both B
   assert.equal(enabled.props.type, 'submit');
   assert.equal(enabled.props.onClick, onPress);
   assert.equal(WebButton({ ...props, href:'/next', busy:false }).props.href, '/next');
+});
+
+test('browse sheets keep their content and dismissal with exactly one host', () => {
+  const onClose = () => {};
+  for (const [component, props, title, editor, content] of [
+    [ListForm, { mode: 'edit', list: { name: 'Films' } }, 'Edit List', true, 'Films'],
+    [ListForm, {}, 'Create New List', true, 'Visibility'],
+    [ListInformationModal, { open: true, itemsCount: 7 }, 'List Information', false, 'Total items'],
+    [CollectionCopyDialog, { visible: true, item: { title: 'Pilot' } }, 'Collection Entry', true, 'Pilot'],
+    [ProgressDialog, { title: 'Pilot', model: { runKey: 'a' }, onCancelRewatch() {} }, 'Pilot', false, 'Cancel rewatch'],
+  ]) {
+    let calls = 0;
+    const renderSheet = sheet => {
+      calls += 1;
+      assert.equal(sheet.open, true);
+      assert.equal(sheet.title, title);
+      // Editors route host dismissal through their guarded request handler;
+      // read-only sheets pass the consumer close straight through.
+      assert.equal(typeof sheet.onClose, 'function');
+      if (editor) assert.equal(typeof sheet.onRequestClose, 'function');
+      assert.equal(Boolean(sheet.editor), editor);
+      return sheet.children;
+    };
+    const markup = renderToStaticMarkup(React.createElement(component, { palette: {}, onClose, renderSheet, ...props }));
+    assert.equal(calls, 1);
+    assert.ok(markup.includes(content), title);
+    assert.doesNotMatch(markup, /role="dialog"/);
+  }
+});
+
+test('list editor groups the public URL, tags and members behind one primary action', () => {
+  const onClose = () => {};
+  let captured;
+  const renderSheet = sheet => { captured = sheet; return sheet.children; };
+  const edit = renderToStaticMarkup(React.createElement(ListForm, {
+    mode: 'edit', renderSheet, onClose, canDelete: true, onSubmit() {}, onDelete() {},
+    tagSuggestions: ['rainy day'],
+    collaboratorSuggestions: [{ id: 'priya', name: 'Priya' }],
+    list: {
+      name: 'Weekend picks', visibility: 'public', publicSlug: 'weekend-picks',
+      urlPrefix: '/lists/', tags: ['film'],
+      members: [
+        { id: 'sam', name: 'Sam', handle: '@sam', role: 'owner' },
+        { id: 'mina', name: 'Mina', handle: '@mina', role: 'collaborator' },
+        { id: 'joao', name: 'Joao', handle: '@joao', role: 'viewer' },
+      ],
+    },
+  }));
+  assert.match(edit, /Custom URL/);
+  assert.match(edit, /Current URL: \/lists\/weekend-picks/);
+  assert.match(edit, /List Tags/);
+  assert.match(edit, /\+ rainy day/);
+  assert.match(edit, /Collaborators[\s\S]*Mina[\s\S]*Collaborator/);
+  assert.match(edit, /Shared with \(view only\)[\s\S]*Joao[\s\S]*Viewer/);
+  assert.match(edit, /\+ Priya/);
+  // The sheet toolbar carries the one primary action and the guarded
+  // Cancel; the body itself has no competing submit bar.
+  assert.equal(captured.primaryAction.label, 'Save');
+  assert.equal(captured.primaryAction.pendingLabel, 'Saving…');
+  assert.equal(captured.cancelLabel, 'Cancel');
+  assert.equal(captured.dismissGuarded, false);
+  assert.equal(typeof captured.onRequestClose, 'function');
+  assert.doesNotMatch(edit, /<button[^>]*>\s*Save/);
+  assert.match(edit, />Delete</);
+  // Deletion needs its confirmation step; no inline confirm is armed yet.
+  assert.doesNotMatch(edit, /Delete this list\?/);
+  assert.doesNotMatch(edit, /Delete list/);
+
+  const create = renderToStaticMarkup(React.createElement(ListForm, {
+    renderSheet, onClose, onSubmit() {},
+    list: { name: 'New', visibility: 'private' },
+  }));
+  assert.doesNotMatch(create, /Custom URL/);
+  assert.doesNotMatch(create, />Delete</);
+  assert.equal(captured.primaryAction.label, 'Create List');
+});
+
+test('progress fallback uses the shared Dialog host with the cancel action in its footer', () => {
+  const element = ProgressDialog({
+    visible: true, title: 'Pilot', model: { runKey: 'a', summary: { total: 1, watched: 0, percent: 0 }, seasons: [] },
+    onClose() {}, onCancelRewatch() {},
+  });
+  assert.equal(element.type, Dialog);
+  assert.equal(element.props.title, 'Pilot');
+  assert.equal(element.props.actions[0].props.label, 'Cancel rewatch');
+  assert.equal(element.props.actions[0].props.tone, 'ghost-danger');
 });
