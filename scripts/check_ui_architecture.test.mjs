@@ -325,6 +325,7 @@ test('PR selection must be visible as a complete declaration', () => {
     '~~~~md\n~~~\n' + line + '\n~~~~', '```\n' + line, '<!--\n' + line + '\n-->']) {
     assert.ok(verifySelection(body, patterns, ['action'], ['action']).length);
   }
+  assert.deepEqual(verifySelection('<!-- template --!>\n' + line, patterns, ['action'], ['action']), []);
   assert.deepEqual(verifySelection('<!-- template -->\r\n' + line, patterns, ['action'], ['action']), []);
 });
 

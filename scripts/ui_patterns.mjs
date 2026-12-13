@@ -407,7 +407,7 @@ export function verifySelection(body, patterns, required = [], observed = null) 
       return false;
     }
     if (!comment && !line.includes('<!--')) return true;
-    for (const token of line.match(/<!--|-->/g) || []) comment = token === '<!--';
+    for (const token of line.match(/<!--|--!?>/g) || []) comment = token === '<!--';
     return false;
   }).join('\n');
   const selected = body.match(/^UI families:[ \t]*(.+)$/im)?.[1]?.trim().split(/[,\s]+/) || [];
