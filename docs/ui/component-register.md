@@ -926,9 +926,12 @@ Song and podcast episode tracking uses the shared TrackDialog and TrackForm, wit
 
 ### MUSIC — Artist/album/track and podcast composition
 
+- MusicView owns React page state, tabs and the two browser grid slots. It has no editor exports. MusicScreen supplies the four detail pages from shared MusicParts and its editor callbacks from Expo. Retire remaining platform-specific compositions when shared owners cover their live commands and browser fallbacks.
+- Composition verification with local props covers Chromium desktop and phone, Expo Go on iPhone 16 Pro and Duo cover, and Expo Go on Android API 35. Provider requests and full artist navigation remain separate.
+
 - Purpose/usage: artist relations/discography, album tracks, show/episode detail.
 - Status: `Partial / coexisting`. The artist discography album grid and relation grid are React islands over Django fallbacks; album and track details, podcast pages and episode rows remain server-rendered/Alpine, with the manual-show episode manager tracked separately under `PODCAST-EPISODES`.
-- Native readiness: `Primitives`. `MusicView`, `MusicAlbumCard` and `MusicRelationCard` use React Native primitives; native runtime verification remains unperformed.
+- Native readiness: `Primitives`. `MusicView`, `MusicAlbumCard` and `MusicRelationCard` use React Native primitives; the composition can be exercised independently of provider requests.
 - Implementation: `frontend/ui/MusicAlbumCard.jsx` maps the server album URL into the shared card model; `frontend/ui/mountMusicAlbums.jsx` owns browser navigation and the Django-rendered grid remains the no-JavaScript fallback. Artist relations use `MusicRelationCard.jsx` and `mountMusicRelations.jsx`. Album/track/podcast components remain in the source map. Podcast episode rows render an optional description and an empty state.
 - Artist grids: `MusicAlbumGrid` and `MusicRelationGrid` size cards to their actual container on web and native. Their web islands own the grid while the server fallback keeps its own grid; relation links retain their artist URL. Native artist and relation requests are combined so either response order preserves members, and artist reloads retain relations.
 - Verification for this change: web artist grids were rendered in Chromium at desktop and phone sizes. A fixture preview of the shared grids ran in Expo Go on iOS; the full artist flow and Android runtime remain unverified. These are separate from the existing native readiness classification.

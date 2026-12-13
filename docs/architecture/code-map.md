@@ -15,6 +15,11 @@ UI interaction selection starts at `npm run ui:find`. The patterns in
 `scripts/ui_template_controls.py`. `scripts/expo_dashboard.py` joins scan results
 to page reach and source-map IDs for `npm run ui:inventory`. See `docs/architecture/ui-modernization.md`.
 
+`frontend/pages/MusicView.jsx` owns music tabs, page state and the two web
+grid entry points. `expo/app/screens/MusicScreen.jsx` composes detail pages
+from `frontend/ui/MusicParts.jsx` and editor adapters from
+`expo/app/components/MusicParts.jsx`.
+
 ## Where things live
 
 Django apps live under `src/`. Paths below are repository-relative.

@@ -271,6 +271,12 @@ test('registry never silently loses an owner or platform record to a duplicate k
 });
 
 test('retire the unused MusicView modal API while retaining live album and relation parts', () => {
+  const page = readFileSync('frontend/pages/MusicView.jsx', 'utf8');
+  for (const symbol of ['SheetModal','NotesModal','TrackingModal','DateEntryModal',
+    'ArtistPage','AlbumPage','TrackPage','ShowPage']) {
+    assert.ok(!page.includes('function ' + symbol + '('), 'duplicate MusicView.' + symbol);
+  }
+  for (const grid of ['MusicAlbumGrid','MusicRelationGrid']) assert.ok(page.includes('<' + grid));
   assert.deepEqual(controlDebt("import { MusicView } from '../pages/MusicView'"), []);
   assert.deepEqual(controlDebt("import { TrackingModal as Edit } from '../pages/MusicView'"), ['tracking']);
   assert.deepEqual(controlDebt("export { DateEntryModal as Picker } from './MusicView.jsx'"), ['date']);
