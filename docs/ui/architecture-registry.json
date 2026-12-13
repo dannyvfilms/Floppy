@@ -3542,16 +3542,16 @@
       "register": "MUSIC",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Shared music/podcast composition: tabs, notice and loading/error states plus the ordered artist, album, track and show sections; the same view renders the album and relation grids for the web islands. Build, architecture and targeted tests only; no browser interaction pass."
+          "status": "verified",
+          "evidence": "Production composition rendered in Chromium with matched album, relation and page states. Provider requests excluded."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiles the shared view on the native screen; no simulator runtime pass."
+          "status": "verified",
+          "evidence": "Expo Go PreviewFrame fixture on the iPhone 16 Pro and Duo cover showed the tabs, notice and card grids. No provider calls."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiles the shared view on the native screen; no emulator runtime pass."
+          "status": "verified",
+          "evidence": "Expo Go API 35 PreviewFrame fixture showed the tabs, notice and card grids. No provider calls."
         }
       }
     },
