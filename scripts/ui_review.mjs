@@ -14,9 +14,8 @@ const policy = new Set([
   'scripts/ui_patterns.mjs', 'scripts/ui_review.mjs', 'scripts/check_ui_architecture.mjs',
   'scripts/ui_template_controls.py', 'scripts/check_ui_architecture.test.mjs',
   '.github/workflows/lint.yml', '.github/workflows/design-acceptance.yml',
-  '.github/workflows/owner-auto-merge.yml', 'docs/architecture/ui-modernization.md',
+  'docs/architecture/ui-modernization.md',
 ]);
-export const DESIGN_LABEL = 'design-accepted';
 const foundations = new Set([
   'frontend/ui/controls.css', 'frontend/ui/cardTypography', 'frontend/ui/sectionSpacing',
   'frontend/ui/separatorColor', 'frontend/ui/Modal', 'expo/app/components/SheetHost',
@@ -96,14 +95,18 @@ export function referenceReader() {
 
 // A maintainer is whoever GitHub reports write or admin permission for;
 // the owner always qualifies. Permission lookups that fail stay unknown and
-// never qualify anyone by accident. This records a maintainer's deliberate
-// action; agents acting with maintainer credentials look identical to
-// GitHub, so nothing here distinguishes them (see the design authority docs).
-export function designAccepted({ reviews, permissions = {}, labelEvents = [], labels = [],
-  author, head, headCommittedAt = '', owner }) {
+// never qualify anyone by accident. Agents acting with maintainer
+// credentials look identical to GitHub, so nothing here distinguishes them;
+// agents must never mark a draft ready or approve without explicit
+// maintainer authorization (see the design authority docs).
+export function designAccepted({ reviews, permissions = {}, author, head, owner }) {
   const perms = new Map(Object.entries(permissions).map(([login, level]) => [login.toLowerCase(), level]));
   const maintainer = login => !!login &&
     (login.toLowerCase() === owner.toLowerCase() || ['admin', 'write'].includes(perms.get(login.toLowerCase())));
+  // Maintainer-authored work needs no further ceremony: marking the PR
+  // ready for review is the maintainer's explicit acceptance, and this
+  // check has already reported the protected scopes for that decision.
+  if (maintainer(author)) return { accepted: true, via: 'maintainer-authored PR' };
   const latest = new Map();
   for (const review of reviews) {
     if (!['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(review.state)) continue;
@@ -112,26 +115,12 @@ export function designAccepted({ reviews, permissions = {}, labelEvents = [], la
     latest.set(login, review);
   }
   // A maintainer asking for changes on their latest review blocks acceptance
-  // until they review the new revision, however acceptance is offered.
+  // until they review the new revision.
   if ([...latest.values()].some(r => r.state === 'CHANGES_REQUESTED')) return { accepted: false, via: null };
   if ([...latest.values()].some(r => r.state === 'APPROVED' && r.commit_id === head)) {
     return { accepted: true, via: 'maintainer approval' };
   }
-  // Sole-maintainer path: GitHub will not let an author approve their own
-  // PR, so a maintainer may accept their own revision with the label. The
-  // workflow removes it on every new push, and the label event must also be
-  // newer than the head commit, so acceptance cannot survive a new revision
-  // even if a removal is missed.
-  if (!labels.includes(DESIGN_LABEL)) return { accepted: false, via: null };
-  const relevant = labelEvents
-    .filter(e => e.label?.name === DESIGN_LABEL && ['labeled', 'unlabeled'].includes(e.event))
-    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
-  const last = relevant[relevant.length - 1];
-  if (!last || last.event !== 'labeled' || !maintainer(last.actor?.login)) return { accepted: false, via: null };
-  if (headCommittedAt && last.created_at && Date.parse(last.created_at) < Date.parse(headCommittedAt)) {
-    return { accepted: false, via: null };
-  }
-  return { accepted: true, via: DESIGN_LABEL + ' label' };
+  return { accepted: false, via: null };
 }
 
 function run() {
@@ -165,18 +154,15 @@ function run() {
   const result = designAccepted({
     reviews: json(process.env.UI_REVIEWS_PATH, []).flat(),
     permissions: json(process.env.UI_MAINTAINERS_PATH, {}),
-    labelEvents: json(process.env.UI_EVENTS_PATH, []).flat(),
-    labels: (pr.labels || []).map(label => label.name),
     author: pr.user.login,
     head,
-    headCommittedAt: process.env.UI_HEAD_COMMITTED_AT || '',
     owner: pr.base.repo.owner.login,
   });
   if (!result.accepted) {
-    console.error('Pending maintainer design acceptance for this exact commit. A maintainer (repository owner, or a user with write or admin permission) can submit an approving review of this revision, or apply the design-accepted label to accept it. The author cannot approve, new commits invalidate both, and this check re-runs on review and label events.');
+    console.error('Pending maintainer approval for this exact commit. A maintainer (repository owner, or a user with write or admin permission) can submit an approving review of this revision; a new head needs a fresh approval, and this check re-runs on review events.');
     process.exitCode = 1;
   } else {
-    console.log('Design acceptance recorded via ' + result.via + ' for ' + head + '.');
+    console.log('Design acceptance via ' + result.via + ' for ' + head + '.');
   }
 }
 

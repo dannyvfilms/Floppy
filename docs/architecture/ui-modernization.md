@@ -144,44 +144,44 @@ density. Reuse the API and reassess its arrangement.
    write and compare success, failure and cancellation visually.
 2. **Protected change** — Owner files and platform variants, shared foundations,
    catalog changes, sign-offs, extensions and policy changes need maintainer
-   acceptance (step 3, not a second author). Check two different consumers where available, the most constrained
+   acceptance (step 3). Check two different consumers where available, the most constrained
    pane, long content, keyboard, larger text and a failure. Show the alternatives,
    missing capability, impact, actual comparisons by platform and reversal plan.
    Keep competing designs provisional. Changing a rule requires a separate PR.
-3. **Review** — On PRs targeting `latest`, the separate `Design acceptance`
-   check (.github/workflows/design-acceptance.yml) classifies the diff with
-   `ui:review` and, for protected changes, requires a maintainer to have
-   accepted the exact head commit. The technical `lint` check reports only
-   code and documentation results, so a pending design decision never reads
-   as a lint failure and re-runs automatically on review and label events.
-   A maintainer is the repository owner or a user GitHub reports with
-   `write` or `admin` permission; there is no separate reviewer list to
-   maintain. Either maintainer action accepts the current revision, and no
-   particular review text is required:
+3. **Review** — On PRs targeting `latest`, the `Design review` check
+   (.github/workflows/design-acceptance.yml) classifies the diff with
+   `ui:review` and reports the protected scopes with their examples, while
+   the work is still a draft. The technical `lint` check reports only code
+   and documentation results, so a pending maintainer decision never reads
+   as a lint failure. A maintainer is the repository owner or a user
+   GitHub reports with `write` or `admin` permission; there is no separate
+   reviewer list to maintain and no particular review text is required.
 
-   - An approving GitHub review of the exact head commit by a maintainer
-     other than the author. A maintainer whose latest review requests
-     changes blocks acceptance until they review the new revision.
-   - The `design-accepted` label, applied by a maintainer. This is the
-     sole-maintainer path for maintainer-authored changes, which GitHub
-     does not let the author approve. The workflow removes the label when
-     new commits are pushed, and acceptance also requires the label event
-     to be newer than the head commit, so a stale label can never carry a
-     later revision through auto-merge.
+   - **Maintainer-authored PRs** pass the check as authored. Marking such a
+     PR ready for review is the maintainer's explicit acceptance, including
+     its design decisions, and Owner Auto-merge then enables auto-merge
+     exactly as before. Read the reported scopes before that transition;
+     there is no further label, approval or auto-merge step.
+   - **Contributor-authored PRs** pass with a maintainer's approving review
+     of the exact head commit. A maintainer whose latest review requests
+     changes blocks acceptance until they review the new revision, and a
+     new head needs a fresh approval. The check re-runs automatically on
+     review events.
 
-   Add `Design acceptance` to the required status checks gating auto-merge
-   alongside `lint`, so Owner Auto-merge and the merge train hold a
-   protected change awaiting acceptance instead of landing it unattended.
-   New commits invalidate approvals and the label alike; stacks are checked
-   at integration. Review changes to the workflows themselves separately
-   under repository rules.
+   No separate required status check or ruleset change is needed:
+   `lint`, tests and migration order remain the required enforcement for
+   everyone, and for contributor PRs the maintainer's existing manual
+   auto-merge step stays deliberate. Stacks are checked at integration.
+   Review changes to the workflows themselves separately under repository
+   rules.
 
    This gate asks for deliberate maintainer attention; it is not a security
    boundary. GitHub cannot distinguish an agent acting with maintainer
    credentials from the maintainer, and bot reviews carry no maintainer
-   judgement. Agents must therefore never approve, label or otherwise
-   grant acceptance themselves: the accepting action stays with the human
-   maintainer, in multi-maintainer projects and for a sole maintainer.
+   judgement. Agents must therefore never mark a draft ready, approve or
+   otherwise grant acceptance themselves without explicit maintainer
+   authorization: the accepting action stays with the human maintainer, in
+   multi-maintainer projects and for a sole maintainer.
 4. **Precedent** — Accepting a change does not promote it. Only the owner can
    append `Design reference: <id>@<fingerprint>.` to a real owner sign-off in
    the register covering the example and owner paths. Inspect all platform

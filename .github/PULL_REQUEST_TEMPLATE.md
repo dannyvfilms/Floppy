@@ -22,7 +22,7 @@ existing composition on a standalone UI composition: line instead.
 Run npm run ui:review -- origin/latest. For a protected change, show the
 unmet need, alternatives tried, affected callers, smallest and widest examples,
 keyboard and failure behavior, platform comparisons and the rollback plan.
-Link real evidence. Leave design acceptance to a maintainer's approving review or the design-accepted label. -->
+Link real evidence. Leave design acceptance to the maintainer: an approving review on contributor PRs, and marking a maintainer PR ready only after reading its reported scopes. -->
 
 ## Before and after
 

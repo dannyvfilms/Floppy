@@ -31,9 +31,9 @@ jobs:
         with:
           node-version: "22"
 
-      # Technical results only. Design acceptance is the separate Design
-      # acceptance check (design-acceptance.yml), so a pending design
-      # decision never reads as a lint failure.
+      # Technical results only. Design review is separate
+      # (design-acceptance.yml), so a pending maintainer approval never
+      # reads as a lint failure.
       - name: Set up uv
         uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:

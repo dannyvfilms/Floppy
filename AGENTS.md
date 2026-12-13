@@ -62,8 +62,9 @@ An implementation example is not approval of its layout.
 During implementation, check `npm run ui:inventory -- --family <id>` and
 `npm run ui:review -- origin/latest` (use the parent for a stack). Test the
 suggested interaction, then the architecture check against the same base.
-Include changed direct families in the PR. Never approve, label or otherwise
-grant design acceptance, write an owner sign-off, or make exceptions yourself.
+Include changed direct families in the PR. Never grant design acceptance or
+mark a draft ready without explicit maintainer authorization, write an owner
+sign-off, or make exceptions yourself.
 Carry unresolved design choices into maintainer review. Do not copy provisional
 components from another branch. Use the installed API or explicitly stack on it.
 Mechanical ports retain the visual baseline. Authorized modernization replaces
