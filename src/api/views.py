@@ -57,6 +57,7 @@ from app.services.metadata_observations import capture_provider_observations
 from app.services.metadata_sync import (
     catalog_sync_payload,
     enrich_synced_item,
+    refresh_series_episode_titles,
     refresh_synced_episodes,
     season_sync_episode_items,
     sync_podcast_show_from_rss,
@@ -2838,6 +2839,9 @@ class MediaSyncView(drf_views.APIView):
                     item.id,
                     sync_warning,
                 )
+
+            if media_type == MediaTypes.TV.value:
+                refresh_series_episode_titles(item, request.user, language=language)
 
             item.fetch_releases(delay=False)
 
