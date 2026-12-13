@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { RowGroup, GroupedRow, GroupedTextRow, GroupedSelectRow, GroupedSwitchRow, GroupHeading } from './GroupedRows';
 import { Badge } from './Badge';
@@ -7,6 +7,7 @@ import { Dialog } from './controls/Dialog';
 import { Chip } from '../settings/Chip';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { FormError } from './MediaCardFormControls';
+import { SelectField } from './SelectField';
 
 const DEFAULT_PALETTE = {
   background: '#18181b',
@@ -66,6 +67,13 @@ const DEFAULT_LABELS = {
   remove: 'Remove',
   submitCreate: 'Create List',
   submitEdit: 'Save',
+  saving: 'Saving…',
+  deleting: 'Deleting…',
+  discardTitle: 'Discard changes?',
+  discardMessage: 'Your changes have not been saved.',
+  discardConfirm: 'Discard Changes',
+  keepEditing: 'Keep Editing',
+  role: 'Role',
   delete: 'Delete',
   deleteConfirm: 'Delete this list? This cannot be undone.',
   deleteYes: 'Delete list',
@@ -157,14 +165,29 @@ function UsernameAdder({ role, colors, labels, onAdd }) {
   </View>;
 }
 
-function MemberRow({ member, colors, badges, copy, onRemove }) {
-  const roleLabel = member.role === 'owner' ? copy.owner
-    : member.role === 'viewer' ? copy.viewer : copy.collaborator;
-  return <GroupedRow label={member.name} value={member.handle || undefined} palette={colors}>
+function MemberRow({ member, colors, badges, copy, onRemove, onChangeRole, renderSelectPicker }) {
+  if (member.role === 'owner') return <GroupedRow label={member.name} value={member.handle || undefined} palette={colors}>
     <View style={styles.rowControls}>
-      <Badge label={roleLabel} tone={member.role === 'owner' ? 'indigo' : 'outline'} palette={badges} />
-      {member.role !== 'owner' ? <Button label={copy.remove} tone="ghost-danger"
-        onPress={() => onRemove(member.id)} palette={colors} /> : null}
+      <Badge label={copy.owner} tone="indigo" palette={badges} />
+    </View>
+  </GroupedRow>;
+  // One membership per identity: the role is edited in place with the
+  // canonical select control (platform menu where supplied, shared popover
+  // elsewhere), so a member moves between the collaborator and viewer
+  // groups without a second store or a changed row identity.
+  const roleOptions = [
+    { value: 'collaborator', label: copy.collaborator },
+    { value: 'viewer', label: copy.viewer },
+  ];
+  const roleName = `${member.name} ${copy.role}`;
+  return <GroupedRow label={member.handle ? `${member.name} · ${member.handle}` : member.name} palette={colors}>
+    <View style={styles.rowControls}>
+      {renderSelectPicker ? renderSelectPicker({ label: roleName, value: member.role, options: roleOptions, palette: colors, onChange: value => onChangeRole?.(member.id, value) })
+        : <SelectField label={copy.role} labelHidden value={member.role} options={roleOptions} palette={colors} popover
+          accessibilityLabel={roleName} triggerStyle={styles.roleTrigger}
+          triggerTextStyle={[styles.roleTriggerText, { color: colors.textSecondary }]}
+          onChange={event => onChangeRole?.(member.id, event.target.value)} />}
+      <Button label={copy.remove} tone="ghost-danger" onPress={() => onRemove?.(member.id)} palette={colors} />
     </View>
   </GroupedRow>;
 }
@@ -178,6 +201,7 @@ export function ListForm({
   collaboratorSuggestions = [],
   errors = {},
   pending = false,
+  pendingAction: suppliedPendingAction,
   canDelete = false,
   labels: suppliedLabels,
   palette,
@@ -202,6 +226,11 @@ export function ListForm({
   const tags = uniqueTags(tagText.split(','));
   const [members, setMembers] = useState(list.members || []);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const scrollRef = useRef(null);
+  // Which mutation is running, if any. `pendingAction` is the canonical
+  // prop; the legacy boolean `pending` keeps reading as a save in flight.
+  const pendingAction = suppliedPendingAction ?? (pending ? 'save' : null);
   const isPublic = visibility === 'public';
   const isLinkVisible = visibility === 'public' || visibility === 'unlisted';
   const isEdit = mode === 'edit';
@@ -209,7 +238,73 @@ export function ListForm({
   const listReference = slugPreview(publicSlug) || list.id || '';
   const currentUrl = urlPrefix && listReference ? `${urlPrefix}${listReference}` : '';
 
+  // Dirty baseline: the normalized persisted form of the initial draft,
+  // compared against the same normalization of the current draft (visibility
+  // dependent fields collapsed as submit collapses them, tags deduped, slug
+  // in its persisted form, memberships as id:role pairs). Reverting every
+  // field to its initial value is clean again; focusing or scrolling is not
+  // a change because no field value moves.
+  function snapshotOf(values) {
+    return JSON.stringify({
+      name: values.name.trim(),
+      description: values.description,
+      visibility: values.visibility,
+      publicSlug: slugPreview(values.publicSlug),
+      includeNotes: values.visibility === 'private' ? false : values.includeNotes,
+      allowRecommendations: values.visibility === 'public' ? values.allowRecommendations : false,
+      isSmart: values.isSmart,
+      tags: uniqueTags(values.tags),
+      members: values.members.map(member => `${String(member.id || member.name).toLowerCase()}:${member.role}`).sort(),
+    });
+  }
+  const baselineRef = useRef(null);
+  if (baselineRef.current === null) {
+    baselineRef.current = snapshotOf({
+      name: list.name || '',
+      description: list.description || '',
+      visibility: ['public', 'unlisted', 'private'].includes(list.visibility) ? list.visibility : 'private',
+      publicSlug: list.publicSlug || '',
+      includeNotes: !!list.includeNotes,
+      allowRecommendations: !!list.allowRecommendations,
+      isSmart: !!list.isSmart,
+      tags: list.tags || [],
+      members: list.members || [],
+    });
+  }
+  const dirty = snapshotOf({
+    name, description, visibility, publicSlug, includeNotes, allowRecommendations, isSmart, tags, members,
+  }) !== baselineRef.current;
+
+  // Every dismissal route (toolbar Cancel, close button, rail close, Escape,
+  // backdrop, swipe where the host still delivers it) comes through here:
+  // pending mutations are never interrupted, a dirty draft asks first, and
+  // a clean draft closes immediately.
+  function requestClose() {
+    if (pendingAction) return;
+    if (dirty) {
+      setDiscardOpen(true);
+      return;
+    }
+    onClose?.();
+  }
+
+  useEffect(() => {
+    if (errors.form) scrollRef.current?.scrollTo?.({ y: 0, animated: true });
+  }, [errors.form]);
+
+  // A delete that settles without closing the editor failed (success closes
+  // the editor in the consumer); drop the confirmation so the error shows.
+  const wasDeletingRef = useRef(false);
+  useEffect(() => {
+    if (pendingAction === 'delete') wasDeletingRef.current = true;
+    if (wasDeletingRef.current && !pendingAction) {
+      wasDeletingRef.current = false;
+      setConfirmDelete(false);
+    }
+  }, [pendingAction]);
+
   function submit() {
+    if (pendingAction) return;
     onSubmit?.({
       name,
       description,
@@ -231,6 +326,11 @@ export function ListForm({
     setMembers(current => current.filter(member => member.id !== id));
   }
 
+  function changeRole(id, role) {
+    if (role !== 'collaborator' && role !== 'viewer') return;
+    setMembers(current => current.map(member => member.id === id ? { ...member, role } : member));
+  }
+
   function addMember(name, role = 'collaborator') {
     const id = name.toLowerCase();
     setMembers(current => current.some(member => member.name.toLowerCase() === id)
@@ -243,38 +343,31 @@ export function ListForm({
   const title = isEdit ? copy.editTitle : copy.createTitle;
   const visibilityHelp = visibility === 'public' ? copy.publicHelp
     : visibility === 'unlisted' ? copy.unlistedHelp : copy.privateHelp;
-  // Same footer as the Collection and Tracking editors: a quiet Cancel beside
-  // the one full-width primary action, outside the scroll so it stays with
-  // the keyboard. Delete is a quiet danger action of its own, never a second primary.
+  // Fallback Dialog footer: a quiet Cancel beside the one full-width primary
+  // action, pinned by the Dialog's actions slot. The sheet path uses the
+  // editor toolbar instead (below), so no second action bar is rendered there.
   const ghostPalette = { ...colors, ghost: {
     background: 'transparent', pressed: colors.surfaceStrong, hovered: colors.surfaceStrong,
     text: colors.textSecondary, border: colors.border,
   } };
+  const submitLabel = isEdit ? copy.submitEdit : copy.submitCreate;
   const footer = <View style={[styles.footer, { borderColor: colors.border }]}>
     <View style={styles.footerButton}><Button label={copy.cancel} tone="ghost" size="lg" width="full"
-      onPress={onClose} palette={ghostPalette} /></View>
-    <View style={styles.footerButton}><Button label={isEdit ? copy.submitEdit : copy.submitCreate}
-      size="lg" width="full" busy={pending} disabled={pending} onPress={submit} palette={colors} /></View>
+      disabled={Boolean(pendingAction)} onPress={requestClose} palette={ghostPalette} /></View>
+    <View style={styles.footerButton}><Button label={submitLabel} pendingLabel={copy.saving}
+      size="lg" width="full" busy={pendingAction === 'save'} disabled={Boolean(pendingAction)} onPress={submit} palette={colors} /></View>
   </View>;
+  // One confirmation mechanism for both hosts: ConfirmDialog renders through
+  // the platform Modal, which registers with the sheet host when inside a
+  // sheet and presents as a modal on the fallback path.
   const confirm = <ConfirmDialog visible={confirmDelete} title={copy.delete}
     message={copy.deleteConfirm} confirmLabel={copy.deleteYes} cancelLabel={copy.cancel}
-    busy={pending} palette={colors} onCancel={() => setConfirmDelete(false)}
-    onConfirm={() => onDelete?.(list)} />;
-  // A modal cannot stack over the presentation sheet (the sheet's portal
-  // paints over a React Native Modal on web, and the native sheet owns its
-  // canvas), so the sheet path confirms inline, under the Delete action it
-  // came from. The fallback Dialog path uses the shared ConfirmDialog.
-  const inlineConfirm = confirmDelete ? <View style={[styles.confirm, { borderColor: colors.danger }]}>
-    <Text accessibilityLiveRegion="polite" style={[styles.confirmText, { color: colors.text }]}>
-      {copy.deleteConfirm}
-    </Text>
-    <View style={styles.confirmActions}>
-      <View style={styles.footerButton}><Button label={copy.cancel} tone="surface" size="lg" width="full" disabled={pending}
-        onPress={() => setConfirmDelete(false)} palette={colors} /></View>
-      <View style={styles.footerButton}><Button label={copy.deleteYes} tone="danger-solid" size="lg" width="full" busy={pending} disabled={pending}
-        onPress={() => onDelete?.(list)} palette={colors} /></View>
-    </View>
-  </View> : null;
+    busy={pendingAction === 'delete'} palette={colors} onCancel={() => setConfirmDelete(false)}
+    onConfirm={() => { if (!pendingAction) onDelete?.(list); }} />;
+  const discard = <ConfirmDialog visible={discardOpen} title={copy.discardTitle}
+    message={copy.discardMessage} confirmLabel={copy.discardConfirm} cancelLabel={copy.keepEditing}
+    palette={colors} onCancel={() => setDiscardOpen(false)}
+    onConfirm={() => { setDiscardOpen(false); onClose?.(); }} />;
   // The native host owns the close control. Keep one form body for both hosts:
   // the sheet scrolls it above the footer, the fallback Dialog scrolls it too.
   const body = <View style={styles.body}>
@@ -338,7 +431,7 @@ export function ListForm({
       <RowGroup palette={colors}>
         {members.filter(member => member.role !== 'viewer').map(member =>
           <MemberRow key={member.id} member={member} colors={colors} badges={badges} copy={copy}
-            onRemove={removeMember} />)}
+            onRemove={removeMember} onChangeRole={changeRole} renderSelectPicker={renderSelectPicker} />)}
         {availablePeople.length ? <View style={styles.groupPad}>
           <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{copy.addCollaborator}</Text>
           <View style={styles.chipRow}>
@@ -356,7 +449,7 @@ export function ListForm({
       <RowGroup palette={colors}>
         {members.filter(member => member.role === 'viewer').map(member =>
           <MemberRow key={member.id} member={member} colors={colors} badges={badges} copy={copy}
-            onRemove={removeMember} />)}
+            onRemove={removeMember} onChangeRole={changeRole} renderSelectPicker={renderSelectPicker} />)}
         {availablePeople.length ? <View style={styles.groupPad}>
           <View style={styles.chipRow}>
             {availablePeople.map(person => <Chip key={`view-${person.id}`} label={`+ ${person.name}`} pill
@@ -370,21 +463,36 @@ export function ListForm({
     <FormError message={errors.form} palette={colors} />
 
     {isEdit ? <View style={styles.deleteRow}>
-      <Button label={copy.delete} tone="ghost-danger" disabled={!canDelete || pending}
+      <Button label={copy.delete} pendingLabel={copy.deleting} tone="ghost-danger"
+        busy={pendingAction === 'delete'} disabled={!canDelete || Boolean(pendingAction)}
         accessibilityLabel={canDelete ? copy.delete : `${copy.delete} (${copy.owner} only)`}
         onPress={() => setConfirmDelete(true)} palette={colors} />
     </View> : null}
   </View>;
-  // The sheet measures its content, so the footer rides at the end of the
-  // scroll there (the TrackForm sheet pattern); the Dialog host has a bounded
-  // height and pins the same footer through its actions slot.
-  if (renderSheet) return renderSheet({ open: true, title, onClose, editor: true, children: <>
-    <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled
-      style={styles.sheetScroll}>{body}{inlineConfirm}{footer}</ScrollView>
-  </> });
-  return <Dialog open title={title} closeLabel={copy.close} onClose={onClose} palette={colors} actions={footer}>
+  // Sheet path: the host toolbar carries Cancel (leading) and the one
+  // primary action (trailing, or in the Duo rail), reachable at any scroll
+  // position and with the keyboard up. Every dismissal route runs through
+  // requestClose, and the host disables gesture dismissal while dirty/pending.
+  if (renderSheet) return renderSheet({
+    open: true, title, editor: true,
+    onClose: requestClose, onRequestClose: requestClose,
+    cancelLabel: copy.cancel,
+    primaryAction: {
+      label: submitLabel, pendingLabel: copy.saving,
+      busy: pendingAction === 'save', disabled: Boolean(pendingAction), onPress: submit,
+    },
+    dismissGuarded: dirty || Boolean(pendingAction),
+    children: <>
+      <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" nestedScrollEnabled
+        style={styles.sheetScroll}>{body}</ScrollView>
+      {confirm}
+      {discard}
+    </>,
+  });
+  return <Dialog open title={title} closeLabel={copy.close} onClose={requestClose} palette={colors} actions={footer}>
     {body}
     {confirm}
+    {discard}
   </Dialog>;
 }
 
@@ -400,9 +508,8 @@ const styles = StyleSheet.create({
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   rowControls: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   deleteRow: { alignItems: 'flex-start' },
-  confirm: { borderWidth: 1, borderRadius: 8, padding: 12, gap: 10, marginHorizontal: 20 },
-  confirmText: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
-  confirmActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  roleTrigger: { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
+  roleTriggerText: { fontSize: 16 },
   footer: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, borderTopWidth: 1 },
   footerButton: { flex: 1 },
 });

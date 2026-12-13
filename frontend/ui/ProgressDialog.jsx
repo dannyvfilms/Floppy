@@ -37,7 +37,7 @@ export function ProgressDialog({
   const text = { ...defaultLabels, ...labels };
   const canCancel = Boolean(model?.runKey && onCancelRewatch);
   const cancel = canCancel
-    ? <Button label={cancelling ? text.cancelling : text.cancelRewatch} tone="ghost-danger"
+    ? <Button label={text.cancelRewatch} pendingLabel={text.cancelling} tone="ghost-danger"
       busy={cancelling} disabled={cancelling} palette={colors}
       onPress={() => onCancelRewatch()} />
     : null;

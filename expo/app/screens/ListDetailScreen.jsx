@@ -275,6 +275,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   const [editOpen, setEditOpen] = useState(false);
   const [formErrors, setFormErrors] = useState({});
   const [savingForm, setSavingForm] = useState(false);
+  const [deletingForm, setDeletingForm] = useState(false);
   const [activity, setActivity] = useState({ open: false, loading: false, error: '', entries: [] });
   const [recommendations, setRecommendations] = useState({ open: false, loading: false, error: '', entries: [] });
   const [addFlow, setAddFlow] = useState(null);
@@ -926,6 +927,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   }
 
   async function submitEditForm(values) {
+    if (savingForm || deletingForm) return;
     const name = String(values.name || '').trim();
     if (!name) {
       setFormErrors({ name: 'Enter a list name.' });
@@ -981,15 +983,20 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
   }
 
   async function deleteList() {
+    if (savingForm || deletingForm) return;
+    setDeletingForm(true);
     try {
       await transport.remove({ listId: list.id });
-      setEditOpen(false);
-      setNotice(`"${list.name}" was deleted.`);
-      if (onBack) {
-        onBack();
-      }
     } catch (cause) {
       setFormErrors({ form: cause?.message || 'The list could not be deleted.' });
+      setDeletingForm(false);
+      return;
+    }
+    setDeletingForm(false);
+    setEditOpen(false);
+    setNotice(`"${list.name}" was deleted.`);
+    if (onBack) {
+      onBack();
     }
   }
 
@@ -1420,7 +1427,7 @@ export default function ListDetailScreen({ params, onBack, navigate }) {
           tagSuggestions={[]}
           collaboratorSuggestions={[]}
           errors={formErrors}
-          pending={savingForm}
+          pendingAction={deletingForm ? 'delete' : savingForm ? 'save' : null}
           canDelete={!!list.canDelete}
           palette={palette}
           onSubmit={submitEditForm}

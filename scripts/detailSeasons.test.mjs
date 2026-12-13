@@ -252,7 +252,10 @@ test('browse sheets keep their content and dismissal with exactly one host', () 
       calls += 1;
       assert.equal(sheet.open, true);
       assert.equal(sheet.title, title);
-      assert.equal(sheet.onClose, onClose);
+      // Editors route host dismissal through their guarded request handler;
+      // read-only sheets pass the consumer close straight through.
+      assert.equal(typeof sheet.onClose, 'function');
+      if (editor) assert.equal(typeof sheet.onRequestClose, 'function');
       assert.equal(Boolean(sheet.editor), editor);
       return sheet.children;
     };
@@ -265,7 +268,8 @@ test('browse sheets keep their content and dismissal with exactly one host', () 
 
 test('list editor groups the public URL, tags and members behind one primary action', () => {
   const onClose = () => {};
-  const renderSheet = sheet => sheet.children;
+  let captured;
+  const renderSheet = sheet => { captured = sheet; return sheet.children; };
   const edit = renderToStaticMarkup(React.createElement(ListForm, {
     mode: 'edit', renderSheet, onClose, canDelete: true, onSubmit() {}, onDelete() {},
     tagSuggestions: ['rainy day'],
@@ -287,8 +291,14 @@ test('list editor groups the public URL, tags and members behind one primary act
   assert.match(edit, /Collaborators[\s\S]*Mina[\s\S]*Collaborator/);
   assert.match(edit, /Shared with \(view only\)[\s\S]*Joao[\s\S]*Viewer/);
   assert.match(edit, /\+ Priya/);
-  assert.match(edit, />Save</);
-  assert.match(edit, />Cancel</);
+  // The sheet toolbar carries the one primary action and the guarded
+  // Cancel; the body itself has no competing submit bar.
+  assert.equal(captured.primaryAction.label, 'Save');
+  assert.equal(captured.primaryAction.pendingLabel, 'Saving…');
+  assert.equal(captured.cancelLabel, 'Cancel');
+  assert.equal(captured.dismissGuarded, false);
+  assert.equal(typeof captured.onRequestClose, 'function');
+  assert.doesNotMatch(edit, /<button[^>]*>\s*Save/);
   assert.match(edit, />Delete</);
   // Deletion needs its confirmation step; no inline confirm is armed yet.
   assert.doesNotMatch(edit, /Delete this list\?/);
@@ -300,7 +310,7 @@ test('list editor groups the public URL, tags and members behind one primary act
   }));
   assert.doesNotMatch(create, /Custom URL/);
   assert.doesNotMatch(create, />Delete</);
-  assert.match(create, />Create List</);
+  assert.equal(captured.primaryAction.label, 'Create List');
 });
 
 test('progress fallback uses the shared Dialog host with the cancel action in its footer', () => {

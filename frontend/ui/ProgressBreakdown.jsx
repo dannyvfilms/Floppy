@@ -118,7 +118,7 @@ export function ProgressBreakdown({ model, palette, status = 'ready', cancelling
 
     {model?.runKey && onCancelRewatch
       ? <View style={styles.cancelRow}>
-        <Button label={cancelling ? labels.cancelling : labels.cancelRewatch} tone="ghost-danger"
+        <Button label={labels.cancelRewatch} pendingLabel={labels.cancelling} tone="ghost-danger"
           busy={cancelling} disabled={cancelling} palette={colors}
           onPress={() => onCancelRewatch()} />
       </View>
