@@ -132,6 +132,27 @@ async def test_none_params_are_dropped(api_base_url):
         assert request_url.params["status"] == "Completed"
 
 
+def test_server_lifespan_closes_and_recreates_the_shared_client():
+    """A server shutdown closes the pool; the next start gets a fresh one."""
+    from starlette.testclient import TestClient
+
+    import floppy_mcp.client as client_module
+    from floppy_mcp import server
+
+    client = client_module.get_client()
+    first = client._ensure_client()
+
+    with TestClient(server.create_app()):
+        assert not first.is_closed
+
+    assert client._client is None
+    assert first.is_closed
+
+    second = client._ensure_client()
+    assert second is not first
+    assert not second.is_closed
+
+
 async def test_hosted_mode_uses_the_request_bearer_token(api_base_url, monkeypatch):
     monkeypatch.setenv("FLOPPY_MCP_HOSTED", "true")
     reset = client_module.set_request_token("caller-token")

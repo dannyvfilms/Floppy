@@ -88,7 +88,7 @@ export function copyFieldsFor(mediaType, gamePlatforms = []) {
   if (mediaType === 'game') {
     if (!gamePlatforms?.length) return GAMES_FIELDS;
     return GAMES_FIELDS.map(field => field.name === 'resolution'
-      ? { ...field, customOptions: gamePlatforms.map(value => ({ value, label: value })) }
+      ? { ...field, customOptions: gamePlatforms.map(value => ({ value, label: value })), customLabel: 'Other Platforms…', searchPlaceholder: 'Search platforms' }
       : field);
   }
   if (mediaType === 'boardgame') return BOARDGAME_FIELDS;

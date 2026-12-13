@@ -461,6 +461,7 @@ MEDIA_LIST_FILTER_PARAMS = [
             "end_date",
             "last_watched",
             "next_episode_air_date",
+            "activity_or_release",
             "time_left",
             "added",
             "updated",
@@ -511,6 +512,20 @@ MEDIA_LIST_ROOT_PARAMS = [
     ),
     *MEDIA_LIST_FILTER_PARAMS,
 ]
+
+MEDIA_LIST_INCLUDE_PARAM = OpenApiParameter(
+    name="include",
+    type=str,
+    location=OpenApiParameter.QUERY,
+    description=(
+        "Optional comma-separated extra item fields. `backdrop` adds "
+        "`results[].item.backdrop`: a 16:9 artwork URL, or null when no usable "
+        "backdrop is cached yet. Omitted means not requested. A null does not "
+        "always mean the artwork does not exist: a background warm may fill it "
+        "for a later request, so clients should use their own fallback and "
+        "avoid polling every null. Applies to the full representation."
+    ),
+)
 
 HISTORY_LIST_PARAMS = [
     OpenApiParameter(

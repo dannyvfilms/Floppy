@@ -3320,7 +3320,7 @@ def collection_copy_form_props(form, collection_fields=None):
             field_props["customOptions"] = [
                 {"value": value, "label": value} for value in platform_options
             ]
-            field_props["customLabel"] = "Custom"
+            field_props["customLabel"] = "Other Platforms…"
             field_props["searchPlaceholder"] = "Search platforms"
         fields.append(field_props)
     return {"fields": fields, "values": values, "errors": errors}

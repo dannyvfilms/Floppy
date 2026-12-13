@@ -1,3 +1,5 @@
+import { renderBrowseSheet } from '../components/AdaptivePresentationSheet';
+import { useMobileGridLayout } from '../data/useMobileGridLayout';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CollectionView } from '../../../frontend/pages/CollectionView';
 import { CollectionCopyDialog } from '../../../frontend/ui/CollectionCopies';
@@ -224,6 +226,7 @@ function buildGroups(items, limits, colors) {
 }
 
 export default function CollectionScreen({ navigate }) {
+  const mobileGridLayout = useMobileGridLayout();
   const [transport] = useState(() => createCollectionTransport());
   const signedOut = transport.mode !== 'server';
   const [entries, setEntries] = useState([]);
@@ -513,6 +516,7 @@ export default function CollectionScreen({ navigate }) {
 
   return <Screen>
     <CollectionView
+      mobileGridLayout={mobileGridLayout}
       subtitle=""
       items={visibleItems}
       groups={groups}
@@ -532,7 +536,7 @@ export default function CollectionScreen({ navigate }) {
       onLoadMore={loadMore}
       onLoadMoreGroup={loadMoreGroup}
       onOpenCopy={item => openCopy(items.find(entry => entry.id === item.id) || item)}>
-      <CollectionCopyDialog
+      <CollectionCopyDialog renderSheet={renderBrowseSheet}
         renderSelectPicker={renderSelectRowPicker}
         visible={!!selectedItem}
         item={selectedItem}

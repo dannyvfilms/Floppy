@@ -216,6 +216,16 @@ ORDERS: dict[str, Order | None] = {
         (("Copper Line", "Nightjar", "Harbor Lights", "Westward", "Fable Street", "Unknown Coast"),
          ("Westward", "Fable Street", "Unknown Coast")),
     ),
+    "activity_or_release": Order(
+        TV, "The later of last activity and the latest eligible released episode "
+        "(Harbor Lights aired today, seven days behind Nightjar; Copper Line has "
+        "watched everything released, so only its activity counts; future "
+        "episodes never promote); nothing known (Unknown Coast) last both ways.",
+        (("Copper Line", "Fable Street", "Westward", "Nightjar", "Harbor Lights", "Unknown Coast"),
+         ("Nightjar", "Harbor Lights", "Unknown Coast")),
+        (("Harbor Lights", "Nightjar", "Westward", "Fable Street", "Copper Line", "Unknown Coast"),
+         ("Fable Street", "Copper Line", "Unknown Coast")),
+    ),
 }
 # fmt: on
 

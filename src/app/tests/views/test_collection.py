@@ -1154,6 +1154,7 @@ class CollectionModalViewTest(TestCase):
         self.assertContains(response, '"customOptions"')
         self.assertContains(response, "Dreamcast")
         self.assertContains(response, "Search platforms")
+        self.assertContains(response, "Other Platforms")
 
     def test_collection_modal_existing_entry(self):
         """Test modal for existing entry list."""

@@ -27,7 +27,7 @@ from rest_framework import views as drf_views
 from rest_framework.response import Response
 
 from api.sync_projection import serialize_sync_episodes
-from app import history_cache, local_covers, metadata_utils
+from app import backdrops, history_cache, local_covers, metadata_utils
 from app.activity_builders import (
     _get_game_lengths_refresh_lock,
     _queue_game_lengths_refresh,
@@ -146,6 +146,7 @@ from .idempotency import idempotent_create
 from .schema import (
     LIBRARY_MEDIA_TYPE_PARAM,
     MEDIA_LIST_FILTER_PARAMS,
+    MEDIA_LIST_INCLUDE_PARAM,
     MEDIA_LIST_ROOT_PARAMS,
     MEDIA_TYPE_COMPLETE_PARAM,
     MEDIA_TYPE_PARAM,
@@ -869,11 +870,22 @@ class ListDetailView(drf_views.APIView):
         return Response(serialized_data, status=HTTP.OK)
 
 
+def _wants_backdrop(request):
+    """Return whether an optional extra field was requested via ``include``."""
+    for value in request.query_params.getlist("include"):
+        if "backdrop" in {token.strip() for token in value.split(",")}:
+            return True
+    return False
+
+
 # /api/v1/lists/[list_id]/items/
 class ListItemsView(drf_views.APIView):
     """List items view."""
 
-    @extend_schema(responses={200: ListItemsEnvelopeSerializer})
+    @extend_schema(
+        parameters=[MEDIA_LIST_INCLUDE_PARAM],
+        responses={200: ListItemsEnvelopeSerializer},
+    )
     def get(self, request, list_id):
         """Get items of a list."""
         user = request.user
@@ -922,6 +934,8 @@ class ListItemsView(drf_views.APIView):
         )
         for entry in serialized_data:
             entry["rank"] = ranks.get(entry.get("id"))
+        if _wants_backdrop(request):
+            backdrops.attach_list_backdrops(serialized_data)
         paginated_data["results"] = serialized_data
         return Response(paginated_data, status=HTTP.OK)
 
@@ -1140,6 +1154,8 @@ def _media_list_response(request, media_type=None):
         )
         for entry in page_entries
     ]
+    if _wants_backdrop(request):
+        backdrops.attach_list_backdrops(paginated_data["results"])
     return Response(paginated_data, status=HTTP.OK)
 
 
@@ -1149,7 +1165,7 @@ class MediaListView(drf_views.APIView):
     serializer_class = MediaSerializer
 
     @extend_schema(
-        parameters=MEDIA_LIST_ROOT_PARAMS,
+        parameters=[*MEDIA_LIST_ROOT_PARAMS, MEDIA_LIST_INCLUDE_PARAM],
         operation_id="listTrackedMedia",
         responses={200: MEDIA_LIST_REPRESENTATIONS},
     )
@@ -1165,7 +1181,11 @@ class MediaTypeListView(drf_views.APIView):
     serializer_class = MediaSerializer
 
     @extend_schema(
-        parameters=[MEDIA_TYPE_COMPLETE_PARAM, *MEDIA_LIST_FILTER_PARAMS],
+        parameters=[
+            MEDIA_TYPE_COMPLETE_PARAM,
+            *MEDIA_LIST_FILTER_PARAMS,
+            MEDIA_LIST_INCLUDE_PARAM,
+        ],
         operation_id="listTrackedMediaByType",
         responses={200: MEDIA_LIST_REPRESENTATIONS},
     )
@@ -1186,8 +1206,11 @@ class MediaTypeListView(drf_views.APIView):
                     "first success (`idempotent_replayed: true`) instead of "
                     "appending another play; the same key with a different "
                     "body returns 422 `IDEMPOTENCY_KEY_REUSED`. Records last "
-                    "24 hours. Use after a timeout or 499, when the write may "
-                    "have committed."
+                    "24 hours in the server cache, separately from the "
+                    "database write: an ordinary retry is protected, but a "
+                    "cache flush/restart or a crash after the write commits "
+                    "can still allow a duplicate. Read the item's history "
+                    "after an uncertain outcome."
                 ),
             ),
         ],
@@ -1214,7 +1237,11 @@ class MediaTypeListView(drf_views.APIView):
         Send an `Idempotency-Key` header to make a retry safe: repeating the
         same key and body replays the first success (header
         `Idempotent-Replayed: true` and `idempotent_replayed: true` in the body) instead of appending another play. The
-        same key with a different body is refused with 422.
+        same key with a different body is refused with 422. The receipt is
+        cache-backed for 24 hours and separate from the database write, so it
+        protects an ordinary retry but not a cache flush/restart or a crash
+        after the write commits; read the item's history after an uncertain
+        outcome.
 
         `progress` set here (and returned by every media/history endpoint) is
         always this one consumption's own value, never a sum across a user's

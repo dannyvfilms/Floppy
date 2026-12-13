@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
-  BottomSheet, Button, Host, HStack, Image, List, Menu, NavigationStack, Picker, Text, Toggle, useNativeState,
+  BottomSheet, Button, ContentUnavailableView, Host, HStack, Image, List, Menu, NavigationStack, Picker, Text, Toggle, Toolbar, ToolbarItem, useNativeState,
 } from '@expo/ui/swift-ui';
 import {
-  searchable,
+  navigationTitle, searchable,
   buttonStyle, font, foregroundStyle, frame, lineLimit, menuActionDismissBehavior, minimumScaleFactor, pickerStyle, tag,
 } from '@expo/ui/swift-ui/modifiers';
 import { filterDropdownOptions } from '../../../frontend/ui/dropdownMetrics';
@@ -34,13 +34,21 @@ export function renderSelectRowPicker({ label = 'Calendar Type', value, options,
   </Host>;
 }
 
-function CustomSearchPicker({ label, value, options, onChange, palette, customOptions, customLabel = 'Custom', searchPlaceholder = 'Search' }) {
+// The expanded catalog is a native searchable list in a sheet (the selection family's "searchable selection"
+// pattern; docs/architecture/ui-modernization.md, "Menu and selection layout contract"). Selection is a native
+// inline Picker, so the system owns the checkmark gutter: every row keeps its label in place whether or not it is
+// chosen. A Close button leads the toolbar; swiping the sheet down also dismisses it. Choosing, closing or
+// swiping never touches the parent editor's draft: only a choice calls `onChange`, and only for this field.
+function CustomSearchPicker({ label, value, options, onChange, palette, customOptions, customLabel = 'More…',
+  searchPlaceholder = 'Search', emptyLabel = 'No results' }) {
   const [sheet, setSheet] = useState(false);
   const [query, setQuery] = useState('');
   const text = useNativeState('');
   const choices = useMemo(() => filterDropdownOptions(customOptions, query), [customOptions, query]);
   const selected = options.find(option => option.value === value) || customOptions.find(option => option.value === value);
   const shown = selected?.displayLabel ?? (selected?.value ? selected.label : 'Select');
+  // A value chosen from the expanded list shows, checked, at the top of the menu that opened it.
+  const expanded = value && !options.some(option => option.value === value) ? customOptions.find(option => option.value === value) : null;
   const close = () => { setSheet(false); setQuery(''); text.value = ''; };
   return <Host matchContents>
     <Menu modifiers={[buttonStyle('plain')]}
@@ -49,18 +57,25 @@ function CustomSearchPicker({ label, value, options, onChange, palette, customOp
         <Image systemName="chevron.up.chevron.down" size={13} color={palette.textSecondary} />
       </HStack>}>
       <Picker label={label} selection={value} onSelectionChange={onChange} modifiers={[pickerStyle('inline')]}>
-        {options.map(option => <Text key={option.value} modifiers={[tag(option.value)]}>{option.label}</Text>)}
+        {[...(expanded ? [expanded] : []), ...options].map(option => <Text key={option.value} modifiers={[tag(option.value)]}>{option.label}</Text>)}
       </Picker>
       <Button label={customLabel} systemImage="chevron.right" onPress={() => setSheet(true)} />
     </Menu>
     <BottomSheet isPresented={sheet} onIsPresentedChange={open => (open ? setSheet(true) : close())}>
       <NavigationStack>
-        <List modifiers={[searchable(text, { prompt: searchPlaceholder, placement: 'navigationBarDrawer', onChange: setQuery })]}>
-          {choices.map(option => <Button key={option.value} label={option.label}
-            systemImage={option.value === value ? 'checkmark' : undefined}
-            modifiers={[buttonStyle('plain'), foregroundStyle(palette.text)]}
-            onPress={() => { onChange(option.value); close(); }} />)}
-        </List>
+        <Toolbar>
+          <List modifiers={[navigationTitle(label), searchable(text, { prompt: searchPlaceholder, placement: 'navigationBarDrawer', onChange: setQuery })]}>
+            {choices.length
+              ? <Picker label={label} selection={value} modifiers={[pickerStyle('inline')]}
+                onSelectionChange={next => { onChange(next); close(); }}>
+                {choices.map(option => <Text key={option.value} modifiers={[tag(option.value)]}>{option.label}</Text>)}
+              </Picker>
+              : <ContentUnavailableView title={emptyLabel} systemImage="magnifyingglass" />}
+          </List>
+          <Toolbar.Content>
+            <ToolbarItem placement="cancellationAction"><Button label="Close" systemImage="xmark" onPress={close} /></ToolbarItem>
+          </Toolbar.Content>
+        </Toolbar>
       </NavigationStack>
     </BottomSheet>
   </Host>;

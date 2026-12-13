@@ -130,15 +130,59 @@ class AnimeMappingSnapshotTests(SimpleTestCase):
             )
 
     def test_resolve_provider_id_rejects_ambiguous_mapping(self):
+        snapshot = anime_mapping.load_mapping_snapshot(
+            {
+                "a": {"mal_id": "199", "imdb_id": "tt0000001"},
+                "b": {"mal_id": "199", "imdb_id": "tt0000002"},
+            }
+        )
         with patch.object(
             anime_mapping,
-            "find_entries_for_mal_id",
-            return_value=[
-                {"mal_id": "199", "imdb_id": "tt0000001"},
-                {"mal_id": "199", "imdb_id": "tt0000002"},
-            ],
+            "load_mapping_snapshot",
+            return_value=snapshot,
         ):
             self.assertIsNone(anime_mapping.resolve_provider_id("199", "imdb"))
+
+    @override_settings(TESTING=False)
+    def test_cached_snapshot_does_not_download_when_cold(self):
+        """A cold cache returns nothing instead of fetching the mapping."""
+        cache.clear()
+        anime_mapping._IN_MEMORY_SNAPSHOT = None
+        with patch(
+            "integrations.anime_mapping.services.api_request"
+        ) as request:
+            self.assertIsNone(anime_mapping.cached_mapping_snapshot())
+            self.assertIsNone(
+                anime_mapping.resolve_provider_series_id(
+                    "1", "tmdb", allow_download=False
+                )
+            )
+        request.assert_not_called()
+
+    @override_settings(TESTING=False)
+    def test_cached_snapshot_uses_an_already_cached_snapshot(self):
+        cache.clear()
+        anime_mapping._IN_MEMORY_SNAPSHOT = None
+        snapshot = anime_mapping.load_mapping_snapshot(
+            {"show": {"mal_id": "1", "tmdb_show_id": "10"}}
+        )
+        cache.set(
+            anime_mapping._snapshot_cache_key(
+                anime_mapping.APPROVED_REVISION,
+                anime_mapping.APPROVED_DIGEST,
+            ),
+            anime_mapping._snapshot_payload(snapshot),
+        )
+        with patch(
+            "integrations.anime_mapping.services.api_request",
+            side_effect=AssertionError("must not download"),
+        ):
+            cached = anime_mapping.cached_mapping_snapshot()
+            resolved = anime_mapping.resolve_provider_series_id(
+                "1", "tmdb", allow_download=False
+            )
+        self.assertEqual(cached.entry_count, snapshot.entry_count)
+        self.assertEqual(resolved, "10")
 
     @tag("slow", "benchmark")
     def test_mal_index_lookup_is_bounded_for_large_mapping(self):

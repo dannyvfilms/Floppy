@@ -3,7 +3,7 @@ import { Icon } from './Icon';
 import { Title } from './Title';
 import { Modal } from './Modal';
 import { DropdownBackItem, DropdownField, DropdownItem, DropdownMenu } from './DropdownMenu';
-import { filterDropdownOptions, toggleDropdownSelection } from './dropdownMetrics';
+import { dropdownRowLayout, filterDropdownOptions, toggleDropdownSelection } from './dropdownMetrics';
 import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -65,13 +65,16 @@ export function SelectField({
   labelStyle,
   popover = false,
   multiple = false,
-  // Opt-in searchable submenu: a Custom row at the foot of the first level
+  // Opt-in searchable expansion: a row at the foot of the first level (`customLabel`, e.g. "Other Platforms…")
   // opens a second level listing these choices (strings or {value,label})
   // behind a search field. Choosing one sets the field to that actual value;
-  // Custom itself is never a value. Other selects are unchanged.
+  // the expansion row itself is never a value. Other selects are unchanged.
   customOptions = [],
-  customLabel = 'Custom',
-  searchPlaceholder = 'Search platforms',
+  customLabel = 'More…',
+  searchPlaceholder = 'Search',
+  emptyLabel = 'No results',
+  // Drawn in the icon slot of a row that has no `icon` while a peer row has one (identity-logo selectors).
+  fallbackIcon,
 }) {
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState(null);
@@ -102,31 +105,32 @@ export function SelectField({
     if (!multiple) closePicker();
   }
 
+  // One layout for every level: the selection gutter is reserved on each row whether or not it is checked,
+  // and the icon slot on each row when any peer has an identity logo (`dropdownRowLayout`).
+  const layout = dropdownRowLayout([...options, ...customChoices]);
+  const row = (option, active, key = option.value) => <DropdownItem key={key} label={option.label} icon={option.icon}
+    fallbackIcon={fallbackIcon} accessibilityRole={multiple ? 'checkbox' : 'radio'} checked={active}
+    disabled={option.disabled || disabled} palette={colors} onPress={() => choose(option)} {...layout} />;
+
   const customRow = hasCustom ? <DropdownItem key="__custom" label={customLabel} chevron palette={colors}
-    onPress={() => setLevel('custom')} /> : null;
+    onPress={() => setLevel('custom')} selectionGutter iconSlot={layout.iconSlot} /> : null;
+  const customResults = hasCustom ? filterDropdownOptions(customChoices, query) : [];
   const customLevel = hasCustom ? <>
     <DropdownBackItem label={label} palette={colors} onPress={() => setLevel('root')} />
     <DropdownField accessibilityLabel={searchPlaceholder} placeholder={searchPlaceholder}
       value={query} onChangeText={setQuery} palette={colors} />
     <ScrollView keyboardShouldPersistTaps="handled" style={styles.customResults}>
-      {filterDropdownOptions(customChoices, query).map(option =>
-        <DropdownItem key={option.value} accessibilityRole="radio" label={option.label}
-          checked={option.value === value} disabled={option.disabled} palette={colors}
-          onPress={() => choose(option)} />)}
+      {customResults.length ? customResults.map(option => row(option, option.value === value))
+        : <Text accessibilityRole="text" style={[styles.empty, { color: colors.textMuted }]}>{emptyLabel}</Text>}
     </ScrollView>
   </> : null;
 
-  const choices = options.map(option => {
-    const active = multiple ? selectedValues.includes(option.value) : option.value === value;
-    return <Pressable key={option.value} accessibilityRole={multiple ? 'checkbox' : 'radio'}
-      accessibilityLabel={option.label} aria-checked={active} accessibilityState={{ checked: active, disabled: option.disabled || disabled }}
-      disabled={option.disabled || disabled} onPress={() => choose(option)}
-      style={({ pressed }) => [styles.option, active && { backgroundColor: colors.surfaceStrong },
-        pressed && !option.disabled && { backgroundColor: colors.surfaceMuted }, option.disabled && { opacity: 0.5 }]}>
-      <Text style={[styles.optionText, { color: active ? colors.text : colors.textSecondary }]}>{option.label}</Text>
-      {active ? <Text style={[styles.check, { color: colors.accent }]}>✓</Text> : null}
-    </Pressable>;
-  });
+  // A value chosen from the expanded list is not one of the first-level options; show it there, checked, so the
+  // current choice is always visible and checked in the level that opened.
+  const expanded = hasCustom && value && !options.some(option => option.value === value)
+    ? customChoices.find(option => option.value === value) : null;
+  const choices = [...(expanded ? [expanded] : []), ...options].map(option =>
+    row(option, multiple ? selectedValues.includes(option.value) : option.value === value));
 
   return <View style={styles.field} testID={testID}>
     {!labelHidden && <Text nativeID={labelId} style={[styles.label, { color: colors.textMuted }, colors.preferenceCards && { fontSize: 14, lineHeight: 19 }, labelStyle]}>{label}</Text>}
@@ -209,7 +213,7 @@ const styles = StyleSheet.create({
   chevron: { fontSize: 14 },
   error: { fontSize: 12, lineHeight: 17 },
   overlay: { flex: 1, justifyContent: 'center', padding: 16 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.55)' },
+  backdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0, 0, 0, 0.55)' },
   dialog: { width: '100%', maxWidth: 300, alignSelf: 'center', maxHeight: '80%',
     borderWidth: 1, borderRadius: 12, paddingVertical: 8 },
   dialogHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingBottom: 8 },
@@ -218,7 +222,5 @@ const styles = StyleSheet.create({
   closeText: { fontSize: 13, fontWeight: '600' },
   options: { maxHeight: 420 },
   customResults: { maxHeight: 420, flexShrink: 1 },
-  option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingVertical: 11 },
-  optionText: { flexShrink: 1, fontSize: 14 },
-  check: { fontSize: 14, fontWeight: '700' },
+  empty: { fontSize: 14, paddingHorizontal: 16, paddingVertical: 12 },
 });

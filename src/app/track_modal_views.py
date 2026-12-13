@@ -1,7 +1,7 @@
 import json
 import logging
 from contextlib import suppress
-from datetime import UTC, date
+from datetime import date
 from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
 
@@ -2025,139 +2025,22 @@ def track_modal(
                 runtime_minutes=(episode.duration // 60) if episode.duration else None,
             )
 
-            # Create adapter objects to match template expectations
-            class PodcastEpisodeAdapter:
-                """Adapter to make PodcastEpisode work like Track in template."""
+            from app.podcast_views import (
+                PodcastEpisodeAdapter,
+                PodcastShowAdapter,
+                completed_plays_by_podcast_id,
+                podcast_history_wrapper,
+            )
 
-                def __init__(self, episode):
-                    self.title = episode.title
-                    self.track_number = episode.episode_number
-                    self.duration_formatted = (
-                        helpers.seconds_to_clock(episode.duration)
-                        if episode.duration
-                        else None
-                    )
-                    self.runtime_minutes = (
-                        episode.duration // 60 if episode.duration else ""
-                    )
-                    self.musicbrainz_recording_id = None  # Not used for podcasts
-                    self.id = episode.id
-                    self.published = episode.published  # For "Published date" button
-                    self.episode_uuid = (
-                        episode.episode_uuid
-                    )  # For form submission when music is None
-
-            class PodcastShowAdapter:
-                """Adapter to make PodcastShow work like Album in template."""
-
-                def __init__(self, show):
-                    self.image = show.image or settings.IMG_NONE
-                    self.release_date = None  # Podcasts don't have release dates
-                    self.id = show.id
-
-            # Create a wrapper object that aggregates history from all podcast entries
-            # This allows the template to show all history records like music does
             if all_podcasts:
-                # Aggregate all history records from all podcast entries
-                # Only include history records with end_date (completed plays)
-                all_history = []
-                for podcast in all_podcasts:
-                    # Only include history records with end_date (completed plays)
-                    history = podcast.plays.filter(end_date__isnull=False)
-                    # Convert queryset to list if needed to ensure proper evaluation
-                    if hasattr(history, "__iter__") and not isinstance(
-                        history, (list, tuple)
-                    ):
-                        history = list(history)
-                    all_history.extend(history)
-
-                # Sort by end_date descending (most recent first) for display
-                # The template filter will re-sort if needed
-                all_history.sort(
-                    key=lambda x: x.end_date or datetime.min.replace(tzinfo=UTC),
-                    reverse=True,
+                plays_by_podcast_id = completed_plays_by_podcast_id(
+                    {podcast.id for podcast in all_podcasts},
                 )
-
-                class PodcastHistoryWrapper:
-                    """Wrapper to aggregate history from multiple Podcast entries."""
-
-                    def __init__(self, podcasts, item, history_list):
-                        self.item = item
-                        self.id = podcasts[0].id if podcasts else 0
-                        self._podcasts = podcasts
-                        self._history_list = history_list
-                        in_progress_entry = next(
-                            (entry for entry in podcasts if not entry.end_date),
-                            None,
-                        )
-                        self.in_progress_instance_id = (
-                            in_progress_entry.id if in_progress_entry else None
-                        )
-
-                    @property
-                    def completed_play_count(self):
-                        """Return count of completed plays (history records with end_date)."""
-                        # Since we already filtered all_history to only include records with end_date,
-                        # we can just count the length of the filtered history_list
-                        return len(self._history_list)
-
-                    @property
-                    def has_in_progress_entry(self):
-                        return bool(self.in_progress_instance_id)
-
-                    @property
-                    def history(self):
-                        """Return a queryset-like object that aggregates all history."""
-
-                        class HistoryProxy:
-                            def __init__(self, history_list):
-                                self._history = history_list
-
-                            def all(self):
-                                return self._history
-
-                            def count(self):
-                                return len(self._history)
-
-                            def filter(self, **kwargs):
-                                # Simple filtering for history_user
-                                if "history_user" in kwargs:
-                                    user = kwargs["history_user"]
-                                    filtered = [
-                                        h
-                                        for h in self._history
-                                        if getattr(h, "history_user", None) == user
-                                        or getattr(h, "history_user", None) is None
-                                    ]
-                                    return HistoryProxy(filtered)
-                                return self
-
-                            def order_by(self, order):
-                                # Re-sort based on order string (e.g., 'end_date' or '-end_date')
-                                if order == "end_date":
-                                    sorted_list = sorted(
-                                        self._history,
-                                        key=lambda x: (
-                                            x.end_date
-                                            or datetime.min.replace(tzinfo=UTC)
-                                        ),
-                                    )
-                                elif order == "-end_date":
-                                    sorted_list = sorted(
-                                        self._history,
-                                        key=lambda x: (
-                                            x.end_date
-                                            or datetime.min.replace(tzinfo=UTC)
-                                        ),
-                                        reverse=True,
-                                    )
-                                else:
-                                    sorted_list = self._history
-                                return HistoryProxy(sorted_list)
-
-                        return HistoryProxy(self._history_list)
-
-                podcast = PodcastHistoryWrapper(all_podcasts, item, all_history)
+                podcast = podcast_history_wrapper(
+                    all_podcasts,
+                    item,
+                    plays_by_podcast_id,
+                )
             else:
                 podcast = _DummyPodcastWrapper(item)
 
