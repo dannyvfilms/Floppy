@@ -149,6 +149,10 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--v-signed);cursor:
       <div><dt>Page tree</dt><dd>Each page lists every file reachable from its native screen (and shared view), following <span class="mono">.native</span>/<span class="mono">.ios</span> variants as Metro does. Other pages' screens are not followed. Sign-offs apply to the file, so one sign-off counts on every page that uses it.</dd></div>
     </dl>
   </details>
+  <details class="how" id="interactions">
+    <summary>Component gallery and interaction inventory <span id="debt"></span></summary>
+    <iframe title="Component gallery and interaction inventory" style="width:100%;height:640px;border:0;border-radius:10px;margin-top:12px" srcdoc="/*GALLERY*/"></iframe>
+  </details>
   <div id="groups"></div>
   <p class="muted" id="foot" style="font-size:12px"></p>
 </div>
@@ -161,7 +165,11 @@ let DATA = /*DATA*/null;
 (function(){
 let F=[], P={};
 let signed=new Map();
-function load(d){DATA=d;P=d.pages;F=d.files.map((a,i)=>({i,path:a[0],name:a[0].split('/').pop(),kind:a[1],loc:a[2],layer:a[3],own:a[4],onWeb:a[5],uses:a[6],reg:a[7],ver:a[8],ev:a[9],purpose:a[10],variants:a[11],usedBy:a[12],signoff:a[13]}));signed=new Map(F.filter(f=>f.signoff).map(f=>[f.path,f.signoff]))}
+function load(d){
+  window.dashboardInventory=d.interactions;
+  document.querySelector('#debt').textContent=' · '+d.interactions.rows.reduce((sum,r)=>sum+r.findings.length,0)+' candidates';
+  document.querySelector('#interactions iframe').contentWindow?.showInventory?.(d.interactions);
+  DATA=d;P=d.pages;F=d.files.map((a,i)=>({i,path:a[0],name:a[0].split('/').pop(),kind:a[1],loc:a[2],layer:a[3],own:a[4],onWeb:a[5],uses:a[6],reg:a[7],ver:a[8],ev:a[9],purpose:a[10],variants:a[11],usedBy:a[12],signoff:a[13]}));signed=new Map(F.filter(f=>f.signoff).map(f=>[f.path,f.signoff]))}
 load(DATA);
 const KINDS=[['rn','React Native','k-rn'],['neutral','Neutral composition','k-neutral'],['mixed','Mixed / DOM','k-mixed'],['dom','DOM only','k-dom'],['logic','Logic / data','k-logic']];
 const OWNS=[['shared','Shared with web','o-shared'],['shared-native-only','Frontend, native only','o-fe'],['native-reused','Reused native','o-reused'],['native-unique','Unique native','o-unique']];
@@ -240,9 +248,10 @@ function renderGroups(){
 function pageRow(k){
   const p=P[k], list=pageFiles(k), open=openPage===k;
   const noNative=!p.f.length;
+  const debt=DATA.interactions.rows.reduce((sum,row)=>sum+(row.screens.includes(k)?row.findings.length:0),0);
   const pill=p.status==='shared'?'<span class="pill shared">Shared view</span>':'<span class="pill legacy">Legacy page</span>';
   const web=p.serverOwned?'<span class="pill" title="No web React adapter: the browser page is server-rendered">Web: server-owned</span>':'';
-  return '<button class="row" data-page="'+k+'" aria-expanded="'+open+'" id="r-'+k+'"><div class="pname"><strong>'+esc(p.label)+pill+web+'</strong><span class="mono">'+esc(p.route)+'</span></div>'+
+  return '<button class="row" data-page="'+k+'" aria-expanded="'+open+'" id="r-'+k+'"><div class="pname"><strong>'+esc(p.label)+pill+web+'</strong><span class="mono">'+esc(p.route)+' · '+debt+' candidates</span></div>'+
     (noNative?'<div class="bcell muted" style="grid-column:2 / 5">No native implementation of its own: Sidebar settings has no native view yet.</div>':bars(list))+'<span class="chev" aria-hidden="true">›</span></button>'+(open?detail(k):'');
 }
 function famOf(f){return f.reg||LAYER[f.layer]||f.layer}
@@ -306,12 +315,12 @@ document.addEventListener('input',e=>{const t=e.target; if(t.id&&t.id.startsWith
 
 /* ---- boot ---- */
 renderAll();
-const live=location.protocol.startsWith('http');
+const live=/*LIVE*/false;
 async function refresh(){
-  try{const r=await fetch('/data.json',{cache:'no-store'}); if(!r.ok) throw 0; const d=await r.json(); if(d.source!==DATA.source||JSON.stringify(d.files)!==JSON.stringify(DATA.files)||JSON.stringify(d.pages)!==JSON.stringify(DATA.pages)){load(d); renderAll(); toast('Updated from the repo')} const un=d.unplaced||[]; $('#banner').hidden=false; $('#banner').textContent='Live: '+d.source+'. Updates when this branch moves.'+(un.length?' Sign-off lines name files that are on no page tree: '+un.join(', ')+'.':''); $('#banner').classList.toggle('warn',un.length>0)}
+  try{const r=await fetch('/data.json',{cache:'no-store'}); if(!r.ok) throw 0; const d=await r.json(); if(d.source!==DATA.source||JSON.stringify(d.interactions)!==JSON.stringify(DATA.interactions)||JSON.stringify(d.files)!==JSON.stringify(DATA.files)||JSON.stringify(d.pages)!==JSON.stringify(DATA.pages)){load(d); renderAll(); toast('Updated from the repo')} const un=d.unplaced||[]; $('#banner').hidden=false; $('#banner').textContent='Live: '+d.source+'. Updates when this branch moves.'+(un.length?' Sign-off lines name files that are on no page tree: '+un.join(', ')+'.':''); $('#banner').classList.toggle('warn',un.length>0)}
   catch(e){$('#banner').hidden=false; $('#banner').textContent='Live rescan stopped. Restart with python3 scripts/expo_dashboard.py --serve.'; $('#banner').classList.add('warn')}
 }
-if(live){refresh(); setInterval(refresh,4000)} else {$('#banner').hidden=false; $('#banner').textContent='Snapshot of '+DATA.source+', generated '+DATA.generated+'. Re-run scripts/expo_dashboard.py to refresh, or use --serve for a live view.'}
+if(live){const tick=()=>refresh().finally(()=>setTimeout(tick,4000)); tick()} else {$('#banner').hidden=false; $('#banner').textContent='Snapshot of '+DATA.source+', generated '+DATA.generated+'. Re-run scripts/expo_dashboard.py to refresh, or use --serve for a live view.'}
 })();
 </script>
 

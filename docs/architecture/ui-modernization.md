@@ -22,6 +22,10 @@ component or old screenshot alone is insufficient precedent.
    `UI_ARCH_BASE=origin/latest npm run check:ui-architecture` (use the parent branch
    for a stack), then run the existing parity, asset and test gates.
 
+Try the [interactive gallery](../ui/expo-dashboard.md#component-gallery-and-interaction-inventory)
+before editing. Match the catalog’s `gallery` key on Expo and web. A family
+without a live example still points to its production consumer.
+
 ### Find existing debt and verify selection
 
 Run `npm run ui:inventory` for the checkout. Add `-- --family group --screen home`

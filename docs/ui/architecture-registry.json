@@ -30,6 +30,7 @@
       "avoid": "Window-sized grids, handwritten status bar padding"
     },
     "group": {
+      "gallery": "group",
       "search": ["manage episodes", "management", "form", "list", "section", "preferences"],
       "successor": {
         "frontend/ui/GroupedRows.jsx": [
@@ -55,6 +56,7 @@
       "avoid": "Local row borders, raw TextInput or Switch, hand drawn checkmarks"
     },
     "selection": {
+      "gallery": "group",
       "search": ["context menu", "radio", "checkbox", "more", "ellipsis", "sort", "filter"],
       "owners": {
         "frontend/ui/SelectField.jsx": [
@@ -72,6 +74,7 @@
       "avoid": "Fixed anchors, radio Pressables, raw select"
     },
     "action": {
+      "gallery": "feedback",
       "search": ["save", "add episode", "editor footer", "buttons", "actions"],
       "owners": {
         "frontend/ui/Button.jsx": [
@@ -132,6 +135,7 @@
       "avoid": "Raw date inputs, custom calendars, ISO text field"
     },
     "rating": {
+      "gallery": "rating",
       "owners": {
         "frontend/ui/RatingCriteriaSheet.jsx": [
           "RatingCriteriaSheet"
@@ -149,6 +153,7 @@
       "avoid": "Local stars or numeric keyboard as a picker"
     },
     "markdown": {
+      "gallery": "rating",
       "search": ["private notes", "formatting", "editor"],
       "owners": {
         "frontend/ui/MarkdownNotes.jsx": [
@@ -190,6 +195,7 @@
       "avoid": "Cloned card, full-window width"
     },
     "feedback": {
+      "gallery": "feedback",
       "owners": {
         "frontend/ui/MediaCardFormControls.jsx": [
           "FormError",
@@ -206,6 +212,40 @@
     }
   },
   "universal": {
+    "frontend/ui/InteractionGallery.jsx": {
+      "components": [
+        "InteractionGallery",
+        "InteractionInventory",
+        "InteractionExplorer"
+      ],
+      "register": "FORM-CONTROLS",
+      "design": {
+        "kind": "composition",
+        "families": [
+          "group",
+          "selection",
+          "rating",
+          "markdown",
+          "action",
+          "feedback"
+        ],
+        "reuse": "Production grouped rows, SelectField, RatingStars, MarkdownNotes, FormSaveBar and form feedback with in-memory values."
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium offline report exercised grouped input, Markdown preview, retry, pending and screen filters at 390 and 1200 pixels."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16 Pro and Duo cover showed grouped editing, rating with notes and retry. Inventory belongs to the browser report."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 showed grouped editing, rating with notes and retry. Inventory belongs to the browser report."
+        }
+      }
+    },
     "frontend/settings/HomeColorInput.jsx": {
       "components": [
         "HomeColorInput"
@@ -6968,6 +7008,10 @@
     }
   },
   "web_adapters": {
+    "frontend/ui/mountInteractionGallery.web.js": {
+      "register": "FORM-CONTROLS",
+      "purpose": "Mount the Expo dashboard explorer using browser theme tokens, Markdown preview and the static report."
+    },
     "frontend/settings/mountHomeScreen.jsx": {
       "register": "SET-HOME",
       "purpose": "Browser adapter for the shared Home screen editor: theme colours, list search and filter-field requests, and the Django form post that saves the page."
