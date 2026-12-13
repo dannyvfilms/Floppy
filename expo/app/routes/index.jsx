@@ -5,6 +5,7 @@ import RailPreview from './rail-preview';
 import SearchPreview from './search-preview';
 import SheetPreview from './sheet-preview';
 import ListPreview from './list-preview';
+import BrowsePreview from './browse-preview';
 import LibraryPreview from './library-preview';
 
 export default function Index() {
@@ -12,6 +13,7 @@ export default function Index() {
   // component instance), so navigation state is kept.
   const [, setVersion] = useState(0);
   useEffect(() => subscribeTheme(() => setVersion(count => count + 1)), []);
+  if (process.env.EXPO_PUBLIC_BROWSE_PREVIEW) return <BrowsePreview scene={process.env.EXPO_PUBLIC_BROWSE_PREVIEW} />;
   if (process.env.EXPO_PUBLIC_SEARCH_PREVIEW === '1') return <SearchPreview />;
   if (['1', 'grouped', 'discover'].includes(process.env.EXPO_PUBLIC_SHEET_PREVIEW)) return <SheetPreview />;
   if (process.env.EXPO_PUBLIC_LIST_PREVIEW === '1') return <ListPreview />;
