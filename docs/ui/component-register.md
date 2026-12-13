@@ -1,5 +1,9 @@
 # UI component register
 
+Select the canonical interaction with `npm run ui:find` before using the rollout
+entries below. The [interaction contract](../architecture/ui-modernization.md#interaction-contract-required-before-ui-edits)
+governs new work. Coexisting implementations are migration inventory.
+
 For Expo versus PWA page status and remaining work, see the
 [Expo parity audit](expo-parity-audit.md) and the [Expo build dashboard](expo-dashboard.md).
 

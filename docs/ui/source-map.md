@@ -1,5 +1,10 @@
 # UI source ownership map
 
+For interaction ownership run `npm run ui:find`. The [registry](architecture-registry.json)
+maps each family to the implementation and a live consumer. Follow the
+[selection workflow](../architecture/ui-modernization.md#interaction-contract-required-before-ui-edits)
+before tracing a route below.
+
 [Component contracts and statuses](component-register.md) explain each stable ID.
 Each path has one primary owner; cross-family consumption is described in the
 register. Ownership does not mean every member can share one native renderer.

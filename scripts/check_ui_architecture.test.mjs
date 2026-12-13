@@ -200,3 +200,147 @@ test('native error-report adapter resolves shared presentation without a self-im
   assert.ok(metafile.inputs['frontend/errors/ErrorReportPanel.jsx'],
     'the native adapter must bundle the shared traceback panel');
 });
+
+import { addedConstructions, addedTemplateControls, designDecisionErrors, parseRegistry, selectionEvidence, validatePatterns, verifySelection } from './ui_patterns.mjs';
+
+const controlDebt = (after, before = '', file = 'expo/app/screens/Example.jsx') =>
+  addedConstructions(before, after, file).map(f => f.id);
+
+test('design ownership follows aliases, factories, wrappers and platform files', () => {
+  const forms = [
+    "export {Modal as Overlay} from 'react-native'",
+    "import { Modal as Pop } from 'react-native'; export const Wrap = () => <Pop/>",
+    "import * as RN from 'react-native'; const Pop = RN.Modal; const v = <Pop/>",
+    "const {Modal: Pop} = require('react-native'); const v = <Pop/>",
+    "import React from 'react'; import * as RN from 'react-native'; React.createElement(RN.Modal)",
+    "import {Modal as Host} from '../ui/Modal'; function Local() { return <Host/> }",
+  ];
+  for (const file of ['frontend/ui/Other.jsx','frontend/ui/Other.web.jsx','expo/app/screens/Other.ios.jsx']) {
+    for (const src of forms) assert.deepEqual(controlDebt(src,'',file), ['sheet']);
+  }
+  assert.deepEqual(controlDebt('const v = <AdaptivePresentationSheet><View><Pressable onPress={open}><Text>Item</Text></Pressable></View></AdaptivePresentationSheet>'), []);
+});
+
+test('ratchet is per file and occurrence, insensitive to comments and formatting', () => {
+  const old = 'const v = <Switch value={a}/>';
+  assert.deepEqual(controlDebt('// old\nconst v=<Switch value={a} />', old), []);
+  assert.deepEqual(controlDebt(old + ';const extra=<Switch value={a}/>', old), ['group']);
+  assert.deepEqual(controlDebt('const v = <Switch value={b}/>', old), ['group']);
+  assert.deepEqual(controlDebt('', old), []);
+  assert.deepEqual(controlDebt(old, '', 'frontend/ui/CollectionCopies.jsx'), []);
+});
+
+test('reject music tracking, picker, footer and confirmation duplicates', () => {
+  assert.deepEqual(controlDebt('function Another({score,notes,status}) {return <View><RatingStars/><MarkdownNotes/></View>}'), ['tracking']);
+  assert.deepEqual(controlDebt('const v=<DateTimePicker trackTime={false}/>'), ['date']);
+  assert.deepEqual(controlDebt('const v=<View><Button tone="surface"/><Button busy={saving}/></View>'), ['action']);
+  assert.deepEqual(controlDebt('const v=<><Button/><Button tone="danger-solid"/></>'), ['confirmation']);
+  assert.deepEqual(controlDebt("import {Pressable as Option} from 'react-native'; const v=<Option accessibilityState={{selected}}/>"), ['selection']);
+  assert.deepEqual(controlDebt('const v=<Button tone="primary" size="sm"/>'), ['action']);
+  assert.deepEqual(controlDebt('const v=<Button style={css}/>'), ['action']);
+  assert.deepEqual(controlDebt('const v=<TrackDialog renderSheet={renderSheet}/>'), []);
+});
+
+test('web and server controls follow the same interaction contract', () => {
+  assert.deepEqual(controlDebt('const v=<input type="date"/>'), ['date']);
+  assert.deepEqual(controlDebt('window.confirm(message)'), ['confirmation']);
+  const old = '<button>Old</button>';
+  assert.deepEqual(addedTemplateControls(old, old + '<!-- <select> --><input type="hidden">'), []);
+  assert.deepEqual(addedTemplateControls(old, old + old + '<dialog></dialog>').map(([id]) => id), ['action','sheet']);
+});
+
+test('catalog ownership, consumer references and explicit PR selection are required', () => {
+  const {patterns} = parseRegistry(readFileSync('docs/ui/architecture-registry.json','utf8'));
+  assert.deepEqual(validatePatterns(patterns, patterns), []);
+  assert.deepEqual(verifySelection('UI families: sheet, tracking', patterns), []);
+  assert.ok(verifySelection('UI families: history', patterns, ['tracking']).length);
+  for (const body of ['', 'UI families: made-up']) assert.ok(verifySelection(body, patterns).length);
+  const copy = structuredClone(patterns);
+  delete copy.group;
+  copy.sheet.owners['frontend/ui/Button.jsx'] = ['Button'];
+  copy.clone = copy.markdown;
+  copy.date.example = 'frontend/ui/Spinner.jsx';
+  const errors = validatePatterns(copy, patterns).join('\n');
+  for (const problem of ['group: canonical','sheet: canonical','duplicate canonical','evaluated families','catalog example']) assert.match(errors,new RegExp(problem));
+});
+
+test('registry never silently loses an owner or platform record to a duplicate key', () => {
+  assert.throws(() => parseRegistry('{"universal":{"Button":1,"Button":2}}'), /Duplicate registry key "Button"/);
+  assert.throws(() => parseRegistry('{"web":1,"\\u0077eb":2}'), /Duplicate registry key "web"/);
+  assert.deepEqual(parseRegistry('{"a":{"web":1},"b":{"web":2}}'), {a:{web:1},b:{web:2}});
+});
+
+test('retire the unused MusicView modal API while retaining live album and relation parts', () => {
+  assert.deepEqual(controlDebt("import { MusicView } from '../pages/MusicView'"), []);
+  assert.deepEqual(controlDebt("import { TrackingModal as Edit } from '../pages/MusicView'"), ['tracking']);
+  assert.deepEqual(controlDebt("export { DateEntryModal as Picker } from './MusicView.jsx'"), ['date']);
+  assert.deepEqual(controlDebt("export * from './MusicView'"), ['tracking']);
+  assert.deepEqual(controlDebt('const v=<Button tone="ghost" palette={palette}/>'), []);
+  assert.deepEqual(controlDebt('const v=<Button tone="purple" palette={palette}/>'), ['action']);
+  const step = 'const v=<Pressable accessibilityRole="button" style={{backgroundColor:color}}/>';
+  assert.deepEqual(controlDebt(step,'','frontend/ui/DateTimePicker.jsx'), []);
+  assert.deepEqual(controlDebt(step,'','expo/app/screens/DateTimePicker.jsx'), ['action']);
+});
+
+test('selection requires a changed render site bound to the catalog module', () => {
+  const patterns = parseRegistry(readFileSync('docs/ui/architecture-registry.json','utf8')).patterns;
+  const prefix = "import {Button as Save} from './Button'; ";
+  const changes = (code, before = '') => selectionEvidence(before, code, 'frontend/ui/Editor.jsx', patterns);
+  for (const source of [
+    "import {Button as Save} from './Other'; export const Editor = () => <Save/>",
+    prefix + "export const Editor = () => null",
+    prefix + "export const Editor = () => false && <Save/>",
+    prefix + "export const Editor = () => true || <Save/>",
+    prefix + "export const Editor = () => (<Save/>, null)",
+    prefix + "export function Editor(){ return null; return <Save/> }",
+    prefix + "export const Editor = () => <View onPress={() => <Save/>}/>",
+    prefix + "export const Editor = Save => <Save/>",
+    prefix + "export function Editor(){const x = <Save/>; return null}",
+    prefix + "function Unused(){return <Save/>} export const Editor = () => null",
+    prefix + "export const Editor = () => fake.createElement(Save)",
+  ]) assert.deepEqual(changes(source), [], source);
+  const actual = prefix + "export const Editor = () => <Save/>";
+  assert.deepEqual(changes(actual + '; export const x = 1', actual), []);
+  for (const source of [
+    actual,
+    prefix + "export function Editor(){const x = <Save/>; return x}",
+    "import * as UI from './Button'; export const Editor = () => <UI.Button/>",
+    prefix + "import {createElement as h} from 'react'; export const Editor = () => h(Save)",
+  ]) assert.deepEqual(changes(source), ['action']);
+  const check = body => verifySelection(body, patterns, ['action','group'], ['action','group']);
+  for (const body of ['UI families: action', 'UI families: action, group, date',
+    '<!--\nUI families: action, group\n-->', 'UI composition: this is ordinary layout']) assert.ok(check(body).length);
+  assert.deepEqual(check('UI families: group, action'), []);
+  assert.deepEqual(verifySelection('UI composition: rearranged heading and image only', patterns, [], []), []);
+});
+
+test('literal spread overrides do not bypass the interaction contract', () => {
+  assert.deepEqual(controlDebt('<Button {...{tone:"neon"}}/>'), ['action']);
+});
+
+test('PR selection must be visible as a complete declaration', () => {
+  const patterns = { action: {} };
+  const line = 'UI families: action';
+  for (const body of ['UI fam<!-- hidden -->ilies: action', '<!--\n' + line,
+    '~~~~md\n~~~\n' + line + '\n~~~~', '```\n' + line, '<!--\n' + line + '\n-->']) {
+    assert.ok(verifySelection(body, patterns, ['action'], ['action']).length);
+  }
+  assert.deepEqual(verifySelection('<!-- template --!>\n' + line, patterns, ['action'], ['action']), []);
+  assert.deepEqual(verifySelection('<!-- template -->\r\n' + line, patterns, ['action'], ['action']), []);
+});
+
+test('one hand-built tab with selected state is one navigation candidate', () => {
+  assert.deepEqual(controlDebt('const x=<Pressable accessibilityRole="tab" accessibilityState={{selected}}/>'), ['navigation']);
+  assert.deepEqual(controlDebt('const x=<Pressable accessibilityRole="radio" accessibilityState={{checked}}/>'), ['selection']);
+});
+
+test('each shared control must account for all and only the families in its implementation', () => {
+  const file = 'frontend/ui/Editor.js';
+  const patterns = { action: {}, group: {}, rating: {} };
+  const check = families => designDecisionErrors(file, { families, kind: 'composition', reuse: 'grouped editor' },
+    patterns, ['group', 'action']);
+  assert.deepEqual(check(['action','group']), []);
+  assert.match(check(['action'])[0], /rendered family group/);
+  assert.match(check(['action','group','rating'])[0], /declared rating/);
+  assert.ok(check([]).length);
+});
