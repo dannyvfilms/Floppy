@@ -12,7 +12,8 @@ this page in the same pull request.
 UI interaction selection starts at `npm run ui:find`. The patterns in
 `docs/ui/architecture-registry.json` drive `scripts/ui_patterns.mjs`, called by
 `scripts/check_ui_architecture.mjs`. Django fallback starts are parsed by
-`scripts/ui_template_controls.py`. See `docs/architecture/ui-modernization.md`.
+`scripts/ui_template_controls.py`. `scripts/expo_dashboard.py` joins scan results
+to page reach and source-map IDs for `npm run ui:inventory`. See `docs/architecture/ui-modernization.md`.
 
 ## Where things live
 

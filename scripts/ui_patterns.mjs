@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path';
 import { parse, parseExpression } from '@babel/parser';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -58,10 +59,7 @@ export function validatePatterns(patterns, previous, source = read) {
     if (previous && !previous[id] && !['evaluated','gap','verification'].every(k => p[k]?.trim())) {
       errors.push(`${id}: document evaluated families, gap and verification before adding a control`);
     }
-    const used = new Set();
-    walk(syntax(source(p.example)), n => {
-      if (n.type === 'JSXOpeningElement') used.add(n.name.name);
-    });
+    const used = adoption(syntax(source(p.example)), p.example, patterns);
     for (const [file, components] of Object.entries(p.owners)) {
       const exported = syntax(source(file)).body.filter(n => n.type === 'ExportNamedDeclaration')
         .flatMap(n => [n.declaration?.id?.name, ...n.specifiers.map(s => s.exported.name), ...(n.declaration?.declarations || []).map(d => d.id.name)]);
@@ -71,7 +69,7 @@ export function validatePatterns(patterns, previous, source = read) {
         names.add(component);
       }
     }
-    if (!Object.values(p.owners).flat().some(name => used.has(name))) errors.push(`${id}: ${p.example} must render a catalog example`);
+    if (!used.some(item => item.id === id && item.kind === 'render')) errors.push(`${id}: ${p.example} must render a catalog example`);
   }
   return errors;
 }
@@ -102,11 +100,141 @@ const obsolete = { TrackingModal: 'tracking', DateEntryModal: 'date', NotesModal
 const raw = new Set(['Pressable', 'TouchableOpacity', 'TouchableHighlight', 'TouchableWithoutFeedback']);
 const tones = new Set(['primary','surface','danger-solid','danger-deep','ghost-danger']);
 
-export function constructions(source, file) {
+const moduleId = file => file.replace(/\.[mc]?[jt]sx?$/, '').replace(/\.(web|ios|android|native)$/, '');
+
+// Only a named implementation at its catalog path counts. A matching identifier,
+// side-effect import or JSX passed off as a comment is not a consumer.
+export function adoption(program, file, patterns, compare = false) {
+  const owners = new Map();
+  for (const [id, pattern] of Object.entries(patterns)) {
+    for (const [path, names] of Object.entries(pattern.owners)) {
+      for (const name of names) owners.set(moduleId(path) + ':' + name, id);
+    }
+  }
+  const imports = new Map();
+  const namespaces = new Map();
+  const factories = new Set();
+  const evidence = [];
+  function record(path, name, node, kind) {
+    const id = owners.get(path + ':' + name);
+    if (id) evidence.push({ id, name, kind, line: node.loc.start.line, ...(compare && { key: id + name + fingerprint(node) }) });
+  }
+  for (const n of program.body) {
+    if (n.type === 'ImportDeclaration' && n.source.value === 'react') {
+      for (const spec of n.specifiers) {
+        if (!spec.imported || spec.imported.name === 'createElement') factories.add(spec.local.name);
+      }
+    }
+    if (n.type === 'ImportDeclaration' && n.source.value.startsWith('.') && n.importKind !== 'type') {
+      const target = moduleId(join(dirname(file), n.source.value));
+      for (const s of n.specifiers) {
+        if (s.type === 'ImportNamespaceSpecifier') namespaces.set(s.local.name, target);
+        if (s.imported && s.importKind !== 'type') imports.set(s.local.name, [target, s.imported.name]);
+      }
+    }
+    if (n.type === 'ExportNamedDeclaration' && n.declaration) {
+      const decl = n.declaration;
+      for (const item of decl.declarations || [decl]) {
+        const body = item.init || item;
+        if (!['ArrowFunctionExpression','FunctionDeclaration','FunctionExpression'].includes(body.type)) continue;
+        record(moduleId(file), item.id?.name, item, 'owner');
+      }
+    }
+  }
+  // Follow references from exports and mount calls. A disconnected local
+  // preview function must not justify a family on a different consumer.
+  const locals = new Map();
+  const roots = [];
+  for (const statement of program.body) {
+    if (statement.type === 'FunctionDeclaration') locals.set(statement.id.name, statement);
+    else if (statement.type === 'VariableDeclaration') {
+      for (const d of statement.declarations) {
+        if (d.id.name) locals.set(d.id.name, d);
+        if (d.init?.type === 'CallExpression') roots.push(d.init);
+      }
+    } else if (statement.type !== 'ImportDeclaration') roots.push(statement);
+  }
+  const reachable = new Set();
+  function follow(node) {
+    walk(node, ref => {
+      if (ref.type !== 'Identifier' && ref.type !== 'JSXIdentifier') return;
+      const decl = locals.get(ref.name);
+      if (decl && !reachable.has(decl)) {
+        reachable.add(decl);
+        follow(decl);
+      }
+    });
+  }
+  roots.forEach(follow);
+  const visited = new Set();
+  function visit(n, shadowed = new Set(), rendered = false, bindings = new Map()) {
+    if (!n?.type || (n.id?.name && locals.get(n.id.name) === n && !reachable.has(n))) return;
+    if (n.type === 'IfStatement' && n.test.type === 'BooleanLiteral') {
+      visit(n.test.value ? n.consequent : n.alternate, shadowed, rendered, bindings);
+      return;
+    }
+    if (['ArrowFunctionExpression','FunctionDeclaration','FunctionExpression'].includes(n.type)) {
+      shadowed = new Set(shadowed);
+      for (const param of n.params) walk(param, child => {
+        if (child.type === 'Identifier') shadowed.add(child.name);
+      });
+      rendered = n.type === 'ArrowFunctionExpression' && n.body.type !== 'BlockStatement';
+    }
+    if (n.type === 'BlockStatement' || n.type === 'Program') {
+      bindings = new Map(bindings);
+      shadowed = new Set(shadowed);
+      for (const statement of n.body) {
+        for (const decl of statement.declarations || [statement]) {
+          if (decl.id?.name) {
+            shadowed.add(decl.id.name);
+            if (decl.init) bindings.set(decl.id.name, decl.init);
+          }
+        }
+      }
+    }
+    if (rendered && n.type === 'Identifier' && bindings.has(n.name)) {
+      const value = bindings.get(n.name);
+      if (!visited.has(value)) {
+        visited.add(value);
+        visit(value, shadowed, true, bindings);
+      }
+    }
+    if (n.type === 'LogicalExpression' && n.operator === '&&' && n.left.value === false) return;
+    if (n.type === 'ConditionalExpression' && n.test.type === 'BooleanLiteral') {
+      visit(n.test.value ? n.consequent : n.alternate, shadowed, rendered, bindings);
+      return;
+    }
+    if (n.type === 'ReturnStatement') rendered = true;
+    const factory = n.type === 'CallExpression' && factories.has(n.callee.name || n.callee.object?.name)
+      && (!n.callee.object || n.callee.property?.name === 'createElement') && !shadowed.has(n.callee.name || n.callee.object?.name);
+    if (rendered && (factory || n.type === 'JSXOpeningElement')) {
+      const tag = factory ? n.arguments[0] : n.name;
+      const local = tag?.object?.name || tag?.name;
+      const binding = tag?.property ? [namespaces.get(local), tag.property.name] : imports.get(local);
+      if (binding && !shadowed.has(local)) record(...binding, n, 'render');
+    }
+    for (const [key, value] of Object.entries(n)) {
+      if (ignored.has(key)) continue;
+      if (Array.isArray(value)) value.forEach(child => visit(child, shadowed, rendered, bindings));
+      else if (value?.type) visit(value, shadowed, rendered, bindings);
+    }
+  }
+  visit(program);
+  return evidence;
+}
+
+export function inspectInteractions(source, file, patterns) {
+  const program = syntax(source);
+  return {
+    uses: adoption(program, file, patterns),
+    findings: constructions(source, file, program).map(({id, reason, line}) => ({id, reason, line})),
+  };
+}
+
+export function constructions(source, file, program = syntax(source)) {
   const findings = [];
   const aliases = new Map();
   const namespaces = new Map();
-  const program = syntax(source);
   const ref = n => {
     if (!n) return {};
     if (n.object) return { name: n.property?.name || n.property?.value, from: namespaces.get(n.object.name) };
@@ -130,7 +258,9 @@ export function constructions(source, file) {
   });
   function check(node, target, attrs, children = []) {
     const { name, from } = ref(target);
-    const props = new Map(attrs.map(a => [a.name?.name || a.key?.name, a.value?.expression || a.value || true]));
+    const expanded = attrs.flatMap(a => a.type === 'JSXSpreadAttribute' && a.argument.type === 'ObjectExpression'
+      ? a.argument.properties : [a]);
+    const props = new Map(expanded.map(a => [a.name?.name || a.key?.name, a.value?.expression || a.value || true]));
     const literal = key => props.get(key)?.value;
     const report = (id, reason, allowed = []) => {
       if (!implementations(allowed).includes(file)) findings.push({ id, reason, line: node.loc.start.line, key: id + reason + fingerprint(node) });
@@ -231,10 +361,28 @@ export function addedTemplateControls(before, after) {
   });
 }
 
-export function verifySelection(body, patterns, required = []) {
+export function selectionEvidence(before, after, file, patterns) {
+  const old = new Map();
+  for (const { key } of adoption(syntax(before), file, patterns, true)) old.set(key, (old.get(key) || 0) + 1);
+  const added = new Set();
+  for (const { id, key } of adoption(syntax(after), file, patterns, true)) {
+    if (old.get(key)) old.set(key, old.get(key) - 1);
+    else added.add(id);
+  }
+  return [...added];
+}
+
+export function verifySelection(body, patterns, required = [], observed = null) {
+  body = body.replace(/<!--[\s\S]*?-->/g, '').replace(/```[\s\S]*?```/g, '');
   const selected = body.match(/^UI families:[ \t]*(.+)$/im)?.[1]?.trim().split(/[,\s]+/) || [];
+  if (!selected.length && observed?.length === 0 && !required.length &&
+      /^UI composition:[ \t]*\S[^\r\n]{15,}$/im.test(body)) return [];
   if (!selected.length || !selected.every(id => Object.hasOwn(patterns, id))) {
     return ['Run npm run ui:find and add a line such as "UI families: sheet, tracking" to the PR body. Explain which consumer and API you checked.'];
+  }
+  if (observed) {
+    const unsupported = selected.filter(id => !observed.includes(id));
+    if (unsupported.length) return [`No rendered canonical control or owner in the changed files for ${unsupported.join(', ')}. An import alone is insufficient. Run npm run ui:find, then render the selected component.`];
   }
   const missing = [...new Set(required)].filter(id => !selected.includes(id));
   return missing.length ? [`UI families must include the registered decision for ${missing.join(', ')}. Run npm run ui:find to check the consumer.`] : [];
@@ -277,6 +425,7 @@ export function checkPatterns(registry, base, paths, readBase) {
   for (const file of untracked) changed.add(file);
   let presentation = false;
   const required = [];
+  const observed = [];
   for (const file of paths) {
     if (changed.has(file) && existsSync(file) && /^src\/templates\/.*\.html$/.test(file)) {
       presentation = true;
@@ -288,6 +437,10 @@ export function checkPatterns(registry, base, paths, readBase) {
         !/\.[mc]?[jt]sx?$/.test(file) || /\.test\./.test(file)) continue;
     if (/\.[jt]sx$/.test(file) || file === 'expo/App.js') presentation = true;
     const previous = readBase?.(file) || '';
+    const evidence = selectionEvidence(previous, read(file), file, patterns);
+    observed.push(...evidence);
+    required.push(...evidence);
+    if (evidence.length) presentation = true;
     const entry = registry.universal?.[file] || registry.platform?.[file] || registry.web_adapters?.[file];
     if (entry && !previous && file.startsWith('frontend/ui/') && /\.[jt]sx$/.test(file)) {
       const decision = entry.design;
@@ -295,14 +448,21 @@ export function checkPatterns(registry, base, paths, readBase) {
           !decision.reuse?.trim() || !['composition','extension','new'].includes(decision.kind) ||
           (decision.kind === 'new' && !decision.gap?.trim())) {
         errors.push(`${file}: run npm run ui:find and register design.families, kind, reuse and any new control gap`);
-      } else required.push(...decision.families);
+      } else {
+        for (const id of decision.families) if (!evidence.includes(id)) {
+          errors.push(`${file}: declared ${id} without rendering or implementing its owner. Run npm run ui:find -- ${id}`);
+        }
+        required.push(...decision.families);
+      }
     }
     for (const issue of addedConstructions(previous, read(file), file)) {
       errors.push(describe(file, issue, patterns));
     }
   }
-  if (presentation && process.env.GITHUB_EVENT_NAME === 'pull_request') {
-    errors.push(...verifySelection(JSON.parse(read(process.env.GITHUB_EVENT_PATH)).pull_request.body || '', patterns, required));
+  if (presentation && (process.env.GITHUB_EVENT_NAME === 'pull_request' || process.env.UI_REVIEW_BODY)) {
+    const body = process.env.GITHUB_EVENT_NAME === 'pull_request'
+      ? JSON.parse(read(process.env.GITHUB_EVENT_PATH)).pull_request.body || '' : read(process.env.UI_REVIEW_BODY);
+    errors.push(...verifySelection(body, patterns, required, observed));
   }
   return errors;
 }
@@ -315,6 +475,23 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log(issues.join('\n') || 'No added competing constructs detected. Check the actual interaction and evidence.');
     process.exit(issues.length ? 1 : 0);
   }
+  if (process.argv[2] === '--inventory') {
+    const source = JSON.parse(readFileSync(0, 'utf8'));
+    const policy = createHash('sha256').update(read('scripts/ui_patterns.mjs')).update(JSON.stringify(patterns))
+      .update(read('scripts/ui_template_controls.py')).digest('hex').slice(0, 12);
+    // A stack may already contain the approved owner transfer.
+    for (const p of Object.values(patterns)) {
+      if (p.successor && Object.keys(p.successor).every(path => Object.hasOwn(source, path))) {
+        p.owners = p.successor;
+      }
+    }
+    const result = {};
+    for (const [file, text] of Object.entries(source)) {
+      try { result[file] = inspectInteractions(text, file, patterns); }
+      catch (error) { throw new Error(`${file}: ${error.message}`); }
+    }
+    process.stdout.write(JSON.stringify({ patterns, files: result, policy }));
+  } else {
   const query = process.argv.slice(2).join(' ').trim().toLowerCase();
   const hits = Object.hasOwn(patterns, query) ? [[query, patterns[query]]] :
     Object.entries(patterns).filter(([id, p]) => {
@@ -331,4 +508,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     for (const [file, names] of Object.entries(p.owners)) console.log(' ', file, names.join(', '));
     console.log('  Example', p.example, '\n ', p.platforms, '\n  Avoid', p.avoid);
   }
+}
 }

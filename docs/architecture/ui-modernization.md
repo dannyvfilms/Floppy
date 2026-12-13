@@ -22,6 +22,32 @@ component or old screenshot alone is insufficient precedent.
    `UI_ARCH_BASE=origin/latest npm run check:ui-architecture` (use the parent branch
    for a stack), then run the existing parity, asset and test gates.
 
+### Find existing debt and verify selection
+
+Run `npm run ui:inventory` for the checkout. Add `-- --family group --screen home`
+for file and line locations or `-- --json` for all findings and observed usage.
+For another revision use `python3 scripts/expo_dashboard.py --ref <ref> --json`.
+This reads source as data with the current policy. It includes pre-existing
+constructions, even when CI accepts an unchanged line. Compare like policy
+versions. A location counts once across all screens. Reach is static import
+reach from registered roots by platform. An inferred match only shares a
+register ID with a page root. Neither establishes runtime display. Check
+shared imports, conditional rendering and server fallbacks against the source
+map. Use `--screen unplaced` for files without an inferred page. Zero findings
+means no recognized competing syntax. Some families have only positive usage
+signals. Neither a count nor a clean scan proves visual or behavioral parity.
+
+PR selection must match changed named owner implementations or rendered uses
+from catalog modules, including aliases and namespace imports. Declare all
+changed families. Existing unchanged calls, lookalike names and unused imports
+do not qualify. New shared JSX also needs a matching local design decision.
+For composition with no changed direct family usage, give a standalone
+`UI composition: <specific explanation of existing composition>` line.
+This never waives construction checks. Rehearse with
+`UI_ARCH_BASE=<base> UI_REVIEW_BODY=<path-to-body> npm run check:ui-architecture`.
+Reviewers still check prop forwarding, indirect wrappers, dynamic branches,
+disabled states and whether the chosen control fits the interaction.
+
 ### What reviewers should see
 
 Apple's [sheets](https://developer.apple.com/design/human-interface-guidelines/sheets),

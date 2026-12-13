@@ -56,7 +56,8 @@ Before any UI edit run `npm run ui:find -- <interaction>` and follow the
 [interaction contract](docs/architecture/ui-modernization.md#interaction-contract-required-before-ui-edits).
 Record the family, owner, mounted example and API fit before implementation.
 Reuse or extend that owner. Supply behavior through props and adapters. Include
-the selection line in UI pull requests. Run the architecture check against the
+all changed families in UI pull requests. Check existing debt with
+`npm run ui:inventory -- --family <id>`. Run the architecture check against the
 target revision. No new suppressions, duplicate controls or owner reclassification.
 Mechanical ports retain the visual baseline. Authorized modernization replaces
 obsolete variants under the contract with documented comparisons and full parity.

@@ -201,7 +201,7 @@ test('native error-report adapter resolves shared presentation without a self-im
     'the native adapter must bundle the shared traceback panel');
 });
 
-import { addedConstructions, addedTemplateControls, parseRegistry, validatePatterns, verifySelection } from './ui_patterns.mjs';
+import { addedConstructions, addedTemplateControls, parseRegistry, selectionEvidence, validatePatterns, verifySelection } from './ui_patterns.mjs';
 
 const controlDebt = (after, before = '', file = 'expo/app/screens/Example.jsx') =>
   addedConstructions(before, after, file).map(f => f.id);
@@ -280,4 +280,36 @@ test('retire the unused MusicView modal API while retaining live album and relat
   const step = 'const v=<Pressable accessibilityRole="button" style={{backgroundColor:color}}/>';
   assert.deepEqual(controlDebt(step,'','frontend/ui/DateTimePicker.jsx'), []);
   assert.deepEqual(controlDebt(step,'','expo/app/screens/DateTimePicker.jsx'), ['action']);
+});
+
+test('selection requires a changed render site bound to the catalog module', () => {
+  const patterns = parseRegistry(readFileSync('docs/ui/architecture-registry.json','utf8')).patterns;
+  const prefix = "import {Button as Save} from './Button'; ";
+  const changes = (code, before = '') => selectionEvidence(before, code, 'frontend/ui/Editor.jsx', patterns);
+  for (const source of [
+    "import {Button as Save} from './Other'; export const Editor = () => <Save/>",
+    prefix + "export const Editor = () => null",
+    prefix + "export const Editor = () => false && <Save/>",
+    prefix + "export const Editor = Save => <Save/>",
+    prefix + "export function Editor(){const x = <Save/>; return null}",
+    prefix + "function Unused(){return <Save/>} export const Editor = () => null",
+    prefix + "export const Editor = () => fake.createElement(Save)",
+  ]) assert.deepEqual(changes(source), [], source);
+  const actual = prefix + "export const Editor = () => <Save/>";
+  assert.deepEqual(changes(actual + '; export const x = 1', actual), []);
+  for (const source of [
+    actual,
+    prefix + "export function Editor(){const x = <Save/>; return x}",
+    "import * as UI from './Button'; export const Editor = () => <UI.Button/>",
+    prefix + "import {createElement as h} from 'react'; export const Editor = () => h(Save)",
+  ]) assert.deepEqual(changes(source), ['action']);
+  const check = body => verifySelection(body, patterns, ['action','group'], ['action','group']);
+  for (const body of ['UI families: action', 'UI families: action, group, date',
+    '<!--\nUI families: action, group\n-->', 'UI composition: this is ordinary layout']) assert.ok(check(body).length);
+  assert.deepEqual(check('UI families: group, action'), []);
+  assert.deepEqual(verifySelection('UI composition: rearranged heading and image only', patterns, [], []), []);
+});
+
+test('literal spread overrides do not bypass the interaction contract', () => {
+  assert.deepEqual(controlDebt('<Button {...{tone:"neon"}}/>'), ['action']);
 });
