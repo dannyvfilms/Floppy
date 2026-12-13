@@ -17,6 +17,10 @@ import { CollectionExpandRow, CollectionGroup, CollectionRow } from './Collectio
 import { Icon } from './Icon';
 import { MediaCard } from './MediaCard';
 import { actionIcons } from './actionIcons';
+import { DetailQuickRow } from './DetailPage';
+import { FAVORITE_COLOR, favoriteLabel } from './FavoriteButton';
+import { TagPreview } from './TagManagement';
+import { personTagPreview } from './personTagsCore';
 import { creditCardModel, personCardModel } from './cardModels';
 
 // Shared person, studio, credit, gallery and medium-extra presentation. Values
@@ -53,6 +57,11 @@ const DEFAULT_LABELS = {
   viewReads: 'View Reads in History',
   viewPlays: 'View Plays in History',
   addToLists: 'Add to lists',
+  tags: 'Tags',
+  yourTags: 'Your tags',
+  addTags: 'Add tags',
+  favorite: 'Add to favorites',
+  unfavorite: 'Remove from favorites',
   visitWebsite: 'Visit Website',
   source: 'Source',
   born: 'Born',
@@ -149,6 +158,11 @@ export function PersonHero({
   palette,
   onViewHistory,
   onAddToLists,
+  // The viewer's own favorite and tags ({ favorited, tags }); absent when signed out or unsaved.
+  personTags,
+  onToggleFavorite,
+  onOpenTags,
+  onOpenTag,
   onOpenSource,
   canViewHistory = true,
   biographyLines = 5,
@@ -169,14 +183,26 @@ export function PersonHero({
     person.placeOfBirth ? { label: copy.placeOfBirth, value: person.placeOfBirth } : null,
   ].filter(Boolean);
 
+  // One compact action group, the same quick buttons the media detail page uses.
+  const favorited = Boolean(personTags?.favorited);
+  const actions = [
+    personTags && onToggleFavorite ? {
+      key: 'favorite', label: favoriteLabel(favorited, copy), icon: favorited ? 'heartFilled' : 'heart',
+      active: favorited, activeColor: FAVORITE_COLOR, pressed: favorited,
+      onPress: () => onToggleFavorite(!favorited),
+    } : null,
+    personTags && onOpenTags ? { key: 'tags', label: copy.tags, icon: 'tag', onPress: onOpenTags } : null,
+    onAddToLists ? { key: 'lists', label: copy.addToLists, icon: 'listAdd', onPress: onAddToLists } : null,
+    onViewHistory && canViewHistory
+      ? { key: 'history', label: person.isAuthor ? copy.viewReads : copy.viewPlays, icon: 'history', onPress: onViewHistory }
+      : null,
+  ].filter(Boolean);
+
   return <View style={[styles.hero, wide && styles.heroWide]}>
     <View style={[styles.heroMedia, wide && styles.heroMediaWide]}>
       <Artwork uri={person.imageUrl} title={person.name} palette={colors} />
-      {(onViewHistory && canViewHistory) || onAddToLists ? <View style={[styles.heroAction, { backgroundColor: colors.surface, gap: 8 }]}>
-        {onViewHistory && canViewHistory ? <Button label={person.isAuthor ? copy.viewReads : copy.viewPlays} width="full"
-          size={actionSize} onPress={onViewHistory} palette={actionPalette || { radius: colors.radiusSmall }} /> : null}
-        {onAddToLists ? <Button label={copy.addToLists} width="full" tone="surface"
-          size={actionSize} onPress={onAddToLists} palette={actionPalette || { radius: colors.radiusSmall }} /> : null}
+      {actions.length ? <View style={styles.heroActions}>
+        <DetailQuickRow items={actions} palette={{ ...colors, surfaceBorder: colors.border }} inline={false} />
       </View> : null}
     </View>
     <View style={[styles.heroBody, wide && styles.heroBodyWide]}>
@@ -197,6 +223,11 @@ export function PersonHero({
           onPress={() => setExpanded(value => !value)} style={styles.inlineAction}>
           <Text style={[styles.inlineActionText, { color: colors.link }]}>{expanded ? copy.showLess : copy.showMore}</Text>
         </Pressable> : null}
+      </View> : null}
+      {personTags && onOpenTags ? <View style={[styles.card, { backgroundColor: colors.surface }]}
+        accessibilityLabel={copy.yourTags}>
+        <TagPreview sections={personTagPreview(personTags.tags, { title: copy.yourTags, empty: copy.addTags })}
+          palette={colors} onOpen={onOpenTags} onOpenEntry={onOpenTag} />
       </View> : null}
       <View style={styles.factGrid}>
         {facts.map(fact => <Fact key={fact.label} label={fact.label} value={fact.value} palette={colors} />)}
@@ -507,6 +538,7 @@ const styles = StyleSheet.create({
   heroBodyWide: { flex: 1 },
   heroTitle: { fontSize: 30, fontWeight: '700', lineHeight: 36 },
   heroAction: { padding: 12, borderRadius: 10 },
+  heroActions: { marginTop: 12 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
   card: { padding: 14, borderRadius: 10, gap: 8 },
   sourceCard: { padding: 12, borderRadius: 8, gap: 4 },

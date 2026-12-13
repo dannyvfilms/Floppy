@@ -885,6 +885,11 @@ def _people_labels():
         "viewReads": str(_("View Reads in History")),
         "viewPlays": str(_("View Plays in History")),
         "addToLists": str(_("Add to lists")),
+        "tags": str(_("Tags")),
+        "yourTags": str(_("Your tags")),
+        "addTags": str(_("Add tags")),
+        "favorite": str(_("Add to favorites")),
+        "unfavorite": str(_("Remove from favorites")),
         "visitWebsite": str(_("Visit Website")),
         "source": str(_("Source")),
         "born": str(_("Born")),
@@ -1122,6 +1127,50 @@ def _person_hero_props(context):
         "showBiography": _people_section_visible(context, "person", "hero", "biography"),
         "labels": _people_labels(),
         "listsModal": person_lists_modal_spec(context),
+        "personTags": person_tags_props(context),
+    }
+
+
+def person_tags_props(context):
+    """Return the viewer's favorite and tag state for a saved person, else None.
+
+    Both the web island and native read this one projection, so the heart and
+    the tag preview cannot drift. It reads two bounded queries and never
+    creates the reserved tag.
+    """
+    from django.urls import reverse
+    from django.utils.translation import gettext as _
+
+    from app import favorites
+    from app.models import Person
+
+    user = context.get("user")
+    person = context.get("person") or {}
+    if (
+        not getattr(user, "is_authenticated", False)
+        or not context.get("person_saved")
+        or not person.get("source")
+    ):
+        return None
+    row = Person.objects.filter(
+        source=person["source"],
+        source_person_id=str(person["person_id"]),
+    ).first()
+    if row is None:
+        return None
+    state = favorites.person_tag_state(user, row)
+    args = [person["source"], str(person["person_id"])]
+    return {
+        **state,
+        "title": row.name,
+        "label": _("Tags"),
+        "urls": {
+            "favorite": reverse("api_person_favorite", args=args),
+            "tags": reverse("api_person_tags", args=args),
+            "tagBase": reverse("api_person_tags", args=args),
+            "create": reverse("api_tags"),
+            "delete": reverse("api_tags"),
+        },
     }
 
 
@@ -1249,10 +1298,13 @@ class PeopleHeroNode(template.Node):
             _person_hero_props(context) if self.kind == "person"
             else _studio_hero_props(context)
         )
+        # The server fallback draws the same heart state from the same props.
+        with context.push(hero_person_tags=props.get("personTags")):
+            body = self.body.render(context)
         return render_to_string("app/components/people_hero.html", {
             "props": props,
             "props_id": f"people-hero-{uuid4().hex}",
-            "body": self.body.render(context),
+            "body": body,
         })
 
 

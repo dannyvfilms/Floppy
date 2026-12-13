@@ -80,6 +80,7 @@ urlpatterns = [
         name="toggle_pinned_provider",
     ),
     path("tags", views.tag_index, name="tag_index"),
+    path("tags/<int:tag_id>/people", views.tag_people, name="tag_people"),
     path("search", views.media_search, name="search"),
     path(
         "search/suggestions",

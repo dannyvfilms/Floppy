@@ -122,6 +122,10 @@ export function PeopleView({
   onOpenWebsite,
   onViewHistory,
   onAddToLists,
+  personTags,
+  onToggleFavorite,
+  onOpenTags,
+  onOpenTag,
   onOpenCredit,
   renderCreditGrid,
   renderPersonCard,
@@ -161,7 +165,11 @@ export function PeopleView({
       actionSize={actionSize}
       onOpenSource={onOpenSource}
       onViewHistory={onViewHistory}
-      onAddToLists={onAddToLists} />;
+      onAddToLists={onAddToLists}
+      personTags={personTags}
+      onToggleFavorite={onToggleFavorite}
+      onOpenTags={onOpenTags}
+      onOpenTag={onOpenTag} />;
 
   const watchedHeading = watchedTitle || (isAuthor ? copy.readContent : copy.watchedContent);
   const creditsHeading = creditsTitle || (isAuthor ? copy.bibliography : copy.filmography);

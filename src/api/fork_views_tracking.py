@@ -33,9 +33,14 @@ from app.models import (
 )
 from app.providers import services
 from app.services import metadata_resolution
-from app.tag_views import tag_type_counts
+from app.tag_views import (
+    PEOPLE_TYPE_KEY,
+    people_for_tag,
+    tag_person_counts,
+    tag_type_counts,
+)
 from app.tasks_bulk_plays import bulk_episode_plays_task
-from app.templatetags.app_tags import media_url
+from app.templatetags.app_tags import image_url, media_url
 from integrations.state.ratings import rating_edit
 
 from . import fork_helpers
@@ -460,13 +465,20 @@ class TagsView(drf_views.APIView):
         )
         # FORK: per-media-type counts, the same ones the web Tags page shows.
         counts_by_tag = tag_type_counts(request.user)
+        person_counts = tag_person_counts(request.user)
         results = []
         for tag in tags:
-            payload = _serialize_tag(tag, tag.item_count)
+            people = person_counts.get(tag.id, 0)
+            payload = _serialize_tag(tag, tag.item_count + people)
+            payload["person_count"] = people
             payload["type_breakdown"] = [
                 {"media_type": media_type, "count": count}
                 for media_type, count in counts_by_tag.get(tag.id, {}).items()
             ]
+            if people:
+                payload["type_breakdown"].append(
+                    {"media_type": PEOPLE_TYPE_KEY, "count": people},
+                )
             results.append(payload)
         return Response({"results": results}, status=HTTP.OK)
 
@@ -525,6 +537,35 @@ class TagDetailView(drf_views.APIView):
             return Response({"detail": "Tag not found."}, status=HTTP.NOT_FOUND)
         tag.delete()
         return Response(status=HTTP.NO_CONTENT)
+
+
+# /api/v1/tags/[tag_id]/people/
+class TagPeopleView(drf_views.APIView):
+    """The people the caller has put one tag on."""
+
+    @extend_schema(operation_id="getTagPeople", responses={200: dict, 404: dict})
+    def get(self, request, tag_id):
+        """Return the tag and its people as name, picture and department."""
+        tag = Tag.objects.filter(id=tag_id, user=request.user).first()
+        if tag is None:
+            return Response({"detail": "Tag not found."}, status=HTTP.NOT_FOUND)
+        return Response(
+            {
+                "tag": _serialize_tag(tag),
+                "results": [
+                    {
+                        "id": person.id,
+                        "source": person.source,
+                        "personId": person.source_person_id,
+                        "name": person.name,
+                        "imageUrl": image_url(person.image or settings.IMG_NONE),
+                        "department": person.known_for_department,
+                    }
+                    for person in people_for_tag(request.user, tag)
+                ],
+            },
+            status=HTTP.OK,
+        )
 
 
 # /api/v1/items/[item_id]/favorite/

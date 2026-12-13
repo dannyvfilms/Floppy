@@ -2,6 +2,7 @@ import { Modal } from './Modal';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { RatingStars } from './RatingStars';
+import { FavoriteButton } from './FavoriteButton';
 
 const fallbackPalette = {
   lit: '#facc15',
@@ -101,17 +102,9 @@ export function RatingChip({
   // Favoriting is independent of the score: the heart keeps the popup open and
   // never writes a rating. Five stars leave room for it inline after a divider;
   // wider scales (ten stars, or a narrow popup) give it its own row.
-  const favoriteButton = onFavoriteToggle ? <Pressable accessibilityRole="button"
-    accessibilityLabel={favorited ? text.unfavorite : text.favorite}
-    accessibilityState={{ selected: favorited }}
-    aria-pressed={favorited}
-    onPress={() => onFavoriteToggle(!favorited)}
-    style={({ hovered, focused }) => [styles.favorite, hovered && styles.favoriteHovered,
-      focused && colors.focusStyle]}>
-    <Text accessible={false} style={[styles.favoriteGlyph, { color: favorited ? colors.favorite : colors.textSecondary }]}>
-      {favorited ? '\u2665' : '\u2661'}
-    </Text>
-  </Pressable> : null;
+  const favoriteButton = onFavoriteToggle ? <FavoriteButton favorited={favorited}
+    onToggle={onFavoriteToggle} labels={text} idleColor={colors.textSecondary} activeColor={colors.favorite}
+    focusStyle={colors.focusStyle} /> : null;
   const inlineFavorite = Boolean(favoriteButton) && scaleMax <= 5;
   const popup = <Modal visible={open} transparent animationType="none" onRequestClose={close}>
     <View style={styles.modalRoot}>
@@ -303,9 +296,6 @@ const styles = StyleSheet.create({
   favoriteInline: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   favoriteDivider: { fontSize: 14 },
   favoriteRow: { alignItems: 'flex-end', marginTop: 6 },
-  favorite: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
-  favoriteHovered: { backgroundColor: 'rgba(251, 113, 133, 0.12)' },
-  favoriteGlyph: { fontSize: 22, lineHeight: 26 },
   // Two rows like the provider score cards beside it: the value, then its label.
   stackText: { flexShrink: 1 },
   stackValue: { fontSize: 18, lineHeight: 24, fontWeight: '600' },

@@ -1618,6 +1618,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/ProgressShowCard.jsx`
 - `frontend/ui/Rail.jsx` (shared horizontal rail; Statistics uses zero end padding to align two cards with its content edges)
 - `frontend/ui/Rail.web.jsx` (also warms posters ahead of the scroll once the screen's own have loaded)
+- `frontend/ui/FavoriteButton.jsx` (the shared favorite heart used by `RatingChip` and `PersonHero`), `frontend/ui/personTagsCore.js` and `usePersonTags.js` (person tag store), `expo/app/screens/TagPeopleScreen.jsx` (people for a tag), `src/templates/app/tag_people.html` (web fallback)
 - `frontend/ui/RatingChip.jsx` (shared score chip and popup; the popup also carries the favorites heart through `favorited`/`onFavoriteToggle`)
 - `frontend/ui/NumberPickerRow.jsx`
 - `frontend/ui/inlineNumbers.js`

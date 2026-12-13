@@ -8,8 +8,37 @@ import { shelfCardWidth } from './HomeShelves';
 import { rootStyle } from './rootStyle.web';
 import { createWebRequest } from './webRequest.web';
 import { useDeferredYoutubeWatch } from './useDeferredYoutubeWatch';
+import { TagAssignmentDialog } from './TagManagement';
+import { createPersonTagActions, createPersonTagStore } from './personTagsCore';
+import { usePersonTags } from './usePersonTags';
 
 const request = createWebRequest();
+
+// The talent poller swaps the hero out of band, which mounts a fresh island.
+// The tag store lives outside it, so an open tag sheet, a write in flight and
+// the latest membership survive the swap instead of being rebuilt stale.
+const personTagStores = new Map();
+
+function personTagStore(props) {
+  const info = props.personTags;
+  if (!info) return null;
+  const key = `${props.person?.sourceUrl || props.person?.name}|${info.urls.favorite}`;
+  let entry = personTagStores.get(key);
+  if (!entry) {
+    const [, source, personId] = info.urls.favorite.match(/people\/([^/]+)\/([^/]+)\/favorite/) || [];
+    entry = createPersonTagStore(info, createPersonTagActions(
+      createWebRequest({ csrfToken: csrfFromCookie() }),
+      { source: decodeURIComponent(source), personId: decodeURIComponent(personId) },
+    ));
+    personTagStores.set(key, entry);
+  }
+  return entry;
+}
+
+function csrfFromCookie() {
+  const match = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : '';
+}
 
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -172,7 +201,17 @@ function Adapter({ props }) {
       onOpenWebsite={openExternal} />;
   }
 
-  return <PeopleView
+  return <PersonHeroWithTags props={props} palette={palette} />;
+}
+
+function PersonHeroWithTags({ props, palette }) {
+  const store = personTagStore(props);
+  // A fresh server render carries the same rows; take it outside render.
+  useEffect(() => { store?.replaceFromServer(props.personTags); }, [store, props.personTags]);
+  const tagState = usePersonTags(store || emptyStore);
+  const tags = store ? tagState : null;
+  return <>
+    <PeopleView
     part="hero"
     kind="person"
     person={props.person}
@@ -187,8 +226,37 @@ function Adapter({ props }) {
     onViewHistory={props.historyUrl ? () => window.location.assign(props.historyUrl) : undefined}
     onAddToLists={props.listsModal
       ? () => window.dispatchEvent(new CustomEvent('floppy-open-modal', { detail: props.listsModal }))
-      : undefined} />;
+      : undefined}
+    personTags={tags}
+    onToggleFavorite={store ? favorited => store.setFavorite(favorited) : undefined}
+    onOpenTags={store ? () => store.open() : undefined}
+    onOpenTag={entry => openInternal(`/tags/${entry.tagId}/people`)} />
+    {store ? <TagAssignmentDialog
+      open={tagState.open}
+      target="person"
+      item={{ title: props.personTags.title }}
+      tags={tagState.tags}
+      palette={tagPalette}
+      busy={tagState.busy}
+      error={tagState.error}
+      onToggle={tag => store.setTag(tag)}
+      onCreate={name => { store.createTag(name); return true; }}
+      onDelete={tag => store.deleteTag(tag)}
+      onClose={() => store.close()} /> : null}
+  </>;
 }
+
+// getState must return the same object every time, or the screen re-renders forever.
+const NO_TAGS = {};
+const emptyStore = { subscribe: () => () => {}, getState: () => NO_TAGS };
+const tagPalette = {
+  surface: 'var(--color-surface)', surfaceStrong: 'var(--color-surface-strong)',
+  surfaceMuted: 'var(--color-surface-muted)', border: 'var(--color-surface-border)',
+  text: 'var(--color-text)', textSecondary: 'var(--color-text-secondary)',
+  textMuted: 'var(--color-text-muted)', accent: 'var(--color-accent)',
+  danger: 'var(--color-error-text)', success: 'var(--color-status-clean)',
+  overlay: 'rgba(0, 0, 0, 0.55)',
+};
 
 export function mountPeople(host, props) {
   return mountRoot(host, <Adapter props={props} />);

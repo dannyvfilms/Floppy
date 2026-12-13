@@ -422,6 +422,11 @@ urlpatterns = [
         name="api_tags",
     ),
     re_path(
+        r"^tags/(?P<tag_id>\d+)/people/?$",
+        fork_views_tracking.TagPeopleView.as_view(),
+        name="api_tag_people",
+    ),
+    re_path(
         r"^tags/(?P<tag_id>\d+)/?$",
         fork_views_tracking.TagDetailView.as_view(),
         name="api_tag_detail",
@@ -775,6 +780,21 @@ urlpatterns = [
         r"^people/(?P<source>[^/]+)/(?P<person_id>[^/]+)/?$",
         fork_views_people.PersonView.as_view(),
         name="api_person",
+    ),
+    re_path(
+        r"^people/(?P<source>[^/]+)/(?P<person_id>[^/]+)/favorite/?$",
+        fork_views_people.PersonFavoriteView.as_view(),
+        name="api_person_favorite",
+    ),
+    re_path(
+        r"^people/(?P<source>[^/]+)/(?P<person_id>[^/]+)/tags/?$",
+        fork_views_people.PersonTagsView.as_view(),
+        name="api_person_tags",
+    ),
+    re_path(
+        r"^people/(?P<source>[^/]+)/(?P<person_id>[^/]+)/tags/(?P<tag_id>\d+)/?$",
+        fork_views_people.PersonTagDetailView.as_view(),
+        name="api_person_tag_detail",
     ),
     re_path(
         r"^people/(?P<source>[^/]+)/(?P<person_id>[^/]+)/lists/?$",

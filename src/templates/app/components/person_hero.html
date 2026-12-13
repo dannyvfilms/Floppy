@@ -13,21 +13,32 @@
       alt="{{ person.name }}"
       class="w-full rounded-lg shadow-lg bg-[var(--color-surface)] object-cover">
 
-    <div class="mt-4 p-3 bg-[var(--color-surface)] rounded-lg">
-      <a
-        href="{{ history_filter_url }}"
-        class="w-full inline-flex items-center justify-center rounded-md bg-amber-600 px-3 py-2 text-sm text-white transition-colors hover:bg-amber-700">
-        {% if is_author %}{% translate "View Reads in History" %}{% else %}{% translate "View Plays in History" %}{% endif %}
-      </a>
-      {% person_lists_click as lists_click %}
-      {% if lists_click %}
-        <button
-          type="button"
-          class="mt-2 w-full inline-flex items-center justify-center rounded-md bg-[var(--color-surface-strong)] px-3 py-2 text-sm text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-hover)] cursor-pointer"
-          {{ lists_click }}>
-          {% translate "Add to lists" %}
+    {% comment %}Same compact action group as the mounted hero: icon buttons in one row. Heart and tags need the island, so before it mounts they show the saved state and wait.{% endcomment %}
+    <div class="mt-3 flex gap-2" data-person-actions>
+      {% if hero_person_tags %}
+        <button type="button" disabled aria-pressed="{% if hero_person_tags.favorited %}true{% else %}false{% endif %}"
+                aria-label="{% if hero_person_tags.favorited %}{% translate 'Remove from favorites' %}{% else %}{% translate 'Add to favorites' %}{% endif %}"
+                class="flex-1 min-h-11 inline-flex items-center justify-center rounded-xl border bg-[var(--color-surface)] {% if hero_person_tags.favorited %}border-rose-400 text-rose-400{% else %}border-[var(--color-surface-border)] text-[var(--color-text)]{% endif %} opacity-60">
+          {% if hero_person_tags.favorited %}&#9829;{% else %}&#9825;{% endif %}
+        </button>
+        <button type="button" disabled aria-label="{% translate 'Tags' %}"
+                class="flex-1 min-h-11 inline-flex items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] opacity-60">
+          {% include "app/icons/tag.svg" with classes="w-4 h-4" %}
         </button>
       {% endif %}
+      {% person_lists_click as lists_click %}
+      {% if lists_click %}
+        <button type="button" aria-label="{% translate 'Add to lists' %}"
+                class="flex-1 min-h-11 inline-flex items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] cursor-pointer"
+                {{ lists_click }}>
+          {% include "app/icons/list-add.svg" with classes="w-4 h-4" %}
+        </button>
+      {% endif %}
+      <a href="{{ history_filter_url }}"
+         aria-label="{% if is_author %}{% translate 'View Reads in History' %}{% else %}{% translate 'View Plays in History' %}{% endif %}"
+         class="flex-1 min-h-11 inline-flex items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
+        {% include "app/icons/history.svg" with classes="w-4 h-4" %}
+      </a>
     </div>
   </div>
 

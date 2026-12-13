@@ -17,15 +17,27 @@ import { DetailActivitySubtitle } from './DetailActivitySubtitle';
 // adapter owns every request, dialog and permission, and passes colors in `palette`.
 
 function QuickButton({ item, palette, inline }) {
+  // A toggle (the person heart) names its own on-colour and announces its state.
+  const on = item.active ? (item.activeColor || palette.accent) : null;
   return <Pressable accessibilityRole="button" accessibilityLabel={item.label} onPress={item.onPress}
     disabled={item.disabled}
+    accessibilityState={item.pressed === undefined ? undefined : { selected: item.pressed }}
+    aria-pressed={item.pressed}
     style={({ pressed }) => [styles.quick, inline ? styles.quickInline : null, {
       backgroundColor: pressed ? palette.surfaceMuted : palette.surface,
-      borderColor: item.active ? palette.accent : (palette.surfaceBorder || palette.border),
+      borderColor: on || (palette.surfaceBorder || palette.border),
       opacity: item.disabled ? 0.5 : 1,
     }]}>
-    <Icon spec={actionIcons[item.icon]} size={16} color={item.active ? palette.accent : palette.text} />
+    <Icon spec={actionIcons[item.icon]} size={16} color={on || palette.text} />
   </Pressable>;
+}
+
+/** The detail page's quick-action buttons on their own, for pages that have no track control (a person). */
+export function DetailQuickRow({ items = [], palette, inline = true }) {
+  if (!items.length) return null;
+  return <View style={styles.quickRow}>
+    {items.map(item => <QuickButton key={item.key} item={item} palette={palette} inline={inline} />)}
+  </View>;
 }
 
 export function DetailActionBar({ primary, edit, quick = [], palette, inlineAt = 768 }) {

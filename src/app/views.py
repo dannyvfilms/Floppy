@@ -408,6 +408,7 @@ from app.tag_views import (
     tag_delete,
     tag_index,
     tag_item_toggle,
+    tag_people,
     tags_modal,
 )
 from app.templatetags import app_tags
@@ -2312,6 +2313,7 @@ __all__ = [
     "tag_delete",
     "tag_index",
     "tag_item_toggle",
+    "tag_people",
     "tags_modal",
     "time",
     "toggle_pinned_provider",

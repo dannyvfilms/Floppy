@@ -12,7 +12,7 @@ rendering a rating surface or visiting Tags never creates it.
 from django.db import IntegrityError, transaction
 
 from app import cache_utils
-from app.models import ItemTag, Tag
+from app.models import Item, ItemTag, Person, PersonTag, Tag
 
 BASE_NAME = "Favorites"
 
@@ -72,14 +72,25 @@ def ensure_favorite_tag(user):
     return tag
 
 
-def is_favorite(user, item):
-    """Return whether the item carries the user's reserved favorites tag."""
-    if item is None or user is None or not getattr(user, "is_authenticated", False):
+def _membership(target):
+    """Return ``(join model, field name)`` for an Item or a Person target."""
+    if isinstance(target, Person):
+        return PersonTag, "person"
+    if isinstance(target, Item):
+        return ItemTag, "item"
+    message = f"Cannot favorite {type(target).__name__}."
+    raise TypeError(message)
+
+
+def is_favorite(user, target):
+    """Return whether the item or person carries the user's favorites tag."""
+    if target is None or user is None or not getattr(user, "is_authenticated", False):
         return False
-    return ItemTag.objects.filter(
-        item=item,
+    model, field = _membership(target)
+    return model.objects.filter(
         tag__user=user,
         tag__kind=Tag.Kind.FAVORITES,
+        **{field: target},
     ).exists()
 
 
@@ -87,21 +98,55 @@ def _clear_caches(user):
     cache_utils.clear_library_view_caches(user.id, cache_utils.TAGS)
 
 
-def set_favorite(user, item, favorited):
-    """Add or remove the favorites tag on an item and return the new state."""
-    if item is None:
+def set_favorite(user, target, favorited):
+    """Add or remove the favorites tag on an item or person; return the state.
+
+    Writes the desired state rather than flipping it, so a retried request
+    cannot undo itself.
+    """
+    if target is None:
         return False
+    model, field = _membership(target)
     if favorited:
         tag = ensure_favorite_tag(user)
-        ItemTag.objects.get_or_create(tag=tag, item=item)
+        model.objects.get_or_create(tag=tag, **{field: target})
     else:
         tag = favorite_tag(user)
         if tag is not None:
-            ItemTag.objects.filter(tag=tag, item=item).delete()
+            model.objects.filter(tag=tag, **{field: target}).delete()
     _clear_caches(user)
     return bool(favorited)
 
 
-def toggle_favorite(user, item):
-    """Flip the item's favorite state and return the new state."""
-    return set_favorite(user, item, not is_favorite(user, item))
+def toggle_favorite(user, target):
+    """Flip the item's or person's favorite state and return the new state."""
+    return set_favorite(user, target, not is_favorite(user, target))
+
+
+def person_tag_state(user, person):
+    """Return the viewer's tags with membership on a person, plus the heart.
+
+    One projection for the web page, the native contract and the API, so the
+    heart, the tag preview and the tag editor read the same rows. Reading it
+    never creates the favorites tag.
+    """
+    applied = set(
+        PersonTag.objects.filter(person=person, tag__user=user).values_list(
+            "tag_id",
+            flat=True,
+        ),
+    )
+    tags = [
+        {
+            "id": tag.id,
+            "name": tag.name,
+            "hasTag": tag.id in applied,
+            "owned": True,
+            "reserved": bool(tag.kind),
+        }
+        for tag in Tag.objects.filter(user=user).order_by("name")
+    ]
+    return {
+        "favorited": any(tag["hasTag"] and tag["reserved"] for tag in tags),
+        "tags": tags,
+    }

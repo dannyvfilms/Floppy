@@ -95,7 +95,7 @@ function previewChipPalette(colors, tone) {
 }
 
 function deleteMessage(tag) {
-  return `Delete the "${tag.name}" tag from your library? This removes it from every item.`;
+  return `Delete the "${tag.name}" tag from your library? This removes it from every item and person.`;
 }
 
 function TagDeleteDialog({ tag, palette, busy = false, onCancel, onConfirm }) {
@@ -104,7 +104,7 @@ function TagDeleteDialog({ tag, palette, busy = false, onCancel, onConfirm }) {
     visible={!!tag}
     title="Delete tag"
     message={tag ? deleteMessage(tag) : ''}
-    warning={tag ? 'This removes the tag from every item that uses it.' : ''}
+    warning={tag ? 'This removes the tag from every item and person that uses it.' : ''}
     confirmLabel="Delete tag"
     cancelLabel="Keep tag"
     busy={busy}
@@ -252,8 +252,8 @@ export function TagPreview({
           label={entry.label}
           pill
           palette={previewChipPalette(colors, section.tone)}
-          accessibilityRole={entry.url ? 'link' : undefined}
-          onPress={entry.url && onOpenEntry ? () => onOpenEntry(entry) : undefined} />)}
+          accessibilityRole={entry.url || entry.tagId ? 'link' : undefined}
+          onPress={(entry.url || entry.tagId) && onOpenEntry ? () => onOpenEntry(entry) : undefined} />)}
       </View> : section.empty_label ? <Pressable
         accessibilityRole="button"
         accessibilityLabel={section.empty_label}
@@ -276,6 +276,8 @@ export function TagAssignmentDialog({
   plain = false,
   showClose = true,
   item,
+  // What the tags are on, for screen readers: 'item' for media, 'person' on a profile.
+  target = 'item',
   tags = [],
   palette,
   busy = false,
@@ -321,7 +323,7 @@ export function TagAssignmentDialog({
       <Text numberOfLines={1} style={[styles.plainName, { color: colors.text }]}>{tag.name}</Text>
       <View style={styles.plainActions}>
         <Pressable accessibilityRole="button" disabled={busy || tag.owned === false}
-          accessibilityLabel={`${tag.hasTag ? 'Remove' : 'Add'} ${tag.name} ${tag.hasTag ? 'from' : 'to'} this item`}
+          accessibilityLabel={`${tag.hasTag ? 'Remove' : 'Add'} ${tag.name} ${tag.hasTag ? 'from' : 'to'} this ${target}`}
           onPress={() => onToggle?.(tag)}
           style={({ hovered }) => [styles.plainAction, hovered && { backgroundColor: colors.surfaceMuted }]}>
           <Text style={[styles.plainActionText, { color: tag.hasTag ? colors.text : colors.textSecondary }]}>
@@ -382,7 +384,7 @@ export function TagAssignmentDialog({
         <View style={styles.rowActions}>
           <Button label={tag.hasTag ? 'Remove' : 'Add'} tone={tag.hasTag ? 'surface' : 'primary'}
             disabled={busy || tag.owned === false}
-            accessibilityLabel={`${tag.hasTag ? 'Remove' : 'Add'} ${tag.name} ${tag.hasTag ? 'from' : 'to'} this item`}
+            accessibilityLabel={`${tag.hasTag ? 'Remove' : 'Add'} ${tag.name} ${tag.hasTag ? 'from' : 'to'} this ${target}`}
             onPress={() => onToggle?.(tag)} palette={colors} />
           <Button label="Delete" tone="ghost-danger" disabled={busy || tag.owned === false}
             accessibilityLabel={`Delete ${tag.name} tag`} onPress={() => setDeleteTarget(tag)}
