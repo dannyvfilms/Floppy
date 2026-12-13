@@ -1,7 +1,8 @@
 import { Screen } from '../components/Screen';
 import { PreviewFrame } from '../components/PreviewFrame';
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
+import { Button } from '../../../frontend/ui/Button';
 import { CalendarLinks } from '../../../frontend/ui/CalendarLinks';
 import { RowGroup, ExpandableRow, GroupedTextRow } from '../../../frontend/ui/GroupedRows';
 import { DiscoverListPicker } from '../surfaces/DiscoverListPicker';
@@ -24,9 +25,7 @@ export default function SheetPreview() {
   return <PreviewFrame>
     <Screen chrome={false}>
       <Text style={{ color: 'white', fontSize: 26, fontWeight: '600', marginBottom: 20 }}>{selected || 'Sheet preview'}</Text>
-      <Pressable accessibilityRole="button" onPress={() => setOpen(true)} style={{ padding: 16, backgroundColor: '#292929', borderRadius: 14 }}>
-        <Text style={{ color: 'white', fontSize: 18 }}>Open sheet</Text>
-      </Pressable>
+      <Button label="Open sheet" tone="surface" size="lg" onPress={() => setOpen(true)} />
       {lists ? <DiscoverListPicker
         picker={open ? { title: 'Midnight Express', lists: destinations, savingId: null } : null}
         onChoose={list => { setSelected(list.name); setOpen(false); }}
