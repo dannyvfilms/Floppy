@@ -4106,6 +4106,7 @@
       }
     },
     "frontend/ui/MusicParts.jsx": {
+      "purpose": "Shared artist, album, track and show detail pages for MusicScreen. The Expo adapter supplies rows, actions and editors.",
       "components": [
         "MusicDetailHero",
         "MusicDetailLayout",

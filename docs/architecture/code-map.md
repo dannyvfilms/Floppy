@@ -261,7 +261,7 @@ Use `renderBrowseSheet` in `expo/app/components/AdaptivePresentationSheet.jsx` f
 
 Custom scores use `frontend/ui/RatingCriteriaSheet.jsx` in detail and tracking. Preferences edits their scale with `frontend/ui/RatingScaleEditor.jsx`. Both use RatingSheet for actions. Expo passes `renderRatingSheet` from `expo/app/components/AdaptivePresentationSheet.jsx` for host geometry, system dismissal and keyboard scrolling.
 
-MusicScreen owns remote writes and request lifetimes. `expo/app/components/MusicParts.jsx` adapts music, track and podcast editors to AdaptiveEditorSheet. Use `frontend/ui/PodcastEpisodeManager.jsx` for both web and Expo manual episode management and `frontend/ui/DetailChildren.jsx` for activity history. The shared episode form uses server field names. The Expo request adapter accepts these alongside existing mapped values.
+MusicScreen owns remote writes and request lifetimes. Import ArtistPage, AlbumPage, TrackPage and ShowPage from `frontend/ui/MusicParts.jsx`. `expo/app/components/MusicParts.jsx` adapts music, track and podcast editors to AdaptiveEditorSheet. Use `frontend/ui/PodcastEpisodeManager.jsx` for both web and Expo manual episode management and `frontend/ui/DetailChildren.jsx` for activity history. The shared episode form uses server field names. The Expo request adapter accepts these alongside existing mapped values.
 
 Use EditorActions in `frontend/ui/MediaCardFormControls.jsx` for editor submission
 and ManagementRow in `frontend/ui/GroupedRows.jsx` for a primary row action and
