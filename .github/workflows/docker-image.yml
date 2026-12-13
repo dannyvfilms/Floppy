@@ -148,8 +148,10 @@ jobs:
               'from django.conf import settings; import os, redis; assert settings.VERSION == os.environ["VERSION"] == "ci-smoke"; assert settings.COMMIT_SHA == os.environ["COMMIT_SHA"]; assert redis.Redis.from_url(settings.REDIS_URL).ping()'
             timeout 30 docker exec "$SMOKE_APP" python -c \
               'import importlib.metadata; import floppy_mcp; assert importlib.metadata.version("floppy-mcp")'
-            timeout 10 docker exec "$SMOKE_APP" sh -c \
-              'timeout 5 floppy-mcp </dev/null; status=$?; [ "$status" -eq 0 ] || [ "$status" -eq 124 ]'
+            # A real MCP handshake over stdio for every documented entry point,
+            # not just "the package imports and the command exits": initialize,
+            # list tools and resources, then shut down within a bounded timeout.
+            timeout 60 docker exec "$SMOKE_APP" python /floppy/mcp_server/stdio_smoke.py
             # The startup-scan observability path (heartbeat, status sidecar,
             # timeout marking) must actually be present in the image, not just
             # in source.
@@ -276,15 +278,55 @@ jobs:
           docker volume rm "$SMOKE_VOLUME" 2>/dev/null || true
           docker volume rm "$READONLY_DB" "$READONLY_BACKUP" 2>/dev/null || true
 
+  # Pull request builds prove both architectures still compile, but this job's
+  # token has no package-write permission. A same-repository PR can rewrite a
+  # later step, so skipping registry login and using push:false is not enough by
+  # itself; the privilege is denied at the job boundary and granted only to the
+  # trusted publish job below.
+  build-pr:
+    name: Build image (pull request)
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: ${{ github.event_name == 'pull_request' && needs.test.result == 'success' }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Docker buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+
+      - name: Build both architectures without publishing
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          push: false
+          tags: ghcr.io/${{ env.IMAGE_NAME }}:pr-${{ github.event.pull_request.number }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: false
+          sbom: false
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            VERSION=ci-pr
+            COMMIT_SHA=${{ github.sha }}
+
   build:
     needs: [test, quality]
     runs-on: ubuntu-latest
     if: >-
       ${{ !cancelled() &&
-      (github.event_name == 'pull_request' || github.actor != 'dependabot[bot]') &&
+      github.event_name != 'pull_request' &&
+      github.actor != 'dependabot[bot]' &&
       needs.test.result == 'success' &&
-      (needs.quality.result == 'success' ||
-       (github.event_name == 'pull_request' && needs.quality.result == 'skipped')) }}
+      needs.quality.result == 'success' }}
     permissions:
       contents: read
       packages: write
@@ -386,13 +428,91 @@ jobs:
   # by the same quality/test jobs; pull requests build and test it, publishing
   # happens only on push to latest/release and on v* tags, after the standard
   # image is published.
+  # The bundled image is built and smoke-tested on pull requests with a
+  # read-only token, exactly like the standard image above.
+  bundled-pr:
+    name: Bundled image (pull request)
+    needs: [build-pr]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    if: ${{ github.event_name == 'pull_request' && needs.build-pr.result == 'success' }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Docker buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        with:
+          # The builder runs in its own container, so give it the host network
+          # to reach the throwaway registry started below at localhost:5000.
+          driver-opts: network=host
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+
+      - name: Build standard image for the smoke test
+        run: docker build -t floppy-base:ci .
+
+      - name: Build bundled image (amd64)
+        run: docker build -f Dockerfile.bundled --build-arg BASE_IMAGE=floppy-base:ci -t floppy-bundled:ci .
+
+      - name: Smoke test bundled image
+        run: scripts/bundled_smoke.sh floppy-bundled:ci
+
+      # A containerised builder cannot see the host daemon's images, and a
+      # single-arch local image cannot back a multi-arch build. Publish this
+      # branch's standard image for both platforms to a registry that lives only
+      # on the runner, so the bundled build below resolves it per architecture.
+      - name: Start local registry for the multi-arch build
+        run: |
+          docker run --detach --name floppy-ci-registry --publish 5000:5000 \
+            registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+
+      - name: Publish the standard image to the local registry
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          push: true
+          tags: localhost:5000/floppy-base:ci
+          platforms: linux/amd64,linux/arm64
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: false
+          sbom: false
+          build-args: |
+            VERSION=ci-pr
+            COMMIT_SHA=${{ github.sha }}
+
+      - name: Build both bundled architectures without publishing
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: Dockerfile.bundled
+          push: false
+          tags: ghcr.io/${{ env.IMAGE_NAME }}:pr-${{ github.event.pull_request.number }}-bundled
+          platforms: linux/amd64,linux/arm64
+          provenance: false
+          sbom: false
+          build-args: |
+            BASE_IMAGE=localhost:5000/floppy-base:ci
+
+      - name: Remove the local registry
+        if: always()
+        run: docker rm --force floppy-ci-registry || true
+
   bundled:
     name: Bundled image
     needs: [build, test, quality]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     if: >-
-      ${{ !cancelled() && needs.build.result == 'success' }}
+      ${{ !cancelled() &&
+      github.event_name != 'pull_request' &&
+      needs.build.result == 'success' }}
     permissions:
       contents: read
       packages: write
@@ -490,8 +610,12 @@ jobs:
       packages: read
     env:
       DIGEST: ${{ needs.build.outputs.digest }}
+      BUNDLED_DIGEST: ${{ needs.bundled.outputs.digest }}
       TRIVY_DB_REPOSITORY: ghcr.io/aquasecurity/trivy-db
       TRIVY_MAX_DB_AGE_HOURS: "48"
+      # Pinned by version and digest: a moving tag could run a different
+      # scanner than the one reviewed for this policy.
+      TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
     steps:
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -572,34 +696,57 @@ jobs:
           for image in "$REGISTRY/$IMAGE_NAME" "$REGISTRY/$LEGACY_IMAGE_NAME"; do
             python3 scripts/verify_image_attestations.py "$image" "$DIGEST"
           done
+          # The bundled image is published under the floppy namespace only.
+          test -n "$BUNDLED_DIGEST"
+          python3 scripts/verify_image_attestations.py "$REGISTRY/$IMAGE_NAME" "$BUNDLED_DIGEST"
 
       - name: Scan distributed images
         run: |
           set -euo pipefail
+          mkdir -p scan-evidence
+          platform_digests() {
+            docker buildx imagetools inspect --raw "$1" | python3 -c '
+          import json, sys
+          for m in json.load(sys.stdin)["manifests"]:
+              p = m.get("platform") or {}
+              if p.get("os") == "linux" and p.get("architecture") in ("amd64", "arm64"):
+                  print(p["architecture"], m["digest"])
+          '
+          }
           # Policy lives in .trivyignore.yaml (reviewed exceptions only).
           # --exit-code 1 fails on HIGH/CRITICAL with an available fix; scanner
-          # or DB errors also exit nonzero.
-          for image in "$REGISTRY/$IMAGE_NAME" "$REGISTRY/$LEGACY_IMAGE_NAME"; do
-            for platform in linux/amd64 linux/arm64; do
-              echo "::group::$image $platform"
+          # or DB errors also exit nonzero. Scan the resolved per-platform
+          # digest so the bytes scanned are the immutable platform manifests,
+          # not a tag or a re-resolved index.
+          targets=(
+            "standard $REGISTRY/$IMAGE_NAME $DIGEST"
+            "standard-legacy $REGISTRY/$LEGACY_IMAGE_NAME $DIGEST"
+            "bundled $REGISTRY/$IMAGE_NAME $BUNDLED_DIGEST"
+          )
+          for target in "${targets[@]}"; do
+            read -r label repo index <<< "$target"
+            test -n "$index"
+            platforms=$(platform_digests "$repo@$index")
+            test -n "$platforms"
+            while read -r arch platform_digest; do
+              echo "::group::$label $arch $platform_digest"
               docker run --rm \
                 -v "$HOME/.docker/config.json:/root/.docker/config.json:ro" \
                 -v trivy-cache:/root/.cache \
                 -v "$GITHUB_WORKSPACE/.trivyignore.yaml:/.trivyignore.yaml:ro" \
                 -e TRIVY_DB_REPOSITORY \
-                ghcr.io/aquasecurity/trivy:0.76.1 image \
-                  --platform "$platform" \
+                "$TRIVY_IMAGE" image \
                   --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
                   --ignorefile /.trivyignore.yaml \
-                  "$image@$DIGEST"
+                  "$repo@$platform_digest" | tee "scan-evidence/$label-$arch.txt"
               echo "::endgroup::"
-            done
+            done <<< "$platforms"
           done
 
       - name: Check scanner database freshness
         run: |
           set -euo pipefail
-          meta=$(docker run --rm -v trivy-cache:/root/.cache ghcr.io/aquasecurity/trivy:0.76.1 \
+          meta=$(docker run --rm -v trivy-cache:/root/.cache "$TRIVY_IMAGE" \
             version --format json)
           python3 - "$meta" "$TRIVY_MAX_DB_AGE_HOURS" <<'PY'
           import datetime, json, sys
@@ -610,34 +757,68 @@ jobs:
           print("scanner DB age:", age)
           PY
 
-  # A failed tag build publishes nothing, and the failure sits unseen in the
-  # Actions tab until a user notices the missing image (#1227, #1445). Open an
-  # issue so it is tracked and visible.
+      - name: Record scan evidence
+        if: always()
+        run: |
+          {
+            echo "## Container scan evidence"
+            echo
+            for file in scan-evidence/*.txt; do
+              test -e "$file" || continue
+              echo "### $(basename "$file" .txt)"
+              echo '```'
+              cat "$file"
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload scan evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: image-scan-evidence
+          path: scan-evidence/
+          if-no-files-found: warn
+
+  # A failed release sits unseen in the Actions tab until a user notices (#1227,
+  # #1445). Open an issue so it is tracked. The wording distinguishes a build
+  # that never completed publication from bytes that were pushed and then failed
+  # verification: publication happens before verification, so the latter is a
+  # visible defect in distributed images, not a missing release.
   report-release-failure:
     name: Report failed release build
-    needs: [test, quality, build]
-    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && (needs.test.result == 'failure' || needs.quality.result == 'failure' || needs.build.result == 'failure') }}
+    needs: [test, quality, build, bundled, verify-image]
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && (needs.test.result == 'failure' || needs.quality.result == 'failure' || needs.build.result == 'failure' || needs.bundled.result == 'failure' || needs.verify-image.result == 'failure') }}
     runs-on: ubuntu-latest
     permissions:
       issues: write
     steps:
-      - name: Open an issue for the failed tag build
+      - name: Open an issue for the failed tag
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          BUNDLED_RESULT: ${{ needs.bundled.result }}
+          VERIFY_RESULT: ${{ needs.verify-image.result }}
         run: |
           # A rerun of the same failed tag must not file a second issue.
-          title="[BUG] No container image was published for release $TAG"
+          if [ "$VERIFY_RESULT" = failure ] \
+            && [ "$BUILD_RESULT" = success ] && [ "$BUNDLED_RESULT" = success ]; then
+            title="[BUG] Published container image failed verification for release $TAG"
+            body="The Docker Image workflow published images for tag \`$TAG\` and then failed verification or scanning: $RUN_URL
+
+          The pushed bytes may already be pullable. Do not rewrite the tag to conceal this; follow the backup/rollback plan in \`docs/releasing.md\` and record the digest/run evidence."
+          else
+            title="[BUG] Container image publication failed for release $TAG"
+            body="The Docker Image workflow failed for tag \`$TAG\`, so no complete image set was published for it: $RUN_URL
+
+          Open the failed job for the cause. A tag cannot be rebuilt once fixed, so publish a new release tag from a green \`latest\`."
+          fi
           existing=$(gh issue list --state open --search "\"$title\" in:title" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
           if [ -n "$existing" ]; then
             echo "Issue #$existing already reports this tag"
             exit 0
           fi
-          gh issue create \
-            --label bug \
-            --title "$title" \
-            --body "The Docker Image workflow failed for tag \`$TAG\`, so no image was published for it: $RUN_URL
-
-          Open the failed job for the cause. A tag cannot be rebuilt once fixed, so publish a new release tag from a green \`latest\`."
+          gh issue create --label bug --title "$title" --body "$body"

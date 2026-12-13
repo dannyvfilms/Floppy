@@ -1,5 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+// The platform Modal (not React Native's directly) so a confirmation over a
+// presentation sheet registers with the sheet host and paints inside its
+// canvas on every platform, instead of presenting behind the sheet.
+import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 
 const defaultPalette = {

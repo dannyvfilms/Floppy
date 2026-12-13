@@ -29,5 +29,10 @@ urlpatterns = [
         name="music_album_details",
     ),
     path("podcast/show/<int:show_id>/", _not_served, name="podcast_show_detail"),
+    path(
+        "person/<source:source>/<str:person_id>/<slug:name>",
+        _not_served,
+        name="person_detail",
+    ),
     path("image-cache/<str:token>", _not_served, name="image_cache"),
 ]

@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Modal as NativeModal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal as NativeModal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 const RailModalContext = createContext(null);
 const RailModalActiveContext = createContext(null);
@@ -61,9 +61,15 @@ export function ModalCloseButton(props) {
 
 export function RailModalHost() {
   const active = useContext(RailModalActiveContext);
-  return active ? <View key={active.id} accessibilityViewIsModal role="dialog" style={styles.overlay}>
+  const { height } = useWindowDimensions();
+  // The host overlay must cover exactly one window height from the sheet's
+  // top edge: on iOS the sheet measures its content, so an absolute-fill
+  // overlay would centre dialogs in the full content height (below the
+  // fold) instead of the visible sheet. Anchored menus measure this host
+  // themselves, so their window-coordinate placement is unaffected.
+  return active ? <View key={active.id} accessibilityViewIsModal role="dialog" style={[styles.overlay, { height }]}>
     {active.children}
   </View> : null;
 }
 
-const styles = StyleSheet.create({ overlay: { ...StyleSheet.absoluteFill, zIndex: 100, elevation: 100 } });
+const styles = StyleSheet.create({ overlay: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 100, elevation: 100 } });

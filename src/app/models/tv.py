@@ -1667,15 +1667,25 @@ class Season(Media):
             return Status.PLANNING.value
         return self.status
 
-    def promote_to_completed_if_fully_watched(self, max_progress=None):
-        """Persist a completed season when local episode history proves it."""
+    def promote_to_completed_if_fully_watched(
+        self,
+        max_progress=None,
+        *,
+        allow_in_progress=False,
+    ):
+        """Persist a completed season when local episode history proves it.
+
+        ``allow_in_progress`` lets a provider's lowered episode count finish a
+        season the old count left In progress. A play does that too when its
+        count is reached; this is the path for a count that moved without one.
+        """
         desired_status = self.derived_status_from_episode_progress(
             max_progress=max_progress,
         )
-        if desired_status != Status.COMPLETED.value or self.status in {
-            Status.COMPLETED.value,
-            Status.IN_PROGRESS.value,
-        }:
+        blocked = {Status.COMPLETED.value}
+        if not allow_in_progress:
+            blocked.add(Status.IN_PROGRESS.value)
+        if desired_status != Status.COMPLETED.value or self.status in blocked:
             return False
 
         self.status = Status.COMPLETED.value
@@ -1688,6 +1698,31 @@ class Season(Media):
         _announce_status_write(self.user_id, MediaTypes.SEASON.value, "season_completed")
         self.related_tv._handle_completed_season(self.item.season_number)
         return True
+
+    @classmethod
+    def reconcile_lowered_episode_counts(cls, item_ids):
+        """Complete seasons a lowered provider count now covers entirely.
+
+        Runs in the background after a season payload lowers its stored count.
+        Paused and Dropped seasons keep the user's choice, and an open rewatch
+        window still follows its own pass rules.
+        """
+        if not item_ids:
+            return 0
+        seasons = (
+            cls.objects.filter(item_id__in=item_ids)
+            .exclude(status__in=[Status.PAUSED.value, Status.DROPPED.value])
+            .select_related("item", "related_tv")
+        )
+        changed = 0
+        for season in seasons:
+            max_progress = season.item.provider_episode_count
+            if max_progress and season.promote_to_completed_if_fully_watched(
+                max_progress=max_progress,
+                allow_in_progress=True,
+            ):
+                changed += 1
+        return changed
 
     @property
     def is_rewatching(self):
