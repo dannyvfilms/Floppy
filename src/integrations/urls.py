@@ -394,6 +394,7 @@ urlpatterns = [
     ),
     path("import/koito/poll", views.poll_koito_manual, name="poll_koito_manual"),
     path("export/csv", views.export_csv, name="export_csv"),
+    path("export/portable", views.export_portable, name="export_portable"),
     path(
         "export/csv/letterboxd",
         views.export_csv_letterboxd,

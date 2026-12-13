@@ -103,6 +103,7 @@
           "trakt_rating": null,
           "trakt_rating_count": null,
           "url": "/details/tmdb/tv/9400001/census-show-9400001",
+          "video_format": "",
           "watch_providers": {}
         },
         "item_id": "tv/tmdb/9400001",
@@ -214,6 +215,7 @@
           "trakt_rating": null,
           "trakt_rating_count": null,
           "url": "/details/tmdb/tv/9400001/census-show-9400001/season/1",
+          "video_format": "",
           "watch_providers": {}
         },
         "item_id": "tv/tmdb/9400001/1",
@@ -334,6 +336,7 @@
           "trakt_rating": null,
           "trakt_rating_count": null,
           "url": "/details/tmdb/tv/9400001/census-show-9400001/season/1/episode/1",
+          "video_format": "",
           "watch_providers": {}
         },
         "item_id": "tv/tmdb/9400001/1/1",
@@ -446,6 +449,7 @@
           "trakt_rating": null,
           "trakt_rating_count": null,
           "url": "/details/tmdb/movie/9400201/sample-movie",
+          "video_format": "",
           "watch_providers": {}
         },
         "item_id": "movie/tmdb/9400201",
@@ -559,6 +563,7 @@
           "trakt_rating": null,
           "trakt_rating_count": null,
           "url": "/details/mal/anime/9400301/sample-anime",
+          "video_format": "",
           "watch_providers": {}
         },
         "item_id": "anime/mal/9400301",
@@ -672,6 +677,7 @@
           "trakt_rating": null,
           "trakt_rating_count": null,
           "url": "/details/mal/manga/9400401/sample-manga",
+          "video_format": "",
           "watch_providers": {}
         },
         "item_id": "manga/mal/9400401",
@@ -785,6 +791,7 @@
           "trakt_rating": null,
           "trakt_rating_count": null,
           "url": "/details/igdb/game/9400501/sample-game",
+          "video_format": "",
           "watch_providers": {}
         },
         "item_id": "game/igdb/9400501",
@@ -898,6 +905,7 @@
           "trakt_rating": null,
           "trakt_rating_count": null,
           "url": "/details/openlibrary/book/OL9400601M/sample-book",
+          "video_format": "",
           "watch_providers": {}
         },
         "item_id": "book/openlibrary/OL9400601M",
@@ -1011,6 +1019,7 @@
           "trakt_rating": null,
           "trakt_rating_count": null,
           "url": "/details/comicvine/comic/9400701/sample-comic",
+          "video_format": "",
           "watch_providers": {}
         },
         "item_id": "comic/comicvine/9400701",
@@ -1124,6 +1133,7 @@
           "trakt_rating": null,
           "trakt_rating_count": null,
           "url": "/details/comicvine/comicissue/9400702/sample-comic-issue",
+          "video_format": "",
           "watch_providers": {}
         },
         "item_id": "comicissue/comicvine/9400702",
@@ -1237,6 +1247,7 @@
           "trakt_rating": null,
           "trakt_rating_count": null,
           "url": "/details/bgg/boardgame/9400801/sample-board-game",
+          "video_format": "",
           "watch_providers": {}
         },
         "item_id": "boardgame/bgg/9400801",
@@ -1348,6 +1359,7 @@
           "trakt_rating": null,
           "trakt_rating_count": null,
           "url": "/details/pocketcasts/podcast/sample-podcast-show/example-podcast",
+          "video_format": "",
           "watch_providers": {}
         },
         "item_id": "podcast/pocketcasts/sample-podcast-show",
@@ -1465,6 +1477,7 @@
           "trakt_rating": null,
           "trakt_rating_count": null,
           "url": "/details/musicbrainz/music/sample-track-1/track-1",
+          "video_format": "",
           "watch_providers": {}
         },
         "item_id": "music/musicbrainz/sample-track-1",
@@ -1577,6 +1590,7 @@
           "trakt_rating": null,
           "trakt_rating_count": null,
           "url": "/details/youtube/video/sample-video-1/sample-video",
+          "video_format": "",
           "watch_providers": {}
         },
         "item_id": "video/youtube/sample-video-1",

@@ -1754,6 +1754,38 @@ class GroupedMALSync(TestCase):
         self.assertEqual(entries, {"111": 2, "222": 1})
 
     @override_settings(ANIBRIDGE_MAPPING_DATA_OVERRIDE={
+        # AniBridge would send every episode to MAL 999; the exact links for
+        # both cours must win instead.
+        "tmdb_show:100:s1": {"mal:999": {"1-3": "1-3"}},
+    })
+    @patch("integrations.mal_sync.services.get_media_metadata")
+    def test_links_for_both_cours_of_one_season(self, metadata):
+        """Two MAL entries sharing a grouped season resolve by offset (#2362)."""
+        totals = {"111": 2, "222": 1, "999": 3}
+        metadata.side_effect = lambda _type, mal_id, _source: {
+            "title": f"Cour {mal_id}", "max_progress": totals[str(mal_id)],
+        }
+        for mal_id, offset in (("111", 0), ("222", 2)):
+            ItemProviderLink.objects.create(
+                item=Item.objects.create(
+                    media_id=mal_id, source=Sources.MAL.value,
+                    media_type=MediaTypes.ANIME.value, title=f"Cour {mal_id}",
+                ),
+                provider=Sources.TMDB.value,
+                provider_media_id="100",
+                provider_media_type=MediaTypes.TV.value,
+                season_number=1,
+                episode_offset=offset,
+            )
+
+        entries = {
+            entry.item.media_id: entry.progress
+            for entry in mal_sync.grouped_sync_entries(self.user)
+        }
+
+        self.assertEqual(entries, {"111": 2, "222": 1})
+
+    @override_settings(ANIBRIDGE_MAPPING_DATA_OVERRIDE={
         "tmdb_show:100:s1": {"mal:1482": {"1-3": "1-3"}},
         "tmdb_show:100:s2": {"mal:1482": {"1-2": "4-5"}},
     })

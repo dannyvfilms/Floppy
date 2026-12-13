@@ -1,0 +1,52 @@
+{% load i18n %}
+{% comment %} The one list-actions dropdown definition shared by regular and smart
+   lists, desktop and mobile. Entries stay alphabetical; a contextually
+   appropriate primary action lives on the split button itself and is not
+   governed by this order. Visibility follows permissions and list type:
+   Add Item and List Activity are editor-only (the activity view requires
+   edit access), Edit Smart Rules only applies to smart lists, and
+recommendations follow the list's recommend setting. {% endcomment %}
+{% if can_edit and not custom_list.is_smart %}
+  <a href="{% url 'list_add_item' custom_list.id %}"
+     class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
+    {% translate "Add Item" %}
+  </a>
+{% endif %}
+{% if custom_list.can_recommend %}
+  <a href="{% url 'recommend_item' custom_list.id %}"
+     class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
+    {% translate "Add Recommendation" %}
+  </a>
+{% endif %}
+{% if can_edit %}
+  <button class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors cursor-pointer"
+          @click="open = false; window.dispatchEvent(new CustomEvent('open-list-edit-modal'))"
+          type="button">{% translate "Edit List" %}</button>
+{% endif %}
+{% if can_edit and custom_list.is_smart and not smart_edit_mode %}
+  <a href="{% url 'list_detail' custom_list.public_reference %}?edit_smart_rules=1"
+     class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
+    {% translate "Edit Smart Rules" %}
+  </a>
+{% endif %}
+<a href="{% url 'list_export_csv' custom_list.public_reference %}"
+   class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
+  {% translate "Export CSV" %}
+</a>
+{% if can_edit %}
+  <a href="{% url 'list_activity' custom_list.id %}"
+     class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
+    {% translate "List Activity" %}
+  </a>
+{% endif %}
+{% if request.user.is_authenticated %}
+  {% include "lists/components/sidebar_pin_action.html" %}
+{% endif %}
+{% if custom_list.can_recommend %}
+  {% if recommendation_count > 0 or not can_edit %}
+    <a href="{% url 'list_recommendations' custom_list.id %}"
+       class="block w-full px-4 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] transition-colors">
+      {% translate "View Recommendations" %}
+    </a>
+  {% endif %}
+{% endif %}

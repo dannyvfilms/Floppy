@@ -88,6 +88,13 @@ list, filter by that tag, or exclude it. They carry no length, channel or
 progress, so they add no watch time and show as In progress. Removing the tag
 from a Short keeps it off.
 
+The history's Shorts evidence also classifies the shared video item (see
+`app.services.video_format`), so the library's Format filter can keep Shorts
+apart from regular videos, livestreams and replays without relying on the
+per-user tag. The tag stays separate: removing it does not unclassify the
+video, and a video classified another way is never tagged from the tag's
+presence alone.
+
 ### Position is not time watched
 
 YouTube reports where a video would resume, as a percentage. It does not report
@@ -121,6 +128,12 @@ can produce a second play on the neighbouring day.
 - A network or unreadable-page failure waits 15 minutes or an hour, doubling.
 - A signed-out session is marked **Needs attention** and re-checked every six
   hours.
+
+Plays from one page announce their History and Statistics days once for the
+page (and a Takeout import's updated plays once per batch of the import), not
+once per play, so a backfill of thousands of plays schedules refreshes by the
+day touched rather than by the play. A sync that finds nothing new announces
+nothing.
 
 The Activity tab lists every run. No browser and no new dependency is involved.
 

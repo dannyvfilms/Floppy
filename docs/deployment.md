@@ -154,7 +154,7 @@ user creates a schedule.
 | --- | --- | --- | --- |
 | Raw SQLite snapshot | `BACKUP_DIR/database/*.sqlite3`, mode 0600 | Verified, atomically published copy of the live database. A same-host recovery point only. SQLite only. | Daily from Celery beat at 02:37 in `TZ` (`DB_SNAPSHOT_HOUR`, `DB_SNAPSHOT_MINUTE`), plus a startup snapshot before pending migrations. Seven completed files are kept by default (`DB_SNAPSHOT_RETENTION_COUNT`). |
 | Verification copy | `BACKUP_DIR/verification/*.sqlite3`, mode 0600 | Temporary private copy the integrity check reads instead of the live database. Same contents as a snapshot, but not a restore source; Floppy prunes it itself. | When startup takes a recovery snapshot before pending migrations, and during explicit `sqlite_startup` maintenance. Up to seven files are kept. |
-| CSV export | `BACKUP_DIR/<username>/floppy_*.csv` | Portable media, ratings and lists. Not accounts, credentials or settings. | Only when a user schedules exports in **Settings → Export**. Manual exports download in the browser and do not write here. |
+| CSV export | `BACKUP_DIR/<username>/floppy_*.csv.gz` | Gzip-compressed portable media, ratings and lists. Not accounts, credentials or settings. | Only when a user schedules exports in **Settings → Export**. Manual exports download in the browser and do not write here. |
 | PostgreSQL | operator-managed | Floppy does not back up PostgreSQL. Use `pg_dump` or your platform's backup. | Never. |
 
 Both schedules need Celery beat, a live worker, a reachable Redis, writable
@@ -170,7 +170,7 @@ much space is free. That check says a write could succeed now; it does not
 certify that any backup is current. A disabled snapshot schedule and a
 PostgreSQL deployment are reported as such rather than as healthy. CSVs are
 written to a hidden staging file and renamed only when complete, so an
-interrupted export never leaves a partial `floppy_*.csv`; stale staging files
+interrupted export never leaves a partial `floppy_*.csv.gz`; stale staging files
 are removed on the next export.
 
 **Off-host and encrypted copies.** Copy `BACKUP_DIR` off the machine on your
@@ -306,9 +306,10 @@ the separate `postgres_data` volume.
 `BACKUP_DIR` holds two different things, and only one of them can replace a
 damaged `db.sqlite3`:
 
-- `BACKUP_DIR/<username>/floppy_<date>.csv` &mdash; scheduled CSV data
-  exports from Settings → Export. These restore media, ratings, and lists via
-  **Settings → Import**, but only into an already-working install; they do
+- `BACKUP_DIR/<username>/floppy_<date>.csv.gz` &mdash; scheduled CSV data
+  exports from Settings → Export, gzip-compressed. These restore media,
+  ratings, and lists via **Settings → Import** (compressed or older plain
+  `.csv` files), but only into an already-working install; they do
   not restore accounts, integration credentials, or preferences, and they
   cannot replace the database file itself.
 - `BACKUP_DIR/database/` &mdash; a verified raw snapshot of `db.sqlite3`,
@@ -634,6 +635,10 @@ up if you rely on the generated one.
 - `ADMIN_ENABLED` - set to `True` to enable the Django admin interface at `/admin/` (see the [Admin Guide](https://github.com/dannyvfilms/Floppy/wiki/6.-Admin-and-Operations#admin-guide))
 - `WEB_CONCURRENCY` / `GUNICORN_THREADS` - optional web server concurrency overrides. Leave both unset to use the detected host profile, especially on small or swapless hosts. Total concurrent requests = workers x threads
 - `FLOPPY_RESOURCE_TIER` - `standard`, `constrained`, or `minimal`. Floppy normally detects this from the host's memory, swap and CPU and scales its process count, batch sizes and background task cadence to match, so you should not need to set it. Use it to force a tier if detection guesses wrong - for example `standard` on a host whose cgroup understates the memory actually available
+- `FLOPPY_MCP_HTTP_ENABLED` - defaults to `false`. Set to `true` to start the hosted MCP endpoint at `/mcp` and let remote agents connect with a scoped app token instead of installing and running the server locally. See [the MCP server guide](../mcp_server/README.md#hosted-http-endpoint)
+- `FLOPPY_MCP_ALLOWED_HOSTS` - comma-separated Host authorities the hosted MCP endpoint accepts, including a non-standard port when the proxy sends one, for example `floppy.example.com`. Required behind a proxy because the MCP transport rejects unlisted hosts with HTTP 421
+- `FLOPPY_MCP_ALLOWED_ORIGINS` - optional comma-separated browser Origins the hosted MCP endpoint accepts. Leave unset for non-browser clients
+- `FLOPPY_MCP_API_URL` - optional fixed Floppy API address for the hosted MCP process. The container sets it to its own loopback origin so credential checks and tool calls never leave the trusted service; set it only for a source-run hosted process
 - `FLOPPY_REDIS_MAXMEMORY` - Redis memory ceiling Floppy applies at startup when Redis has none of its own, as bytes or a size like `256mb`. Set it to `0` to leave your Redis configuration completely untouched. Floppy never overrides a `maxmemory` you set yourself
 - `REDIS_CACHE_URL` - Redis service for the Django cache and cached sessions. The default is `REDIS_URL`
 - `CELERY_BROKER_URL` - Redis service for queued Celery work. The default is `REDIS_URL`

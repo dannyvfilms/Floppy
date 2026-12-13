@@ -16,7 +16,7 @@ import { MarkdownNotes } from './MarkdownNotes';
 import { RatingStars } from './RatingStars';
 import { SelectField } from './SelectField';
 import { TrackTabs, trackTabItems } from './TrackFormTabs';
-import { CollectionGroup, CollectionRow, CollectionSelectRow, CollectionTextRow } from './CollectionCopies';
+import { RowGroup, GroupedRow, GroupedSelectRow, GroupedTextRow } from './GroupedRows';
 import { scoreInputToStored, validateTrackValues } from './mediaCardForms';
 import { actionIcons } from './actionIcons';
 import { TrackDateRow } from './TrackDateRow';
@@ -152,7 +152,7 @@ function ScoreRow({ field, value, icon, error, placeholder, palette, onChange })
   const scaleMax = field.scaleMax || 10;
   const [draft, setDraft] = useState(null);
   const shown = draft ?? scoreToScale(value, scaleMax);
-  return <CollectionTextRow icon={icon} label={field.label} value={shown} error={error}
+  return <GroupedTextRow icon={icon} label={field.label} value={shown} error={error}
     placeholder={placeholder} palette={palette} keyboardType="decimal-pad"
     onChangeText={next => { setDraft(next); onChange(scoreInputToStored(next, scaleMax)); }} />;
 }
@@ -163,13 +163,13 @@ function DurationRow({ field, value, icon, error, minuteCount, palette, onChange
   const minutes = minuteCount ? Math.trunc(Number(value)) || 0 : parseTrackDurationMinutes(value);
   const shown = !editing && minutes ? formatTrackDuration(minutes) : String(value);
   return <View>
-    <CollectionRow icon={icon} label={field.label} palette={palette}>
+    <GroupedRow icon={icon} label={field.label} palette={palette}>
       <TextInput accessibilityLabel={field.label} value={shown} onChangeText={onChange}
         keyboardType={minuteCount ? 'number-pad' : 'default'}
         onFocus={() => setEditing(true)} onBlur={() => setEditing(false)}
         placeholder={field.placeholder} placeholderTextColor={palette.textMuted} selectionColor={palette.accent}
         style={[styles.durationInput, { color: palette.textSecondary }]} />
-    </CollectionRow>
+    </GroupedRow>
     {error ? <Text accessibilityLiveRegion="polite" style={[styles.rowError, { color: palette.danger }]}>{error}</Text> : null}
   </View>;
 }
@@ -407,7 +407,7 @@ export function TrackForm({
         onPress={openRating} />;
     }
     if (type === 'select') {
-      return <CollectionSelectRow key={field.name} icon={icon} label={field.label} error={error}
+      return <GroupedSelectRow key={field.name} icon={icon} label={field.label} error={error}
         palette={palette} filter popover renderPicker={renderSelectPicker} value={value} options={field.options}
         onChange={event => change(field.name, event.target.value)} />;
     }
@@ -435,7 +435,7 @@ export function TrackForm({
         onChange={next => change(field.name, next)} />;
     }
     // Number and text fields are one inline input; the stepper buttons are a web control.
-    return <CollectionTextRow key={field.name} icon={icon} label={field.label} value={value}
+    return <GroupedTextRow key={field.name} icon={icon} label={field.label} value={value}
       error={error} placeholder={field.placeholder} palette={palette}
       keyboardType={type === 'number' ? 'decimal-pad' : 'default'}
       onChangeText={next => change(field.name, next)} />;
@@ -450,7 +450,7 @@ export function TrackForm({
   const groupedDates = groupedFields.filter(field => fieldType(field) === 'date').map(rowFor);
   // Presets sit under the End row and set Start and End together.
   if (groupedDates.length) {
-    groupedDates.push(<CollectionSelectRow key="date-presets" icon={datesOpen ? undefined : actionIcons.alarmClock} label={presets.label}
+    groupedDates.push(<GroupedSelectRow key="date-presets" icon={datesOpen ? undefined : actionIcons.alarmClock} label={presets.label}
       palette={palette} filter popover renderPicker={renderSelectPicker} value={presets.value}
       options={[{ value: '', label: presets.label, displayLabel: presets.placeholder }, ...presets.options]}
       onChange={event => { if (event.target.value) presets.onSelect(event.target.value); }} />);
@@ -548,13 +548,13 @@ export function TrackForm({
   // Entry actions as grouped rows (Expo's pattern, now also the web's grouped contents): save as a new entry,
   // other repeat actions, delete; then the Cancel / primary footer the Collection modal uses.
   const entryRows = groupedRows ? [
-    ...secondaryActions.map(action => <CollectionRow key={action.key} label={action.label}
+    ...secondaryActions.map(action => <GroupedRow key={action.key} label={action.label}
       tone={action.key === 'save-as-new' ? 'accent' : undefined} palette={palette}
       onPress={busy || action.disabled ? undefined : () => runSecondary(action)} />),
-    ...(model?.deleteAction && onDelete ? [<CollectionRow key="delete" label={labels.delete} tone="danger" palette={palette}
+    ...(model?.deleteAction && onDelete ? [<GroupedRow key="delete" label={labels.delete} tone="danger" palette={palette}
       onPress={busy ? undefined : () => onDelete(values)} />] : []),
   ] : [];
-  const entryActions = entryRows.length ? <CollectionGroup palette={palette}>{entryRows}</CollectionGroup> : null;
+  const entryActions = entryRows.length ? <RowGroup palette={palette}>{entryRows}</RowGroup> : null;
 
   // The Collection modal's footer: Cancel and the primary action, at the end of the scrolling form (not pinned, so it takes no space).
   const groupedFooter = groupedRows ? <View style={styles.groupedFooter}>
@@ -577,8 +577,8 @@ export function TrackForm({
     {ratingSheet}
     {generalPrefix}
     {groupedRows ? <View style={styles.generalSide}>
-      {groupedMain.length ? <CollectionGroup title={labels.details || 'Details'} palette={palette}>{groupedMain}</CollectionGroup> : null}
-      {groupedDates.length ? <CollectionGroup title={labels.dates || 'Dates'} palette={palette}>{groupedDates}</CollectionGroup> : null}
+      {groupedMain.length ? <RowGroup title={labels.details || 'Details'} palette={palette}>{groupedMain}</RowGroup> : null}
+      {groupedDates.length ? <RowGroup title={labels.dates || 'Dates'} palette={palette}>{groupedDates}</RowGroup> : null}
     </View>
       : sidebar ? <View style={styles.grid}>{cells}</View> : cells}
     {notes}
@@ -628,11 +628,11 @@ export function TrackForm({
       </View> : null}
       {serverError ? <FormError message={serverError} palette={palette} /> : null}
       {grouped && tabs.length && !railTabs ? <View style={styles.sectionPicker}>
-        <CollectionGroup palette={palette}>
-          <CollectionSelectRow label={labels.section || 'Section'} icon={actionIcons.list} palette={palette}
+        <RowGroup palette={palette}>
+          <GroupedSelectRow label={labels.section || 'Section'} icon={actionIcons.list} palette={palette}
             filter popover renderPicker={renderSelectPicker} value={selectedTab}
             options={trackTabItems(tabs, labels)} onChange={event => selectTab(event.target.value)} />
-        </CollectionGroup>
+        </RowGroup>
       </View> : null}
       {tabs.length ? <TrackTabs tabs={tabs} activeId={selectedTab} onChange={selectTab}
         grouped={groupedRows} hideNav={grouped} renderSelectPicker={renderSelectPicker}

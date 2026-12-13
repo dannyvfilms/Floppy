@@ -48,10 +48,11 @@ function currentPose() {
   // lag/transpose after a rotation; desktop Chromium reports
   // landscape-primary in a portrait window, so there the dimensions win.
   const system = systemOrientation();
-  const iosPwa = window.matchMedia?.('(display-mode: standalone)').matches
-    || window.navigator?.standalone
+  // navigator.standalone exists only on iOS, so an installed desktop Chromium
+  // PWA (display-mode: standalone too) stays dimension-driven.
+  const ios = window.navigator?.standalone !== undefined
     || /iPhone|iPad/.test(window.navigator?.userAgent || '');
-  const orientation = iosPwa && system ? system : base.orientation;
+  const orientation = ios && system ? system : base.orientation;
 
   let fold = base.fold;
   const posture = window.navigator?.devicePosture?.type || '';
@@ -61,16 +62,12 @@ function currentPose() {
   } else if (segments >= 2) {
     fold = 'open';
   } else if (fold === 'closed' && settled?.fold === 'open') {
-    // A rotation does not fold the hinge. Retain the settled open fold
-    // across an orientation flip when the short side moved by no more
-    // than the safe-area insets (the inset-viewport deficit); a real
-    // fold moves it far more, and folding without rotating never flips
-    // the orientation type, so neither is mistaken for a rotation.
-    const type = orientationType();
-    if (type && settled.type && type !== settled.type) {
-      const tolerance = Math.max(settled.insetSum, insetSum());
-      if (Math.abs(Math.min(width, height) - settled.minSide) <= tolerance) fold = 'open';
-    }
+    // A rotation does not fold the hinge. Retain the settled open fold while
+    // the short side stays within the safe-area insets of where it settled (the
+    // inset-viewport deficit), including on later resizes at the same size; a
+    // real fold moves the short side far more.
+    const tolerance = Math.max(settled.insetSum, insetSum());
+    if (Math.abs(Math.min(width, height) - settled.minSide) <= tolerance) fold = 'open';
   }
   return { ...base, fold, orientation, key: `${fold}-${orientation}` };
 }

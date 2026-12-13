@@ -171,6 +171,27 @@ class AnimeEpisodePreviewTests(FloppyApiTestCase):
         self.assertFalse(second["results"][0]["can_rate"])
         self.assertEqual(first["related"], {})  # Series layouts do not expose related titles.
 
+    def test_episode_preview_sorts_globally_and_keeps_the_sort_in_load_more(self):
+        """A title sort spans batches, and the next batch keeps it."""
+        self.client.force_login(self.user1)
+        rows = [{"media_id": "77", "source": "tmdb", "season_number": 1,
+                 "episode_number": number, "display_episode_number": number,
+                 "title": f"Title {number:02d}"} for number in range(1, 31)]
+        with patch("app.providers.services.get_media_metadata", return_value={}), patch(
+            "app.metadata_sync_views._build_flat_anime_episode_preview", return_value=rows,
+        ):
+            first = self.client.get(
+                "/api/v1/media/anime/mal/5114/episode-preview/?sort=title&direction=desc",
+            ).json()
+            second = self.client.get(
+                "/api/v1/media/anime/mal/5114/episode-preview/?" + first["load_more"]["querystring"],
+            ).json()
+        self.assertEqual((first["sort"], first["direction"]), ("title", "desc"))
+        self.assertIn("title", [option["value"] for option in first["sorts"]])
+        seen = [row["display_episode_number"] for row in first["results"] + second["results"]]
+        self.assertEqual(seen, list(range(30, 0, -1)))
+        self.assertIn("sort=title", first["load_more"]["querystring"])
+
     def test_rating_controls_respect_the_viewers_ratings_preference(self):
         """A tracked anime exposes the star only while ratings are enabled."""
         self.client.force_login(self.user1)
@@ -946,6 +967,23 @@ class ArtworkAndScoresTests(FloppyApiTestCase):
         self.assertEqual(
             self.client.get("/api/v1/media/movie/tmdb/1/issues/").status_code, HTTP.BAD_REQUEST,
         )
+
+    def test_issues_sort_before_paging(self):
+        """Issue numbers sort descending across the whole volume."""
+        issues = [
+            {"media_id": str(n), "source": "comicvine", "issue_number": str(n), "title": f"Issue {n}",
+             "image": "", "cover_date": None}
+            for n in (2, 10, 1)
+        ]
+        with patch("app.providers.services.get_media_metadata", return_value={"issues": issues}):
+            response = self.client.get(
+                "/api/v1/media/comic/comicvine/55/issues/?sort=number&direction=desc&limit=2&offset=0",
+            )
+        self.assertEqual(response.status_code, HTTP.OK)
+        body = response.json()
+        self.assertEqual((body["sort"], body["direction"]), ("number", "desc"))
+        self.assertEqual([row["issue_number"] for row in body["results"]], ["10", "2"])
+        self.assertEqual(body["sorts"][0]["label"], "Issue Number")
 
     def test_scores_empty_for_unknown_item(self):
         """An untracked, unstored title has no chips."""

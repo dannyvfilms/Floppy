@@ -286,6 +286,28 @@ class Item(CalendarTriggerMixin, models.Model):
     format = models.CharField(
         max_length=100, blank=True, default="", help_text="Media format type"
     )
+    # Provider-neutral class of a video item, shared by every viewer. Blank
+    # means unclassified: absence of evidence is never read as "regular".
+    # Distinct from ``format`` above (a collected copy's format) so the two
+    # never match each other's filter.
+    video_format = models.CharField(
+        max_length=16,
+        blank=True,
+        default="",
+        choices=(
+            ("short", "Short-form"),
+            ("regular", "Regular video"),
+            ("live", "Livestream"),
+            ("archive", "Livestream replay"),
+        ),
+        help_text="Video format class (videos only); blank is unclassified",
+    )
+    video_format_source = models.CharField(
+        max_length=32,
+        blank=True,
+        default="",
+        help_text="How video_format was classified (shorts_url, player_response, ...)",
+    )
     status = models.CharField(
         max_length=100, blank=True, default="", help_text="Production status"
     )
@@ -676,6 +698,23 @@ class Item(CalendarTriggerMixin, models.Model):
                     "release_datetime",
                 ],
                 name="app_item_type_lookup_idx",
+            ),
+            # The calendar's duplicate pass walks season and episode candidates
+            # by media_type + media_id and reads source, the library bucket,
+            # season/episode numbers and the episode order without touching the
+            # (wide) item row. On a slow disk that turns thousands of scattered
+            # item reads into ordered index reads.
+            models.Index(
+                fields=[
+                    "media_type",
+                    "media_id",
+                    "season_number",
+                    "episode_number",
+                    "episode_order",
+                    "source",
+                    "library_media_type",
+                ],
+                name="app_item_dedupe_cover_idx",
             ),
         ]
         ordering = ["media_id"]

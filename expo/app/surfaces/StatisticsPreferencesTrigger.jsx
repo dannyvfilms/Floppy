@@ -1,13 +1,10 @@
 import React from "react";
-import { StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { StatisticsPreferencesButton } from "../../../frontend/ui/StatisticsPreferences";
+import FloatingActionTrigger from "./FloatingActionTrigger";
+import { actionIcons } from "../../../frontend/ui/actionIcons";
 
+// Statistics keeps its historical trigger name; the placement and glass
+// handling now live in the generic FloatingActionTrigger.
 export default function StatisticsPreferencesTrigger({ palette, onPress }) {
-  const { bottom, right } = useSafeAreaInsets();
-  return <View style={[styles.position, { bottom: Math.max(bottom, 16), right: Math.max(right, 16) }]}>
-    <StatisticsPreferencesButton palette={palette} onPress={onPress} />
-  </View>;
+  return <FloatingActionTrigger palette={palette} icon={actionIcons.verticalSliders}
+    label="Statistics preferences" testID="stats-preferences-trigger" onPress={onPress} />;
 }
-
-const styles = StyleSheet.create({ position: { position: "absolute", zIndex: 10 } });

@@ -106,6 +106,7 @@ export function DetailView({
   onOpenVideo,
   onLoadMore,
   onChildAction,
+  onChildSortChange,
   onRate,
   onRateChild,
   onRateMain,
@@ -144,6 +145,8 @@ export function DetailView({
   const hasSections = sections.some(section => section.body || sectionBodies[section.id]);
   const childContent = model.children ? <DetailChildren model={model.children}
     labels={model.childLabels || labels} palette={palette} variant="detail"
+    sortOptions={model.children.sortOptions} sort={model.children.sort} direction={model.children.direction}
+    onSortChange={onChildSortChange}
     onOpenSeason={season => onOpenItem?.(season.identity)}
     onOpenChild={item => onOpenItem?.(item.identity)}
     onAction={(key, item) => onChildAction?.(key, item)}
@@ -221,6 +224,8 @@ export function DetailView({
         labels={model.childLabels || labels}
         palette={palette}
         variant="detail"
+        sortOptions={model.children.sortOptions} sort={model.children.sort} direction={model.children.direction}
+        onSortChange={onChildSortChange}
         onOpenSeason={season => onOpenItem?.(season.identity)}
         onOpenChild={item => onOpenItem?.(item.identity)}
         onAction={(key, item) => onChildAction?.(key, item)}

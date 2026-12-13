@@ -19,7 +19,7 @@ from rest_framework.response import Response
 
 from app.log_safety import redact_secrets
 from app.redis_diagnosis import queue_failure_message
-from integrations import exports, tasks
+from integrations import exports, portable_export, tasks
 from integrations.imports import helpers as import_helpers
 from integrations.upload_staging import (
     enqueue_staged_task,
@@ -349,6 +349,26 @@ class ExportCsvView(drf_views.APIView):
             },
         )
         logger.info("User %s started CSV export via API", request.user.username)
+        return response
+
+
+# /api/v1/export/portable/
+class ExportPortableView(drf_views.APIView):
+    """Download the read-only portable ZIP export."""
+
+    def get(self, request):
+        """Stream a ZIP of concept-specific CSV files."""
+        now = timezone.localtime()
+        response = StreamingHttpResponse(
+            streaming_content=portable_export.export_archive(request.user),
+            content_type="application/zip",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="floppy_portable_{now:%Y-%m-%d_%H%M%S}.zip"'
+                ),
+            },
+        )
+        logger.info("User %s started portable export via API", request.user.username)
         return response
 
 

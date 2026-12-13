@@ -662,7 +662,9 @@ BULK_WRITE_SITES = {
             changes="Video plays from a YouTube Takeout file.",
             view_caches=IMPORTER.view_caches,
             statistics=IMPORTER.statistics,
-            history=IMPORTER.history,
+            history=IMPORTER.history
+            + " Plays it updates through save() instead announce through "
+            "signals.batch_video_play_changes around the import loop (#2327).",
             watch_state="Not needed: videos have no watch-state row.",
         )
     ),

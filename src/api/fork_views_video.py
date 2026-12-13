@@ -23,6 +23,7 @@ from app.models import (
     VideoPlay,
 )
 from app.play_duration import tracked_video_play_seconds
+from app.services import video_format as video_format_service
 from app.services import youtube_game
 from app.tasks_youtube_game import lookup_youtube_game_tag
 from app.video_helpers import approved_thumbnail_url, set_channel_as_author
@@ -183,6 +184,13 @@ class VideoPlayView(APIView):
             library_media_type=MediaTypes.VIDEO.value,
             defaults={"title": title},
         )
+        # A Shorts route in the reported URL classifies the shared item; a
+        # plain watch URL (this post or a later one) never unclassifies it.
+        if video_format_service.is_shorts_url(watch_url):
+            video_format_service.record(
+                item, video_format_service.SHORT,
+                video_format_service.SOURCE_SHORTS_URL,
+            )
 
         # History reads item.image. Set it once, from an allowlisted host,
         # and never replace a poster that is already there.

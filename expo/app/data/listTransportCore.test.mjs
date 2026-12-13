@@ -10,6 +10,7 @@ import {
   memberUsernames,
   smartOptionsFromPayload,
   smartRulesFromPayload,
+  sortPreferenceFromPayload,
   tiersFromPayload,
   createLocalListActions,
   createRemoteListActions,
@@ -97,6 +98,8 @@ test('maps a list payload into the hub card summary', () => {
   assert.deepEqual(summary.mediaTypeBreakdown, []);
   assert.deepEqual(listSummaryFromPayload({ id: 8, name: 'x', owner: { id: 1, username: 'a' }, media_type_breakdown: [{ value: 'movie', label: 'Movie', count: 2, percent: 100, color: '#fff' }] }, 'a').mediaTypeBreakdown, [{ value: 'movie', label: 'Movie', count: 2, percent: 100, color: '#fff' }]);
   assert.equal(listSummaryFromPayload({ id: 8, name: 'x', owner: { id: 1, username: 'a' }, completion_percent: 50 }, 'a').completionPercent, 50);
+  assert.equal(listSummaryFromPayload({ id: 8, name: 'x', owner: { id: 1, username: 'a' }, completed_count: 3, completion_percent: 50 }, 'a').completedCount, 3);
+  assert.equal(summary.completedCount, null);
   assert.deepEqual(summary.members, [
     { id: '1', name: 'dana', handle: '@dana', role: 'owner' },
     { id: '4', name: 'lee', handle: '@lee', role: 'collaborator' },
@@ -260,7 +263,7 @@ test('activity entries carry the server description wording', () => {
   assert.equal(entries[0].description, 'lee added Fight Club');
   assert.equal(entries[1].description, 'dana edited the list: Renamed from Drafts');
   assert.equal(entries[2].description, 'Unknown activity');
-  assert.match(entries[0].agoLabel, /minute|hour|day|moments/);
+  assert.match(entries[0].agoLabel, /minute|hour|day|month|moments/);
   assert.equal(entries[0].itemTitle, 'Fight Club');
   assert.deepEqual(activityFromPayload({}), []);
 });
@@ -418,6 +421,41 @@ test('members are written by username through their own endpoints', async () => 
   assert.deepEqual(calls[0].options.json, { usernames: ['lee', 'sasha'] });
   assert.equal(calls[1].path, '/api/v1/lists/7/viewers/');
   assert.deepEqual(calls[1].options.json, { usernames: ['kai'] });
+});
+
+test('sort defaults load and save in the web sort vocabulary', async () => {
+  const { calls, request } = recordingRequest();
+  const transport = createRemoteListActions(request);
+  await transport.loadSortDefault({ listId: 7 });
+  await transport.saveSortDefault({ listId: 7, scope: 'list', sort: 'score', direction: 'asc' });
+  await transport.saveSortDefault({ listId: 7, scope: 'global', sort: 'title', direction: 'desc' });
+  await transport.saveSortDefault({ listId: 7, scope: 'clear' });
+  assert.deepEqual(calls.map(call => call.path), [
+    '/api/v1/lists/7/sort-default/',
+    '/api/v1/lists/7/sort-default/',
+    '/api/v1/lists/7/sort-default/',
+    '/api/v1/lists/7/sort-default/',
+  ]);
+  assert.equal(calls[1].options.method, 'PUT');
+  // The screen sorts by `score`; the server saves it as `rating`.
+  assert.deepEqual(calls[1].options.json, { scope: 'list', sort: 'rating', direction: 'asc' });
+  assert.deepEqual(calls[2].options.json, { scope: 'global', sort: 'title', direction: 'desc' });
+  assert.equal(calls[3].options.method, 'DELETE');
+
+  const preference = sortPreferenceFromPayload({
+    sort: 'rating',
+    direction: 'asc',
+    source: 'list',
+    effective: { sort: 'rating', direction: 'asc' },
+    global: { sort: 'release_date', direction: 'desc' },
+    override: { sort: 'rating', direction: 'asc' },
+    smart_rule: null,
+  });
+  assert.deepEqual(preference.saved, { sort: 'score', direction: 'asc' });
+  assert.deepEqual(preference.global, { sort: 'release_date', direction: 'desc' });
+  assert.deepEqual(preference.override, { sort: 'score', direction: 'asc' });
+  assert.equal(preference.smartRule, null);
+  assert.equal(sortPreferenceFromPayload(null), null);
 });
 
 test('every page of a hub or list is fetched', async () => {

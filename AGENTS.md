@@ -50,6 +50,28 @@ and deliver the strongest available evidence without overstating its level.
 Use the existing UI architecture/parity checks and screenshot workflows as
 evidence for the gate; their success alone does not establish task completion.
 
+## Mandatory interaction selection
+
+Before a UI edit, name the user’s goal and one primary action. Run
+`npm run ui:plan` to choose a task, then `npm run ui:find -- <family>`.
+Check the [interaction contract](docs/architecture/ui-modernization.md#interaction-contract-required-before-ui-edits).
+Trace the owner, example and actual platform imports. State the choice, expected
+failure and recovery, and why a simpler presentation would or would not work.
+An implementation example is not approval of its layout.
+
+During implementation, check `npm run ui:inventory -- --file <path>` (or `--changed`) for
+competing controls in the files you are editing and replace them with the named canonical
+component, `npm run ui:catalog` for what exists, `npm run ui:inventory -- --family <id>` and
+`npm run ui:review -- origin/latest` (use the parent for a stack). Test the
+suggested interaction, then the architecture check against the same base.
+Include changed direct families in the PR. Never grant design acceptance or
+mark a draft ready without explicit maintainer authorization, write an owner
+sign-off, or make exceptions yourself.
+Carry unresolved design choices into maintainer review. Do not copy provisional
+components from another branch. Use the installed API or explicitly stack on it.
+Mechanical ports retain the visual baseline. Authorized modernization replaces
+obsolete variants under the contract with documented comparisons and full parity.
+
 ## Standing UI migration rule
 
 Whenever an agent creates, edits, or updates a UI component—including copy or
@@ -419,7 +441,7 @@ Floppy is a Django 5.2 app for self-hosted media tracking with Celery workers an
 ## Branch Policy
 - `upstream` (formerly named `dev` in this fork) must be an exact mirror of `FuzzyGrim/Yamtrack:dev`. Never commit to it, target it with a PR, or add fork-only edits. Refresh it only by exact fast-forward/reset to the upstream remote.
 - `latest` is the fork integration branch for day-to-day work and semantic upstream ports. Do not merge or rebase `upstream` into `latest`.
-- Keep the main `app` workspace checked out on `latest`; use separate worktrees for other branches. Preserve uncommitted work before switching branches.
+- Keep the main `app` workspace checked out on `latest`; use separate worktrees for other branches, always in the shared `trees/` folder beside this checkout (`../trees/<name>` from `app/`; e.g. `git worktree add ../trees/<name> <branch>`). Never create new worktrees as `wt-*` or other directories in the parent folder, or inside this checkout, and do not move or remove existing worktrees unless the user asks. Preserve uncommitted work before switching branches.
 - Serve `latest` on Django `0.0.0.0:8000` and Expo/Metro port `8081` for local development. Ensure both services use the `latest` checkout and the intended local database.
 - `release` is for versioned release/container publication flow, not the primary integration branch.
 
