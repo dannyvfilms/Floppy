@@ -148,6 +148,7 @@ SpecialModels = [
     "CollectionFieldSource",
     "Tag",
     "ItemTag",
+    "PersonTag",
     "DiscoverFeedback",
     "DiscoverApiCache",
     "DiscoverTasteProfile",
@@ -400,10 +401,19 @@ class ItemTagAdmin(admin.ModelAdmin):
     raw_id_fields = ["tag", "item"]
 
 
-from app.models import ItemTag, Tag  # noqa: E402
+class PersonTagAdmin(admin.ModelAdmin):
+    """Admin for PersonTag model."""
+
+    search_fields = ["tag__name", "person__name"]
+    list_display = ["tag", "person", "created_at"]
+    raw_id_fields = ["tag", "person"]
+
+
+from app.models import ItemTag, PersonTag, Tag  # noqa: E402
 
 admin.site.register(Tag, TagAdmin)
 admin.site.register(ItemTag, ItemTagAdmin)
+admin.site.register(PersonTag, PersonTagAdmin)
 
 
 class DiscoverApiCacheAdmin(admin.ModelAdmin):

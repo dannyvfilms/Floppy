@@ -15,7 +15,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import views as drf_views
 from rest_framework.response import Response
 
-from app import carousel
+from app import carousel, favorites
 from app import models as app_models
 from app.activity_builders import (
     _build_detail_activity_state,
@@ -1129,6 +1129,16 @@ class DetailPageView(drf_views.APIView):
                     rating_scales.entry_payload(viewer, tracked)
                     if tracked is not None and viewer and not public_view else None
                 ),
+            },
+            # Favorites are tag membership, independent of the score. The item id
+            # lets the app write the same reserved tag the web heart uses.
+            "favorite": {
+                "enabled": bool(viewer and not public_view and item is not None),
+                "value": (
+                    favorites.is_favorite(viewer, item)
+                    if viewer and not public_view and item is not None else False
+                ),
+                "item_id": item.id if item is not None else None,
             },
             "tracking": tracking,
             "tracking_entries": tracking_entries,

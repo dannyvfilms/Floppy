@@ -28,13 +28,22 @@ function QuickButton({ item, palette, inline }) {
   </Pressable>;
 }
 
-export function DetailActionBar({ primary, edit, quick = [], palette, inlineAt = 768 }) {
+/** The detail page's quick-action buttons on their own, for pages that have no track control (a person). */
+export function DetailQuickRow({ items = [], palette, inline = true }) {
+  if (!items.length) return null;
+  return <View style={styles.quickRow}>
+    {items.map(item => <QuickButton key={item.key} item={item} palette={palette} inline={inline} />)}
+  </View>;
+}
+
+// quickPalette recolours only the quick buttons (an active heart is rose, the track button stays accent).
+export function DetailActionBar({ primary, edit, quick = [], palette, quickPalette, inlineAt = 768 }) {
   const { width } = useWindowDimensions();
   const inline = width >= inlineAt;
   return <View style={[styles.actionBar, inline ? styles.actionBarInline : null]}>
     <DetailTrackSplit primary={primary} edit={edit} palette={palette} inline={inline} />
     {quick.length ? <View style={styles.quickRow}>
-      {quick.map(item => <QuickButton key={item.key} item={item} palette={palette} inline={inline} />)}
+      {quick.map(item => <QuickButton key={item.key} item={item} palette={quickPalette || palette} inline={inline} />)}
     </View> : null}
   </View>;
 }
@@ -440,7 +449,7 @@ const styles = StyleSheet.create({
   actionBarInline: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
   quickRow: { flexDirection: 'row', gap: 8 },
   quick: { flex: 1, minHeight: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  quickInline: { flex: 0, width: 44 },
+  quickInline: { flexGrow: 0, flexShrink: 0, flexBasis: 44, width: 44 },
   quickGlyph: { fontSize: 18, fontWeight: '600' },
   linkRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   linkButton: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
