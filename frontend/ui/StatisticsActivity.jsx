@@ -6,7 +6,7 @@ import { ToolbarMenu } from './StatisticsToolbar';
 import { CARD_GAP } from './StatisticsMediaStory';
 import {
   TREND_OPTIONS, TREND_SERIES, VIEW_OPTIONS, bucketDailyHours, heatmapModel, hourName, hoursText,
-  HEAT_BAND_GAP, HEAT_GAP, HEAT_MONTHS, heatmapLayout, heatmapMonths, intensity, plural, rhythmLayout,
+  HEAT_BAND_GAP, HEAT_GAP, HEAT_MONTHS, heatmapLayout, heatmapMonths, intensity, plural,
   rhythmPeak, selectActivityCharts, shortDate, trendModel,
 } from './statisticsActivityData';
 
@@ -99,57 +99,50 @@ function TrendCard({ kind, series, palette }) {
   </View>;
 }
 
-const RHYTHM_DAYS = 36;
+const HOURS = 24;
+const HOUR_TICKS = [0, 6, 12, 18];
 
+// One week as square cells, always 24 across. It has no day labels so the
+// squares get the full width; tapping one names its day and hour.
 function RhythmChart({ chart, width, palette }) {
   const [cell, setCell] = useState(null);
   const matrix = chart?.matrix || [];
   const peak = rhythmPeak(matrix);
   if (!peak.count) return <Empty palette={palette} />;
   const color = tintFor(palette, ['link', '#3546a3']);
-  const gridWidth = Math.max(0, width - RHYTHM_DAYS);
-  const { hours, column, row, starts, ticks } = rhythmLayout(gridWidth);
-  const gap = column > 16 ? 3 : 1.5;
-  const pick = start => (x, y) => setCell(x == null ? null : {
-    day: Math.max(0, Math.min(6, Math.floor(y / row))),
-    hour: start + Math.max(0, Math.min(hours - 1, Math.floor(x / column))),
+  const size = width / HOURS;
+  const gap = size > 16 ? 3 : 2;
+  const pick = (x, y) => setCell(x == null ? null : {
+    day: Math.max(0, Math.min(6, Math.floor(y / size))),
+    hour: Math.max(0, Math.min(HOURS - 1, Math.floor(x / size))),
   });
   const sentence = cell
     ? `${DAYS[cell.day]} at ${hourName(cell.hour)}: ${plural(matrix[cell.day]?.[cell.hour] || 0, 'play')}.`
-    : `Your liveliest slot of the week, with ${plural(peak.count, 'play')}.`;
+    : `Your liveliest slot, with ${plural(peak.count, 'play')}. Tap any square.`;
   return <View style={styles.body}>
     <Insight headline={`${DAYS[peak.day]}s at ${hourName(peak.hour)}`} sentence={sentence} color={color} palette={palette} />
-    <View style={styles.rhythmBands}>
-      {starts.map(start => <View key={start}>
-        <View style={styles.row}>
-          <View style={{ width: RHYTHM_DAYS }}>
-            {DAYS.map(day => <View key={day} style={[styles.rhythmDay, { height: row }]}>
-              <Text style={[styles.axis, { color: palette.textMuted }]}>{day.slice(0, 3)}</Text>
-            </View>)}
-          </View>
-          <HitGrid width={gridWidth} height={row * 7} onPick={pick(start)}
-            label={`Plays by weekday and hour, ${hourName(start)} to ${hourName((start + hours - 1) % 24)}. Busiest: ${DAYS[peak.day]} at ${hourName(peak.hour)}.`}>
-            {matrix.map((counts, day) => <View key={day} style={[styles.row, { height: row }]}>
-              {counts.slice(start, start + hours).map((count, index) => {
-                const level = intensity(count, peak.count);
-                const picked = cell?.day === day && cell?.hour === start + index;
-                return <View key={index} style={{ width: column, height: row, padding: gap / 2 }}>
-                  <View style={[styles.fill, styles.cell, {
-                    backgroundColor: level ? color : palette.surfaceStrong,
-                    opacity: LEVEL_OPACITY[level],
-                    borderWidth: picked ? 1.5 : 0,
-                    borderColor: palette.text,
-                  }]} />
-                </View>;
-              })}
-            </View>)}
-          </HitGrid>
-        </View>
-        <View style={[styles.hourAxis, { marginLeft: RHYTHM_DAYS }]}>
-          {ticks.map(tick => <Text key={tick}
-            style={[styles.axis, styles.hourLabel, { left: tick * column, color: palette.textMuted }]}>{hourName(start + tick)}</Text>)}
-        </View>
-      </View>)}
+    <View style={styles.rhythmArea}>
+      <HitGrid width={width} height={size * 7} onPick={pick}
+        label={`Plays by weekday and hour, Monday to Sunday. Busiest: ${DAYS[peak.day]} at ${hourName(peak.hour)}.`}>
+        {matrix.map((counts, day) => <View key={day} style={styles.row}>
+          {counts.map((count, hour) => {
+            const level = intensity(count, peak.count);
+            const picked = cell?.day === day && cell?.hour === hour;
+            return <View key={hour} style={{ width: size, height: size, padding: gap / 2 }}>
+              <View style={[styles.fill, styles.rhythmCell, {
+                backgroundColor: level ? color : palette.surfaceStrong,
+                opacity: LEVEL_OPACITY[level],
+                borderWidth: picked ? 1.5 : 0,
+                borderColor: palette.text,
+              }]} />
+            </View>;
+          })}
+        </View>)}
+      </HitGrid>
+      <View style={styles.hourAxis}>
+        {HOUR_TICKS.map(tick => <Text key={tick}
+          style={[styles.axis, styles.hourLabel, { left: tick * size, color: palette.textMuted }]}>{hourName(tick)}</Text>)}
+      </View>
     </View>
     <Scale color={color} palette={palette} unit="plays" />
   </View>;
@@ -392,8 +385,8 @@ const styles = StyleSheet.create({
   trendLabels: { height: 20, marginTop: 4 },
   trendLabel: { position: 'absolute', width: 48, textAlign: 'center', fontSize: 11, lineHeight: 14 },
   cell: { borderRadius: 4 },
-  rhythmBands: { gap: 10 },
-  rhythmDay: { justifyContent: 'center' },
+  rhythmArea: { flexGrow: 1, justifyContent: 'center' },
+  rhythmCell: { borderRadius: 3 },
   hourAxis: { height: 16, marginTop: 4 },
   hourLabel: { position: 'absolute' },
   scale: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 },

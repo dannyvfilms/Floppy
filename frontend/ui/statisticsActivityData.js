@@ -216,20 +216,6 @@ export function heatmapLayout(width, height, weeks) {
   return options.filter(option => option.size >= HEAT_MIN && option.size >= biggest * 0.9).pop();
 }
 
-// A narrow week splits into two halves of the day so cells do not become slivers.
-export function rhythmLayout(width) {
-  const narrow = width / 24 < 22;
-  const hours = narrow ? 12 : 24;
-  const column = width / hours;
-  return {
-    hours,
-    column,
-    row: Math.round(narrow ? Math.min(22, Math.max(18, column)) : Math.min(30, Math.max(24, column))),
-    starts: narrow ? [0, 12] : [0],
-    ticks: narrow ? [0, 3, 6, 9] : [0, 6, 12, 18],
-  };
-}
-
 // One row per year, one cell per month, from the same daily counts.
 export function heatmapMonths(heatmap) {
   const totals = new Map();

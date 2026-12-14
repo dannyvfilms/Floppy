@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  bucketDailyHours, heatmapLayout, heatmapModel, heatmapMonths, rhythmLayout, selectActivityCharts, trendModel,
+  bucketDailyHours, heatmapLayout, heatmapModel, heatmapMonths, selectActivityCharts, trendModel,
 } from '../frontend/ui/statisticsActivityData.js';
 
 test('each trend names its leading bar and its hours', () => {
@@ -82,9 +82,4 @@ test('a long history becomes one row per year, starting at the first activity', 
   assert.equal(model.years[0].months[2].count, 5);
   assert.equal(model.years[2].months[11].future, true);
   assert.equal(model.peak, 5);
-});
-
-test('a narrow week splits into two halves of the day', () => {
-  assert.deepEqual(rhythmLayout(290).starts, [0, 12]);
-  assert.deepEqual(rhythmLayout(700).starts, [0]);
 });
