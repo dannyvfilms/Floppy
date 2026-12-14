@@ -18,7 +18,7 @@ const policy = new Set([
   'docs/architecture/ui-design-components.md', 'docs/architecture/ui-design-layouts.md',
 ]);
 const foundations = new Set([
-  'frontend/ui/controls.css', 'frontend/ui/cardTypography', 'frontend/ui/sectionSpacing',
+  'frontend/ui/controls.css', 'frontend/ui/cardTypography', 'frontend/ui/textRoles', 'frontend/ui/sectionSpacing',
   'frontend/ui/separatorColor', 'frontend/ui/Modal', 'expo/app/components/SheetHost',
   'expo/app/surfaces/NativeShell', 'expo/app/safeAreaSpacing', 'expo/app/theme',
   'expo/app/themeColor', 'expo/app/themeState',

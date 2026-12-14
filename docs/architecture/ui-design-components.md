@@ -183,7 +183,7 @@ secondary actions, `more_vert`, uppercase button labels.
 - Use: any title, body, label or metadata text.
 - Must: components ask for a semantic role; values are per platform (F-TYPE.2). Data-dense one-offs (chart axes, heatmap initials) may stay literal with a comment.
 - Must: font scaling stays on and nothing that contains text has a fixed height.
-- Must: no 17 / 15 / 13 iOS sizes on web, and no 700-weight Roboto headings on Android.
+- Must: web and Android use their own columns in F-TYPE.2, never the iOS values, and Android has no 700-weight Roboto headings.
 - Default: at most three text levels on one surface (title, body or secondary, meta); separate them by size, then weight, then colour.
 - Default: tabular figures for numbers that change or compare.
 - Review: at 200 % text size, and with German labels, nothing clips or shrinks.
