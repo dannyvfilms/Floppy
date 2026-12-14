@@ -45,6 +45,7 @@ IMPORTS = {
     "xbox": ("Xbox", "games"),
     "psn": ("PlayStation", "games"),
     "imdb": ("IMDb", "screen"),
+    "letterboxd": ("Letterboxd", "screen"),
     "netflix": ("Netflix", "screen"),
     "tvtime": ("TV Time", "screen"),
     "wetrakr": ("WeTrakr", "screen"),
@@ -70,7 +71,7 @@ TRACKING = {
 # These import actions require a user-supplied export and cannot recur.
 FILE_ONLY_IMPORTS = frozenset({
     "clz", "yamtrack_native", "hltb", "playnite", "grouvee", "imdb", "goodreads",
-    "storygraph", "youtube", "tvtime", "listenbrainz", "netflix",
+    "storygraph", "youtube", "tvtime", "listenbrainz", "letterboxd", "netflix",
 })
 ONE_TIME_IMPORTS = FILE_ONLY_IMPORTS
 
@@ -168,6 +169,7 @@ IMPORT_MEDIA = {
     "xbox": "game",
     "psn": "game",
     "imdb": "movie tv",
+    "letterboxd": "movie",
     "netflix": "movie tv",
     "tvtime": "movie tv",
     "wetrakr": "movie tv",
@@ -221,6 +223,7 @@ IMPORT_DESCRIPTIONS = {
     "xbox": "Sync played games and hours from Xbox.",
     "psn": "Sync played games and hours from PlayStation.",
     "imdb": "Import ratings from IMDB.",
+    "letterboxd": "Import watched films, diary entries, ratings, reviews, watchlist and lists from a Letterboxd data export.",
     "netflix": "Import watch history from a Netflix viewing activity CSV.",
     "tvtime": "Import watch history from a TV Time data export.",
     "wetrakr": "Import history, ratings, notes and lists from WeTrakr.",
@@ -268,6 +271,7 @@ CARD_DESCRIPTIONS = {
     "igdb": "Find game metadata and artwork.",
     "imdb": "Import your movie and TV ratings.",
     "jellyfin": "Import and track your plays.",
+    "letterboxd": "Import your film diary, ratings and lists.",
     "kapowarr": "Import comics from your collection.",
     "kavita": "Import your reading progress.",
     "kitsu": "Import anime and manga lists.",

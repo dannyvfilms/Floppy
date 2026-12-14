@@ -50,6 +50,7 @@ album_kwargs = {
     "album_id": album.id,
     "album_slug": slugify(album.title),
 }
+letterboxd_path = resolve("provider_detail", slug="letterboxd")
 
 # A manual podcast show with a long episode catalogue (#1958): the
 # detail page's sort form and oldest-first order are the screenshot
@@ -81,6 +82,8 @@ podcast_kwargs = {
 }
 paths = {
     "home": resolve("home"),
+    "providers": resolve("providers"),
+    "letterboxd-import": f"{letterboxd_path}?tab=import" if letterboxd_path else None,
     "library": resolve("medialist", media_type="movie"),
     "tv-library": resolve("medialist", media_type="tv"),
     "season-library": resolve("medialist", media_type="season"),
