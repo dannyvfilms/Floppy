@@ -467,7 +467,6 @@ def get_status_color(status):
 # `from app import statistics as stats` fully transparent.
 # ---------------------------------------------------------------------------
 from app.stats_activity import (  # noqa: E402,F401
-    _convert_chart_to_day_minutes,
     calculate_day_of_week_stats,
     calculate_most_active_weekday,
     calculate_streak_details,
@@ -487,7 +486,6 @@ from app.stats_charts import (  # noqa: E402,F401
     _compute_metric_breakdown,
     _format_hour_label,
 )
-from app.stats_daily_hours import get_daily_hours_by_media_type  # noqa: E402,F401
 from app.stats_game import (  # noqa: E402,F401
     DAILY_AVERAGE_BANDS,
     _build_daily_average_band_top_games,
