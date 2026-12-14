@@ -85,7 +85,7 @@ function Mask({ id, stops, from, to, width, height, children }) {
 
 export function StoryBackdrop({ source, style, width, height, art, feather }) {
   const id = useId().replace(/[:]/g, '');
-  const left = width - art.width;
+  const left = width - art.width - (art.right || 0);
   const image = <Image source={{ uri: source }} resizeMode="cover" accessible={false}
     style={{ position: 'absolute', top: 0, left, width: art.width, height: art.height }} />;
   const fall = <Mask id={`${id}-fall`} stops={ART_FALL} from={[0, 0]} to={[0, art.height]}
@@ -95,7 +95,7 @@ export function StoryBackdrop({ source, style, width, height, art, feather }) {
       width={width} height={height}>
       <Image source={{ uri: source }} blurRadius={56} resizeMode="cover" accessible={false}
         style={[StyleSheet.absoluteFill, { opacity: 0.6, transform: [{ scale: 1.15 }] }]} />
-      {feather ? <Mask id={`${id}-feather`} stops={ART_FEATHER} from={[left, 0]} to={[width, 0]}
+      {feather ? <Mask id={`${id}-feather`} stops={ART_FEATHER} from={[left, 0]} to={[left + art.width, 0]}
         width={width} height={height}>{fall}</Mask> : fall}
     </Mask>
   </View>;

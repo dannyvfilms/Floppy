@@ -18,21 +18,20 @@ export function statisticsCardWidth(model, rowWidth) {
 export function HighlightCard({ item, palette, onSelectHighlight, onOpen, highlighted, width,
   testID = 'stats-highlight-card' }) {
   const open = onOpen || (item.href && onSelectHighlight ? () => onSelectHighlight(item) : undefined);
-  const subtitle = [item.metric, item.subtitle].filter(Boolean);
+  // The artwork is the point: one line of title and one short detail. The full
+  // text stays in the line's tooltip.
+  const detail = item.metric || item.subtitle;
+  const full = [item.metric, item.subtitle].filter(Boolean).join(' · ');
   const card = {
     shape: 'poster',
     mediaType: item.mediaType,
     image: { src: item.image, source: 'primary' },
     href: item.href,
     title: item.title,
-    wrapTitle: true,
     recommend: !item.href,
     subtitleAlways: true,
     highlighted,
-    lines: subtitle.length ? [{
-      clamp: true, dormant: true, parts: subtitle.map(text => ({ text })),
-      tooltip: subtitle.join(' · '),
-    }] : [],
+    lines: detail ? [{ clamp: true, dormant: true, parts: [{ text: detail }], tooltip: full }] : [],
     cornerChips: [{ kind: 'text', position: 'top-left', text: item.label }],
   };
   return <View testID={testID} style={{ width }}>
@@ -47,25 +46,6 @@ const DEFAULT_LABELS = {
   emptyPeriod: 'No activity',
   showPeriod: 'Show story for',
 };
-
-function duration(minutes) {
-  const total = Math.round(minutes || 0);
-  const hours = Math.floor(total / 60);
-  const rest = total % 60;
-  return hours ? `${hours}h ${String(rest).padStart(2, '0')}min` : `${rest}min`;
-}
-
-function amountLabel(obs) {
-  const amount = obs.amount || {};
-  if (amount.mode === 'count' && amount.amount) {
-    const count = Math.round(amount.amount).toLocaleString();
-    const unit = amount.unit === 'plays' && amount.count === 1 ? 'play' : amount.unit;
-    return `${count} ${unit}`;
-  }
-  if (amount.minutes > 0) return duration(amount.minutes);
-  if (amount.count > 0) return `${Math.round(amount.count).toLocaleString()} ${amount.unit || ''}`.trim();
-  return '';
-}
 
 function scopeObservations(story, selectedTypes) {
   const byScope = story?.byScope || {};
@@ -201,28 +181,41 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
   const bleedRight = reach('right');
   const sectionWidth = rowWidth || Math.max(width - 32, 1);
   const frameWidth = sectionWidth + bleedLeft + bleedRight;
-  // Narrow boxes follow the artwork's own shape so its whole width shows. Very
-  // wide art is cropped a little rather than left as a thin strip.
+  // The box takes the picture's own shape, so its right edge is never cut off.
+  // As on Media Details, a picture that spans the page is centred on the content
+  // area, not the screen: it spreads the same distance both ways, so a side rail
+  // never moves it. Narrower art sits on the right, beside the headline.
+  const bleed = Math.max(bleedLeft, bleedRight);
+  const spread = sectionWidth + bleed * 2;
+  const centredRight = bleedRight - bleed;
+  const baseHeight = Math.round(Math.min(460, Math.max(340, sectionWidth * 0.37)));
   const artFor = src => {
-    const height = wide
-      ? Math.round(Math.min(460, Math.max(340, sectionWidth * 0.37)))
-      : Math.round(frameWidth * Math.min(0.62, Math.max(0.42, 1 / (aspects[src] || 16 / 9))));
-    return { height, width: wide ? Math.round(Math.min(height * 16 / 9, frameWidth * 0.66)) : frameWidth };
+    const aspect = aspects[src] || 16 / 9;
+    // Very wide art on a narrow screen is cropped a little rather than left as a thin strip.
+    if (!wide) {
+      return { width: spread, right: centredRight,
+        height: Math.round(spread * Math.min(0.62, Math.max(0.42, 1 / aspect))) };
+    }
+    const spans = baseHeight * aspect >= spread * 0.9;
+    const artWidth = spans ? spread : Math.round(baseHeight * aspect);
+    return { width: artWidth, right: spans ? centredRight : 0, height: Math.round(artWidth / aspect) };
   };
   const shownSrc = backdropState.src || featuredSrc;
   const artHeight = artFor(shownSrc).height;
-  const artworkSpacer = !wide && featuredSrc ? Math.round(artHeight * 0.72) : 0;
-  const headlineMinHeight = wide ? Math.max(artHeight - 120, 180) : 0;
+  // Fixed per screen width, so choosing another period does not move the page.
+  const artworkSpacer = !wide && featuredSrc ? Math.round(spread * 0.37) : 0;
+  const headlineMinHeight = wide ? Math.max(baseHeight - 120, 180) : 0;
   const cardsHeight = Math.round(cardWidth * 1.5);
   const frameHeight = Math.max(artHeight, artworkSpacer
     + (headlineHeight || headlineMinHeight || 120) + Math.round(cardsHeight * 0.7));
   // The headline shrinks toward one line in its column; a long one wraps to a
   // second line at a readable size instead of being cut off.
-  const headlineText = selected.headline || '';
+  const { prefix, rest } = headlineParts(selected.headline);
+  const headlineText = rest || prefix;
   const headlineAvail = sectionWidth * (wide ? 0.54 : 1);
   const headlineSize = Math.max(
     wide ? 24 : 20,
-    Math.min(wide ? 42 : 28, headlineAvail / Math.max(headlineText.length * 0.56, 1)),
+    Math.min(wide ? 42 : 28, headlineAvail / Math.max(headlineText.length * 0.6, 1)),
   );
 
   const renderCard = item => {
@@ -235,7 +228,6 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
         image: rep.image,
         href: rep.href,
         title: rep.title,
-        metric: amountLabel(item),
         label: item.periodLabel,
       };
     return <HighlightCard testID="stats-media-story-card" item={card} palette={palette}
@@ -243,12 +235,6 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
       onOpen={() => setSelectedIndex(index)} />;
   };
 
-  // A page-coloured glow keeps the words readable over bright artwork without
-  // laying a panel (and its edges) over the picture.
-  const halo = featuredSrc ? {
-    textShadowColor: palette.background || '#18181b',
-    textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 14,
-  } : null;
   const backdropStyle = [styles.backdropWrap, {
     top: 0, left: -bleedLeft, width: frameWidth, height: frameHeight,
   }];
@@ -281,16 +267,15 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
           maxWidth: wide ? '54%' : '100%',
           opacity: textFade,
         }]}>
+        {rest ? <Text testID="stats-media-story-period"
+          style={[styles.period, { color: palette.text }]}>{prefix}</Text> : null}
         <Text testID="stats-media-story-headline" accessibilityRole="header"
           numberOfLines={2}
-          style={[styles.headline, halo, { color: palette.text, fontSize: headlineSize, lineHeight: Math.round(headlineSize * 1.15) }]}>
-          {headlineParts(selected.headline).prefix}
-          {headlineParts(selected.headline).rest ? (
-            <Text style={{ color: palette.link }}>: {headlineParts(selected.headline).rest}</Text>
-          ) : null}
+          style={[styles.headline, { color: rest ? palette.link : palette.text, fontSize: headlineSize, lineHeight: Math.round(headlineSize * 1.15) }]}>
+          {headlineText}
         </Text>
         {selected.subtitle ? <Text testID="stats-media-story-subtitle"
-          style={[styles.subtitle, halo, { color: palette.textSecondary || palette.textMuted }]}>{selected.subtitle}</Text> : null}
+          style={[styles.subtitle, { color: palette.textSecondary || palette.textMuted }]}>{selected.subtitle}</Text> : null}
       </Animated.View>
       <Rail key={scopeKey} testID="stats-media-story-rail" accessibilityLabel={copy.title}
         items={observations.map(obs => ({ ...obs, id: `${obs.periodId}-${obs.periodIndex}` }))}
@@ -305,6 +290,7 @@ const styles = StyleSheet.create({
   stage: { position: 'relative' },
   backdropWrap: { position: 'absolute', overflow: 'hidden' },
   headlineBlock: { gap: 8, justifyContent: 'center', paddingBottom: 20 },
+  period: { fontSize: 17, lineHeight: 22, fontWeight: '700', marginBottom: -4 },
   headline: { fontWeight: '700' },
-  subtitle: { fontSize: 15, lineHeight: 22 },
+  subtitle: { fontSize: 15, lineHeight: 22, maxWidth: 480 },
 });

@@ -42,7 +42,7 @@ export function StoryBackdrop({ source, style, art, feather }) {
     <Image source={{ uri: source }} blurRadius={56} resizeMode="cover" accessible={false}
       style={[StyleSheet.absoluteFill, { opacity: 0.6, transform: [{ scale: 1.15 }] }]} />
     <View style={{
-      position: 'absolute', top: 0, right: 0, width: art.width, height: art.height,
+      position: 'absolute', top: 0, right: art.right || 0, width: art.width, height: art.height,
       backgroundImage: `url(${JSON.stringify(source)})`,
       backgroundSize: 'cover',
       backgroundPosition: 'center 20%',

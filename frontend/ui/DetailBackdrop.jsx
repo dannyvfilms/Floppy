@@ -34,6 +34,6 @@ export function DetailBackdrop({ source, layout, background }) {
 export function StoryBackdrop({ source, style, art }) {
   return <View pointerEvents="none" accessible={false} style={style}>
     <Image source={{ uri: source }} resizeMode="cover" accessible={false}
-      style={{ position: 'absolute', top: 0, right: 0, width: art.width, height: art.height, opacity: 0.45 }} />
+      style={{ position: 'absolute', top: 0, right: art.right || 0, width: art.width, height: art.height, opacity: 0.45 }} />
   </View>;
 }
