@@ -256,6 +256,7 @@
     ],
     "authors_linked": [],
     "book_formats_replaces": "",
+    "collections_linked": [],
     "details": {
       "format": "Movie",
       "release_date": "2010-01-01"
@@ -264,6 +265,7 @@
       "format": "Movie",
       "release_date": "Jan. 1, 2010"
     },
+    "franchises_linked": [],
     "genre_counts": {
       "Drama": 0
     },
@@ -272,11 +274,16 @@
       "anime": "Anime",
       "author": "AUTHOR",
       "authors": "AUTHORs",
+      "collection": "COLLECTION",
+      "collections": "Series",
       "details": "Details",
       "format": "Format",
+      "franchise": "FRANCHISE",
+      "franchises": "Franchises",
       "noDetails": "No details available",
       "noWatchProviders": "No watch providers",
       "runtime": "RUNTIME",
+      "series": "Series",
       "streaming": "STREAMING",
       "unknown": "Unknown"
     },

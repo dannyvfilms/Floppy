@@ -645,7 +645,7 @@ pending. These checks do not establish complete page parity.
 - `frontend/ui/DetailActivitySubtitle.jsx`, `frontend/ui/mountDetailActivitySubtitle.jsx`, `src/templates/app/components/detail_activity_subtitle.html` (shared activity subtitle, browser history-button adapter and server fallback); Expo receives formatted text from `expo/app/data/detailTransportCore.js`. The subtitle is shared React-owned; the surrounding detail page remains partial/coexisting.
 - `frontend/ui/mountDetailBackdrop.jsx` mounts the shared mobile backdrop in the PWA; the server image remains its loading and no-JavaScript fallback. The surrounding hero and desktop carousel remain server-owned, so ownership is partial/coexisting.
 - `frontend/ui/ProviderLogo.jsx`, `frontend/ui/ProviderLogo.native.jsx`, `frontend/ui/ProviderLogo.web.jsx` (provider logo presentation).
-- `frontend/ui/DetailSecondary.jsx`, `frontend/ui/detailSecondaryModel.js` (ordered metadata and secondary-section composition; no Time to Beat row for VNDB games, matching `src/templates/app/components/detail_secondary_content.html`).
+- `frontend/ui/DetailSecondary.jsx`, `frontend/ui/detailSecondaryModel.js` (ordered metadata and secondary-section composition; no Time to Beat row for VNDB games, matching `src/templates/app/components/detail_secondary_content.html`; the `game_groups` sidebar slot renders IGDB franchise/series refs from `franchises_linked`/`collections_linked` via `DetailGameGroups`, web-mounted by `mountDetailSidebarCard.jsx` and Expo-intercepted through `onOpenGameGroup`).
 - `scripts/detailHeroLayout.test.mjs`, `scripts/detailSecondaryModel.test.mjs` (geometry and safe projection regression checks).
 
 Status: `Partial / coexisting` — Expo uses the shared detail composition; the browser page remains server-owned.
@@ -869,7 +869,7 @@ Status: `Partial / coexisting`
 
 Status: `Legacy`
 
-PeopleView's native full-page grid uses canonical MediaCard models and a render-grid slot; web filmography stays server-owned until shared adoption. Pre-fix browser comparison captured person and credits; post-fix verification pending. iOS and Android not verified.
+PeopleView's native full-page grid uses canonical MediaCard models and a render-grid slot; web filmography stays server-owned until shared adoption. Game-group catalogue pages share the same `PeopleView` hero, optional `RefreshNotice`, `FilterBar` toolbar and `StudioHero` without artwork; `frontend/ui/gameGroupFilters.js` maps the toolbar state to the server query. Pre-fix browser comparison captured person and credits; post-fix verification pending. iOS and Android not verified.
 
 The `people_cast` web adapter supplies the episode route's provider to its legacy cast fallback when no media source is present; the shared React rail and fallback continue to coexist. Browser rendering is regression-tested; runtime verification is pending. Expo uses its native detail model and does not render the Django fallback; iOS and Android runtime verification is pending.
 
@@ -891,6 +891,8 @@ The `people_cast` web adapter supplies the episode route's provider to its legac
 - `src/templates/app/components/youtube_player.html`
 - `src/templates/app/person_detail.html`
 - `src/templates/app/studio_detail.html`
+- `src/templates/app/game_group_detail.html`, `src/templates/app/components/game_group_cards.html`, `src/app/game_group_views.py` (IGDB franchise/series catalogue page; the hero/toolbar/notice island uses `{% people_hero "game_group" %}` and the last card loads the next page; Expo reaches the same loader through `PeopleScreen` franchise/collection identities and `src/api/fork_views_game_groups.py`)
+- `frontend/ui/gameGroupFilters.js` (shared FilterBar-to-query mapping for the game-group catalogue on web and Expo)
 - `frontend/ui/PeopleToolbar.jsx`
 
 ## TAGS
@@ -1003,7 +1005,7 @@ Shared CalendarLinks accepts a session-required state from CalendarScreen. Calen
 
 Add Copy fields (`CollectionCopyEditor`, mounted on web by `mountCollectionCopyFields.jsx` and on Expo by `CollectionCopyDialog`) render through the grouped rows extracted from CalendarLinks (`RowGroup`, `GroupedRow`, `GroupedSwitchRow`, `GroupedSelectRow`, `GroupedTextRow` in `GroupedRows.jsx`).
 
-The Media Details sidebar cards render through the grouped rows (see the component register): web mounts `frontend/ui/mountDetailSidebarCard.jsx` over the Django cards in `src/templates/app/components/detail_secondary_content.html`, using `{% detail_sidebar_props %}` from `src/app/detail_secondary_props.py`; Expo reaches the same `DetailSecondary` and `MediumExtras` through `DetailView`. Platforms and Genres share `ExpandableRow` and `BreakdownRow` (`GroupedRows.jsx`, the latter also drawn by the Collection Summary; counts include the viewer's current item and zeros are hidden; Time Watched and Time to Beat open into it too, and `ExpandableRow` takes an `info` link, drawn right after the row label via `GroupedRow after`, for the Time to Beat source); the Time card (played, watched, time to beat) is `MediumExtras` in `People.jsx`, mounted on web by `people_extras "time"` in `src/users/templatetags/ui_tags.py`; Studio and author rows deep-link through `DetailView` `onOpenStudio`/`onOpenPerson` set in `expo/app/screens/DetailScreen.jsx`; the iOS Collection add row is `DetailCollectionBlock actionRow` in `DetailPage.jsx`, set from `expo/app/surfaces/DetailFeatures.jsx`.
+The Media Details sidebar cards render through the grouped rows (see the component register): web mounts `frontend/ui/mountDetailSidebarCard.jsx` over the Django cards in `src/templates/app/components/detail_secondary_content.html`, using `{% detail_sidebar_props %}` from `src/app/detail_secondary_props.py`; Expo reaches the same `DetailSecondary` and `MediumExtras` through `DetailView`. Platforms and Genres share `ExpandableRow` and `BreakdownRow` (`GroupedRows.jsx`, the latter also drawn by the Collection Summary; counts include the viewer's current item and zeros are hidden; Time Watched and Time to Beat open into it too, and `ExpandableRow` takes an `info` link, drawn right after the row label via `GroupedRow after`, for the Time to Beat source); the Time card (played, watched, time to beat) is `MediumExtras` in `People.jsx`, mounted on web by `people_extras "time"` in `src/users/templatetags/ui_tags.py`; Studio, author and game-group (franchise/series) rows deep-link through `DetailView` `onOpenStudio`/`onOpenPerson`/`onOpenGameGroup` set in `expo/app/screens/DetailScreen.jsx`; the iOS Collection add row is `DetailCollectionBlock actionRow` in `DetailPage.jsx`, set from `expo/app/surfaces/DetailFeatures.jsx`.
 
 - `expo/app/surfaces/CalendarSlot.jsx`: passes `surfaceMutedSoft` to shared `ReleaseCalendar`; current 375x812 browser pair verifies blank-day fill, with subtitle wrapping still Partial. iOS/Android not verified, Primitives; browser ownership unchanged.
 

@@ -1284,13 +1284,87 @@ def _studio_hero_props(context):
     }
 
 
+def _game_group_hero_props(context):
+    """Shape a franchise/series catalogue page into the shared hero contract.
+
+    The hero reuses StudioHero's identity, count chips and fact grid without
+    borrowing an artwork slot a franchise does not have; the shared toolbar
+    and catalogue notice ride along in the same island.
+    """
+    from django.utils.translation import gettext as _
+    from django.utils.translation import ngettext
+
+    from app.templatetags.app_tags import source_readable
+
+    entity = context.get("entity") or {}
+    kind = entity.get("kind") or context.get("group_kind") or "franchise"
+    source = entity.get("source") or context.get("source") or ""
+    source_name = "IGDB" if source == "igdb" else source_readable(source)
+    kind_label = _("Franchise") if kind == "franchise" else _("Series")
+    games_count = entity.get("games_count") or 0
+    library_count = entity.get("library_count") or 0
+    counts = [
+        {
+            "label": ngettext("%(value_1)s game", "%(value_1)s games", games_count)
+            % {"value_1": games_count},
+        },
+        {
+            "label": ngettext(
+                "%(value_1)s in your library", "%(value_1)s in your library", library_count,
+            ) % {"value_1": library_count},
+        },
+    ]
+    empty_message = str(context.get("empty_message") or _("No games found."))
+    labels = _people_labels()
+    labels.update({
+        "games": str(_("Games")),
+        "noTitles": empty_message,
+        "catalogueUnavailable": str(context.get("catalogue_notice") or _(
+            "The full catalogue is unavailable right now; showing the games "
+            "in your library for this group."
+        )),
+    })
+    website_url = entity.get("source_url") or ""
+    website_label = (
+        str(_("View on %(source)s") % {"source": source_name})
+        if source_name else str(_("Visit Website"))
+    )
+    notice = "" if entity.get("catalogue_available", True) else labels["catalogueUnavailable"]
+    return {
+        "kind": "game_group",
+        "headingLevel": 1,
+        "sourcePlacement": "facts",
+        "hideArtwork": True,
+        "studio": {
+            "name": str(entity.get("name") or _("Unknown")),
+            "logoUrl": "",
+            "description": "",
+            "founded": "",
+            "eyebrow": f"{kind_label} · {source_name}" if source_name else kind_label,
+            "mediaLabel": str(_("Games")),
+            "titleCount": games_count,
+            "developedCount": None,
+            "publishedCount": None,
+            "sourceLabel": source_name,
+            "websiteUrl": website_url,
+            "websiteLabel": website_label,
+        },
+        "counts": counts,
+        "labels": labels,
+        "showBiography": False,
+        "notice": notice,
+        "filterBar": context.get("game_group_filter_bar") or None,
+        "baseUrl": str(context.get("game_group_url") or ""),
+    }
+
+
 @register.tag
 def people_hero(parser, token):
     """Wrap the server hero fallback in the shared person/studio mount."""
     _, *args = token.split_contents()
     kind = args[0].strip("\"'") if args and not args[1:] else ""
-    if kind not in {"person", "studio"}:
-        message = 'people_hero requires exactly "person" or "studio"'
+    if kind not in {"person", "studio", "game_group"}:
+        message = 'people_hero requires exactly "person", "studio" or "game_group"'
         raise template.TemplateSyntaxError(message)
     body = parser.parse(("endpeople_hero",))
     parser.delete_first_token()
@@ -1307,10 +1381,12 @@ class PeopleHeroNode(template.Node):
 
     def render(self, context):
         """Render the hero island or leave the existing server markup intact."""
-        props = (
-            _person_hero_props(context) if self.kind == "person"
-            else _studio_hero_props(context)
-        )
+        if self.kind == "person":
+            props = _person_hero_props(context)
+        elif self.kind == "studio":
+            props = _studio_hero_props(context)
+        else:
+            props = _game_group_hero_props(context)
         # The server fallback draws the same heart state from the same props.
         with context.push(hero_person_tags=props.get("personTags")):
             body = self.body.render(context)
