@@ -78,7 +78,7 @@ function PanelAdapter({ props }) {
 
   return h(ReviewPanel, {
     owner, busy, error, labels, palette,
-    shareLabel: shared || labels.share.share,
+    status: shared,
     onShare: share,
     onVisibilityChange: visibility => change({ visibility }),
     onSpoilersChange: spoilers => change({ spoilers }),

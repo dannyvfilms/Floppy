@@ -1930,6 +1930,9 @@ Status: `Partial`
 - `frontend/ui/mountReviews.js`
 - `frontend/ui/shareLink.native.js`
 - `frontend/ui/shareLink.web.js`
+- `frontend/ui/systemConfirm.js`
+- `frontend/ui/systemConfirm.native.js`
+- `frontend/ui/systemConfirm.web.js`
 - `src/templates/app/review_detail.html`
 - `src/templates/app/reviews_list.html`
 - `src/templates/lists/user_profile.html`

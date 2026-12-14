@@ -1,76 +1,82 @@
 // Published reviews (#2449): the browsable list (profile section and the reviews
 // page) and the controls on a review's own page. Presentation only; the web
 // adapter supplies the palette, navigation, sharing and requests.
-import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
-import { ArtworkImage } from './ArtworkImage';
-import { GroupedRow, RowGroup } from './GroupedRows';
-import { ReviewShareFields } from './ReviewShareFields';
-import { SelectField } from './SelectField';
+import { actionIcons } from './actionIcons';
+import { Button } from './Button';
+import { DropdownHeading, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
+import { FilterBar } from './FilterBar';
+import { HistoryRow } from './HistoryRow';
+import { reviewLabels } from './ReviewShareFields';
 import { TextField } from './TextField';
 
+// Ascending comparisons; the filter bar's arrow flips them.
 const SORTS = {
-  newest: (a, b) => (b.date ?? -Infinity) - (a.date ?? -Infinity),
-  oldest: (a, b) => (a.date ?? Infinity) - (b.date ?? Infinity),
-  highest: (a, b) => (b.score ?? -1) - (a.score ?? -1),
-  title: () => 0,
+  reviewed: (a, b) => (a.date ?? 0) - (b.date ?? 0),
+  score: (a, b) => (a.score ?? -1) - (b.score ?? -1),
+  title: (a, b) => a.title.localeCompare(b.title),
 };
 
-export function filterReviews(reviews, { query = '', type = 'all', sort = 'newest' }) {
+const START = { mediaTypes: [], sort: 'reviewed', direction: 'desc' };
+
+export function filterReviews(reviews, { query = '', mediaTypes = [], sort = 'reviewed', direction = 'desc' }) {
   const needle = query.trim().toLowerCase();
+  const compare = SORTS[sort] || SORTS.reviewed;
+  const sign = direction === 'asc' ? 1 : -1;
   return reviews
-    .filter(review => (type === 'all' || review.type === type)
+    .filter(review => (!mediaTypes.length || mediaTypes.includes(review.type))
       && (!needle || `${review.title} ${review.excerpt}`.toLowerCase().includes(needle)))
     // Title settles every tie, so the order is stable.
-    .sort((a, b) => (SORTS[sort] || SORTS.newest)(a, b) || a.title.localeCompare(b.title));
+    .sort((a, b) => sign * compare(a, b) || a.title.localeCompare(b.title));
 }
 
-function ReviewCard({ review, linkProps, palette }) {
-  return <Pressable accessibilityRole="link" {...linkProps?.(review)}
-    accessibilityLabel={`${review.title}, ${review.meta}`}
-    style={({ hovered, pressed }) => [styles.card, {
-      backgroundColor: hovered || pressed ? palette.surfaceStrong : palette.surface }]}>
-    <ArtworkImage src={review.image} title={review.title} palette={{ placeholder: palette.surfaceStrong }}
-      style={styles.artwork} />
-    <View style={styles.cardText}>
-      <Text numberOfLines={2} style={[styles.cardTitle, { color: palette.text }]}>{review.title}</Text>
-      <Text style={[styles.meta, { color: palette.textMuted }]}>{review.meta}</Text>
-      {review.badges.length ? <View style={styles.badges}>
-        {review.badges.map(badge => <Text key={badge}
-          style={[styles.badge, { color: palette.text, backgroundColor: palette.surfaceStrong }]}>{badge}</Text>)}
-      </View> : null}
-      {review.excerpt ? <Text numberOfLines={3} style={[styles.excerpt, { color: palette.textSecondary }]}>{review.excerpt}</Text> : null}
-    </View>
-  </Pressable>;
+export function applyReviewIntent(filters, intent) {
+  if (intent.type === 'clear') return START;
+  if (intent.type === 'toggle') {
+    const chosen = filters.mediaTypes.includes(intent.value)
+      ? filters.mediaTypes.filter(value => value !== intent.value) : [...filters.mediaTypes, intent.value];
+    return { ...filters, mediaTypes: chosen };
+  }
+  if (intent.type !== 'set') return filters;
+  // Titles read A to Z; dates and ratings start with the newest and highest.
+  if (intent.key === 'sort') return { ...filters, sort: intent.value, direction: intent.value === 'title' ? 'asc' : 'desc' };
+  return { ...filters, [intent.key]: intent.value };
+}
+
+// The same row History uses: artwork, title, two lines of text, then the facts.
+function ReviewRow({ review, linkProps, palette }) {
+  return <HistoryRow palette={palette} linkProps={linkProps?.(review)} dateLabel={review.meta}
+    entry={{ title: review.title, subtitle: review.excerpt || review.spoiler, image: { src: review.image } }} />;
 }
 
 // `linkProps` supplies the platform's way to open a review (web: a real href).
 export function ReviewList({ reviews, toolbar = false, emptyTitle, emptyText, labels, palette, linkProps }) {
   const [query, setQuery] = useState('');
-  const [type, setType] = useState('all');
-  const [sort, setSort] = useState('newest');
-  const types = useMemo(() => {
+  const [filters, setFilters] = useState(START);
+  const options = useMemo(() => {
     const seen = new Map(reviews.map(review => [review.type, review.typeLabel]));
-    return [{ value: 'all', label: labels.allTypes },
-      ...[...seen].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label))];
-  }, [reviews, labels.allTypes]);
+    return {
+      mediaTypes: [...seen].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label)),
+      statuses: false,
+      sections: [],
+      sorts: [{ value: 'reviewed', label: labels.date }, { value: 'score', label: labels.rating },
+        { value: 'title', label: labels.title }],
+    };
+  }, [reviews, labels.date, labels.rating, labels.title]);
   // The profile section keeps the server's newest-first order.
-  const shown = toolbar ? filterReviews(reviews, { query, type, sort }) : reviews;
+  const shown = toolbar ? filterReviews(reviews, { query, ...filters }) : reviews;
   return <View style={styles.list}>
     {toolbar && reviews.length ? <View style={styles.toolbar}>
       <View style={styles.search}><TextField labelHidden label={labels.search} placeholder={labels.search}
         type="search" value={query} onChangeText={setQuery} palette={palette} /></View>
-      {types.length > 2 ? <SelectField labelHidden label={labels.type} value={type} options={types}
-        palette={palette} onChange={event => setType(event.target.value)} /> : null}
-      <SelectField labelHidden label={labels.sort} value={sort} palette={palette}
-        options={['newest', 'oldest', 'highest', 'title'].map(value => ({ value, label: labels[value] }))}
-        onChange={event => setSort(event.target.value)} />
+      <FilterBar variant="toolbar" showClear={false} filters={filters} options={options} palette={palette}
+        labels={{ filters: labels.type, sort: labels.sort, mediaType: labels.type, allTypes: labels.allTypes }}
+        onChange={intent => setFilters(current => applyReviewIntent(current, intent))} />
     </View> : null}
-    {shown.length ? <View style={styles.grid}>
-      {shown.map(review => <View key={review.id} style={styles.cell}>
-        <ReviewCard review={review} linkProps={linkProps} palette={palette} />
-      </View>)}
+    {shown.length ? <View>
+      {shown.map(review => <ReviewRow key={review.id} review={review} linkProps={linkProps} palette={palette} />)}
     </View> : <View style={[styles.empty, { backgroundColor: palette.surface }]}>
       <Text accessibilityRole="header" style={[styles.emptyTitle, { color: palette.text }]}>
         {reviews.length ? labels.noMatches : emptyTitle}</Text>
@@ -79,50 +85,66 @@ export function ReviewList({ reviews, toolbar = false, emptyTitle, emptyText, la
   </View>;
 }
 
-export function ReviewPanel({ owner, shareLabel, onShare, onVisibilityChange, onSpoilersChange,
+// The owner's pull-down menu: who can read it, spoilers, the link and removal.
+function ReviewMenu({ owner, busy, onShare, onVisibilityChange, onSpoilersChange, onRemove, copy, labels, palette }) {
+  const [anchor, setAnchor] = useState(null);
+  const trigger = useRef(null);
+  const show = () => trigger.current?.measureInWindow?.((x, y, width, height) => setAnchor({ x, y, width, height }));
+  const pick = action => () => { setAnchor(null); action(); };
+  return <View ref={trigger}>
+    <Button tone="surface" size="lg" icon={actionIcons.ellipsis} accessibilityLabel={labels.more}
+      palette={palette} onPress={show} />
+    <DropdownMenu open={Boolean(anchor)} anchor={anchor} palette={palette} closeLabel={labels.cancel}
+      estimatedHeight={320} onClose={() => setAnchor(null)}>
+      <DropdownHeading palette={palette}>{copy.visibility}</DropdownHeading>
+      {['private', 'unlisted', 'public'].map(value => <DropdownItem key={value} accessibilityRole="radio" selectionGutter
+        label={copy[value]} checked={owner.visibility === value} disabled={busy} palette={palette}
+        onPress={pick(() => onVisibilityChange(value))} />)}
+      <DropdownSeparator palette={palette} />
+      <DropdownItem accessibilityRole="checkbox" selectionGutter label={copy.spoilers} checked={owner.spoilers}
+        disabled={busy || owner.visibility === 'private'} palette={palette}
+        onPress={pick(() => onSpoilersChange(!owner.spoilers))} />
+      <DropdownSeparator palette={palette} />
+      {onShare ? <DropdownItem selectionGutter label={copy.share} palette={palette} onPress={pick(onShare)} /> : null}
+      <DropdownItem selectionGutter danger label={labels.remove} disabled={busy} palette={palette}
+        onPress={pick(onRemove)} />
+    </DropdownMenu>
+  </View>;
+}
+
+// The controls at the top of a review: a "more" menu for its owner, a share button for a reader.
+export function ReviewPanel({ owner, status, onShare, onVisibilityChange, onSpoilersChange,
   onRemove, busy = false, error = '', labels, palette }) {
   const [confirming, setConfirming] = useState(false);
-  if (!owner) {
-    return onShare ? <View style={styles.panel}>
-      <RowGroup palette={palette}>
-        <GroupedRow key="share" tone="accent" label={shareLabel} palette={palette} onPress={onShare} />
-      </RowGroup>
-    </View> : null;
-  }
+  const copy = reviewLabels(labels.share);
   return <View style={styles.panel}>
-    <ReviewShareFields visibility={owner.visibility} spoilers={owner.spoilers} disabled={busy}
-      onVisibilityChange={onVisibilityChange} onSpoilersChange={onSpoilersChange} onShare={onShare}
-      labels={{ ...labels.share, share: shareLabel }} palette={palette} />
-    <RowGroup palette={palette}>
-      <GroupedRow key="remove" tone="danger" label={labels.remove} palette={palette}
-        onPress={busy ? undefined : () => setConfirming(true)} />
-    </RowGroup>
+    <View style={styles.actions}>
+      {owner ? <>
+        <Text accessibilityLiveRegion="polite" style={[styles.state, { color: palette.textMuted }]}>
+          {status || copy[owner.visibility]}</Text>
+        <ReviewMenu {...{ owner, busy, onShare, onVisibilityChange, onSpoilersChange, copy, labels, palette }}
+          onRemove={() => setConfirming(true)} />
+      </> : onShare ? <Button tone="surface" size="lg" icon={actionIcons.share} label={status || copy.share}
+        palette={palette} onPress={onShare} /> : null}
+    </View>
     {error ? <Text accessibilityRole="alert" style={[styles.error, { color: palette.danger }]}>{error}</Text> : null}
-    <ConfirmDialog visible={confirming} title={labels.removeTitle} message={labels.removeMessage}
+    {owner ? <ConfirmDialog visible={confirming} title={labels.removeTitle} message={labels.removeMessage}
       confirmLabel={labels.remove} cancelLabel={labels.cancel} busy={busy} palette={palette}
       onCancel={() => setConfirming(false)}
-      onConfirm={() => { setConfirming(false); onRemove(); }} />
+      onConfirm={() => { setConfirming(false); onRemove(); }} /> : null}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  list: { gap: 16 },
-  toolbar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  search: { flexGrow: 1, flexBasis: 220, maxWidth: 360 },
-  // Cards share a row while each keeps a readable width; a phone gets one column.
-  grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -8, rowGap: 16 },
-  cell: { flexGrow: 1, flexBasis: 320, maxWidth: 520, paddingHorizontal: 8 },
-  card: { flex: 1, flexDirection: 'row', gap: 12, padding: 12, borderRadius: 12 },
-  artwork: { width: 64, height: 96, borderRadius: 6 },
-  cardText: { flex: 1, minWidth: 0, gap: 4 },
-  cardTitle: { fontSize: 16, fontWeight: '600', lineHeight: 21 },
-  meta: { fontSize: 12, lineHeight: 17 },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  badge: { fontSize: 12, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, overflow: 'hidden' },
-  excerpt: { fontSize: 14, lineHeight: 20 },
+  list: { gap: 8, maxWidth: 720 },
+  // One line at every width: the search field gives way, the two dropdowns keep their size.
+  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  search: { flex: 1, minWidth: 0 },
   empty: { alignItems: 'center', gap: 8, padding: 32, borderRadius: 12 },
   emptyTitle: { fontSize: 18, fontWeight: '600', textAlign: 'center' },
   emptyText: { fontSize: 14, lineHeight: 20, textAlign: 'center', maxWidth: 420 },
-  panel: { gap: 8, maxWidth: 560 },
-  error: { fontSize: 13, paddingHorizontal: 16 },
+  panel: { alignItems: 'flex-end', gap: 4 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  state: { fontSize: 13 },
+  error: { fontSize: 13, textAlign: 'right' },
 });

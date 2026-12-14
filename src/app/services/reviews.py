@@ -84,7 +84,6 @@ KIND_LABELS = {
 }
 
 LINK_VISIBLE = (ReviewVisibility.PUBLIC, ReviewVisibility.UNLISTED)
-SORT_CHOICES = ("newest", "oldest", "highest", "title")
 MEDIA_TYPE_LABELS = dict(MediaTypes.choices)
 
 
@@ -375,16 +374,13 @@ def list_props(reviews, viewer, *, show_visibility):
     """
     cards = []
     for review in reviews:
-        meta = [gettext(review["kind_label"])]
-        if review["date"]:
-            meta.append(str(user_date_format(review["date"], viewer)))
+        meta = []
         if review["score_display"]:
             meta.append(f"★ {review['score_display']}")
-        badges = []
+        if review["date"]:
+            meta.append(str(user_date_format(review["date"], viewer)))
         if show_visibility:
-            badges.append(review["visibility_label"])
-        if review["contains_spoilers"]:
-            badges.append(gettext("Contains spoilers"))
+            meta.append(str(review["visibility_label"]))
         image = review["image"]
         cards.append(
             {
@@ -394,7 +390,9 @@ def list_props(reviews, viewer, *, show_visibility):
                 ),
                 "title": review["title"],
                 "meta": " · ".join(meta),
-                "badges": badges,
+                "spoiler": (
+                    gettext("Contains spoilers") if review["contains_spoilers"] else ""
+                ),
                 "excerpt": review["excerpt"],
                 "image": image_cache.rewrite_image_url(image) if image else "",
                 "type": review["media_type"],
@@ -413,9 +411,8 @@ def list_labels():
         "type": gettext("Type"),
         "sort": gettext("Sort"),
         "allTypes": gettext("All types"),
-        "newest": gettext("Newest"),
-        "oldest": gettext("Oldest"),
-        "highest": gettext("Top rated"),
+        "date": gettext("Date"),
+        "rating": gettext("Rating"),
         "title": gettext("Title"),
         "noMatches": gettext("No matching reviews"),
     }

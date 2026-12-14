@@ -272,12 +272,13 @@
       },
       "design": {
         "families": [
-          "group",
-          "selection",
-          "confirmation"
+          "confirmation",
+          "history",
+          "action",
+          "selection"
         ],
         "kind": "composition",
-        "reuse": "ReviewShareFields, RowGroup, SelectField, TextField, ArtworkImage and ConfirmDialog; the review card is a feature composition"
+        "reuse": "FilterBar toolbar, TextField, HistoryRow, DropdownMenu, Button and ConfirmDialog"
       }
     },
     "frontend/ui/StatisticsMediaStory.jsx": {
@@ -4711,6 +4712,28 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/systemConfirm.js": {
+      "components": [
+        "hasSystemConfirm",
+        "systemConfirm"
+      ],
+      "purpose": "Web default: ConfirmDialog keeps its own dialog.",
+      "register": "REVIEWS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Sheet confirmation contract tests only."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator or device."
+        }
+      }
+    },
     "frontend/ui/storyBackdropStops.js": {
       "components": [
         "ART_FALL",
@@ -5728,6 +5751,50 @@
     }
   },
   "platform": {
+    "frontend/ui/systemConfirm.web.js": {
+      "kind": "adapter",
+      "register": "REVIEWS",
+      "components": [
+        "systemConfirm"
+      ],
+      "purpose": "Web keeps the app's own confirmation dialog.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Sheet confirmation contract tests only."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on Android."
+        }
+      }
+    },
+    "frontend/ui/systemConfirm.native.js": {
+      "kind": "adapter",
+      "register": "REVIEWS",
+      "components": [
+        "systemConfirm"
+      ],
+      "purpose": "Show a yes/no confirmation with the system alert on iOS and Android.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Expo Go on the iPhone Duo simulator: the notes discard prompt shows the system alert over the dimmed screen; Keep editing keeps the draft and Discard closes (2026-12-14)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator or device."
+        }
+      }
+    },
     "frontend/ui/shareLink.native.js": {
       "kind": "adapter",
       "register": "REVIEWS",

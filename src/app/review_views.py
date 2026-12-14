@@ -113,6 +113,7 @@ def review_detail(request, review_uuid):
                 "labels": {
                     "share": review_service.form_labels(),
                     "remove": _("Remove review"),
+                    "more": _("More"),
                     "removeTitle": _("Remove this review?"),
                     "removeMessage": _(
                         "Your note stays private in your library. "

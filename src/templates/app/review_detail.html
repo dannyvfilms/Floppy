@@ -22,10 +22,12 @@
 
 {% block content %}
   <article class="max-w-4xl mx-auto">
-    <p class="mb-4 text-sm">
+    <div class="mb-4 flex items-start justify-between gap-3">
       <a href="{{ reviews_url }}"
-         class="text-[var(--color-link)] hover:text-[var(--color-link-hover)]">← {% blocktranslate with username=review.author_username %}{{ username }}’s reviews{% endblocktranslate %}</a>
-    </p>
+         class="flex min-h-10 items-center text-sm text-[var(--color-link)] hover:text-[var(--color-link-hover)]">← {% blocktranslate with username=review.author_username %}{{ username }}’s reviews{% endblocktranslate %}</a>
+      {{ panel_props|json_script:"review-panel-props" }}
+      <div class="min-h-10" data-review-panel-root data-props-id="review-panel-props"></div>
+    </div>
 
     <header class="flex gap-4 mb-6">
       {% if review.image %}
@@ -69,11 +71,6 @@
         </a>
       </div>
     {% endif %}
-
-    <div class="mt-8">
-      {{ panel_props|json_script:"review-panel-props" }}
-      <div data-review-panel-root data-props-id="review-panel-props"></div>
-    </div>
   </article>
 {% endblock content %}
 

@@ -256,7 +256,7 @@ function NotesDialog({ open, note, busy, error, onSave, onClose }) {
         renderPicker={renderSelectRowPicker} palette={formPalette} />
       {error ? <Text accessibilityRole="alert" style={[styles.dialogText, { color: palette.danger }]}>{error}</Text> : null}
     </ScrollView>
-    <ConfirmDialog visible={confirming} title="Discard changes?" confirmLabel="Discard" cancelLabel="Keep editing"
+    <ConfirmDialog systemAlert visible={confirming} title="Discard changes?" confirmLabel="Discard" cancelLabel="Keep editing"
       palette={formPalette} onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); onClose(); }} />
   </AdaptivePresentationSheet>;
 }
