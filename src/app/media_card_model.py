@@ -201,6 +201,11 @@ def _progress_text(ctx, media_type):
         return f"• {fmt_max_}{tail}"
     if _safe(media, "max_progress") and media_type != MediaTypes.MOVIE.value:
         value = aggregated if aggregated is not None else _safe(media, "progress")
+        if media_type == MediaTypes.TV.value and aggregated is None:
+            # TV.progress sums each season's furthest episode number, which
+            # overcounts shows numbered continuously across seasons. Count
+            # distinct watched episodes, like Season cards and the progress bar.
+            value = _safe(media, "completed_episode_count")
         if not (value or media_type == MediaTypes.SEASON.value):
             return ""
         count = app_tags.safe_count(_safe(media, "max_progress"))
