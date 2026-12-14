@@ -108,7 +108,8 @@ export function splitDateTime(value) {
 
 export function endDateStamp(value) {
   const { date, time } = splitDateTime(value);
-  return date ? `${date}T${time}:00` : '';
+  const seconds = String(value || '').match(/T\d{2}:\d{2}:([0-5]\d)/)?.[1] || '00';
+  return date ? `${date}T${time}:${seconds}` : '';
 }
 
 export function formatDurationMs(durationMs) {
@@ -417,9 +418,10 @@ export function mapManagedEpisode(episode) {
   };
 }
 
-// Form values to the snake_case body of POST/PATCH episodes; blank optional
-// fields are left out so the form defaults apply.
-export function managedEpisodeBody(values) {
+// Form values to the snake_case body of POST/PATCH episodes. A new episode leaves blank
+// optional fields out so the form defaults apply; an edit sends them, as the browser form
+// does, so clearing a field clears it.
+export function managedEpisodeBody(values, { keepBlank = false } = {}) {
   const body = { title: String(values.title || '').trim() };
   [
     ['description', 'description'],
@@ -431,8 +433,8 @@ export function managedEpisodeBody(values) {
     ['websiteUrl', 'website_url'],
     ['imageUrl', 'image'],
   ].forEach(([from, to]) => {
-    const value = values[from];
-    if (value !== undefined && value !== null && String(value).trim() !== '') body[to] = String(value).trim();
+    const value = values[from] ?? values[to];
+    if (value !== undefined && value !== null && (keepBlank || String(value).trim() !== '')) body[to] = String(value).trim();
   });
   return body;
 }
@@ -602,7 +604,7 @@ export function createRemoteMusicActions(request) {
       });
     },
     editManagedEpisode({ episodeId, values }) {
-      return request(episodePath(episodeId), { method: 'PATCH', json: managedEpisodeBody(values) });
+      return request(episodePath(episodeId), { method: 'PATCH', json: managedEpisodeBody(values, { keepBlank: true }) });
     },
     deleteManagedEpisode({ episodeId }) {
       return request(episodePath(episodeId), { method: 'DELETE' });

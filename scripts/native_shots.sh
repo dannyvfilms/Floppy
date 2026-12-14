@@ -14,7 +14,7 @@ out=".floppy/review-shots/$label"
 mkdir -p "$out"
 count=0
 
-if command -v xcrun >/dev/null 2>&1; then
+if [ -z "${FLOPPY_ANDROID_ONLY:-}" ] && command -v xcrun >/dev/null 2>&1; then
   while IFS='|' read -r udid name; do
     [ -n "$udid" ] || continue
     slug=$(printf '%s' "$name" | tr -c 'A-Za-z0-9' '-' | sed 's/-*$//')
@@ -32,8 +32,17 @@ fi
 if command -v adb >/dev/null 2>&1; then
   while read -r serial state _; do
     [ "$state" = device ] || continue
-    adb -s "$serial" exec-out screencap -p > "$out/$label-android-$serial.png" \
-      && { echo "android $serial -> $out/$label-android-$serial.png"; count=$((count + 1)); }
+    [ -z "${FLOPPY_ANDROID_ONLY:-}" ] || [ "$serial" = "$FLOPPY_ANDROID_ONLY" ] || continue
+    image="$out/$label-android-$serial.png"
+    # A disconnected emulator can return zero bytes. Keep prior evidence intact.
+    if adb -s "$serial" exec-out screencap -p > "$image.partial" && [ -s "$image.partial" ]; then
+      mv "$image.partial" "$image" || exit 1
+      echo "android $serial -> $image"
+      count=$((count + 1))
+    else
+      echo "Could not capture $serial" >&2
+      exit 1
+    fi
   done < <(adb devices | tail -n +2)
 fi
 
