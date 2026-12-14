@@ -944,6 +944,41 @@ class _RangeAccumulators:
 # --- Day walk -------------------------------------------------------------
 
 
+def collect_media_story_collector(
+    user,
+    day_list,
+    start_date,
+    end_date,
+    *,
+    build_missing=False,
+    missing_days=None,
+):
+    """Read the day payloads once into a TrendCollector for replay export.
+
+    Uses the same day walk and the same cached day payloads as a Statistics
+    range build, so effective video durations, music rollups and podcast shows
+    enter the snapshot exactly as production discovery sees them.
+    """
+    periods = build_periods(day_list, start_date, end_date)
+    collector = TrendCollector(periods)
+    acc = _RangeAccumulators()
+    acc.trend_collector = collector
+    if missing_days is None:
+        missing_days = []
+    _walk_days(
+        acc,
+        user,
+        day_list,
+        build_missing=build_missing,
+        prebuilt_days=None,
+        build_days=None,
+        clock=_PhaseClock(None),
+        timings=None,
+        missing_days=missing_days,
+    )
+    return collector, missing_days
+
+
 def _walk_days(
     acc,
     user,
