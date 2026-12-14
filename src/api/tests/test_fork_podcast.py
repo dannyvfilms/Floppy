@@ -12,8 +12,10 @@ from app import fork_services_podcast
 from app.models import (
     Podcast,
     PodcastEpisode,
+    PodcastPlay,
     PodcastShow,
     PodcastShowTracker,
+    Sources,
     Status,
 )
 
@@ -943,3 +945,151 @@ class EpisodeNotesApiTests(PodcastApiTestCase):
         self.assertFalse(
             Podcast.objects.filter(user=self.user1, episode=self.episode1).exists(),
         )
+
+
+class ManualEpisodeManageTests(PodcastApiTestCase):
+    """REST management of manually added episodes on a custom show."""
+
+    def setUp(self):
+        super().setUp()
+        self.manual_show = PodcastShow.objects.create(
+            podcast_uuid="manual-show-1719",
+            source=Sources.MANUAL.value,
+            title="Manual Show",
+        )
+        PodcastShowTracker.objects.create(user=self.user1, show=self.manual_show)
+        self.manual_episode = PodcastEpisode.objects.create(
+            show=self.manual_show,
+            episode_uuid="manual-episode-1719",
+            title="Manual Episode",
+            description="Keep me",
+            duration=2700,
+            episode_number=2,
+            audio_url="https://example.com/episode.mp3",
+            website_url="https://example.com/episode",
+        )
+
+    def test_manage_post_creates_and_get_lists(self):
+        created = self.call_api(
+            "post",
+            "api_podcast_show_episode_manage",
+            args=(self.manual_show.id,),
+            payload={"title": "Added Via Api", "duration": "30:00"},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(created.status_code, HTTP.CREATED)
+        episode = PodcastEpisode.objects.get(title="Added Via Api")
+        self.assertTrue(episode.episode_uuid.startswith("manual-"))
+        self.assertEqual(episode.duration, 1800)
+
+        listed = self.call_api(
+            "get",
+            "api_podcast_show_episode_manage",
+            args=(self.manual_show.id,),
+            headers=self.auth_headers,
+        )
+        self.assertEqual(listed.status_code, HTTP.OK)
+        titles = [row["title"] for row in listed.json()["results"]]
+        self.assertIn("Added Via Api", titles)
+        self.assertIn("Manual Episode", titles)
+
+    def test_manage_requires_tracking_the_manual_show(self):
+        for method in ("get", "post"):
+            response = self.call_api(
+                method,
+                "api_podcast_show_episode_manage",
+                args=(self.manual_show.id,),
+                payload={"title": "Intruder"} if method == "post" else None,
+                headers=self.auth_headers2,
+            )
+            self.assertEqual(response.status_code, HTTP.NOT_FOUND)
+
+    def test_patch_partial_preserves_omitted_fields(self):
+        response = self.call_api(
+            "patch",
+            "api_podcast_episode_detail",
+            args=(self.manual_episode.id,),
+            payload={"description": "New description"},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.OK)
+        self.manual_episode.refresh_from_db()
+        self.assertEqual(self.manual_episode.title, "Manual Episode")
+        self.assertEqual(self.manual_episode.description, "New description")
+        self.assertEqual(self.manual_episode.duration, 2700)
+        self.assertEqual(self.manual_episode.episode_number, 2)
+        self.assertEqual(
+            self.manual_episode.audio_url, "https://example.com/episode.mp3"
+        )
+        self.assertEqual(
+            self.manual_episode.website_url, "https://example.com/episode"
+        )
+
+    def test_patch_explicit_blank_clears_optional_and_rejects_blank_title(self):
+        cleared = self.call_api(
+            "patch",
+            "api_podcast_episode_detail",
+            args=(self.manual_episode.id,),
+            payload={"description": "", "duration": None},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(cleared.status_code, HTTP.OK)
+        self.manual_episode.refresh_from_db()
+        self.assertEqual(self.manual_episode.description, "")
+        self.assertIsNone(self.manual_episode.duration)
+        self.assertEqual(self.manual_episode.title, "Manual Episode")
+
+        rejected = self.call_api(
+            "patch",
+            "api_podcast_episode_detail",
+            args=(self.manual_episode.id,),
+            payload={"title": ""},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(rejected.status_code, HTTP.BAD_REQUEST)
+        self.manual_episode.refresh_from_db()
+        self.assertEqual(self.manual_episode.title, "Manual Episode")
+
+    def test_provider_show_episode_is_not_manageable_via_api(self):
+        patched = self.call_api(
+            "patch",
+            "api_podcast_episode_detail",
+            args=(self.episode1.id,),
+            payload={"title": "Hijacked"},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(patched.status_code, HTTP.NOT_FOUND)
+        deleted = self.call_api(
+            "delete",
+            "api_podcast_episode_detail",
+            args=(self.episode1.id,),
+            headers=self.auth_headers,
+        )
+        self.assertEqual(deleted.status_code, HTTP.NOT_FOUND)
+        self.assertTrue(PodcastEpisode.objects.filter(id=self.episode1.id).exists())
+
+    def test_delete_episode_preserves_plays(self):
+        from app.services import podcast_plays
+
+        play, created = podcast_plays.create_play(
+            self.user1,
+            self.manual_show,
+            episode=self.manual_episode,
+            episode_uuid=self.manual_episode.episode_uuid,
+            end_date=datetime.datetime(2026, 1, 2, tzinfo=datetime.UTC),
+        )
+        self.assertTrue(created)
+
+        response = self.call_api(
+            "delete",
+            "api_podcast_episode_detail",
+            args=(self.manual_episode.id,),
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.NO_CONTENT)
+        self.assertFalse(
+            PodcastEpisode.objects.filter(id=self.manual_episode.id).exists()
+        )
+        tracker = Podcast.objects.get(user=self.user1, show=self.manual_show)
+        self.assertIsNone(tracker.episode_id)
+        self.assertTrue(PodcastPlay.objects.filter(id=play.id).exists())

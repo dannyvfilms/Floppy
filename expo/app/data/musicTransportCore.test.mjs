@@ -414,7 +414,7 @@ test('releases and managed episodes map their endpoint rows', () => {
   const episodes = mapManagedEpisodes({ results: [{ id: 3, title: 'Pilot', episodeNumber: 1, duration: '10:00' }] });
   assert.equal(episodes[0].episodeNumber, '1');
   assert.deepEqual(managedEpisodeBody({ title: ' Pilot ', episodeNumber: '2', description: '' }), {
-    title: 'Pilot', episode_number: '2',
+    title: 'Pilot', episode_number: '2', description: '',
   });
 });
 

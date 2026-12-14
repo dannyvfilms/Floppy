@@ -207,11 +207,11 @@ test('mapManagedEpisodes stringifies the season and episode numbers', () => {
   assert.equal(mapManagedEpisode({}).seasonNumber, '');
 });
 
-test('managedEpisodeBody trims the title and drops blank optional fields', () => {
+test('managedEpisodeBody trims values, sends gathered blanks, omits ungathered fields', () => {
   assert.deepEqual(managedEpisodeBody({ title: '  X  ' }), { title: 'X' });
   assert.deepEqual(
     managedEpisodeBody({ title: 'X', description: '', episodeNumber: 3, imageUrl: ' i.png ' }),
-    { title: 'X', episode_number: '3', image: 'i.png' },
+    { title: 'X', description: '', episode_number: '3', image: 'i.png' },
   );
   assert.deepEqual(managedEpisodeBody({}), { title: '' });
 });
