@@ -848,15 +848,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Desktop and phone Chromium applied the shared Videos Title filter with Is and Contains, preserved Channel, and verified Select all matching and game assignment."
+          "evidence": "Chromium at desktop and phone widths on the game-group catalogue: Filters/Library menu with leading check gutter, Sort menu with leading check gutter, In your library filter, direction arrow, 44 pt controls and the shared Dialog full variant. Earlier Videos Title filter/selection coverage remains."
         },
         "ios": {
           "status": "verified",
-          "evidence": "The iOS Simulator rendered the shared Videos Title text and operator menu with fixture data."
+          "evidence": "Expo Go on an iPhone 16 Pro simulator rendered the game-group FilterBar toolbar with 44 pt triggers and sort arrow; menus were not opened on the device. Earlier Videos Title menu evidence remains."
         },
         "android": {
-          "status": "verified",
-          "evidence": "The Android 15 Pixel 7 AVD previously rendered the shared bar. Expo Go reopened an older fixture during the Videos Title check."
+          "status": "unverified",
+          "evidence": "Not run for the game-group toolbar or the 44 pt/gutter changes; earlier Android bar evidence predates this revision."
         }
       }
     },
@@ -2422,16 +2422,16 @@
       "register": "PEOPLE",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Desktop and phone Chromium verified the MediumExtras activity indicator sits to the left of Calculating and of the partial duration with the channel breakdown expanded. Filmography remains server-owned and uses shared media cards."
+          "status": "verified",
+          "evidence": "Chromium at desktop and phone widths rendered StudioHero for the game-group catalogue with hideArtwork, eyebrow, surface website button and narrow fact grid; earlier MediumExtras checks remain."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "The iOS Simulator rendered the MediumExtras activity indicator to the left of Calculating and the partial watch total in the fixture preview."
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 Pro simulator rendered the game-group StudioHero without artwork, with eyebrow, website button and fact grid; earlier MediumExtras evidence remains."
         },
         "android": {
           "status": "unverified",
-          "evidence": "The Android Emulator rendered the MediumExtras activity indicator to the left of Calculating and the partial watch total and exercised the expanded breakdown with fixture data."
+          "evidence": "Not run for the game-group hero; earlier Android MediumExtras fixture evidence predates this change."
         }
       }
     },
@@ -3050,16 +3050,16 @@
       "register": "ASYNC-STATE",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Mounted through the shared History feed and Discover feedback on the web bundle; no browser pass in this change."
+          "status": "verified",
+          "evidence": "Chromium rendered the game-group collection fallback notice in the light theme with neutral text/border overrides; History and Discover notices were not re-run."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native History and Discover screens; no simulator pass."
+          "evidence": "The game-group notice was not captured in the simulator; earlier History/Discover evidence predates this change."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native History and Discover screens; no emulator pass."
+          "evidence": "Not run."
         }
       }
     },
@@ -3650,16 +3650,16 @@
       "register": "PEOPLE",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Web cast adapter supplies shared media cards to PeopleView; browser comparison is pending. Web hero/cast/extras islands and server credit grids remain."
+          "status": "verified",
+          "evidence": "Chromium at desktop and phone widths rendered the shared game-group hero, FilterBar toolbar and fallback notice; the web filmography grid remains server-owned."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Expo export --platform all compiles the shared view on the native screen; no simulator runtime pass."
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 Pro simulator rendered the full game-group PeopleView with StudioHero, toolbar and credit grid; the fallback notice was not exercised."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Expo export --platform all compiles the shared view on the native screen; no emulator runtime pass."
+          "evidence": "Not run on an emulator for this change."
         }
       }
     },
@@ -4374,16 +4374,16 @@
       "register": "DETAIL",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "PWA remains the server-owned reference; shared header and synopsis mounts coexist. Current composition comparison and browser regression checks pending."
+          "status": "verified",
+          "evidence": "Chromium game detail rendered Franchises and Series grouped rows from DetailGameGroups through the web sidebar adapter; broader detail comparison remains pending."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "Implemented in Expo with React Native primitives and native SVG adapters. Current simulator visual and interaction comparison pending."
+          "evidence": "Not rerun after merging latest; prior PR simulator evidence predates this revision."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Implemented in Expo with React Native primitives and native SVG adapters. Current emulator visual and interaction comparison pending."
+          "evidence": "Not run."
         }
       }
     },
@@ -4786,6 +4786,34 @@
         "android": {
           "status": "unverified",
           "evidence": "An Android API 35 emulator ran the shared build through server setup and sign-in, but Expo Go stopped responding before the person page opened, so the heart and tag sheet were not exercised. Shared code is the same as on iOS."
+        }
+      }
+    },
+    "frontend/ui/gameGroupFilters.js": {
+      "components": [
+        "GAME_GROUP_SORTS",
+        "defaultGameGroupFilters",
+        "normalizeGameGroupFilters",
+        "gameGroupFilterState",
+        "applyGameGroupFilterIntent",
+        "gameGroupServerSort",
+        "gameGroupQuery",
+        "gameGroupHref"
+      ],
+      "purpose": "Maps the shared FilterBar state for IGDB franchise/collection catalogue pages to the server query vocabulary on web and Expo.",
+      "register": "PEOPLE",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Node logic tests cover state, intents, query and href; Chromium game-group filter and sort navigation exercised the mapping through mountPeople."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Logic and Expo transport tests cover the query mapping; the simulator rendered the toolbar but filter interactions were not driven."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Logic tests only; no Android emulator run."
         }
       }
     },
@@ -7418,7 +7446,7 @@
     },
     "frontend/ui/mountPeople.jsx": {
       "register": "PEOPLE",
-      "purpose": "Django/browser integration for the shared person and studio heroes, cast/crew person rails and medium extras: resolves theme tokens, keeps the server markup as the fallback, maps history/source/website and card links to browser navigation, and restores the saved cast/crew collapse state."
+      "purpose": "Django/browser integration for the shared person, studio and game-group heroes, cast/crew person rails and medium extras: resolves theme tokens, keeps the server markup as the fallback, mounts the game-group FilterBar toolbar with URL navigation, maps history/source/website and card links to browser navigation, and restores the saved cast/crew collapse state."
     },
     "frontend/ui/mountMusicRelations.jsx": {
       "register": "MUSIC",

@@ -2,6 +2,13 @@
 
 from django.db import migrations, models
 
+from app.migration_operations import (
+    AddConstraintIfNotExists,
+    AddFieldIfNotExists,
+    RemoveConstraintIfExists,
+    RemoveFieldIfExists,
+)
+
 
 def carry_activity_choice(apps, schema_editor):
     """Start the Activity Overview card on what Activity History View showed."""
@@ -27,7 +34,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AddField(
+        AddFieldIfNotExists(
             model_name="user",
             name="statistics_activity_trend",
             field=models.CharField(
@@ -41,7 +48,7 @@ class Migration(migrations.Migration):
                 max_length=10,
             ),
         ),
-        migrations.AddField(
+        AddFieldIfNotExists(
             model_name="user",
             name="statistics_activity_view",
             field=models.CharField(
@@ -56,15 +63,15 @@ class Migration(migrations.Migration):
             ),
         ),
         migrations.RunPython(carry_activity_choice, restore_activity_choice),
-        migrations.RemoveConstraint(
+        RemoveConstraintIfExists(
             model_name="user",
             name="activity_history_view_valid",
         ),
-        migrations.RemoveField(
+        RemoveFieldIfExists(
             model_name="user",
             name="activity_history_view",
         ),
-        migrations.AddConstraint(
+        AddConstraintIfNotExists(
             model_name="user",
             constraint=models.CheckConstraint(
                 condition=models.Q(
@@ -73,7 +80,7 @@ class Migration(migrations.Migration):
                 name="statistics_activity_trend_valid",
             ),
         ),
-        migrations.AddConstraint(
+        AddConstraintIfNotExists(
             model_name="user",
             constraint=models.CheckConstraint(
                 condition=models.Q(
