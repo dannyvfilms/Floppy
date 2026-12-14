@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { shareLink } from '../../../frontend/ui/shareLink';
 import { AccessibilityInfo, FlatList, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
 import { createListTransport } from '../data/listTransport';
@@ -374,6 +375,7 @@ function TrackAction({ action, onClose, railTabs = false, activeTab, onTabChange
   }
 
   return <TrackDialog
+    onShareLink={url => shareLink(url).catch(() => {})}
     open
     embedded
     grouped

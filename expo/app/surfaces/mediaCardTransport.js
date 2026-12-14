@@ -402,6 +402,13 @@ export function loadEpisodeRuntime(identity) {
   return episodeRuntimeRequests.get(key);
 }
 
+// The server answers with a path; a shared link needs the server's address.
+export function reviewLink(path) {
+  if (!path) return '';
+  const base = config.baseUrl || activeAuth()?.serverUrl || '';
+  return `${String(base).replace(/\/$/, '')}${path}`;
+}
+
 function variantModel(identity, detail, consumption, withTime = false) {
   const variant = mediaCardVariant(identity);
   const podcast = identity.mediaType === 'podcast';
@@ -467,6 +474,11 @@ export async function loadTrack(identity, { trackTime = false, fresh = false } =
       csrfToken: config.csrfToken,
       fields: trackFields(identity, detail, consumption, trackTime, ratingScaleMax(prefs), customRatingScale(prefs, consumption)),
       notes: { value: (consumption && consumption.notes) || '', label: 'Notes' },
+      review: {
+        visibility: (consumption && consumption.review_visibility) || 'private',
+        spoilers: Boolean(consumption && consumption.review_contains_spoilers),
+        url: reviewLink(consumption && consumption.review_url),
+      },
       submitLabel: tracked ? 'Update' : 'Add',
       deleteLabel: 'Delete',
       trackTime,
@@ -590,6 +602,10 @@ function trackBody(model, values) {
     else body[fieldDefinition.name] = value;
   }
   if (values.notes !== undefined) body.notes = values.notes || '';
+  if (model.review) {
+    body.review_visibility = String(values.notes || '').trim() ? values.review_visibility : 'private';
+    body.review_contains_spoilers = Boolean(values.review_contains_spoilers);
+  }
   return body;
 }
 
