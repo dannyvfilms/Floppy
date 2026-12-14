@@ -135,6 +135,11 @@ urlpatterns = [
         name="api_library_bulk_tags",
     ),
     re_path(
+        r"^library/bulk/delete/?$",
+        fork_views_library.LibraryBulkDeleteView.as_view(),
+        name="api_library_bulk_delete",
+    ),
+    re_path(
         r"^library/bulk/video-game/?$",
         fork_views_library.LibraryBulkVideoGameView.as_view(),
         name="api_library_bulk_video_game",

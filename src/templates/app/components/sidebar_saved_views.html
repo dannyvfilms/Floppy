@@ -26,7 +26,7 @@
   <ul class="mt-1 ml-8 space-y-1" x-ref="list" x-show="open" x-cloak>
     {% for saved_view in saved_views %}
       {% with saved_view_url=saved_view.get_absolute_url %}
-        <li class="group relative flex items-center gap-2 pl-3 pr-1 rounded-md transition-colors duration-200 text-sm {% if request.get_full_path == saved_view_url %}text-[var(--color-text)] bg-[var(--color-border)]{% else %}text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-hover-dim)]{% endif %}"
+        <li class="group relative flex items-center gap-2 pl-3 pr-1 rounded-md transition-colors duration-200 text-sm {% if saved_view.sidebar_current %}text-[var(--color-text)] bg-[var(--color-border)]{% else %}text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-hover-dim)]{% endif %}"
             data-saved-view-id="{{ saved_view.id }}"
             x-data="{ menu: false }"
             @click.outside="menu = false"
@@ -37,7 +37,7 @@
             {% include "app/icons/drag-handle.svg" with classes="w-4 h-4" %}
           </span>
           <a href="{{ saved_view_url }}"
-             {% if request.get_full_path == saved_view_url %}aria-current="page"{% endif %}
+             {% if saved_view.sidebar_current %}aria-current="page"{% endif %}
              :class="reordering && 'pointer-events-none'"
              class="flex-1 min-w-0 truncate py-1.5">{{ saved_view.name }}</a>
           <button type="button"
