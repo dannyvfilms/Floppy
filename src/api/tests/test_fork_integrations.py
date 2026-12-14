@@ -131,6 +131,38 @@ class ImportDispatchTests(FloppyApiTestCase):
             self.assertEqual(response.json()["choices"], ["new", "overwrite"])
         mock_delay.assert_not_called()
 
+    @patch("api.fork_views_integrations.tasks.import_letterboxd.delay")
+    def test_letterboxd_file_import_dispatch(self, mock_delay):
+        """The Letterboxd export zip queues its import task."""
+        mock_delay.return_value.id = "letterboxd-task-1"
+        upload = io.BytesIO(b"PK\x03\x04")
+        upload.name = "letterboxd.zip"
+        response = self.client.post(
+            reverse("api_import_dispatch", args=("letterboxd",)),
+            {"file": upload, "mode": "new"},
+            **self.auth_headers,
+        )
+        self.assertEqual(response.status_code, HTTP.ACCEPTED)
+        self.assertEqual(response.json()["task_id"], "letterboxd-task-1")
+        queued = mock_delay.call_args.kwargs["file"]
+        self.addCleanup(discard_staged_upload, queued)
+        self.assertTrue(queued.endswith(".zip"))
+
+    @patch("api.fork_views_integrations.tasks.import_letterboxd.delay")
+    def test_letterboxd_rejects_selective_modes(self, mock_delay):
+        """Selective modes would silently run the full import, so they are refused."""
+        for mode in ("watchlist", "update_collection"):
+            upload = io.BytesIO(b"PK")
+            upload.name = "letterboxd.zip"
+            response = self.client.post(
+                reverse("api_import_dispatch", args=("letterboxd",)),
+                {"file": upload, "mode": mode},
+                **self.auth_headers,
+            )
+            self.assertEqual(response.status_code, HTTP.BAD_REQUEST, mode)
+            self.assertEqual(response.json()["choices"], ["new", "overwrite"])
+        mock_delay.assert_not_called()
+
     def test_file_missing_rejected(self):
         """File services without an upload return 400."""
         response = self.call_api(
