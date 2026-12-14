@@ -203,10 +203,10 @@ function Adapter({ props }) {
       onOpenWebsite={openExternal} />;
   }
 
-  return <PersonHeroWithTags props={props} palette={palette} />;
+  return <PersonIntroWithTags props={props} palette={palette} />;
 }
 
-function PersonHeroWithTags({ props, palette }) {
+function PersonIntroWithTags({ props, palette }) {
   const store = personTagStore(props);
   // A fresh server render carries the same rows; take it outside render.
   useEffect(() => { store?.replaceFromServer(props.personTags); }, [store, props.personTags]);

@@ -17,10 +17,6 @@ import { ExpandableRow, RowGroup, GroupedRow } from './GroupedRows';
 import { Icon } from './Icon';
 import { MediaCard } from './MediaCard';
 import { actionIcons } from './actionIcons';
-import { DetailQuickRow } from './DetailPage';
-import { favoriteAction, favoriteColor } from './FavoriteButton';
-import { TagPreview } from './TagManagement';
-import { personTagPreview } from './personTagsCore';
 import { creditCardModel, personCardModel } from './cardModels';
 
 // Shared person, studio, credit, gallery and medium-extra presentation. Values
@@ -64,6 +60,7 @@ const DEFAULT_LABELS = {
   unfavorite: 'Remove from favorites',
   visitWebsite: 'Visit Website',
   source: 'Source',
+  knownFor: 'Known for',
   born: 'Born',
   died: 'Died',
   placeOfBirth: 'Place of Birth',
@@ -107,11 +104,11 @@ const DEFAULT_LABELS = {
   noRead: 'No read titles yet.',
 };
 
-function mergePalette(palette) {
+export function mergePalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };
 }
 
-function mergeLabels(labels) {
+export function mergeLabels(labels) {
   return { ...DEFAULT_LABELS, ...(labels || {}) };
 }
 
@@ -149,88 +146,6 @@ function Fact({ label, value, palette, onPress }) {
     style={({ pressed }) => [styles.fact, { backgroundColor: palette.surface, opacity: pressed ? 0.8 : 1 }]}>
     {content}
   </Pressable>;
-}
-
-export function PersonHero({
-  person = {},
-  counts = [],
-  labels,
-  palette,
-  onViewHistory,
-  onAddToLists,
-  // The viewer's own favorite and tags ({ favorited, tags }); absent when signed out or unsaved.
-  personTags,
-  onToggleFavorite,
-  onOpenTags,
-  onOpenTag,
-  onOpenSource,
-  variant = 'native',
-  canViewHistory = true,
-  biographyLines = 5,
-  headingLevel = 2,
-  actionPalette,
-  actionSize,
-  showBiography = true,
-}) {
-  const copy = mergeLabels(labels);
-  const colors = mergePalette(palette);
-  const wide = useWindowDimensions().width >= 768;
-  const [expanded, setExpanded] = useState(false);
-  const biography = text(person.biography);
-  const canExpand = biography.length > 260;
-  const facts = [
-    person.birthDate ? { label: copy.born, value: person.birthDate } : null,
-    person.deathDate ? { label: copy.died, value: person.deathDate } : null,
-    person.placeOfBirth ? { label: copy.placeOfBirth, value: person.placeOfBirth } : null,
-  ].filter(Boolean);
-
-  // The viewer's own actions are one compact row of the same quick buttons the media detail page uses.
-  const favorited = Boolean(personTags?.favorited);
-  const actions = [
-    personTags && onToggleFavorite ? favoriteAction({ favorited, labels: copy, pending: Boolean(personTags?.busy), onToggle: onToggleFavorite }) : null,
-    personTags && onOpenTags ? { key: 'tags', label: copy.tags, icon: 'tag', onPress: onOpenTags } : null,
-    onAddToLists ? { key: 'lists', label: copy.addToLists, icon: 'listAdd', onPress: onAddToLists } : null,
-    onViewHistory && canViewHistory
-      ? { key: 'history', label: person.isAuthor ? copy.viewReads : copy.viewPlays, icon: 'history', onPress: onViewHistory }
-      : null,
-  ].filter(Boolean);
-  // Identity reads as one quiet line (profession, then counts), not a row of badges.
-  const identity = [person.knownForDepartment, ...counts.map(count => count.label)].filter(Boolean).join(' · ');
-  // The heart already shows Favorites, so the chips list only the viewer's other tags.
-  const ordinaryTags = (personTags?.tags || []).filter(tag => !tag.reserved);
-  const assigned = ordinaryTags.filter(tag => tag.hasTag);
-
-  return <View style={[styles.hero, wide && styles.heroWide]}>
-    <View style={[styles.heroMedia, wide && styles.heroMediaWide]}>
-      <Artwork uri={person.imageUrl} title={person.name} palette={colors} />
-    </View>
-    <View style={[styles.heroBody, wide && styles.heroBodyWide]}>
-      <View style={styles.heroIdentity}>
-        <Text role="heading" aria-level={headingLevel} style={[styles.heroTitle, { color: colors.text }]}>{person.name}</Text>
-        {identity ? <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>{identity}</Text> : null}
-      </View>
-      {actions.length ? <DetailQuickRow items={actions} palette={{ ...colors, surfaceBorder: colors.border, accent: favoriteColor(colors) }} />
-        : null}
-      {assigned.length && onOpenTag ? <TagPreview sections={personTagPreview(ordinaryTags, { title: copy.yourTags, empty: copy.addTags })}
-        palette={colors} onOpen={onOpenTags} onOpenEntry={onOpenTag} /> : null}
-      {showBiography ? <View style={styles.bio}>
-        <Text numberOfLines={expanded ? undefined : biographyLines}
-          style={[styles.biography, { color: colors.textSecondary }]}>
-          {biography || copy.noBiography}
-        </Text>
-        {canExpand ? <Pressable accessibilityRole="button"
-          accessibilityLabel={expanded ? copy.showLess : copy.showMore}
-          onPress={() => setExpanded(value => !value)} style={styles.inlineAction}>
-          <Text style={[styles.inlineActionText, { color: colors.link }]}>{expanded ? copy.showLess : copy.showMore}</Text>
-        </Pressable> : null}
-      </View> : null}
-      <RowGroup palette={colors} variant={variant}>
-        {facts.map(fact => <GroupedRow key={fact.label} label={fact.label} value={fact.value} multiline palette={colors} />)}
-        <GroupedRow label={copy.source} value={person.sourceLabel || copy.source} chevron={Boolean(person.sourceUrl && onOpenSource)}
-          onPress={person.sourceUrl && onOpenSource ? () => onOpenSource(person.sourceUrl) : undefined} palette={colors} />
-      </RowGroup>
-    </View>
-  </View>;
 }
 
 export function StudioHero({
@@ -533,9 +448,6 @@ const styles = StyleSheet.create({
   heroBodyWide: { flex: 1 },
   heroTitle: { fontSize: 30, fontWeight: '700', lineHeight: 36 },
   heroAction: { padding: 12, borderRadius: 10 },
-  heroIdentity: { gap: 4 },
-  heroSubtitle: { fontSize: 15, lineHeight: 22 },
-  bio: { gap: 4 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
   card: { padding: 14, borderRadius: 10, gap: 8 },
   sourceCard: { padding: 12, borderRadius: 8, gap: 4 },

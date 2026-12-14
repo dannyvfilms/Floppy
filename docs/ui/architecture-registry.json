@@ -2360,7 +2360,6 @@
     },
     "frontend/ui/People.jsx": {
       "components": [
-        "PersonHero",
         "StudioHero",
         "PersonCard",
         "CreditCard",

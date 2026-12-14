@@ -1,15 +1,23 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from '../ui/Button';
 import { Rail } from '../ui/Rail';
+import { DetailQuickRow } from '../ui/DetailPage';
+import { DetailSynopsis } from '../ui/DetailComposition';
+import { favoriteAction, favoriteColor } from '../ui/FavoriteButton';
+import { GroupedRow, RowGroup } from '../ui/GroupedRows';
+import { TagPreview } from '../ui/TagManagement';
+import { personTagPreview } from '../ui/personTagsCore';
 import {
   CreditCard,
   MediaGallery,
   MediumExtras,
   PersonCard,
-  PersonHero,
   StudioHero,
+  mergeLabels,
+  mergePalette,
 } from '../ui/People';
+import { DetailView } from './DetailView';
 
 // One People/studio composition for web and native. Section order is shared:
 // hero, watched credits, filmography/bibliography, cast, crew, gallery and
@@ -38,6 +46,63 @@ export const peopleLabels = {
   noTitles: 'No titles available.',
   showMore: 'Show more',
 };
+
+
+// A person is a media detail page without tracking: the same header (portrait
+// beside name and facts), quick actions and synopsis the media page uses, fed
+// from the person. Favorite, Tags, Lists and History are the only actions.
+function PersonIntro({ person, labels, palette, variant, showBiography, canViewHistory, headingLevel,
+  personTags, onToggleFavorite, onOpenTags, onOpenTag, onAddToLists, onViewHistory, onOpenSource }) {
+  const copy = mergeLabels(labels);
+  const colors = mergePalette(palette);
+  const wide = useWindowDimensions().width >= 768;
+  const favorited = Boolean(personTags?.favorited);
+  const actions = [
+    personTags && onToggleFavorite ? favoriteAction({ favorited, labels: copy, pending: Boolean(personTags?.busy), onToggle: onToggleFavorite }) : null,
+    personTags && onOpenTags ? { key: 'tags', label: copy.tags, icon: 'tag', onPress: onOpenTags } : null,
+    onAddToLists ? { key: 'lists', label: copy.addToLists, icon: 'listAdd', onPress: onAddToLists } : null,
+    onViewHistory && canViewHistory
+      ? { key: 'history', label: person.isAuthor ? copy.viewReads : copy.viewPlays, icon: 'history', onPress: onViewHistory }
+      : null,
+  ].filter(Boolean);
+  const model = {
+    title: person.name,
+    artwork: { src: person.imageUrl, fallback: person.imageFallback, aspect: 'poster' },
+    facts: [
+      person.knownForDepartment ? { label: copy.knownFor, value: person.knownForDepartment } : null,
+      person.birthDate ? { label: copy.born, value: person.birthDate } : null,
+      person.deathDate ? { label: copy.died, value: person.deathDate } : null,
+      person.placeOfBirth ? { label: copy.placeOfBirth, value: person.placeOfBirth } : null,
+    ].filter(Boolean),
+    synopsis: { text: text(person.biography), previewLines: 4 },
+  };
+  // The heart already shows Favorites, so the chips list only the viewer's other tags.
+  const ordinaryTags = (personTags?.tags || []).filter(tag => !tag.reserved);
+  const assigned = ordinaryTags.filter(tag => tag.hasTag);
+  const showSource = person.sourceUrl && onOpenSource;
+  // Wide screens put actions and biography beside the portrait, as the media page does.
+  const quick = actions.length ? <DetailQuickRow items={actions}
+    palette={{ ...colors, surfaceBorder: colors.border, accent: favoriteColor(colors) }} /> : null;
+  const synopsis = showBiography ? <DetailSynopsis model={model} palette={colors} hideWhenEmpty
+    labels={{ readMore: copy.showMore, showLess: copy.showLess, noSynopsis: copy.noBiography }} /> : null;
+  return <DetailView model={model} palette={colors}
+    labels={{ readMore: copy.showMore, showLess: copy.showLess, noSynopsis: copy.noBiography }}
+    headerSlot={wide ? <>{quick}{synopsis}</> : null}
+    actionsSlot={wide ? <></> : quick || <></>}
+    renderSynopsis={wide ? () => null : () => synopsis}
+    sectionsSlot={<>
+      {assigned.length && onOpenTag ? <TagPreview sections={personTagPreview(ordinaryTags, { title: copy.yourTags, empty: copy.addTags })}
+        palette={colors} onOpen={onOpenTags} onOpenEntry={onOpenTag} /> : null}
+      {showSource ? <RowGroup palette={colors} variant={variant}>
+        <GroupedRow label={copy.source} value={person.sourceLabel || copy.source} chevron
+          onPress={() => onOpenSource(person.sourceUrl)} palette={colors} />
+      </RowGroup> : null}
+    </>} />;
+}
+
+function text(value) {
+  return value === null || value === undefined ? '' : String(value);
+}
 
 function countLabel(count, singular, plural) {
   return count === 1 ? `1 ${singular}` : `${count} ${plural}`;
@@ -153,24 +218,21 @@ export function PeopleView({
       sourcePlacement={sourcePlacement}
       showBiography={showBiography}
       onOpenWebsite={onOpenWebsite} />
-    : <PersonHero
+    : <PersonIntro
       person={person}
-      counts={counts}
       labels={labels}
       palette={colors}
+      variant={variant}
       headingLevel={headingLevel}
       showBiography={showBiography}
       canViewHistory={canViewHistory}
-      actionPalette={actionPalette}
-      actionSize={actionSize}
-      onOpenSource={onOpenSource}
-      onViewHistory={onViewHistory}
-      onAddToLists={onAddToLists}
       personTags={personTags}
-      variant={variant}
       onToggleFavorite={onToggleFavorite}
       onOpenTags={onOpenTags}
-      onOpenTag={onOpenTag} />;
+      onOpenTag={onOpenTag}
+      onAddToLists={onAddToLists}
+      onViewHistory={onViewHistory}
+      onOpenSource={onOpenSource} />;
 
   const watchedHeading = watchedTitle || (isAuthor ? copy.readContent : copy.watchedContent);
   const creditsHeading = creditsTitle || (isAuthor ? copy.bibliography : copy.filmography);
