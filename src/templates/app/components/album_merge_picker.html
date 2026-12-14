@@ -1,0 +1,53 @@
+{% load i18n %}
+<div class="rounded-2xl border border-[var(--color-surface-border)] bg-[var(--color-page-bg)] p-5 shadow-2xl text-[var(--color-text)]">
+  <div class="flex items-start justify-between gap-3 mb-1">
+    <h3 class="text-lg font-bold">{% translate "Merge duplicate albums" %}</h3>
+    <button type="button" class="text-sm text-[var(--color-text-muted)] cursor-pointer" @click="mergeOpen = false">{% translate "Close" %}</button>
+  </div>
+  <p class="text-sm text-[var(--color-text-muted)] mb-4">
+    {% blocktranslate with value_1=artist.name %}Pick the duplicate to fold away and the album to keep for {{ value_1 }}. Merging is permanent and affects every user's library for these albums.{% endblocktranslate %}
+  </p>
+  {% if duplicate_groups %}
+    <form hx-post="{% url 'artist_album_merge_preview' artist.id %}"
+          hx-target="#artist-album-merge-modal-{{ artist.id }}"
+          hx-swap="innerHTML"
+          class="flex flex-col gap-4">
+      <label class="flex flex-col gap-1 text-sm font-medium">
+        {% translate "Album to remove (source)" %}
+        <select name="source_album_id" required
+                class="w-full p-2 bg-[var(--color-surface-strong)] rounded-md text-[var(--color-text)] border border-[var(--color-surface-border)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]">
+          {% for group_title, group_albums in duplicate_groups %}
+            <optgroup label="{{ group_title }}">
+              {% for album in group_albums %}
+                <option value="{{ album.id }}">
+                  {{ album.title }} — {% if album.release_type %}{{ album.release_type }}{% else %}{% translate "Unknown type" %}{% endif %}{% if album.release_date %} ({{ album.release_date.year }}){% endif %} · {{ album.tracklist.count }} {% translate "tracks" %}
+                </option>
+              {% endfor %}
+            </optgroup>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="flex flex-col gap-1 text-sm font-medium">
+        {% translate "Album to keep (survivor)" %}
+        <select name="survivor_album_id" required
+                class="w-full p-2 bg-[var(--color-surface-strong)] rounded-md text-[var(--color-text)] border border-[var(--color-surface-border)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]">
+          {% for group_title, group_albums in duplicate_groups %}
+            <optgroup label="{{ group_title }}">
+              {% for album in group_albums %}
+                <option value="{{ album.id }}">
+                  {{ album.title }} — {% if album.release_type %}{{ album.release_type }}{% else %}{% translate "Unknown type" %}{% endif %}{% if album.release_date %} ({{ album.release_date.year }}){% endif %} · {{ album.tracklist.count }} {% translate "tracks" %}
+                </option>
+              {% endfor %}
+            </optgroup>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="flex items-center justify-end gap-2">
+        <button type="button" class="px-4 py-2 rounded-md border border-[var(--color-surface-border)] text-sm cursor-pointer" @click="mergeOpen = false">{% translate "Cancel" %}</button>
+        <button type="submit" class="px-4 py-2 rounded-md bg-gray-700 hover:bg-gray-800 text-white text-sm font-medium cursor-pointer">{% translate "Preview merge" %}</button>
+      </div>
+    </form>
+  {% else %}
+    <p class="text-sm text-[var(--color-text-muted)]">{% translate "No duplicate albums for this artist. Albums sharing a title will appear here." %}</p>
+  {% endif %}
+</div>

@@ -293,7 +293,32 @@
     </div>
 
     <section class="mb-8" {% detail_section_attrs user "music_artist" "content" "discography" %}>
-      <h2 class="text-xl font-bold mb-4">{% translate "Discography" %}</h2>
+      <div class="flex items-center justify-between gap-3 mb-4">
+        <h2 class="text-xl font-bold">{% translate "Discography" %}</h2>
+        {% if can_merge_albums %}
+          <div x-data="{ mergeOpen: false }">
+            <button type="button"
+                    class="inline-flex items-center gap-2 rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-medium text-[var(--color-text)] shadow-sm cursor-pointer hover:bg-[var(--color-surface-muted)]"
+                    hx-get="{% url 'artist_album_merge_picker' artist.id %}"
+                    hx-target="#artist-album-merge-modal-{{ artist.id }}"
+                    hx-trigger="click"
+                    @click="mergeOpen = true">
+              {% translate "Merge albums" %}
+            </button>
+            <div x-show="mergeOpen"
+                 @mousedown.self="mergeOpen = false"
+                 x-cloak
+                 @keydown.escape.window="mergeOpen = false"
+                 class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+              <div class="modal-max-height overflow-y-auto px-4 md:px-0 relative z-60 w-full"
+                   style="width: min(96vw, 44rem);"
+                   @click.stop>
+                <div id="artist-album-merge-modal-{{ artist.id }}"></div>
+              </div>
+            </div>
+          </div>
+        {% endif %}
+      </div>
       {% if discography_groups %}
         {% include "app/components/artist_discography_container.html" with discography_groups=discography_groups artist=artist missing_cover_count=missing_cover_count poll_for_covers=poll_for_covers user=user only %}
       {% else %}

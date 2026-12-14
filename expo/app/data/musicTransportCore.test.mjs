@@ -9,6 +9,8 @@ import {
   formatDurationMs,
   groupAlbums,
   loadArtistWithRelations,
+  mapAlbumMergeCandidates,
+  mapAlbumMergePlan,
   mapAlbumPayload,
   mapArtistPayload,
   mapBrowseList,
@@ -460,4 +462,61 @@ test('repairPending follows the server flag and stops at the attempt cap', async
   assert.equal(repairPending({ results: [], pending: false }), false);
   assert.equal(repairPending(null), false);
   assert.equal(repairPending({ pending: true }, REPAIR_POLL_MAX_ATTEMPTS), false);
+});
+
+test('album merge actions address the merge endpoints and map their payloads', async () => {
+  const calls = [];
+  const transport = createRemoteMusicActions(async (path, options) => {
+    calls.push({ path, options });
+    return { groups: [] };
+  });
+  await transport.loadAlbumMergeCandidates({ artistId: 7 });
+  await transport.previewAlbumMerge({ artistId: 7, sourceAlbumId: 3, survivorAlbumId: 4 });
+  await transport.mergeAlbums({ artistId: 7, sourceAlbumId: 3, survivorAlbumId: 4 });
+  assert.deepEqual(calls.map(call => [call.options?.method || 'GET', call.path]), [
+    ['GET', '/api/v1/music/artists/7/album-merges/candidates/'],
+    ['POST', '/api/v1/music/artists/7/album-merges/preview/'],
+    ['POST', '/api/v1/music/artists/7/album-merges/'],
+  ]);
+  assert.deepEqual(calls[1].options.json, { source_album_id: 3, survivor_album_id: 4 });
+  assert.deepEqual(calls[2].options.json, { source_album_id: 3, survivor_album_id: 4 });
+
+  const local = await createLocalMusicActions('offline').mergeAlbums({ artistId: 7 });
+  assert.equal(local.local, true);
+
+  const groups = mapAlbumMergeCandidates({
+    groups: [{
+      title: 'LP',
+      albums: [
+        { id: 3, title: 'LP', release_type: '', track_count: 9 },
+        { id: 4, title: 'LP', release_type: 'Album', release_date: '2020-01-01', track_count: 9 },
+      ],
+    }],
+  });
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].albums[0].trackCount, 9);
+  assert.equal(groups[0].albums[1].year, '2020');
+  assert.deepEqual(mapAlbumMergeCandidates(null), []);
+  assert.deepEqual(mapAlbumMergeCandidates({ groups: [{ title: 'X', albums: [{ id: 1 }] }] }), []);
+
+  const plan = mapAlbumMergePlan({
+    eligible: false,
+    blocked_reasons: ['Different release groups'],
+    warnings: [],
+    suggested_survivor_id: 4,
+    source: { id: 3, title: 'LP', track_count: 9 },
+    survivor: { id: 4, title: 'LP', artist_name: 'Band', year: 2020, track_count: 9 },
+    counts: { matched_tracks: 8, moved_tracks: 1, source_music_entries: 5, tracker_conflicts: 1, release_preference_conflicts: 0 },
+    viewer: { source_listens: 12 },
+  });
+  assert.equal(plan.eligible, false);
+  assert.deepEqual(plan.blockedReasons, ['Different release groups']);
+  assert.equal(plan.suggestedSurvivorId, 4);
+  assert.equal(plan.source.trackCount, 9);
+  assert.equal(plan.counts.matchedTracks, 8);
+  assert.equal(plan.viewer.sourceListens, 12);
+  assert.equal(mapAlbumMergePlan(null), null);
+
+  assert.equal(mapArtistPayload({ ...artistPayload, can_merge_albums: true }).canMergeAlbums, true);
+  assert.equal(mapArtistPayload(artistPayload).canMergeAlbums, false);
 });

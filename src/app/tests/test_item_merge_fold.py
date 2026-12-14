@@ -468,8 +468,19 @@ class MusicTrackerFoldTests(TestCase):
         self.assertEqual(tracker.end_date, _dt(9))
 
     def test_album_record_merge_keeps_notes(self):
-        source = Album.objects.create(title="One", artist=self.artist)
-        target = Album.objects.create(title="One (Deluxe)", artist=self.artist)
+        # Canonical duplicates: one shared release group across two artist
+        # rows, differing titles.
+        other_artist = Artist.objects.create(name="Fold Artist Other Row")
+        source = Album.objects.create(
+            title="One",
+            artist=self.artist,
+            musicbrainz_release_group_id="group-one",
+        )
+        target = Album.objects.create(
+            title="One (Deluxe)",
+            artist=other_artist,
+            musicbrainz_release_group_id="group-one",
+        )
         AlbumTracker.objects.create(user=self.user, album=source, notes="favourite")
         AlbumTracker.objects.create(user=self.user, album=target, score=6)
 

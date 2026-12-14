@@ -29,7 +29,6 @@
     --color-amber-700: oklch(55.5% 0.163 48.998);
     --color-yellow-300: oklch(90.5% 0.182 98.111);
     --color-yellow-400: oklch(85.2% 0.199 91.936);
-    --color-yellow-600: oklch(68.1% 0.162 75.834);
     --color-lime-400: oklch(84.1% 0.238 128.85);
     --color-lime-500: oklch(76.8% 0.233 130.85);
     --color-green-300: oklch(87.1% 0.15 154.449);
@@ -64,7 +63,6 @@
     --color-indigo-500: oklch(58.5% 0.233 277.117);
     --color-indigo-600: oklch(51.1% 0.262 276.966);
     --color-indigo-700: oklch(45.7% 0.24 277.023);
-    --color-violet-200: oklch(89.4% 0.057 293.283);
     --color-violet-400: oklch(70.2% 0.183 293.541);
     --color-violet-500: oklch(60.6% 0.25 292.717);
     --color-violet-600: oklch(54.1% 0.281 293.009);
@@ -80,6 +78,7 @@
     --color-rose-500: oklch(64.5% 0.246 16.439);
     --color-rose-600: oklch(58.6% 0.253 17.585);
     --color-rose-700: oklch(51.4% 0.222 16.935);
+    --color-rose-800: oklch(45.5% 0.188 13.697);
     --color-slate-200: oklch(92.9% 0.013 255.508);
     --color-slate-300: oklch(86.9% 0.022 252.894);
     --color-slate-400: oklch(70.4% 0.04 256.788);
@@ -91,6 +90,7 @@
     --color-gray-500: oklch(55.1% 0.027 264.364);
     --color-gray-600: oklch(44.6% 0.03 256.802);
     --color-gray-700: oklch(37.3% 0.034 259.733);
+    --color-gray-800: oklch(27.8% 0.033 256.848);
     --color-gray-900: oklch(21% 0.034 264.665);
     --color-stone-400: oklch(70.9% 0.01 56.259);
     --color-stone-500: oklch(55.3% 0.013 58.071);
@@ -540,9 +540,6 @@
       max-width: 96rem;
     }
   }
-  .-m-1 {
-    margin: calc(var(--spacing) * -1);
-  }
   .m-0 {
     margin: calc(var(--spacing) * 0);
   }
@@ -807,6 +804,10 @@
     width: calc(var(--spacing) * 11);
     height: calc(var(--spacing) * 11);
   }
+  .size-14 {
+    width: calc(var(--spacing) * 14);
+    height: calc(var(--spacing) * 14);
+  }
   .h-0 {
     height: calc(var(--spacing) * 0);
   }
@@ -818,9 +819,6 @@
   }
   .h-2 {
     height: calc(var(--spacing) * 2);
-  }
-  .h-2\.5 {
-    height: calc(var(--spacing) * 2.5);
   }
   .h-3 {
     height: calc(var(--spacing) * 3);
@@ -881,9 +879,6 @@
   }
   .h-\[168px\] {
     height: 168px;
-  }
-  .h-\[174px\] {
-    height: 174px;
   }
   .h-dvh {
     height: 100dvh;
@@ -2053,6 +2048,12 @@
       border-color: color-mix(in oklab, var(--color-rose-400) 30%, transparent);
     }
   }
+  .border-rose-600\/30 {
+    border-color: color-mix(in srgb, oklch(58.6% 0.253 17.585) 30%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--color-rose-600) 30%, transparent);
+    }
+  }
   .border-sky-400\/18 {
     border-color: color-mix(in srgb, oklch(74.6% 0.16 232.661) 18%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
@@ -2196,9 +2197,6 @@
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-amber-400) 10%, transparent);
     }
-  }
-  .bg-amber-500 {
-    background-color: var(--color-amber-500);
   }
   .bg-amber-500\/10 {
     background-color: color-mix(in srgb, oklch(76.9% 0.188 70.08) 10%, transparent);
@@ -2374,12 +2372,6 @@
   .bg-emerald-600 {
     background-color: var(--color-emerald-600);
   }
-  .bg-emerald-600\/20 {
-    background-color: color-mix(in srgb, oklch(59.6% 0.145 163.225) 20%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-emerald-600) 20%, transparent);
-    }
-  }
   .bg-emerald-600\/90 {
     background-color: color-mix(in srgb, oklch(59.6% 0.145 163.225) 90%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
@@ -2517,12 +2509,6 @@
   }
   .bg-indigo-600 {
     background-color: var(--color-indigo-600);
-  }
-  .bg-indigo-600\/20 {
-    background-color: color-mix(in srgb, oklch(51.1% 0.262 276.966) 20%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-indigo-600) 20%, transparent);
-    }
   }
   .bg-indigo-700 {
     background-color: var(--color-indigo-700);
@@ -2671,6 +2657,15 @@
   .bg-rose-600 {
     background-color: var(--color-rose-600);
   }
+  .bg-rose-600\/10 {
+    background-color: color-mix(in srgb, oklch(58.6% 0.253 17.585) 10%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-rose-600) 10%, transparent);
+    }
+  }
+  .bg-rose-700 {
+    background-color: var(--color-rose-700);
+  }
   .bg-sky-400 {
     background-color: var(--color-sky-400);
   }
@@ -2751,12 +2746,6 @@
   }
   .bg-white {
     background-color: var(--color-white);
-  }
-  .bg-white\/\[0\.07\] {
-    background-color: color-mix(in srgb, #fff 7.000000000000001%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-white) 7.000000000000001%, transparent);
-    }
   }
   .bg-yellow-400 {
     background-color: var(--color-yellow-400);
@@ -4136,6 +4125,13 @@
       }
     }
   }
+  .hover\:bg-gray-800 {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--color-gray-800);
+      }
+    }
+  }
   .hover\:bg-indigo-400 {
     &:hover {
       @media (hover: hover) {
@@ -4259,6 +4255,13 @@
     &:hover {
       @media (hover: hover) {
         background-color: var(--color-rose-700);
+      }
+    }
+  }
+  .hover\:bg-rose-800 {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--color-rose-800);
       }
     }
   }
@@ -4836,11 +4839,6 @@
       display: contents;
     }
   }
-  .sm\:flex {
-    @media (width >= 40rem) {
-      display: flex;
-    }
-  }
   .sm\:hidden {
     @media (width >= 40rem) {
       display: none;
@@ -4877,11 +4875,6 @@
       height: calc(var(--spacing) * 5);
     }
   }
-  .sm\:h-6 {
-    @media (width >= 40rem) {
-      height: calc(var(--spacing) * 6);
-    }
-  }
   .sm\:h-8 {
     @media (width >= 40rem) {
       height: calc(var(--spacing) * 8);
@@ -4912,11 +4905,6 @@
       width: calc(var(--spacing) * 5);
     }
   }
-  .sm\:w-6 {
-    @media (width >= 40rem) {
-      width: calc(var(--spacing) * 6);
-    }
-  }
   .sm\:w-8 {
     @media (width >= 40rem) {
       width: calc(var(--spacing) * 8);
@@ -4925,11 +4913,6 @@
   .sm\:w-11 {
     @media (width >= 40rem) {
       width: calc(var(--spacing) * 11);
-    }
-  }
-  .sm\:w-24 {
-    @media (width >= 40rem) {
-      width: calc(var(--spacing) * 24);
     }
   }
   .sm\:w-36 {
@@ -5168,6 +5151,11 @@
       padding: calc(var(--spacing) * 8);
     }
   }
+  .sm\:px-2 {
+    @media (width >= 40rem) {
+      padding-inline: calc(var(--spacing) * 2);
+    }
+  }
   .sm\:px-2\.5 {
     @media (width >= 40rem) {
       padding-inline: calc(var(--spacing) * 2.5);
@@ -5191,11 +5179,6 @@
   .sm\:py-4 {
     @media (width >= 40rem) {
       padding-block: calc(var(--spacing) * 4);
-    }
-  }
-  .sm\:py-16 {
-    @media (width >= 40rem) {
-      padding-block: calc(var(--spacing) * 16);
     }
   }
   .sm\:py-32 {
@@ -5236,12 +5219,6 @@
   .sm\:text-right {
     @media (width >= 40rem) {
       text-align: right;
-    }
-  }
-  .sm\:text-2xl {
-    @media (width >= 40rem) {
-      font-size: var(--text-2xl);
-      line-height: var(--tw-leading, var(--text-2xl--line-height));
     }
   }
   .sm\:text-lg {
@@ -5860,11 +5837,6 @@
       left: calc(var(--spacing) * 64);
     }
   }
-  .lg\:col-span-1 {
-    @media (width >= 64rem) {
-      grid-column: span 1 / span 1;
-    }
-  }
   .lg\:col-span-2 {
     @media (width >= 64rem) {
       grid-column: span 2 / span 2;
@@ -6176,35 +6148,26 @@ html[data-safari-rail] .detail-mobile-hero__backdrop {
     transform: translateY(var(--rail-scroll));
   }
 }
-/* IS THIS A DUO? The one definition for the web (docs/architecture/device-poses.md).
-   A status rail is an inset too big to be a notch (the iPhone Duo reports 84 at a
-   side and 61 on top, other iPhones up to 68 at the sides and 62 on top). Each
-   --rail-* is the rail's width, and 0 on every other screen. Registering them lets
-   scripts read the answer in pixels instead of repeating these numbers. */
 @property --rail-left {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
 }
-
 @property --rail-right {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
 }
-
 @property --rail-top {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
 }
-
 :root {
   --rail-left: min(var(--safe-left), max(0px, (var(--safe-left) - 72px) * 100));
   --rail-right: min(var(--safe-right), max(0px, (var(--safe-right) - 72px) * 100));
   --rail-top: 0px;
 }
-
 .fixed.inset-0, .fixed.right-0.left-0.pointer-events-none, body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) {
   border-left: var(--rail-left) solid transparent;
   border-right: var(--rail-right) solid transparent;
@@ -6214,12 +6177,9 @@ body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="ancho
   margin-right: calc(-1 * var(--rail-right));
 }
 @media (min-width: 600px) and (max-width: 767.98px) and (orientation: portrait) {
-  /* A tall inset on a phone is a notch or Dynamic Island, so the top rail also needs
-     the Duo's unfolded, upright width. */
   :root {
     --rail-top: min(var(--safe-top), max(0px, (var(--safe-top) - 48px) * 100));
   }
-
   .fixed.inset-0, body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="anchored-menu"]) {
     border-top: var(--rail-top) solid transparent;
   }
@@ -6230,9 +6190,6 @@ body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="ancho
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  /* The header shares the Duo's top status row when open and upright, so
-     it drops the top inset by exactly the top rail (0 everywhere else).
-     The 600-767.98px rules below still zero it for first paint. */
   --header-safe-top: calc(var(--safe-top) - var(--rail-top));
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
@@ -10399,6 +10356,11 @@ button.tier-label:hover .tier-label-edit, button.tier-label:focus-visible .tier-
 }
 @layer properties {
   @supports ((-webkit-hyphens: none) and (not (margin-trim: inline))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
+    :root, :host {
+      --rail-left: 0px;
+      --rail-right: 0px;
+      --rail-top: 0px;
+    }
     *, ::before, ::after, ::backdrop {
       --tw-translate-x: 0;
       --tw-translate-y: 0;

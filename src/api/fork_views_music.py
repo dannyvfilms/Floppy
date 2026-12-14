@@ -377,6 +377,10 @@ class MusicArtistDetailView(drf_views.APIView):
         payload["albums"] = [album for group in groups for album in group["albums"]]
         payload.update(_artist_activity(request.user, artist))
         payload["repair_pending"] = repair_pending
+        payload["can_merge_albums"] = bool(
+            request.user.is_superuser
+            and not getattr(request.user, "is_demo", False),
+        )
         return Response(payload, status=HTTP.OK)
 
     def patch(self, request, artist_id):
@@ -469,6 +473,159 @@ class MusicArtistAlbumsView(drf_views.APIView):
         if group is None:
             return Response({"detail": "Group not found."}, status=HTTP.NOT_FOUND)
         return Response(_serialize_discography_group(group), status=HTTP.OK)
+
+
+def _album_merge_denied(request):
+    """Gate the manual album merge: superuser session only, never demo.
+
+    Album rows are shared catalogue rows, so merging one rewrites every
+    user's trackers at once; a normal account (or a scoped integration
+    token, which the NEVER scope already refuses) must not do that.
+    """
+    if getattr(request.user, "is_demo", False):
+        return Response(
+            {"detail": "Album merging is view-only for demo accounts."},
+            status=HTTP.FORBIDDEN,
+        )
+    if not request.user.is_superuser:
+        return Response(
+            {"detail": "Superuser access is required."},
+            status=HTTP.FORBIDDEN,
+        )
+    return None
+
+
+def _serialize_merge_candidate(album):
+    """Return one raw album row for the merge picker, track count included."""
+    payload = _serialize_album(album)
+    payload["track_count"] = album.tracklist.count()
+    return payload
+
+
+def _album_merge_pair(artist, data):
+    """Resolve (source, survivor) for this artist, or an error Response."""
+    try:
+        source_id = int(data.get("source_album_id"))
+        survivor_id = int(data.get("survivor_album_id"))
+    except (TypeError, ValueError):
+        return None, None, Response(
+            {"detail": "source_album_id and survivor_album_id are required."},
+            status=HTTP.BAD_REQUEST,
+        )
+    if source_id == survivor_id:
+        return None, None, Response(
+            {"detail": "Source and survivor must be different albums."},
+            status=HTTP.BAD_REQUEST,
+        )
+    albums = {
+        album.id: album
+        for album in Album.objects.select_related("artist").filter(
+            artist=artist,
+            id__in=[source_id, survivor_id],
+        )
+    }
+    if source_id not in albums or survivor_id not in albums:
+        return None, None, Response(
+            {"detail": "Album not found for this artist."},
+            status=HTTP.NOT_FOUND,
+        )
+    return albums[source_id], albums[survivor_id], None
+
+
+# /api/v1/music/artists/[artist_id]/album-merges/candidates/
+class MusicArtistAlbumMergeCandidatesView(drf_views.APIView):
+    """Raw same-title duplicate groups for this artist, for the merge picker.
+
+    The rendered discography hides same-identity duplicates, so the picker
+    reads the stored rows directly, grouped by normalized title.
+    """
+
+    def get(self, request, artist_id):
+        """Return candidate groups of two or more albums sharing a title."""
+        denied = _album_merge_denied(request)
+        if denied:
+            return denied
+        artist = Artist.objects.filter(id=artist_id).first()
+        if artist is None:
+            return Response({"detail": "Artist not found."}, status=HTTP.NOT_FOUND)
+        from app.services.album_merge import duplicate_album_groups
+
+        payload = [
+            {
+                "title": title,
+                "albums": [_serialize_merge_candidate(album) for album in group],
+            }
+            for title, group in duplicate_album_groups(artist)
+        ]
+        return Response({"groups": payload}, status=HTTP.OK)
+
+
+# /api/v1/music/artists/[artist_id]/album-merges/preview/
+class MusicArtistAlbumMergePreviewView(drf_views.APIView):
+    """Read-only merge plan for a picked pair: what would happen, and why not."""
+
+    @_OBJ_WRITE
+    def post(self, request, artist_id):
+        """Return the plan for merging source into survivor (writes nothing)."""
+        denied = _album_merge_denied(request)
+        if denied:
+            return denied
+        artist = Artist.objects.filter(id=artist_id).first()
+        if artist is None:
+            return Response({"detail": "Artist not found."}, status=HTTP.NOT_FOUND)
+        source, survivor, error = _album_merge_pair(artist, request.data)
+        if error:
+            return error
+        from app.services.album_merge import plan_album_merge
+
+        plan = plan_album_merge(source, survivor, user=request.user)
+        return Response(plan, status=HTTP.OK)
+
+
+# /api/v1/music/artists/[artist_id]/album-merges/
+class MusicArtistAlbumMergesView(drf_views.APIView):
+    """Merge one duplicate album into the survivor for this artist."""
+
+    @_OBJ_WRITE
+    def post(self, request, artist_id):
+        """Fold source into survivor through the shared merge service."""
+        denied = _album_merge_denied(request)
+        if denied:
+            return denied
+        artist = Artist.objects.filter(id=artist_id).first()
+        if artist is None:
+            return Response({"detail": "Artist not found."}, status=HTTP.NOT_FOUND)
+        source, survivor, error = _album_merge_pair(artist, request.data)
+        if error:
+            return error
+        from app.services.album_merge import (
+            AlbumMergeBlockedError,
+            merge_albums,
+        )
+
+        try:
+            merged = merge_albums(
+                source,
+                survivor,
+                actor=request.user,
+                origin="manual",
+            )
+        except AlbumMergeBlockedError as exc:
+            return Response(
+                {
+                    "detail": "This merge is blocked.",
+                    "blocked_reasons": exc.reasons,
+                },
+                status=HTTP.CONFLICT,
+            )
+        payload = _serialize_merge_candidate(merged)
+        return Response(
+            {
+                "source_album_id": source.id,
+                "survivor": payload,
+            },
+            status=HTTP.OK,
+        )
 
 
 # /api/v1/music/artists/[artist_id]/sync-discography/

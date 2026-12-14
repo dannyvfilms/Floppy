@@ -7,7 +7,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.core.cache import cache
 from django.db import models
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -842,6 +842,10 @@ def _render_music_artist_details(request, artist):
         "poll_for_covers": missing_cover_count > 0,
         "bio": bio,
         "music_repair_poll": _music_repair_poll("artist", artist.id, repair_polling),
+        "can_merge_albums": bool(
+            request.user.is_superuser
+            and not getattr(request.user, "is_demo", False)
+        ),
     }
     return render(request, "app/media_details.html", context)
 
@@ -1696,6 +1700,131 @@ def sync_artist_discography_view(request, artist_id):
     response = HttpResponse(status=204)
     response["HX-Refresh"] = "true"
     return response
+
+
+def _artist_album_merge_denied(request):
+    """Gate the manual album merge: superuser session only, never demo."""
+    if getattr(request.user, "is_demo", False):
+        return HttpResponseForbidden("Album merging is view-only for demo accounts.")
+    if not request.user.is_superuser:
+        return HttpResponseForbidden("Superuser access is required.")
+    return None
+
+
+def _artist_album_merge_pair(artist, source_id, survivor_id):
+    """Resolve (source, survivor) albums for this artist, or (None, None)."""
+    try:
+        source_id = int(source_id)
+        survivor_id = int(survivor_id)
+    except (TypeError, ValueError):
+        return None, None
+    if source_id == survivor_id:
+        return None, None
+    albums = {
+        album.id: album
+        for album in Album.objects.filter(
+            artist=artist,
+            id__in=[source_id, survivor_id],
+        )
+    }
+    if source_id not in albums or survivor_id not in albums:
+        return None, None
+    return albums[source_id], albums[survivor_id]
+
+
+def _render_artist_album_merge_preview(request, artist, source, survivor):
+    """Render the merge preview fragment for a picked pair."""
+    from app.services.album_merge import plan_album_merge
+
+    plan = plan_album_merge(source, survivor, user=request.user)
+    return render(
+        request,
+        "app/components/album_merge_preview.html",
+        {
+            "artist": artist,
+            "plan": plan,
+            "source_album": source,
+            "survivor_album": survivor,
+        },
+    )
+
+
+@require_GET
+def artist_album_merge_picker(request, artist_id):
+    """Return the duplicate-album picker fragment for an artist page."""
+    denied = _artist_album_merge_denied(request)
+    if denied:
+        return denied
+    from app.services.album_merge import duplicate_album_groups
+
+    artist = get_object_or_404(Artist, id=artist_id)
+    return render(
+        request,
+        "app/components/album_merge_picker.html",
+        {
+            "artist": artist,
+            "duplicate_groups": duplicate_album_groups(artist),
+        },
+    )
+
+
+@require_POST
+def artist_album_merge_preview(request, artist_id):
+    """Preview merging two picked albums; writes nothing."""
+    denied = _artist_album_merge_denied(request)
+    if denied:
+        return denied
+    artist = get_object_or_404(Artist, id=artist_id)
+    source, survivor = _artist_album_merge_pair(
+        artist,
+        request.POST.get("source_album_id"),
+        request.POST.get("survivor_album_id"),
+    )
+    if source is None:
+        messages.error(
+            request,
+            gettext("Choose two different albums by this artist to merge."),
+        )
+        return HttpResponse(status=204, headers={"HX-Refresh": "true"})
+    return _render_artist_album_merge_preview(request, artist, source, survivor)
+
+
+@require_POST
+def artist_album_merge_commit(request, artist_id):
+    """Merge the picked source album into the survivor, all users included."""
+    denied = _artist_album_merge_denied(request)
+    if denied:
+        return denied
+    from app.services.album_merge import AlbumMergeBlockedError, merge_albums
+
+    artist = get_object_or_404(Artist, id=artist_id)
+    source, survivor = _artist_album_merge_pair(
+        artist,
+        request.POST.get("source_album_id"),
+        request.POST.get("survivor_album_id"),
+    )
+    if source is None:
+        messages.error(
+            request,
+            gettext("Choose two different albums by this artist to merge."),
+        )
+        return HttpResponse(status=204, headers={"HX-Refresh": "true"})
+    try:
+        merged = merge_albums(
+            source,
+            survivor,
+            actor=request.user,
+            origin="manual",
+        )
+    except AlbumMergeBlockedError:
+        # Re-plan against current rows and show why it stopped.
+        return _render_artist_album_merge_preview(request, artist, source, survivor)
+    messages.success(
+        request,
+        gettext("Merged '%(source)s' into '%(survivor)s'.")
+        % {"source": source.title, "survivor": merged.title},
+    )
+    return HttpResponse(status=204, headers={"HX-Refresh": "true"})
 
 
 def artist_track_modal(request, artist_id):
