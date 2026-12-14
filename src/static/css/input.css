@@ -1491,6 +1491,9 @@ html.light .theme-toggle-icon-moon {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "poster" "header" "chips" "synopsis";
+  /* Match the flat-top header's spacing to the secondary content; the poster
+     can be the tallest item, so without this the sidebar heading touches it. */
+  margin-bottom: 0.5rem;
 }
 
 .detail-carousel-grid__poster {
@@ -2482,6 +2485,7 @@ html.light .theme-toggle-icon-moon {
     row-gap: 1rem;
     grid-template-columns: 250px minmax(0, 1fr);
     grid-template-areas: "poster header" "poster chips" "poster synopsis";
+    margin-bottom: 2rem;
   }
 
   .detail-carousel-grid__header {
