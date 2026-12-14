@@ -223,6 +223,32 @@
     }
   },
   "universal": {
+    "frontend/ui/StatisticsActivity.jsx": {
+      "components": [
+        "StatisticsActivity"
+      ],
+      "purpose": "The Statistics activity row: the trend card and the overview card, each switched by its own dropdown.",
+      "register": "STATISTICS",
+      "design": {
+        "families": ["feedback"],
+        "kind": "composition",
+        "reuse": "FormStatus says when a period has nothing logged; each card switches through the Statistics ToolbarMenu, as Top Content does"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Runtime 2026-12-14: Chromium at 1440 and 390px, dark and light, all six choices; layout browser tests at 360, 820 and 1280px."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Runtime 2026-12-14: Expo Go on iPhone Duo. Open: month and time trends and all three overview views. Folded: stacked row, all three trends and the media type view."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No emulator run."
+        }
+      }
+    },
     "frontend/ui/StatisticsMediaStory.jsx": {
       "components": [
         "StatisticsMediaStory",
@@ -1705,8 +1731,6 @@
     "frontend/ui/StatisticsCharts.jsx": {
       "components": [
         "StatisticsCharts",
-        "StatisticsRhythmChart",
-        "StatisticsHeatmapChart",
         "StatisticsHoursChart",
         "StatisticsFeaturedRepeat"
       ],
@@ -4829,6 +4853,24 @@
         }
       }
     },
+    "frontend/ui/statisticsActivityData.js": {
+      "components": ["selectActivityCharts", "trendModel", "bucketDailyHours", "heatmapModel"],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Runtime 2026-12-14: Chromium at 1440 and 390px, dark and light, all six choices; layout browser tests at 360, 820 and 1280px."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Runtime 2026-12-14: Expo Go on iPhone Duo. Open: month and time trends and all three overview views. Folded: stacked row, all three trends and the media type view."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No emulator run; scripts/statisticsActivity.test.mjs covers the logic."
+        }
+      }
+    },
     "frontend/ui/statisticsHighlightScope.js": {
       "components": ["statisticsHighlightScope"],
       "register": "STATISTICS",
@@ -7385,10 +7427,6 @@
     "frontend/ui/mountStatisticsSummary.jsx": {
       "register": "STATISTICS",
       "purpose": "Browser adapter for the Statistics toolbar, preferences and shared overview. Reads server-built models, resolves media selection and theme tokens, localizes the Highlights heading and subtitle, and opens highlight links. The Django template provides the initial overview fallback."
-    },
-    "frontend/ui/mountStatisticsCharts.jsx": {
-      "register": "STATISTICS",
-      "purpose": "Browser chart adapter for the shared Statistics chart groups: mount the overview, heatmap, hours and status groups over the server chart cards, keep the Chart.js markup as the fallback, merge server-supplied per-type chart models for multi-select and follow the existing stats-media-type-changed event; breakdown/completion and the per-media charts remain server-owned."
     },
     "frontend/ui/mountBulkActions.jsx": {
       "register": "BULK_ACTIONS",
