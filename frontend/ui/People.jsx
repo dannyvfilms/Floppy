@@ -157,6 +157,7 @@ export function StudioHero({
   headingLevel = 2,
   sourcePlacement = 'media',
   showBiography = true,
+  hideArtwork = false,
 }) {
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
@@ -175,19 +176,30 @@ export function StudioHero({
       ? { label: copy.source, value: studio.sourceLabel || copy.source } : null,
   ].filter(Boolean);
 
-  return <View style={[styles.hero, wide && styles.heroWide]}>
-    <View style={[styles.heroMedia, wide && styles.heroMediaWide]}>
+  const website = studio.websiteUrl && onOpenWebsite
+    ? <Button label={studio.websiteLabel || copy.visitWebsite} tone={hideArtwork ? 'surface' : 'primary'}
+      width={hideArtwork ? 'auto' : 'full'} onPress={() => onOpenWebsite(studio.websiteUrl)}
+      palette={hideArtwork ? {
+        radius: colors.radiusSmall,
+        surfaceStrong: colors.surfaceStrong,
+        surfaceMuted: colors.surfaceMuted,
+        text: colors.text,
+        border: colors.border,
+      } : { radius: colors.radiusSmall }} />
+    : null;
+  return <View style={[styles.hero, wide && !hideArtwork && styles.heroWide]}>
+    {hideArtwork ? null : <View style={[styles.heroMedia, wide && styles.heroMediaWide]}>
       <Artwork uri={studio.logoUrl} title={studio.name} ratio={1} palette={colors} />
-      {studio.websiteUrl && onOpenWebsite ? <View style={[styles.heroAction, { backgroundColor: colors.surface }]}>
-        <Button label={copy.visitWebsite} width="full" onPress={() => onOpenWebsite(studio.websiteUrl)}
-          palette={{ radius: colors.radiusSmall }} />
+      {website ? <View style={[styles.heroAction, { backgroundColor: colors.surface }]}>
+        {website}
       </View> : null}
       {sourcePlacement !== 'facts' ? <View style={[styles.sourceCard, { backgroundColor: colors.surface }]}>
         <Text style={[styles.factLabel, { color: colors.textMuted }]}>{copy.source}</Text>
         <Text style={[styles.factValue, { color: colors.textSecondary }]}>{studio.sourceLabel || copy.source}</Text>
       </View> : null}
-    </View>
-    <View style={[styles.heroBody, wide && styles.heroBodyWide]}>
+    </View>}
+    <View style={[styles.heroBody, wide && !hideArtwork && styles.heroBodyWide]}>
+      {studio.eyebrow ? <Text style={[styles.heroEyebrow, { color: colors.textMuted }]}>{studio.eyebrow}</Text> : null}
       <Text role="heading" aria-level={headingLevel} style={[styles.heroTitle, { color: colors.text }]}>{studio.name}</Text>
       {counts.length ? <View style={styles.chipRow}>
         {counts.map((count, index) => index === 0
@@ -196,6 +208,7 @@ export function StudioHero({
           : <Badge key={`${count.label}-${index}`} label={count.label} size="md"
             palette={badgePalette(colors)} />)}
       </View> : null}
+      {hideArtwork && website ? <View style={styles.heroInlineAction}>{website}</View> : null}
       {showBiography ? <View style={[styles.card, { backgroundColor: colors.surface }]}>
         <Text numberOfLines={expanded ? undefined : 5}
           style={[styles.biography, { color: colors.textSecondary }]}>{description}</Text>
@@ -205,7 +218,7 @@ export function StudioHero({
           <Text style={[styles.inlineActionText, { color: colors.link }]}>{expanded ? copy.showLess : copy.showMore}</Text>
         </Pressable> : null}
       </View> : null}
-      <View style={styles.factGrid}>
+      <View style={[styles.factGrid, hideArtwork && styles.factGridNarrow]}>
         {facts.map(fact => <Fact key={fact.label} label={fact.label} value={fact.value} palette={colors} />)}
       </View>
     </View>
@@ -446,7 +459,9 @@ const styles = StyleSheet.create({
   heroMediaWide: { width: 250, flexShrink: 0 },
   heroBody: { gap: 12, minWidth: 0 },
   heroBodyWide: { flex: 1 },
+  heroEyebrow: { fontSize: 12, lineHeight: 16, fontWeight: '600', letterSpacing: 0.3, textTransform: 'uppercase' },
   heroTitle: { fontSize: 30, fontWeight: '700', lineHeight: 36 },
+  heroInlineAction: { alignItems: 'flex-start' },
   heroAction: { padding: 12, borderRadius: 10 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
   card: { padding: 14, borderRadius: 10, gap: 8 },
@@ -455,6 +470,7 @@ const styles = StyleSheet.create({
   inlineAction: { alignSelf: 'flex-start', paddingVertical: 2 },
   inlineActionText: { fontSize: 13, fontWeight: '600' },
   factGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  factGridNarrow: { maxWidth: 560 },
   fact: { flexGrow: 1, flexBasis: 140, minWidth: 0, padding: 12, borderRadius: 10, gap: 2 },
   factLabel: { fontSize: 12, lineHeight: 16, fontWeight: '600', letterSpacing: 0.3, textTransform: 'uppercase' },
   factValue: { fontSize: 14, lineHeight: 20 },
