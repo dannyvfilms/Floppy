@@ -173,6 +173,7 @@ function TagsTab({ tab, itemTitle, palette, labels, onChange }) {
     open
     embedded
     plain
+    variant="web"
     showClose={false}
     item={{ id: tab.itemId, title: itemTitle }}
     tags={tab.tags}

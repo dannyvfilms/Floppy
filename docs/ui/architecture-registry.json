@@ -1277,6 +1277,31 @@
         }
       }
     },
+    "frontend/ui/FavoriteButton.jsx": {
+      "components": [
+        "FavoriteButton"
+      ],
+      "register": "RATING",
+      "design": {
+        "families": ["selection", "feedback"],
+        "kind": "composition",
+        "reuse": "DropdownItem draws the labelled Favorite checkbox row under the rating stars and Spinner shows a write in flight"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at desktop and phone widths: the person heart, the rating popup Favorite row on five and ten star scales, and the tag sheet created, applied, removed and deleted (nested confirmation) tags. Logic tests cover the store."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 Pro simulator in Expo Go: the person heart, the Tags sheet (toggle, row menu, nested delete confirmation kept the tag), tagged people, the Tags index, and the media heart toggled off and on without a rating."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "An Android API 35 emulator ran the shared build through server setup and sign-in, but Expo Go stopped responding before the person page opened, so the heart and tag sheet were not exercised. Shared code is the same as on iOS."
+        }
+      }
+    },
     "frontend/ui/RatingChip.jsx": {
       "components": [
         "RatingChip"
@@ -2363,7 +2388,6 @@
     },
     "frontend/ui/People.jsx": {
       "components": [
-        "PersonHero",
         "StudioHero",
         "PersonCard",
         "CreditCard",
@@ -4718,6 +4742,46 @@
         "android": {
           "status": "unverified",
           "evidence": "Not run on Android."
+        }
+      }
+    },
+    "frontend/ui/personTagsCore.js": {
+      "components": [
+        "createPersonTagStore"
+      ],
+      "register": "PEOPLE",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at desktop and phone widths: the person heart and the tag sheet created, applied and removed tags. Logic tests cover the store."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 Pro simulator in Expo Go: the person heart filled and emptied from the Tags sheet and the sheet created tags."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "An Android API 35 emulator ran the shared build through server setup and sign-in, but Expo Go stopped responding before the person page opened, so the heart and tag sheet were not exercised. Shared code is the same as on iOS."
+        }
+      }
+    },
+    "frontend/ui/usePersonTags.js": {
+      "components": [
+        "usePersonTags"
+      ],
+      "register": "PEOPLE",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at desktop and phone widths: the person heart and the tag sheet created, applied and removed tags. Logic tests cover the store."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "iPhone 16 Pro simulator in Expo Go: the person heart filled and emptied from the Tags sheet and the sheet created tags."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "An Android API 35 emulator ran the shared build through server setup and sign-in, but Expo Go stopped responding before the person page opened, so the heart and tag sheet were not exercised. Shared code is the same as on iOS."
         }
       }
     },

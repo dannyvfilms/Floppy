@@ -181,6 +181,7 @@ def _people_person_contract(context):
         "labels": hero["labels"],
         "historyUrl": hero["historyUrl"],
         "listsModal": hero["listsModal"],
+        "personTags": hero["personTags"],
         "canViewHistory": hero["canViewHistory"],
         "showBiography": hero["showBiography"],
         "isAuthor": bool(context.get("is_author")),

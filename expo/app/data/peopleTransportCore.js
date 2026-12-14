@@ -1,4 +1,5 @@
 import { expectObject } from './payloadGuard.js';
+import { createPersonTagActions } from '../../../frontend/ui/personTagsCore.js';
 
 const FILTER_KEYS = ['department', 'year', 'genre', 'implied_genre', 'source', 'rating', 'collection', 'sort', 'direction'];
 
@@ -73,6 +74,10 @@ export function createRemotePeopleActions(request) {
       return request(`/api/v1/studios/${encodeURIComponent(source)}/${encodeURIComponent(studioId)}/`)
         .then(data => expectObject(data, 'The profile'));
     },
+    // The viewer's favorite and tags on one person (writes; each answer is the full state).
+    tagActions({ source, personId }) {
+      return createPersonTagActions(request, { source, personId });
+    },
   };
 }
 
@@ -83,5 +88,6 @@ export function createLocalPeopleActions(reason) {
     reason,
     loadPerson: local,
     loadStudio: local,
+    tagActions: null,
   };
 }

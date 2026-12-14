@@ -53,8 +53,14 @@ const DEFAULT_LABELS = {
   viewReads: 'View Reads in History',
   viewPlays: 'View Plays in History',
   addToLists: 'Add to lists',
+  tags: 'Tags',
+  yourTags: 'Your tags',
+  addTags: 'Add tags',
+  favorite: 'Add to favorites',
+  unfavorite: 'Remove from favorites',
   visitWebsite: 'Visit Website',
   source: 'Source',
+  knownFor: 'Known for',
   born: 'Born',
   died: 'Died',
   placeOfBirth: 'Place of Birth',
@@ -98,11 +104,11 @@ const DEFAULT_LABELS = {
   noRead: 'No read titles yet.',
 };
 
-function mergePalette(palette) {
+export function mergePalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };
 }
 
-function mergeLabels(labels) {
+export function mergeLabels(labels) {
   return { ...DEFAULT_LABELS, ...(labels || {}) };
 }
 
@@ -140,71 +146,6 @@ function Fact({ label, value, palette, onPress }) {
     style={({ pressed }) => [styles.fact, { backgroundColor: palette.surface, opacity: pressed ? 0.8 : 1 }]}>
     {content}
   </Pressable>;
-}
-
-export function PersonHero({
-  person = {},
-  counts = [],
-  labels,
-  palette,
-  onViewHistory,
-  onAddToLists,
-  onOpenSource,
-  canViewHistory = true,
-  biographyLines = 5,
-  headingLevel = 2,
-  actionPalette,
-  actionSize,
-  showBiography = true,
-}) {
-  const copy = mergeLabels(labels);
-  const colors = mergePalette(palette);
-  const wide = useWindowDimensions().width >= 768;
-  const [expanded, setExpanded] = useState(false);
-  const biography = text(person.biography);
-  const canExpand = biography.length > 260;
-  const facts = [
-    person.birthDate ? { label: copy.born, value: person.birthDate } : null,
-    person.deathDate ? { label: copy.died, value: person.deathDate } : null,
-    person.placeOfBirth ? { label: copy.placeOfBirth, value: person.placeOfBirth } : null,
-  ].filter(Boolean);
-
-  return <View style={[styles.hero, wide && styles.heroWide]}>
-    <View style={[styles.heroMedia, wide && styles.heroMediaWide]}>
-      <Artwork uri={person.imageUrl} title={person.name} palette={colors} />
-      {(onViewHistory && canViewHistory) || onAddToLists ? <View style={[styles.heroAction, { backgroundColor: colors.surface, gap: 8 }]}>
-        {onViewHistory && canViewHistory ? <Button label={person.isAuthor ? copy.viewReads : copy.viewPlays} width="full"
-          size={actionSize} onPress={onViewHistory} palette={actionPalette || { radius: colors.radiusSmall }} /> : null}
-        {onAddToLists ? <Button label={copy.addToLists} width="full" tone="surface"
-          size={actionSize} onPress={onAddToLists} palette={actionPalette || { radius: colors.radiusSmall }} /> : null}
-      </View> : null}
-    </View>
-    <View style={[styles.heroBody, wide && styles.heroBodyWide]}>
-      <Text role="heading" aria-level={headingLevel} style={[styles.heroTitle, { color: colors.text }]}>{person.name}</Text>
-      {person.knownForDepartment || counts.length ? <View style={styles.chipRow}>
-        {person.knownForDepartment ? <Badge label={person.knownForDepartment} tone="indigo" size="md"
-          palette={badgePalette(colors)} /> : null}
-        {counts.map((count, index) => <Badge key={`${count.label}-${index}`} label={count.label} size="md"
-          palette={badgePalette(colors)} />)}
-      </View> : null}
-      {showBiography ? <View style={[styles.card, { backgroundColor: colors.surface }]}>
-        <Text numberOfLines={expanded ? undefined : biographyLines}
-          style={[styles.biography, { color: colors.textSecondary }]}>
-          {biography || copy.noBiography}
-        </Text>
-        {canExpand ? <Pressable accessibilityRole="button"
-          accessibilityLabel={expanded ? copy.showLess : copy.showMore}
-          onPress={() => setExpanded(value => !value)} style={styles.inlineAction}>
-          <Text style={[styles.inlineActionText, { color: colors.link }]}>{expanded ? copy.showLess : copy.showMore}</Text>
-        </Pressable> : null}
-      </View> : null}
-      <View style={styles.factGrid}>
-        {facts.map(fact => <Fact key={fact.label} label={fact.label} value={fact.value} palette={colors} />)}
-        <Fact label={copy.source} value={person.sourceLabel || copy.source} palette={colors}
-          onPress={person.sourceUrl && onOpenSource ? () => onOpenSource(person.sourceUrl) : undefined} />
-      </View>
-    </View>
-  </View>;
 }
 
 export function StudioHero({

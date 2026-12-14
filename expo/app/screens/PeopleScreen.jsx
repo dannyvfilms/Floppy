@@ -3,6 +3,9 @@ import { Linking, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
 import { PeopleView } from '../../../frontend/pages/PeopleView';
 import { LightboxDialog } from '../../../frontend/ui/People';
+import { TagAssignmentDialog } from '../../../frontend/ui/TagManagement';
+import { createPersonTagStore } from '../../../frontend/ui/personTagsCore';
+import { usePersonTags } from '../../../frontend/ui/usePersonTags';
 import { ListsForm } from '../../../frontend/ui/ListsFormView';
 import { applyListToggle, listsMembership, normalizeListsModel } from '../../../frontend/ui/mediaCardForms';
 import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
@@ -24,6 +27,10 @@ export const surface = {
   where: 'Person and studio pages, watched and filmography credit rails, filter and sort toolbar',
   note: 'Person and studio pages load /api/v1/people/{source}/{id}/ and /api/v1/studios/{source}/{id}/ (the web profile views as JSON, token or session) and render the shared hero, watched, filmography and studio title rails. The filmography toolbar (sort, direction, rated, collected, department, year, genre) re-requests the profile with those filters. Credits arrive 60 at a time; Show more under each grid asks for the next page (section + watched_page / credits_page). Loading, empty, error with retry and signed-out states are real; there is no sample content. Route params: { identity: { kind: "person" | "studio", source, personId | studioId } } (flat params are accepted too). Cast, crew, gallery and extras rails render only when a caller passes them in route params. Browser, iOS and Android runtime passes were not run.',
 };
+
+// getState must return the same object every time, or the screen re-renders forever.
+const NO_TAGS = {};
+const noTagStore = { subscribe: () => () => {}, getState: () => NO_TAGS };
 
 // While the server builds play totals (talentPending), ask again this often,
 // for about two minutes, keeping the page on screen.
@@ -85,6 +92,17 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
   const [lightbox, setLightbox] = useState({ visible: false, index: 0 });
   // The Add to lists sheet: model, per-list membership, pending and error state.
   const [listsSheet, setListsSheet] = useState(null);
+  // The viewer's favorite and tags on this person. The store outlives profile
+  // refreshes (play totals, filters), so an open tag sheet is not reset by them.
+  const personTagsInfo = profile?.kind === 'person' ? profile.personTags : null;
+  const tagStore = useMemo(() => {
+    if (!personTagsInfo || identity?.kind !== 'person' || !transport.tagActions) return null;
+    return createPersonTagStore(personTagsInfo, transport.tagActions(identity));
+    // Rebuilt only for another person or sign-in, never for a refresh of the same one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transport, identity, !!personTagsInfo]);
+  useEffect(() => { tagStore?.replaceFromServer(personTagsInfo); }, [tagStore, personTagsInfo]);
+  const tagState = usePersonTags(tagStore || noTagStore);
 
   useEffect(() => {
     if (params?.profile) {
@@ -282,6 +300,10 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
         : undefined}
       // Only a stored person can be saved on a list; the server sends the popup spec for those.
       onAddToLists={data.listsModal ? openLists : undefined}
+      personTags={tagStore ? tagState : null}
+      onToggleFavorite={tagStore ? favorited => tagStore.setFavorite(favorited) : undefined}
+      onOpenTags={tagStore ? () => tagStore.open() : undefined}
+      onOpenTag={entry => navigate?.('TagPeople', { tagId: entry.tagId })}
       onOpenPerson={openPerson} />;
   }
 
@@ -344,6 +366,15 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
         }}
         onClose={() => setListsSheet(null)}
         onToggle={toggleListMembership} /> : null}
+    </AdaptivePresentationSheet>
+    <AdaptivePresentationSheet isPresented={!!tagStore && !!tagState.open} onDismiss={() => tagStore?.close()}
+      onClose={() => tagStore?.close()} title="Tags" titleColor={palette.text} containerColor={palette.sidebar}>
+      {tagStore ? <TagAssignmentDialog embedded plain showClose={false} target="person"
+        tags={tagState.tags} palette={palette} busy={tagState.busy} error={tagState.error}
+        onToggle={tag => tagStore.setTag(tag)}
+        onCreate={name => tagStore.createTag(name)}
+        onDelete={tag => tagStore.deleteTag(tag)}
+        onClose={() => tagStore.close()} /> : null}
     </AdaptivePresentationSheet>
     <LightboxDialog visible={lightbox.visible} items={gallery} index={lightbox.index}
       palette={palette}
