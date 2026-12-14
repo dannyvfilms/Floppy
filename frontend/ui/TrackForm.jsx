@@ -9,6 +9,7 @@ import {
   FormError,
   FormField,
   FormHeader,
+  EditorActions,
   FormStatus,
   FormTextField,
 } from './MediaCardFormControls';
@@ -210,6 +211,7 @@ export function TrackForm({
   renderMonthYearWheels,
   renderTimeWheels,
   renderNumberWheel,
+  MarkdownRenderer,
   renderSheet,
 }) {
   const labels = { ...DEFAULT_LABELS, ...(suppliedLabels || {}) };
@@ -524,7 +526,7 @@ export function TrackForm({
     key={field.name} label={field.label} value={values[field.name] == null ? '' : values[field.name]}
     onChangeText={next => change(field.name, next)} hint={field.help}
     placeholder={labels.notesPlaceholder || 'Add any notes or comments...'}
-    grouped={groupedRows}
+    grouped={groupedRows} Preview={MarkdownRenderer}
     error={fieldErrors[field.name]} palette={groupedRows ? palette : inputPalette} />);
   const deleteButton = model?.deleteAction && onDelete
     ? <Button label={labels.delete} tone="danger-solid" disabled={busy}
@@ -557,16 +559,9 @@ export function TrackForm({
   ] : [];
   const entryActions = entryRows.length ? <RowGroup palette={palette}>{entryRows}</RowGroup> : null;
 
-  // The Collection modal's footer: Cancel and the primary action, at the end of the scrolling form (not pinned, so it takes no space).
-  const groupedFooter = groupedRows ? <View style={styles.groupedFooter}>
-    <View style={styles.footerButton}><Button label={labels.cancel || 'Cancel'} tone="ghost" size="lg" width="full"
-      onPress={onClose} palette={{ ...palette, ghost: {
-        background: 'transparent', pressed: palette.surfaceStrong, hovered: palette.surfaceStrong,
-        text: palette.textSecondary, border: palette.border,
-      } }} /></View>
-    <View style={styles.footerButton}><Button label={busy ? labels.saving : (model?.submitLabel || labels.save)} size="lg"
-      width="full" palette={palette} busy={busy} disabled={busy} onPress={submit} /></View>
-  </View> : null;
+  const groupedFooter = groupedRows ? <EditorActions palette={palette}
+    label={busy ? labels.saving : (model?.submitLabel || labels.save)} busy={busy}
+    cancelLabel={labels.cancel || 'Cancel'} onCancel={onClose} onSubmit={submit} /> : null;
 
   // The custom rating scale's criteria sheet; the score row above is only its button.
   const ratingField = (model?.fields || []).find(field => field.name === 'score' && field.ratingScale);
@@ -676,8 +671,6 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 0 },
   scrollFill: { flex: 1 },
   groupedCard: { flex: 1 },
-  groupedFooter: { flexDirection: 'row', gap: 8, paddingTop: 12, paddingBottom: 8 },
-  footerButton: { flex: 1 },
   stack: { gap: 14 },
   subtitleWrap: { marginTop: -4 },
   ratingStar: { fontSize: 18 },

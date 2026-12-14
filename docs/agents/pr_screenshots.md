@@ -127,3 +127,28 @@ are embedded as supplied, without masking. Keep secrets out of the frames.
 Native pairs remain visible when switching browser viewport.
 
 A comparison case can set `"native_only": true` with `native_frames` to append shell or rotation checks to a browser report without repeating an unrelated browser URL. Label the display and rail edge. Retain the web comparison for the underlying component.
+
+## Interaction reference states
+
+Run the existing Expo start command with `EXPO_PUBLIC_MUSIC_PREVIEW=track`.
+Change the value for the initial state or pass `example` to the music-preview
+route. Use the same running shell for matched comparisons. These examples
+supply local models to production components. Exercise writes separately.
+
+| Value | Inspect |
+| --- | --- |
+| track | Grouped status selection, decimal score, notes and submit. Check a long title and keyboard dismissal. |
+| episodes | Primary row opens Edit. Open the ellipsis menu, verify the anchored Delete action, cancel and return. Check Add with an empty and a valid title. |
+| loading, empty, error, pending | Distinct loading, no rows, retry, and disabled editor actions during submission. |
+| date, calendar, time | Date and time at rest and expanded. One panel at once, quick actions retained, calendar absent in time mode. |
+| notes | Write and Preview beside scrolling formatting tools. Enter text, toggle Preview and check selection after returning. |
+| confirm, history, releases | Destructive action and cancel in the short sheet, structured event hierarchy and selected edition. |
+
+For media density use the existing library preview. Compare compact and standard
+sizes, artwork loading, rotation and the rail with the production screen.
+A fixture must use the production stylesheet pair from base.html and the same
+theme class as the rendered surface. The review command rejects missing button
+tokens and browser exceptions. A case can use `"click": {"latest": ["..."], "branch": ["..."]}`
+when the interaction path changes. Check analysis and status in the manifest.
+To repeat one emulator without replacing iOS frames set `FLOPPY_ANDROID_ONLY`
+to the adb serial when running `scripts/native_shots.sh`.
