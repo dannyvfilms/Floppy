@@ -38,6 +38,8 @@ export function Button({
   accessibilityLabel,
   palette,
   icon,
+  expanded,
+  iconOnly = false,
   ...props
 }) {
   const shared = width !== undefined || size !== undefined || onPress !== undefined || busy;
@@ -50,6 +52,7 @@ export function Button({
     secondary,
   });
   const content = children ?? label;
+  const classes = iconOnly ? `${className} ui-button-icon-only` : className;
   // Pending keeps the resting label (or an explicit pending label) beside a
   // spinner; the accessible name below stays the resting label.
   const shown = busy && typeof pendingLabel === 'string' ? pendingLabel : content;
@@ -65,15 +68,16 @@ export function Button({
   const { onClick: _legacyClick, ...rest } = props;
   const sharedStyle = shared
     ? {
-      ...(tone === 'surface' ? { borderColor: 'var(--color-surface-border)' } : {}),
+      ...(tone === 'surface' && !iconOnly ? { borderColor: 'var(--color-surface-border)' } : {}),
       ...(palette?.radius ? { borderRadius: palette.radius } : {}),
     }
     : undefined;
   const common = {
-    className,
+    className: classes,
     style: sharedStyle,
     'aria-label': accessibilityLabel,
     'aria-busy': busy || undefined,
+    'aria-expanded': expanded,
     onClick,
     ...attrs,
     ...rest,

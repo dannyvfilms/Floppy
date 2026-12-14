@@ -1,12 +1,12 @@
 // Published reviews (#2449): the browsable list (profile section and the reviews
 // page) and the controls on a review's own page. Presentation only; the web
 // adapter supplies the palette, navigation, sharing and requests.
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { actionIcons } from './actionIcons';
 import { Button } from './Button';
-import { DropdownHeading, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
+import { SettingsMenu } from './SettingsMenu';
 import { FilterBar } from './FilterBar';
 import { HistoryRow } from './HistoryRow';
 import { reviewLabels } from './ReviewShareFields';
@@ -85,31 +85,19 @@ export function ReviewList({ reviews, toolbar = false, emptyTitle, emptyText, la
   </View>;
 }
 
-// The owner's pull-down menu: who can read it, spoilers, the link and removal.
-function ReviewMenu({ owner, busy, onShare, onVisibilityChange, onSpoilersChange, onRemove, copy, labels, palette }) {
-  const [anchor, setAnchor] = useState(null);
-  const trigger = useRef(null);
-  const show = () => trigger.current?.measureInWindow?.((x, y, width, height) => setAnchor({ x, y, width, height }));
-  const pick = action => () => { setAnchor(null); action(); };
-  return <View ref={trigger}>
-    <Button tone="surface" size="lg" icon={actionIcons.ellipsis} accessibilityLabel={labels.more}
-      palette={palette} onPress={show} />
-    <DropdownMenu open={Boolean(anchor)} anchor={anchor} palette={palette} closeLabel={labels.cancel}
-      estimatedHeight={320} onClose={() => setAnchor(null)}>
-      <DropdownHeading palette={palette}>{copy.visibility}</DropdownHeading>
-      {['private', 'unlisted', 'public'].map(value => <DropdownItem key={value} accessibilityRole="radio" selectionGutter
-        label={copy[value]} checked={owner.visibility === value} disabled={busy} palette={palette}
-        onPress={pick(() => onVisibilityChange(value))} />)}
-      <DropdownSeparator palette={palette} />
-      <DropdownItem accessibilityRole="checkbox" selectionGutter label={copy.spoilers} checked={owner.spoilers}
-        disabled={busy || owner.visibility === 'private'} palette={palette}
-        onPress={pick(() => onSpoilersChange(!owner.spoilers))} />
-      <DropdownSeparator palette={palette} />
-      {onShare ? <DropdownItem selectionGutter label={copy.share} palette={palette} onPress={pick(onShare)} /> : null}
-      <DropdownItem selectionGutter danger label={labels.remove} disabled={busy} palette={palette}
-        onPress={pick(onRemove)} />
-    </DropdownMenu>
-  </View>;
+// The rows of the owner's "more" menu: who can read it, spoilers, the link and removal.
+function reviewMenuRows({ owner, busy, onShare, onVisibilityChange, onSpoilersChange, onRemove, copy, labels }) {
+  return [
+    { heading: copy.visibility },
+    ...['private', 'unlisted', 'public'].map(value => ({ label: copy[value], role: 'radio', selectionGutter: true,
+      checked: owner.visibility === value, disabled: busy, onSelect: () => onVisibilityChange(value) })),
+    { separator: true },
+    { label: copy.spoilers, role: 'checkbox', selectionGutter: true, checked: owner.spoilers,
+      disabled: busy || owner.visibility === 'private', onSelect: () => onSpoilersChange(!owner.spoilers) },
+    { separator: true },
+    ...(onShare ? [{ label: copy.share, selectionGutter: true, onSelect: onShare }] : []),
+    { label: labels.remove, danger: true, selectionGutter: true, disabled: busy, onSelect: onRemove },
+  ];
 }
 
 // The controls at the top of a review: a "more" menu for its owner, a share button for a reader.
@@ -122,8 +110,9 @@ export function ReviewPanel({ owner, status, onShare, onVisibilityChange, onSpoi
       {owner ? <>
         <Text accessibilityLiveRegion="polite" style={[styles.state, { color: palette.textMuted }]}>
           {status || copy[owner.visibility]}</Text>
-        <ReviewMenu {...{ owner, busy, onShare, onVisibilityChange, onSpoilersChange, copy, labels, palette }}
-          onRemove={() => setConfirming(true)} />
+        <SettingsMenu icon={actionIcons.ellipsis} label={labels.more} closeLabel={labels.cancel} palette={palette}
+          items={reviewMenuRows({ owner, busy, onShare, onVisibilityChange, onSpoilersChange, copy, labels,
+            onRemove: () => setConfirming(true) })} />
       </> : onShare ? <Button tone="surface" size="lg" icon={actionIcons.share} label={status || copy.share}
         palette={palette} onPress={onShare} /> : null}
     </View>

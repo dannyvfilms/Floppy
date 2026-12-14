@@ -274,8 +274,7 @@
         "families": [
           "confirmation",
           "history",
-          "action",
-          "selection"
+          "action"
         ],
         "kind": "composition",
         "reuse": "FilterBar toolbar, TextField, HistoryRow, DropdownMenu, Button and ConfirmDialog"
