@@ -1,5 +1,6 @@
 import { expectObject } from './payloadGuard.js';
 import { createPersonTagActions } from '../../../frontend/ui/personTagsCore.js';
+import { gameGroupQuery } from '../../../frontend/ui/gameGroupFilters.js';
 
 const FILTER_KEYS = ['department', 'year', 'genre', 'implied_genre', 'source', 'rating', 'collection', 'sort', 'direction'];
 
@@ -59,6 +60,20 @@ export function keepLoadedCredits(current, data) {
   return merged;
 }
 
+// A franchise/collection page loads its games a page at a time (the API's
+// `titlesNextPage`); appending keeps already-shown games above the new page.
+export function appendTitlesPage(current, data) {
+  if (!current || !data) return current;
+  const seen = new Set((current.titles || []).map(entry => entry.id));
+  const added = (data.titles || []).filter(entry => !seen.has(entry.id));
+  return {
+    ...current,
+    titles: [...(current.titles || []), ...added],
+    titlesNextPage: data.titlesNextPage ?? null,
+    titlesTotal: data.titlesTotal ?? current.titlesTotal,
+  };
+}
+
 // Read-only profile contract shared by the native and browser adapters, served
 // by the token-friendly API (`/api/v1/people`, `/api/v1/studios`).
 export function createRemotePeopleActions(request) {
@@ -78,6 +93,15 @@ export function createRemotePeopleActions(request) {
     tagActions({ source, personId }) {
       return createPersonTagActions(request, { source, personId });
     },
+    loadGameGroup({ kind, source, groupId, page, filters }) {
+      const segment = kind === 'collection' ? 'collections' : 'franchises';
+      const query = gameGroupQuery(filters);
+      if (page) query.page = page;
+      return request(
+        `/api/v1/${segment}/${encodeURIComponent(source)}/${encodeURIComponent(groupId)}/`,
+        { query },
+      ).then(data => expectObject(data, 'The franchise or series'));
+    },
   };
 }
 
@@ -89,5 +113,6 @@ export function createLocalPeopleActions(reason) {
     loadPerson: local,
     loadStudio: local,
     tagActions: null,
+    loadGameGroup: local,
   };
 }
