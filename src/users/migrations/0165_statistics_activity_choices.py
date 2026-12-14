@@ -28,7 +28,7 @@ def restore_activity_choice(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("app", "0248_person_tag"),
+        ("app", "0249_item_provider_game_group_lists"),
         ("auth", "0012_alter_user_first_name_max_length"),
         ("users", "0164_userlistsortpreference_user_list_detail_direction_and_more"),
     ]
