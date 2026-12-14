@@ -149,7 +149,12 @@ def user_profile(request, username):
             "public_view": public_view,
             "base_template": base_template,
             "profile_username": username,
-            "profile_reviews": presented_reviews[:4],
+            "profile_reviews_props": {
+                "reviews": review_service.list_props(
+                    presented_reviews[:4], request.user, show_visibility=is_own_profile
+                ),
+                "labels": review_service.list_labels(),
+            },
             "profile_reviews_count": len(presented_reviews),
         },
     )

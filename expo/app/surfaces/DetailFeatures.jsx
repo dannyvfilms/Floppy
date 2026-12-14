@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
 import { HistoryActivityCalendar } from '../../../frontend/ui/HistoryFeed';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
@@ -22,6 +22,11 @@ import { RatingChip } from '../../../frontend/ui/RatingChip';
 import { RatingCriteriaSheet } from '../../../frontend/ui/RatingCriteriaSheet';
 import { criteriaBody, overallSummary, ratingFormValues } from '../../../frontend/ui/ratingScaleModel';
 import { RatingStars } from '../../../frontend/ui/RatingStars';
+import { MarkdownNotes } from '../../../frontend/ui/MarkdownNotes';
+import { ConfirmDialog } from '../../../frontend/settings/ConfirmDialog';
+import { ReviewShareFields } from '../../../frontend/ui/ReviewShareFields';
+import { shareLink } from '../../../frontend/ui/shareLink';
+import { reviewLink } from './mediaCardTransport';
 import { TagAssignmentDialog } from '../../../frontend/ui/TagManagement';
 import { TrackDialog } from '../../../frontend/ui/TrackDialog';
 import { RequestPanel } from '../../../frontend/ui/IntegrationPanels';
@@ -219,53 +224,41 @@ function MediaCardActionHost({ open, action, palette: colors, onClose, children 
   </AdaptivePresentationSheet>;
 }
 
-const REVIEW_VISIBILITIES = [
-  ['private', 'Private'],
-  ['unlisted', 'Unlisted'],
-  ['public', 'Public'],
-];
-
+// An editor sheet: Cancel and Save live in the sheet toolbar, and leaving with
+// unsaved changes asks first.
 function NotesDialog({ open, note, busy, error, onSave, onClose }) {
   const [draft, setDraft] = useState('');
   const [visibility, setVisibility] = useState('private');
   const [spoilers, setSpoilers] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   useEffect(() => {
     if (!open) return;
     setDraft(note?.text || '');
     setVisibility(note?.reviewVisibility || 'private');
     setSpoilers(Boolean(note?.reviewContainsSpoilers));
+    setConfirming(false);
   }, [open, note]);
-  return <MediaCardActionHost open={open} action={{ title: 'Notes' }} palette={palette} onClose={onClose}>
-    <TextInput accessibilityLabel="Notes" multiline value={draft} onChangeText={setDraft}
-      placeholderTextColor={palette.textMuted} style={styles.notesInput} textAlignVertical="top" />
-    <Text style={[styles.dialogText, { color: palette.textMuted }]}>Review visibility</Text>
-    <View accessibilityRole="radiogroup" accessibilityLabel="Review visibility"
-      style={{ flexDirection: 'row', gap: 8, marginVertical: 6 }}>
-      {REVIEW_VISIBILITIES.map(([value, label]) => {
-        const selected = visibility === value;
-        return <Pressable key={value} accessibilityRole="radio" accessibilityState={{ selected }}
-          accessibilityLabel={label} onPress={() => setVisibility(value)}
-          style={{ borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: selected ? palette.accent : palette.surfaceStrong }}>
-          <Text style={{ color: selected ? palette.onAccentStrong : palette.text, fontSize: 13, fontWeight: '600' }}>{label}</Text>
-        </Pressable>;
-      })}
-    </View>
-    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: spoilers }}
-      accessibilityLabel="Contains spoilers" onPress={() => setSpoilers(current => !current)}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}>
-      <Text style={{ color: spoilers ? palette.accent : palette.textMuted, fontSize: 16 }}>{spoilers ? '☑' : '☐'}</Text>
-      <Text style={[styles.dialogText, { color: palette.text }]}>Contains spoilers</Text>
-    </Pressable>
-    {error ? <Text style={[styles.dialogText, { color: palette.danger }]}>{error}</Text> : null}
-    <View style={styles.dialogActions}>
-      <Button label="Cancel" tone="surface" palette={palette.button} onPress={onClose} />
-      <Button label="Save" tone="primary" disabled={busy} busy={busy} palette={palette.button}
-        onPress={() => onSave(draft, {
-          review_visibility: draft.trim() ? visibility : 'private',
-          review_contains_spoilers: spoilers,
-        })} />
-    </View>
-  </MediaCardActionHost>;
+  const dirty = draft !== (note?.text || '') || visibility !== (note?.reviewVisibility || 'private')
+    || spoilers !== Boolean(note?.reviewContainsSpoilers);
+  const url = reviewLink(note?.reviewUrl);
+  return <AdaptivePresentationSheet isPresented={!!open} onDismiss={onClose} onClose={onClose}
+    onRequestClose={() => { if (dirty) setConfirming(true); else onClose(); }} dismissGuarded={dirty}
+    title="Notes" titleColor={formPalette.text} containerColor={themePalette.sidebar} cancelLabel="Cancel"
+    primaryAction={{ label: 'Save', busy, disabled: busy, onPress: () => onSave(draft, {
+      review_visibility: draft.trim() ? visibility : 'private',
+      review_contains_spoilers: spoilers,
+    }) }}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 12 }}>
+      <MarkdownNotes labelHidden grouped label="Notes" value={draft} onChangeText={setDraft} palette={formPalette} />
+      <ReviewShareFields visibility={visibility} spoilers={spoilers} hasText={Boolean(draft.trim())}
+        onVisibilityChange={setVisibility} onSpoilersChange={setSpoilers} disabled={busy}
+        onShare={url ? () => shareLink(url).catch(() => {}) : undefined}
+        renderPicker={renderSelectRowPicker} palette={formPalette} />
+      {error ? <Text accessibilityRole="alert" style={[styles.dialogText, { color: palette.danger }]}>{error}</Text> : null}
+    </ScrollView>
+    <ConfirmDialog visible={confirming} title="Discard changes?" confirmLabel="Discard" cancelLabel="Keep editing"
+      palette={formPalette} onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); onClose(); }} />
+  </AdaptivePresentationSheet>;
 }
 
 function PlaysDialog({ open, identity, entries, onRemove, onClose }) {
@@ -844,6 +837,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       id: String(tracking.tracking.id), text: tracking.tracking.notes,
       reviewVisibility: tracking.tracking.reviewVisibility,
       reviewContainsSpoilers: tracking.tracking.reviewContainsSpoilers,
+      reviewUrl: tracking.tracking.reviewUrl,
     });
     // Notes belong to an entry: an untracked item opens the track dialog instead.
     if (!target || target.id === 'null') { openTrack(); return; }
@@ -1322,6 +1316,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       titleColor={formPalette.text} containerColor={themePalette.sidebar}>
       {({ railTabs }) => <View style={{ flex: 1 }}>
     <TrackDialog
+      onShareLink={url => shareLink(url).catch(() => {})}
       grouped
       renderSelectPicker={renderSelectRowPicker}
       renderMonthYearWheels={renderMonthYearWheels}
@@ -1512,16 +1507,6 @@ const styles = StyleSheet.create({
   dialogText: { color: palette.textSecondary, fontSize: 14, lineHeight: 20 },
   dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
   dialogScroll: { maxHeight: 360 },
-  notesInput: {
-    minHeight: 140,
-    borderWidth: 1,
-    borderRadius: 8,
-    borderColor: palette.border,
-    backgroundColor: palette.surfaceStrong,
-    color: palette.text,
-    padding: spacing.md,
-    fontSize: 15,
-  },
   dayGroup: { gap: spacing.sm, marginBottom: spacing.md },
   dayHeading: { fontWeight: '700', fontSize: 16 },
   dayEntry: { borderRadius: 8, padding: spacing.sm, gap: 2 },

@@ -416,6 +416,7 @@ export function trackingFromState(state, detail) {
     notes: String(consumption.notes || ''),
     reviewVisibility: consumption.review_visibility || 'private',
     reviewContainsSpoilers: Boolean(consumption.review_contains_spoilers),
+    reviewUrl: consumption.review_url || '',
   };
 }
 
@@ -435,6 +436,7 @@ export function trackingEntriesFromPayload(payload = {}) {
       notes: entry.notes || '',
       reviewVisibility: entry.review_visibility || 'private',
       reviewContainsSpoilers: Boolean(entry.review_contains_spoilers),
+      reviewUrl: entry.review_url || '',
       editable: Boolean(entry.can_edit),
       identity: { ...entry.identity, mediaType: entry.media_type || entry.identity?.detailType || entry.identity?.mediaType,
         ...(entry.identity?.mediaType === 'anime' ? { libraryMediaType: 'anime' } : {}) },
@@ -453,6 +455,7 @@ export function notesFromConsumptions(rows) {
       date: dateLabel(row.end_date || row.progressed_at || row.created),
       reviewVisibility: row.review_visibility || 'private',
       reviewContainsSpoilers: Boolean(row.review_contains_spoilers),
+      reviewUrl: row.review_url || '',
     }));
 }
 

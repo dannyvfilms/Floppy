@@ -175,8 +175,8 @@ export function DetailNotesBlock({ title, notes, editLabel, onEdit, palette }) {
     {notes.map(note => <View key={note.id} style={styles.noteGroup}>
       <Text style={[styles.noteDate, { color: palette.textMuted }]}>{note.date}
         {note.reviewVisibility && note.reviewVisibility !== 'private'
-          ? ` · ${note.reviewVisibility === 'public' ? 'Public review' : 'Unlisted review'}`
-          : (note.reviewVisibility ? ' · Private note' : '')}
+          ? ` · ${note.reviewVisibility === 'public' ? 'Public' : 'Unlisted'}`
+          : ''}
       </Text>
       <View style={[styles.note, { backgroundColor: palette.surface, borderColor: palette.border }]}>
         <View style={{ flex: 1 }}><MarkdownPreview markdown={note.text} palette={palette} /></View>

@@ -11,7 +11,8 @@ and private reviews answer 404 to everyone but their owner.
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_not_required
-from django.http import Http404
+from django.http import Http404, JsonResponse
+from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.translation import gettext as _
@@ -46,23 +47,30 @@ def review_detail(request, review_uuid):
     if request.method == "POST":
         if not is_owner:
             raise Http404
-        action = request.POST.get("action", "save")
+        # The page saves in place and asks for JSON; a plain form post redirects.
+        wants_json = request.headers.get("Accept") == "application/json"
+        if request.POST.get("action", "save") == "delete":
+            review_service.remove_review(entry)
+            messages.success(request, _("Review removed. Your private note is kept."))
+            profile = reverse("user_profile", args=[request.user.username])
+            return (
+                JsonResponse({"redirect": profile}) if wants_json else redirect(profile)
+            )
         try:
-            if action == "delete":
-                review_service.remove_review(entry)
-                messages.success(request, _("Review removed. Your private note is kept."))
-                return redirect("user_profile", username=request.user.username)
             review_service.set_review_publication(
                 entry,
                 request.POST.get("review_visibility", ReviewVisibility.PRIVATE),
                 bool(request.POST.get("review_contains_spoilers")),
             )
-            messages.success(request, _("Review settings saved."))
         except ValueError:
+            if wants_json:
+                return JsonResponse({"error": "invalid"}, status=400)
             messages.error(request, _("Those review settings could not be saved."))
-        return redirect(
-            reverse("review_detail", kwargs={"review_uuid": entry.review_uuid})
-        )
+        else:
+            if wants_json:
+                return JsonResponse({"url": review_service.review_path(entry)})
+            messages.success(request, _("Review settings saved."))
+        return redirect("review_detail", review_uuid=entry.review_uuid)
 
     review = review_service.review_context(entry)
     show_body = is_owner or not review["contains_spoilers"] or (
@@ -91,7 +99,29 @@ def review_detail(request, review_uuid):
             "show_body": show_body,
             "public_view": public_view,
             "base_template": base_template,
-            "visibility_choices": ReviewVisibility.choices,
+            "panel_props": {
+                "url": review_service.review_path(entry),
+                "owner": (
+                    {
+                        "visibility": review["visibility"],
+                        "spoilers": review["contains_spoilers"],
+                    }
+                    if is_owner
+                    else None
+                ),
+                "csrfToken": get_token(request) if is_owner else "",
+                "labels": {
+                    "share": review_service.form_labels(),
+                    "remove": _("Remove review"),
+                    "removeTitle": _("Remove this review?"),
+                    "removeMessage": _(
+                        "Your note stays private in your library. "
+                        "Links you shared stop working."
+                    ),
+                    "cancel": _("Cancel"),
+                    "saveFailed": _("Those review settings could not be saved."),
+                },
+            },
             "og_description": og_description,
             "canonical_url": request.build_absolute_uri(request.path),
             "og_image": og_image,
@@ -114,17 +144,8 @@ def user_reviews(request, username):
         entries = review_service.reviews_for_user(
             profile_user, visibilities=[ReviewVisibility.PUBLIC]
         )
-    presented = [review_service.review_context(entry) for entry in entries]
-
-    media_type = request.GET.get("media_type", "all")
-    sort = request.GET.get("sort", "newest")
-    if sort not in review_service.SORT_CHOICES:
-        sort = "newest"
     presented = review_service.apply_reviews_query(
-        presented,
-        query=request.GET.get("q", ""),
-        media_type=media_type,
-        sort=sort,
+        [review_service.review_context(entry) for entry in entries]
     )
     base_template, public_view = _base_template(request)
     return render(
@@ -133,14 +154,20 @@ def user_reviews(request, username):
         {
             "user": request.user,
             "profile_user": profile_user,
-            "reviews": presented,
-            "is_own_profile": is_own_profile,
             "public_view": public_view,
             "base_template": base_template,
-            "current_sort": sort,
-            "current_media_type": media_type,
-            "search_query": request.GET.get("q", ""),
-            "media_types": sorted({r["media_type"] for r in presented} | {"all"}),
-            "visibility_choices": dict(ReviewVisibility.choices),
+            "list_props": {
+                "reviews": review_service.list_props(
+                    presented, request.user, show_visibility=is_own_profile
+                ),
+                "toolbar": True,
+                "labels": review_service.list_labels(),
+                "emptyTitle": _("No reviews"),
+                "emptyText": (
+                    _("Set a note to Public or Unlisted and it appears here.")
+                    if is_own_profile
+                    else _("This user hasn't published any reviews yet.")
+                ),
+            },
         },
     )

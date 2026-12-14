@@ -77,7 +77,7 @@ class ReviewPublicationTests(TestCase):
         response = self.client.get(self.detail_url())
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Secret ending word: betrayal.")
-        self.assertContains(response, "Review settings")
+        self.assertContains(response, "data-review-panel-root")
 
     def test_public_review_is_anonymous_and_findable_on_profile(self):
         """Publishing public puts the review on the profile and its board."""
@@ -255,13 +255,8 @@ class ReviewSaveFragmentTests(TestCase):
             item=item, user=self.user, status=Status.IN_PROGRESS.value, progress=60
         )
 
-    def test_game_note_save_returns_refreshed_notes_section(self):
-        """A game save carries the notes OOB fragment with the review link.
-
-        Regression: the fragment builder whitelisted movie/TV/season/anime,
-        so a game's new note only appeared after a full reload — and the
-        Manage review link with it.
-        """
+    def save_note(self, **extra):
+        """Save the game's note the way the tracking form posts it."""
         self.client.login(username="gamer", password="12345")
         response = self.client.post(
             reverse("media_save"),
@@ -273,15 +268,78 @@ class ReviewSaveFragmentTests(TestCase):
                 "status": Status.IN_PROGRESS.value,
                 "progress": "60min",
                 "notes": "Worth every hour.",
+                **extra,
             },
             headers={"hx-request": "true"},
         )
         self.assertEqual(response.status_code, 200)
-        body = response.content.decode()
+        self.game.refresh_from_db()
+        return response.content.decode()
+
+    def test_game_note_save_returns_refreshed_notes_section(self):
+        """A game save carries the notes fragment; private notes offer no link.
+
+        Regression: the fragment builder whitelisted movie/TV/season/anime,
+        so a game's new note only appeared after a full reload.
+        """
+        body = self.save_note()
+
         self.assertIn("detail-notes-section", body)
         self.assertIn("Worth every hour.", body)
-        self.assertIn("Manage review", body)
-        self.assertIn(reverse("review_detail", kwargs={"review_uuid": self.game.review_uuid}), body)
+        self.assertNotIn("View review", body)
+
+    def test_sharing_is_saved_with_the_note(self):
+        """The tracking form publishes, unlists and unpublishes in one save."""
+        body = self.save_note(
+            review_visibility="public", review_contains_spoilers="true"
+        )
+
+        self.assertEqual(self.game.review_visibility, "public")
+        self.assertTrue(self.game.review_contains_spoilers)
+        self.assertIn("View review", body)
+
+        self.save_note(review_visibility="private", review_contains_spoilers="false")
+
+        self.assertEqual(self.game.review_visibility, "private")
+        self.assertFalse(self.game.review_contains_spoilers)
+
+    def test_clearing_a_shared_note_makes_it_private(self):
+        """An emptied note cannot stay published."""
+        self.save_note(review_visibility="public")
+        self.save_note(notes="", review_visibility="public")
+
+        self.assertEqual(self.game.review_visibility, "private")
+
+    def test_save_without_sharing_fields_keeps_the_choice(self):
+        """Older clients that send only the note leave publication alone."""
+        self.save_note(review_visibility="unlisted")
+        self.save_note()
+
+        self.assertEqual(self.game.review_visibility, "unlisted")
+
+    def test_review_page_saves_in_place(self):
+        """The page's controls get the new link back as JSON."""
+        self.save_note()
+        url = reverse("review_detail", args=[self.game.review_uuid])
+
+        response = self.client.post(
+            url,
+            {"action": "save", "review_visibility": "unlisted"},
+            headers={"accept": "application/json"},
+        )
+
+        self.assertEqual(response.json(), {"url": url})
+
+    def test_oldest_sort_handles_an_undated_review(self):
+        """Regression: mixing dates and titles as sort keys raised TypeError."""
+        rows = [
+            {"date": None, "title": "B", "score": None},
+            {"date": timezone.now(), "title": "A", "score": None},
+        ]
+
+        result = review_service.apply_reviews_query(rows, sort="oldest")
+
+        self.assertEqual([row["title"] for row in result], ["A", "B"])
 
 
 class ReviewApiValidationTests(TestCase):

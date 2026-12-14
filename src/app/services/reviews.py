@@ -12,8 +12,10 @@ on the server; templates only render what this module hands them.
 import re
 import uuid
 
-from django.utils.translation import gettext_noop
+from django.urls import reverse
+from django.utils.translation import gettext, gettext_noop
 
+from app import image_cache
 from app.models import (
     TV,
     AlbumTracker,
@@ -34,7 +36,8 @@ from app.models import (
     Season,
     Video,
 )
-from app.models.choices import ReviewVisibility
+from app.models.choices import MediaTypes, ReviewVisibility
+from users.templatetags.user_tags import user_date_format
 
 # Every model whose `notes` field can be published as a review, keyed by a
 # stable kind slug used for display labels and owner manage links.
@@ -82,6 +85,7 @@ KIND_LABELS = {
 
 LINK_VISIBLE = (ReviewVisibility.PUBLIC, ReviewVisibility.UNLISTED)
 SORT_CHOICES = ("newest", "oldest", "highest", "title")
+MEDIA_TYPE_LABELS = dict(MediaTypes.choices)
 
 
 def kind_of(entry):
@@ -309,6 +313,114 @@ def remove_review(entry):
     return entry
 
 
+def review_path(entry):
+    """Return the link to a shared review, or nothing while it is private."""
+    if not is_review(entry) or entry.review_visibility not in LINK_VISIBLE:
+        return ""
+    return reverse("review_detail", kwargs={"review_uuid": entry.review_uuid})
+
+
+def form_payload(entry):
+    """Return the sharing state the tracking form edits next to a note."""
+    return {
+        "visibility": getattr(entry, "review_visibility", ReviewVisibility.PRIVATE),
+        "spoilers": bool(getattr(entry, "review_contains_spoilers", False)),
+        "url": review_path(entry) if entry is not None else "",
+    }
+
+
+def form_labels():
+    """Return the translated copy for the shared sharing section."""
+    return {
+        "title": gettext("Sharing"),
+        "visibility": gettext("Visibility"),
+        "private": gettext("Private"),
+        "unlisted": gettext("Unlisted"),
+        "public": gettext("Public"),
+        "spoilers": gettext("Spoilers"),
+        "share": gettext("Share link"),
+        "copied": gettext("Link copied"),
+        "shareFailed": gettext("Couldn't share"),
+        "privateHelp": gettext("Only you can read this note."),
+        "unlistedHelp": gettext("Anyone with the link can read it."),
+        "publicHelp": gettext(
+            "Anyone with the link can read it. It also appears on your profile."
+        ),
+        "emptyHelp": gettext("Write a note to share it."),
+    }
+
+
+def assign_submitted(entry, data):
+    """Set the sharing choice posted alongside a note, if the form sent one.
+
+    Every tracking form calls this from `save()`, so the note and who can read
+    it are written together. A cleared note falls back to private.
+    """
+    visibility = data.get("review_visibility")
+    if visibility not in ReviewVisibility.values:
+        return False
+    if not is_review(entry):
+        visibility = ReviewVisibility.PRIVATE
+    entry.review_visibility = visibility
+    entry.review_contains_spoilers = str(
+        data.get("review_contains_spoilers", "")
+    ).lower() in ("1", "on", "true")
+    return True
+
+
+def list_props(reviews, viewer, *, show_visibility):
+    """Serialize review contexts for the shared browsable list.
+
+    Spoiler text never reaches the excerpt, so searching cannot reveal it.
+    """
+    cards = []
+    for review in reviews:
+        meta = [gettext(review["kind_label"])]
+        if review["date"]:
+            meta.append(str(user_date_format(review["date"], viewer)))
+        if review["score_display"]:
+            meta.append(f"★ {review['score_display']}")
+        badges = []
+        if show_visibility:
+            badges.append(review["visibility_label"])
+        if review["contains_spoilers"]:
+            badges.append(gettext("Contains spoilers"))
+        image = review["image"]
+        cards.append(
+            {
+                "id": str(review["review_uuid"]),
+                "href": reverse(
+                    "review_detail", kwargs={"review_uuid": review["review_uuid"]}
+                ),
+                "title": review["title"],
+                "meta": " · ".join(meta),
+                "badges": badges,
+                "excerpt": review["excerpt"],
+                "image": image_cache.rewrite_image_url(image) if image else "",
+                "type": review["media_type"],
+                "typeLabel": str(MEDIA_TYPE_LABELS.get(review["media_type"], "")),
+                "date": review["date"].timestamp() if review["date"] else None,
+                "score": float(review["score"]) if review["score"] is not None else None,
+            }
+        )
+    return cards
+
+
+def list_labels():
+    """Return the translated copy for the review list."""
+    return {
+        "search": gettext("Search"),
+        "type": gettext("Type"),
+        "sort": gettext("Sort"),
+        "allTypes": gettext("All types"),
+        "newest": gettext("Newest"),
+        "oldest": gettext("Oldest"),
+        "highest": gettext("Top rated"),
+        "title": gettext("Title"),
+        "noMatches": gettext("No matching reviews"),
+    }
+
+
 def apply_reviews_query(entries, query="", media_type="", sort="newest"):
     """Filter and sort review presentation dicts for the browse surface."""
     results = list(entries)
@@ -322,7 +434,13 @@ def apply_reviews_query(entries, query="", media_type="", sort="newest"):
             if needle in r["title"].casefold() or needle in r["notes"].casefold()
         ]
     if sort == "oldest":
-        results.sort(key=lambda r: (r["date"] or r["title"], r["title"].casefold()))
+        results.sort(
+            key=lambda r: (
+                r["date"] is None,
+                r["date"].timestamp() if r["date"] else 0,
+                r["title"].casefold(),
+            )
+        )
     elif sort == "highest":
         results.sort(
             key=lambda r: (

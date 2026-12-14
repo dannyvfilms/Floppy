@@ -36,6 +36,7 @@ from app.models import (
     Status,
     Video,  # FORK: fork-only media type
 )
+from app.services import reviews as review_service
 from app.templatetags.app_tags import media_url
 from events.models import Event
 from lists.models import CustomList, CustomListItem
@@ -692,6 +693,7 @@ class EpisodeSerializer(serializers.ModelSerializer):
                 "review_contains_spoilers": bool(
                     getattr(instance, "review_contains_spoilers", False)
                 ),
+                "review_url": review_service.review_path(instance),
                 "source": instance.entry_source,
                 "lists": lists_by_item_id.get(item.id, []),
                 "next_episode": None,
@@ -906,6 +908,7 @@ class HistorySerializer(serializers.Serializer):
                 "review_contains_spoilers": bool(
                     getattr(instance, "review_contains_spoilers", False)
                 ),
+                "review_url": review_service.review_path(instance),
                 "source": getattr(instance, "entry_source", ""),
                 # FORK: client-supplied play id, so a syncing client can match
                 # its own event to the stored play after a restart.
@@ -929,6 +932,7 @@ class HistorySerializer(serializers.Serializer):
                 "review_contains_spoilers": bool(
                     getattr(tracker, "review_contains_spoilers", False)
                 ),
+                "review_url": review_service.review_path(tracker),
                 "source": instance.entry_source,
                 "external_id": instance.external_id,
             }
@@ -962,6 +966,7 @@ class HistorySerializer(serializers.Serializer):
             "review_contains_spoilers": bool(
                 getattr(instance, "review_contains_spoilers", False)
             ),
+            "review_url": review_service.review_path(instance),
             "source": instance.entry_source
             if hasattr(instance, "entry_source") and instance.entry_source is not None
             else None,
@@ -1189,6 +1194,7 @@ class MediaSerializer(serializers.ModelSerializer):
             "review_contains_spoilers": bool(
                 getattr(instance, "review_contains_spoilers", False)
             ),
+            "review_url": review_service.review_path(instance),
             "source": instance.entry_source if hasattr(instance, "entry_source") else None,
             "lists": lists,
             "next_episode": next_episode,

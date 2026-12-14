@@ -24,7 +24,7 @@
   <article class="max-w-4xl mx-auto">
     <p class="mb-4 text-sm">
       <a href="{{ reviews_url }}"
-         class="text-[var(--color-link)] hover:text-[var(--color-link-hover)]">← {% blocktranslate with username=review.author_username %}More reviews by {{ username }}{% endblocktranslate %}</a>
+         class="text-[var(--color-link)] hover:text-[var(--color-link-hover)]">← {% blocktranslate with username=review.author_username %}{{ username }}’s reviews{% endblocktranslate %}</a>
     </p>
 
     <header class="flex gap-4 mb-6">
@@ -70,51 +70,10 @@
       </div>
     {% endif %}
 
-    {% if is_owner %}
-      <section class="mt-8 rounded-lg border border-gray-700 bg-[var(--color-surface)] p-4"
-               aria-label="{% translate "Review settings" %}">
-        <h2 class="font-semibold text-[var(--color-text)] mb-3">{% translate "Review settings" %}</h2>
-        <form method="post" class="flex flex-wrap items-end gap-3">
-          {% csrf_token %}
-          <label class="text-sm text-[var(--color-text-secondary)]">
-            {% translate "Visibility" %}
-            <select name="review_visibility"
-                    class="mt-1 block rounded-md border border-gray-600 bg-[var(--color-page-bg)] px-2 py-1.5 text-[var(--color-text)]">
-              {% for value, label in visibility_choices %}
-                <option value="{{ value }}"
-                        {% if review.visibility == value %}selected{% endif %}>{{ label }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label class="flex items-center gap-2 text-sm text-[var(--color-text-secondary)] pb-2">
-            <input type="checkbox"
-                   name="review_contains_spoilers"
-                   {% if review.contains_spoilers %}checked{% endif %}>
-            {% translate "Contains spoilers" %}
-          </label>
-          <button type="submit"
-                  name="action"
-                  value="save"
-                  class="rounded-md bg-[var(--color-surface-strong)] px-4 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
-            {% translate "Save" %}
-          </button>
-        </form>
-        <p class="text-xs text-[var(--color-text-muted)] mt-2">
-          {% translate "Private is only you. Unlisted anyone with this link. Public also appears on your profile. Edit the text itself from the media page in your library." %}
-        </p>
-        <form method="post"
-              class="mt-4"
-              onsubmit="return confirm('{% translate "Remove this review? Your private note stays in your library, and old links stop working." %}')">
-          {% csrf_token %}
-          <button type="submit"
-                  name="action"
-                  value="delete"
-                  class="text-sm text-[var(--color-error-text)] hover:underline">
-            {% translate "Remove review" %}
-          </button>
-        </form>
-      </section>
-    {% endif %}
+    <div class="mt-8">
+      {{ panel_props|json_script:"review-panel-props" }}
+      <div data-review-panel-root data-props-id="review-panel-props"></div>
+    </div>
   </article>
 {% endblock content %}
 

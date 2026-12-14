@@ -11,7 +11,9 @@
 {% block content %}
   <div class="mb-8">
     <h1 class="text-3xl font-bold mb-2">{{ profile_user.username }}</h1>
-    <p class="text-[var(--color-text-muted)]">{% translate "Public Lists" %}</p>
+    {% if custom_lists or not profile_reviews_count %}
+      <p class="text-[var(--color-text-muted)]">{% translate "Public Lists" %}</p>
+    {% endif %}
   </div>
 
   {% if custom_lists %}
@@ -28,7 +30,7 @@
         </div>
       </div>
     {% endfor %}
-  {% else %}
+  {% elif not profile_reviews_count %}
     <div class="flex flex-col items-center justify-center py-16 bg-[var(--color-surface)] rounded-lg">
       <div class="text-center max-w-md mx-auto p-6">
         <div class="bg-[var(--color-surface-strong)] rounded-full p-4 w-16 h-16 mx-auto mb-4 flex items-center justify-center">
@@ -40,22 +42,16 @@
     </div>
   {% endif %}
 
-  {% if profile_reviews %}
+  {% if profile_reviews_count %}
     <section class="mt-10" aria-label="{% translate "Reviews" %}">
       <div class="flex items-center gap-2 mb-4">
         <h2 class="text-lg font-semibold text-[var(--color-text)]">{% translate "Reviews" %}</h2>
-        <span class="text-xs text-[var(--color-text-muted)]">
-          {% blocktranslate trimmed with value_1=profile_reviews_count count count=profile_reviews_count %}{{ value_1 }} review{% plural %}{{ value_1 }} reviews{% endblocktranslate %}
-        </span>
-        <a href="{% url 'user_reviews' username=profile_username %}" class="ml-auto text-sm text-[var(--color-link)] hover:text-[var(--color-link-hover)]">
-          {% translate "View all reviews" %}
-        </a>
+        <span class="text-xs text-[var(--color-text-muted)]">{{ profile_reviews_count }}</span>
+        <a href="{% url 'user_reviews' username=profile_username %}"
+           class="ml-auto text-sm text-[var(--color-link)] hover:text-[var(--color-link-hover)]">{% translate "See all" %}</a>
       </div>
-      <div class="grid gap-6 grid-cols-1 sm:grid-cols-2">
-        {% for review in profile_reviews %}
-          {% include "app/components/review_card.html" with review=review show_visibility=is_own_profile %}
-        {% endfor %}
-      </div>
+      {{ profile_reviews_props|json_script:"profile-reviews-props" }}
+      <div data-review-list-root data-props-id="profile-reviews-props"></div>
     </section>
   {% endif %}
 {% endblock content %}
