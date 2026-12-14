@@ -865,6 +865,7 @@ Status: `Partial / coexisting`
 
 - `frontend/ui/PodcastEpisodeManager.jsx`
 - `frontend/ui/mountPodcastEpisodeManager.jsx`
+- `expo/app/components/MusicParts.jsx` (`ManageEpisodesModal`)
 - `src/templates/app/podcast_episodes_manage.html`
 
 ## PEOPLE

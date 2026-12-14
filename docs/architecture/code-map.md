@@ -22,7 +22,10 @@ to page reach and source-map IDs for `npm run ui:inventory`. See `docs/architect
 `frontend/pages/MusicView.jsx` owns music tabs, page state and the two web
 grid entry points. `expo/app/screens/MusicScreen.jsx` composes detail pages
 from `frontend/ui/MusicParts.jsx` and editor adapters from
-`expo/app/components/MusicParts.jsx`.
+`expo/app/components/MusicParts.jsx`. Those adapters frame notes, listen dates and
+manual episodes with the sheet editor toolbar (`frontend/ui/RatingSheet.jsx` over
+`renderBrowseSheet`), confirm loss with `frontend/settings/ConfirmDialog.jsx` and
+build their rows from `frontend/ui/GroupedRows.jsx`.
 
 ## Where things live
 

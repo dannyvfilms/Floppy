@@ -45,7 +45,7 @@ export function Button({
   const shared = width !== undefined || size !== undefined || onPress !== undefined || busy;
   const className = buttonClasses({
     tone,
-    small: shared ? size !== 'base' : small,
+    small: shared ? size !== 'base' && size !== 'lg' : small,
     auto: shared ? width !== 'full' : auto,
     flat,
     danger,
@@ -68,6 +68,8 @@ export function Button({
   const { onClick: _legacyClick, ...rest } = props;
   const sharedStyle = shared
     ? {
+      // Mirror the native editor scale while retaining the browser theme and focus ring.
+      ...(size === 'lg' ? { minHeight: 48, fontSize: '1rem', lineHeight: 1.5, padding: '0.625rem 1rem' } : {}),
       ...(tone === 'surface' && !iconOnly ? { borderColor: 'var(--color-surface-border)' } : {}),
       ...(palette?.radius ? { borderRadius: palette.radius } : {}),
     }
@@ -75,7 +77,7 @@ export function Button({
   const common = {
     className: classes,
     style: sharedStyle,
-    'aria-label': accessibilityLabel,
+    'aria-label': accessibilityLabel || (busy && typeof content === 'string' ? content : undefined),
     'aria-busy': busy || undefined,
     'aria-expanded': expanded,
     onClick,
