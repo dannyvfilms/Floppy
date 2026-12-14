@@ -1921,9 +1921,9 @@ keeps the React membership editor. See the register for platform evidence.
 
 **Browse grids** · LibraryGrid and MediaCardSlot (Expo Library), ListResults (Expo List Details) and CollectionBrowser (Collection and Discover) → mediaCardSizing.js. React owns the measured layout. Retain server grid CSS for Library and List Details until the server results are replaced. Chromium desktop and mobile fixtures checked separately from Expo Go shell captures on iPhone 16 Pro, Duo cover and Android API 35. Unfolded native rendering remains unverified.
 
-## REVIEWS — published reviews and sharing
+## REVIEWS
 
-Status: `Partial`
+Status: `Partial / coexisting`
 
 - `frontend/ui/ReviewShareFields.jsx`
 - `frontend/ui/Reviews.jsx`
@@ -1933,8 +1933,5 @@ Status: `Partial`
 - `frontend/ui/systemConfirm.js`
 - `frontend/ui/systemConfirm.native.js`
 - `frontend/ui/systemConfirm.web.js`
-- `src/templates/app/review_detail.html`
-- `src/templates/app/reviews_list.html`
-- `src/templates/lists/user_profile.html`
 - `src/app/review_views.py`
 - `src/app/services/reviews.py`
