@@ -20,7 +20,11 @@ from lists.models import CustomList, CustomListItem
 
 
 def settled_box(page, selector):
-    """Bounding box of an element once it has not moved for two frames."""
+    """Bounding box of an element once the page has loaded and it stops moving."""
+    # Two still frames are not enough on a busy runner: a chunk that arrives
+    # later can push the grid down after the measurement (293 vs 217 flake).
+    page.wait_for_load_state("networkidle")
+    page.evaluate("async () => { await document.fonts.ready; }")
     page.wait_for_function(
         """(selector) => {
           const box = () => {
