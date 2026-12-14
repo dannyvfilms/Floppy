@@ -233,6 +233,8 @@ export function GroupedSelectRow({ icon, label, error, required = false, renderP
   return <View>
     <GroupedRow icon={icon} label={required ? `${label} *` : label} palette={palette}>
       {renderPicker ? renderPicker({ label, value: select.value, options: select.options, palette,
+        customOptions: select.customOptions, customLabel: select.customLabel,
+        searchPlaceholder: select.searchPlaceholder,
         onChange: value => select.onChange?.({ target: { value } }) })
         : <SelectField labelHidden label={label} palette={palette} {...select}
           triggerStyle={styles.selectTrigger} triggerTextStyle={[styles.rowValue, { color: palette.textSecondary }]} />}

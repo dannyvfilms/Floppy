@@ -188,6 +188,8 @@ function MediumFields({ fields = [], values, errors, palette, canMutate, onChang
         return <GroupedSelectRow key={field.name} icon={iconFor(field)} label={field.label} required={field.required}
           error={errors[field.name]} palette={palette} filter popover={popover} multiple={field.multiple}
           renderPicker={field.multiple ? undefined : renderSelectPicker}
+          customOptions={field.customOptions} customLabel={field.customLabel}
+          searchPlaceholder={field.searchPlaceholder}
           value={values[field.name] ?? ''} options={field.options || []} disabled={!canMutate}
           onChange={event => onChange?.(field.name, event.target.value)} />;
       }

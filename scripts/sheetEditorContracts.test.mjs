@@ -26,6 +26,7 @@ async function loadRenderer() {
       export { ConfirmDialog } from './frontend/settings/ConfirmDialog.jsx';
       export { RailModalProvider as WebRailModalProvider, RailModalHost as WebRailModalHost, Modal as WebModal } from './frontend/ui/Modal.web.jsx';
       export { SelectField } from './frontend/ui/SelectField.jsx';
+      export { renderSelectRowPicker } from './expo/app/surfaces/SelectRowPicker.jsx';
       export { RatingCriteriaSheet } from './frontend/ui/RatingCriteriaSheet.jsx';
       export { RatingScaleEditor } from './frontend/ui/RatingScaleEditor.jsx';
     ` },
@@ -44,7 +45,7 @@ async function loadRenderer() {
 
 const {
   React, act, createRoot, renderToStaticMarkup, Button, WebButton, Spinner, ListForm, CollectionCopyDialog,
-  ConfirmDialog, WebRailModalProvider, WebRailModalHost, SelectField, RatingCriteriaSheet, RatingScaleEditor,
+  ConfirmDialog, WebRailModalProvider, WebRailModalHost, SelectField, renderSelectRowPicker, RatingCriteriaSheet, RatingScaleEditor,
 } = await loadRenderer();
 
 const RATING_PALETTE = {
@@ -367,4 +368,12 @@ test('rating scale editor guards dirty dismissal, confirms delete, and keeps pen
   }));
   assert.equal(pending.primaryAction.busy, true, 'save pending shows in the toolbar primary');
   assert.equal(pending.dismissGuarded, true, 'dismissal is guarded while save runs');
+});
+
+test('the Android row picker names a choice that only the long list holds', () => {
+  const html = renderToStaticMarkup(renderSelectRowPicker({
+    label: 'Platform', value: 'Dreamcast', options: [{ value: '', label: 'Select' }],
+    customOptions: ['Dreamcast'], palette: RATING_PALETTE, onChange() {},
+  }));
+  assert.match(html, /aria-label="Platform: Dreamcast"/);
 });
