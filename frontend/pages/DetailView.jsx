@@ -119,9 +119,11 @@ export function DetailView({
   collectedPlatforms,
   childSlots,
   noticeSlot,
+  headerSlot,
   ratingInScoreRow = false,
   onOpenPerson,
   onOpenStudio,
+  onOpenGameGroup,
   onOpenMetadata,
   children,
   heroViewport,
@@ -188,7 +190,7 @@ export function DetailView({
         {immersive ? <DetailMobileHero model={model} palette={palette} onOpenItem={onOpenItem} onOpenTitle={onOpenTitle} actions={actionsSlot} viewport={heroViewport} /> : <>
           <DetailHero model={model} palette={palette} onOpenVideo={onOpenVideo} />
           <DetailHeader model={model} labels={labels} palette={palette} showArtwork={showArtwork} onOpenTitle={onOpenTitle}
-            compact={Boolean(heroViewport) && width < 768} viewportWidth={heroViewport?.width || width} />
+            compact={Boolean(heroViewport) && width < 768} viewportWidth={heroViewport?.width || width}>{headerSlot}</DetailHeader>
           {actionsSlot || <DetailActions model={model} labels={labels} palette={palette} />}
         </>}
         {scoreSlot || null}
@@ -208,7 +210,7 @@ export function DetailView({
       {model.secondary ? <>
         {noticeSlot}
         <DetailSecondary model={model.secondary} sections={secondarySections} palette={palette} collectedPlatforms={collectedPlatforms}
-          onOpenPerson={onOpenPerson} onOpenStudio={onOpenStudio}
+          onOpenPerson={onOpenPerson} onOpenStudio={onOpenStudio} onOpenGameGroup={onOpenGameGroup}
           onOpenLink={onOpenMetadata || onOpenExternal} promote={Boolean(model.artwork?.backdrop || model.artwork?.gallery?.photos?.length)} />
       </> : <>
       {hasSections ? sections.map(section => {

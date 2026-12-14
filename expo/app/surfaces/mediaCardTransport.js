@@ -715,6 +715,15 @@ export async function saveCriteria(identity, body) {
   return body;
 }
 
+/** Sets the viewer's favorite state for an item (a reserved tag on the server). */
+export async function saveFavorite(itemId, favorited) {
+  const payload = await request(`/api/v1/items/${encodeURIComponent(itemId)}/favorite/`, {
+    method: 'POST',
+    body: { favorited: Boolean(favorited) },
+  });
+  return { favorited: Boolean(payload?.favorited) };
+}
+
 export async function saveScore(identity, score) {
   if (mediaCardVariant(identity) === 'episode') {
     await request(episodeActionPath(identity, 'score'), { method: 'PATCH', body: { score } });

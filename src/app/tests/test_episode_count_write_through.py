@@ -270,3 +270,55 @@ class TvdbFetchWriteThroughTests(TestCase):
         self.assertEqual(len(payload["season/1"]["episodes"]), 2)
         self.season.refresh_from_db()
         self.assertEqual(self.season.provider_episode_count, 8)
+
+
+class LoweredCountTaskTests(TestCase):
+    """A lowered season count queues the background status repair."""
+
+    def setUp(self):
+        self.season = _item(MediaTypes.SEASON.value, season_number=1)
+        self.show = _item(MediaTypes.TV.value)
+
+    def test_lowering_a_season_count_queues_the_repair(self):
+        store_provider_episode_count("900", Sources.TMDB.value, 10, season_number=1)
+
+        with (
+            patch(
+                "app.tasks_episode.reconcile_lowered_season_episode_counts.delay",
+            ) as delay,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            store_provider_episode_count(
+                "900", Sources.TMDB.value, 8, season_number=1,
+            )
+
+        delay.assert_called_once_with([self.season.pk])
+
+    def test_raising_or_equal_count_queues_nothing(self):
+        for previous, current in ((8, 10), (8, 8)):
+            Item.objects.filter(pk=self.season.pk).update(
+                provider_episode_count=previous,
+            )
+            with (
+                patch(
+                    "app.tasks_episode.reconcile_lowered_season_episode_counts.delay",
+                ) as delay,
+                self.captureOnCommitCallbacks(execute=True),
+            ):
+                store_provider_episode_count(
+                    "900", Sources.TMDB.value, current, season_number=1,
+                )
+            delay.assert_not_called()
+
+    def test_lowering_the_show_total_queues_nothing(self):
+        store_provider_episode_count("900", Sources.TMDB.value, 20)
+
+        with (
+            patch(
+                "app.tasks_episode.reconcile_lowered_season_episode_counts.delay",
+            ) as delay,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            store_provider_episode_count("900", Sources.TMDB.value, 18)
+
+        delay.assert_not_called()

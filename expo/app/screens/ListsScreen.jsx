@@ -95,7 +95,7 @@ export default function ListsScreen({ navigate }) {
   const [notice, setNotice] = useState('');
   const [form, setForm] = useState(null);
   const [formErrors, setFormErrors] = useState({});
-  const [saving, setSaving] = useState(false);
+  const [pendingAction, setPendingAction] = useState(null);
 
   const signedOut = transport.mode !== 'server';
 
@@ -183,6 +183,7 @@ export default function ListsScreen({ navigate }) {
   }
 
   async function submitForm(values) {
+    if (pendingAction) return;
     const { errors, name, slug } = validate(values);
     if (Object.keys(errors).length) {
       setFormErrors(errors);
@@ -192,7 +193,7 @@ export default function ListsScreen({ navigate }) {
       setNotice('Sign in to create or edit lists.');
       return;
     }
-    setSaving(true);
+    setPendingAction('save');
     try {
       const fields = {
         name,
@@ -226,7 +227,7 @@ export default function ListsScreen({ navigate }) {
     } catch (cause) {
       setFormErrors({ form: cause?.message || 'The list could not be saved.' });
     } finally {
-      setSaving(false);
+      setPendingAction(null);
     }
   }
 
@@ -235,16 +236,18 @@ export default function ListsScreen({ navigate }) {
       setNotice('Sign in to delete lists.');
       return;
     }
-    setSaving(true);
+    setPendingAction('delete');
     try {
       await transport.remove({ listId: list.id });
       setNotice(`"${list.name}" was deleted.`);
       setReloadToken(current => current + 1);
       closeForm();
     } catch (cause) {
-      setNotice(cause?.message || 'The list could not be deleted.');
+      const message = cause?.message || 'The list could not be deleted.';
+      setFormErrors({ form: message });
+      setNotice(message);
     } finally {
-      setSaving(false);
+      setPendingAction(null);
     }
   }
 
@@ -370,7 +373,7 @@ export default function ListsScreen({ navigate }) {
         tagSuggestions={tagSuggestions}
         collaboratorSuggestions={[]}
         errors={formErrors}
-        pending={saving}
+        pendingAction={pendingAction}
         canDelete={form.mode === 'edit' ? !!activeList?.canDelete : false}
         palette={palette}
         onSubmit={submitForm}

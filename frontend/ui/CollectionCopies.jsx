@@ -1,5 +1,5 @@
 import { Modal } from './Modal';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Badge } from './Badge';
 import { actionIcons } from './actionIcons';
@@ -10,6 +10,7 @@ import { cardTypography } from './cardTypography';
 import { CardRow } from './CardRow';
 import { DateTimePicker } from './DateTimePicker';
 import { FormError, FormHeader, FormSelect } from './MediaCardFormControls';
+import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { BreakdownRow, GroupSurface, RowGroup, GroupedRow, GroupedSwitchRow, GroupedSelectRow, GroupedTextRow, BreakdownCard, GroupSection, groupPalette, SWATCHES } from './GroupedRows';
 
 const DEFAULT_LABELS = {
@@ -47,6 +48,11 @@ const DEFAULT_LABELS = {
   openDetails: 'Open media details',
   close: 'Close',
   saved: 'Copy saved.',
+  saving: 'Saving…',
+  discardTitle: 'Discard changes?',
+  discardMessage: 'Your changes have not been saved.',
+  discardConfirm: 'Discard Changes',
+  keepEditing: 'Keep Editing',
 };
 
 function mergeLabels(labels) {
@@ -182,6 +188,8 @@ function MediumFields({ fields = [], values, errors, palette, canMutate, onChang
         return <GroupedSelectRow key={field.name} icon={iconFor(field)} label={field.label} required={field.required}
           error={errors[field.name]} palette={palette} filter popover={popover} multiple={field.multiple}
           renderPicker={field.multiple ? undefined : renderSelectPicker}
+          customOptions={field.customOptions} customLabel={field.customLabel}
+          searchPlaceholder={field.searchPlaceholder}
           value={values[field.name] ?? ''} options={field.options || []} disabled={!canMutate}
           onChange={event => onChange?.(field.name, event.target.value)} />;
       }
@@ -389,7 +397,7 @@ export function CollectionCopyDialog({
   editingId = null,
   busy = false,
   saveNote = '',
-  onClose,
+  onClose: suppliedOnClose,
   onChange,
   onScopeChange,
   onSeasonChange,
@@ -404,10 +412,40 @@ export function CollectionCopyDialog({
   const labels = mergeLabels(suppliedLabels);
   const palette = groupPalette(suppliedPalette);
   const viewport = useWindowDimensions();
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const scrollRef = useRef(null);
+  // Dirty baseline for the editable copy form: the last saved (or newly
+  // opened) values plus cascade scope. It resets when a different item or
+  // copy is opened, so reverting to those values is clean again.
+  const baselineKey = `${item?.id ?? item?.title ?? ''}|${editingId ?? ''}`;
+  const baselineRef = useRef(null);
+  const baselineFor = useRef(null);
+  const snapshotOf = source => [
+    Object.keys(source.values || {}).sort().map(key => `${key}=${String(source.values[key] ?? '')}`).join('&'),
+    source.scope || 'item', String(source.selectedSeason ?? ''),
+  ].join('|');
+  if (baselineFor.current !== baselineKey) {
+    baselineFor.current = baselineKey;
+    baselineRef.current = snapshotOf({ values, scope, selectedSeason });
+  }
+  const dirty = canMutate && baselineRef.current !== null
+    && snapshotOf({ values, scope, selectedSeason }) !== baselineRef.current;
+  function requestClose() {
+    if (busy) return;
+    if (dirty) {
+      setDiscardOpen(true);
+      return;
+    }
+    suppliedOnClose?.();
+  }
+  const onClose = requestClose;
+  useEffect(() => {
+    if (errors.form) scrollRef.current?.scrollTo?.({ y: 0, animated: true });
+  }, [errors.form]);
   if (!item) return null;
   const completeness = item.completeness;
   const content = <>
-        <ScrollView style={styles.dialogScroll} contentContainerStyle={[styles.dialogContent, (embedded || renderSheet) && { gap: sectionSpacing(viewport.width) }]}
+        <ScrollView ref={scrollRef} style={styles.dialogScroll} contentContainerStyle={[styles.dialogContent, (embedded || renderSheet) && { gap: sectionSpacing(viewport.width) }]}
           keyboardShouldPersistTaps="handled">
           {context !== undefined ? <CollectionContextCard context={context} palette={palette} /> : null}
           {!embedded ? <View style={styles.itemHeader}>
@@ -446,17 +484,30 @@ export function CollectionCopyDialog({
             {saveNote}
           </Text> : null}
         </ScrollView>
-        <View style={styles.dialogFooter}>
-          <View style={styles.footerButton}><Button label={labels.cancel} tone="ghost" size="lg" width="full" onPress={onClose} palette={{ ...palette, ghost: {
+        {!renderSheet ? <View style={styles.dialogFooter}>
+          <View style={styles.footerButton}><Button label={labels.cancel} tone="ghost" size="lg" width="full" disabled={busy} onPress={requestClose} palette={{ ...palette, ghost: {
             background: 'transparent', pressed: palette.surfaceStrong, hovered: palette.surfaceStrong,
             text: palette.textSecondary, border: palette.border,
           } }} /></View>
-          {canMutate ? <View style={styles.footerButton}><Button label={editingId ? labels.save : labels.addCopy} size="lg" width="full"
+          {canMutate ? <View style={styles.footerButton}><Button label={editingId ? labels.save : labels.addCopy} pendingLabel={labels.saving} size="lg" width="full"
             palette={palette} busy={busy} disabled={busy} onPress={onSave} /></View> : null}
-        </View>
+        </View> : null}
+        <ConfirmDialog visible={discardOpen} title={labels.discardTitle}
+          message={labels.discardMessage} confirmLabel={labels.discardConfirm} cancelLabel={labels.keepEditing}
+          palette={palette} onCancel={() => setDiscardOpen(false)}
+          onConfirm={() => { setDiscardOpen(false); suppliedOnClose?.(); }} />
   </>;
-  if (renderSheet) return renderSheet({ open: visible, title: labels.title, onClose, editor: true,
-    children: <View style={styles.embedded}>{content}</View> });
+  if (renderSheet) return renderSheet({
+    open: visible, title: labels.title, editor: true,
+    onClose: requestClose, onRequestClose: requestClose,
+    cancelLabel: labels.cancel,
+    primaryAction: canMutate ? {
+      label: editingId ? labels.save : labels.addCopy, pendingLabel: labels.saving,
+      busy, disabled: busy, onPress: onSave,
+    } : undefined,
+    dismissGuarded: dirty || busy,
+    children: <View style={styles.embedded}>{content}</View>,
+  });
   if (embedded) return <View style={styles.embedded}>{content}</View>;
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
     <View style={[styles.overlay, { backgroundColor: palette.overlay }]}>

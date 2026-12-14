@@ -35,8 +35,8 @@ MAX_ACTIVITY_PAGES = 1000
 
 
 FILE_IMPORTS = {
-    "yamtrack": ("import_yamtrack", "yamtrack_csv", ".csv", "Import a Floppy backup (media + lists)", "Select CSV File"),
-    "yamtrack_native": ("import_yamtrack", "yamtrack_csv", ".csv", "Import a CSV exported from Yamtrack (media + lists)", "Select CSV File"),
+    "yamtrack": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", "Import a Floppy backup (media + lists), plain or gzip-compressed", "Select CSV File"),
+    "yamtrack_native": ("import_yamtrack", "yamtrack_csv", ".csv,.csv.gz,.gz", "Import a CSV exported from Yamtrack (media + lists), plain or gzip-compressed", "Select CSV File"),
     "hltb": ("import_hltb", "hltb_csv", ".csv", "Import games", "Select CSV File"),
     "playnite": ("import_playnite", "playnite_csv", ".csv", "Import a Playnite library backup", "Select CSV File"),
     "grouvee": ("import_grouvee", "grouvee_json", ".json,.zip", "Import games", "Select File"),
@@ -46,6 +46,9 @@ FILE_IMPORTS = {
                 "Export YouTube history from Google Takeout. Upload watch-history.json, watch-history.html, the zip, or the .tgz archive.", "Select File", {"fields": ("mode",)}),
     "wetrakr": ("import_wetrakr", "wetrakr_export", ".zip,.csv",
                 "Upload the .zip from a WeTrakr data export, or its tracklog, ratings, notes and lists .csv files. Importing lists replaces any lists previously imported from WeTrakr.",
+                "Select File", {"fields": ("mode",), "multiple": True}),
+    "letterboxd": ("import_letterboxd", "letterboxd_export", ".zip,.csv",
+                "Upload the .zip from a Letterboxd data export, or its diary, watched, ratings, reviews and watchlist .csv files. Watched films, diary dates, ratings, reviews, tags, watchlist and lists are imported; films are matched by title and year, and anything ambiguous is skipped with a warning. Importing lists replaces any lists previously imported from Letterboxd.",
                 "Select File", {"fields": ("mode",), "multiple": True}),
     "hardcover": ("import_hardcover", "hardcover_csv", ".csv", "Import from Hardcover export (Account -> Export Data)", "Select CSV File", {
         "auto": False, "submit": "Save",

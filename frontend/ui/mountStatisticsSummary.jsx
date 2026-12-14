@@ -197,6 +197,7 @@ function Adapter({ props }) {
       highlightGoals: props.highlightGoals || {},
       highlightCardWidth,
       rankings: props.rankings,
+      mediaStory: props.mediaStory,
       insights: props.insights,
       rankingRange: props.rankingRange,
       mediaTypes: { selected: selectedTypes },
@@ -231,6 +232,10 @@ function Adapter({ props }) {
         hoursShort: translate('hrs'),
         highlightsTitle: translate('Your Highlights'),
         highlightsCopy: translate('Standouts from your library this period.'),
+        title: translate('Your Media Story'),
+        copy: translate('Patterns in what held your attention over time.'),
+        emptyPeriod: translate('No activity'),
+        showPeriod: translate('Show story for'),
       }}
       onSelectHighlight={openHighlight} />} />;
 }

@@ -19,7 +19,7 @@ async function loadRenderer() {
       export { default as React, act } from 'react';
       export { createRoot } from 'react-dom/client';
       export { renderToStaticMarkup } from 'react-dom/server';
-      export { SelectOption } from './frontend/ui/SelectField';
+      export { DropdownItem } from './frontend/ui/DropdownMenu';
       export { EditorActions } from './frontend/ui/MediaCardFormControls';
       export { PodcastEpisodeManager } from './frontend/ui/PodcastEpisodeManager';
       export { TrackTimeSteppers } from './frontend/ui/trackDatePanels';
@@ -32,8 +32,11 @@ async function loadRenderer() {
       export { ListInformationModal } from './frontend/ui/ListInformation';
       export { CollectionCopyDialog } from './frontend/ui/CollectionCopies';
       export { ProgressDialog } from './frontend/ui/ProgressDialog';
+      export { Dialog } from './frontend/ui/controls/Dialog';
       export { ListDestinationRows } from './frontend/ui/ListsFormView';
       export { useDiscoverSurface } from './expo/app/surfaces/DiscoverSlot';
+      export { Button as NativeButton } from './frontend/ui/Button.native.jsx';
+      export { Button as WebButton } from './frontend/ui/Button.web.jsx';
       export { ExpandableRow } from './frontend/ui/GroupedRows';
       export { DetailView } from './frontend/pages/DetailView';
       export { setActiveAuthSession } from './expo/app/data/authSession';
@@ -55,9 +58,9 @@ async function loadRenderer() {
 }
 
 const {
-  React, act, createRoot, renderToStaticMarkup, DetailView, ExpandableRow, setActiveAuthSession,
-  SelectOption, EditorActions, PodcastEpisodeManager, TrackTimeSteppers, TrackingModal, TrackForm,
-  MusicScreen, RatingCriteriaSheet, RatingScaleEditor, ListDestinationRows, useDiscoverSurface, ListForm, ListInformationModal, CollectionCopyDialog, ProgressDialog,
+  React, act, createRoot, renderToStaticMarkup, NativeButton, WebButton, DetailView, ExpandableRow, setActiveAuthSession,
+  DropdownItem, EditorActions, PodcastEpisodeManager, TrackTimeSteppers, TrackingModal, TrackForm,
+  MusicScreen, RatingCriteriaSheet, RatingScaleEditor, ListDestinationRows, useDiscoverSurface, ListForm, ListInformationModal, CollectionCopyDialog, ProgressDialog, Dialog,
   loadDetailModel, featureIdentity, useDetailFeatures, loadCollectionEntries,
 } = await loadRenderer();
 
@@ -217,6 +220,34 @@ test('a late Discover load or save cannot replace a reopened list picker', async
   assert.equal(picker().picker.title, 'Third');
 });
 
+test('pending commands suppress activation and preserve their name across both Button adapters', () => {
+  const onPress = () => {};
+  const props = { label: 'Save preferences', busy: true, disabled: false, onPress };
+  const native = NativeButton(props);
+  const target = native.type(native.props).props;
+  assert.equal(target.disabled, true);
+  assert.equal(target.onPress, undefined);
+  assert.equal(target.accessibilityLabel, props.label);
+  assert.deepEqual(target.accessibilityState, { disabled: true, busy: true });
+  assert.equal(native.type({ ...native.props, busy: false }).props.onPress, onPress);
+  assert.equal(native.type({ ...native.props, busy: false, disabled: true }).props.onPress, undefined);
+
+  const web = WebButton({ ...props, type: 'submit', attrs: {disabled:false, onClick:onPress} });
+  assert.equal(web.props.disabled, true);
+  assert.equal(web.props.onClick, undefined);
+  assert.equal(web.props['aria-label'], props.label);
+  assert.equal(web.props['aria-busy'], true);
+  const link = WebButton({ ...props, href:'/next', accessibilityLabel:'Next step' });
+  assert.equal(link.props.href, undefined);
+  assert.equal(link.props['aria-label'], 'Next step');
+  assert.equal(link.props['aria-disabled'], 'true');
+  assert.equal(link.props.onClick, undefined);
+  const enabled = WebButton({ ...props, busy:false, type:'submit' });
+  assert.equal(enabled.props.type, 'submit');
+  assert.equal(enabled.props.onClick, onPress);
+  assert.equal(WebButton({ ...props, href:'/next', busy:false }).props.href, '/next');
+});
+
 test('browse sheets keep their content and dismissal with exactly one host', () => {
   const onClose = () => {};
   for (const [component, props, title, editor, content] of [
@@ -231,7 +262,10 @@ test('browse sheets keep their content and dismissal with exactly one host', () 
       calls += 1;
       assert.equal(sheet.open, true);
       assert.equal(sheet.title, title);
-      assert.equal(sheet.onClose, onClose);
+      // Editors route host dismissal through their guarded request handler;
+      // read-only sheets pass the consumer close straight through.
+      assert.equal(typeof sheet.onClose, 'function');
+      if (editor) assert.equal(typeof sheet.onRequestClose, 'function');
       assert.equal(Boolean(sheet.editor), editor);
       return sheet.children;
     };
@@ -242,28 +276,98 @@ test('browse sheets keep their content and dismissal with exactly one host', () 
   }
 });
 
-test('rating presentations keep grouped fields, independent cancel and commit actions, and delete', () => {
+test('list editor groups the public URL, tags and members behind one primary action', () => {
+  const onClose = () => {};
+  let captured;
+  const renderSheet = sheet => { captured = sheet; return sheet.children; };
+  const edit = renderToStaticMarkup(React.createElement(ListForm, {
+    mode: 'edit', renderSheet, onClose, canDelete: true, onSubmit() {}, onDelete() {},
+    tagSuggestions: ['rainy day'],
+    collaboratorSuggestions: [{ id: 'priya', name: 'Priya' }],
+    list: {
+      name: 'Weekend picks', visibility: 'public', publicSlug: 'weekend-picks',
+      urlPrefix: '/lists/', tags: ['film'],
+      members: [
+        { id: 'sam', name: 'Sam', handle: '@sam', role: 'owner' },
+        { id: 'mina', name: 'Mina', handle: '@mina', role: 'collaborator' },
+        { id: 'joao', name: 'Joao', handle: '@joao', role: 'viewer' },
+      ],
+    },
+  }));
+  assert.match(edit, /Custom URL/);
+  assert.match(edit, /Current URL: \/lists\/weekend-picks/);
+  assert.match(edit, /List Tags/);
+  assert.match(edit, /\+ rainy day/);
+  assert.match(edit, /Collaborators[\s\S]*Mina[\s\S]*Collaborator/);
+  assert.match(edit, /Shared with \(view only\)[\s\S]*Joao[\s\S]*Viewer/);
+  assert.match(edit, /\+ Priya/);
+  // The sheet toolbar carries the one primary action and the guarded
+  // Cancel; the body itself has no competing submit bar.
+  assert.equal(captured.primaryAction.label, 'Save');
+  assert.equal(captured.primaryAction.pendingLabel, 'Saving…');
+  assert.equal(captured.cancelLabel, 'Cancel');
+  assert.equal(captured.dismissGuarded, false);
+  assert.equal(typeof captured.onRequestClose, 'function');
+  assert.doesNotMatch(edit, /<button[^>]*>\s*Save/);
+  assert.match(edit, />Delete</);
+  // Deletion needs its confirmation step; no inline confirm is armed yet.
+  assert.doesNotMatch(edit, /Delete this list\?/);
+  assert.doesNotMatch(edit, /Delete list/);
+
+  const create = renderToStaticMarkup(React.createElement(ListForm, {
+    renderSheet, onClose, onSubmit() {},
+    list: { name: 'New', visibility: 'private' },
+  }));
+  assert.doesNotMatch(create, /Custom URL/);
+  assert.doesNotMatch(create, />Delete</);
+  assert.equal(captured.primaryAction.label, 'Create List');
+});
+
+test('progress fallback uses the shared Dialog host with the cancel action in its footer', () => {
+  const element = ProgressDialog({
+    visible: true, title: 'Pilot', model: { runKey: 'a', summary: { total: 1, watched: 0, percent: 0 }, seasons: [] },
+    onClose() {}, onCancelRewatch() {},
+  });
+  assert.equal(element.type, Dialog);
+  assert.equal(element.props.title, 'Pilot');
+  assert.equal(element.props.actions[0].props.label, 'Cancel rewatch');
+  assert.equal(element.props.actions[0].props.tone, 'ghost-danger');
+});
+
+test('rating editors use the canonical sheet toolbar contract', () => {
   const scale = { id: 2, name: 'Film score', tiers: 1,
     criteria: [{ id: 1, name: 'Story', min: 0, max: 10, weight: 1 }] };
   const calls = [];
   let sheet;
   const props = { open: true, palette: {}, onClose: () => calls.push('done'), onCancel: () => calls.push('cancel'),
-    renderRatingSheet: presentation => { sheet = presentation; return presentation.children; } };
+    renderSheet: presentation => { sheet = presentation; return presentation.children; } };
   const body = renderToStaticMarkup(React.createElement(RatingCriteriaSheet, { ...props, scale, values: {} }));
   assert.match(body, /Story/);
+  // The #2439 editor toolbar contract, not a local footer presentation: the
+  // host carries Cancel + the one primary action and owns dismissal gating.
+  assert.equal(sheet.editor, true);
+  assert.equal(sheet.title, 'Rating');
   assert.equal(sheet.subtitle, scale.name);
-  assert.match(renderToStaticMarkup(sheet.actions), /Done/);
-  sheet.onClose();
-  const [cancel, done] = sheet.actions.props.children;
-  cancel.props.children.props.onPress();
-  done.props.children.props.onPress();
-  assert.deepEqual(calls, ['cancel', 'cancel', 'done']);
+  assert.equal(sheet.cancelLabel, 'Cancel');
+  assert.equal(sheet.primaryAction.label, 'Done');
+  assert.equal(sheet.dismissGuarded, false);
+  assert.equal(typeof sheet.onRequestClose, 'function');
+  sheet.onRequestClose();
+  assert.deepEqual(calls, ['cancel'], 'a clean dismissal restores through onCancel');
+  sheet.primaryAction.onPress();
+  assert.deepEqual(calls, ['cancel', 'done']);
+  sheet.onRequestClose();
+  assert.deepEqual(calls, ['cancel', 'done'], 'a dismissal after Done must not restore again');
 
   const editor = renderToStaticMarkup(React.createElement(RatingScaleEditor, {
     ...props, draft: scale, onDelete: () => {}, busy: true,
   }));
   assert.match(editor, /Delete Rating Scale/);
-  assert.equal(sheet.actions.props.children[1].props.children.props.disabled, true);
+  assert.equal(sheet.editor, true);
+  assert.equal(sheet.primaryAction.label, 'Save');
+  assert.equal(sheet.primaryAction.pendingLabel, 'Saving…');
+  assert.equal(sheet.primaryAction.busy, true);
+  assert.equal(sheet.dismissGuarded, true, 'a pending save guards dismissal');
 });
 
 test('a delayed album response cannot reopen or overwrite a release picker', async t => {
@@ -312,7 +416,8 @@ test('music contributes a field model to Tracking, including null and decimal sc
   const saves = [];
   function Probe() {
     const sheet = TrackingModal({ open: true, status: 'Planning', score: 8, notes: 'notes', onSave: draft => saves.push(draft) });
-    form = sheet.props.children;
+    // Framed like the main Tracking sheet: a padded body around the shared form.
+    form = sheet.props.children.props.children;
     return null;
   }
   try {
@@ -352,14 +457,13 @@ test('the shared time stepper does not repeat the calendar below the date row', 
   assert.doesNotMatch(body, /November|Previous month/i);
 });
 
-test('release and compact selector choices expose selection and disabled state', () => {
-  for (const selectedLabel of [undefined, 'In use']) {
-    const body = renderToStaticMarkup(React.createElement(SelectOption, {
-      label: 'First release', checked: true, disabled: true, selectedLabel,
-    }));
-    assert.match(body, /role="radio"/);
-    assert.match(body, /aria-checked="true"/);
-    assert.match(body, /aria-disabled="true"/);
-    assert.match(body, selectedLabel ? /In use/ : /✓/);
-  }
+test('a visible release choice exposes selection, its description and the disabled state', () => {
+  const body = renderToStaticMarkup(React.createElement(DropdownItem, {
+    label: 'First release', description: '2001 · CD', accessibilityRole: 'radio', selectionGutter: true,
+    checked: true, disabled: true, palette: {},
+  }));
+  assert.match(body, /role="radio"/);
+  assert.match(body, /aria-checked="true"/);
+  assert.match(body, /aria-disabled="true"/);
+  assert.match(body, /2001 · CD/);
 });

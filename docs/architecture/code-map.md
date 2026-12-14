@@ -9,6 +9,24 @@ does not restate those rules.
 does not exist. A change that adds a module or moves a responsibility updates
 this page in the same pull request.
 
+Start UI work with `npm run ui:plan` and `npm run ui:find`.
+`scripts/ui_review.mjs` maps a diff to protected review scopes, checks signed
+design references for the discovery command, and reports maintainer design
+acceptance for `.github/workflows/design-acceptance.yml`, separate from
+technical lint. The patterns in
+`docs/ui/architecture-registry.json` drive `scripts/ui_patterns.mjs`, called by
+`scripts/check_ui_architecture.mjs`. Django fallback starts are parsed by
+`scripts/ui_template_controls.py`. `scripts/expo_dashboard.py` joins scan results
+to page reach and source-map IDs for `npm run ui:inventory`. See `docs/architecture/ui-modernization.md`.
+
+`frontend/pages/MusicView.jsx` owns music tabs, page state and the two web
+grid entry points. `expo/app/screens/MusicScreen.jsx` composes detail pages
+from `frontend/ui/MusicParts.jsx` and editor adapters from
+`expo/app/components/MusicParts.jsx`. Those adapters frame notes, listen dates and
+manual episodes with the sheet editor toolbar (`frontend/ui/RatingSheet.jsx` over
+`renderBrowseSheet`), confirm loss with `frontend/settings/ConfirmDialog.jsx` and
+build their rows from `frontend/ui/GroupedRows.jsx`.
+
 ## Where things live
 
 Django apps live under `src/`. Paths below are repository-relative.
@@ -22,7 +40,7 @@ Django apps live under `src/`. Paths below are repository-relative.
 | Expo sheet dismissal and nested pickers | `expo/app/components/AdaptivePresentationSheet.jsx` owns presentation lifecycle and overlay placement; `expo/app/surfaces/SelectRowPicker.ios.jsx` supplies Liquid Glass single and multiple selections | `docs/ui/react-components.md` |
 | Floating search scroll edge | `expo/app/surfaces/NativeShell.ios.jsx` (search layout and safe-area coverage), `expo/app/components/Screen.ios.jsx` (content inset), `expo/app/data/useEdgeColor.js` (theme tint), `frontend/ui/ScrollEdgeBlur.jsx` and `frontend/ui/FrostedSurface.jsx` (platform presentation) | `docs/ui/source-map.md` |
 | Progress page (what is left to watch) | `src/app/progress_page.py` (the read, built from `src/app/tv_sort.py` time-left records), `src/app/progress_views.py` (page and breakdown), `src/api/fork_views_progress_page.py` (`/api/v1/progress/`) | `docs/architecture/library-query.md` |
-| Statistics | `src/app/statistics*.py` (pipeline), `src/app/stats_*.py` (sections), `src/app/statistics_goal_cards.py` (Highlights candidates), `frontend/ui/statisticsHighlightScope.js` (live Highlights selection), `src/app/statistics_rankings.py` (ranked activity, ratings and interest contributors), `src/app/statistics_scope.py` (server-side `media_type` projection of a range payload for both API read surfaces), `src/app/statistics_views.py` (web view and comparison labels and totals shared with `src/api/fork_views_statistics.py`); `frontend/ui/StatisticsSummary.jsx` (overview and Highlights) and `frontend/ui/StatisticsRankings.jsx` (Top Content, Top Interests and drill-down) and `frontend/ui/statisticsInterestRows.js` (interest merging and identical-studio consolidation); range, media, compare and refresh controls in `frontend/ui/StatisticsToolbar.jsx` (web bridge: `mountStatisticsSummary.jsx` and `src/static/js/date-range.js`; iOS system menus and rail: `expo/app/surfaces/StatisticsMenu.ios.jsx`); preferences form in `frontend/ui/StatisticsPreferences.jsx` with Expo trigger adapters `expo/app/surfaces/StatisticsPreferencesTrigger.jsx` and `expo/app/surfaces/StatisticsPreferencesTrigger.ios.jsx` | `docs/architecture/statistics-sync.md` |
+| Statistics | `src/app/statistics*.py` (pipeline), `src/app/stats_*.py` (sections), `src/app/statistics_goal_cards.py` (Highlights candidates), `frontend/ui/statisticsHighlightScope.js` (live Highlights selection), `src/app/statistics_rankings.py` (ranked activity, ratings and interest contributors), `src/app/statistics_trends.py` (Your Media Story observation discovery, scoring and selection, fed by the aggregator day walk through `TrendCollector`; diagnostics via the `diagnose_media_story` command), `src/app/statistics_scope.py` (server-side `media_type` projection of a range payload for both API read surfaces), `src/app/statistics_views.py` (web view and comparison labels and totals shared with `src/api/fork_views_statistics.py`); `frontend/ui/StatisticsSummary.jsx` (overview and Highlights) and `frontend/ui/StatisticsRankings.jsx` (Top Content, Top Interests and drill-down), `frontend/ui/StatisticsMediaStory.jsx` (Your Media Story featured observation and period rail) and `frontend/ui/statisticsInterestRows.js` (interest merging and identical-studio consolidation); range, media, compare and refresh controls in `frontend/ui/StatisticsToolbar.jsx` (web bridge: `mountStatisticsSummary.jsx` and `src/static/js/date-range.js`; iOS system menus and rail: `expo/app/surfaces/StatisticsMenu.ios.jsx`); preferences form in `frontend/ui/StatisticsPreferences.jsx` with Expo trigger adapters `expo/app/surfaces/StatisticsPreferencesTrigger.jsx` and `expo/app/surfaces/StatisticsPreferencesTrigger.ios.jsx` | `docs/architecture/statistics-sync.md` |
 | Discover | `src/app/discover/`, `src/app/discover_views.py`, `src/app/tasks_discover.py` | |
 | Writing plays and tracking state | `src/app/services/` (one module per write subject; `src/app/services/rewatch_actions.py` is the TV/season rewatch start/stop/cancel layer the web views and API share), `src/app/fork_services_*.py` (movie, episode, music, podcast and history writes the API shares), `src/app/save_views.py`, `src/app/track_actions.py` | `docs/architecture/watched-state-sync.md`, `docs/architecture/podcast-plays.md` |
 | Metadata providers | `src/app/providers/` (one module per provider; `src/app/providers/services.py` dispatches and owns the HTTP session) | `docs/architecture/outbound-fetch.md`, `docs/architecture/provider-credential-consumers.md` |
@@ -43,12 +61,15 @@ Django apps live under `src/`. Paths below are repository-relative.
 | Background tasks | `src/app/tasks.py`, `src/app/tasks_*.py`, `src/integrations/tasks/`, `src/lists/tasks.py`, `src/events/tasks.py`; queues in `src/config/celery.py` and `src/config/settings.py`; Statistics worker reverse routes in `src/app/statistics_urls.py` | `AGENTS.md` (queue rule under Local Commands) |
 | Request priority (what a person waits on goes before deferrable and background work) | `src/app/request_lanes.py`; `scripts/slow_disk_repro.py` reproduces slow-disk behaviour | `docs/architecture/request-priority.md` |
 | Calendar and release events | `src/events/` | `docs/architecture/calendar-reload.md` |
-| Lists and smart lists | `src/lists/` (`src/lists/smart_rules.py` for rules, `src/lists/views_*.py` by subject) | `docs/architecture/library-query.md` |
+| Lists and smart lists | `src/lists/` (`src/lists/smart_rules.py` for rules, `src/lists/sort_preferences.py` for saved default sorts, `src/lists/views_*.py` by subject) | `docs/architecture/library-query.md` |
+| Tags and favorites | `src/app/tag_views.py` (tag CRUD, per-item assignment and bulk actions), `src/app/favorites.py` (the reserved per-user Favorites tag and the heart state, for items and people via `PersonTag`), `src/api/fork_views_people.py` (person favorite and tag endpoints) | `docs/architecture/favorites.md` |
 | Home, settings and accounts | `src/users/` (`src/users/home_screen.py` for Home, `src/users/provider_views.py` for provider settings, `frontend/settings/HomeScreenEditor.jsx` and `frontend/settings/homeScreenModel.js` for the Home screen editor) | `docs/architecture/provider-settings.md` |
 | Permanent Floppy address and watch transport | `src/api/fork_views_identity.py` serves typed reads and owner actions. `src/app/services/identity_watches.py` retains the selected consumption. `src/integrations/playback_portable.py` restores individual private watches and their original addresses from an export. `src/app/services/sync_lock.py` publishes relationship corrections to affected viewers. | `docs/architecture/api-scopes.md` |
 | REST API | `src/api/` (endpoints in `src/api/fork_views_*.py`, routes in `src/api/fork_urls.py`); `src/api/fork_views_capabilities.py` builds `/api/v1/capabilities/` from the update validator, record models and import dispatch maps | `docs/architecture/api-scopes.md` |
+| Game franchises/collections (catalogue browsing) | `src/app/providers/igdb.py` (`game_group_profile`, `get_group_fields`), `src/app/game_group_views.py` (shared loader + web page + JSON contract), `src/api/fork_views_game_groups.py`, `src/app/tasks_game_groups.py` (membership backfill) | `docs/architecture/api-scopes.md` |
 | MCP server (stdio and hosted HTTP) | `mcp_server/floppy_mcp/` (`client.py` for the REST hop, `hosted.py` for per-request bearer authentication) | `mcp_server/README.md` |
 | REST change feeds and playback write receipts | `src/api/fork_views_sync.py` serves watched and progress feeds and records client checkpoints. `src/api/idempotency.py` handles receipt-backed playback and scrobble requests. | `docs/architecture/api-scopes.md` |
+| Bundled MCP server and first-party Agent Skill | `mcp_server/floppy_mcp/server.py` exposes the agent-shaped tools; `mcp_server/floppy_mcp/skill.py` advertises the SEP-2640 Skills extension and `mcp_server/floppy_mcp/skills/floppy-history/SKILL.md` is the canonical skill text it serves. | `mcp_server/README.md` |
 | SQLite, startup and process runtime | `src/config/` | `docs/architecture/sqlite-runtime-safety.md`, `docs/architecture/sqlite-startup.md` |
 | Django templates and template tags | `src/templates/`, `src/app/templatetags/`, `src/users/templatetags/` | `docs/ui/source-map.md` |
 | React UI (web) and Expo (native) | `frontend/` (shared components in `frontend/ui/`), `expo/` | `docs/architecture/ui-modernization.md`, `docs/ui/component-register.md` |
@@ -85,9 +106,16 @@ Django apps live under `src/`. Paths below are repository-relative.
   `history_cache_utils.py` (History cache keys), `stats_utils.py` (Statistics
   values), `metadata_utils.py` (storing provider metadata on items),
   `video_helpers.py` (video plays API and YouTube imports),
-  `collection_helpers.py` (collection metadata), `cache_utils.py` (view-cache
+  `collection_helpers.py` (collection metadata, known game platform options), `cache_utils.py` (view-cache
   keys and clearing). `src/app/helpers.py` takes small value and request
   helpers with no narrower subject. Do not add a new `utils` module.
+- **Jellyfin collection copies.** `src/integrations/jellyfin_collection.py`
+  stores each version of a Jellyfin item as one collection copy with its media
+  info, linked through `CollectionEntrySource`;
+  `src/integrations/tasks/_jellyfin_collection.py` runs it after `ItemAdded`
+  and, after a removal, checks which of a title's other versions are gone.
+  Stream values become the edit form's labels in `collection_av_labels`
+  (`src/app/collection_helpers.py`), the mapping other servers should reuse.
 - **YouTube history sync.** `src/integrations/youtube_history_api.py` (session
   cookie client and page parser), `src/integrations/imports/youtube_history.py`
   (plays, backfill and back-off) and `src/integrations/youtube_views.py`
@@ -257,15 +285,12 @@ See `frontend/ui/CalendarLinks.jsx` for responsive switches and `frontend/ui/Lis
 
 ### Browse sheets
 
-Use `renderBrowseSheet` in `expo/app/components/AdaptivePresentationSheet.jsx` for native list, progress and copy dialogs. Read panels use sheet scrolling. Editors provide their own scroll view and footer. Keep the action and dismissal callbacks in the feature.
+Use `renderBrowseSheet` in `expo/app/components/AdaptivePresentationSheet.jsx` for native list, progress, copy and rating dialogs. Read panels use sheet scrolling. Editors pass the toolbar contract (`cancelLabel`, `primaryAction`, `dismissGuarded`, `onRequestClose`) and provide their own bounded scroll view. Keep the action and dismissal callbacks in the feature.
 
-Custom scores use `frontend/ui/RatingCriteriaSheet.jsx` in detail and tracking. Preferences edits their scale with `frontend/ui/RatingScaleEditor.jsx`. Both use RatingSheet for actions. Expo passes `renderRatingSheet` from `expo/app/components/AdaptivePresentationSheet.jsx` for host geometry, system dismissal and keyboard scrolling.
+Custom scores use `frontend/ui/RatingCriteriaSheet.jsx` in detail and tracking. Preferences edits their scale with `frontend/ui/RatingScaleEditor.jsx`. Both frame through RatingSheet: Expo passes `renderBrowseSheet` as `renderSheet` for the editor toolbar, rail actions and guarded dismissal; the browser mounts fall back to the shared `Dialog`. Read-only Statistics/List Information panels keep RatingSheet's card host.
 
-MusicScreen owns remote writes and request lifetimes. `expo/app/components/MusicParts.jsx` adapts music, track and podcast editors to AdaptiveEditorSheet. Use `frontend/ui/PodcastEpisodeManager.jsx` for both web and Expo manual episode management and `frontend/ui/DetailChildren.jsx` for activity history. The shared episode form uses server field names. The Expo request adapter accepts these alongside existing mapped values.
+### Mobile Grid
 
-Use EditorActions in `frontend/ui/MediaCardFormControls.jsx` for editor submission
-and ManagementRow in `frontend/ui/GroupedRows.jsx` for a primary row action and
-contextual alternatives. Music tracking is a field model for `frontend/ui/TrackForm.jsx`.
-The date control and time panel share `frontend/ui/TrackDateRow.jsx` and
-`frontend/ui/trackDatePanels.jsx`. See `docs/agents/pr_screenshots.md` for the
-production-shell examples in `expo/app/routes/music-preview.jsx`.
+Use `libraryGridLayout` in `frontend/ui/mediaCardSizing.js`. The browser preference observer lives in `frontend/ui/shelfWidth.web.js` and the account reader in `expo/app/data/useMobileGridLayout.js`. See the [layout register](../ui/component-register.md#choosing-a-card-layout) for consumers.
+
+Browse card sizing lives in `frontend/ui/mediaCardSizing.js`. Pass the window for the layout breakpoint and the measured usable pane for card arithmetic. `MediaCardSlot` subtracts flattened Screen content padding once for a virtualized Library. Grouped Library, ListResults and CollectionBrowser measure inside that padding.

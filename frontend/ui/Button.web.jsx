@@ -1,5 +1,6 @@
 import React from 'react';
 import { Icon } from './Icon';
+import { Spinner } from './Spinner';
 
 function buttonClasses({ tone, small, auto, flat, danger, secondary }) {
   let classes = 'ui-button';
@@ -31,6 +32,7 @@ export function Button({
   attrs = {},
   onPress,
   busy = false,
+  pendingLabel,
   width,
   size,
   accessibilityLabel,
@@ -48,8 +50,14 @@ export function Button({
     secondary,
   });
   const content = children ?? label;
-  const shown = busy && typeof content === 'string' ? '…' : content;
-  const body = icon ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375em' }}>
+  // Pending keeps the resting label (or an explicit pending label) beside a
+  // spinner; the accessible name below stays the resting label.
+  const shown = busy && typeof pendingLabel === 'string' ? pendingLabel : content;
+  const spinnerColor = ['primary', 'danger-solid', 'danger-deep'].includes(tone) ? '#ffffff' : 'currentColor';
+  const body = busy ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375em' }}>
+    <Spinner size={size === 'sm' ? 12 : 14} color={spinnerColor} />
+    {shown}
+  </span> : icon ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375em' }}>
     <span style={{ display: 'inline-flex', fontSize: '1em' }}><Icon spec={icon} /></span>
     {shown}
   </span> : shown;
@@ -72,6 +80,18 @@ export function Button({
     ...attrs,
     ...rest,
   };
+  // The spinner is visual feedback. Keep the full name available to screen readers.
+  if (busy) {
+    common['aria-busy'] = true;
+    common['aria-label'] ??= typeof content === 'string' ? content : label;
+  }
+  const blocked = disabled || busy || common.disabled;
+  if (href && blocked) {
+    // Anchors have no disabled attribute. Withhold navigation and action
+    // attributes while retaining the link's role and accessible name.
+    return <a role="link" aria-disabled="true" aria-busy={common['aria-busy']}
+      aria-label={common['aria-label']} className={common.className} style={common.style}>{body}</a>;
+  }
   if (href) return <a href={href} {...common}>{body}</a>;
-  return <button type={type} disabled={disabled} {...common}>{body}</button>;
+  return <button type={type} {...common} disabled={blocked} onClick={blocked ? undefined : common.onClick}>{body}</button>;
 }

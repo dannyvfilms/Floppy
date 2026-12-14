@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from './Icon';
+import { Spinner } from './Spinner';
 
 const defaultTones = {
   primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
@@ -16,13 +17,16 @@ export function Button({
   tone = 'primary',
   size: requestedSize,
   width = 'auto',
-  disabled = false,
+  disabled: unavailable = false,
   busy = false,
+  pendingLabel,
   onPress,
   accessibilityLabel,
   palette = {},
   icon,
 }) {
+  // Busy is a pending command, even when the caller has no other validation.
+  const disabled = unavailable || busy;
   const content = children ?? label;
   const size = requestedSize ?? palette.size ?? 'sm';
   // A palette may carry a tone object ({ background, pressed, ... }) under the tone's name. The app palette also
@@ -37,6 +41,12 @@ export function Button({
   const colors = (custom && typeof custom === 'object' && custom.background !== undefined ? custom : null)
     || themedSurface || defaultTones[tone] || defaultTones.primary;
   const text = typeof content === 'string' ? content : null;
+  // Pending keeps the resting label (or an explicit pending label such as
+  // "Saving…") beside a spinner instead of replacing it with an ellipsis.
+  // The accessible name stays the resting label, with busy announced through
+  // accessibilityState. Callers that need a stable layout use full-width
+  // buttons in a flex row, where the spinner slot cannot shift neighbours.
+  const shown = busy && typeof pendingLabel === 'string' ? pendingLabel : text;
   const large = size === 'lg';
   return <Pressable
     accessibilityRole="button"
@@ -61,10 +71,11 @@ export function Button({
       focused && palette.focusStyle,
     ]}>
     <View style={styles.content}>
-      {icon ? <View style={[styles.icon, { color: colors.text, fontSize: size === 'sm' ? 14 : 16 }]}>
-        <Icon spec={icon} color={colors.text} />
-      </View> : null}
-      {text === null ? content : <Text style={[styles.label, { color: colors.text, fontSize: large ? 16 : size === 'sm' ? 13 : 14, lineHeight: large ? 24 : undefined }]}>{busy ? '…' : text}</Text>}
+      {busy ? <Spinner size={large ? 16 : size === 'sm' ? 12 : 14} color={colors.text} />
+        : icon ? <View style={[styles.icon, { color: colors.text, fontSize: size === 'sm' ? 14 : 16 }]}>
+          <Icon spec={icon} color={colors.text} />
+        </View> : null}
+      {text === null ? content : <Text style={[styles.label, { color: colors.text, fontSize: large ? 16 : size === 'sm' ? 13 : 14, lineHeight: large ? 24 : undefined }]}>{shown}</Text>}
     </View>
   </Pressable>;
 }

@@ -382,6 +382,18 @@ class StatisticsOverviewView(drf_views.APIView):
         for entry in ranked_rows:
             if entry["image"].startswith("/"):
                 entry["image"] = request.build_absolute_uri(entry["image"])
+        # Media Story artwork follows the same rule as ranking rows.
+        story_rows = []
+        for observations in (statistics.get("media_story") or {}).get("byScope", {}).values():
+            for observation in observations or []:
+                if observation.get("representative"):
+                    story_rows.append(observation["representative"])
+                story_rows.extend(observation.get("contributors") or [])
+                story_rows.extend(observation.get("artworkCandidates") or [])
+        for row in story_rows:
+            for field in ("image", "landscape"):
+                if isinstance(row.get(field), str) and row[field].startswith("/"):
+                    row[field] = request.build_absolute_uri(row[field])
         return Response(
             {
                 "range": {

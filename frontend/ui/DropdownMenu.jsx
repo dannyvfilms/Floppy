@@ -62,20 +62,36 @@ function DropdownMenuContent({ onClose, children, palette, closeLabel, anchor, e
 // draw it, so their size, spacing, colours and hover match. The row owns its colours (text, muted detail and
 // the surface-muted hover/selected background) and reads them from the caller's palette; a caller only adds
 // `danger` for a destructive row. `icon` is an already-rendered node (each platform supplies its own glyph).
-export function DropdownItem({ label, icon, detail, chevron = false, checked = false, selected = false, disabled = false, danger = false, onPress, palette,
-  numberOfLines, accessibilityRole = 'menuitem', testID }) {
+//
+// Slots, left to right, each a separate semantic position the row owns (never the caller):
+//   selection gutter | icon slot | label | secondary value | disclosure chevron
+// `selectionGutter` reserves the gutter and draws the checkmark in it when `checked`. Pass it on EVERY peer
+// row of a group of values (see `dropdownRowLayout`), including when none is checked, so a row's label does not
+// move when it is selected. `iconSlot` reserves the icon slot the same way; a row without an `icon` draws
+// `fallbackIcon` there. The secondary value and the chevron are trailing: the chevron is always the last thing.
+// Without `selectionGutter` a checked row keeps the legacy trailing checkmark (existing consumers, to be moved).
+export function DropdownItem({ label, icon, fallbackIcon, detail, description, chevron = false, checked = false, selected = false, disabled = false, danger = false, onPress, palette,
+  numberOfLines, accessibilityRole = 'menuitem', testID, selectionGutter = false, iconSlot = false }) {
   const color = danger ? palette.danger : palette.textSecondary;
   const checkable = accessibilityRole === 'checkbox' || accessibilityRole === 'radio';
+  const leading = icon || (iconSlot ? fallbackIcon : null);
   return <Pressable accessibilityRole={accessibilityRole} accessibilityLabel={label}
     aria-checked={checkable ? checked : undefined}
     accessibilityState={{ disabled, selected, ...(checkable ? { checked } : {}) }} disabled={disabled} onPress={onPress} testID={testID}
     style={({ hovered, pressed }) => [styles.item, (hovered || pressed || selected) && !disabled && { backgroundColor: palette.surfaceMuted },
       disabled && { opacity: 0.5 }]}>
-    {icon || null}
-    <Text numberOfLines={numberOfLines} style={[styles.itemText, { color }]}>{label}</Text>
+    {selectionGutter ? <View accessible={false} style={styles.gutter}>
+      {checked ? <Text accessible={false} style={[styles.check, { color: palette.accent || palette.textSecondary }]}>✓</Text> : null}
+    </View> : null}
+    {iconSlot ? <View accessible={false} style={styles.iconSlot}>{leading}</View> : leading}
+    {description ? <View style={styles.itemBody}>
+      <Text numberOfLines={numberOfLines} style={[styles.itemText, { color }]}>{label}</Text>
+      {/* A second line for facts too long to trail the label (a release's date, country and format). */}
+      <Text style={[styles.itemDetail, { color: palette.textMuted }]}>{description}</Text>
+    </View> : <Text numberOfLines={numberOfLines} style={[styles.itemText, { color }]}>{label}</Text>}
     {detail ? <Text style={[styles.itemDetail, { color: palette.textMuted }]}>{detail}</Text> : null}
-    {checked ? <Text accessible={false} style={[styles.itemDetail, { color: palette.accent || palette.textSecondary }]}>✓</Text> : null}
-    {chevron ? <Text accessible={false} style={[styles.chevron, { color: palette.textMuted }]}>›</Text> : null}
+    {checked && !selectionGutter ? <Text accessible={false} style={[styles.itemDetail, { color: palette.accent || palette.textSecondary }]}>✓</Text> : null}
+    {chevron ? <Text accessible={false} style={[styles.chevron, !detail && styles.chevronTrailing, { color: palette.textMuted }]}>›</Text> : null}
   </Pressable>;
 }
 
@@ -108,9 +124,14 @@ export function DropdownHeading({ children, palette }) {
 const styles = StyleSheet.create({
   item: { flexDirection: 'row', alignItems: 'center', gap: DROPDOWN.itemGap,
     paddingHorizontal: DROPDOWN.itemPaddingHorizontal, paddingVertical: DROPDOWN.itemPaddingVertical },
+  itemBody: { flex: 1, minWidth: 0, gap: 2 },
   itemText: { flexShrink: 1, fontSize: DROPDOWN.fontSize },
   itemDetail: { marginLeft: 'auto', fontSize: 12 },
-  chevron: { fontSize: 16, lineHeight: 18 },
+  chevron: { fontSize: 16, lineHeight: 18, width: DROPDOWN.chevronSlot, textAlign: 'right' },
+  chevronTrailing: { marginLeft: 'auto' },
+  gutter: { width: DROPDOWN.selectionGutter, alignItems: 'center', justifyContent: 'center' },
+  check: { fontSize: 14, fontWeight: '700' },
+  iconSlot: { width: DROPDOWN.iconSlot, height: DROPDOWN.iconSlot, alignItems: 'center', justifyContent: 'center' },
   field: { gap: 4, paddingHorizontal: DROPDOWN.itemPaddingHorizontal, paddingVertical: 4 },
   fieldLabel: { fontSize: 12 },
   input: { minHeight: 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, fontSize: DROPDOWN.fontSize },

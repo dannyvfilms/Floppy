@@ -1,5 +1,5 @@
 const DEFAULT_ZONES = {
-  sidebar: ['history', 'details', 'genres', 'studios', 'collection'],
+  sidebar: ['history', 'details', 'genres', 'studios', 'game_groups', 'collection'],
   content: ['notes', 'related', 'seasons', 'episodes', 'cast', 'crew', 'recommendations', 'game_lengths'],
 };
 
@@ -109,6 +109,14 @@ export function detailSecondaryModel(payload = {}, { formatDate = value => Strin
     facts,
     promoted,
     studios,
+    franchises: (secondary.franchises_linked || []).map(group => ({
+      kind: 'franchise', source: group.source || '', id: String(group.id || ''),
+      name: group.name || '', label: group.name || unknown, href: group.href || '',
+    })),
+    collections: (secondary.collections_linked || []).map(group => ({
+      kind: 'collection', source: group.source || '', id: String(group.id || ''),
+      name: group.name || '', label: group.name || unknown, href: group.href || '',
+    })),
     platformCounts: secondary.platform_counts || {},
     watchProviders: secondary.watch_providers ?? null,
     watchProviderRegion: secondary.watch_provider_region ?? 'UNSET',

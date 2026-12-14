@@ -1,4 +1,4 @@
-import { AdaptiveEditorSheet, renderBrowseSheet } from './AdaptivePresentationSheet';
+import { AdaptivePresentationSheet, renderBrowseSheet } from './AdaptivePresentationSheet';
 import React, { useEffect, useState } from 'react';
 import {
   Image,
@@ -12,9 +12,10 @@ import { Badge } from '../../../frontend/ui/Badge';
 import { Button } from '../../../frontend/ui/Button';
 import { GroupedRow, RowGroup } from '../../../frontend/ui/GroupedRows';
 import { TrackDateRow } from '../../../frontend/ui/TrackDateRow';
-import { SelectOption } from '../../../frontend/ui/SelectField';
+import { DropdownItem } from '../../../frontend/ui/DropdownMenu';
+import { ConfirmDialog } from '../../../frontend/settings/ConfirmDialog';
+import { RatingSheet } from '../../../frontend/ui/RatingSheet';
 import { TrackForm } from '../../../frontend/ui/TrackForm';
-import { EditorActions } from '../../../frontend/ui/MediaCardFormControls';
 import { renderMonthYearWheels, renderTimeWheels } from '../surfaces/TrackDatePanels';
 import { renderSelectRowPicker } from '../surfaces/SelectRowPicker';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
@@ -22,6 +23,7 @@ import { musicTrackRowModel, podcastEpisodeRowModel } from '../../../frontend/ui
 import { MarkdownNotes } from '../../../frontend/ui/MarkdownNotes';
 import { MarkdownPreview } from '../../../frontend/ui/MarkdownPreview';
 import { MusicAlbumGrid } from '../../../frontend/ui/MusicAlbumCard';
+import { EditorActions, FormError, FormStatus } from '../../../frontend/ui/MediaCardFormControls';
 import { MusicRelationCard } from '../../../frontend/ui/MusicRelationCard';
 import { ProgressBar } from '../../../frontend/ui/ProgressBar';
 import { RatingChip } from '../../../frontend/ui/RatingChip';
@@ -663,37 +665,36 @@ export function BrowseList({ rows, loading, error, emptyTitle, emptyCopy, onOpen
 
 // Releases (editions) of an album; picking one stores it for this account.
 export function ReleasePickerModal({ open, title, state, onSelect, onClose }) {
-  return <SheetModal open={open} title={title} subtitle="Choose the release whose tracklist to use" onClose={onClose}>
-    {state.loading ? <Text style={styles.emptyText}>Loading releases…</Text> : null}
-    {state.error ? <Text style={styles.emptyText}>{state.error}</Text> : null}
-    {!state.loading && !state.error && !state.releases.length
-      ? <Text style={styles.emptyText}>No releases found for this album.</Text> : null}
-    {state.releases.map(release => <SelectOption key={release.id} label={release.title}
-      detail={release.detail} selectedLabel="In use" checked={release.id === state.selectedId}
-      disabled={state.saving} palette={{ ...palette, radius: radius.md }} onPress={() => onSelect(release)} />)}
-  </SheetModal>;
+  return renderBrowseSheet({ open, title, subtitle: 'Choose the release whose tracklist to use',
+    subtitleColor: palette.textMuted, onClose, children: <>
+      {state.loading ? <FormStatus message="Loading releases…" tone="loading" palette={palette} /> : null}
+      {state.error ? <FormError message={state.error} palette={palette} /> : null}
+      {!state.loading && !state.error && !state.releases.length
+        ? <FormStatus message="No releases found for this album." palette={palette} /> : null}
+      {state.releases.length ? <RowGroup palette={palette}>
+        {state.releases.map(release => <DropdownItem key={release.id} label={release.title}
+          description={release.detail} accessibilityRole="radio" selectionGutter
+          checked={release.id === state.selectedId} disabled={state.saving} palette={palette}
+          onPress={() => onSelect(release)} />)}
+      </RowGroup> : null}
+    </> });
 }
 
 export function ManageEpisodesModal({ open, showTitle, state, onSave, onDelete, onClose, onRetry }) {
   return <PodcastEpisodeManager open={open} episodes={state.episodes} palette={palette}
     status={state.loading ? 'loading' : state.error ? 'error' : 'ready'} loadError={state.error}
     onSave={onSave} onDelete={onDelete} onClose={onClose} onRetry={onRetry}
-    renderSheet={props => <SheetModal {...props} subtitle={showTitle} />} />;
-}
-
-export function SheetModal({ actions, message, children, ...props }) {
-  return <AdaptiveEditorSheet {...props}
-    actions={actions ? <View style={styles.sheetActions}>{actions}</View> : null}>
-    {message ? <Text style={{ color: palette.text }}>{message}</Text> : null}
-    {children}
-  </AdaptiveEditorSheet>;
+    renderMonthYearWheels={renderMonthYearWheels} renderTimeWheels={renderTimeWheels}
+    renderSheet={props => renderBrowseSheet({ subtitle: showTitle, subtitleColor: palette.textMuted, ...props })} />;
 }
 
 export function MusicConfirmation({ open, title, message, onClose, onConfirm, label, destructive }) {
+  // Only a loss takes ConfirmDialog's destructive emphasis; a regular action asks in a short sheet.
+  if (destructive) return <ConfirmDialog visible={open} title={title} message={message} confirmLabel={label}
+    palette={palette} onCancel={onClose} onConfirm={onConfirm} />;
   return renderBrowseSheet({ open, title, onClose, children: <>
     <Text style={{ color: palette.text }}>{message}</Text>
-    <EditorActions label={label} cancelLabel="Cancel" palette={palette} destructive={destructive}
-      onCancel={onClose} onSubmit={onConfirm} />
+    <EditorActions label={label} cancelLabel="Cancel" palette={palette} onCancel={onClose} onSubmit={onConfirm} />
   </> });
 }
 
@@ -704,9 +705,8 @@ export function DateEntryModal({ open, title, subtitle, value, onChange, onClose
     setMode(null);
     onChange(next);
   }
-  return <SheetModal open={open} title={title} subtitle={subtitle} onClose={onClose}
-    actions={<EditorActions label={confirmLabel} cancelLabel="Cancel" palette={palette}
-      onCancel={onClose} onSubmit={onConfirm} disabled={!value} />}>
+  return <RatingSheet renderSheet={renderBrowseSheet} open={open} title={title} subtitle={subtitle}
+    palette={palette} primaryLabel={confirmLabel} primaryDisabled={!value} onPrimary={onConfirm} onClose={onClose}>
     <RowGroup palette={palette}>
       <TrackDateRow label="End" value={value && !value.includes('T') ? `${value}T12:00` : value} trackTime mode={mode} onModeChange={setMode}
         onChange={onChange} palette={palette} labels={dateTimeLabels}
@@ -718,7 +718,7 @@ export function DateEntryModal({ open, title, subtitle, value, onChange, onClose
       {suggestionDate ? <GroupedRow label="Release date" value={dateLabel(suggestionDate)}
         tone="accent" palette={palette} onPress={() => choose(suggestionDate)} /> : null}
     </RowGroup>
-  </SheetModal>;
+  </RatingSheet>;
 }
 
 // Music endpoints accept these three fields only. TrackForm owns their controls,
@@ -736,20 +736,26 @@ export function TrackingModal({ open, title, subtitle, status, score, notes, onC
   useEffect(() => {
     if (open) setDraft({ status, score, notes });
   }, [open, status, score, notes]);
-  return <AdaptiveEditorSheet open={open} title={title} subtitle={subtitle} onClose={onClose} scroll={false}>
-    <TrackForm model={musicTracking} embedded grouped showHeader={false} palette={palette}
-      values={draft} onChange={(name, value) => setDraft(current => ({ ...current, [name]: value }))}
-      onClose={onClose} MarkdownRenderer={MarkdownPreview} renderSelectPicker={renderSelectRowPicker}
-      onSubmit={values => onSave({ ...values, score: values.score == null || values.score === '' ? null : Number(values.score) })} />
-  </AdaptiveEditorSheet>;
+  // Framed like the main Tracking sheet: TrackForm owns the scrolling and its own Cancel and Save.
+  return <AdaptivePresentationSheet isPresented={open} title={title} subtitle={subtitle} titleColor={palette.text}
+    subtitleColor={palette.textMuted} containerColor={palette.sidebar} onDismiss={onClose} onClose={onClose}>
+    <View style={styles.trackingBody}>
+      <TrackForm model={musicTracking} embedded grouped showHeader={false} palette={palette}
+        values={draft} onChange={(name, value) => setDraft(current => ({ ...current, [name]: value }))}
+        onClose={onClose} MarkdownRenderer={MarkdownPreview} renderSelectPicker={renderSelectRowPicker}
+        onSubmit={values => onSave({ ...values, score: values.score == null || values.score === '' ? null : Number(values.score) })} />
+    </View>
+  </AdaptivePresentationSheet>;
 }
 
 export function NotesModal({ open, title, subtitle, value, error, onClose, onSave }) {
   const [draft, setDraft] = useState(value);
-  useEffect(() => { if (open) setDraft(value); }, [open, value]);
-  return <SheetModal open={open} title={title} subtitle={subtitle} onClose={onClose}
-    actions={<EditorActions label="Save notes" cancelLabel="Cancel" palette={palette}
-      onCancel={onClose} onSubmit={() => onSave(draft)} />}>
+  const [discarding, setDiscarding] = useState(false);
+  useEffect(() => { if (open) setDraft(value); setDiscarding(false); }, [open, value]);
+  const dirty = (draft || '') !== (value || '');
+  return <RatingSheet renderSheet={renderBrowseSheet} open={open} title={title} subtitle={subtitle}
+    palette={palette} primaryLabel="Save" onPrimary={() => onSave(draft)} dismissGuarded={dirty}
+    onClose={() => (dirty ? setDiscarding(true) : onClose())}>
     <MarkdownNotes grouped
       value={draft}
       onChangeText={setDraft}
@@ -760,7 +766,10 @@ export function NotesModal({ open, title, subtitle, value, error, onClose, onSav
       labels={markdownLabels}
       palette={{ ...palette, ...markdownPalette }}
       Preview={MarkdownPreview} />
-  </SheetModal>;
+    <ConfirmDialog visible={open && discarding} title="Discard changes?" message="Your changes have not been saved."
+      confirmLabel="Discard" cancelLabel="Keep Editing" palette={palette}
+      onCancel={() => setDiscarding(false)} onConfirm={() => { setDiscarding(false); onClose(); }} />
+  </RatingSheet>;
 }
 
 const styles = StyleSheet.create({
@@ -832,5 +841,5 @@ const styles = StyleSheet.create({
   browsePressed: { opacity: 0.8 },
   browseCopy: { flex: 1, minWidth: 0, gap: 2 },
   loadMore: { flexDirection: 'row', justifyContent: 'center', paddingTop: spacing.sm },
-  sheetActions: { padding: spacing.lg },
+  trackingBody: { flex: 1, paddingHorizontal: spacing.lg },
 });

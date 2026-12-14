@@ -6,6 +6,7 @@ from app import (
     cover_views,
     episode_order_views,
     floppy_identity_views,
+    game_group_views,
     history_views,
     media_details_views,
     progress_views,
@@ -80,6 +81,7 @@ urlpatterns = [
         name="toggle_pinned_provider",
     ),
     path("tags", views.tag_index, name="tag_index"),
+    path("tags/<int:tag_id>/people", views.tag_people, name="tag_people"),
     path("search", views.media_search, name="search"),
     path(
         "search/suggestions",
@@ -355,6 +357,18 @@ urlpatterns = [
         "studio/<source:source>/<str:studio_id>/<slug:name>",
         views.studio_detail,
         name="studio_detail",
+    ),
+    path(
+        "franchise/<source:source>/<str:group_id>/<slug:name>",
+        game_group_views.game_group_detail,
+        {"kind": "franchise"},
+        name="franchise_detail",
+    ),
+    path(
+        "collection/<source:source>/<str:group_id>/<slug:name>",
+        game_group_views.game_group_detail,
+        {"kind": "collection"},
+        name="collection_detail",
     ),
     path(
         "api/trakt-series-graph/<str:source>/<str:media_id>/",
@@ -637,6 +651,7 @@ urlpatterns = [
     ),
     path("tag_item_toggle", views.tag_item_toggle, name="tag_item_toggle"),
     path("tag_bulk_toggle", views.tag_bulk_toggle, name="tag_bulk_toggle"),
+    path("favorite_toggle", views.favorite_toggle, name="favorite_toggle"),
     path(
         "bulk/status",
         views.bulk_status_update,
@@ -656,6 +671,11 @@ urlpatterns = [
         "bulk/collection",
         views.bulk_collection_quick_add,
         name="bulk_collection_quick_add",
+    ),
+    path(
+        "bulk/delete",
+        views.bulk_delete,
+        name="bulk_delete",
     ),
     path("tag_create", views.tag_create, name="tag_create"),
     path("tag_delete", views.tag_delete, name="tag_delete"),

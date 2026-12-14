@@ -9,6 +9,7 @@ import MusicPreview from './music-preview';
 import RatingPreview from './rating-preview';
 import BrowsePreview from './browse-preview';
 import LibraryPreview from './library-preview';
+import GameGroupPreview from './game-group-preview';
 
 export default function Index() {
   // A theme change re-renders the whole app in place (new element, same
@@ -22,5 +23,6 @@ export default function Index() {
   if (['1', 'grouped', 'discover'].includes(process.env.EXPO_PUBLIC_SHEET_PREVIEW)) return <SheetPreview />;
   if (process.env.EXPO_PUBLIC_LIST_PREVIEW === '1') return <ListPreview />;
   if (process.env.EXPO_PUBLIC_LIBRARY_PREVIEW === '1') return <LibraryPreview />;
+  if (process.env.EXPO_PUBLIC_GAME_GROUP_PREVIEW) return <GameGroupPreview scene={process.env.EXPO_PUBLIC_GAME_GROUP_PREVIEW} />;
   return process.env.EXPO_PUBLIC_RAIL_PREVIEW === '1' ? <RailPreview /> : <App />;
 }

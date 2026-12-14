@@ -211,8 +211,8 @@ export function TrackForm({
   renderMonthYearWheels,
   renderTimeWheels,
   renderNumberWheel,
-  renderRatingSheet,
   MarkdownRenderer,
+  renderSheet,
 }) {
   const labels = { ...DEFAULT_LABELS, ...(suppliedLabels || {}) };
   const palette = { ...DEFAULT_PALETTE, ...(suppliedPalette || {}) };
@@ -567,7 +567,7 @@ export function TrackForm({
   const ratingField = (model?.fields || []).find(field => field.name === 'score' && field.ratingScale);
   const ratingSheet = ratingField ? <RatingCriteriaSheet open={ratingOpen} scale={ratingField.ratingScale}
     values={values} onChange={change} onClose={() => setRatingOpen(false)} onCancel={cancelRating} palette={palette}
-    renderWheel={renderNumberWheel} renderRatingSheet={renderRatingSheet} labels={labels.rating} subtitle={ratingField.ratingScale.name} /> : null;
+    renderWheel={renderNumberWheel} renderSheet={renderSheet} labels={labels.rating} subtitle={ratingField.ratingScale.name} /> : null;
 
   const generalBody = <View style={sidebar ? styles.generalSide : styles.stack}>
     {ratingSheet}

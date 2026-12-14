@@ -93,7 +93,7 @@ export function ListInformationPanel({
     </RowGroup> : null}
 
     {people.length ? <RowGroup title={translate('Shared with')} palette={palette} variant={variant}>
-      {people.map(person => <GroupedRow key={person.label} label={person.label}
+      {people.map(person => <GroupedRow key={person.label} label={person.label} multiline
         value={person.value} palette={palette} />)}
     </RowGroup> : null}
 

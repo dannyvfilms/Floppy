@@ -10,7 +10,6 @@ import {
 } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { Button } from './Button';
-import { SHELF_CARD_WIDTHS } from './HomeShelves';
 import { Icon } from './Icon';
 import { InsightFrame } from './InsightFrame';
 import { COMPACT_CARD_WIDTH } from './mediaCardSizing';
@@ -20,6 +19,7 @@ import { MediaCard } from './MediaCard';
 import { Rail } from './Rail';
 import { statisticsHighlightScope } from './statisticsHighlightScope';
 import { Tooltip } from './controls/Tooltip';
+import { CARD_GAP, HighlightCard, StatisticsMediaStory, statisticsCardWidth } from './StatisticsMediaStory';
 import { StatisticsRankings, StatisticsSectionHeading } from './StatisticsRankings';
 import { statisticsButtonPalette, StatisticsToolbar } from './StatisticsToolbar';
 
@@ -224,38 +224,6 @@ export function StatisticsHero({ model, labels, palette }) {
   </View>;
 }
 
-// The top cards and the Highlights rail take their width and gap from here, so
-// their columns line up and cut off at the same place.
-const CARD_GAP = 12;
-
-function statisticsCardWidth(model, rowWidth) {
-  return Math.min(model.highlightCardWidth || SHELF_CARD_WIDTHS.default, (rowWidth - CARD_GAP) / 2);
-}
-
-export function HighlightCard({ item, palette, onSelectHighlight, width }) {
-  const open = item.href && onSelectHighlight ? () => onSelectHighlight(item) : undefined;
-  const subtitle = [item.metric, item.subtitle].filter(Boolean);
-  const card = {
-    shape: 'poster',
-    mediaType: item.mediaType,
-    image: { src: item.image, source: 'primary' },
-    href: item.href,
-    title: item.title,
-    wrapTitle: true,
-    recommend: !item.href,
-    subtitleAlways: true,
-    lines: subtitle.length ? [{
-      clamp: true, dormant: true, parts: subtitle.map(text => ({ text })),
-      tooltip: subtitle.join(' · '),
-    }] : [],
-    cornerChips: [{ kind: 'text', position: 'top-left', text: item.label }],
-  };
-  return <View testID="stats-highlight-card">
-    <MediaCard model={card} variant="grid" width={width} readOnly
-      palette={{ ...palette, card: palette.surface }} onOpen={open} />
-  </View>;
-}
-
 export function StatisticsHighlights({ model, labels, palette, onSelectHighlight }) {
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
@@ -393,6 +361,7 @@ export function StatisticsActivityOverview({ model, labels, palette, onSelectHig
     <StatisticsHighlights model={model} labels={labels} palette={colors} onSelectHighlight={onSelectHighlight} />
     <StatisticsRankings model={model} palette={colors} Menu={Menu} renderSheet={renderRankingSheet}
       onOpenItem={onSelectHighlight} />
+    <StatisticsMediaStory model={model} labels={labels} palette={colors} />
   </View>;
 }
 
