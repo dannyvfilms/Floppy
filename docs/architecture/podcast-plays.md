@@ -50,7 +50,7 @@ the generic history API stay consistent.
 
 ## Readers
 
-History (`history_cache*`), Statistics (`stats_podcast`, `statistics_*`), the
+History (`history_cache*`), Statistics (`statistics_*`), the
 show page, the track modal and the activity timeline read `PodcastPlay`. The
 History entry key is the play id, which the History delete route takes.
 

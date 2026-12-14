@@ -8,12 +8,13 @@ from django.test import TestCase, tag
 from django.urls import reverse
 from django.utils import timezone
 
-from app import statistics
+from app import statistics, statistics_sync
 from app.helpers import minutes_to_hhmm
 from app.models import (
     TV,
     Anime,
     Episode,
+    Game,
     Item,
     MediaTypes,
     Movie,
@@ -1053,210 +1054,94 @@ class StatisticsTests(TestCase):
         self.assertEqual(current_streak, 0)
         self.assertEqual(longest_streak, 0)
 
-    def test_get_top_played_media(self):
-        """Test the get_top_played_media function."""
-        # Test with empty user media
-        empty_user_media = {}
-        result = statistics.get_top_played_media(empty_user_media, None, None)
-        self.assertEqual(result, {})
 
-        # Test with non-existent media types
-        user_media = {"anime": MagicMock()}
-        user_media["anime"].exists.return_value = False
-        result = statistics.get_top_played_media(user_media, None, None)
-        self.assertEqual(result, {})
+class LiveStatisticsTestCase(TestCase):
+    """Aggregate a user's plays the way the Statistics page does."""
 
-    def test_get_top_played_media_aggregates_movie_repeats(self):
-        """Ensure repeated movie plays are aggregated into a single entry."""
+    def setUp(self):
+        cache.clear()
+        self.user = get_user_model().objects.create_user(
+            username="live-stats-user",
+            password="password",
+        )
+        self.now = timezone.make_aware(datetime.datetime(2025, 10, 20, 12))
 
-        class FakeQuerySet(list):
-            def exists(self):
-                return bool(self)
-
-        start_date = timezone.make_aware(datetime.datetime(2025, 1, 1))
-        end_date = timezone.make_aware(datetime.datetime(2025, 12, 31, 23, 59, 59))
-
-        movie_item = SimpleNamespace(
-            id=42,
-            runtime_minutes=106,
-            title="Cars 2",
-            media_type=MediaTypes.MOVIE.value,
-            image="https://example.com/cars2.jpg",
-            media_id="557",
-            source=Sources.TMDB.value,
+    def _item(self, media_type, media_id, **fields):
+        return Item.objects.create(
+            media_id=media_id,
+            source=Sources.MANUAL.value,
+            media_type=media_type,
+            title=media_id,
+            **fields,
         )
 
-        def make_movie_instance(day):
-            end_dt = timezone.make_aware(datetime.datetime(2025, 5, day, 12, 0, 0))
-            return SimpleNamespace(
-                item=movie_item,
-                end_date=end_dt,
-                start_date=end_dt - datetime.timedelta(hours=2),
-                created_at=end_dt - datetime.timedelta(days=1),
+    def _statistics(self):
+        return statistics_sync._aggregate_range(self.user, "All Time", 0)
+
+
+class TopPlayedStatisticsTests(LiveStatisticsTestCase):
+    """Repeat plays of one title are a single Top Played entry."""
+
+    def test_movie_repeats_are_one_entry(self):
+        repeated = self._item(
+            MediaTypes.MOVIE.value, "repeated", runtime_minutes=106
+        )
+        other = self._item(MediaTypes.MOVIE.value, "other", runtime_minutes=150)
+        for item, days_ago in ((repeated, 3), (repeated, 2), (other, 9)):
+            Movie.objects.create(
+                user=self.user,
+                item=item,
                 status=Status.COMPLETED.value,
+                end_date=self.now - datetime.timedelta(days=days_ago),
             )
 
-        first_play = make_movie_instance(6)
-        second_play = make_movie_instance(7)
+        top = self._statistics()["top_played"]["movie"]
 
-        other_movie_item = SimpleNamespace(
-            id=43,
-            runtime_minutes=150,
-            title="Another Movie",
-            media_type=MediaTypes.MOVIE.value,
-            image="https://example.com/other.jpg",
-            media_id="558",
-            source=Sources.TMDB.value,
+        self.assertEqual(
+            [
+                (row["media"].item_id, row["play_count"], row["total_time_minutes"])
+                for row in top
+            ],
+            [(repeated.id, 2, 212), (other.id, 1, 150)],
         )
-        other_movie = SimpleNamespace(
-            item=other_movie_item,
-            end_date=timezone.make_aware(datetime.datetime(2025, 1, 5, 20, 0, 0)),
-            start_date=timezone.make_aware(datetime.datetime(2025, 1, 5, 18, 0, 0)),
-            created_at=timezone.make_aware(datetime.datetime(2025, 1, 4, 18, 0, 0)),
-            status=Status.COMPLETED.value,
-        )
+        self.assertEqual(top[0]["formatted_duration"], minutes_to_hhmm(212))
 
-        user_media = {"movie": FakeQuerySet([first_play, second_play, other_movie])}
-
-        result = statistics.get_top_played_media(user_media, start_date, end_date)
-
-        self.assertIn("movie", result)
-        self.assertEqual(len(result["movie"]), 2)
-
-        top_movie = result["movie"][0]
-        self.assertIs(top_movie["media"], second_play)
-        self.assertEqual(top_movie["play_count"], 2)
-        self.assertEqual(top_movie["total_time_minutes"], 212)
-        self.assertEqual(top_movie["formatted_duration"], minutes_to_hhmm(212))
-        self.assertEqual(top_movie["last_activity"], second_play.end_date)
-
-        second_entry = result["movie"][1]
-        self.assertIs(second_entry["media"], other_movie)
-        self.assertEqual(second_entry["play_count"], 1)
-        self.assertEqual(second_entry["total_time_minutes"], 150)
-
-    def test_get_top_played_media_aggregates_game_sessions(self):
-        """Ensure game sessions for the same title are aggregated into a single entry."""
-
-        class FakeQuerySet(list):
-            def exists(self):
-                return bool(self)
-
-        start_date = timezone.make_aware(datetime.datetime(2025, 10, 1))
-        end_date = timezone.make_aware(datetime.datetime(2025, 12, 31, 23, 59, 59))
-
-        game_item = SimpleNamespace(
-            id=101,
-            title="Ghost of Yotei",
-            media_type=MediaTypes.GAME.value,
-            image="https://example.com/ghost.jpg",
-            media_id="999",
-            source=Sources.IGDB.value,
-        )
-
-        def make_game_session(day, minutes):
-            start_dt = timezone.make_aware(datetime.datetime(2025, 10, day, 12, 0, 0))
-            end_dt = start_dt
-            return SimpleNamespace(
-                item=game_item,
-                start_date=start_dt,
-                end_date=end_dt,
-                created_at=start_dt - datetime.timedelta(days=1),
-                progress=minutes,
+    def test_game_sessions_are_one_entry_averaged_over_days_played(self):
+        game = self._item(MediaTypes.GAME.value, "sessions")
+        # Two sessions on one day and one on another: two days played.
+        for days_ago, minutes in ((5, 105), (5, 60), (4, 45)):
+            played_at = self.now - datetime.timedelta(days=days_ago)
+            Game.objects.create(
+                user=self.user,
+                item=game,
                 status=Status.IN_PROGRESS.value,
+                start_date=played_at,
+                end_date=played_at,
+                progress=minutes,
             )
 
-        first_session = make_game_session(15, 120)
-        second_session = make_game_session(16, 60)
+        data = self._statistics()
 
-        other_game_item = SimpleNamespace(
-            id=102,
-            title="Other Game",
-            media_type=MediaTypes.GAME.value,
-            image="https://example.com/other.jpg",
-            media_id="998",
-            source=Sources.IGDB.value,
-        )
-        other_game = SimpleNamespace(
-            item=other_game_item,
-            start_date=timezone.make_aware(datetime.datetime(2025, 11, 1, 12, 0, 0)),
-            end_date=timezone.make_aware(datetime.datetime(2025, 11, 1, 12, 0, 0)),
-            created_at=timezone.make_aware(datetime.datetime(2025, 10, 30, 12, 0, 0)),
-            progress=90,
+        (top,) = data["top_played"]["game"]
+        self.assertEqual(top["total_time_minutes"], 210)
+        self.assertEqual(top["play_count"], 3)
+        (average,) = data["game_consumption"]["top_daily_average_games"]
+        self.assertEqual(average["daily_average_minutes"], 105)
+
+    def test_game_session_without_start_date_still_has_a_daily_average(self):
+        game = self._item(MediaTypes.GAME.value, "end-only")
+        Game.objects.create(
+            user=self.user,
+            item=game,
             status=Status.IN_PROGRESS.value,
-        )
-
-        user_media = {"game": FakeQuerySet([first_session, second_session, other_game])}
-
-        result = statistics.get_top_played_media(user_media, start_date, end_date)
-
-        self.assertIn("game", result)
-        self.assertEqual(len(result["game"]), 2)
-
-        top_game = result["game"][0]
-        self.assertIs(top_game["media"], second_session)
-        self.assertEqual(top_game["play_count"], 2)
-        self.assertEqual(top_game["total_time_minutes"], 180)
-        self.assertEqual(top_game["formatted_duration"], minutes_to_hhmm(180))
-
-
-class GameDailyAverageTests(TestCase):
-    def test_daily_average_uses_unique_days(self):
-        game_item = SimpleNamespace(
-            id=201,
-            title="Dispatch",
-            media_type=MediaTypes.GAME.value,
-            image="https://example.com/dispatch.jpg",
-            media_id="disp",
-            source=Sources.IGDB.value,
-        )
-
-        session_dt = timezone.make_aware(datetime.datetime(2025, 12, 29, 12, 0, 0))
-        first_session = SimpleNamespace(
-            item=game_item,
-            start_date=session_dt,
-            end_date=session_dt,
-            created_at=session_dt,
-            progress=105,
-        )
-        second_session = SimpleNamespace(
-            item=game_item,
-            start_date=session_dt,
-            end_date=session_dt,
-            created_at=session_dt,
-            progress=60,
-        )
-
-        result = statistics._collect_game_data(
-            [first_session, second_session], None, None
-        )
-
-        self.assertEqual(len(result), 1)
-        self.assertAlmostEqual(result[0]["daily_average"], 165 / 60)
-
-    def test_daily_average_handles_missing_start_date(self):
-        game_item = SimpleNamespace(
-            id=202,
-            title="Dispatch",
-            media_type=MediaTypes.GAME.value,
-            image="https://example.com/dispatch.jpg",
-            media_id="disp2",
-            source=Sources.IGDB.value,
-        )
-
-        session_dt = timezone.make_aware(datetime.datetime(2025, 12, 29, 18, 0, 0))
-        session = SimpleNamespace(
-            item=game_item,
-            start_date=None,
-            end_date=session_dt,
-            created_at=session_dt,
+            end_date=self.now,
             progress=90,
         )
 
-        result = statistics._collect_game_data([session], None, None)
+        data = self._statistics()
 
-        self.assertEqual(len(result), 1)
-        self.assertAlmostEqual(result[0]["daily_average"], 90 / 60)
+        (average,) = data["game_consumption"]["top_daily_average_games"]
+        self.assertEqual(average["daily_average_minutes"], 90)
 
 
 class ConsumptionStatisticsTests(TestCase):
@@ -1328,6 +1213,7 @@ class ConsumptionStatisticsTests(TestCase):
             source=Sources.TMDB.value,
             media_type=MediaTypes.MOVIE.value,
             title="Aggregation Movie",
+            runtime_minutes=120,
         )
         Movie.objects.create(
             user=self.user,
@@ -1343,80 +1229,20 @@ class ConsumptionStatisticsTests(TestCase):
         )
         cache.clear()
 
-    @tag("network")
-    def test_consumption_stats_aggregation(self):
-        """TV/movie consumption helpers should return expected totals and chart data."""
-        with patch(
-            "app.stats_time._get_media_metadata_for_statistics",
-        ) as metadata_mock:
-            metadata_mock.return_value = {"runtime": "2h"}
-            user_media, _ = statistics.get_user_media(
-                self.user,
-                self.start_date,
-                self.end_date,
-            )
-            minutes_per_type = statistics.calculate_minutes_per_media_type(
-                user_media,
-                self.start_date,
-                self.end_date,
-            )
+    def test_consumption_totals_and_charts(self):
+        """TV and movie hours, plays and yearly and monthly charts."""
+        data = statistics_sync._aggregate_range(self.user, "All Time", 0)
 
-            tv_stats = statistics.get_tv_consumption_stats(
-                user_media,
-                self.start_date,
-                self.end_date,
-                minutes_per_type,
-            )
-            movie_stats = statistics.get_movie_consumption_stats(
-                user_media,
-                self.start_date,
-                self.end_date,
-                minutes_per_type,
-            )
-
-        self.assertEqual(tv_stats["plays"]["total"], 2)
-        self.assertAlmostEqual(tv_stats["hours"]["total"], 1.5, places=2)
-        self.assertEqual(
-            tv_stats["charts"]["by_year"]["labels"], [str(self.end_date.year)]
-        )
-        self.assertEqual(
-            tv_stats["charts"]["by_year"]["datasets"][0]["data"],
-            [2],
-        )
-
-        tv_month_data = tv_stats["charts"]["by_month"]["datasets"][0]["data"]
-        self.assertEqual(
-            tv_month_data[self.end_date.month - 1],
-            2,
-        )
-
-        self.assertEqual(movie_stats["plays"]["total"], 2)
-        self.assertAlmostEqual(movie_stats["hours"]["total"], 4.0, places=2)
-        self.assertEqual(
-            movie_stats["charts"]["by_year"]["labels"], [str(self.end_date.year)]
-        )
-        self.assertEqual(
-            movie_stats["charts"]["by_year"]["datasets"][0]["data"],
-            [2],
-        )
-
-    def test_tv_consumption_stats_without_precomputed_minutes(self):
-        """TV consumption should infer minutes without needing a precomputed map."""
-        user_media, _ = statistics.get_user_media(
-            self.user,
-            self.start_date,
-            self.end_date,
-        )
-
-        tv_stats = statistics.get_tv_consumption_stats(
-            user_media,
-            self.start_date,
-            self.end_date,
-            minutes_per_type=None,
-        )
-
-        self.assertEqual(tv_stats["plays"]["total"], 2)
-        self.assertAlmostEqual(tv_stats["hours"]["total"], 1.5, places=2)
+        for key, hours in (("tv_consumption", 1.5), ("movie_consumption", 4.0)):
+            with self.subTest(key=key):
+                consumption = data[key]
+                self.assertEqual(consumption["plays"]["total"], 2)
+                self.assertAlmostEqual(consumption["hours"]["total"], hours)
+                for chart in ("by_year", "by_month"):
+                    self.assertEqual(
+                        sum(consumption["charts"][chart]["datasets"][0]["data"]),
+                        2,
+                    )
 
     def test_statistics_view_includes_consumption_context(self):
         """Statistics view should include the consumption breakdown data."""
@@ -1553,8 +1379,6 @@ class GroupedAnimeStatisticsTests(TestCase):
         return statistics.get_user_media(self.user, self.start_date, self.end_date)
 
     def test_rating_statistics_exclude_unrated_anime_but_keep_explicit_zero(self):
-        from app import statistics_sync
-
         cache.clear()
         scores = ((None, True), (None, False), (0, True), (8, False))
         for index, (score, dated) in enumerate(scores):
@@ -1625,15 +1449,14 @@ class GroupedAnimeStatisticsTests(TestCase):
 
     def test_grouped_anime_minutes_counted_as_anime(self):
         """Minutes for grouped anime episodes must land in the anime bucket."""
-        user_media, _ = self._get_media()
-        minutes = statistics.calculate_minutes_per_media_type(
-            user_media, self.start_date, self.end_date
-        )
+        cache.clear()
+        minutes = statistics_sync._aggregate_range(self.user, "All Time", 0)[
+            "minutes_per_media_type"
+        ]
 
-        # 2 episodes × 24 min = 48 min of anime
-        self.assertGreaterEqual(minutes.get(MediaTypes.ANIME.value, 0), 48)
-        # TV minutes should reflect only the regular TV episode (45 min)
-        self.assertLessEqual(minutes.get(MediaTypes.TV.value, 0), 45)
+        # 2 anime episodes of 24 minutes, and the 45 minute TV episode on its own.
+        self.assertEqual(minutes[MediaTypes.ANIME.value], 48)
+        self.assertEqual(minutes[MediaTypes.TV.value], 45)
 
     def test_grouped_anime_status_distribution_is_anime(self):
         """Status distribution must attribute grouped anime entries to anime."""
@@ -1651,15 +1474,6 @@ class GroupedAnimeStatisticsTests(TestCase):
             if ds["label"] == Status.COMPLETED.value
         )
         self.assertGreaterEqual(completed_anime, 1)
-
-    def test_regular_tv_unaffected(self):
-        """Regular TV entries must still be counted as TV after the fix."""
-        user_media, _ = self._get_media()
-        minutes = statistics.calculate_minutes_per_media_type(
-            user_media, self.start_date, self.end_date
-        )
-
-        self.assertGreater(minutes.get(MediaTypes.TV.value, 0), 0)
 
 
 class EpisodelessCompletedSeasonStatisticsTests(TestCase):

@@ -2474,8 +2474,7 @@ def _reading_completions(user, media_type, start_date, end_date):
 
     Returns ``(completed_lengths, completed_datetimes)``.
     """
-    # One finished title per item, dated by its latest completed entry
-    # (same rule as get_reading_consumption_stats).
+    # One finished title per item, dated by its latest completed entry.
     completed_lengths = []
     latest_completed_by_item = {}
     model = apps.get_model("app", media_type)
