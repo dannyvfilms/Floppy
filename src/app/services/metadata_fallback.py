@@ -34,6 +34,11 @@ def stored_metadata_fallback(item, *, include_children=False):
         "series_name": item.series_name,
         "series_position": item.series_position,
         "max_progress": item.book_max_progress,
+        "max_progress_volumes": (
+            item.provider_volume_count
+            if item.media_type == "manga"
+            else None
+        ),
         "cast": [],
         "crew": [],
         "studios_full": [],

@@ -8156,6 +8156,9 @@ components:
           nullable: true
         max_progress:
           type: integer
+        max_progress_volumes:
+          type: integer
+          nullable: true
         episodes_left:
           type: integer
           nullable: true
@@ -8244,6 +8247,7 @@ components:
       - item_id
       - lists
       - max_progress
+      - max_progress_volumes
       - media_id
       - media_type
       - media_type_status
@@ -8280,6 +8284,9 @@ components:
           nullable: true
         max_progress:
           type: integer
+        max_progress_volumes:
+          type: integer
+          nullable: true
         episodes_left:
           type: integer
           nullable: true
@@ -8368,6 +8375,7 @@ components:
       - item_id
       - lists
       - max_progress
+      - max_progress_volumes
       - media_id
       - media_type
       - media_type_status
@@ -8408,6 +8416,9 @@ components:
           nullable: true
         max_progress:
           type: integer
+        max_progress_volumes:
+          type: integer
+          nullable: true
         episodes_left:
           type: integer
           nullable: true
@@ -8497,6 +8508,7 @@ components:
       - item_id
       - lists
       - max_progress
+      - max_progress_volumes
       - media_id
       - media_type
       - media_type_status
@@ -8708,6 +8720,9 @@ components:
           type: number
           format: double
           nullable: true
+        progress_volumes:
+          type: integer
+          nullable: true
         progressed_at:
           type: string
           format: date-time
@@ -8743,6 +8758,7 @@ components:
       - external_id
       - notes
       - progress
+      - progress_volumes
       - progressed_at
       - score
       - scored_at
@@ -8772,6 +8788,9 @@ components:
         progress:
           type: number
           format: double
+          nullable: true
+        progress_volumes:
+          type: integer
           nullable: true
         progressed_at:
           type: string
@@ -8804,6 +8823,7 @@ components:
       - external_id
       - notes
       - progress
+      - progress_volumes
       - progressed_at
       - score
       - scored_at
@@ -9144,6 +9164,9 @@ components:
           type: number
           format: double
           nullable: true
+        progress_volumes:
+          type: integer
+          nullable: true
         episodes_left:
           type: integer
           nullable: true
@@ -9211,6 +9234,7 @@ components:
       - progress
       - progress_scope
       - progress_unit
+      - progress_volumes
       - progressed_at
       - rank
       - score
@@ -9596,6 +9620,10 @@ components:
         progress:
           type: number
           format: double
+          nullable: true
+        progress_volumes:
+          type: integer
+          minimum: 0
           nullable: true
         start_date:
           type: string
@@ -10003,6 +10031,10 @@ components:
           type: number
           format: double
           nullable: true
+        progress_volumes:
+          type: integer
+          minimum: 0
+          nullable: true
         start_date:
           type: string
           description: ISO 8601 date or date-time accepted by this deployment.
@@ -10077,6 +10109,9 @@ components:
           type: number
           format: double
           nullable: true
+        progress_volumes:
+          type: integer
+          nullable: true
         episodes_left:
           type: integer
           nullable: true
@@ -10135,6 +10170,7 @@ components:
       - progress
       - progress_scope
       - progress_unit
+      - progress_volumes
       - progressed_at
       - score
       - scored_at
@@ -10162,6 +10198,10 @@ components:
         progress:
           type: number
           format: double
+          nullable: true
+        progress_volumes:
+          type: integer
+          minimum: 0
           nullable: true
         start_date:
           type: string

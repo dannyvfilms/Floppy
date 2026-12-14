@@ -90,6 +90,12 @@
                       </div>
                     {% endif %}
 
+                    {% if media.media_type == MediaTypes.MANGA.value and user_media.progress_volumes is not None %}
+                      <div class="text-xs text-[var(--color-text-muted)]">
+                        {% blocktranslate trimmed with value_1=user_media.progress_volumes %}Volumes: {{ value_1 }}{% endblocktranslate %}{% if media.max_progress_volumes %} / {{ media.max_progress_volumes }}{% endif %}
+                      </div>
+                    {% endif %}
+
                     {% if user_media.reading_time %}
                       <div class="text-xs text-[var(--color-text-muted)]">{% blocktranslate trimmed with value_1=user_media.reading_time|minutes_hhmm %}Reading time: {{ value_1 }}{% endblocktranslate %}</div>
                     {% endif %}

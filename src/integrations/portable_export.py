@@ -55,6 +55,7 @@ LIBRARY_COLUMNS = (
     "status",
     "rating_0_10",
     "progress",
+    "progress_volumes",
     "progress_unit",
     "started_at",
     "finished_at",
@@ -146,6 +147,7 @@ COLUMN_NOTES = {    "record_id": "Join key, `<media_type>:<row>`, stable within 
     "status": "Completed, In progress, Planning, Paused, Dropped, or blank.",
     "rating_0_10": "The viewer's rating, 0.0 to 10.0; blank means unrated.",
     "progress": "Current progress in `progress_unit`; blank means not applicable.",
+    "progress_volumes": "Manga volumes read; blank means the viewer does not track volumes.",
     "progress_unit": "episodes, pages, issues, minutes, plays, percentage or seconds.",
     "started_at": "When the play or reading run started; blank means unknown.",
     "finished_at": "When the play or reading run finished; blank means unknown.",
@@ -399,6 +401,7 @@ def _library_row(media_type, record_id, media, season, states, tags):
             else ""
         )
         progress = ""
+        progress_volumes = ""
         progress_unit = ""
         play_count = 1
         first_watched = media.end_date
@@ -413,6 +416,9 @@ def _library_row(media_type, record_id, media, season, states, tags):
             else ""
         )
         progress = media.progress
+        progress_volumes = getattr(media, "progress_volumes", None)
+        if progress_volumes is None:
+            progress_volumes = ""
         progress_unit = getattr(media, "progress_unit", "") or (
             PROGRESS_UNIT_FALLBACKS.get(media_type, "")
         )
@@ -437,6 +443,7 @@ def _library_row(media_type, record_id, media, season, states, tags):
             media.status or "",
             media.score,
             progress,
+            progress_volumes,
             progress_unit,
             _iso(media.start_date),
             _iso(media.end_date),

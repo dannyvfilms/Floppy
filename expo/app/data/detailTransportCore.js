@@ -406,7 +406,7 @@ export function trackingFromState(state, detail) {
   const tracked = state ? Boolean(state.tracked) : Boolean(detail?.tracked);
   if (!tracked) return null;
   const consumption = rows[0] || {};
-  return {
+  const tracking = {
     id: consumption.consumption_id ?? null,
     status: statusLabel(consumption.status),
     score: consumption.score == null ? null : Number(consumption.score),
@@ -415,6 +415,10 @@ export function trackingFromState(state, detail) {
     endDate: dateLabel(consumption.end_date),
     notes: String(consumption.notes || ''),
   };
+  if (consumption.progress_volumes != null) {
+    tracking.progressVolumes = Number(consumption.progress_volumes);
+  }
+  return tracking;
 }
 
 /** Bounded repeat entries, with exact instance identities for editing. */
@@ -423,11 +427,16 @@ export function trackingEntriesFromPayload(payload = {}) {
     const scaleMax = Number(entry.scale_max) || 10;
     const score = entry.display_score;
     const progress = entry.formatted_progress ?? entry.completed_episode_count ?? entry.progress;
+    const chapterLabel = progress == null ? '' : `${progress}${entry.max_progress ? `/${entry.max_progress}` : ''}`;
+    const volumes = entry.progress_volumes;
+    const volumeLabel = volumes == null ? '' : `Vol. ${volumes}${entry.max_progress_volumes ? `/${entry.max_progress_volumes}` : ''}`;
     return {
       id: String(entry.id),
       scoreLabel: score == null ? '' : `${score}${scaleMax === 5 ? '/5' : ''}`,
       statusLabel: statusLabel(entry.status),
-      progressLabel: progress == null ? '' : `${progress}${entry.max_progress ? `/${entry.max_progress}` : ''}`,
+      progressLabel: [chapterLabel, volumeLabel].filter(Boolean).join(' · '),
+      progressVolumes: volumes == null ? null : Number(volumes),
+      maxProgressVolumes: entry.max_progress_volumes == null ? null : Number(entry.max_progress_volumes),
       startedLabel: formatUserDate(entry.start_date),
       finishedLabel: formatUserDate(entry.end_date),
       notes: entry.notes || '',

@@ -145,3 +145,17 @@ test('a failed pair reports the same error as loading one after the other', asyn
   pending.calls[1].reject(tracks);
   await assert.rejects(loading, tracks);
 });
+
+test('a manga detail page shows volume progress beside chapter progress', () => {
+  const facts = trackingFactsFromPayload({
+    tracking: {
+      status: 'In progress', progress: 20, max_progress: 64,
+      progress_volumes: 4, max_progress_volumes: 10,
+    },
+  });
+  assert.deepEqual(facts, [
+    { label: 'Status', value: 'In progress' },
+    { label: 'Progress', value: '20 / 64' },
+    { label: 'Volumes', value: '4 / 10' },
+  ]);
+});

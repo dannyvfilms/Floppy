@@ -898,15 +898,43 @@ class Manga(Media):
         default=0,
         help_text="Minutes spent reading, added up from check-ins or entered by hand.",
     )
+    progress_volumes = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Volumes read for this entry, tracked separately from chapter "
+            "progress. Null means the viewer does not track volumes."
+        ),
+    )
 
     @serialized_state_write
     def save(self, *args, **kwargs):
         """Save the manga instance, then queue a MyAnimeList sync if relevant."""
         should_sync = self._sync_relevant_fields_changed()
         clear_score = self._score_cleared()
+        # A volume-only edit is still reading activity, but the chapter
+        # MonitorField does not move for it. Stamp the activity time directly
+        # without creating a second consumption entry.
+        volume_only_change = (
+            self.tracker.has_changed("progress_volumes")
+            and not self.tracker.has_changed("progress")
+        )
+        if volume_only_change:
+            self.progressed_at = timezone.now()
+            update_fields = kwargs.get("update_fields")
+            if update_fields is not None:
+                kwargs["update_fields"] = tuple(
+                    dict.fromkeys((*update_fields, "progressed_at")),
+                )
         super().save(*args, **kwargs)
         if should_sync:
             self._queue_mal_sync(MediaTypes.MANGA.value, clear_score=clear_score)
+
+    def _sync_relevant_fields_changed(self):
+        """Return whether a field MyAnimeList mirrors changed in this save."""
+        return super()._sync_relevant_fields_changed() or self.tracker.has_changed(
+            "progress_volumes",
+        )
 
     @property
     def formatted_progress(self):

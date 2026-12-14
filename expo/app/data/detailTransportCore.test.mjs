@@ -507,6 +507,30 @@ test('repeat history preserves instance coordinates, display rating and edit per
   assert.deepEqual(trackingEntriesFromPayload(), { entries: [], count: 0, hasMore: false });
 });
 
+test('tracking entries show volume progress without replacing chapters', () => {
+  const result = trackingEntriesFromPayload({
+    tracking_entries: [{
+      id: 7, media_type: 'manga',
+      identity: { mediaType: 'manga', source: 'mal', mediaId: '1', instanceId: 7 },
+      status: 1, progress: 20, formatted_progress: '20', max_progress: 64,
+      progress_volumes: 4, max_progress_volumes: 10, can_edit: true,
+    }],
+  });
+
+  assert.equal(result.entries[0].progressLabel, '20/64 · Vol. 4/10');
+  assert.equal(result.entries[0].progressVolumes, 4);
+  assert.equal(result.entries[0].maxProgressVolumes, 10);
+});
+
+test('trackingFromState carries a volume count when the server sends one', () => {
+  const tracking = trackingFromState({
+    tracked: true,
+    consumptions: [{ status: 1, progress: 20, progress_volumes: 4 }],
+  });
+
+  assert.equal(tracking.progressVolumes, 4);
+});
+
 test('recorded detail answers carry every tracking field the detail page reads', () => {
   const tracked = recorded('detail-movie-tracked');
   assertFields(tracked, {
