@@ -1007,13 +1007,19 @@ def get_tag_fields():
 
 
 def _build_item_tags_map(user):
-    """Map Item id -> tag names, for the CSV item_tags column."""
+    """Map Item id -> tags, for the CSV item_tags column.
+
+    An ordinary tag is its name. The reserved Favorites tag is
+    ``{"kind": "favorites", "name": ...}`` so an import restores the favorite
+    itself, whatever its display name, instead of an ordinary tag of that name.
+    """
     tag_map = defaultdict(list)
-    for item_id, tag_name in ItemTag.objects.filter(tag__user=user).values_list(
-        "item_id",
-        "tag__name",
-    ):
-        tag_map[item_id].append(tag_name)
+    for item_id, tag_name, tag_kind in ItemTag.objects.filter(
+        tag__user=user,
+    ).values_list("item_id", "tag__name", "tag__kind"):
+        tag_map[item_id].append(
+            {"kind": tag_kind, "name": tag_name} if tag_kind else tag_name,
+        )
     return tag_map
 
 

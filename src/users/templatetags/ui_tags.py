@@ -194,6 +194,19 @@ def _resolve_favorite_item(value):
         if not all(lookup.values()):
             return None
         query = Item.objects.filter(**lookup)
+        if lookup["media_type"] in {"season", "episode"}:
+            # Seasons and episodes share their show's id; the coordinates pick the row.
+            coordinates = {
+                key: value.get(key)
+                for key in (
+                    ("season_number", "episode_number")
+                    if lookup["media_type"] == "episode"
+                    else ("season_number",)
+                )
+            }
+            if any(number is None for number in coordinates.values()):
+                return None
+            query = query.filter(**coordinates)
         library_media_type = value.get("library_media_type")
         if library_media_type:
             query = query.filter(library_media_type=library_media_type)

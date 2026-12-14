@@ -15,7 +15,7 @@ from django.db import IntegrityError
 from django.utils.dateparse import parse_datetime
 
 import app
-from app import config
+from app import config, favorites
 from app import forms as app_forms
 from app.collection_field_import import (
     ImportColumn,
@@ -1423,8 +1423,19 @@ class YamtrackImporter:
 
     def _apply_item_tags(self, item, raw_tags):
         """Get-or-create Tag/ItemTag rows for this item from the CSV item_tags column."""
-        for raw_name in _parse_tags(raw_tags):
-            name = raw_name.strip()
+        for raw_tag in _parse_tags(raw_tags):
+            if isinstance(raw_tag, dict):
+                # The reserved Favorites tag: restore the user's own one, not a
+                # tag that merely shares its display name.
+                if raw_tag.get("kind") == Tag.Kind.FAVORITES:
+                    ItemTag.objects.get_or_create(
+                        tag=favorites.ensure_favorite_tag(self.user),
+                        item=item,
+                    )
+                    continue
+                name = str(raw_tag.get("name") or "").strip()
+            else:
+                name = str(raw_tag).strip()
             if not name:
                 continue
             tag = Tag.objects.filter(user=self.user, name__iexact=name).first()

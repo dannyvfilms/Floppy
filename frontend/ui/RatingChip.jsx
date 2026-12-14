@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { DropdownMenu, DropdownSeparator } from './DropdownMenu';
 import { RatingStars } from './RatingStars';
-import { FavoriteButton } from './FavoriteButton';
+import { FavoriteButton, favoriteColor, favoriteLabel } from './FavoriteButton';
+import { IconButton } from './IconButton';
+import { actionIcons } from './actionIcons';
 
 const fallbackPalette = {
   lit: '#facc15',
@@ -192,6 +194,14 @@ export function RatingChip({
               palette={{ ...colors, unlit: colors.cardUnlit || colors.unlit }}
               showLabels={false} />
           </>}
+        {/* An unrated card has no popup to open, so Favorite keeps its own small button on the card. */}
+        {onFavoriteToggle && !rated ? <View style={styles.cardFavorite}>
+          <IconButton icon={favorited ? actionIcons.heartFilled : actionIcons.heart}
+            label={favoriteLabel(favorited, text)} size={28} busy={favoritePending}
+            disabled={favoritePending} onPress={() => onFavoriteToggle(!favorited)}
+            palette={{ ...colors, surface: 'transparent', surfaceHover: colors.cardBorder,
+              text: favorited ? favoriteColor(colors) : colors.textSecondary }} />
+        </View> : null}
       </View>
       {popup}
     </View>;
@@ -273,6 +283,7 @@ const styles = StyleSheet.create({
   action: { fontWeight: '500' },
   card: { width: '100%', justifyContent: 'center', gap: 6.4, borderWidth: 1 },
   cardPrompt: { fontWeight: '500', lineHeight: 21 },
+  cardFavorite: { position: 'absolute', top: 6, right: 6 },
   cardButton: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cardButtonActive: {},
   cardValue: { fontWeight: '600' },

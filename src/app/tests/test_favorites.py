@@ -1,3 +1,5 @@
+import json
+
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.template import Context
@@ -189,3 +191,57 @@ class FavoriteServiceTest(TestCase):
         self.assertIn(f'"favoriteItemId": {self.item.pk}', with_heart)
         self.assertIn('"favorited": true', with_heart)
         self.assertIn('"favoriteUrl"', with_heart)
+
+
+class FavoriteIdentityTest(TestCase):
+    """A favorite keeps its identity across seasons and export/import."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="identity", password="12345",
+        )
+
+    def test_season_lookup_uses_the_season_number(self):
+        """Seasons of one show share a media id; the season number picks the row."""
+        one, two = (
+            Item.objects.create(
+                media_id="1396",
+                source=Sources.TMDB.value,
+                media_type=MediaTypes.SEASON.value,
+                title="Breaking Bad",
+                season_number=number,
+            )
+            for number in (1, 2)
+        )
+        base = {"media_id": "1396", "source": "tmdb", "media_type": "season"}
+        self.assertEqual(_resolve_favorite_item({**base, "season_number": 2}), two)
+        self.assertEqual(_resolve_favorite_item({**base, "season_number": 1}), one)
+        self.assertIsNone(_resolve_favorite_item(base))
+
+    def test_export_marks_the_reserved_tag_and_import_restores_it(self):
+        """A renamed favorites tag round-trips as the favorite, not as a plain tag."""
+        from integrations.exports import _build_item_tags_map
+        from integrations.imports.yamtrack import YamtrackImporter
+
+        item = Item.objects.create(
+            media_id="603",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="The Matrix",
+        )
+        favorites.set_favorite(self.user, item, True)
+        Tag.objects.filter(user=self.user, kind=Tag.Kind.FAVORITES).update(name="Faves")
+        ItemTag.objects.create(tag=Tag.objects.create(user=self.user, name="Sci-fi"), item=item)
+        exported = _build_item_tags_map(self.user)[item.id]
+        self.assertIn({"kind": "favorites", "name": "Faves"}, exported)
+        self.assertIn("Sci-fi", exported)
+
+        fresh = get_user_model().objects.create_user(username="fresh", password="12345")
+        importer = YamtrackImporter.__new__(YamtrackImporter)
+        importer.user = fresh
+        importer._apply_item_tags(item, json.dumps(exported))
+        self.assertTrue(favorites.is_favorite(fresh, item))
+        self.assertEqual(
+            sorted(Tag.objects.filter(user=fresh).values_list("name", flat=True)),
+            ["Favorites", "Sci-fi"],
+        )
