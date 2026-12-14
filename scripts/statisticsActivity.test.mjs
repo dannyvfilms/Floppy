@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  bucketDailyHours, heatmapLayout, heatmapModel, heatmapMonths, selectActivityCharts, trendModel,
+  bucketDailyHours, heatmapColumns, heatmapModel, heatmapMonths, heatmapUnit, selectActivityCharts, spacedCaptions, trendModel,
 } from '../frontend/ui/statisticsActivityData.js';
 
 test('each trend names its leading bar and its hours', () => {
@@ -65,11 +65,25 @@ test('the calendar counts past days only', () => {
   assert.equal(model.lastWeek, 0);
 });
 
-test('the heat map re-flows into rows before it gives up on days', () => {
-  const phone = heatmapLayout(292, 430, 50);
-  assert.equal(phone.bands, 3);
-  assert.ok(phone.size >= 12 && phone.perBand * (phone.size + 3) - 3 <= 292);
-  assert.equal(heatmapLayout(292, 430, 260), null);
+test('a square is a day, then a week, then a month as the card narrows', () => {
+  assert.equal(heatmapUnit(510, 53, 12), 'day');
+  assert.equal(heatmapUnit(320, 53, 12), 'week');
+  assert.equal(heatmapUnit(320, 260, 60), 'month');
+});
+
+test('weekly squares sit in a column per month', () => {
+  const week = (start, counts) => ({ days: counts.map((count, index) => (
+    { key: new Date(Date.UTC(2025, 11, start + index)).toISOString().slice(0, 10), count })) });
+  const heatmap = { weeks: [week(29, [1, 2, 0, 0, 0, 0, 0]), week(36, [4, 0, 0, 0, 0, 0, 0])] };
+  const { columns, captions } = heatmapColumns(heatmap, 'week');
+  assert.deepEqual(columns.map(column => column.map(cell => cell.count)), [[3, 4]]);
+  assert.equal(columns[0][1].level, 4);
+  assert.equal(captions[0].label, 'Jan');
+});
+
+test('axis captions never run into each other', () => {
+  const captions = [{ index: 0 }, { index: 1 }, { index: 5 }];
+  assert.deepEqual(spacedCaptions(captions, 10, 36).map(caption => caption.index), [0, 5]);
 });
 
 test('a long history becomes one row per year, starting at the first activity', () => {

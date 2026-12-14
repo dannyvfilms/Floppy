@@ -189,34 +189,64 @@ export function heatmapModel(heatmap) {
   return { weeks, lastWeek, activeDays, activities, captions: spaced };
 }
 
-// Cells stay square by re-flowing the grid instead of stretching it.
-export const HEAT_GAP = 3;
-export const HEAT_BAND_GAP = 8;
-export const HEAT_MONTHS = 18;
-const HEAT_MIN = 9;
-const HEAT_MAX = 20;
+// Cells are always square and in one grid, so the unit of a square changes
+// with the room: a day, then a week, then a month. 9pt is the smallest pitch
+// that still reads and can be tapped.
+const HEAT_PITCH = 9;
 
-// Split the weeks into the rows (one to three) that give the biggest square,
-// preferring one more row (a taller map) when it costs almost no size,
-// inside `width` by `height`. Null when the range is too long to show by day;
-// the caller shows it by month, so nothing ever scrolls inside the card.
-export function heatmapLayout(width, height, weeks) {
-  const total = Math.max(1, weeks);
-  const options = [];
-  for (let bands = 1; bands <= 3; bands += 1) {
-    const perBand = Math.ceil(total / bands);
-    const byWidth = Math.floor((width + HEAT_GAP) / perBand) - HEAT_GAP;
-    const bandHeight = (height - (bands - 1) * HEAT_BAND_GAP) / bands - HEAT_MONTHS;
-    const byHeight = Math.floor((bandHeight + HEAT_GAP) / 7) - HEAT_GAP;
-    const size = Math.min(HEAT_MAX, byWidth, byHeight);
-    options.push({ bands, perBand, size });
-  }
-  const biggest = Math.max(...options.map(option => option.size));
-  if (biggest < HEAT_MIN) return null;
-  return options.filter(option => option.size >= HEAT_MIN && option.size >= biggest * 0.9).pop();
+export function heatmapUnit(width, weeks, months) {
+  if (weeks * HEAT_PITCH <= width) return 'day';
+  return months * HEAT_PITCH <= width ? 'week' : 'month';
 }
 
-// One row per year, one cell per month, from the same daily counts.
+// A week belongs to the month its middle day is in.
+const weekMonth = week => (week.days?.[3] || week.days?.[0])?.key?.slice(0, 7) || '';
+export const heatmapMonthCount = heatmap => new Set((heatmap?.weeks || []).map(weekMonth)).size;
+
+// The grid as columns of cells, left to right in time, with its axis captions.
+// Days: a column per week. Weeks: a column per month. Months: a column per
+// calendar month and a row per year.
+export function heatmapColumns(heatmap, unit) {
+  if (unit === 'day') {
+    const { weeks, captions } = heatmapModel(heatmap);
+    return { columns: weeks.map(week => week.days || []), captions };
+  }
+  if (unit === 'week') {
+    const byMonth = new Map();
+    (heatmap?.weeks || []).forEach(week => {
+      const month = weekMonth(week);
+      if (!byMonth.has(month)) byMonth.set(month, []);
+      const past = (week.days || []).filter(day => !day.future);
+      byMonth.get(month).push({ key: week.days?.[0]?.key, future: !past.length, count: sum(past.map(day => day.count)) });
+    });
+    const peak = Math.max(0, ...[...byMonth.values()].flat().map(cell => cell.count));
+    const spansYears = new Set([...byMonth.keys()].map(month => month.slice(0, 4))).size > 1;
+    return {
+      columns: [...byMonth.values()].map(cells => cells.map(cell => ({ ...cell, level: intensity(cell.count, peak) }))),
+      captions: [...byMonth.keys()].map((month, index) => ({
+        index, label: shortDate(`${month}-01`, { month: 'short', ...(spansYears ? { year: '2-digit' } : {}) }),
+      })),
+    };
+  }
+  const { years, peak } = heatmapMonths(heatmap);
+  return {
+    columns: MONTHS.map((_, index) => years.map(({ months: cells }) => (
+      { ...cells[index], level: intensity(cells[index].count, peak) }))),
+    captions: MONTHS.map((name, index) => ({ index, label: name[0] })),
+  };
+}
+
+// Drop axis captions that would run into the one before.
+export function spacedCaptions(captions, size, room) {
+  let last = -Infinity;
+  return captions.filter(caption => {
+    if ((caption.index - last) * size < room) return false;
+    last = caption.index;
+    return true;
+  });
+}
+
+// One entry per year, one cell per month, from the same daily counts.
 export function heatmapMonths(heatmap) {
   const totals = new Map();
   let latest = '';
