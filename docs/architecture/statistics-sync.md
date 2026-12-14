@@ -70,6 +70,8 @@ Statistics Highlights uses the same day payloads for engaged titles. Range snaps
 
 Top Content groups video watches by their stored channel and totals their plays and minutes. Watches without a channel cannot be attributed and are omitted from that ranking, though their time still contributes to the overall total. Ranking artwork uses the same cached and asynchronously warmed backdrops as History, with the cover as a fallback. Country interests use the stored production-country metadata, and spoken-language interests use the title's listed languages; neither records where a viewing occurred or which audio track was played. Takeout entries explicitly marked as Google ads are excluded during import, but older stored video plays do not carry an ad marker.
 
+Your Media Story (`app/statistics_trends.py`) is built in the same range aggregate: the day walk buckets per-title activity into the stacked Plays-by-Media-Type chart's periods (day/week/month/year by span, mirroring `chooseBucket` in statistics-charts.js) through `TrendCollector`, then one batched metadata read (the rankings fields plus provider keywords, game themes and platforms) feeds candidate generation, median-baseline scoring and a uniqueness-aware selection of one observation per period. The snapshot publishes a selection for all media plus one per media type (`media_story.byScope`), with template ids and variables instead of frozen prose; `_finalize_for_read` re-localizes headline/subtitle text and refreshes backdrops per request. Adding it raised `SNAPSHOT_SCHEMA_VERSION` to 34. The `diagnose_media_story` management command rebuilds a range with diagnostics (rejected candidates, scoring factors, selection notes) for iterating on the algorithm; diagnostics are never published in a normal snapshot.
+
 ## Durable state (`app/models/statistics.py`)
 
 * `StatisticsDirtyDay(user, day, token)` — one row per dirty day. Marking is an
@@ -215,6 +217,13 @@ column that something does read comes back with one query per row, so
 or rendered. The change needs no cache or schema bump: the snapshot format
 (references) is unchanged, and an entry cached with whole rows before an
 upgrade renders exactly as a narrow one.
+
+The reading rollups do not keep their titles in the payload, but they read the
+same wide item table for release dates and authors. That pass projects only
+`id`, `authors`, `release_datetime`, `source`, `media_type` and `media_id`
+instead of loading whole rows; on a synthetic 2,000-title fixture with provider
+JSON the load fell from about a second to about 25 ms, for the same authors and
+release years.
 
 The ranges do not share their walk over the day payloads. On the profiled
 library (3,414 active days) the walks of every bounded range together cost
@@ -385,6 +394,37 @@ listening minutes, so a prefetched day issues no query of its own. Tests that ex
 `app.tasks_interactive.statistics_sync_task.apply_async`
 (`app/tests/test_statistics_sync.py`).
 
+### Media-type scoped API reads
+
+Both `GET /api/statistics/` (legacy) and
+`GET /api/v1/statistics/overview/` accept an optional `media_type` query
+parameter: one statistics bucket (`tv`, `movie`, `anime`, `manga`, `game`,
+`boardgame`, `podcast`, `video`, `music`, `book`, `comic`). Omitted means every
+type and ignores the saved Statistics filter; an unknown, comma-separated or
+empty value returns 400 with `valid_values`. The parameter is request-scoped
+and never written as a preference.
+
+The legacy view filters its `get_user_media` buckets before building counts,
+charts, ratings and the timeline, and passes the bucket to
+`get_filtered_historical_data` so activity counts only that type's history
+(TV-backed anime follows the grouped-anime and configured split rules). The
+overview projects the already-loaded range payload with
+`app/statistics_scope.py`: per-type buckets are reduced, combined entries are
+replaced by the selected type's values, and sections for other types are
+emptied. Aggregates the payload only stores cross-type are rebuilt from the
+same inputs the page uses: talent is re-aggregated with
+`_aggregate_top_talent(media_type=...)`, goals are limited with
+`build_goal_cards(..., media_types=[type])`, and attribution uses the shared
+per-type history, summary, score and ranking buckets. The published snapshot is
+not mutated and range cache keys do not change, so an unfiltered request after
+a filtered one still returns the full payload. Example:
+`/api/v1/statistics/overview/?start_date=all&end_date=all&media_type=movie`
+returns only movie distribution, score, ranking, heatmap, consumption, goal
+and insight entries; `media_types.selected` still reports the saved UI filter.
+The MCP `get_statistics` tool forwards the same parameter. The separate
+`/api/v1/statistics/talent/` fragment still serves its all-media talent
+section; a filtered overview is the scoped talent source.
+
 ### Person pages
 
 A person page shows "N tracked plays" and the time watched per title. Those
@@ -415,13 +455,18 @@ The range snapshot contains the Top Content and Top Interests rankings. Content
 uses the same merged activity totals as the charts and applies the range to
 rating dates. Interest totals retain per-type membership for media filters,
 with up to 20 ranked contributors per group referenced through a shared row
-table. Personal tag assignments, renames and removals mark the range aggregates
+table. Studio groups also carry their full canonical title set and best credit
+rank, so the shared client merge can collapse studios with identical
+contributions without trusting the truncated contributor list. Personal tag assignments, renames and removals mark the range aggregates
 without rebuilding day rows.
 
 Signals (`app/signals.py`, `_handle_media_cache_change`) mark the days a media
 row touched; a change with no day marks the aggregate. A `pre_save`/`post_save`
-pair marks the day a Movie, Music, Podcast, Game, BoardGame, Anime, Manga, Book
-or Comic entry moved *away* from (Episode already did this). Audiobook listening
+pair marks the day a Movie, Music, Podcast, Game, BoardGame, Anime, Manga, Book,
+Comic or VideoPlay entry moved *away* from (Episode already did this). Video
+plays written in bulk (a YouTube sync page, a Takeout import) collect their
+marks in `signals.batch_video_play_changes` and mark each touched day once
+per batch instead of once per play (#2327). Audiobook listening
 sessions (`BookListeningSession`) mark the day they started on, since Statistics
 reports their minutes apart from page counts. Paths without
 signals mark explicitly: generic imports

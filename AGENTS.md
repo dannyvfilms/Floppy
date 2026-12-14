@@ -50,6 +50,28 @@ and deliver the strongest available evidence without overstating its level.
 Use the existing UI architecture/parity checks and screenshot workflows as
 evidence for the gate; their success alone does not establish task completion.
 
+## Mandatory interaction selection
+
+Before a UI edit, name the user’s goal and one primary action. Run
+`npm run ui:plan` to choose a task, then `npm run ui:find -- <family>`.
+Check the [interaction contract](docs/architecture/ui-modernization.md#interaction-contract-required-before-ui-edits).
+Trace the owner, example and actual platform imports. State the choice, expected
+failure and recovery, and why a simpler presentation would or would not work.
+An implementation example is not approval of its layout.
+
+During implementation, check `npm run ui:inventory -- --file <path>` (or `--changed`) for
+competing controls in the files you are editing and replace them with the named canonical
+component, `npm run ui:catalog` for what exists, `npm run ui:inventory -- --family <id>` and
+`npm run ui:review -- origin/latest` (use the parent for a stack). Test the
+suggested interaction, then the architecture check against the same base.
+Include changed direct families in the PR. Never grant design acceptance or
+mark a draft ready without explicit maintainer authorization, write an owner
+sign-off, or make exceptions yourself.
+Carry unresolved design choices into maintainer review. Do not copy provisional
+components from another branch. Use the installed API or explicitly stack on it.
+Mechanical ports retain the visual baseline. Authorized modernization replaces
+obsolete variants under the contract with documented comparisons and full parity.
+
 ## Standing UI migration rule
 
 Whenever an agent creates, edits, or updates a UI component—including copy or
@@ -494,6 +516,7 @@ Models/migrations and divergent UI normally require manual adaptation. Provider 
 - `docs/architecture/request-priority.md`: which requests wait for which, how background work yields to them, and how to reproduce slow-disk behaviour.
 - `docs/integrations/nuvio-client-guide.md`: what a third-party tracking client implements, with `api.tests.test_nuvio_conformance` as its runnable half.
 - `docs/integrations/flexget.md`: how a download tool (FlexGet's `floppy_list`, or `curl`) reads lists and reports owned media by provider id, with `api.tests.test_fork_media_collection` as its runnable half.
+- `docs/integrations/letterboxd.md`: importing a Letterboxd data export (diary, watched, ratings, reviews, watchlist, lists), how films without provider ids are matched, and the archive-safety limits.
 - `docs/integrations/tautulli.md`: importing a Plex user's play history from Tautulli, what counts as a play, how it avoids duplicates, and the webhook.
 - `docs/integrations/wetrakr.md`: sending plays, statuses and ratings out to WeTrakr — what is verified, what is only transcribed from its docs, and how to check it against a real account.
 - `docs/integrations/simkl.md`: sending plays out to SIMKL, and which pieces are shared with WeTrakr so the next destination is a description plus an adapter.

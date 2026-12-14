@@ -11,7 +11,7 @@ Reads the code (imports and JSX under expo/ and frontend/), the page registry
 (frontend/pages/registry.js), docs/ui/architecture-registry.json (agent-recorded verification)
 and docs/ui/component-register.md (owner sign-off). A file counts as signed off when a
 `- Sign-off:` line in the register lists it; the format is in docs/ui/expo-dashboard.md.
-Standard library only; nothing is written.
+Requires Node and the repository's locked npm dependencies.
 """
 import argparse, collections, http.server, json, os, re, subprocess, sys, threading, time, webbrowser
 
@@ -142,7 +142,11 @@ class Scan:
         if SRC_EXT.search(base) and self.src.isfile(base):  # an explicit extension names that exact file (how .native wrappers import their shared base)
             return base
         stem = SRC_EXT.sub('', base) if SRC_EXT.search(base) and self.src.isfile(base) else base
-        exts = EXTS_N if plat == 'n' else EXTS_W
+        if plat in ('ios', 'android'):
+            exts = ['.' + platform + ext for platform in (plat, 'native') for ext in ('.tsx', '.ts', '.jsx', '.js')]
+            exts += ['.tsx', '.ts', '.jsx', '.js', '.mjs']
+        else:
+            exts = EXTS_N if plat == 'n' else EXTS_W
         for e in exts:
             if self.src.isfile(stem + e):
                 return stem + e
@@ -196,6 +200,97 @@ class Scan:
 
     def entry(self, f):
         return self.reg.get(f) or self.reg.get(stem_of(f) + '.jsx') or self.reg.get(stem_of(f) + '.js')
+
+    def inventory(self):
+        """Count source occurrences once even when a file serves several screens."""
+        from ui_template_controls import Controls
+
+        # Run this checkout's policy. A historical ref provides data, never
+        # executable code. Do not return JSX, attributes or template contents.
+        paths = {
+            p for root in ('frontend/', 'expo/app/') for p in self.src.under(root)
+            if re.search(r'\.[mc]?[jt]sx?$', p)
+            and not re.search(r'\.(test|spec)\.|/__tests__/', p)
+        }
+        paths.add('expo/App.js')
+        sources = {p: self.src.read(p) for p in sorted(paths) if self.src.isfile(p)}
+        result = subprocess.run(
+            ['node', 'scripts/ui_patterns.mjs', '--inventory'], cwd=ROOT,
+            input=json.dumps(sources), text=True, capture_output=True, check=False,
+        )
+        if result.returncode:
+            raise RuntimeError('Interaction scan failed. Check npm ci and the reported file. ' + result.stderr[:750])
+        report = json.loads(result.stdout)
+        patterns = report['patterns']
+        records = report['files']
+        reach = collections.defaultdict(lambda: collections.defaultdict(set))
+        for page in self.pages:
+            for platform, resolver, roots in (
+                ('iOS', 'ios', page['roots']), ('Android', 'android', page['roots']),
+                ('Web', 'w', [page.get('webAdapter')]),
+            ):
+                for path in self.closure([r for r in roots if r and self.src.isfile(r)], resolver):
+                    reach[path][platform].add(page['key'])
+
+        mapped = {}
+        register = None
+        for line in self.src.read('docs/ui/source-map.md').splitlines():
+            match = re.fullmatch(r'## ([A-Z0-9_-]+)', line)
+            if match:
+                register = match[1]
+            lead = re.match(r'^- ((?:`[^`]+`(?:, | and )?)+)', line)
+            if register and lead:
+                for path in re.findall(r'`([^`]+)`', lead[1]):
+                    mapped[path] = register
+
+        parents = collections.defaultdict(set)
+        for path in sorted(self.src.under('src/templates/')):
+            if not path.endswith('.html'):
+                continue
+            parser = Controls()
+            template = self.src.read(path)
+            for child in re.findall(r'''{%\s*(?:include|extends)\s+['"]([^'"]+)['"]''', template):
+                parents['src/templates/' + child].add(path)
+            parser.feed(template)
+            parser.close()
+            records[path] = dict(uses=[], candidates=[], findings=[
+                dict(id=family, line=line, reason='server ' + tag.split()[0].strip('<>'))
+                for family, line, tag in parser.items
+            ])
+        owners = collections.defaultdict(set)
+        for page in self.pages:
+            for root in [*page['roots'], page.get('webAdapter')]:
+                if root:
+                    register = (self.entry(root) or {}).get('register') or mapped.get(root)
+                    if register:
+                        owners[register].add(page['key'])
+        rows = []
+        for path, record in records.items():
+            if not (record['uses'] or record['findings'] or record['candidates']):
+                continue
+            platforms = {key: sorted(value) for key, value in reach[path].items()}
+            register = (self.entry(path) or {}).get('register') or mapped.get(path)
+            # A Django fallback can have several candidate owners without
+            # appearing in the client import graph. Keep that inference explicit.
+            ancestors = {path}
+            pending = [path]
+            while pending:
+                for parent in parents.get(pending.pop(), ()):
+                    if parent not in ancestors:
+                        ancestors.add(parent)
+                        pending.append(parent)
+            inferred = sorted(owners[register].union(*(owners[mapped.get(parent)] for parent in ancestors))) if not platforms else []
+            screens = inferred or sorted({s for group in platforms.values() for s in group})
+            layer = ('template' if path.endswith('.html') else 'expo' if path.startswith('expo/')
+                     else 'adapter' if '.web.' in path or '.native.' in path or os.path.basename(path).startswith('mount')
+                     else 'frontend')
+            rows.append(dict(path=path, register=register, inferred=inferred,
+                             layer=layer, screens=screens, reach=platforms, **record))
+        rows.sort(key=lambda row: (-len(row['findings']), -len(row['screens']), row['path']))
+        return dict(scanned=len(records), policy=report['policy'], patterns=patterns, rows=rows,
+                    references=report.get('references', {}),
+                    screens=[p['key'] for p in self.pages])
+
 
     def build(self):
         web_roots = [p for p in self.src.under('frontend/') if re.match(r"mount.*\.jsx$|.*\.web\.jsx?$|index\.js$", os.path.basename(p))]
@@ -251,7 +346,7 @@ class Scan:
         extra = [k for k in pages if k not in known]
         if extra:
             groups.append(dict(name='Other', pages=extra))
-        return dict(generated=__import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M'), source=self.src.label, unplaced=sorted(f for f in signoffs if f not in idx and stem_of(f) not in {stem_of(t) for t in idx}), groups=groups, pages=pages, files=files)
+        return dict(interactions=self.inventory(), generated=__import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M'), source=self.src.label, unplaced=sorted(f for f in signoffs if f not in idx and stem_of(f) not in {stem_of(t) for t in idx}), groups=groups, pages=pages, files=files)
 
 
 def render(data):
@@ -284,6 +379,106 @@ def _checked_out(ref):
     return any(l == f'branch refs/heads/{ref}' for l in git('worktree', 'list', '--porcelain').split('\n'))
 
 
+def replacement(pattern):
+    """The canonical components a candidate should move to."""
+    return ', '.join(n for names in pattern['owners'].values() for n in names)
+
+
+def classify(row, item):
+    """Deterministic: the AST proves a rule broke. Heuristic: a raw primitive or Django control that may be legitimate."""
+    return 'heuristic' if item.get('reason', '').startswith('server ') or item.get('heuristic') else 'deterministic'
+
+
+def print_inventory(data, report, args, wanted):
+    """Canonical use against competing constructs, by family, with places to act on."""
+    families = [args.family] if args.family else sorted(report['patterns'])
+    stats = {f: collections.Counter() for f in families}
+    matches = []
+    for item in report['rows']:
+        if args.screen and args.screen not in (item['screens'] or ['unplaced']):
+            continue
+        if wanted and item['path'] not in wanted:
+            continue
+        row = item.copy()
+        row['findings'] = [*item['findings'], *(dict(v, heuristic=True) for v in item.get('candidates', []))]
+        row['uses'] = [v for v in item['uses'] if v['id'] in stats]
+        row['findings'] = [dict(v, kind=classify(item, v)) for v in row['findings'] if v['id'] in stats]
+        if row['uses'] or row['findings']:
+            matches.append(row)
+        for v in row['uses']:
+            stats[v['id']]['canonical'] += 1
+        for v in row['findings']:
+            stats[v['id']][v['kind']] += 1
+    opportunities = sum(c['deterministic'] + c['heuristic'] for c in stats.values())
+    if args.json:
+        print(json.dumps(dict(
+            source=data['source'], policy=report['policy'], scanned=report['scanned'], references=report.get('references', {}),
+            families={f: dict(c, replacement=replacement(report['patterns'][f])) for f, c in stats.items()},
+            opportunities=opportunities, rows=matches,
+        )))
+        return
+    scope = f" · {len(wanted)} files requested" if wanted else ''
+    print(f"{data['source']} · policy {report['policy']} · {report['scanned']} files scanned{scope}")
+    print(f"{'family':14}{'canonical':>10}{'deterministic':>15}{'heuristic':>11}")
+    for f in families:
+        c = stats[f]
+        print(f"{f:14}{c['canonical']:>10}{c['deterministic']:>15}{c['heuristic']:>11}")
+    if wanted or args.family or args.screen:
+        for row in matches:
+            places = ','.join(row['screens']) or 'unplaced'
+            if row['inferred']:
+                places += ' (register)'
+            reach = '/'.join(sorted(row['reach'])) or 'no client reach'
+            for v in sorted(row['findings'], key=lambda v: v['line']):
+                print(f"{row['path']}:{v['line']}  {v['kind']}  {v['id']}: {v['reason']}  -> {replacement(report['patterns'][v['id']])}  [{places}; {reach}]")
+        print(f"{opportunities} modernization opportunities in {sum(1 for r in matches if r['findings'])} files. "
+              'Deterministic findings break a rule. Heuristic ones need judgment: a platform implementation can be legitimate. '
+              'Families without a detector show 0, which is not compliance.')
+    else:
+        print('Narrow with --family, --screen, --file PATH or --changed to list locations.')
+
+
+def print_catalog(data, report, only):
+    """What the component library is: owners, platform variants, adapters, and the evidence recorded for them."""
+    byfile = {f[0]: f for f in data['files']}
+    claimed = set()
+    for fam, p in sorted(report['patterns'].items()):
+        if only and fam != only:
+            continue
+        print(f"\n{fam} - {p['use']}")
+        print(f"  reference: {report.get('references', {}).get(fam, 'unknown')}")
+        for path, names in p['owners'].items():
+            claimed.add(path)
+            stem = re.sub(r'\.(web|native|ios|android)?\.?jsx?$', '', path)
+            variants = sorted(v for v in _VARIANTS(stem) if v != path and os.path.isfile(os.path.join(ROOT, v)))
+            claimed.update(variants)
+            row = byfile.get(path)
+            evidence = ('web/ios/android ' + '/'.join(row[8])) if row and row[8] else 'no register verification found (unknown)'
+            signed = (' · sign-off ' + row[13]['date']) if row and row[13] else ' · no sign-off recorded'
+            print(f"  canonical  {path}  [{', '.join(names)}]  {evidence}{signed}")
+            for v in variants:
+                print(f"    platform variant  {v}")
+    if only:
+        return
+    unclaimed = []
+    for root in ('frontend/ui/', 'expo/app/components/'):
+        base = os.path.join(ROOT, root)
+        for dirpath, _, names in os.walk(base):
+            for n in names:
+                rel = os.path.relpath(os.path.join(dirpath, n), ROOT)
+                if re.search(r'\.jsx$', n) and not re.search(r'\.(test|spec)\.', n) and rel not in claimed:
+                    unclaimed.append(rel)
+    print(f"\n{len(unclaimed)} shared components are not a canonical owner or variant of one. "
+          'Each is a feature composition, adapter, internal helper or a missing canonical candidate; not yet classified:')
+    for rel in sorted(unclaimed):
+        print('  ' + rel)
+
+
+def _VARIANTS(stem):
+    return [stem + e for e in ('.jsx', '.web.jsx', '.native.jsx', '.ios.jsx', '.android.jsx', '.js', '.web.js', '.native.js')]
+
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--serve', action='store_true', help='serve a live view on localhost; the page re-checks every few seconds')
@@ -292,7 +487,30 @@ def main():
     ap.add_argument('--fetch', action='store_true', help='fetch the ref from its remote (at most once a minute) before scanning')
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--no-open', action='store_true')
+    ap.add_argument('--inventory', action='store_true', help='print interaction debt by family instead of opening HTML')
+    ap.add_argument('--family', help='filter inventory by canonical family')
+    ap.add_argument('--screen', help='filter inventory by page key or unplaced')
+    ap.add_argument('--json', action='store_true', help='emit the inventory as JSON')
+    ap.add_argument('--file', action='append', default=[], help='only this file (repeatable); lists its opportunities')
+    ap.add_argument('--changed', nargs='?', const='origin/latest', metavar='BASE',
+                    help='only files changed since BASE (default origin/latest) plus uncommitted edits')
+    ap.add_argument('--catalog', action='store_true', help='list each family\'s components, platform variants, evidence and unclassified candidates')
     args = ap.parse_args()
+    if args.catalog or args.inventory or args.family or args.screen or args.json or args.file or args.changed:
+        data = current(args if args.worktree or args.ref != 'latest' else argparse.Namespace(**{**vars(args), 'worktree': True}))
+        report = data['interactions']
+        if args.family and args.family not in report['patterns']:
+            ap.error('unknown family, choose from ' + ', '.join(report['patterns']))
+        if args.screen and args.screen not in {*data['pages'], 'unplaced'}:
+            ap.error('unknown screen, choose from ' + ', '.join(data['pages']) + ', unplaced')
+        if args.catalog:
+            return print_catalog(data, report, args.family)
+        wanted = set(args.file)
+        if args.changed:
+            names = git('diff', '--name-only', args.changed + '...HEAD').split() + git('diff', '--name-only', 'HEAD').split() \
+                + git('ls-files', '--others', '--exclude-standard').split()
+            wanted |= set(names)
+        return print_inventory(data, report, args, wanted)
     if not args.serve:
         data = current(args)
         os.makedirs(os.path.dirname(OUT), exist_ok=True)

@@ -164,7 +164,44 @@ The closed front screen is 466 x 678. `window.screen` reports that in every pose
   icons use, through the `600px` to `767.98px` portrait rule in `input.css`. The same rule lifts the controls 5px so they sit level with the
   clock, as in the app. Popups start below the row, through the
   matching rule next to the rail-safe overlay rule.
+- **After rotating in the installed PWA, the available viewport can shrink
+  (#2354).** On the Duo, rotating from landscape to portrait commits an inset
+  layout viewport (669×869 with `env()` insets at 0, close to Safari 27.1's
+  documented small-viewport size) instead of the full 669×930 cover viewport,
+  and it stays inset (951×587) back in landscape. No script or meta rewrite
+  we tried (settle reflows, viewport-meta removal/mutation across painted
+  frames, scroll restoration) makes WebKit recompute it; see
+  webkit.org/blog/18486 and bugs 301994/313800. Accept the available viewport:
+  styles already key off `env()`/`--rail-*`, so the header sits at the top of
+  the drawable area and popups at its top edge, exactly as in a full viewport.
+  What must not shrink with it is the *pose*: `pose.web.js` therefore takes
+  the orientation from `screen.orientation.type` on iOS, uses Device
+  Posture/Viewport Segments when the browser offers them, keeps re-applying
+  the pose until size+orientation are stable through a rotation, and retains
+  the last settled fold across an orientation flip when the short side moved
+  by no more than the insets in play (a rotation does not fold the hinge).
+- **The strip above a shifted window (#2354).** The recordings show the inset window is also *drawn lower*:
+  `getBoundingClientRect` still says the header is at y=0, but 100lvh (669) exceeds `innerHeight` (587) and the
+  header renders that many pixels down, with the page's canvas colour in the gap, so the bar looks like it stops
+  short of the top. The difference is the only signal. `pose.web.js` sets `data-viewport-inset` (the gap in px, standalone
+  only) and `html[data-viewport-inset]` paints the canvas in the header's colour (`--color-sidebar`), so the
+  header reaches the top of the screen. The header's controls stay in the drawable area. Verified by logic test
+  only; on-device confirmation is still needed.
+- **Open and upright in the installed app, the header follows the pose, not the insets (#2354).** The status icons
+  sit about 22px below the middle of a header that starts at y=0, and `env()` reads 0 after a rotation, so the
+  header drops 1.375rem (`--header-safe-top`) and reserves 15rem at its right (the clock, Wi-Fi, location, recording and call indicators; a page cannot see which are showing) whenever `data-pose="open-vertical"` in
+  standalone display mode. Verified from on-device recordings only.
 - **Do not reset a safe-area padding in a size-based rule.** A `padding-right: 1rem` for the closed Duo in landscape
   once pushed the search bar into the rail.
 - To check, use the presets in `src/app/tests/duo_presets.py`. To screenshot a real page in Chrome, give a preset's
   insets to the DevTools command `Emulation.setSafeAreaInsetsOverride`, then confirm on the Duo with the app added to the Home Screen.
+
+## Verifying a page against the rail
+
+Use `PreviewFrame` for native page previews. It renders the production `AppFrame` (NativeRoot, ShellSlot and the page body). Mount the actual screen inside it. A fixture that only supplies content needs one `Screen`. A scrolling list must receive its `renderScroll` props, including the page insets. Keep plain fixture padding out of the shell.
+
+NativeShell reserves the rail and reports the current pane in ShellLayoutContext. Screen.ios extends the scroll surface under the rail so a gesture can begin there, then restores the gutters around the content. Measure the inner grid or rail after padding. For a FlatList subtract its resolved left and right content padding once. Recompute on layout changes, including a sidebar opening without a window resize. Place floating actions inside the padded pane. Only artwork and scroll backgrounds may bleed.
+
+Keep sheet controls in AdaptivePresentationSheet and SheetHost. Nested menus use the closest RailModalHost and measure their trigger in window coordinates. Inspect the actual buttons and text on both rail edges and after returning upright. Rotation tests do not establish a hinge transition. Record the active display and whether a screenshot uses the shell, a standalone body or a browser preset.
+
+For long editors, use the editor toolbar contract in `AdaptivePresentationSheet` (`renderBrowseSheet` with `editor`, `cancelLabel` and `primaryAction`): Cancel and the primary action stay in the header — or in the system rail as the checkmark on Duos, with the rail close routed through the same guarded `onRequestClose` — and the editor owns a bounded, keyboard-aware scroll view (the rating editors' `RatingSheet` scroll is nested-scroll enabled so a sheet opened over Tracking does not hand its gesture to the sheet underneath). Let SheetHost reserve the system rail; do not rebuild a footer beside the scroll body. Check a long form and a long criterion name on the cover. Both the row actions and the toolbar must remain reachable, and a dirty draft must ask before the rail close dismisses it.

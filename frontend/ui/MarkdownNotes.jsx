@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { applyMarkdownAction, normalizeSelection } from './markdown';
-import { CollectionGroup, CollectionSectionHeading } from './CollectionCopies';
+import { RowGroup, GroupHeading } from './GroupedRows';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 import { systemFillColor } from './separatorColor';
@@ -168,7 +168,7 @@ export function MarkdownNotes({
     return <View style={styles.root} testID={testID}>
       {!labelHidden ? <View style={styles.groupedHeadingWrap}>
         <View style={styles.groupedHeading}>
-          <CollectionSectionHeading title={label} palette={palette} />
+          <GroupHeading title={label} palette={palette} />
           <Pressable accessibilityRole="button" accessibilityLabel={hint || labels.hint} hitSlop={10}
             accessibilityState={{ expanded: tipOpen }} onPress={() => setTipPinned(open => !open)}
             onHoverIn={() => setTipHover(true)} onHoverOut={() => setTipHover(false)}>
@@ -179,7 +179,7 @@ export function MarkdownNotes({
           <Text style={[styles.tipText, { color: palette.textSecondary }]}>{hint || labels.hint}</Text>
         </View> : null}
       </View> : null}
-      <CollectionGroup palette={palette}>
+      <RowGroup palette={palette}>
         <View key="controls" style={styles.groupedControls}>
           <View style={[styles.segments, { backgroundColor: fill }]}>
             {['write', 'preview'].map(key => {
@@ -201,7 +201,7 @@ export function MarkdownNotes({
           </ScrollView>
         </View>
         <View key="body">{input_}</View>
-      </CollectionGroup>
+      </RowGroup>
       {message ? <Text accessibilityRole="alert" style={[styles.error, { color: palette.danger }]}>{message}</Text> : null}
     </View>;
   }

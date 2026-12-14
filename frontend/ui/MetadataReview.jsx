@@ -5,10 +5,7 @@ import { CopyField } from './CopyField';
 import { SelectField } from './SelectField';
 import { MetadataFieldDetails } from '../providers/MetadataFields';
 import { actionIcons } from './actionIcons';
-import {
-  CollectionDisclosureRow, CollectionGroup, CollectionRow, CollectionSectionHeading,
-  CollectionSelectRow, CollectionTextRow,
-} from './CollectionCopies';
+import { DisclosureRow, RowGroup, GroupedRow, GroupHeading, GroupedSelectRow, GroupedTextRow } from './GroupedRows';
 import { floppyEditionOptions, parseFloppyRef } from './floppyIdentity';
 import { TextField } from './TextField';
 
@@ -636,30 +633,30 @@ export function FloppyIdentityControls({ model, palette, onCopy, onAction, onSav
         </Text> : null}
       </View> : null}
     </> : null}
-    {heading ? <CollectionSectionHeading title={heading} palette={colors} variant={variant} /> : null}
-    <CollectionGroup palette={colors} variant={variant}>
-      <CollectionDisclosureRow icon={actionIcons.link} label="Floppy ID" open={open}
+    {heading ? <GroupHeading title={heading} palette={colors} variant={variant} /> : null}
+    <RowGroup palette={colors} variant={variant}>
+      <DisclosureRow icon={actionIcons.link} label="Floppy ID" open={open}
         onPress={() => setOpen(!open)} palette={colors}>
         <CopyField label="Permanent link" value={model.canonical_url} palette={colors} buttonPalette={buttons} onCopy={onCopy} />
         {actions.watch ? <View style={styles.identityGroup}>
-          {needsEdition ? <CollectionSelectRow label="Edition" value={selectedEdition} filter popover
+          {needsEdition ? <GroupedSelectRow label="Edition" value={selectedEdition} filter popover
             options={floppyEditionOptions(editions)} onChange={({ target: input }) => setEdition(input.value)} palette={colors} /> : null}
           <View style={styles.identityActions}>
             <Button label="Record a watch" palette={buttons} disabled={pending || (needsEdition && !selectedEdition)}
               onPress={() => submit('watch', { ...(selectedEdition ? { edition: selectedEdition } : {}), operation_id: model.watch_operation_id })} />
           </View>
         </View> : null}
-        {model.relationships?.map(row => <CollectionRow key={`${row.scope}-${row.relationship}-${row.target}`} multiline
+        {model.relationships?.map(row => <GroupedRow key={`${row.scope}-${row.relationship}-${row.target}`} multiline
           label={row.title} palette={colors}
           value={`${relationOptions.find(option => option.value === row.relationship)?.label} · ${row.scope === 'shared' ? 'Shared catalog' : 'Only me'}`} />)}
         {scopes.length ? <View style={styles.identityGroup}>
-          <CollectionSectionHeading title="Link records" palette={colors} variant={variant} />
-          <CollectionTextRow label="Other Floppy link or ID" value={target} onChangeText={setTarget} placeholder="Paste here" palette={colors} />
-          <CollectionSelectRow label="Relationship" value={relationship} options={relationOptions} filter popover
+          <GroupHeading title="Link records" palette={colors} variant={variant} />
+          <GroupedTextRow label="Other Floppy link or ID" value={target} onChangeText={setTarget} placeholder="Paste here" palette={colors} />
+          <GroupedSelectRow label="Relationship" value={relationship} options={relationOptions} filter popover
             onChange={({ target: input }) => setRelationship(input.value)} palette={colors} />
-          {scopes.length > 1 ? <CollectionSelectRow label="Applies to" value={scope} options={scopes} filter popover
+          {scopes.length > 1 ? <GroupedSelectRow label="Applies to" value={scope} options={scopes} filter popover
             onChange={({ target: input }) => setScope(input.value)} palette={colors} />
-            : <CollectionRow label="Applies to" value={scopes[0].label} palette={colors} />}
+            : <GroupedRow label="Applies to" value={scopes[0].label} palette={colors} />}
           <View style={styles.identityActions}>
             {actions.unlink ? <Button label="Unlink" tone="surface" palette={buttons} disabled={!targetId || pending}
               onPress={() => submit('unlink', { target: targetId, relationship, scope })} /> : null}
@@ -668,11 +665,11 @@ export function FloppyIdentityControls({ model, palette, onCopy, onAction, onSav
           </View>
         </View> : null}
         {actions.source_link ? <View style={styles.identityGroup}>
-          <CollectionSectionHeading title="Source records" palette={colors} variant={variant} />
-          {(model.source_records || []).map(row => <CollectionRow key={row.id} label={`${row.integration} · #${row.id}`}
+          <GroupHeading title="Source records" palette={colors} variant={variant} />
+          {(model.source_records || []).map(row => <GroupedRow key={row.id} label={`${row.integration} · #${row.id}`}
             value={row.review_status} palette={colors} />)}
           {model.source_records_more ? <Text style={{ color: colors.textMuted }}>Showing the first 50 source records.</Text> : null}
-          <CollectionTextRow label="Source record number" keyboardType="number-pad" value={reference}
+          <GroupedTextRow label="Source record number" keyboardType="number-pad" value={reference}
             onChangeText={setReference} placeholder="Number" palette={colors} />
           <View style={styles.identityActions}>
             {['link', ...(actions.source_unlink ? ['unlink'] : [])].reverse().map(command => <Button key={command}
@@ -683,8 +680,8 @@ export function FloppyIdentityControls({ model, palette, onCopy, onAction, onSav
         </View> : null}
         {error ? <Text role="alert" style={{ color: colors.danger }}>{error}</Text> : null}
         {notice ? <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>{notice}</Text> : null}
-      </CollectionDisclosureRow>
-    </CollectionGroup>
+      </DisclosureRow>
+    </RowGroup>
     <MetadataFieldDetails model={model} colors={colors} buttons={buttons} onSave={onSaveField} variant={variant} />
   </View>;
 }

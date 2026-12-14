@@ -44,7 +44,7 @@ WEB, API, HOME, LIST = "web", "api", "home", "list"
 ALL_SURFACES = (WEB, API, HOME)
 API_PAGE = 30  # what the Expo library asks for (libraryTransportCore.js)
 HOME_PAGE = 14
-MOVIE, GAME, BOOK, TV = "movie", "game", "book", "tv"
+MOVIE, GAME, BOOK, TV, VIDEO = "movie", "game", "book", "tv", "video"
 
 
 @dataclass(frozen=True)
@@ -216,6 +216,16 @@ ORDERS: dict[str, Order | None] = {
         (("Copper Line", "Nightjar", "Harbor Lights", "Westward", "Fable Street", "Unknown Coast"),
          ("Westward", "Fable Street", "Unknown Coast")),
     ),
+    "activity_or_release": Order(
+        TV, "The later of last activity and the latest eligible released episode "
+        "(Harbor Lights aired today, seven days behind Nightjar; Copper Line has "
+        "watched everything released, so only its activity counts; future "
+        "episodes never promote); nothing known (Unknown Coast) last both ways.",
+        (("Copper Line", "Fable Street", "Westward", "Nightjar", "Harbor Lights", "Unknown Coast"),
+         ("Nightjar", "Harbor Lights", "Unknown Coast")),
+        (("Harbor Lights", "Nightjar", "Westward", "Fable Street", "Copper Line", "Unknown Coast"),
+         ("Fable Street", "Copper Line", "Unknown Coast")),
+    ),
 }
 # fmt: on
 
@@ -367,6 +377,20 @@ FILTERS = (
                frozenset({"Low Tide", "Kite Weather"}), "Books by that author, ignoring case."),
     FilterCase("progress", TV, {"progress": "caught_up"},
                frozenset({"Copper Line"}), "Watched everything aired so far."),
+    FilterCase("video_format", VIDEO, {"video_format": "short"},
+               frozenset({"Alpha Short"}), "Short-form videos only."),
+    FilterCase("video_format", VIDEO, {"video_format": "regular"},
+               frozenset({"Beta Regular", "Zeta Manual"}),
+               "Regular videos from any provider; a manual-source video reads the same."),
+    FilterCase("video_format", VIDEO, {"video_format": "live"},
+               frozenset({"Gamma Live"}), "Livestreams only."),
+    FilterCase("video_format", VIDEO, {"video_format": "archive"},
+               frozenset({"Delta Replay"}), "Livestream replays only."),
+    FilterCase("video_format", VIDEO, {"video_format": "unknown"},
+               frozenset({"Epsilon Unknown"}),
+               "Unclassified videos only; unknown is never read as regular."),
+    FilterCase("video_format", VIDEO, {"video_format": "regular", "source": "manual"},
+               frozenset({"Zeta Manual"}), "Combines with the other filters."),
 )
 
 EXEMPT_FILTERS = {

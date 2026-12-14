@@ -81,6 +81,7 @@ urlpatterns = [
         name="toggle_pinned_provider",
     ),
     path("tags", views.tag_index, name="tag_index"),
+    path("tags/<int:tag_id>/people", views.tag_people, name="tag_people"),
     path("search", views.media_search, name="search"),
     path(
         "search/suggestions",
@@ -650,6 +651,7 @@ urlpatterns = [
     ),
     path("tag_item_toggle", views.tag_item_toggle, name="tag_item_toggle"),
     path("tag_bulk_toggle", views.tag_bulk_toggle, name="tag_bulk_toggle"),
+    path("favorite_toggle", views.favorite_toggle, name="favorite_toggle"),
     path(
         "bulk/status",
         views.bulk_status_update,
@@ -669,6 +671,11 @@ urlpatterns = [
         "bulk/collection",
         views.bulk_collection_quick_add,
         name="bulk_collection_quick_add",
+    ),
+    path(
+        "bulk/delete",
+        views.bulk_delete,
+        name="bulk_delete",
     ),
     path("tag_create", views.tag_create, name="tag_create"),
     path("tag_delete", views.tag_delete, name="tag_delete"),

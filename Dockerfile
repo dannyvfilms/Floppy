@@ -87,6 +87,7 @@ ENV FLOPPY_CELERY_ROLE=background
 ENV FLOPPY_CELERY_QUEUES=celery
 ENV FLOPPY_START_INTERACTIVE_WORKER=true
 ENV FLOPPY_START_DISCOVER_WORKER=true
+ENV FLOPPY_MCP_HTTP_ENABLED=false
 ENV FLOPPY_SUPERVISORD_LOG=AUTO
 
 COPY ./runtime-entrypoint.sh /runtime-entrypoint.sh
@@ -103,7 +104,7 @@ WORKDIR /floppy
 # silently creates an empty database.
 RUN ln -s /floppy /yamtrack
 
-RUN apk add --no-cache --upgrade busybox busybox-binsh ssl_client krb5-libs nginx shadow zlib\
+RUN apk add --no-cache --upgrade busybox busybox-binsh ssl_client krb5-libs nginx shadow sqlite-libs zlib\
     # Dependency installation happens in builder; do not ship a second,
     # unused installer (or ensurepip's bundled copy) from the Python base.
     && python -m pip uninstall --yes pip \

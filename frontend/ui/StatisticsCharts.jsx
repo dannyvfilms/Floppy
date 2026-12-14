@@ -418,7 +418,9 @@ function BarChart({
         {index % labelStep === 0 ? <Text testID="statistics-bar-label" numberOfLines={slanted ? undefined : 1} style={[styles.barLabel, {
           color: palette.textSecondary,
           width: slanted ? 64 : undefined,
-          transform: slanted ? [{ rotate: '-45deg' }] : undefined,
+          // iOS crashes if a transform is removed on a live view (it processes
+          // null), which unfolding does here, so clear it with an empty list.
+          transform: slanted ? [{ rotate: '-45deg' }] : [],
         }]}>{label}</Text> : null}
       </View>)}
     </View>

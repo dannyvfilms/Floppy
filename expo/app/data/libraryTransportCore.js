@@ -134,6 +134,7 @@ export function mediaRowFromPayload(row) {
         trackerItemId: row.id,
         mediaType: item.media_type,
       }),
+      ...(item.season_number == null ? {} : { seasonNumber: item.season_number }),
       title,
       image: item.image || null,
     },
@@ -250,6 +251,7 @@ export function libraryQuery({
     'rating', 'rating_min', 'rating_max', 'collection', 'progress', 'genre',
     'implied_genre', 'year', 'release', 'source', 'media_status', 'language',
     'country', 'platform', 'platform_mode', 'platforms', 'origin', 'format',
+    'video_format',
     'author', 'provider', 'provider_region', 'pinned_providers', 'tags', 'tag_mode',
     'exclude', 'media_type', 'group_by', 'group', 'subview', 'initial',
     'layout', 'separate_entries',
@@ -340,6 +342,28 @@ export function mediaCardModelFromRow(row) {
   };
 }
 
+// The quick -/+ changer props for a TV or Season library row, built from the
+// row already loaded (no extra request): the episode count and its total,
+// the same numbers the card's progress line shows. Other types keep their
+// counters in the tracking dialog, as on the web library.
+export function libraryProgressFromRow(row) {
+  const item = row?.item || {};
+  if (!['tv', 'season'].includes(item.media_type)) return null;
+  const progress = Number(row?.progress);
+  if (row?.progress == null || !Number.isFinite(progress)) return null;
+  const max = row.episodes_left == null ? null : progress + Number(row.episodes_left);
+  return {
+    value: String(progress),
+    max: max == null ? null : String(max),
+    unit: (max ?? progress) === 1 ? 'Episode' : 'Episodes',
+    showMax: max != null,
+    canDecrease: progress > 0,
+    canIncrease: max == null || progress < max,
+    decreaseLabel: 'Decrease progress',
+    increaseLabel: 'Increase progress',
+  };
+}
+
 // The web card's hover actions: tracking, lists and the item's history.
 export function cardActionsFor(title, identity) {
   return {
@@ -423,6 +447,7 @@ export function libraryFilterSections(data) {
     }));
   }
   if (info.show_formats) sections.push(optionSection('format', 'Format', info.formats));
+  if (info.show_video_formats) sections.push(optionSection('video_format', 'Format', info.video_formats));
   if (info.show_authors) {
     sections.push(optionSection('author', info.author_is_channel ? 'Channel' : 'Author', info.authors));
   }
@@ -550,6 +575,12 @@ export function createRemoteLibraryActions(request) {
         method: 'POST', json: { item_ids: [...new Set(rows.map(row => row.identity.itemId))] },
       });
     },
+    bulkDelete({ rows }) {
+      return request('/api/v1/library/bulk/delete/', {
+        method: 'POST',
+        json: { item_ids: [...new Set(rows.map(row => row.identity.itemId).filter(itemId => itemId != null))] },
+      });
+    },
     bulkAddToList({ listId, rows }) {
       return request(`/api/v1/lists/${encodeURIComponent(listId)}/items/bulk/`, {
         method: 'POST', json: { item_ids: [...new Set(rows.map(row => row.identity.itemId))] },
@@ -621,6 +652,7 @@ export function createLocalLibraryActions(reason) {
     loadTags: async () => ({ results: [] }),
     bulkStatus: async () => ({ local: true, reason }),
     bulkCollection: async () => ({ local: true, reason }),
+    bulkDelete: async () => ({ local: true, reason }),
     bulkAddToList: async () => ({ local: true, reason }),
     bulkTag: async () => ({ local: true, reason }),
     update: async () => ({ local: true, reason }),

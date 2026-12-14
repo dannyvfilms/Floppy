@@ -55,6 +55,7 @@ function libraryFilterState(rules = {}, filterData = {}, mediaTypes = {}) {
     platformMode: value('platform_mode', 'or'),
     origin: value('origin'),
     format: value('format'),
+    video_format: value('video_format'),
     provider: value('provider'),
     selectedTags: [...(rules.tag || [])],
     tagMode: value('tag_mode', 'or'),
@@ -68,6 +69,7 @@ function libraryFilterState(rules = {}, filterData = {}, mediaTypes = {}) {
     showPlatforms: Boolean(filterData.show_platforms),
     showOrigins: Boolean(filterData.show_origins),
     showFormats: Boolean(filterData.show_formats),
+    showVideoFormats: Boolean(filterData.show_video_formats),
     showProviders: Boolean(filterData.show_providers),
     showAuthors: Boolean(filterData.show_authors),
     showProgress: Boolean(filterData.show_progress),
@@ -95,6 +97,14 @@ function libraryFilterState(rules = {}, filterData = {}, mediaTypes = {}) {
       item: gettext('Item'),
       series: gettext('Collection/Series'),
       franchise: gettext('Franchise'),
+    },
+    // Provider-neutral video classes; the values are the shared vocabulary.
+    videoFormatLabels: {
+      short: gettext('Short-form'),
+      regular: gettext('Regular video'),
+      live: gettext('Livestream'),
+      archive: gettext('Livestream replay'),
+      unknown: gettext('Unknown'),
     },
     isStatusSelected(status) {
       return this.statuses.includes(status);
@@ -230,6 +240,9 @@ function libraryFilterState(rules = {}, filterData = {}, mediaTypes = {}) {
       if (this.showFormats && this.format) {
         labels.push(this.format === 'ebook' ? 'eBook' : this.format.charAt(0).toUpperCase() + this.format.slice(1));
       }
+      if (this.showVideoFormats && this.video_format) {
+        labels.push(this.videoFormatLabels[this.video_format] || this.video_format);
+      }
       if (this.showProviders) labels.push(this.provider);
       if (this.selectedTags.length) {
         const prefix = this.tagMode === 'not' ? '-' : '+';
@@ -273,6 +286,7 @@ function libraryFilterState(rules = {}, filterData = {}, mediaTypes = {}) {
         platformMode: 'or',
         origin: '',
         format: '',
+        video_format: '',
         provider: '',
         selectedTags: [],
         tagMode: 'or',

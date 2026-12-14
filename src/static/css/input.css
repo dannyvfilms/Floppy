@@ -146,7 +146,10 @@ body > div > div > div > [aria-modal="true"] > div > div:not([data-testid="ancho
   /* Screen edges the camera or system UI covers; 0 on screens without them. */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --header-safe-top: var(--safe-top);
+  /* The header shares the Duo's top status row when open and upright, so
+     it drops the top inset by exactly the top rail (0 everywhere else).
+     The 600-767.98px rules below still zero it for first paint. */
+  --header-safe-top: calc(var(--safe-top) - var(--rail-top));
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
 
@@ -4962,4 +4965,58 @@ button.tier-label:focus-visible .tier-label-edit {
      was tinting the buttons. The overlay no longer covers the title, so this
      cannot block it. */
   z-index: 11;
+}
+
+/* An installed iOS PWA can come back from a rotation with a window shorter than the
+   large viewport, drawn lower by the difference (pose.web.js sets data-viewport-inset
+   to that many pixels). The strip above it is painted with the canvas colour, so give
+   it the header's: the header then reaches the top of the screen. */
+html[data-viewport-inset] {
+  background-color: var(--color-sidebar);
+}
+
+/* Unfolded and upright in the installed app, the Duo's clock and Wi-Fi sit in the top
+   right corner, about 22px below the middle of a header that starts at the very top, and
+   location, recording and call indicators grow that cluster leftward to about 220px. The
+   system insets that would say so read 0 after a rotation (#2354) and a page cannot see
+   the indicators, so use the pose: drop the header onto their row and reserve their widest
+   case. The padding eases so the layout does not snap when the pose settles. */
+@media (min-width: 600px) and (max-width: 767.98px) and (orientation: portrait) and (display-mode: standalone) {
+  html[data-pose="open-vertical"] {
+    --header-safe-top: 1.375rem;
+  }
+
+  html[data-pose="open-vertical"] .app-topbar__inner {
+    padding-right: max(1rem, var(--safe-right), 15rem);
+  }
+}
+
+/* The offsets above change as a rotation settles, in either direction. Easing them in
+   every orientation (this is not inside the media query, which stops matching at the
+   instant of the change) turns a snap of a few pixels into a short glide. */
+.app-topbar {
+  transition: padding-top 200ms ease-out;
+}
+
+.app-topbar__inner {
+  transition: top 200ms ease-out, padding-right 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-topbar,
+  .app-topbar__inner {
+    transition: none;
+  }
+}
+
+/* The large viewport height as a computed length, for pose.web.js to compare with the
+   window's height (data-viewport-inset). */
+@property --viewport-lvh {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+:root {
+  --viewport-lvh: 100lvh;
 }

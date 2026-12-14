@@ -4,8 +4,15 @@
 {% load user_tags %}
 
 {% for media in media_list %}
-  <div {% if forloop.last and media_list.has_next %} hx-get="{% url 'medialist' media_type %}?page={{ media_list.next_page_number }}" hx-trigger="revealed threshold:200px once" hx-swap="afterend" hx-include="#filter-form" hx-indicator="#loading-indicator" {% endif %}>
+  <div data-library-card data-library-status-filter="{% for s in current_status %}{% if s != 'All' and s != 'all' and s != 'no_status' %}{{ s }}{% if not forloop.last %},{% endif %}{% endif %}{% endfor %}" {% if forloop.last and media_list.has_next %} hx-get="{% url 'medialist' media_type %}?page={{ media_list.next_page_number }}" hx-trigger="revealed threshold:200px once" hx-swap="afterend" hx-include="#filter-form" hx-indicator="#loading-indicator" {% endif %}>
     {% media_card "library" media=media item=media.item title=media.item current_sort=current_sort card_media_type=media_type image_override=media.media.card_image_override|default:media.item.image image_source=media.media.card_image_source|default:"primary" enable_bulk_select=enable_bulk_select %}
+    {% if user.show_library_progress_controls and media.item.media_type in "tv season" %}
+      <div class="mt-2 flex items-center justify-center" data-library-progress="true" x-show="!selectMode">
+        <div id="progress-{{ media.item.media_type }}-{{ media.id }}" class="library-card-progress" data-progress-mode="always">
+          {% include "app/components/progress_changer.html" with media=media csrf_token=csrf_token library_card=True only %}
+        </div>
+      </div>
+    {% endif %}
     {% if current_sort == 'critic_rating' %}
       {% if media.item.provider_rating is not None %}
         <p class="mt-2 text-sm font-semibold text-[var(--color-text)]">{{ media.item.provider_rating|floatformat:1 }}/10</p>
@@ -40,6 +47,7 @@
       {% if media.created_at %}
         <p class="mt-2 text-sm font-semibold text-[var(--color-text)]">{{ media.created_at|user_date_format:user }}</p>
       {% endif %}
+    {% elif current_sort == 'progress' and user.show_library_progress_controls and media.item.media_type in "tv season" %}
     {% elif current_sort == 'progress' %}
       {% with aggregated_progress=media|safe_attr:"aggregated_progress" %}
         {% if aggregated_progress %}

@@ -78,6 +78,30 @@ MCP_HTTP_MANIFEST = (
             "media/{media_type}/{source}/{media_id}/{season_number}/{episode_number}/state"
         ),
     ),
+    HTTPRoute(
+        "manage_rewatch",
+        "get",
+        canonical_openapi_path("media/{media_type}/{source}/{media_id}/rewatch"),
+    ),
+    HTTPRoute(
+        "manage_rewatch",
+        "post",
+        canonical_openapi_path("media/{media_type}/{source}/{media_id}/rewatch"),
+    ),
+    HTTPRoute(
+        "manage_rewatch",
+        "get",
+        canonical_openapi_path(
+            "media/{media_type}/{source}/{media_id}/{season_number}/rewatch"
+        ),
+    ),
+    HTTPRoute(
+        "manage_rewatch",
+        "post",
+        canonical_openapi_path(
+            "media/{media_type}/{source}/{media_id}/{season_number}/rewatch"
+        ),
+    ),
     HTTPRoute("list_tracked_media", "get", canonical_openapi_path("media")),
     HTTPRoute(
         "list_tracked_media",
@@ -102,6 +126,16 @@ MCP_HTTP_MANIFEST = (
         canonical_openapi_path("media/{media_type}/{source}/{media_id}"),
     ),
     HTTPRoute("track_media", "post", canonical_openapi_path("media/{media_type}")),
+    HTTPRoute(
+        "manage_consumption_batch",
+        "post",
+        canonical_openapi_path("consumptions/batch"),
+    ),
+    HTTPRoute(
+        "manage_consumption_batch",
+        "get",
+        canonical_openapi_path("consumptions/batch/{operation_id}"),
+    ),
     HTTPRoute(
         "untrack_media",
         "delete",

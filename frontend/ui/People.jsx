@@ -13,7 +13,7 @@ import {
 import { ArtworkImage } from './ArtworkImage';
 import { Badge } from './Badge';
 import { Button } from './Button';
-import { CollectionExpandRow, CollectionGroup, CollectionRow } from './CollectionCopies';
+import { ExpandableRow, RowGroup, GroupedRow } from './GroupedRows';
 import { Icon } from './Icon';
 import { MediaCard } from './MediaCard';
 import { actionIcons } from './actionIcons';
@@ -53,8 +53,14 @@ const DEFAULT_LABELS = {
   viewReads: 'View Reads in History',
   viewPlays: 'View Plays in History',
   addToLists: 'Add to lists',
+  tags: 'Tags',
+  yourTags: 'Your tags',
+  addTags: 'Add tags',
+  favorite: 'Add to favorites',
+  unfavorite: 'Remove from favorites',
   visitWebsite: 'Visit Website',
   source: 'Source',
+  knownFor: 'Known for',
   born: 'Born',
   died: 'Died',
   placeOfBirth: 'Place of Birth',
@@ -98,11 +104,11 @@ const DEFAULT_LABELS = {
   noRead: 'No read titles yet.',
 };
 
-function mergePalette(palette) {
+export function mergePalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };
 }
 
-function mergeLabels(labels) {
+export function mergeLabels(labels) {
   return { ...DEFAULT_LABELS, ...(labels || {}) };
 }
 
@@ -140,71 +146,6 @@ function Fact({ label, value, palette, onPress }) {
     style={({ pressed }) => [styles.fact, { backgroundColor: palette.surface, opacity: pressed ? 0.8 : 1 }]}>
     {content}
   </Pressable>;
-}
-
-export function PersonHero({
-  person = {},
-  counts = [],
-  labels,
-  palette,
-  onViewHistory,
-  onAddToLists,
-  onOpenSource,
-  canViewHistory = true,
-  biographyLines = 5,
-  headingLevel = 2,
-  actionPalette,
-  actionSize,
-  showBiography = true,
-}) {
-  const copy = mergeLabels(labels);
-  const colors = mergePalette(palette);
-  const wide = useWindowDimensions().width >= 768;
-  const [expanded, setExpanded] = useState(false);
-  const biography = text(person.biography);
-  const canExpand = biography.length > 260;
-  const facts = [
-    person.birthDate ? { label: copy.born, value: person.birthDate } : null,
-    person.deathDate ? { label: copy.died, value: person.deathDate } : null,
-    person.placeOfBirth ? { label: copy.placeOfBirth, value: person.placeOfBirth } : null,
-  ].filter(Boolean);
-
-  return <View style={[styles.hero, wide && styles.heroWide]}>
-    <View style={[styles.heroMedia, wide && styles.heroMediaWide]}>
-      <Artwork uri={person.imageUrl} title={person.name} palette={colors} />
-      {(onViewHistory && canViewHistory) || onAddToLists ? <View style={[styles.heroAction, { backgroundColor: colors.surface, gap: 8 }]}>
-        {onViewHistory && canViewHistory ? <Button label={person.isAuthor ? copy.viewReads : copy.viewPlays} width="full"
-          size={actionSize} onPress={onViewHistory} palette={actionPalette || { radius: colors.radiusSmall }} /> : null}
-        {onAddToLists ? <Button label={copy.addToLists} width="full" tone="surface"
-          size={actionSize} onPress={onAddToLists} palette={actionPalette || { radius: colors.radiusSmall }} /> : null}
-      </View> : null}
-    </View>
-    <View style={[styles.heroBody, wide && styles.heroBodyWide]}>
-      <Text role="heading" aria-level={headingLevel} style={[styles.heroTitle, { color: colors.text }]}>{person.name}</Text>
-      {person.knownForDepartment || counts.length ? <View style={styles.chipRow}>
-        {person.knownForDepartment ? <Badge label={person.knownForDepartment} tone="indigo" size="md"
-          palette={badgePalette(colors)} /> : null}
-        {counts.map((count, index) => <Badge key={`${count.label}-${index}`} label={count.label} size="md"
-          palette={badgePalette(colors)} />)}
-      </View> : null}
-      {showBiography ? <View style={[styles.card, { backgroundColor: colors.surface }]}>
-        <Text numberOfLines={expanded ? undefined : biographyLines}
-          style={[styles.biography, { color: colors.textSecondary }]}>
-          {biography || copy.noBiography}
-        </Text>
-        {canExpand ? <Pressable accessibilityRole="button"
-          accessibilityLabel={expanded ? copy.showLess : copy.showMore}
-          onPress={() => setExpanded(value => !value)} style={styles.inlineAction}>
-          <Text style={[styles.inlineActionText, { color: colors.link }]}>{expanded ? copy.showLess : copy.showMore}</Text>
-        </Pressable> : null}
-      </View> : null}
-      <View style={styles.factGrid}>
-        {facts.map(fact => <Fact key={fact.label} label={fact.label} value={fact.value} palette={colors} />)}
-        <Fact label={copy.source} value={person.sourceLabel || copy.source} palette={colors}
-          onPress={person.sourceUrl && onOpenSource ? () => onOpenSource(person.sourceUrl) : undefined} />
-      </View>
-    </View>
-  </View>;
 }
 
 export function StudioHero({
@@ -424,13 +365,13 @@ export function MediumExtras({
   const colors = mergePalette(palette);
   const sections = [];
 
-  const group = (key, title, rows) => <CollectionGroup key={key} title={title} palette={colors} variant={variant}>{rows}</CollectionGroup>;
+  const group = (key, title, rows) => <RowGroup key={key} title={title} palette={colors} variant={variant}>{rows}</RowGroup>;
   const note = (key, text) => <Text key={key} style={[styles.cardCopy, { color: colors.textMuted }]}>{text}</Text>;
 
   // One card for the game's time: what you played, what you watched, and how long it takes to beat.
   if (gameLengths || youtubeWatch || playedLabel) {
     const rows = [];
-    if (playedLabel) rows.push(<CollectionRow key="played" icon={actionIcons.play} label={copy.timePlayed} value={playedLabel} palette={colors} />);
+    if (playedLabel) rows.push(<GroupedRow key="played" icon={actionIcons.play} label={copy.timePlayed} value={playedLabel} palette={colors} />);
     if (youtubeWatch) {
       const { pending } = youtubeWatch;
       const watched = youtubeWatch.seconds ? youtubeWatch.hoursLabel
@@ -446,29 +387,29 @@ export function MediumExtras({
         });
       // The Collection Summary's disclosure: the total stays visible, the channel split opens inline.
       if (channels.length) {
-        rows.push(<CollectionExpandRow key="watched" icon={actionIcons.eye} label={copy.timeWatched}
+        rows.push(<ExpandableRow key="watched" icon={actionIcons.eye} label={copy.timeWatched}
           summary={watched} busyLabel={pending ? copy.youtubeCalculating : undefined}
           palette={colors} items={channels} />);
       } else if (pending) {
-        rows.push(<CollectionRow key="watched" icon={actionIcons.eye} label={copy.timeWatched} palette={colors}>
+        rows.push(<GroupedRow key="watched" icon={actionIcons.eye} label={copy.timeWatched} palette={colors}>
           <View accessibilityLiveRegion="polite" accessibilityState={{ busy: true }} style={styles.watchPending}>
             <ActivityIndicator size="small" color={colors.textMuted}
               accessibilityLabel={youtubeWatch.seconds ? copy.youtubeCalculating : undefined} accessible={Boolean(youtubeWatch.seconds)} />
             <Text style={[styles.watchPendingText, { color: colors.textSecondary }]}>{watched}</Text>
           </View>
-        </CollectionRow>);
+        </GroupedRow>);
       } else {
-        rows.push(<CollectionRow key="watched" icon={actionIcons.eye} label={copy.timeWatched} value={watched} palette={colors} />);
+        rows.push(<GroupedRow key="watched" icon={actionIcons.eye} label={copy.timeWatched} value={watched} palette={colors} />);
       }
     }
     if (gameLengths?.available && gameLengths.cards?.length) {
       const items = gameLengths.cards.map((card, index) => ({ key: card.label || index, label: card.label, value: card.value }));
-      rows.push(<CollectionExpandRow key="beat" icon={actionIcons.alarmClock} label={copy.timeToBeat}
+      rows.push(<ExpandableRow key="beat" icon={actionIcons.alarmClock} label={copy.timeToBeat}
         summary={gameLengths.cards[0].value} items={items} palette={colors}
         // The source (HowLongToBeat) is an i button beside the label that opens its page.
         info={gameLengths.sourceUrl && onOpenSource ? { label: gameLengths.sourceLabel || 'Source', onPress: () => onOpenSource(gameLengths.sourceUrl) } : undefined} />);
     } else if (gameLengths) {
-      rows.push(<CollectionRow key="beat" icon={actionIcons.alarmClock} label={copy.timeToBeat} palette={colors} multiline
+      rows.push(<GroupedRow key="beat" icon={actionIcons.alarmClock} label={copy.timeToBeat} palette={colors} multiline
         value={gameLengths.pending ? copy.timeToBeatPending : copy.timeToBeatEmpty} />);
     }
     sections.push(<View key="time" style={styles.extraSection}>
@@ -480,15 +421,15 @@ export function MediumExtras({
 
   if (reading) {
     const rows = [];
-    if (reading.listening) rows.push(<CollectionRow key="listening" icon={actionIcons.play} label={copy.listeningTime}
+    if (reading.listening) rows.push(<GroupedRow key="listening" icon={actionIcons.play} label={copy.listeningTime}
       palette={colors} value={reading.listening} />);
-    (reading.topItems || []).forEach((item, index) => rows.push(<CollectionRow key={`item-${item.id || index}`}
+    (reading.topItems || []).forEach((item, index) => rows.push(<GroupedRow key={`item-${item.id || index}`}
       icon={actionIcons.book} label={item.title} value={item.units} palette={colors}
       onPress={onOpenItem ? () => onOpenItem(item) : undefined} chevron={!!onOpenItem} />));
-    (reading.topAuthors || []).forEach((author, index) => rows.push(<CollectionRow key={`author-${author.id || index}`}
+    (reading.topAuthors || []).forEach((author, index) => rows.push(<GroupedRow key={`author-${author.id || index}`}
       icon={actionIcons.edit} label={author.name} value={author.units} palette={colors}
       onPress={onOpenItem ? () => onOpenItem(author) : undefined} chevron={!!onOpenItem} />));
-    if (!rows.length) rows.push(<CollectionRow key="empty" icon={actionIcons.info} label={copy.noReadingData} palette={colors} />);
+    if (!rows.length) rows.push(<GroupedRow key="empty" icon={actionIcons.info} label={copy.noReadingData} palette={colors} />);
     sections.push(group('reading', copy.readingActivity, rows));
   }
 
@@ -538,12 +479,12 @@ cardMetaWrap: { overflow: 'hidden' },
   arrowLeft: { left: 8 },
   arrowRight: { right: 8 },
   arrowGlyph: { fontSize: 24, lineHeight: 26, fontWeight: '600' },
-  playOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.3)' },
+  playOverlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.3)' },
   playButton: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.65)' },
   playGlyph: { color: '#ffffff', fontSize: 20, marginLeft: 3 },
   thumbRow: { gap: 8, paddingRight: 8 },
   thumb: { width: 104, aspectRatio: 16 / 9, borderRadius: 8, borderWidth: 2, overflow: 'hidden', position: 'relative' },
-  thumbPlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.3)' },
+  thumbPlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.3)' },
   thumbPlayGlyph: { color: '#ffffff', fontSize: 14 },
   thumbCaption: { position: 'absolute', bottom: 3, left: 0, right: 0, textAlign: 'center',
     fontSize: 10, fontWeight: '600', color: '#ffffff' },
