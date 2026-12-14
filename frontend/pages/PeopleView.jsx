@@ -253,7 +253,7 @@ export function PeopleView({
       <ActivityIndicator color={colors.accent || '#6366f1'} />
       <Text style={[styles.loadingText, { color: colors.textMuted || '#a1a1aa' }]}>{copy.loading}</Text>
     </View> : null}
-    {!loading && showHero ? hero : null}
+    {!loading && showHero ? (part === 'hero' && kind !== 'studio' ? <View style={styles.heroGap}>{hero}</View> : hero) : null}
     {!loading && showCredits && toolbar ? toolbar : null}
     {!loading && showCredits && (watched.length || kind !== 'studio') ? <CreditGrid items={watched}
       renderGrid={renderCreditGrid}
@@ -318,6 +318,8 @@ export function PeopleView({
 
 const styles = StyleSheet.create({
   root: { gap: 24, minWidth: 0 },
+  // A hero mounted alone has no sibling gap below it, so it keeps its own.
+  heroGap: { marginBottom: 24 },
   studioCredits: { marginTop: -24 },
   section: { gap: 10 },
   creditSection: { gap: 16 },
