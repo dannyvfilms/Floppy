@@ -34,9 +34,10 @@ export function HighlightCard({ item, palette, onSelectHighlight, onOpen, highli
     lines: detail ? [{ clamp: true, dormant: true, parts: [{ text: detail }], tooltip: full }] : [],
     cornerChips: [{ kind: 'text', position: 'top-left', text: item.label }],
   };
+  const cardPalette = { ...palette, card: palette.surface };
   return <View testID={testID} style={{ width }}>
     <MediaCard model={card} variant="grid" width={width} readOnly
-      palette={{ ...palette, card: palette.surface }} onOpen={open} />
+      palette={cardPalette} onOpen={open} />
   </View>;
 }
 
