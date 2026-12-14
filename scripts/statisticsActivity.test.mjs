@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  bucketDailyHours, heatmapModel, selectActivityCharts, trendModel,
+  bucketDailyHours, heatmapLayout, heatmapModel, heatmapMonths, rhythmLayout, selectActivityCharts, trendModel,
 } from '../frontend/ui/statisticsActivityData.js';
 
 test('each trend names its leading bar and its hours', () => {
@@ -63,4 +63,28 @@ test('the calendar counts past days only', () => {
   assert.equal(model.activeDays, 1);
   assert.equal(model.activities, 2);
   assert.equal(model.lastWeek, 0);
+});
+
+test('the heat map re-flows into rows before it gives up on days', () => {
+  const phone = heatmapLayout(292, 430, 50);
+  assert.equal(phone.bands, 3);
+  assert.ok(phone.size >= 12 && phone.perBand * (phone.size + 3) - 3 <= 292);
+  assert.equal(heatmapLayout(292, 430, 260), null);
+});
+
+test('a long history becomes one row per year, starting at the first activity', () => {
+  const model = heatmapMonths({ weeks: [
+    { days: [{ key: '2023-12-31', count: 0 }] },
+    { days: [{ key: '2024-03-02', count: 2 }, { key: '2024-03-03', count: 3 }] },
+    { days: [{ key: '2026-05-01', count: 1 }, { key: '2026-12-31', count: 0, future: true }] },
+  ] });
+  assert.deepEqual(model.years.map(row => row.year), [2024, 2025, 2026]);
+  assert.equal(model.years[0].months[2].count, 5);
+  assert.equal(model.years[2].months[11].future, true);
+  assert.equal(model.peak, 5);
+});
+
+test('a narrow week splits into two halves of the day', () => {
+  assert.deepEqual(rhythmLayout(290).starts, [0, 12]);
+  assert.deepEqual(rhythmLayout(700).starts, [0]);
 });

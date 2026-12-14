@@ -188,3 +188,66 @@ export function heatmapModel(heatmap) {
   const spaced = captions.filter((caption, index) => !captions[index + 1] || captions[index + 1].index - caption.index > 2);
   return { weeks, lastWeek, activeDays, activities, captions: spaced };
 }
+
+// Cells stay square by re-flowing the grid instead of stretching it.
+export const HEAT_GAP = 3;
+export const HEAT_BAND_GAP = 8;
+export const HEAT_MONTHS = 18;
+const HEAT_MIN = 9;
+const HEAT_MAX = 20;
+
+// Split the weeks into the rows (one to three) that give the biggest square,
+// preferring one more row (a taller map) when it costs almost no size,
+// inside `width` by `height`. Null when the range is too long to show by day;
+// the caller shows it by month, so nothing ever scrolls inside the card.
+export function heatmapLayout(width, height, weeks) {
+  const total = Math.max(1, weeks);
+  const options = [];
+  for (let bands = 1; bands <= 3; bands += 1) {
+    const perBand = Math.ceil(total / bands);
+    const byWidth = Math.floor((width + HEAT_GAP) / perBand) - HEAT_GAP;
+    const bandHeight = (height - (bands - 1) * HEAT_BAND_GAP) / bands - HEAT_MONTHS;
+    const byHeight = Math.floor((bandHeight + HEAT_GAP) / 7) - HEAT_GAP;
+    const size = Math.min(HEAT_MAX, byWidth, byHeight);
+    options.push({ bands, perBand, size });
+  }
+  const biggest = Math.max(...options.map(option => option.size));
+  if (biggest < HEAT_MIN) return null;
+  return options.filter(option => option.size >= HEAT_MIN && option.size >= biggest * 0.9).pop();
+}
+
+// A narrow week splits into two halves of the day so cells do not become slivers.
+export function rhythmLayout(width) {
+  const narrow = width / 24 < 22;
+  const hours = narrow ? 12 : 24;
+  const column = width / hours;
+  return {
+    hours,
+    column,
+    row: Math.round(narrow ? Math.min(22, Math.max(18, column)) : Math.min(30, Math.max(24, column))),
+    starts: narrow ? [0, 12] : [0],
+    ticks: narrow ? [0, 3, 6, 9] : [0, 6, 12, 18],
+  };
+}
+
+// One row per year, one cell per month, from the same daily counts.
+export function heatmapMonths(heatmap) {
+  const totals = new Map();
+  let latest = '';
+  (heatmap?.weeks || []).forEach(week => (week.days || []).forEach(day => {
+    if (day.future || !day.key) return;
+    const month = day.key.slice(0, 7);
+    if (month > latest) latest = month;
+    totals.set(month, (totals.get(month) || 0) + number(day.count));
+  }));
+  const active = [...totals].filter(([, count]) => count > 0).map(([month]) => month).sort();
+  if (!active.length) return { years: [], peak: 0 };
+  const years = [];
+  for (let year = Number(active[0].slice(0, 4)); year <= Number(latest.slice(0, 4)); year += 1) {
+    years.push({ year, months: Array.from({ length: 12 }, (_, index) => {
+      const key = `${year}-${String(index + 1).padStart(2, '0')}`;
+      return { key, count: totals.get(key) || 0, future: key > latest };
+    }) });
+  }
+  return { years, peak: Math.max(...totals.values()) };
+}
