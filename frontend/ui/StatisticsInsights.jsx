@@ -1,12 +1,21 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { Button } from './Button';
 import { BreakdownRow, GroupHeading, BreakdownCard, SWATCHES } from './GroupedRows';
-import { activityInsight, ratingInsight, statusInsight } from './statisticsInsights.mjs';
+import { SelectField } from './SelectField';
+import { RankedRows, TYPE_ICONS } from './StatisticsRankings';
+import {
+  activityInsight,
+  ratingInsight,
+  statusInsight,
+  streakInsight,
+} from './statisticsInsights.mjs';
 
 export const INSIGHT_TITLES = {
   activity: 'Average Daily Activity',
   rating: 'Average Rating',
   status: 'Completion',
+  streak: 'Streaks',
 };
 
 const count = (value, one, many) => `${value.toLocaleString()} ${value === 1 ? one : many}`;
@@ -32,7 +41,9 @@ function Section({ title, palette, variant, children }) {
 function Card({ rows, palette, variant, ...card }) {
   return <BreakdownCard palette={palette} variant={variant} {...card}>
     {rows.map(row => row.divider ? <View key={row.key} style={[styles.divider, { backgroundColor: palette.border }]} />
-      : <BreakdownRow key={row.key} label={row.label} value={row.value} swatch={row.swatch} palette={palette} />)}
+      : <BreakdownRow key={row.key} label={row.label} value={row.value} swatch={row.swatch} icon={row.icon} palette={palette}
+        onPress={row.onPress} accessibilityLabel={row.accessibilityLabel}
+        accessibilityRole={row.accessibilityRole} testID={row.testID} />)}
   </BreakdownCard>;
 }
 
@@ -145,10 +156,204 @@ function Status({ insights, selected, palette, variant }) {
   </>;
 }
 
+// --- Streaks -------------------------------------------------------------
+
+const dayCount = value => `${Number(value) || 0} ${Number(value) === 1 ? 'day' : 'days'}`;
+
+function prettyDate(value) {
+  if (!value) return '';
+  const date = new Date(`${String(value).slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
+  return date.toLocaleDateString(undefined, {
+    month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+  });
+}
+
+function prettyRange(start, end) {
+  if (!start) return '';
+  if (!end || start === end) return prettyDate(start);
+  return `${prettyDate(start)} – ${prettyDate(end)}`;
+}
+
+// One headline presentation shared by the overall sheet and a media-type drill-down.
+function StreakHeadline({ title, streak, palette }) {
+  const currentDates = streak.currentStart
+    ? prettyRange(streak.currentStart, streak.currentEnd) : '';
+  const status = streak.live ? 'Current streak' : 'Streak at end of period';
+  const longestDates = streak.longestStart
+    ? prettyRange(streak.longestStart, streak.longestEnd) : '';
+  return <View testID="stats-streak-headline" style={styles.streakHeadline}>
+    {title ? <Text accessibilityRole="header" style={[styles.streakTitle, { color: palette.text }]}>{title}</Text> : null}
+    <Text testID="stats-insight-value" style={[styles.value, { color: palette.link }]}>{dayCount(streak.current)}</Text>
+    <Text style={[styles.caption, { color: palette.textMuted }]}>
+      {status}{currentDates ? ` · ${currentDates}` : ''}
+    </Text>
+    <Text testID="stats-insight-streak-longest" style={[styles.streakLongest, { color: palette.textSecondary }]}>
+      Longest: {dayCount(streak.longest)}{longestDates ? ` · ${longestDates}` : ''}
+    </Text>
+    {streak.latest || streak.activeDays ? <Text testID="stats-insight-streak-meta"
+      style={[styles.caption, { color: palette.textMuted }]}>
+      {[
+        streak.latest ? `Latest activity ${prettyDate(streak.latest)}` : '',
+        streak.activeDays ? `${Number(streak.activeDays).toLocaleString()} active ${Number(streak.activeDays) === 1 ? 'day' : 'days'}` : '',
+      ].filter(Boolean).join(' · ')}
+    </Text> : null}
+  </View>;
+}
+
+function compactRange(start, end) {
+  if (!start) return '';
+  if (!end || start === end) return prettyDate(start);
+  const first = new Date(`${String(start).slice(0, 10)}T00:00:00Z`);
+  const last = new Date(`${String(end).slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(first.getTime()) || Number.isNaN(last.getTime())) return `${start} – ${end}`;
+  const sameYear = first.getUTCFullYear() === last.getUTCFullYear();
+  if (!sameYear) return `${prettyDate(start)} – ${prettyDate(end)}`;
+  const firstPart = first.toLocaleDateString(undefined, {
+    month: 'short', day: 'numeric', timeZone: 'UTC',
+  });
+  if (first.getUTCMonth() === last.getUTCMonth()) {
+    return `${firstPart}–${last.getUTCDate()}, ${first.getUTCFullYear()}`;
+  }
+  const lastPart = last.toLocaleDateString(undefined, {
+    month: 'short', day: 'numeric', timeZone: 'UTC',
+  });
+  return `${firstPart} – ${lastPart}, ${first.getUTCFullYear()}`;
+}
+
+function streakRangeLabel(row) {
+  return row.longestStart ? compactRange(row.longestStart, row.longestEnd) : '';
+}
+
+function streakRowSubtitle(row, sort) {
+  const other = sort === 'current'
+    ? `Longest ${dayCount(row.longest)}`
+    : `Current ${dayCount(row.current)}`;
+  return [row.detail, other, streakRangeLabel(row)].filter(Boolean).join(' · ');
+}
+
+function streakMetricRow(row, sort, maxValue) {
+  const value = sort === 'current' ? row.current : row.longest;
+  return {
+    ...row,
+    metricLabel: `${value}d`,
+    metricAccessibilityLabel: `${sort === 'current' ? 'Current' : 'Longest'} streak: ${dayCount(value)}`,
+    barValue: maxValue > 0 ? value / maxValue : null,
+  };
+}
+
+function streakSortKey(sort) {
+  return sort === 'current'
+    ? (a, b) => b.current - a.current || b.currentEnd.localeCompare(a.currentEnd)
+      || b.longest - a.longest || b.longestEnd.localeCompare(a.longestEnd)
+      || a.key.localeCompare(b.key)
+    : (a, b) => b.longest - a.longest || b.longestEnd.localeCompare(a.longestEnd)
+      || a.key.localeCompare(b.key);
+}
+
+function StreakOverview({ insight, palette, variant, onSelectHighlight, onPick }) {
+  const shared = { palette, variant };
+  const typeRows = insight.types.map(type => ({
+    key: `type:${type.kind}`,
+    label: type.label,
+    value: `${dayCount(type.current)} current · ${dayCount(type.longest)} longest`,
+    swatch: type.color,
+    icon: TYPE_ICONS[type.kind] || 'image',
+    onPress: () => onPick(type.kind),
+    accessibilityRole: 'button',
+    accessibilityLabel: `${type.label}: current streak ${dayCount(type.current)}, longest streak ${dayCount(type.longest)}. Show rankings`,
+    testID: `stats-streak-type-${type.kind}`,
+  }));
+  const topRows = insight.topContent;
+  const maxLongest = Math.max(0, ...topRows.map(row => row.longest));
+  return <>
+    <StreakHeadline title="Overall Streaks" streak={insight.overall} palette={palette} />
+    {typeRows.length ? <Section title="By Media Type" {...shared}>
+      <Card {...shared} label="media types" title={`${typeRows.length} ${typeRows.length === 1 ? 'media type' : 'media types'}`}
+        segments={null} caption="Open a media type for its complete ranked list." defaultExpanded rows={typeRows} />
+    </Section> : null}
+    {topRows.length ? <Section title="Top Content Streaks" {...shared}>
+      <RankedRows rows={topRows.map(row => streakMetricRow(row, 'longest', maxLongest))} palette={palette}
+        narrow testID="stats-streak-top-content" limit={false}
+        onSelect={row => onSelectHighlight?.(row)} canOpen={row => Boolean(row.href)}
+        supportingText={row => streakRowSubtitle(row, 'longest')} />
+    </Section> : null}
+    {!typeRows.length ? <Text style={[styles.caption, { color: palette.textMuted }]}>
+      No qualifying activity in this range yet.
+    </Text> : null}
+  </>;
+}
+
+function StreakDrilldown({ type, palette, variant, onSelectHighlight, onBack }) {
+  const [sort, setSort] = useState('longest');
+  const [grouping, setGrouping] = useState(null);
+  const [visible, setVisible] = useState(20);
+  const activeGrouping = type.groupings.some(group => group.id === grouping)
+    ? grouping : type.grouping;
+  const groupingOption = type.groupings.find(group => group.id === activeGrouping);
+  const rows = type.rankings?.[activeGrouping] || [];
+  const sorted = [...rows].sort(streakSortKey(sort));
+  const maxValue = Math.max(0, ...sorted.map(row => sort === 'current' ? row.current : row.longest));
+  const shown = sorted.slice(0, visible).map(row => streakMetricRow(row, sort, maxValue));
+  const selectProps = {
+    labelHidden: true, palette, triggerStyle: styles.streakSelectTrigger,
+    triggerTextStyle: styles.streakSelectText,
+  };
+  const sortMenu = <SelectField {...selectProps} id="streak-sort" name="streak-sort"
+    label="Rank by" accessibilityLabel={`Rank by: ${sort === 'current' ? 'Current' : 'Longest'}`}
+    value={sort} options={[{ value: 'longest', label: 'Longest' }, { value: 'current', label: 'Current' }]}
+    onChange={({ target }) => { setSort(target.value); setVisible(20); }} />;
+  const groupingMenu = type.groupings.length > 1 ? <SelectField {...selectProps}
+    id="streak-grouping" name="streak-grouping" label="Group by"
+    accessibilityLabel={`Group by: ${groupingOption?.label || 'Group'}`}
+    value={activeGrouping} options={type.groupings.map(group => ({ value: group.id, label: group.label }))}
+    onChange={({ target }) => { setGrouping(target.value); setVisible(20); }} /> : null;
+  return <>
+    <View>
+      <Button label="Back to streaks" accessibilityLabel="Back to all streaks" size="sm"
+        tone="surface" palette={palette} onPress={onBack} />
+    </View>
+    <StreakHeadline title={`${type.singularLabel} Streaks`} streak={type} palette={palette} />
+    <View style={styles.streakControls}>
+      {sortMenu}
+      {groupingMenu}
+    </View>
+    <View testID="stats-streak-rankings">
+      <RankedRows rows={shown} palette={palette} narrow testID="stats-streak-ranking-list" limit={false}
+        onSelect={row => onSelectHighlight?.(row)} canOpen={row => Boolean(row.href)}
+        supportingText={row => streakRowSubtitle(row, sort)} />
+    </View>
+    {sorted.length > visible ? <View testID="stats-streak-load-more">
+      <Button label={`Show more (${sorted.length - visible})`} accessibilityLabel="Show more ranked titles"
+        size="sm" tone="surface" palette={palette} onPress={() => setVisible(value => value + 20)} />
+    </View> : null}
+  </>;
+}
+
+function Streak({ insights, selected, summary, palette, variant, onSelectHighlight }) {
+  const insight = streakInsight(insights, selected, summary);
+  const initial = selected.length === 1 && insight.types.some(type => type.kind === selected[0])
+    ? selected[0] : null;
+  const [kind, setKind] = useState(initial);
+  const activeType = kind ? insight.types.find(type => type.kind === kind) : null;
+  const shared = { palette, variant };
+  return <View testID="stats-insight-streak" style={styles.body}>
+    {activeType ? <StreakDrilldown key={activeType.kind} type={activeType} palette={palette} variant={variant}
+      onSelectHighlight={onSelectHighlight} onBack={() => setKind(null)} />
+      : <StreakOverview insight={insight} palette={palette} variant={variant}
+        onSelectHighlight={onSelectHighlight} onPick={setKind} />}
+  </View>;
+}
+
 const BODIES = { activity: Activity, rating: Rating, status: Status };
 
 // `value` is the card's own text, so the sheet can never disagree with the card.
-export function StatisticsInsightBody({ kind, value, caption, model, palette, variant }) {
+export function StatisticsInsightBody({ kind, value, caption, model, palette, variant, onSelectHighlight }) {
+  if (kind === 'streak') {
+    return <Streak insights={model.insights} selected={model.mediaTypes?.selected || []}
+      summary={model.summary || {}} palette={palette} variant={variant}
+      onSelectHighlight={onSelectHighlight} />;
+  }
   const Body = BODIES[kind];
   return <View testID={`stats-insight-${kind}`} style={styles.body}>
     <Headline value={value} caption={caption} palette={palette} />
@@ -163,4 +368,10 @@ const styles = StyleSheet.create({
   caption: { fontSize: 13, lineHeight: 18 },
   section: { gap: 8 },
   divider: { height: 1 },
+  streakHeadline: { gap: 2 },
+  streakTitle: { fontSize: 17, lineHeight: 22, fontWeight: '700', marginBottom: 2 },
+  streakLongest: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  streakControls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  streakSelectTrigger: { borderRadius: 17, minHeight: 34, paddingVertical: 6, paddingHorizontal: 11 },
+  streakSelectText: { fontSize: 12, fontWeight: '600' },
 });

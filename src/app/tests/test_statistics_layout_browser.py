@@ -199,6 +199,35 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                 sheet.get_by_role("button", name="Close").click()
                 expect(page.get_by_role("dialog")).to_have_count(0)
 
+    def test_streak_sheet_opens_overview_and_drills_down_in_the_same_sheet(self):
+        page = self.open_statistics(390)
+        page.get_by_role(
+            "button", name=re.compile(r"^Streak.*Show details$")
+        ).click()
+        sheet = page.get_by_role("dialog")
+        expect(sheet.get_by_test_id("stats-insight-value")).to_be_visible()
+        expect(sheet.get_by_test_id("stats-insight-streak-longest")).to_contain_text(
+            "Longest:"
+        )
+        expect(
+            sheet.get_by_role("heading", name="Overall Streaks")
+        ).to_be_visible()
+        type_row = sheet.get_by_test_id("stats-streak-type-movie")
+        expect(type_row).to_be_visible()
+        type_row.click()
+        expect(sheet.get_by_role("heading", name="Movie Streaks")).to_be_visible()
+        expect(sheet.get_by_test_id("stats-streak-rankings")).to_be_visible()
+        sheet.get_by_role("button", name="Rank by: Longest").click()
+        page.get_by_role("radio", name="Current").click()
+        expect(sheet.get_by_role("button", name="Rank by: Current")).to_be_visible()
+        sheet.get_by_role("button", name="Back to all streaks").click()
+        expect(sheet.get_by_role("heading", name="Overall Streaks")).to_be_visible()
+        self.assertLessEqual(
+            page.evaluate("document.documentElement.scrollWidth"), 390
+        )
+        sheet.get_by_role("button", name="Close").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+
     def test_refresh_spinner_tracks_a_background_sweep(self):
         with patch(
             "app.statistics_sync.background_refreshing", return_value=False

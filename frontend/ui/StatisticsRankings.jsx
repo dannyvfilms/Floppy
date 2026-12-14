@@ -19,7 +19,7 @@ const LIGHT_TYPE_COLORS = {
   podcast: '#6341ab', music: '#a52a5a', book: '#087253', manga: '#a52a5a',
 };
 const INTEREST_COLORS = ['game', 'podcast', 'tv', 'movie', 'music', 'anime'];
-const TYPE_ICONS = {
+export const TYPE_ICONS = {
   movie: 'monitor', tv: 'monitor', anime: 'monitor', video: 'play', game: 'gamepad', boardgame: 'cube',
   podcast: 'audioLines', music: 'disc', book: 'book', manga: 'book', comic: 'book',
 };
@@ -87,23 +87,27 @@ function supportingText(row) {
 
 function Metric({ row, denominator, color, palette }) {
   const share = denominator > 0 && row.minutes > 0 ? Math.min(1, row.minutes / denominator) : null;
-  if (row.scoreLabel == null && share == null) return null;
+  if (row.scoreLabel == null && share == null && row.metricLabel == null) return null;
   const percent = share == null ? null : Math.round(share * 100);
+  const bar = row.barValue == null ? null : Math.max(0, Math.min(1, Number(row.barValue) || 0));
+  const value = row.metricLabel ?? row.scoreLabel ?? (percent === 0 ? '<1%' : `${percent}%`);
   return <View style={styles.metric}>
-    <Text accessibilityLabel={percent == null ? undefined : `${percent === 0 ? 'Less than one' : percent} percent of tracked time`}
+    <Text accessibilityLabel={row.metricAccessibilityLabel ?? (percent == null ? undefined
+      : `${percent === 0 ? 'Less than one' : percent} percent of tracked time`)}
       style={[styles.metricValue, { color: palette.text }]}>
-      {row.scoreLabel ?? (percent === 0 ? '<1%' : `${percent}%`)}
+      {value}
     </Text>
-    {share == null ? null : <View style={[styles.track, { backgroundColor: palette.border }]}>
-      <View style={[styles.track, { backgroundColor: color, width: `${share * 100}%` }]} />
+    {(bar ?? share) == null ? null : <View style={[styles.track, { backgroundColor: palette.border }]}>
+      <View style={[styles.track, { backgroundColor: color, width: `${(bar ?? share) * 100}%` }]} />
     </View>}
   </View>;
 }
 
-function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limit = true }) {
+export function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limit = true, supportingText: rowText, canOpen }) {
   const items = rows.map((row, index) => {
     const colorKind = row.group ? INTEREST_COLORS[index % INTEREST_COLORS.length] : row.kind;
     const color = (palette.light && LIGHT_TYPE_COLORS[colorKind]) || palette[TYPE_COLORS[colorKind]] || palette.link;
+    const openable = onSelect && (canOpen ? canOpen(row) : (limit || row.href));
     return <HistoryRow key={row.key} entry={{
       ...row,
       image: { src: row.image },
@@ -112,8 +116,8 @@ function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limi
       testID: `${testID}-row-${index}`,
       typeColor: color,
       typeIcon: row.group ? 'tag' : TYPE_ICONS[row.kind],
-      subtitle: supportingText(row),
-    }} palette={palette} onOpen={onSelect && (limit || row.href) ? () => onSelect(row) : undefined}
+      subtitle: rowText ? rowText(row) : row.subtitle || supportingText(row),
+    }} palette={palette} onOpen={openable ? () => onSelect(row) : undefined}
       ranking={{
         narrow,
         style: [styles.row, { borderBottomColor: palette.border }, index === rows.length - 1 && styles.lastRow],

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activeDays, activityInsight, formatMinutes, ratingInsight, statusInsight } from '../frontend/ui/statisticsInsights.mjs';
+import { activeDays, activityInsight, formatMinutes, ratingInsight, statusInsight, streakInsight } from '../frontend/ui/statisticsInsights.mjs';
+import { mergeSummary, streaksFromRuns } from '../frontend/ui/statisticsSummaryMerge.mjs';
 
 const rate = (unit, total) => ({ unit, total, per_year: total, per_month: total / 12, per_day: total / 365 });
 const insights = {
@@ -49,4 +50,76 @@ test('status totals add the selected types', () => {
   const model = statusInsight(insights, []);
   assert.deepEqual(model.statuses.map(row => row.count), [3, 3]);
   assert.equal(model.types[0].percent, 75);
+});
+
+test('streak insight leads with the summary streak and keeps both metrics', () => {
+  const streakPayload = {
+    range: { live: true, start: '2026-06-01', end: '2026-06-10' },
+    overall: { current_streak: 4, longest_streak: 6 },
+    by_type: {
+      tv: {
+        label: 'TV Shows', singular_label: 'TV Show', color: '#111', grouping: 'show',
+        groupings: [{ id: 'show', label: 'TV Show', default: true, count: 1 }],
+        streak: { current_streak: 2, current_streak_start: '2026-06-09', current_streak_end: '2026-06-10',
+          longest_streak: 3, longest_streak_start: '2026-06-01', longest_streak_end: '2026-06-03',
+          latest_activity: '2026-06-10', active_days: 4, live: true },
+        rankings: { show: [{ key: 'item:1', kind: 'tv', grouping: 'show', title: 'Show',
+          href: '/details/x', current_streak: 2, current_streak_start: '2026-06-09',
+          current_streak_end: '2026-06-10', longest_streak: 3, longest_streak_start: '2026-06-01',
+          longest_streak_end: '2026-06-03', latest_activity: '2026-06-10', active_days: 4, live: true }] },
+        content_count: 1,
+      },
+      book: {
+        label: 'Books', singular_label: 'Book', color: '#222', grouping: 'title',
+        groupings: [{ id: 'title', label: 'Book', default: true, count: 2 }],
+        streak: { current_streak: 0, current_streak_start: null, current_streak_end: null,
+          longest_streak: 4, longest_streak_start: '2026-06-04', longest_streak_end: '2026-06-07',
+          latest_activity: '2026-06-07', active_days: 4, live: true },
+        rankings: { title: [] }, content_count: 2,
+      },
+    },
+    top_content: [
+      { key: 'item:1', kind: 'tv', grouping: 'show', title: 'Show', href: '/details/x',
+        current_streak: 2, current_streak_start: '2026-06-09', current_streak_end: '2026-06-10',
+        longest_streak: 3, longest_streak_start: '2026-06-01', longest_streak_end: '2026-06-03',
+        latest_activity: '2026-06-10', active_days: 4, live: true },
+      { key: 'item:2', kind: 'book', grouping: 'title', title: 'Book', href: '/details/y',
+        current_streak: 0, current_streak_start: null, current_streak_end: null,
+        longest_streak: 4, longest_streak_start: '2026-06-04', longest_streak_end: '2026-06-07',
+        latest_activity: '2026-06-07', active_days: 4, live: true },
+    ],
+  };
+  const model = streakInsight({ streaks: streakPayload }, [], {
+    currentStreak: 4, currentStreakStart: '2026-06-09', currentStreakEnd: '2026-06-10',
+    longestStreak: 6, longestStreakStart: '2026-06-01', longestStreakEnd: '2026-06-06',
+    latestActivity: '2026-06-10', activeDayCount: 6, streakLive: true,
+  });
+  assert.equal(model.available, true);
+  assert.equal(model.overall.current, 4);
+  assert.equal(model.overall.longest, 6);
+  assert.deepEqual(model.types.map(type => type.kind), ['tv', 'book']);
+  assert.deepEqual(model.topContent.map(row => row.kind), ['book', 'tv']);
+  assert.equal(model.types[0].rankings.show[0].longest, 3);
+  assert.equal(streakInsight({ streaks: streakPayload }, ['tv'], { currentStreak: 2 }).types.length, 1);
+});
+
+test('merged summary keeps a live streak through yesterday but historical needs its end day', () => {
+  const base = 20000;
+  const row = (extra = {}) => ({
+    completed: 1, total: 2, totalMinutes: 60, scoreSum: 0, scoreCount: 0,
+    weekdayMinutes: [], activeRuns: [[base, 2]], streakEndDay: base + 2,
+    streakRangeEndDay: base + 2, streakLive: true, ...extra,
+  });
+  const live = mergeSummary([row()]);
+  assert.equal(live.currentStreak, 2);
+  assert.equal(live.longestStreak, 2);
+  const todayActive = mergeSummary([row({ activeRuns: [[base, 3]] })]);
+  assert.equal(todayActive.currentStreak, 3);
+  const broken = mergeSummary([row({ activeRuns: [[base, 1]] })]);
+  assert.equal(broken.currentStreak, 0);
+  const historical = mergeSummary([row({ streakLive: false, activeRuns: [[base, 2]] })]);
+  assert.equal(historical.currentStreak, 0);
+  const historicalEnd = mergeSummary([row({ streakLive: false, activeRuns: [[base, 2]] })]);
+  assert.equal(historicalEnd.longestStreak, 2);
+  assert.equal(streaksFromRuns([[base, 2]], base + 2, true).current, 2);
 });

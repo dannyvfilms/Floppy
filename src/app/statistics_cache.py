@@ -81,7 +81,7 @@ from app.templatetags import app_tags
 
 logger = logging.getLogger(__name__)
 
-STATISTICS_CACHE_VERSION = 20
+STATISTICS_CACHE_VERSION = 21
 STATISTICS_CACHE_PREFIX = f"statistics_page_v{STATISTICS_CACHE_VERSION}"
 STATISTICS_CACHE_TIMEOUT = 60 * 60 * 6  # 6 hours
 # Retain page snapshots between visits; freshness is checked independently.
@@ -591,6 +591,25 @@ def _get_empty_statistics_data():
         "history_highlights_by_type": {},
         "summary_stats_by_type": {},
         "consumption_stats_by_type": {},
+        "streaks": {
+            "overall": {
+                "current_streak": 0,
+                "current_streak_start": None,
+                "current_streak_end": None,
+                "longest_streak": 0,
+                "longest_streak_start": None,
+                "longest_streak_end": None,
+                "latest_activity": None,
+                "active_days": 0,
+                "live": True,
+                "range_start": None,
+                "range_end": None,
+                "runs": [],
+            },
+            "by_type": {},
+            "top_content": [],
+            "range": {"live": True, "start": None, "end": None},
+        },
     }
 
 

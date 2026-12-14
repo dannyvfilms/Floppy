@@ -246,7 +246,7 @@ export function StatisticsHighlights({ model, labels, palette, onSelectHighlight
   </View>;
 }
 
-export function StatisticsSummaryCards({ model, labels, palette, renderSheet }) {
+export function StatisticsSummaryCards({ model, labels, palette, renderSheet, onSelectHighlight }) {
   const [insight, setInsight] = useState(null);
   const [insightOpen, setInsightOpen] = useState(false);
   const openInsight = kind => model.insights ? () => { setInsight(kind); setInsightOpen(true); } : undefined;
@@ -297,6 +297,7 @@ export function StatisticsSummaryCards({ model, labels, palette, renderSheet }) 
   const streakValue = hasTotal
     ? `${currentStreak} ${plural(currentStreak, copy.day, copy.daysLabel)}`
     : copy.notAvailable;
+  const hasStreak = hasTotal || numberValue(summary.longestStreak) > 0 || currentStreak > 0;
 
   const cards = [
     <SummaryCard key="daily" icon="clock" color={colors.link} iconBackground="rgba(99, 102, 241, 0.28)" label={copy.averageDaily}
@@ -315,12 +316,14 @@ export function StatisticsSummaryCards({ model, labels, palette, renderSheet }) 
       value={mostActiveValue} valueSize={10} textWidth={textWidth} palette={colors} layout={layout} />,
     <SummaryCard key="streak" icon="flame" color={colors.streak}
       iconBackground="rgba(220, 38, 38, 0.2)" label={copy.currentStreak}
-      value={streakValue} textWidth={textWidth} palette={colors} layout={layout} />,
+      value={streakValue} textWidth={textWidth} palette={colors} layout={layout}
+      onPress={hasStreak ? openInsight('streak') : undefined} />,
   ];
   const headlines = insight && {
     activity: [`${averageDaily ?? copy.notAvailable} ${copy.hoursShort}`, 'Average per day, including days with nothing tracked.'],
     rating: [`${ratingValue} / ${scaleMax}`, 'Average of every rated title.'],
     status: [completion, `${formatNumber(summary.completed)} of ${formatNumber(summary.total)} titles completed.`],
+    streak: [`${currentStreak} ${plural(currentStreak, copy.day, copy.daysLabel)}`, 'Current streak.'],
   }[insight];
   const sheet = insight && {
     open: insightOpen,
@@ -329,7 +332,7 @@ export function StatisticsSummaryCards({ model, labels, palette, renderSheet }) 
     onClose: () => setInsightOpen(false),
     onDismissed: () => { if (!insightOpen) setInsight(null); },
     children: <StatisticsInsightBody kind={insight} value={headlines[0]} caption={headlines[1]}
-      model={model} palette={colors}
+      model={model} palette={colors} onSelectHighlight={onSelectHighlight}
       // The Expo sheet is the one that supplies its own presenter.
       variant={renderSheet ? 'native' : 'web'} />,
   };
@@ -357,7 +360,8 @@ export function StatisticsActivityOverview({ model, labels, palette, onSelectHig
       <View style={toolbar ? styles.heroToolbarTitle : undefined}><StatisticsHero model={model} labels={labels} palette={colors} /></View>
       {toolbar ? <View style={styles.heroToolbarControls}>{toolbar}</View> : null}
     </View>
-    <StatisticsSummaryCards model={model} labels={labels} palette={colors} renderSheet={renderRankingSheet} />
+    <StatisticsSummaryCards model={model} labels={labels} palette={colors} renderSheet={renderRankingSheet}
+      onSelectHighlight={onSelectHighlight} />
     <StatisticsHighlights model={model} labels={labels} palette={colors} onSelectHighlight={onSelectHighlight} />
     <StatisticsRankings model={model} palette={colors} Menu={Menu} renderSheet={renderRankingSheet}
       onOpenItem={onSelectHighlight} />

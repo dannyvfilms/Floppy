@@ -35,15 +35,16 @@ export const SWATCHES = ['#3486e8', '#df5b26', '#1c9e76', '#d99700', '#999792'];
 
 // One line of the Collection Summary's breakdown: optional colour swatch, name, optional count.
 // The Summary card and the expandable rows (Platform, Genre) both draw it.
-export function BreakdownRow({ label, count, value, swatch, onPress, palette: suppliedPalette }) {
+export function BreakdownRow({ label, count, value, swatch, icon, onPress, palette: suppliedPalette, accessibilityLabel, accessibilityRole = 'link', testID }) {
   const palette = groupPalette(suppliedPalette);
   const row = <View style={styles.contextRow}>
-    {swatch ? <View style={[styles.contextSwatch, { backgroundColor: swatch }]} /> : null}
+    {icon ? <Icon spec={actionIcons[icon]} size={15} color={swatch || palette.link} />
+      : swatch ? <View style={[styles.contextSwatch, { backgroundColor: swatch }]} /> : null}
     <Text style={[styles.contextRowLabel, { color: onPress ? palette.accent : palette.text }]}>{label}</Text>
     {count > 0 || value ? <Text style={[styles.contextMeta, { color: palette.textMuted }]}>{value || count}</Text> : null}
     {onPress ? <Icon spec={actionIcons.chevronRight} size={14} color={palette.textMuted} /> : null}
   </View>;
-  return onPress ? <Pressable accessibilityRole="link" accessibilityLabel={label} onPress={onPress}>{row}</Pressable> : row;
+  return onPress ? <Pressable testID={testID} accessibilityRole={accessibilityRole} accessibilityLabel={accessibilityLabel || label} onPress={onPress}>{row}</Pressable> : row;
 }
 
 export function GroupHeading({ title, palette: suppliedPalette, variant = 'native' }) {
@@ -330,12 +331,12 @@ const styles = StyleSheet.create({
   collectionSurfaceContent: { gap: 12 },
   contextHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   contextTitle: { ...cardTypography.title, flexShrink: 1 },
-  contextMeta: { ...cardTypography.secondary },
+  contextMeta: { ...cardTypography.secondary, flexShrink: 1, minWidth: 0, textAlign: 'right' },
   contextBar: { height: 8, borderRadius: 4, overflow: 'hidden', flexDirection: 'row' },
   contextBreakdown: { borderTopWidth: 1, paddingTop: 12, gap: 10 },
-  contextRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  contextRow: { flexDirection: 'row', alignItems: 'center', gap: 8, width: '100%' },
   contextSwatch: { width: 8, height: 8, borderRadius: 2 },
-  contextRowLabel: { flex: 1, ...cardTypography.item },
+  contextRowLabel: { flex: 1, minWidth: 0, ...cardTypography.item },
   entryGroupWebContent: { padding: 16 },
   entryGroupFlushY: { paddingVertical: 0 },
 });
