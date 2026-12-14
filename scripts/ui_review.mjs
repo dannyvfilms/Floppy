@@ -147,7 +147,10 @@ export function parseContracts(text, doc) {
     if (!mark.id) return;
     if (contracts.has(mark.id)) throw new Error(`${doc}: ${mark.id} is defined twice`);
     const next = marks.slice(i + 1).find(other => other.level <= mark.level || (mark.level === 9));
-    const body = lines.slice(mark.at, next?.at ?? lines.length).join('\n').replace(/(\n\s*(---)?)+$/, '');
+    // Trim trailing blank lines and rules by line: a regex here backtracks badly.
+    let end = next?.at ?? lines.length;
+    while (end > mark.at + 1 && ['', '---'].includes(lines[end - 1].trim())) end -= 1;
+    const body = lines.slice(mark.at, end).join('\n');
     const card = {};
     const block = body.split(/^#### Card$/m)[1]?.split(/^(?!- |\s*$)/m)[0] || '';
     for (const [, key, value] of block.matchAll(/^- (\w+): (.*)$/gm)) (card[key] ||= []).push(value);
