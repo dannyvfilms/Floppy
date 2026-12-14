@@ -32,6 +32,7 @@ import {
   normalizeListsModel,
   normalizeTrackForm,
 } from '../../../frontend/ui/mediaCardForms';
+import { favoriteAction, favoriteColor } from '../../../frontend/ui/FavoriteButton';
 import {
   DetailActionBar,
   DetailBlock,
@@ -103,6 +104,7 @@ import {
   loadTrackTabs,
   saveArtwork,
   saveCriteria,
+  saveFavorite,
   saveScore,
   saveTrack,
   setDiscoverHidden,
@@ -117,6 +119,7 @@ import {
   applyEpisodeScore,
   applyEpisodeWatched,
   applyTrackingStatus,
+  applyViewerFavorite,
   applyViewerRating,
   createLatestGate,
   storedScore,
@@ -1010,7 +1013,23 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   } : null;
   const canSeerr = Boolean(model?.seerrConfigured ?? seerrFound);
   const canPlex = Boolean(model?.plexWatchlist);
+  const viewerRating = model?.viewerRating;
+  const saveFavoriteState = next => {
+    const previous = Boolean(viewerRating?.favorite);
+    const token = optimistic?.apply(current => applyViewerFavorite(current, next));
+    return runOptimistic({
+      write: () => saveFavorite(viewerRating.favoriteItemId, next),
+      revert: () => optimistic?.revert(token, current => applyViewerFavorite(current, previous)),
+      scopes: RELOAD_SCOPES.rate,
+      onError: cause => setNotice(cause?.message || 'The favorite could not be saved.'),
+    });
+  };
+  // Favoriting is independent of the score, so it sits with the other quick actions: it works for an
+  // unrated item and on a custom scale, where the rating control opens a form instead of the popup.
+  const favoriteQuick = viewerRating?.favoriteEnabled && viewerRating.favoriteItemId != null && !tracking.unavailable
+    ? favoriteAction({ favorited: Boolean(viewerRating.favorite), onToggle: () => saveFavoriteState(!viewerRating.favorite) }) : null;
   const quickItems = [
+    favoriteQuick,
     canSeerr || canPlex ? { key: 'request', label: 'Save for later', icon: 'bookmark', onPress: openKind('request') } : null,
     sourceItem,
     { key: 'tags', label: 'Tags', icon: 'tag', onPress: () => openTags() },
@@ -1064,7 +1083,6 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   const visibleGraphs = Object.fromEntries(Object.entries(scores.graphs || {}).filter(
     ([key]) => chips.some(chip => chip.graph === key),
   ));
-  const viewerRating = model?.viewerRating;
   const saveCriteriaForm = () => {
     const summary = overallSummary(customScale, criteriaForm);
     const body = criteriaBody(customScale, criteriaForm);
@@ -1090,6 +1108,9 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     renderStar={RatingStarIcon}
     open={ratingOpen}
     onOpenChange={setRatingOpen}
+    favorited={Boolean(viewerRating.favorite)}
+    onFavoriteToggle={viewerRating.favoriteEnabled && viewerRating.favoriteItemId != null && !tracking.unavailable
+      ? saveFavoriteState : undefined}
     onSelect={score => {
       // The rating shows at once; a failed save puts the previous one back.
       const previous = viewerRating.value ?? null;
@@ -1428,7 +1449,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     headerReady: headerReadyKey === identityKey,
     pageType: isSeason ? 'tv' : isEpisode ? null : identity.mediaType,
     headerSlot,
-    actionsSlot: <DetailActionBar primary={actions.primary} edit={actions.edit} quick={actions.quick} palette={palette} inlineAt={isEpisode ? 640 : 768} />,
+    actionsSlot: <DetailActionBar primary={actions.primary} edit={actions.edit} quick={actions.quick} palette={palette} quickPalette={{ ...palette, accent: favoriteColor(palette) }} inlineAt={isEpisode ? 640 : 768} />,
     ratingInScoreRow: Boolean(ratingSlot),
     scoreSlot: chips.length || progressSlot || ratingSlot
       ? <DetailScoreRow chips={chips} graphs={visibleGraphs} onOpenLink={onOpenExternal}

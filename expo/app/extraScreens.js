@@ -2,6 +2,7 @@ import MusicScreen from './screens/MusicScreen';
 import PeopleScreen from './screens/PeopleScreen';
 import CollectionScreen from './screens/CollectionScreen';
 import TagsScreen from './screens/TagsScreen';
+import TagPeopleScreen from './screens/TagPeopleScreen';
 import SettingsAdvancedScreen from './screens/SettingsAdvancedScreen';
 import AuthScreen from './screens/AuthScreen';
 import ErrorDocsScreen from './screens/ErrorDocsScreen';
@@ -20,6 +21,7 @@ export const EXTRA_SCREENS = {
   People: PeopleScreen,
   Collection: CollectionScreen,
   Tags: TagsScreen,
+  TagPeople: TagPeopleScreen,
   SettingsAdvanced: SettingsAdvancedScreen,
   Auth: AuthScreen,
   ErrorDocs: ErrorDocsScreen,

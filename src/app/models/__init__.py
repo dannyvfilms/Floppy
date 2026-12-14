@@ -41,6 +41,7 @@ from app.models.discovery import (
     DiscoverRowCache,
     DiscoverTasteProfile,
     ItemTag,
+    PersonTag,
     Tag,
 )
 from app.models.episode_evidence import EpisodeEvidence, EpisodeEvidenceManifest
@@ -196,6 +197,7 @@ __all__ = [
     "MusicReleasePreference",
     "Person",
     "PersonGender",
+    "PersonTag",
     "PlaybackProgress",
     "Podcast",
     "PodcastEpisode",

@@ -95,4 +95,6 @@ export const actionIcons = {
   book: icon([{"tag": "path", "attrs": {"d": "M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"}, "children": []}, {"tag": "path", "attrs": {"d": "M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"}, "children": []}]),
   share: icon([{ tag: 'path', attrs: { d: 'M12 2v13' }, children: [] }, { tag: 'path', attrs: { d: 'm16 6-4-4-4 4' }, children: [] }, { tag: 'path', attrs: { d: 'M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8' }, children: [] }]),
 save: icon([{"tag": "path", "attrs": {"d": "M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"}, "children": []}, {"tag": "polyline", "attrs": {"points": "17 21 17 13 7 13 7 21"}, "children": []}, {"tag": "polyline", "attrs": {"points": "7 3 7 8 15 8"}, "children": []}]),
+  heart: icon([{"tag": "path", "attrs": {"d": "M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"}, "children": []}]),
+  heartFilled: { viewBox: '0 0 24 24', root: { fill: 'currentColor', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, children: [{ tag: 'path', attrs: { d: "M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" }, children: [] }] },
 };

@@ -62,12 +62,16 @@ export function ModalCloseButton(props) {
 export function RailModalHost() {
   const active = useContext(RailModalActiveContext);
   const { height } = useWindowDimensions();
-  // The host overlay must cover exactly one window height from the sheet's
-  // top edge: on iOS the sheet measures its content, so an absolute-fill
-  // overlay would centre dialogs in the full content height (below the
-  // fold) instead of the visible sheet. Anchored menus measure this host
+  // The host overlay is sized from the sheet's top edge. On iOS the sheet
+  // measures its content, so an absolute-fill overlay would centre dialogs in
+  // the full content height (below the fold), and a whole window height is
+  // still too tall for a half-height sheet: the dialog and its buttons land
+  // off screen. The sheet reports no offset of its own, so the overlay covers
+  // the space its smallest detent always shows (just over half the window) and
+  // the dialog centres there at any detent. Anchored menus measure this host
   // themselves, so their window-coordinate placement is unaffected.
-  return active ? <View key={active.id} accessibilityViewIsModal role="dialog" style={[styles.overlay, { height }]}>
+  return active ? <View key={active.id} accessibilityViewIsModal role="dialog"
+    style={[styles.overlay, { height: Math.round(height * 0.55) }]}>
     {active.children}
   </View> : null;
 }
