@@ -664,6 +664,7 @@ export function planInteraction(task, patterns, source = file => existsSync(file
   const incoming = [
     ['management','frontend/ui/GroupedRows.jsx','ManagementRow'],
     ['editor','frontend/ui/MediaCardFormControls.jsx','EditorActions'],
+    ['preference','frontend/ui/SelectField.jsx','SelectOption'],
     ['tracking','frontend/ui/trackDatePanels.jsx','TrackTimeSteppers'],
   ];
   for (const [intent,file,name] of incoming) {
