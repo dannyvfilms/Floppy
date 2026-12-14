@@ -6064,6 +6064,17 @@ paths:
         card; 'pause' also stores a resume point when it carries a position past the
         skim floor; 'stop' persists a durable watch/progress update; 'unwatch' retracts
         the recorded watch and clears the saved resume position.
+      parameters:
+      - in: query
+        name: min_progress
+        schema:
+          type: number
+          format: double
+          default: 90
+        description: Optional completion threshold percentage from 50 to 100 for 'stop'
+          events. Defaults to 90 when omitted. An explicit 'completed' flag still
+          wins, and a supplied threshold without a calculable progress value never
+          falls back to elapsed seconds.
       tags:
       - api
       requestBody:
