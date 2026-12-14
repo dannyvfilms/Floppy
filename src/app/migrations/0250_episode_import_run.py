@@ -9,7 +9,7 @@ from app.migration_operations import AddFieldIfNotExists
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("app", "0248_person_tag"),
+        ("app", "0249_item_provider_game_group_lists"),
         ("integrations", "0021_importrun"),
     ]
 
