@@ -6,6 +6,7 @@ import { DetailQuickRow } from '../ui/DetailPage';
 import { DetailSynopsis } from '../ui/DetailComposition';
 import { favoriteAction, favoriteColor } from '../ui/FavoriteButton';
 import { GroupedRow, RowGroup } from '../ui/GroupedRows';
+import { RefreshNotice } from '../ui/RefreshNotice';
 import { TagPreview } from '../ui/TagManagement';
 import { personTagPreview } from '../ui/personTagsCore';
 import {
@@ -170,6 +171,8 @@ export function PeopleView({
   canViewHistory = true,
   headingLevel = 1,
   sourcePlacement = 'facts',
+  hideArtwork = false,
+  notice = '',
   actionPalette,
   actionSize,
   web = false,
@@ -217,6 +220,7 @@ export function PeopleView({
       headingLevel={headingLevel}
       sourcePlacement={sourcePlacement}
       showBiography={showBiography}
+      hideArtwork={hideArtwork}
       onOpenWebsite={onOpenWebsite} />
     : <PersonIntro
       person={person}
@@ -254,7 +258,10 @@ export function PeopleView({
       <Text style={[styles.loadingText, { color: colors.textMuted || '#a1a1aa' }]}>{copy.loading}</Text>
     </View> : null}
     {!loading && showHero ? (part === 'hero' && kind !== 'studio' ? <View style={styles.heroGap}>{hero}</View> : hero) : null}
-    {!loading && showCredits && toolbar ? toolbar : null}
+    {!loading && notice && (part === 'full' || part === 'hero')
+      ? <RefreshNotice state="stale" message={notice} palette={colors}
+        color={colors.textSecondary} background={colors.surfaceStrong} border={colors.border} /> : null}
+    {!loading && (showCredits || part === 'hero') && toolbar ? toolbar : null}
     {!loading && showCredits && (watched.length || kind !== 'studio') ? <CreditGrid items={watched}
       renderGrid={renderCreditGrid}
       renderItem={entry => <CreditCard entry={entry} labels={labels} palette={colors} onOpen={onOpenCredit} />}

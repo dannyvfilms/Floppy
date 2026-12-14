@@ -205,6 +205,7 @@ export default function StatisticsScreen({ navigate, onBack }) {
     highlightGoals: remote?.highlightGoals || {},
     highlightCardWidth: shelfCardWidth(width, mobileGridLayout),
     rankings: remote?.rankings,
+    mediaStory: remote?.mediaStory,
     insights: remote?.insights,
     scaleMax: remote?.scaleMax || 10,
     rangeDays: remote?.rangeDays || 0,

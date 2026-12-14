@@ -40,6 +40,7 @@ from app.statistics_talent import (
     STATISTICS_TOP_RATED_OVERALL,
     _aggregate_top_talent,
 )
+from app.statistics_trends import TrendCollector, build_media_story, build_periods
 from app.stats_utils import _coerce_genre_list
 from app.templatetags import app_tags
 
@@ -837,12 +838,14 @@ class _RangeAccumulators:
         "podcast_rollups",
         "reading_genres",
         "top_played_by_type",
+        "trend_collector",
         "tv_decades",
         "tv_genres",
         "weekday_hour_counts",
     )
 
     def __init__(self):
+        self.trend_collector = None
         self.items_by_type = defaultdict(dict)
         self.top_played_by_type = defaultdict(dict)
         self.minutes_by_type = defaultdict(float)
@@ -1310,6 +1313,12 @@ def _merge_day(acc, day, day_stats):
     acc.activity_counts[day] = activity_total
     if by_type:
         acc.activity_counts_by_type[day] = by_type
+
+    # Your Media Story buckets this day's title activity into the stacked
+    # chart's periods during the same walk; no second pass over the days.
+    collector = getattr(acc, "trend_collector", None)
+    if collector is not None:
+        collector.add_day(day, day_stats)
 
 
 # --- Media types and undated rows ------------------------------------------
@@ -3159,6 +3168,7 @@ def _aggregate_statistics_from_days(
     pass_memo: dict | None = None,
     build_days=None,
     missing_days: list | None = None,
+    include_trend_diagnostics: bool = False,
 ):
     """Build one range's statistics from its cached day payloads.
 
@@ -3186,6 +3196,9 @@ def _aggregate_statistics_from_days(
 
     # day_fetch, day_merge
     acc = _RangeAccumulators()
+    acc.trend_collector = TrendCollector(
+        build_periods(day_list, start_date, end_date)
+    )
     credit_backfill_hints += _walk_days(
         acc,
         user,
@@ -3308,6 +3321,18 @@ def _aggregate_statistics_from_days(
     )
     clock.mark("rankings")
 
+    try:
+        media_story = build_media_story(
+            user,
+            acc.trend_collector,
+            diagnostics=include_trend_diagnostics,
+            duration_format=getattr(user, "duration_format", "hours_minutes"),
+        )
+    except Exception:
+        logger.exception("media_story_failed user_id=%s", getattr(user, "id", None))
+        media_story = {"granularity": "month", "periods": [], "byScope": {}}
+    clock.mark("media_story")
+
     return {
         "media_count": media_count,
         "activity_data": activity_data,
@@ -3337,6 +3362,7 @@ def _aggregate_statistics_from_days(
         "history_highlights_by_type": history_highlights_by_type,
         "highlight_artwork": highlight_artwork,
         "rankings": rankings,
+        "media_story": media_story,
         "summary_stats_by_type": summary_stats_by_type,
         "consumption_stats_by_type": consumption_stats_by_type,
         "weekday_hour_chart_data": weekday_hour_chart_data,
