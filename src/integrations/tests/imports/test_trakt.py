@@ -3528,6 +3528,46 @@ class TraktSqliteWriteContentionTests(TransactionTestCase):
                 connection.connection = original_connection
 
 
+class ImportTraktAnimeSeasonBucket(TestCase):
+    """A grouped-anime season never borrows a 'season'-bucket Item (#2476)."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="anime", password="x")
+        self.importer = object.__new__(TraktImporter)
+        self.importer.warnings = []
+        self.importer.user = self.user
+        self.season_bucket = Item.objects.create(
+            media_id="45782",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.SEASON.value,
+            season_number=3,
+            title="Sword Art Online",
+            image="",
+        )
+
+    def test_anime_season_gets_its_own_anime_bucket_item(self):
+        item = self.importer._get_or_create_item(
+            MediaTypes.SEASON.value,
+            "45782",
+            {"title": "Sword Art Online", "image": ""},
+            season_number=3,
+            library_media_type=MediaTypes.ANIME.value,
+        )
+        self.assertNotEqual(item.pk, self.season_bucket.pk)
+        self.assertEqual(item.library_media_type, MediaTypes.ANIME.value)
+
+    def test_tv_season_still_reuses_the_season_bucket_item(self):
+        item = self.importer._get_or_create_item(
+            MediaTypes.SEASON.value,
+            "45782",
+            {"title": "Sword Art Online", "image": ""},
+            season_number=3,
+            library_media_type=MediaTypes.TV.value,
+        )
+        self.assertEqual(item.pk, self.season_bucket.pk)
+
+
 class ImportTraktPreferredProviderDedup(TestCase):
     """A TVDB-preferring user's Trakt import must not create a duplicate Item (#620)."""
 
