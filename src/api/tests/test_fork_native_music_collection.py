@@ -20,6 +20,7 @@ from app.models import (
     Sources,
     Tag,
 )
+from app.services import podcast_plays
 
 from .base import FloppyApiTestCase
 from .test_fork_music import MusicApiTestCase
@@ -230,6 +231,11 @@ class ManualPodcastEpisodeTests(FloppyApiTestCase):
             headers=self.auth_headers,
         )
         self.assertEqual(len(listed.json()["results"]), 1)
+        play, _ = podcast_plays.create_play(
+            self.user1,
+            self.show,
+            episode=PodcastEpisode.objects.get(pk=episode_id),
+        )
         deleted = self.call_api(
             "delete",
             "api_podcast_episode_detail",
@@ -238,6 +244,8 @@ class ManualPodcastEpisodeTests(FloppyApiTestCase):
         )
         self.assertEqual(deleted.status_code, HTTP.NO_CONTENT)
         self.assertFalse(PodcastEpisode.objects.filter(id=episode_id).exists())
+        play.refresh_from_db()
+        self.assertIsNone(play.podcast.episode_id)
 
     def test_missing_title_is_rejected(self):
         """The form rejects an episode without a title."""

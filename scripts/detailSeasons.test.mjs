@@ -19,8 +19,15 @@ async function loadRenderer() {
       export { default as React, act } from 'react';
       export { createRoot } from 'react-dom/client';
       export { renderToStaticMarkup } from 'react-dom/server';
+      export { DropdownItem } from './frontend/ui/DropdownMenu';
+      export { EditorActions } from './frontend/ui/MediaCardFormControls';
+      export { PodcastEpisodeManager } from './frontend/ui/PodcastEpisodeManager';
+      export { TrackTimeSteppers } from './frontend/ui/trackDatePanels';
+      export { TrackingModal } from './expo/app/components/MusicParts';
+      export { TrackForm } from './frontend/ui/TrackForm';
       export { RatingCriteriaSheet } from './frontend/ui/RatingCriteriaSheet';
       export { RatingScaleEditor } from './frontend/ui/RatingScaleEditor';
+      export { default as MusicScreen } from './expo/app/screens/MusicScreen';
       export { ListForm } from './frontend/ui/ListFormView';
       export { ListInformationModal } from './frontend/ui/ListInformation';
       export { CollectionCopyDialog } from './frontend/ui/CollectionCopies';
@@ -52,8 +59,8 @@ async function loadRenderer() {
 
 const {
   React, act, createRoot, renderToStaticMarkup, NativeButton, WebButton, DetailView, ExpandableRow, setActiveAuthSession,
-  RatingCriteriaSheet, RatingScaleEditor,
-  ListDestinationRows, useDiscoverSurface, ListForm, ListInformationModal, CollectionCopyDialog, ProgressDialog, Dialog,
+  DropdownItem, EditorActions, PodcastEpisodeManager, TrackTimeSteppers, TrackingModal, TrackForm,
+  MusicScreen, RatingCriteriaSheet, RatingScaleEditor, ListDestinationRows, useDiscoverSurface, ListForm, ListInformationModal, CollectionCopyDialog, ProgressDialog, Dialog,
   loadDetailModel, featureIdentity, useDetailFeatures, loadCollectionEntries,
 } = await loadRenderer();
 
@@ -361,4 +368,102 @@ test('rating editors use the canonical sheet toolbar contract', () => {
   assert.equal(sheet.primaryAction.pendingLabel, 'Saving…');
   assert.equal(sheet.primaryAction.busy, true);
   assert.equal(sheet.dismissGuarded, true, 'a pending save guards dismissal');
+});
+
+test('a delayed album response cannot reopen or overwrite a release picker', async t => {
+  const doc = installFakeDom();
+  const root = createRoot(doc.createElement('div'));
+  t.after(async () => act(async () => root.unmount()));
+  const requests = [];
+  const transport = {
+    mode: 'server',
+    loadAlbum: async () => ({ id: 5, title: 'Orbit', musicbrainz_release_group_id: 'group' }),
+    loadAlbumTracks: async () => ({ results: [] }),
+    loadReleases: () => new Promise(resolve => requests.push(resolve)),
+  };
+  let album;
+  let picker;
+  function Probe() {
+    const screen = MusicScreen({ params: { albumId: 5 }, transport });
+    function inspect(element) {
+      if (!React.isValidElement(element)) return;
+      if (element.props.onChooseRelease) album = element.props;
+      if (element.props.state?.releases) picker = element.props;
+      React.Children.forEach(element.props.children, inspect);
+    }
+    inspect(screen);
+    return null;
+  }
+  await act(async () => root.render(React.createElement(Probe)));
+  const open = () => act(async () => { void album.onChooseRelease(); });
+  await open();
+  await act(async () => picker.onClose());
+  await act(async () => requests[0]({ results: [] }));
+  assert.equal(picker.open, false);
+  await open();
+  await act(async () => picker.onClose());
+  await open();
+  await act(async () => requests[1]({ results: [] }));
+  assert.equal(picker.state.loading, true);
+  await act(async () => requests[2]({ results: [{ release_id: 'current', title: 'Deluxe' }] }));
+  assert.equal(picker.state.releases[0].id, 'current');
+});
+
+test('music contributes a field model to Tracking, including null and decimal scores', () => {
+  const doc = installFakeDom();
+  const root = createRoot(doc.createElement('div'));
+  let form;
+  const saves = [];
+  function Probe() {
+    const sheet = TrackingModal({ open: true, status: 'Planning', score: 8, notes: 'notes', onSave: draft => saves.push(draft) });
+    // Framed like the main Tracking sheet: a padded body around the shared form.
+    form = sheet.props.children.props.children;
+    return null;
+  }
+  try {
+    act(() => root.render(React.createElement(Probe)));
+    assert.equal(form.type, TrackForm);
+    assert.equal(form.props.grouped, true);
+    assert.deepEqual(form.props.model.fields.map(field => field.name), ['status', 'score', 'notes']);
+    assert.equal(form.props.model.fields[0].options.length, 5);
+    for (const score of ['', '7.5', 0]) form.props.onSubmit({ ...form.props.values, score });
+    assert.deepEqual(saves.map(v => v.score), [null, 7.5, 0]);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+test('management keeps primary editing and the visible menu separate from deletion', () => {
+  const body = renderToStaticMarkup(React.createElement(PodcastEpisodeManager, {
+    open: true, status: 'ready', episodes: [{ id: 1, title: 'First light' }],
+    renderSheet: ({ actions, children }) => React.createElement(React.Fragment, null, children, actions),
+  }));
+  assert.match(body, /Edit First light/);
+  assert.match(body, /Manage episodes: First light/);
+  assert.doesNotMatch(body, /Delete First light/);
+  assert.match(body, /Add episode/);
+  const busy = renderToStaticMarkup(React.createElement(EditorActions, {
+    label: 'Save', cancelLabel: 'Cancel', busy: true, onCancel() {}, onSubmit() {},
+  }));
+  assert.match(busy, /aria-busy="true"/);
+  assert.equal(busy.match(/aria-disabled="true"/g)?.length, 2);
+});
+
+test('the shared time stepper does not repeat the calendar below the date row', () => {
+  const body = renderToStaticMarkup(React.createElement(TrackTimeSteppers, {
+    date: new Date(2026, 10, 30, 15, 20, 12), trackTime: true, onValue() {},
+  }));
+  assert.match(body, /Later minute/i);
+  assert.doesNotMatch(body, /November|Previous month/i);
+});
+
+test('a visible release choice exposes selection, its description and the disabled state', () => {
+  const body = renderToStaticMarkup(React.createElement(DropdownItem, {
+    label: 'First release', description: '2001 · CD', accessibilityRole: 'radio', selectionGutter: true,
+    checked: true, disabled: true, palette: {},
+  }));
+  assert.match(body, /role="radio"/);
+  assert.match(body, /aria-checked="true"/);
+  assert.match(body, /aria-disabled="true"/);
+  assert.match(body, /2001 · CD/);
 });

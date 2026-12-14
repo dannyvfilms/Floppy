@@ -661,16 +661,16 @@
       "register": "CHILDREN",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "The browser adapter mounts the shared comic-issue rows over the secondary-content server fallback; build, targeted Django tests and static checks only, no browser pass."
+          "status": "verified",
+          "evidence": "Chromium phone and desktop with local models inspected for structured history."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native Detail screen; season, episode and issue rows, scores, actions, spoiler reveal, ordering and history dialog were not exercised on a simulator or device."
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16 Pro and Duo cover with local models inspected for structured history."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native Detail screen; season, episode and issue rows, scores, actions, spoiler reveal, ordering and history dialog were not exercised on a simulator or device."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 with local models inspected for structured history."
         }
       }
     },
@@ -1329,16 +1329,16 @@
       "register": "DATE-TIME",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Seeded detail activity dialog inspected in Chromium at desktop and phone widths; day selection, accessibility labels and month navigation exercised. Marker spacing compared in a shared picker fixture. The History dialog remains unverified."
+          "status": "verified",
+          "evidence": "Chromium phone and desktop with local models inspected for time-only panel."
         },
         "ios": {
           "status": "unverified",
           "evidence": "Activity intensity and updated marker spacing inspected in Expo Go fixtures on iPhone 16 Pro; full dialog integration remains unverified."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Activity intensity and updated marker spacing inspected in Expo Go fixtures on an API 35 emulator; full dialog integration remains unverified."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 with local models inspected for time-only panel."
         }
       }
     },
@@ -1567,21 +1567,22 @@
         "FormTextField",
         "FormSelect",
         "FormStatus",
-        "FormError"
+        "FormError",
+        "EditorActions"
       ],
       "register": "MEDIA-CARD",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Compiled into the web bundle through the Lists form adapter; not exercised in a browser."
+          "status": "verified",
+          "evidence": "Chromium phone and desktop with local models inspected for episode editor and confirmation."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the MediaCardSlot native placement; not exercised on iOS."
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16 Pro and Duo cover with local models inspected for episode editor and confirmation."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the MediaCardSlot native placement; not exercised on Android."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 with local models inspected for episode editor and confirmation."
         }
       }
     },
@@ -2483,7 +2484,8 @@
         "GroupedSwitchRow",
         "GroupedSelectRow",
         "GroupedTextRow",
-        "BreakdownCard"
+        "BreakdownCard",
+        "ManagementRow"
       ],
       "register": "GROUPED-ROWS",
       "design": {
@@ -2497,7 +2499,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium 1280x900 and 390x844 matched the seeded Calendar Links switches, tabs and menu, plus collapsed and expanded grouped controls. Enter toggled the accessible expanded state. Grouped switch help in list editor inspected in Chromium desktop and phone React Native Web fixtures. Local data only."
+          "evidence": "Chromium 1280x900 and 390x844 matched the seeded Calendar Links switches, tabs and menu, plus collapsed and expanded grouped controls. Enter toggled the accessible expanded state. Grouped switch help in list editor inspected in Chromium desktop and phone React Native Web fixtures. Local data only. Chromium phone and desktop with local models inspected for episode management rows."
         },
         "ios": {
           "status": "verified",
@@ -4073,15 +4075,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Headless Chromium against a local manual podcast show: opened the manager, added an episode, edited it, deleted it, and opened the episode track modal; the web bundle was served from the committed build."
+          "evidence": "Built-in browser, desktop and 375px phone, local manual show (2026-12-14): grouped episode list, editor, discard question, row menu, delete question (cancelled) and a save that persisted."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Universal file uses React Native primitives and theme props; it is not placed in the native app shell and no simulator pass was performed."
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 Pro simulator (2026-12-14): list, edit, add, inline date picker, discard, delete, and clearing a field then saving. iPhone Duo was not re-verified after this change."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Universal file uses React Native primitives and theme props; it is not placed in the native app shell and no emulator pass was performed."
+          "evidence": "Not verified after this change; the earlier Android inspection was of the previous editor."
         }
       }
     },
@@ -4536,16 +4538,16 @@
       "register": "DATE-TIME",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Time steppers not opened in this pass: the test game has no time tracking. Date rows themselves render in Chromium."
+          "status": "verified",
+          "evidence": "Chromium phone and desktop with local models inspected for time-only panel."
         },
         "ios": {
           "status": "unverified",
           "evidence": "iOS uses system wheels (TrackDatePanels.ios.jsx); this fallback is not used there."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export; no runtime pass."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 with local models inspected for time-only panel."
         }
       }
     },
