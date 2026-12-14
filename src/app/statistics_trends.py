@@ -21,6 +21,7 @@ without a second aggregation.
 """
 
 import calendar as _calendar
+import copy
 import logging
 import math
 import re
@@ -52,6 +53,47 @@ from app.templatetags import app_tags
 
 logger = logging.getLogger(__name__)
 
+# Specificity weights per observation dimension. Kept beside the rest of the
+# scoring configuration so calibration is one place, not scattered constants.
+DIMENSION_WEIGHTS = {
+    "provider_keyword": 1.50,
+    "game_theme": 1.50,
+    "title": 1.00,
+    "channel": 1.00,
+    "artist": 1.00,
+    "album": 1.00,
+    "author": 1.00,
+    "genre": 1.00,
+    "media_type": 1.00,
+    "platform": 0.85,
+    "studio": 0.65,
+    "decade": 0.45,
+    "country": 0.35,
+    "language": 0.35,
+    "tag": 0.80,
+    "diversity": 0.50,
+    "focus": 0.75,
+}
+GROUPED_DIMENSIONS = (
+    "genre",
+    "provider_keyword",
+    "game_theme",
+    "tag",
+    "studio",
+    "decade",
+    "country",
+    "language",
+    "platform",
+    "author",
+    "artist",
+    "album",
+    "channel",
+)
+PREFERENCE_DIMENSIONS = GROUPED_DIMENSIONS
+CREATOR_DIMENSIONS = ("channel", "artist", "album", "author")
+BROAD_DIMENSIONS = ("decade", "country", "language", "studio", "platform")
+RETURNING_DIMENSIONS = ("title", "artist", "author", "channel")
+
 # Central scoring configuration. Candidate generators and the selector read
 # these instead of scattering constants through the discovery code.
 TREND_CONFIG = {
@@ -59,18 +101,42 @@ TREND_CONFIG = {
     "smoothing_hours": 2.0,
     "surprise_cap": 3.0,
     "weights": {
-        "concentration": 0.25,
-        "temporal_concentration": 0.25,
-        "media_type_deviation": 0.25,
-        "share_deviation": 0.35,
-        "breadth": 0.50,
+        "concentration": 0.20,
+        "temporal_concentration": 0.20,
+        "media_type_deviation": 0.20,
+        "share_deviation": 0.30,
+        "breadth": 0.45,
         "cross_media_breadth": 0.30,
-        "specificity": 0.25,
+        "specificity": 0.35,
     },
+    "dimension_weights": dict(DIMENSION_WEIGHTS),
+    "grouped_dimensions": GROUPED_DIMENSIONS,
+    "preference_dimensions": PREFERENCE_DIMENSIONS,
+    "creator_dimensions": CREATOR_DIMENSIONS,
+    "broad_dimensions": BROAD_DIMENSIONS,
+    "returning_dimensions": RETURNING_DIMENSIONS,
+    "cross_media_combined_dimensions": (
+        "provider_keyword",
+        "game_theme",
+        "genre",
+        "tag",
+        "artist",
+        "album",
+        "author",
+        "channel",
+    ),
+    # Combined creator dimensions let absolute consumption contribute a
+    # smaller share; pure preference dimensions never fall back to taking the
+    # maximum of both paths. Cross-media themes combine their conditional
+    # preference with their own consumption surge so a genuine multi-medium
+    # pattern is not hidden by title surges.
+    "combined_absolute_weight": 0.25,
+    "cross_media_absolute_weight": 1.0,
     # A candidate must clear this final score to be publishable.
     "min_score": 1.0,
     # Materiality floors, in each candidate's own primary unit.
     "min_timed_minutes": 30,
+    "min_grouped_equiv_hours": 1.0,
     "min_count": {"pages": 40, "chapters": 3, "issues": 2, "plays": 2, "units": 2},
     # Count amounts are converted to hour-equivalents only for scoring, so a
     # page count never competes raw against hours.
@@ -79,8 +145,26 @@ TREND_CONFIG = {
         "chapters": 2,
         "issues": 2,
         "plays": 1,
+        "titles": 5,
         "units": 10,
     },
+    # Conditional preference calibration.
+    "prevalence_penalty": 0.45,
+    "specificity_catalog_weight": 0.65,
+    "specificity_lexical_weight": 0.35,
+    "specificity_multiplier_min": 0.75,
+    "specificity_multiplier_span": 0.50,
+    "multiple_min_baseline_hours": 1.0,
+    # Breadth and contributor significance.
+    "breadth_saturation_contributors": 8,
+    "breadth_independence_half": 0.5,
+    "breadth_specificity_floor": 0.55,
+    "meaningful_contributor_share": 0.1,
+    "meaningful_contributor_min_minutes": 20,
+    "meaningful_contributor_min_fraction": 0.25,
+    "meaningful_contributors": 2,
+    "single_title_dominance": 0.88,
+    "studio_max_dominant_share": 0.75,
     # Selection penalties (multiplicative) for repeating an earlier choice.
     "penalty_representative_repeat": 0.18,
     "penalty_subject_repeat": 0.35,
@@ -88,20 +172,63 @@ TREND_CONFIG = {
     "penalty_overlap_mid": 0.70,
     "overlap_high": 0.75,
     "overlap_mid": 0.50,
+    "overlap_distinct_min_independent": 0.1,
+    "overlap_distinct_max_dominant": 0.85,
+    "penalty_overlap_distinct_high": 0.80,
+    "penalty_overlap_distinct_mid": 0.94,
+    "overlap_disguised_high": 0.85,
+    "overlap_disguised_max_independent": 0.15,
+    "penalty_overlap_disguised": 0.55,
+    "penalty_dimension_repeat_broad": 0.55,
+    "penalty_dimension_repeat_grouped": 0.72,
+    "dimension_allowance_broad": 0.08,
+    "dimension_allowance_grouped": 0.15,
+    "consecutive_dimension_penalty": 0.75,
+    "consecutive_subject_penalty": 0.55,
+    # Deterministic reassignment after the strongest-claim-first pass.
+    "selection_refinement_passes": 2,
+    "selection_refinement_candidates": 12,
     # Bounded published evidence.
     "published_contributors": 5,
-    "diagnostic_candidates_per_period": 8,
-    "selection_candidates_per_period": 20,
+    "diagnostic_candidates_per_period": 50,
+    "selection_candidates_per_period": 64,
+    "selection_top_overall": 20,
+    "selection_leaders_per_dimension": 2,
+    "selection_leaders_per_family": 2,
     # Template-choice evidence thresholds.
     "takeover_share": 0.5,
     "record_share": 0.4,
+    "binge_min_episodes": 4,
     "share_shift_deviation": 0.35,
     "preference_shift_deviation": 0.3,
     "surge_multiple": 1.5,
-    "meaningful_contributor_share": 0.1,
-    "meaningful_contributors": 3,
     "min_metadata_coverage": 0.2,
 }
+
+
+def _merge_config(overrides, base=None):
+    """Return a deep copy of ``base`` config with ``overrides`` merged in."""
+    config = copy.deepcopy(TREND_CONFIG if base is None else base)
+    if not overrides:
+        return config
+    unknown = set(overrides) - set(TREND_CONFIG)
+    if unknown:
+        msg = f"Unknown trend config keys: {', '.join(sorted(unknown))}"
+        raise ValueError(msg)
+    for key, value in overrides.items():
+        if isinstance(value, dict) and isinstance(config.get(key), dict):
+            unknown_nested = set(value) - set(TREND_CONFIG.get(key) or {})
+            if unknown_nested and key in {"weights", "dimension_weights"}:
+                msg = (
+                    f"Unknown trend config keys for {key}: "
+                    f"{', '.join(sorted(unknown_nested))}"
+                )
+                raise ValueError(msg)
+            config[key] = {**config.get(key, {}), **copy.deepcopy(value)}
+        else:
+            config[key] = copy.deepcopy(value)
+    return config
+
 
 # The stacked chart's bucket thresholds (statistics-charts.js chooseBucket).
 _CHART_MAX_DAY_LABELS = 45
@@ -115,30 +242,13 @@ COUNT_UNIT_BY_KIND = {
     "manga": "chapters",
     "boardgame": "plays",
 }
-# How distinctive a subject is: a specific theme beats "Drama" beats a decade.
-SPECIFICITY_BY_DIMENSION = {
-    "title": 1.0,
-    "channel": 0.9,
-    "artist": 0.9,
-    "album": 0.85,
-    "platform": 0.85,
-    "studio": 0.85,
-    "author": 0.85,
-    "game_theme": 0.8,
-    "provider_keyword": 0.8,
-    "tag": 0.6,
-    "genre": 0.55,
-    "decade": 0.45,
-    "country": 0.4,
-    "language": 0.4,
-    "media_type": 0.3,
-    "diversity": 0.35,
-    "focus": 0.5,
-}
 # Dimensions whose subject is a short editorial noun vs. arbitrary provider
 # wording. Keywords/themes get neutral templates when the label is unwieldy.
 _NEUTRAL_LABEL_RE = re.compile(r"[^A-Za-z0-9 _'\-]")
 _MAX_EDITORIAL_LABEL = 32
+PREFERENCE_SHIFT_THEME_SHARE = 0.35
+SMALL_SHARE = 0.005
+TITLE_CARD_SHARE_HIGHLIGHT = 0.25
 
 
 def _clamp01(value):
@@ -209,9 +319,11 @@ def _choose_granularity(dates, range_start, range_end):
         return "day"
     if math.ceil(span_days / 7) <= _CHART_MAX_BARS:
         return "week"
-    span_months = (range_end.year - range_start.year) * 12 + (
-        range_end.month - range_start.month
-    ) + 1
+    span_months = (
+        (range_end.year - range_start.year) * 12
+        + (range_end.month - range_start.month)
+        + 1
+    )
     if span_months <= _CHART_MAX_BARS:
         return "month"
     return "year"
@@ -225,7 +337,9 @@ def build_periods(day_list, start_date=None, end_date=None):
     the day list is the sparse set of active days, exactly the labels the
     chart aggregates, so its buckets follow those days.
     """
-    dates = sorted({day for day in (_as_date(value) for value in day_list or []) if day})
+    dates = sorted(
+        {day for day in (_as_date(value) for value in day_list or []) if day}
+    )
     if not dates:
         return []
     range_start = _as_date(start_date) or dates[0]
@@ -348,7 +462,12 @@ class TrendCollector:
             # Music and podcast titles come from their rollups below: the day
             # payloads keep those per track/show, and music's top_played rows
             # are keyed by the track's item, which would double-count.
-            if kind in {"music", "podcast", MediaTypes.SEASON.value, MediaTypes.EPISODE.value}:
+            if kind in {
+                "music",
+                "podcast",
+                MediaTypes.SEASON.value,
+                MediaTypes.EPISODE.value,
+            }:
                 continue
             for item_id, entry in entries.items():
                 key = f"{kind}:{item_id}"
@@ -370,13 +489,17 @@ class TrendCollector:
                 activity["minutes"] += float(entry.get("minutes") or 0)
                 activity["plays"] += float(entry.get("plays") or 0)
                 activity["episode_count"] += float(entry.get("episode_count") or 0)
-                activity["duration_minutes"] += float(entry.get("duration_minutes") or 0)
+                activity["duration_minutes"] += float(
+                    entry.get("duration_minutes") or 0
+                )
                 if entry.get("channel"):
                     activity["channel"] = entry["channel"]
                 if entry.get("media_id"):
                     activity["media_id"] = entry["media_id"]
 
-        for track_key, payload in ((day_stats.get("music") or {}).get("tracks") or {}).items():
+        for track_key, payload in (
+            (day_stats.get("music") or {}).get("tracks") or {}
+        ).items():
             if not (payload.get("plays") or payload.get("minutes")):
                 continue
             track_id = payload.get("id") or track_key
@@ -402,7 +525,9 @@ class TrendCollector:
             activity["plays"] += float(payload.get("plays") or 0)
             activity["track"] = dict(payload)
 
-        for show_key, payload in ((day_stats.get("podcast") or {}).get("shows") or {}).items():
+        for show_key, payload in (
+            (day_stats.get("podcast") or {}).get("shows") or {}
+        ).items():
             if not (payload.get("plays") or payload.get("minutes")):
                 continue
             show_id = payload.get("show_id") or payload.get("slug") or show_key
@@ -489,7 +614,9 @@ def _enrich_activities(user, period_buckets):
         if activity.get("item_id") and activity["kind"] not in {"music", "podcast"}
     }
     items, tags = (
-        _read_metadata(user, item_ids) if item_ids and user is not None else ({}, defaultdict(list))
+        _read_metadata(user, item_ids)
+        if item_ids and user is not None
+        else ({}, defaultdict(list))
     )
     studios = _read_studios(list(item_ids)) if item_ids and user is not None else {}
     reading_ids = list(
@@ -500,15 +627,18 @@ def _enrich_activities(user, period_buckets):
         }
     )
     authors = {}
+    author_people = {}
     if reading_ids and user is not None:
-        authors, _people = _read_authors(reading_ids)
+        authors, author_people = _read_authors(reading_ids)
     music_activities = [act for act in identities.values() if act["kind"] == "music"]
-    track_hints = [
-        act.get("track") or {} for act in music_activities
-    ]
-    album_years = _read_album_years(track_hints) if music_activities and user is not None else {}
+    track_hints = [act.get("track") or {} for act in music_activities]
+    album_years = (
+        _read_album_years(track_hints) if music_activities and user is not None else {}
+    )
     artist_countries = (
-        _read_artist_countries(track_hints) if music_activities and user is not None else {}
+        _read_artist_countries(track_hints)
+        if music_activities and user is not None
+        else {}
     )
 
     enriched = {}
@@ -535,6 +665,7 @@ def _enrich_activities(user, period_buckets):
             "artists": [],
             "albums": [],
             "channel": activity.get("channel") or "",
+            "canonicalSubjects": {},
         }
         if kind == "music":
             track = activity.get("track") or {}
@@ -545,6 +676,16 @@ def _enrich_activities(user, period_buckets):
             row["genres"] = _name_list(track.get("genres"))
             row["artists"] = [track["artist"]] if track.get("artist") else []
             row["albums"] = [track["album"]] if track.get("album") else []
+            if row["artists"] and track.get("album_artist_id"):
+                normalized = _subject_key(row["artists"][0])
+                row["canonicalSubjects"].setdefault("artist", {})[normalized] = (
+                    f"artist:{track['album_artist_id']}"
+                )
+            if row["albums"] and track.get("album_id"):
+                normalized = _subject_key(row["albums"][0])
+                row["canonicalSubjects"].setdefault("album", {})[normalized] = (
+                    f"album:{track['album_id']}"
+                )
             if track.get("album_id") in album_years:
                 row["decades"] = [_decade(album_years[track["album_id"]])]
             if track.get("album_artist_id") in artist_countries:
@@ -577,7 +718,9 @@ def _enrich_activities(user, period_buckets):
                 row["decades"] = [_decade(release.year)] if release else []
                 row["tags"] = [str(name) for name in tags.get(item["id"], []) if name]
                 row["studios"] = studios.get(item["id"], [])
-                row["authors"] = authors.get(item["id"], []) if kind in READING_KINDS else []
+                row["authors"] = (
+                    authors.get(item["id"], []) if kind in READING_KINDS else []
+                )
                 row["keywords"] = _name_list(item.get("provider_keywords"))
                 row["themes"] = _name_list(item.get("themes"))
                 row["platforms"] = _name_list(item.get("platforms"))
@@ -585,6 +728,18 @@ def _enrich_activities(user, period_buckets):
                     # Only an unambiguous platform names the subject, matching
                     # the platform breakdown's metadata rule.
                     row["platforms"] = []
+                if row["authors"]:
+                    canonical = {}
+                    for name in row["authors"]:
+                        normalized = _subject_key(name)
+                        person = author_people.get(normalized)
+                        if person and person.get("source") and person.get("personId"):
+                            canonical[normalized] = (
+                                f"person:{person['source']}:{person['personId']}"
+                            )
+                        else:
+                            canonical[normalized] = normalized
+                    row["canonicalSubjects"]["author"] = canonical
         enriched[key] = row
     return enriched
 
@@ -637,13 +792,23 @@ def _subject_mode(kinds):
     return "timed"
 
 
+def _canonical_subject_key(row, dimension, normalized):
+    """Return the canonical identity available for a grouped subject."""
+    canonical = ((row.get("canonicalSubjects") or {}).get(dimension) or {}).get(
+        normalized
+    )
+    return canonical or normalized
+
+
 def _generate_subjects(periods, period_buckets, enriched):
     """Aggregate every dimension per period, keeping contributor detail."""
     memberships = _memberships()
     # subject_id -> per-period aggregates (list aligned with periods)
     subjects = {}
 
-    def record(subject_id, dimension, scope_kind, label, period_index, contributor, amounts):
+    def record(
+        subject_id, dimension, scope_kind, label, period_index, contributor, amounts
+    ):
         series = subjects.setdefault(
             subject_id,
             {
@@ -695,9 +860,10 @@ def _generate_subjects(periods, period_buckets, enriched):
                 "title": row.get("title") or activity.get("title") or activity["key"],
             }
             activities.append((activity, row, amounts, contributor))
-            # The title itself is a subject.
+            # The title itself is a subject keyed by its canonical item
+            # identity, so two works sharing a name never merge.
             record(
-                ("title", activity["kind"], _subject_key(contributor["title"]) or activity["key"]),
+                ("title", activity["kind"], activity["key"]),
                 "title",
                 activity["kind"],
                 contributor["title"],
@@ -708,12 +874,16 @@ def _generate_subjects(periods, period_buckets, enriched):
             for dimension, extract in memberships.items():
                 seen_labels = {}
                 for label in extract(row):
-                    seen_labels[_subject_key(label)] = str(label).strip()
-                for subject_key, label in seen_labels.items():
-                    if not subject_key:
+                    normalized = _subject_key(label)
+                    if not normalized:
                         continue
+                    canonical_key = _canonical_subject_key(row, dimension, normalized)
+                    seen_labels.setdefault(
+                        canonical_key, (normalized, str(label).strip())
+                    )
+                for canonical_key, (_normalized, label) in seen_labels.items():
                     record(
-                        (dimension, activity["kind"], subject_key),
+                        (dimension, activity["kind"], canonical_key),
                         dimension,
                         activity["kind"],
                         label,
@@ -722,7 +892,7 @@ def _generate_subjects(periods, period_buckets, enriched):
                         amounts,
                     )
                     record(
-                        (dimension, None, subject_key),
+                        (dimension, None, canonical_key),
                         dimension,
                         None,
                         label,
@@ -736,7 +906,9 @@ def _generate_subjects(periods, period_buckets, enriched):
             kind_agg = by_kind[contributor["kind"]]
             kind_agg["minutes"] += amounts["minutes"]
             kind_agg["count"] += amounts["count"]
-            kind_agg["units"] += amounts["amount"] if amounts["mode"] == "count" else 0.0
+            kind_agg["units"] += (
+                amounts["amount"] if amounts["mode"] == "count" else 0.0
+            )
         for kind, kind_agg in by_kind.items():
             label = app_tags.media_type_readable(kind)
             record(
@@ -747,7 +919,9 @@ def _generate_subjects(periods, period_buckets, enriched):
                 period_index,
                 {"key": f"media_type:{kind}", "kind": kind, "title": label},
                 {
-                    "mode": "count" if kind in READING_KINDS or kind == "boardgame" else "timed",
+                    "mode": "count"
+                    if kind in READING_KINDS or kind == "boardgame"
+                    else "timed",
                     "minutes": kind_agg["minutes"],
                     "count": kind_agg["count"],
                     "amount": kind_agg["units"]
@@ -775,9 +949,13 @@ def _generate_subjects(periods, period_buckets, enriched):
                 )
                 contrib["minutes"] += amounts["minutes"]
                 contrib["count"] += amounts["count"]
-                contrib["units"] += amounts["amount"] if amounts["mode"] == "count" else 0.0
+                contrib["units"] += (
+                    amounts["amount"] if amounts["mode"] == "count" else 0.0
+                )
         if activities:
-            top = max(activities, key=lambda item: (item[2]["amount"], item[3]["title"]))
+            top = max(
+                activities, key=lambda item: (item[2]["amount"], item[3]["title"])
+            )
             total_timed = sum(item[2]["minutes"] for item in activities)
             record(
                 ("diversity", None, "range"),
@@ -785,7 +963,11 @@ def _generate_subjects(periods, period_buckets, enriched):
                 None,
                 "",
                 period_index,
-                {"key": "diversity:range", "kind": top[3]["kind"], "title": top[3]["title"]},
+                {
+                    "key": "diversity:range",
+                    "kind": top[3]["kind"],
+                    "title": top[3]["title"],
+                },
                 {
                     "mode": "count",
                     "minutes": total_timed,
@@ -809,7 +991,9 @@ def _generate_subjects(periods, period_buckets, enriched):
                 )
                 contrib["minutes"] += amounts["minutes"]
                 contrib["count"] += amounts["count"]
-                contrib["units"] += amounts["amount"] if amounts["mode"] == "count" else 0.0
+                contrib["units"] += (
+                    amounts["amount"] if amounts["mode"] == "count" else 0.0
+                )
             record(
                 ("focus", None, "period"),
                 "focus",
@@ -822,15 +1006,17 @@ def _generate_subjects(periods, period_buckets, enriched):
     return subjects
 
 
-def _relevant_totals(period_buckets, period_index, scope_kind, mode):
+def _relevant_totals(period_buckets, period_index, kinds, mode, unit):
+    """Total activity that forms the comparison scope for one subject."""
     bucket = period_buckets[period_index]
+    kinds = [kind for kind in kinds if kind]
+    if not kinds:
+        kinds = sorted(bucket["minutes_by_type"])
     if mode == "count":
-        if scope_kind:
-            return float(bucket["units_by_type"].get(scope_kind, 0.0))
-        return float(sum(bucket["units_by_type"].values()))
-    if scope_kind:
-        return float(bucket["minutes_by_type"].get(scope_kind, 0.0))
-    return float(sum(bucket["minutes_by_type"].values()))
+        if unit == "plays":
+            return float(sum(bucket["plays_by_type"].get(kind, 0.0) for kind in kinds))
+        return float(sum(bucket["units_by_type"].get(kind, 0.0) for kind in kinds))
+    return float(sum(bucket["minutes_by_type"].get(kind, 0.0) for kind in kinds))
 
 
 def _to_equiv_hours(amount, mode, unit, config):
@@ -840,8 +1026,89 @@ def _to_equiv_hours(amount, mode, unit, config):
     return float(amount) / per_hour if per_hour else 0.0
 
 
-def _score_candidate(candidate, periods, series_amounts, series_minutes, shares):
-    config = TREND_CONFIG
+def _contributor_weight(candidate, contrib):
+    if candidate["dimension"] == "diversity":
+        return 1.0
+    if candidate["mode"] == "count":
+        return float(contrib.get("units") or 0.0)
+    return float(contrib.get("minutes") or 0.0)
+
+
+def _meaningful_contributor_floor(candidate, config):
+    if candidate["mode"] == "timed":
+        return float(config["meaningful_contributor_min_minutes"])
+    if candidate["dimension"] == "diversity":
+        return 1.0
+    floor = config["min_count"].get(candidate["unit"], 2)
+    return max(1.0, floor * config["meaningful_contributor_min_fraction"])
+
+
+def _contributor_stats(candidate, config):
+    """Contributor significance in the candidate's own primary unit."""
+    contributors = candidate["contributors"]
+    floor = _meaningful_contributor_floor(candidate, config)
+    raw = [
+        (contrib, _contributor_weight(candidate, contrib)) for contrib in contributors
+    ]
+    total = sum(value for _contrib, value in raw)
+    if total <= 0 and raw:
+        raw = [(contrib, 1.0) for contrib, _value in raw]
+        total = float(len(raw))
+    entries = []
+    weights = {}
+    for contrib, value in raw:
+        share = (value / total) if total > 0 else 0.0
+        weights[contrib["key"]] = share
+        meaningful = (
+            len(contributors) > 1
+            and share >= config["meaningful_contributor_share"]
+            and value >= floor
+        )
+        entries.append(
+            {
+                "key": contrib["key"],
+                "kind": contrib["kind"],
+                "title": contrib["title"],
+                "minutes": float(contrib.get("minutes") or 0.0),
+                "count": float(contrib.get("count") or 0.0),
+                "amount": value,
+                "share": share,
+                "meaningful": meaningful,
+                "significance": round(share, 4),
+            }
+        )
+    meaningful_entries = [entry for entry in entries if entry["meaningful"]]
+    top = (
+        max(entries, key=lambda entry: (entry["amount"], entry["title"].casefold()))
+        if entries
+        else None
+    )
+    top_key = top["key"] if top else None
+    top_share = top["share"] if top else 0.0
+    independent = [entry for entry in meaningful_entries if entry["key"] != top_key]
+    return {
+        "entries": entries,
+        "weights": weights,
+        "total": total,
+        "topKey": top_key,
+        "topShare": top_share,
+        "meaningfulCount": len(meaningful_entries),
+        "independentMeaningfulCount": len(independent),
+        "independentMeaningfulShare": sum(entry["share"] for entry in independent),
+        "meaningfulEntries": meaningful_entries,
+    }
+
+
+def _scoring_mode(dimension, config):
+    if dimension not in config["preference_dimensions"]:
+        return "absolute"
+    if dimension in config["creator_dimensions"]:
+        return "combined"
+    return "preference"
+
+
+def _score_candidate(candidate, periods, series_amounts, shares, config=None):
+    config = TREND_CONFIG if config is None else config
     index = candidate["period_index"]
     elapsed = periods[index]["elapsed_days"]
     amount = candidate["amount"]
@@ -849,7 +1116,9 @@ def _score_candidate(candidate, periods, series_amounts, series_minutes, shares)
     unit = candidate["unit"]
     others = [i for i in range(len(periods)) if i != index]
     other_rates = [
-        series_amounts[i] / periods[i]["elapsed_days"] for i in others if periods[i]["elapsed_days"]
+        series_amounts[i] / periods[i]["elapsed_days"]
+        for i in others
+        if periods[i]["elapsed_days"]
     ]
     median_rate = _median(other_rates) or 0.0
     baseline_amount = median_rate * elapsed
@@ -860,7 +1129,10 @@ def _score_candidate(candidate, periods, series_amounts, series_minutes, shares)
         0.0,
         min(
             config["surprise_cap"],
-            math.log2((hours + config["smoothing_hours"]) / (baseline_hours + config["smoothing_hours"])),
+            math.log2(
+                (hours + config["smoothing_hours"])
+                / (baseline_hours + config["smoothing_hours"])
+            ),
         ),
     )
     base_score = excess * surprise
@@ -868,38 +1140,90 @@ def _score_candidate(candidate, periods, series_amounts, series_minutes, shares)
     share = shares[index]
     other_shares = [shares[i] for i in others if shares[i] is not None]
     baseline_share = _median(other_shares)
-    if share is not None and baseline_share is not None and share > baseline_share:
-        share_deviation = _clamp01((share - baseline_share) / max(1.0 - baseline_share, 0.05))
-        share_surprise = min(
-            config["surprise_cap"],
-            math.log2((share + 0.02) / (baseline_share + 0.02)),
+    preference_available = share is not None and baseline_share is not None
+    expected_amount = None
+    expected_hours = None
+    preference_excess = 0.0
+    preference_surprise = 0.0
+    preference_score = 0.0
+    if preference_available:
+        relevant_amount = series_amounts[index]
+        _relevant_amounts = candidate.get("_relevant_amounts") or []
+        if index < len(_relevant_amounts):
+            relevant_amount = _relevant_amounts[index]
+        expected_amount = float(relevant_amount) * baseline_share
+        expected_hours = _to_equiv_hours(expected_amount, mode, unit, config)
+        preference_excess = max(0.0, hours - expected_hours)
+        preference_surprise = max(
+            0.0,
+            min(
+                config["surprise_cap"],
+                math.log2(
+                    (hours + config["smoothing_hours"])
+                    / (expected_hours + config["smoothing_hours"])
+                ),
+            ),
         )
-        share_score = hours * share_deviation * max(0.0, share_surprise)
+        preference_score = preference_excess * preference_surprise
+    if share is not None and baseline_share is not None and share > baseline_share:
+        share_deviation = _clamp01(
+            (share - baseline_share) / max(1.0 - baseline_share, 0.05)
+        )
     else:
         share_deviation = 0.0
-        share_score = 0.0
 
     total_range = sum(series_amounts)
     temporal = (amount / total_range) if total_range > 0 else 0.0
 
-    contributors = candidate["contributors"]
-    weights = {
-        contrib["key"]: (contrib["units"] if mode == "count" else contrib["minutes"])
-        for contrib in contributors
-    }
-    weight_total = sum(weights.values())
-    if weight_total > 0 and len(weights) > 1:
-        shares_w = [value / weight_total for value in weights.values()]
-        effective = 1.0 / sum(value * value for value in shares_w)
-        breadth = _clamp01((math.sqrt(effective) - 1.0) / (math.sqrt(8) - 1.0))
+    stats = _contributor_stats(candidate, config)
+    candidate["_contributor_stats"] = stats
+    meaningful = stats["meaningfulEntries"]
+    breadth_weights = (
+        {entry["key"]: entry["share"] for entry in meaningful}
+        if len(meaningful) > 1
+        else {}
+    )
+    if not breadth_weights and candidate["dimension"] in {
+        "title",
+        "media_type",
+        "diversity",
+        "focus",
+    }:
+        breadth_weights = stats["weights"]
+    if breadth_weights:
+        weight_total = sum(breadth_weights.values())
+        shares_w = [
+            (value / weight_total) if weight_total > 0 else 0.0
+            for value in breadth_weights.values()
+        ]
+        if len(shares_w) > 1:
+            effective = 1.0 / sum(value * value for value in shares_w)
+            saturation = max(2.0, float(config["breadth_saturation_contributors"]))
+            raw_breadth = _clamp01(
+                (math.sqrt(effective) - 1.0) / (math.sqrt(saturation) - 1.0)
+            )
+        else:
+            raw_breadth = 0.0
     else:
-        breadth = 0.0
+        raw_breadth = 0.0
+    independence = _clamp01(
+        (1.0 - stats["topShare"]) / max(config["breadth_independence_half"], 0.05)
+    )
+    subject_specificity = float(candidate.get("_subject_specificity") or 0.0)
+    specificity_floor = config["breadth_specificity_floor"]
+    breadth = (
+        raw_breadth
+        * independence
+        * (specificity_floor + (1.0 - specificity_floor) * subject_specificity)
+    )
 
     # The dominant kind's own deviation from its median period.
     kind_series = candidate["_kind_series"]
     kind_rate = kind_series[index] / elapsed if elapsed else 0.0
     other_kind_rates = [
-        kind_series[i] / periods[i]["elapsed_days"] for i in others if periods[i]["elapsed_days"]
+        kind_series[i] / periods[i]["elapsed_days"]
+        for i in others
+        if periods[i]["elapsed_days"]
     ]
     median_kind_rate = _median(other_kind_rates) or 0.0
     if median_kind_rate > 0 and kind_rate > median_kind_rate:
@@ -914,7 +1238,6 @@ def _score_candidate(candidate, periods, series_amounts, series_minutes, shares)
     relevant_total = candidate["_relevant_total"]
     concentration = _clamp01(amount / relevant_total) if relevant_total > 0 else 0.0
     cross_media = _clamp01((len(candidate["media_types"]) - 1) / 2.0)
-    specificity = SPECIFICITY_BY_DIMENSION.get(candidate["dimension"], 0.5)
 
     modifiers = {
         "concentration": concentration,
@@ -922,14 +1245,23 @@ def _score_candidate(candidate, periods, series_amounts, series_minutes, shares)
         "media_type_deviation": media_type_deviation,
         "share_deviation": share_deviation,
         "breadth": breadth,
+        "contributor_independence": independence,
         "cross_media_breadth": cross_media,
-        "specificity": specificity,
+        "specificity": subject_specificity,
     }
     activity_confidence = _clamp01(hours / 4.0)
     if mode == "count":
         floor = config["min_count"].get(unit, 2)
         activity_confidence = max(activity_confidence, _clamp01(amount / (floor * 4)))
-    comparison_factor = 1.0 if len(others) >= 3 else 0.85 if len(others) == 2 else 0.7 if len(others) == 1 else 0.55  # noqa: PLR2004
+    comparison_factor = (
+        1.0
+        if len(others) >= 3  # noqa: PLR2004
+        else 0.85
+        if len(others) == 2  # noqa: PLR2004
+        else 0.7
+        if len(others) == 1
+        else 0.55
+    )
     coverage = candidate["_coverage"]
     confidence = _clamp01(
         activity_confidence * (0.65 + 0.35 * coverage) * comparison_factor
@@ -937,22 +1269,91 @@ def _score_candidate(candidate, periods, series_amounts, series_minutes, shares)
     if hours > 0:
         confidence = max(confidence, 0.05)
 
+    dimension = candidate["dimension"]
+    scoring_mode = _scoring_mode(dimension, config)
+    grouped = dimension in config["grouped_dimensions"]
+    if dimension == "title":
+        # Individual titles keep the original consumption-and-share path.
+        primary_score = (
+            max(base_score, preference_score) if preference_available else base_score
+        )
+        scoring_mode = "title"
+    elif scoring_mode == "absolute":
+        primary_score = base_score
+    elif scoring_mode == "preference":
+        cross_media_combined = (
+            len(candidate["media_types"]) >= 2  # noqa: PLR2004
+            and dimension in config.get("cross_media_combined_dimensions", ())
+        )
+        if cross_media_combined:
+            scoring_mode = "combined_cross_media"
+            primary_score = (
+                preference_score if preference_available else base_score
+            ) + config["cross_media_absolute_weight"] * base_score
+        else:
+            primary_score = preference_score if preference_available else base_score
+    else:
+        primary_score = (preference_score if preference_available else base_score) + (
+            config["combined_absolute_weight"] * base_score
+        )
+
+    prevalence = _clamp01(baseline_share or 0.0)
+    prevalence_factor = 1.0
+    if grouped:
+        prevalence_factor = max(
+            0.1,
+            1.0 - config["prevalence_penalty"] * (prevalence * prevalence),
+        )
+    dimension_weight = float(config["dimension_weights"].get(dimension, 1.0))
+    specificity_multiplier = config["specificity_multiplier_min"] + (
+        config["specificity_multiplier_span"] * subject_specificity
+    )
     weights_config = config["weights"]
-    multiplier = 1.0 + sum(weights_config[name] * modifiers[name] for name in weights_config)
-    score = max(base_score, share_score) * multiplier * confidence
+    modifier_multiplier = 1.0 + sum(
+        weights_config[name] * modifiers[name]
+        for name in weights_config
+        if name in modifiers
+    )
+    score = (
+        primary_score
+        * dimension_weight
+        * specificity_multiplier
+        * prevalence_factor
+        * modifier_multiplier
+        * confidence
+    )
 
     candidate.update(
         {
             "score": round(score, 4),
             "base_score": round(base_score, 4),
-            "share_score": round(share_score, 4),
+            "absolute_score": round(base_score, 4),
+            "preference_score": round(preference_score, 4),
+            "primary_score": round(primary_score, 4),
+            "share_score": round(preference_score, 4),
+            "scoring_mode": scoring_mode,
             "confidence": round(confidence, 4),
             "modifiers": {name: round(value, 4) for name, value in modifiers.items()},
+            "scoring_factors": {
+                "dimensionWeight": round(dimension_weight, 4),
+                "specificityMultiplier": round(specificity_multiplier, 4),
+                "prevalenceFactor": round(prevalence_factor, 4),
+                "modifierMultiplier": round(modifier_multiplier, 4),
+            },
             "baseline_amount": baseline_amount,
             "baseline_share": baseline_share,
             "share": share,
             "excess_equiv_hours": excess,
             "surprise": surprise,
+            "expected_amount": expected_amount,
+            "expected_hours": expected_hours,
+            "preference_excess_hours": preference_excess,
+            "preference_surprise": preference_surprise,
+            "preference_available": preference_available,
+            "actual_hours": hours,
+            "baseline_hours": baseline_hours,
+            "historical_prevalence": prevalence,
+            "subject_specificity": subject_specificity,
         }
     )
     return candidate
@@ -974,10 +1375,43 @@ def _candidate_gates(candidate, config):
         floor = config["min_count"].get(candidate["unit"])
         if floor is not None and candidate["amount"] < floor:
             return "insufficient_activity"
+    grouped = candidate["dimension"] in config["grouped_dimensions"]
+    if grouped:
+        equiv_hours = _to_equiv_hours(
+            candidate["amount"],
+            candidate["mode"],
+            candidate["unit"],
+            config,
+        )
+        if equiv_hours < config["min_grouped_equiv_hours"]:
+            return "insufficient_activity"
+    if (
+        candidate["_coverage"] < config["min_metadata_coverage"]
+        and candidate["dimension"] not in {"title", "media_type", "diversity", "focus"}
+        and len(candidate["contributors"]) < 2  # noqa: PLR2004
+    ):
+        return "insufficient_metadata"
+    if grouped:
+        stats = candidate.get("_contributor_stats") or _contributor_stats(
+            candidate, config
+        )
+        if len(candidate["contributors"]) < 2:  # noqa: PLR2004
+            return "single_title_dominance"
+        if stats["meaningfulCount"] < config["meaningful_contributors"]:
+            return "insufficient_independent_contributors"
+        if (
+            stats["topShare"] >= config["single_title_dominance"]
+            and stats["independentMeaningfulCount"] < 1
+        ):
+            return "single_title_dominance"
+        if candidate["dimension"] == "studio" and (
+            stats["topShare"] > config["studio_max_dominant_share"]
+            or stats["independentMeaningfulCount"] < 1
+            or stats["meaningfulCount"] < config["meaningful_contributors"]
+        ):
+            return "insufficient_studio_evidence"
     if candidate["score"] < config["min_score"]:
         return "below_minimum_score"
-    if candidate["_coverage"] < config["min_metadata_coverage"] and candidate["dimension"] not in {"title", "media_type", "diversity", "focus"} and len(candidate["contributors"]) < 2:  # noqa: PLR2004
-        return "insufficient_metadata"
     return None
 
 
@@ -1014,7 +1448,9 @@ def _dimension_coverage(period_buckets, enriched):
                     cell[3] += amounts["amount"] if amounts["mode"] == "count" else 0.0
                     if has:
                         cell[0] += amounts["minutes"]
-                        cell[2] += amounts["amount"] if amounts["mode"] == "count" else 0.0
+                        cell[2] += (
+                            amounts["amount"] if amounts["mode"] == "count" else 0.0
+                        )
     return {
         key: (
             (cell[0] / cell[1]) if cell[1] > 0 else 0.0,
@@ -1024,9 +1460,71 @@ def _dimension_coverage(period_buckets, enriched):
     }
 
 
-def _build_candidates(periods, period_buckets, subjects, enriched):
-    config = TREND_CONFIG
-    coverage_table = _dimension_coverage(period_buckets, enriched)
+def _lexical_specificity(label):
+    tokens = [token for token in re.findall(r"[^\W_]+", str(label).casefold()) if token]
+    if len(tokens) <= 1:
+        return 0.0
+    return _clamp01((len(tokens) - 1) / 2.0)
+
+
+def _subject_specificity_table(subjects, config):
+    """Programmatic within-dimension specificity from catalog prevalence."""
+    dimension_titles = defaultdict(set)
+    subject_titles = {}
+    for subject_id, subject in subjects.items():
+        dimension, _scope_kind, subject_key = subject_id
+        if dimension in {"title", "media_type", "diversity", "focus"}:
+            continue
+        keys = set()
+        for agg in subject["periods"]:
+            if agg:
+                keys.update(agg["contributors"])
+        if not keys:
+            continue
+        dimension_titles[dimension].update(keys)
+        subject_titles.setdefault((dimension, subject_key), set()).update(keys)
+    table = {}
+    for subject_id, subject in subjects.items():
+        dimension, _scope_kind, subject_key = subject_id
+        if dimension in {"title", "focus"}:
+            table[(dimension, subject_key)] = 1.0
+            continue
+        if dimension == "media_type":
+            table[(dimension, subject_key)] = 0.4
+            continue
+        if dimension == "diversity":
+            table[(dimension, subject_key)] = 0.2
+            continue
+        covered = len(dimension_titles.get(dimension) or ())
+        subject_count = len(subject_titles.get((dimension, subject_key)) or ())
+        rarity = (
+            _clamp01(1.0 - (subject_count + 1.0) / (covered + 2.0)) if covered else 0.0
+        )
+        if dimension in {"provider_keyword", "game_theme", "tag"}:
+            lexical = _lexical_specificity(subject["label"])
+            value = (
+                config["specificity_catalog_weight"] * rarity
+                + config["specificity_lexical_weight"] * lexical
+            )
+        else:
+            value = rarity
+        table[(dimension, subject_key)] = _clamp01(value)
+    return table
+
+
+def _build_candidates(
+    periods,
+    period_buckets,
+    subjects,
+    enriched,
+    *,
+    coverage_table=None,
+    config=None,
+):
+    config = TREND_CONFIG if config is None else config
+    if coverage_table is None:
+        coverage_table = _dimension_coverage(period_buckets, enriched)
+    specificity_table = _subject_specificity_table(subjects, config)
     candidates_by_period = [[] for _periods in periods]
 
     # Per-kind timed/count series for media-type deviation.
@@ -1049,8 +1547,16 @@ def _build_candidates(periods, period_buckets, subjects, enriched):
         kinds = subject["kinds"]
         mode = _subject_mode(kinds)
         if dimension == "media_type":
-            mode = "count" if scope_kind in READING_KINDS or scope_kind == "boardgame" else "timed"
-        if scope_kind is None and dimension not in {"diversity", "focus"} and len(kinds) < 2:  # noqa: PLR2004
+            mode = (
+                "count"
+                if scope_kind in READING_KINDS or scope_kind == "boardgame"
+                else "timed"
+            )
+        if (
+            scope_kind is None
+            and dimension not in {"diversity", "focus"}
+            and len(kinds) < 2  # noqa: PLR2004
+        ):
             continue  # cross-kind subjects need at least two kinds
         if dimension == "diversity":
             mode = "count"
@@ -1058,19 +1564,39 @@ def _build_candidates(periods, period_buckets, subjects, enriched):
         series_amounts = [
             _agg_amount(agg, dimension, mode) for agg in subject["periods"]
         ]
+        if dimension == "diversity":
+            subject_unit = "titles"
+        elif mode == "count":
+            subject_unit = COUNT_UNIT_BY_KIND.get(scope_kind, "units")
+            if scope_kind is None and len(kinds) == 1:
+                subject_unit = COUNT_UNIT_BY_KIND.get(next(iter(kinds)), "units")
+        else:
+            subject_unit = "plays"
+        relevant_kinds = [scope_kind] if scope_kind else sorted(kinds)
         shares = []
         relevant_series = []
         for index in range(len(periods)):
-            relevant = _relevant_totals(period_buckets, index, scope_kind, mode)
-            if dimension == "genre" and mode == "count" and scope_kind in READING_KINDS:
-                relevant = float(period_buckets[index]["units_by_type"].get(scope_kind, 0.0))
+            if dimension == "diversity":
+                relevant = float(len(period_buckets[index]["titles"]))
+            elif dimension == "focus":
+                relevant = _relevant_totals(
+                    period_buckets, index, relevant_kinds, mode, subject_unit
+                )
+            else:
+                relevant = _relevant_totals(
+                    period_buckets,
+                    index,
+                    relevant_kinds,
+                    mode,
+                    subject_unit,
+                )
             relevant_series.append(relevant)
-            # Focus/diversity subjects are measured by concentration and
-            # breadth, not by share of a wider denominator.
             if dimension in {"focus", "diversity"}:
                 shares.append(None)
             else:
-                shares.append((series_amounts[index] / relevant) if relevant > 0 else None)
+                shares.append(
+                    (series_amounts[index] / relevant) if relevant > 0 else None
+                )
 
         for index, agg in enumerate(subject["periods"]):
             if agg is None:
@@ -1079,15 +1605,10 @@ def _build_candidates(periods, period_buckets, subjects, enriched):
             if amount <= 0:
                 continue
             if dimension == "diversity":
-                # Diversity is measured in distinct titles; its unit never
-                # enters the count-unit conversion tables.
                 unit = "titles"
             elif mode == "count":
                 unit = COUNT_UNIT_BY_KIND.get(scope_kind, "units")
                 if scope_kind is None:
-                    # Cross-kind subjects carry no single unit; a focus
-                    # subject over one kind keeps that kind's unit so its
-                    # hour-equivalent conversion matches the title's.
                     kinds_here = agg["kinds"]
                     unit = (
                         COUNT_UNIT_BY_KIND.get(sorted(kinds_here)[0], "units")
@@ -1110,6 +1631,7 @@ def _build_candidates(periods, period_buckets, subjects, enriched):
                 "dimension": dimension,
                 "scope_kind": scope_kind,
                 "subject_key": subject_key_name,
+                "identity_key": subject_key_name,
                 "subject_label": subject["label"],
                 "mode": mode,
                 "unit": unit,
@@ -1123,13 +1645,19 @@ def _build_candidates(periods, period_buckets, subjects, enriched):
                 if agg["kinds"]
                 else [0.0] * len(periods),
                 "_relevant_total": relevant_series[index],
+                "_relevant_amounts": relevant_series,
                 "_coverage": (
-                    coverage_table.get(
-                        (index, dimension, scope_kind), (1.0, 1.0)
-                    )[1 if mode == "count" else 0]
+                    coverage_table.get((index, dimension, scope_kind), (1.0, 1.0))[
+                        1 if mode == "count" else 0
+                    ]
+                    if dimension not in {"title", "media_type", "diversity", "focus"}
+                    else 1.0
                 ),
                 "_series_amounts": series_amounts,
                 "_shares": shares,
+                "_subject_specificity": specificity_table.get(
+                    (dimension, subject_key_name), 0.0
+                ),
             }
             if dimension == "media_type":
                 candidate["primary_kind"] = scope_kind
@@ -1146,20 +1674,36 @@ def _build_candidates(periods, period_buckets, subjects, enriched):
                     {
                         "score": 0,
                         "base_score": 0,
+                        "absolute_score": 0,
+                        "preference_score": 0,
+                        "primary_score": 0,
                         "share_score": 0,
+                        "scoring_mode": _scoring_mode(candidate["dimension"], config),
                         "confidence": 0,
                         "modifiers": {},
+                        "scoring_factors": {},
                         "baseline_amount": 0.0,
                         "baseline_share": None,
                         "share": None,
                         "excess_equiv_hours": 0,
                         "surprise": 0,
+                        "expected_amount": None,
+                        "expected_hours": None,
+                        "preference_excess_hours": 0,
+                        "preference_surprise": 0,
+                        "preference_available": False,
+                        "actual_hours": 0.0,
+                        "baseline_hours": 0.0,
+                        "historical_prevalence": 0.0,
+                        "subject_specificity": candidate.get(
+                            "_subject_specificity", 0.0
+                        ),
                         "rejection": "insufficient_activity",
                     }
                 )
                 kept.append(candidate)
                 continue
-            _score_candidate(candidate, periods, series, [], candidate["_shares"])
+            _score_candidate(candidate, periods, series, candidate["_shares"], config)
             reason = _candidate_gates(candidate, config)
             candidate["rejection"] = reason
             kept.append(candidate)
@@ -1178,30 +1722,15 @@ def _build_candidates(periods, period_buckets, subjects, enriched):
 # --- Selection ---------------------------------------------------------------
 
 
-def _contributor_weights(candidate):
-    cached = candidate.get("_weights")
-    if cached is not None:
-        return cached
-    mode = candidate["mode"]
-    weights = {}
-    for contrib in candidate["contributors"]:
-        weights[contrib["key"]] = float(
-            contrib["units"] if mode == "count" else contrib["minutes"]
-        )
-    total = sum(weights.values())
-    if total > 0:
-        weights = {key: value / total for key, value in weights.items()}
-    candidate["_weights"] = weights
-    return weights
-
-
-def _overlap(left, right):
-    left_w = _contributor_weights(left)
-    right_w = _contributor_weights(right)
-    return sum(
-        min(left_w.get(key, 0.0), right_w.get(key, 0.0))
-        for key in left_w.keys() & right_w.keys()
-    )
+def _representative_keys(option):
+    keys = []
+    if option.get("image"):
+        keys.append(("image", option["image"]))
+    if option.get("href"):
+        keys.append(("href", option["href"]))
+    if not keys:
+        keys.append(("key", option["key"]))
+    return tuple(keys)
 
 
 def _representative_options(candidate, enriched):
@@ -1209,27 +1738,32 @@ def _representative_options(candidate, enriched):
     if cached is not None:
         return cached
     options = []
+    mode = candidate["mode"]
     for contrib in candidate["contributors"]:
         row = enriched.get(contrib["key"]) or {}
-        options.append(
-            {
-                "key": contrib["key"],
-                "kind": contrib["kind"],
-                "title": row.get("title") or contrib["title"],
-                "image": row.get("image") or "",
-                "landscape": row.get("landscape") or "",
-                "href": row.get("href") or "",
-                "artItemId": row.get("artItemId"),
-                "minutes": contrib["minutes"],
-                "count": contrib["count"],
-                "unit": _contributor_unit(contrib["kind"]),
-                "dedup_key": row.get("href") or row.get("image") or contrib["key"],
-            }
-        )
+        option = {
+            "key": contrib["key"],
+            "kind": contrib["kind"],
+            "title": row.get("title") or contrib["title"],
+            "image": row.get("image") or "",
+            "landscape": row.get("landscape") or "",
+            "href": row.get("href") or "",
+            "artItemId": row.get("artItemId"),
+            "minutes": contrib["minutes"],
+            "count": contrib["count"],
+            "unit": _contributor_unit(contrib["kind"]),
+        }
+        option["dedup_keys"] = _representative_keys(option)
+        option["dedup_key"] = option["dedup_keys"][0]
+        options.append(option)
     options.sort(
         key=lambda option: (
             -(1 if (option["image"] or option["href"]) else 0),
-            -option["minutes"],
+            -(
+                float(option.get("minutes") or 0)
+                if mode == "timed"
+                else float(option.get("count") or 0)
+            ),
             option["title"].casefold(),
             option["key"],
         )
@@ -1247,37 +1781,207 @@ def _contributor_unit(kind):
 def _choose_representative(candidate, enriched, used_dedup_keys):
     options = _representative_options(candidate, enriched)
     for option in options:
-        if option["dedup_key"] not in used_dedup_keys:
+        if not any(key in used_dedup_keys for key in option["dedup_keys"]):
             return option, False
     return (options[0] if options else None), bool(options)
 
 
-def _adjusted_score(candidate, assigned, enriched, used_dedup_keys):
-    config = TREND_CONFIG
-    representative, is_repeat = _choose_representative(candidate, enriched, used_dedup_keys)
+def _meaningful_weight_map(candidate, config):
+    stats = candidate.get("_contributor_stats") or _contributor_stats(candidate, config)
+    meaningful = stats["meaningfulEntries"]
+    if meaningful:
+        return {entry["key"]: entry["share"] for entry in meaningful}
+    top_key = stats.get("topKey")
+    if top_key:
+        return {top_key: stats["topShare"]}
+    return {}
+
+
+def _overlap_info(candidate, other, config):
+    left_w = _meaningful_weight_map(candidate, config)
+    right_w = _meaningful_weight_map(other, config)
+    common = left_w.keys() & right_w.keys()
+    overlap = sum(min(left_w[key], right_w.get(key, 0.0)) for key in common)
     factor = 1.0
+    tier = None
+    while overlap >= config["overlap_mid"]:
+        dimension = candidate["dimension"]
+        grouped = dimension in config["grouped_dimensions"]
+        stats = candidate.get("_contributor_stats") or _contributor_stats(
+            candidate, config
+        )
+        independent_share = sum(
+            entry["share"]
+            for entry in stats["meaningfulEntries"]
+            if entry["key"] not in right_w
+        )
+        distinct = (
+            grouped
+            and stats["meaningfulCount"] >= 2  # noqa: PLR2004
+            and independent_share >= config["overlap_distinct_min_independent"]
+            and stats["topShare"] <= config["overlap_distinct_max_dominant"]
+            and candidate.get("_semantic_subject_id")
+            != other.get("_semantic_subject_id")
+        )
+        if distinct:
+            if overlap >= config["overlap_high"]:
+                factor = config["penalty_overlap_distinct_high"]
+                tier = "distinct_high"
+            else:
+                factor = config["penalty_overlap_distinct_mid"]
+                tier = "distinct_mid"
+            break
+        if overlap >= config["overlap_high"]:
+            factor = config["penalty_overlap_high"]
+            tier = "high"
+        else:
+            factor = config["penalty_overlap_mid"]
+            tier = "mid"
+        if (
+            grouped
+            and overlap >= config["overlap_disguised_high"]
+            and (independent_share < config["overlap_disguised_max_independent"])
+        ):
+            factor *= config["penalty_overlap_disguised"]
+            tier = "disguised"
+        break
+    return {
+        "overlap": overlap,
+        "penalty": factor,
+        "tier": tier,
+        "sharedKeys": sorted(common),
+    }
+
+
+def _selection_factors(
+    candidate,
+    period_index,
+    others_by_index,
+    config,
+    period_count,
+    *,
+    representative=None,
+    is_repeat=False,
+):
+    # Repetition is chronological: a later period is penalized against the
+    # earlier observations, never the other way round. A strong June title
+    # must not lose its score merely because July also contains that title in
+    # a broader multi-title discovery.
+    others = [
+        (index, other)
+        for index, other in others_by_index.items()
+        if index < period_index
+    ]
+    factor = 1.0
+    details = {
+        "representativeRepeat": bool(is_repeat),
+        "subjectRepeatCount": 0,
+        "consecutiveSubject": False,
+        "subjectRepeatPenalty": 1.0,
+        "dimensionRepeatCount": 0,
+        "dimensionRepeatPenalty": 1.0,
+        "consecutiveDimension": False,
+        "consecutiveDimensionPenalty": 1.0,
+        "overlap": 0.0,
+        "overlapTier": None,
+        "overlapPenalty": 1.0,
+        "overlapSharedKeys": [],
+    }
     if is_repeat:
         factor *= config["penalty_representative_repeat"]
-    subject_ids = {item["_subject_id"] for item in assigned}
-    if candidate["_subject_id"] in subject_ids:
-        factor *= config["penalty_subject_repeat"]
-    for other in assigned:
-        overlap = _overlap(candidate, other)
-        if overlap >= config["overlap_high"]:
-            factor *= config["penalty_overlap_high"]
-            break
-        if overlap >= config["overlap_mid"]:
-            factor *= config["penalty_overlap_mid"]
-            break
-    families = {
-        (item["family"], item["dimension"], item["primary_kind"]) for item in assigned
+    same_subject = [
+        index
+        for index, other in others
+        if other.get("_semantic_subject_id") == candidate.get("_semantic_subject_id")
+    ]
+    if same_subject:
+        repeat_count = len(same_subject)
+        penalty = config["penalty_subject_repeat"] ** max(1, repeat_count)
+        factor *= penalty
+        details["subjectRepeatCount"] = repeat_count
+        details["subjectRepeatPenalty"] = penalty
+        if any(abs(index - period_index) == 1 for index in same_subject):
+            factor *= config["consecutive_subject_penalty"]
+            details["consecutiveSubject"] = True
+    same_dimension = [
+        index for index, other in others if other["dimension"] == candidate["dimension"]
+    ]
+    if same_dimension:
+        dimension = candidate["dimension"]
+        if dimension in config["broad_dimensions"]:
+            base = config["penalty_dimension_repeat_broad"]
+            allowance = max(
+                1,
+                math.ceil(period_count * config["dimension_allowance_broad"]),
+            )
+        elif dimension in config["grouped_dimensions"]:
+            base = config["penalty_dimension_repeat_grouped"]
+            allowance = max(
+                1,
+                math.ceil(period_count * config["dimension_allowance_grouped"]),
+            )
+        elif dimension in {"title", "media_type"}:
+            base = 1.0
+            allowance = period_count
+        else:
+            base = 0.85
+            allowance = max(1, math.ceil(period_count * 0.1))
+        details["dimensionRepeatCount"] = len(same_dimension)
+        exponent = len(same_dimension) - allowance + 1
+        if exponent > 0 and base < 1.0:
+            penalty = base**exponent
+            factor *= penalty
+            details["dimensionRepeatPenalty"] = penalty
+        if (
+            any(abs(index - period_index) == 1 for index in same_dimension)
+            and base < 1.0
+        ):
+            factor *= config["consecutive_dimension_penalty"]
+            details["consecutiveDimension"] = True
+            details["consecutiveDimensionPenalty"] = config[
+                "consecutive_dimension_penalty"
+            ]
+    worst_overlap = {
+        "overlap": 0.0,
+        "penalty": 1.0,
+        "tier": None,
+        "sharedKeys": [],
     }
-    if (candidate["family"], candidate["dimension"], candidate["primary_kind"]) in families:
+    for _index, other in others:
+        info = _overlap_info(candidate, other, config)
+        if info["penalty"] < worst_overlap["penalty"] or (
+            info["penalty"] == worst_overlap["penalty"]
+            and info["overlap"] > worst_overlap["overlap"]
+        ):
+            worst_overlap = info
+    if worst_overlap["penalty"] < 1.0:
+        factor *= worst_overlap["penalty"]
+        details["overlap"] = worst_overlap["overlap"]
+        details["overlapTier"] = worst_overlap["tier"]
+        details["overlapPenalty"] = worst_overlap["penalty"]
+        details["overlapSharedKeys"] = worst_overlap["sharedKeys"]
+    family_match = any(
+        (
+            other.get("family"),
+            other.get("dimension"),
+            other.get("primary_kind"),
+        )
+        == (
+            candidate.get("family"),
+            candidate.get("dimension"),
+            candidate.get("primary_kind"),
+        )
+        for _index, other in others
+    )
+    if family_match:
         factor *= 0.9
-    return candidate["score"] * factor, representative
+        details["familyRepeat"] = True
+    details["totalFactor"] = factor
+    return factor, representative, details
 
 
-def _classify_family(candidate, periods, series_amounts):
+def _classify_family(candidate, periods, series_amounts, config=None):
+    config = TREND_CONFIG if config is None else config
     index = candidate["period_index"]
     previous = series_amounts[:index]
     gap = 0
@@ -1289,11 +1993,13 @@ def _classify_family(candidate, periods, series_amounts):
     candidate["_has_prior"] = has_prior
     candidate["_first_in_range"] = not has_prior and index > 0
     candidate["_returning"] = has_prior and gap >= 1
-    candidate["_inactive_days"] = sum(
-        periods[i]["elapsed_days"] for i in range(index - gap, index)
-    ) if gap else 0
+    candidate["_inactive_days"] = (
+        sum(periods[i]["elapsed_days"] for i in range(index - gap, index)) if gap else 0
+    )
     rates = [
-        series_amounts[i] / periods[i]["elapsed_days"] if periods[i]["elapsed_days"] else 0.0
+        series_amounts[i] / periods[i]["elapsed_days"]
+        if periods[i]["elapsed_days"]
+        else 0.0
         for i in range(len(periods))
     ]
     candidate["_is_record"] = (
@@ -1303,17 +2009,18 @@ def _classify_family(candidate, periods, series_amounts):
         and any(rate < rates[index] for i, rate in enumerate(rates) if i != index)
     )
     dimension = candidate["dimension"]
+    returning_eligible = dimension in config["returning_dimensions"]
     if dimension == "diversity":
         family = "diversity"
     elif dimension == "focus":
         family = "focus"
     elif dimension == "media_type":
         family = "media_type_surge"
-    elif len(candidate["media_types"]) >= 2:  # noqa: PLR2004  # noqa: PLR2004
+    elif len(candidate["media_types"]) >= 2:  # noqa: PLR2004
         family = "cross_media"
     elif candidate["_returning"] and dimension == "title":
         family = "returning_title"
-    elif candidate["_returning"]:
+    elif candidate["_returning"] and returning_eligible:
         family = "returning_interest"
     elif candidate["_is_record"] and dimension == "title":
         family = "personal_record"
@@ -1324,72 +2031,302 @@ def _classify_family(candidate, periods, series_amounts):
     else:
         family = "interest_surge"
     candidate["family"] = family
-    candidate["_subject_id"] = (
-        candidate["dimension"],
-        candidate["scope_kind"],
-        candidate["subject_key"],
-    )
+    candidate["_returning_eligible"] = candidate["_returning"] and returning_eligible
+    identity_key = candidate.get("identity_key") or candidate["subject_key"]
+    if dimension == "title":
+        semantic = ("title", identity_key)
+    else:
+        semantic = (dimension, identity_key)
+    candidate["_subject_id"] = semantic
+    candidate["_semantic_subject_id"] = semantic
 
 
-def _select_observations(periods, candidates_by_period, enriched):
-    """Assign one candidate per period, strongest claims first.
-
-    Each round takes the best adjusted (period, candidate) edge over the
-    still-unassigned periods, so a title goes to the period where it has the
-    strongest claim instead of the earliest period that wants it. Repeat
-    artwork, repeated subjects and contributor overlap are penalized, never
-    forbidden: a repeat stays available as a fallback.
-    """
-    config = TREND_CONFIG
-    eligible = []
-    for period_candidates in candidates_by_period:
-        pool = [
+def _candidate_pool(period_candidates, config):
+    eligible = sorted(
+        (
             candidate
             for candidate in period_candidates
             if not candidate.get("rejection")
-        ][: config["selection_candidates_per_period"]]
-        eligible.append(pool)
+        ),
+        key=lambda cand: (
+            -cand["score"],
+            cand["dimension"],
+            cand["subject_key"],
+            str(cand["scope_kind"]),
+        ),
+    )
+    cap = max(1, int(config["selection_candidates_per_period"]))
+    chosen = []
+    seen = set()
+
+    def add(candidate):
+        identity = id(candidate)
+        if identity in seen or len(chosen) >= cap:
+            return
+        seen.add(identity)
+        chosen.append(candidate)
+
+    dimension_counts = defaultdict(int)
+    family_counts = defaultdict(int)
+    for candidate in eligible:
+        dimension = candidate["dimension"]
+        if dimension_counts[dimension] < config["selection_leaders_per_dimension"]:
+            add(candidate)
+            dimension_counts[dimension] += 1
+        family = candidate.get("family")
+        if family and family_counts[family] < config["selection_leaders_per_family"]:
+            add(candidate)
+            family_counts[family] += 1
+    for candidate in eligible[: config["selection_top_overall"]]:
+        add(candidate)
+    for candidate in eligible:
+        add(candidate)
+    order = {id(candidate): rank for rank, candidate in enumerate(eligible)}
+    return sorted(chosen, key=lambda candidate: order[id(candidate)])
+
+
+def _evaluate_assignment(assignment, enriched, config, period_count):
+    used_keys = set()
+    representatives = {}
+    repeats = {}
+    # Reserve artwork in strongest-claim order, matching the greedy pass: a
+    # strong later title keeps its cover and an earlier aggregate uses an
+    # alternate contributor.
+    representative_order = sorted(
+        assignment,
+        key=lambda index: (-assignment[index]["score"], index),
+    )
+    for index in representative_order:
+        candidate = assignment[index]
+        representative, is_repeat = _choose_representative(
+            candidate, enriched, used_keys
+        )
+        representatives[index] = representative
+        repeats[index] = is_repeat
+        if representative:
+            used_keys.update(representative["dedup_keys"])
+    total = 0.0
+    details = {}
+    for index in sorted(assignment):
+        candidate = assignment[index]
+        factor, representative, info = _selection_factors(
+            candidate,
+            index,
+            {
+                other_index: other
+                for other_index, other in assignment.items()
+                if other_index != index
+            },
+            config,
+            period_count,
+            representative=representatives[index],
+            is_repeat=repeats[index],
+        )
+        adjusted = candidate["score"] * factor
+        total += adjusted
+        details[index] = (representative, repeats[index], adjusted, info)
+    return total, details, representatives
+
+
+def _selection_note(details, is_repeat):
+    reasons = []
+    if is_repeat:
+        reasons.append("repeated representative artwork")
+    if details.get("subjectRepeatCount"):
+        reasons.append(f"repeated subject x{details['subjectRepeatCount']}")
+    if details.get("dimensionRepeatPenalty", 1.0) < 1.0:
+        reasons.append(f"dimension repeat x{details['dimensionRepeatCount']}")
+    if details.get("consecutiveDimension"):
+        reasons.append("consecutive dimension")
+    if details.get("consecutiveSubject"):
+        reasons.append("consecutive subject")
+    if details.get("overlapPenalty", 1.0) < 1.0:
+        reasons.append(
+            f"contributor overlap {details['overlap']:.2f} ({details['overlapTier']})"
+        )
+    if details.get("familyRepeat"):
+        reasons.append("same observation family")
+    return "selected" + (f": {'; '.join(reasons)}" if reasons else "")
+
+
+def _representative_summary(representative):
+    if not representative:
+        return None
+    return {
+        "key": representative["key"],
+        "kind": representative["kind"],
+        "title": representative["title"],
+        "image": representative.get("image") or "",
+        "href": representative.get("href") or "",
+        "artItemId": representative.get("artItemId"),
+        "dedupKeys": [list(key) for key in representative.get("dedup_keys") or ()],
+    }
+
+
+def _select_observations(
+    periods,
+    candidates_by_period,
+    enriched,
+    *,
+    scope="all",
+    config=None,
+    diagnostics=False,
+):
+    """Assign one candidate per period, strongest claims first.
+
+    Each round takes the best adjusted (period, candidate) edge over the
+    still-unassigned periods. A bounded pool keeps the leading candidate of
+    every dimension and family, then a deterministic refinement pass swaps a
+    period's choice when that yields a better overall combination.
+    """
+    config = TREND_CONFIG if config is None else config
+    period_count = len(periods)
+    eligible = [
+        _candidate_pool(period_candidates, config)
+        for period_candidates in candidates_by_period
+    ]
 
     assigned = {}
-    remaining = set(range(len(periods)))
+    representatives = {}
+    remaining = set(range(period_count))
     used_dedup_keys = set()
     while remaining:
         best = None
         for index in sorted(remaining):
             for candidate in eligible[index]:
-                adjusted, representative = _adjusted_score(
-                    candidate,
-                    list(assigned.values()),
-                    enriched,
-                    used_dedup_keys,
+                representative, is_repeat = _choose_representative(
+                    candidate, enriched, used_dedup_keys
                 )
-                # Highest adjusted score wins; ties break deterministically
-                # toward the earlier period, then the alphabetically first
-                # dimension/subject.
+                factor, _rep, details = _selection_factors(
+                    candidate,
+                    index,
+                    assigned,
+                    config,
+                    period_count,
+                    representative=representative,
+                    is_repeat=is_repeat,
+                )
+                adjusted = candidate["score"] * factor
                 key = (adjusted, candidate["score"])
-                tiebreak = (index, candidate["dimension"], candidate["subject_key"])
+                tiebreak = (
+                    index,
+                    candidate["dimension"],
+                    candidate["subject_key"],
+                    str(candidate["scope_kind"]),
+                )
                 if (
                     best is None
                     or key > best[0]
                     or (key == best[0] and tiebreak < best[5])
                 ):
-                    best = (key, index, candidate, representative, adjusted, tiebreak)
+                    best = (
+                        key,
+                        index,
+                        candidate,
+                        representative,
+                        adjusted,
+                        tiebreak,
+                    )
         if best is None:
             break
-        _key, index, candidate, representative, adjusted, _tiebreak = best
-        candidate = dict(candidate)
-        candidate["_representative"] = representative
-        candidate["_adjusted_score"] = adjusted
-        candidate["_selection_note"] = (
-            "repeated representative artwork (fallback)"
-            if representative and representative["dedup_key"] in used_dedup_keys
-            else "selected"
-        )
+        _key, index, candidate, representative, _adjusted, _tiebreak = best
         assigned[index] = candidate
+        representatives[index] = representative
         remaining.discard(index)
         if representative:
-            used_dedup_keys.add(representative["dedup_key"])
-    return assigned
+            used_dedup_keys.update(representative["dedup_keys"])
+
+    refinement_limit = max(1, int(config["selection_refinement_candidates"]))
+    for _pass in range(max(0, int(config["selection_refinement_passes"]))):
+        if len(assigned) < 2:  # noqa: PLR2004
+            break
+        current_total, _details, _reps = _evaluate_assignment(
+            assigned, enriched, config, period_count
+        )
+        changed = False
+        for index in sorted(assigned):
+            current_candidate = assigned[index]
+            trials = [
+                candidate
+                for candidate in eligible[index][:refinement_limit]
+                if candidate is not current_candidate
+            ]
+            best_candidate = current_candidate
+            best_total = current_total
+            for candidate in trials:
+                trial = dict(assigned)
+                trial[index] = candidate
+                total, _trial_details, _trial_reps = _evaluate_assignment(
+                    trial, enriched, config, period_count
+                )
+                if total > best_total + 1e-9:
+                    best_total = total
+                    best_candidate = candidate
+            if best_candidate is not current_candidate:
+                assigned[index] = best_candidate
+                current_total = best_total
+                changed = True
+        if not changed:
+            break
+
+    _total, details, _final_representatives = _evaluate_assignment(
+        assigned, enriched, config, period_count
+    )
+    final_assigned = {}
+    for index in sorted(assigned):
+        candidate = assigned[index]
+        representative, is_repeat, adjusted, info = details[index]
+        copy_candidate = {
+            **candidate,
+            "_source_candidate": candidate,
+            "_representative": representative,
+            "_adjusted_score": adjusted,
+            "_selection_factors": info,
+            "_selection_note": _selection_note(info, is_repeat),
+        }
+        final_assigned[index] = copy_candidate
+        if diagnostics:
+            candidate.setdefault("_selection_by_scope", {})[scope] = {
+                "selected": True,
+                "periodIndex": index,
+                "adjustedScore": round(adjusted, 4),
+                "representative": _representative_summary(representative),
+                "factors": info,
+                "note": copy_candidate["_selection_note"],
+            }
+    # Annotate the remaining pool members only for diagnostics so normal
+    # Statistics builds do not evaluate unused candidates.
+    if diagnostics:
+        for index, pool in enumerate(eligible):
+            for candidate in pool:
+                if candidate.get("_selection_by_scope", {}).get(scope):
+                    continue
+                others = {
+                    other_index: other
+                    for other_index, other in assigned.items()
+                    if other_index != index
+                }
+                representative, _is_repeat = _choose_representative(
+                    candidate, enriched, set()
+                )
+                factor, _rep, info = _selection_factors(
+                    candidate,
+                    index,
+                    others,
+                    config,
+                    period_count,
+                    representative=representative,
+                    is_repeat=False,
+                )
+                candidate.setdefault("_selection_by_scope", {})[scope] = {
+                    "selected": False,
+                    "periodIndex": index,
+                    "adjustedScore": round(candidate["score"] * factor, 4),
+                    "representative": _representative_summary(representative),
+                    "factors": info,
+                    "note": "not selected",
+                }
+    return final_assigned
 
 
 # --- Headline / subtitle templates ------------------------------------------
@@ -1404,18 +2341,28 @@ def _period_unit_words(granularity):
     }.get(granularity, (gettext("Month"), gettext("month")))
 
 
-def _format_count_phrase(count, unit):
+def _format_count_phrase(count, unit, kind=None):
     count = round(count or 0)
+    if kind == "game" and unit == "plays":
+        return ngettext("%(count)s session", "%(count)s sessions", count) % {
+            "count": count
+        }
     if unit == "episodes":
-        return ngettext("%(count)s episode", "%(count)s episodes", count) % {"count": count}
+        return ngettext("%(count)s episode", "%(count)s episodes", count) % {
+            "count": count
+        }
     if unit == "pages":
         return ngettext("%(count)s page", "%(count)s pages", count) % {"count": count}
     if unit == "chapters":
-        return ngettext("%(count)s chapter", "%(count)s chapters", count) % {"count": count}
+        return ngettext("%(count)s chapter", "%(count)s chapters", count) % {
+            "count": count
+        }
     if unit == "issues":
         return ngettext("%(count)s issue", "%(count)s issues", count) % {"count": count}
     if unit == "plays":
         return ngettext("%(count)s play", "%(count)s plays", count) % {"count": count}
+    if unit == "titles":
+        return ngettext("%(count)s title", "%(count)s titles", count) % {"count": count}
     return ngettext("%(count)s unit", "%(count)s units", count) % {"count": count}
 
 
@@ -1423,7 +2370,9 @@ def _format_inactive_phrase(days):
     days = round(days or 0)
     if days >= 28:  # noqa: PLR2004 - about a month
         months = max(1, round(days / 30.4375))
-        return ngettext("%(count)s month", "%(count)s months", months) % {"count": months}
+        return ngettext("%(count)s month", "%(count)s months", months) % {
+            "count": months
+        }
     if days >= 7:  # noqa: PLR2004
         weeks = max(1, round(days / 7))
         return ngettext("%(count)s week", "%(count)s weeks", weeks) % {"count": weeks}
@@ -1437,7 +2386,10 @@ def _join_names(names):
     if len(names) == 1:
         return names[0]
     if len(names) == 2:  # noqa: PLR2004
-        return gettext("%(first)s and %(second)s") % {"first": names[0], "second": names[1]}
+        return gettext("%(first)s and %(second)s") % {
+            "first": names[0],
+            "second": names[1],
+        }
     return gettext("%(pairs)s, and %(last)s") % {
         "pairs": ", ".join(names[:-1]),
         "last": names[-1],
@@ -1453,7 +2405,7 @@ def _format_multiple(value):
 def _editorial_label(candidate):
     """Subject wording safe to drop into an editorial headline."""
     label = candidate["subject_label"]
-    if candidate["dimension"] in {"provider_keyword", "game_theme"} and (
+    if candidate["dimension"] in {"provider_keyword", "game_theme", "tag"} and (
         not label
         or len(label) > _MAX_EDITORIAL_LABEL
         or _NEUTRAL_LABEL_RE.search(label)
@@ -1462,99 +2414,292 @@ def _editorial_label(candidate):
     return label
 
 
-def _choose_templates(candidate):
+def _is_preference_shift(candidate, config):
+    share = candidate.get("share")
+    baseline = candidate.get("baseline_share")
+    return (
+        share is not None
+        and baseline is not None
+        and share > baseline
+        and candidate.get("modifiers", {}).get("share_deviation", 0.0)
+        >= config["preference_shift_deviation"]
+    )
+
+
+def _choose_templates(candidate, config=None):
+    config = TREND_CONFIG if config is None else config
     dimension = candidate["dimension"]
-    share = candidate.get("share") or 0.0
-    record = candidate.get("_is_record")
-    returning = candidate.get("_returning")
-    first = candidate.get("_first_in_range")
+    family = candidate.get("family")
+    share = candidate.get("share")
+    base_share = candidate.get("baseline_share")
+    takeover = share is not None and share >= config["takeover_share"]
+    shift = _is_preference_shift(candidate, config)
     multiple = candidate.get("_multiple")
+    surge = multiple is not None and multiple >= config["surge_multiple"]
     editorial = _editorial_label(candidate)
-    contributors = candidate["contributors"]
-    meaningful = [
-        contrib
-        for contrib in contributors
-        if candidate["_relevant_total"] <= 0
-        or (contrib["minutes"] / max(candidate["minutes"], 1)) >= TREND_CONFIG["meaningful_contributor_share"]
-    ]
+    cross_media = len(candidate["media_types"]) >= 2  # noqa: PLR2004
+    returning = candidate.get("_returning_eligible")
+    stats = candidate.get("_contributor_stats") or _contributor_stats(candidate, config)
+    meaningful_count = stats["meaningfulCount"]
+    primary_kind = candidate.get("primary_kind")
 
-    if candidate["dimension"] == "diversity":
+    if dimension == "diversity":
         headline_template = "diversity"
-    elif editorial is None:
+    elif dimension == "focus":
+        headline_template = "focus_subject"
+    elif dimension == "title":
+        if returning:
+            headline_template = "title_returning"
+        elif takeover:
+            headline_template = "title_takes_over"
+        elif (
+            primary_kind in {"tv", "anime"}
+            and candidate.get("count", 0) >= config["binge_min_episodes"]
+        ):
+            headline_template = "title_binge"
+        elif family == "personal_record":
+            headline_template = "title_new_high"
+        elif candidate.get("_first_in_range"):
+            headline_template = "title_discovering"
+        else:
+            headline_template = "title_month"
+    elif dimension == "media_type":
+        headline_template = "media_type_surge" if surge else "month_for_phrase"
+    elif dimension in {"genre", "provider_keyword", "game_theme"}:
+        if editorial is None:
+            headline_template = "neutral"
+        elif shift:
+            headline_template = "interest_shift"
+        elif family == "personal_record":
+            headline_template = "interest_new_high"
+        elif cross_media or surge:
+            headline_template = "interest_month"
+        elif dimension == "game_theme":
+            headline_template = "interest_phrase_subject"
+        elif dimension == "provider_keyword":
+            headline_template = "interest_subject"
+        elif takeover:
+            headline_template = "interest_shift"
+        else:
+            headline_template = "interest_month"
+    elif dimension in {"artist", "author", "channel"} and returning:
+        headline_template = "returning_phrase"
+    elif dimension in {
+        "decade",
+        "country",
+        "language",
+        "studio",
+        "platform",
+        "tag",
+        "album",
+        "artist",
+        "author",
+        "channel",
+    }:
+        headline_template = "neutral_subject" if editorial is not None else "neutral"
+    else:
         headline_template = "neutral"
-    elif returning:
-        headline_template = "returning"
-    elif record and (share >= TREND_CONFIG["record_share"] or candidate["mode"] == "count"):
-        headline_template = "record"
-    elif share >= TREND_CONFIG["takeover_share"]:
-        headline_template = "takes_over"
-    elif first and dimension == "title":
-        headline_template = "discovering"
-    elif first:
-        headline_template = "exploring"
-    elif candidate["modifiers"]["share_deviation"] >= TREND_CONFIG["share_shift_deviation"]:
-        headline_template = "shift"
-    else:
-        headline_template = "month_for"
 
-    if returning and candidate["_inactive_days"] > 0:
-        subtitle_template = "returning"
-    elif len(meaningful) >= TREND_CONFIG["meaningful_contributors"] and dimension != "title":
-        subtitle_template = "led_by"
-    elif record and candidate["_is_record"]:
-        subtitle_template = "record"
-    elif dimension == "title" and candidate["count"] >= 2 and candidate["mode"] == "timed":  # noqa: PLR2004
-        subtitle_template = "title_count"
-    elif len(candidate["media_types"]) >= 2:  # noqa: PLR2004  # noqa: PLR2004
-        subtitle_template = "cross_media"
-    elif (
-        candidate["modifiers"]["share_deviation"] >= TREND_CONFIG["preference_shift_deviation"]
-        and candidate.get("baseline_share") is not None
-        and share is not None
-    ):
-        subtitle_template = "preference_shift"
-    elif multiple is not None and multiple >= TREND_CONFIG["surge_multiple"]:
-        subtitle_template = "surge_multiple"
-    elif len(meaningful) >= TREND_CONFIG["meaningful_contributors"]:
-        subtitle_template = "led_by"
-    elif dimension in {"genre", "provider_keyword", "game_theme", "tag", "decade"}:
-        subtitle_template = "concentration"
-    elif dimension == "diversity":
+    if dimension == "diversity":
         subtitle_template = "diversity"
-    elif candidate["mode"] == "count":
-        subtitle_template = "count_amount"
+    elif dimension == "focus":
+        subtitle_template = "focus_amount"
+    elif dimension == "title":
+        if returning and candidate.get("_inactive_days"):
+            subtitle_template = "returning_phrase"
+        elif (
+            primary_kind in {"tv", "anime"}
+            and candidate.get("count", 0) >= 2  # noqa: PLR2004
+            and candidate.get("unit") == "episodes"
+        ):
+            subtitle_template = (
+                "title_episodes_share" if share is not None else "title_episodes"
+            )
+        elif (
+            primary_kind == "game" and candidate.get("count", 0) >= 2  # noqa: PLR2004
+        ):
+            subtitle_template = (
+                "title_activity_share" if share is not None else "title_activity"
+            )
+        elif candidate["mode"] == "count":
+            subtitle_template = (
+                "title_count_share" if share is not None else "title_count"
+            )
+        elif share is not None:
+            subtitle_template = "title_amount_share"
+        else:
+            subtitle_template = "title_amount"
+    elif dimension in config["grouped_dimensions"]:
+        if returning and candidate.get("_inactive_days"):
+            subtitle_template = (
+                "returning_grouped_led"
+                if meaningful_count >= 2  # noqa: PLR2004
+                and candidate.get("contributors")
+                else "returning_phrase"
+            )
+        elif meaningful_count >= 2 and candidate.get("contributors"):  # noqa: PLR2004
+            if takeover and share is not None:
+                subtitle_template = "share_led"
+            elif dimension in {"provider_keyword", "game_theme"}:
+                if (
+                    shift
+                    and share is not None
+                    and share >= PREFERENCE_SHIFT_THEME_SHARE
+                ):
+                    if base_share is None or base_share <= 0:
+                        subtitle_template = "preference_shift_zero_led"
+                    elif base_share < SMALL_SHARE:
+                        subtitle_template = "preference_shift_small_led"
+                    else:
+                        subtitle_template = "preference_shift_led"
+                elif cross_media:
+                    subtitle_template = "titles_featuring_cross"
+                else:
+                    subtitle_template = "titles_featuring"
+            elif shift and share is not None:
+                if base_share is None or base_share <= 0:
+                    subtitle_template = "preference_shift_zero_led"
+                elif base_share < SMALL_SHARE:
+                    subtitle_template = "preference_shift_small_led"
+                else:
+                    subtitle_template = "preference_shift_led"
+            elif cross_media and surge:
+                subtitle_template = "cross_media_surge"
+            elif candidate["mode"] == "count":
+                subtitle_template = "count_titles_led"
+            elif surge:
+                subtitle_template = "surge_multiple_phrase"
+            else:
+                subtitle_template = "duration_titles_led"
+        elif candidate["mode"] == "count":
+            subtitle_template = "count_titles"
+        elif surge and multiple is not None:
+            subtitle_template = "surge_multiple_phrase"
+        else:
+            subtitle_template = "grouped_amount"
+    elif dimension == "media_type":
+        if surge and multiple is not None:
+            subtitle_template = "media_type_surge"
+        elif candidate["mode"] == "count":
+            subtitle_template = "count_amount"
+        else:
+            subtitle_template = "media_type_amount"
     else:
-        subtitle_template = "duration_with"
-    return headline_template, subtitle_template
+        subtitle_template = "grouped_amount"
+
+    card_title_template = {
+        "title": "subject",
+        "provider_keyword": "subject",
+        "game_theme": "subject_phrase",
+        "genre": "subject_phrase",
+        "media_type": "subject_phrase",
+        "decade": "the_subject",
+        "country": "from_subject",
+        "language": "in_subject",
+        "studio": "by_subject",
+        "artist": "by_subject",
+        "author": "by_subject",
+        "platform": "on_subject",
+        "album": "subject",
+        "channel": "subject",
+        "tag": "subject",
+        "focus": "subject",
+        "diversity": "diversity_title",
+    }.get(dimension, "subject")
+    if dimension == "title":
+        if (
+            primary_kind in {"tv", "anime"}
+            and candidate.get("count", 0) >= 2  # noqa: PLR2004
+            and candidate.get("unit") == "episodes"
+        ):
+            card_subtitle_template = "episodes_watched"
+        elif candidate["mode"] == "count":
+            card_subtitle_template = "count_compact"
+        elif (takeover and share is not None) or (
+            share is not None and share >= TITLE_CARD_SHARE_HIGHLIGHT
+        ):
+            card_subtitle_template = "share_scope"
+        elif candidate.get("minutes"):
+            card_subtitle_template = "duration_compact"
+        else:
+            card_subtitle_template = "share_scope"
+    elif dimension in config["grouped_dimensions"]:
+        if takeover and share is not None:
+            card_subtitle_template = "share_scope"
+        elif shift and share is not None:
+            if base_share is None or base_share <= 0:
+                card_subtitle_template = "share_scope_vs_none"
+            elif base_share < SMALL_SHARE:
+                card_subtitle_template = "share_scope_vs_under_one"
+            else:
+                card_subtitle_template = "share_scope_vs_usual"
+        elif (cross_media and surge) or (surge and multiple is not None):
+            card_subtitle_template = "multiple"
+        elif meaningful_count >= 2 or len(candidate["contributors"]) > 1:  # noqa: PLR2004
+            card_subtitle_template = "titles_duration"
+        elif share is not None:
+            card_subtitle_template = "share_scope"
+        else:
+            card_subtitle_template = "duration_compact"
+    elif dimension == "media_type":
+        card_subtitle_template = (
+            "multiple" if surge and multiple is not None else "titles_duration"
+        )
+    elif dimension == "diversity":
+        card_subtitle_template = "titles_duration"
+    else:
+        card_subtitle_template = (
+            "share_scope" if share is not None else "duration_compact"
+        )
+    return (
+        headline_template,
+        subtitle_template,
+        card_title_template,
+        card_subtitle_template,
+    )
 
 
-def _template_variables(candidate, period, periods):
-    top_titles = [
-        contrib["title"] for contrib in candidate["contributors"][:3] if contrib["title"]
-    ]
+def _template_variables(candidate, period, periods, config=None):
+    config = TREND_CONFIG if config is None else config
+    stats = candidate.get("_contributor_stats") or _contributor_stats(candidate, config)
+    meaningful = stats["meaningfulEntries"]
+    ordered = meaningful or stats["entries"]
+    top_titles = [entry["title"] for entry in ordered[:3] if entry.get("title")]
+    share = candidate.get("share")
+    baseline_share = candidate.get("baseline_share")
     return {
         "periodLabel": period_label(period, periods),
         "periodUnit": _period_unit_words(period["granularity"])[1],
         "periodUnitTitle": _period_unit_words(period["granularity"])[0],
         "subject": candidate["subject_label"],
+        "dimension": candidate["dimension"],
+        "scopeKind": candidate.get("scope_kind"),
+        "primaryKind": candidate.get("primary_kind"),
+        "mediaTypes": candidate["media_types"],
+        "mode": candidate["mode"],
+        "subjectSafe": _editorial_label(candidate) is not None,
         "durationMinutes": candidate["minutes"],
         "count": candidate["count"],
         "unit": candidate["unit"],
-        "sharePct": (
-            round(candidate["share"] * 100) if candidate.get("share") is not None else None
-        ),
+        "sharePct": round(share * 100) if share is not None else None,
         "baselineSharePct": (
-            round(candidate["baseline_share"] * 100)
-            if candidate.get("baseline_share") is not None
-            else None
+            round(baseline_share * 100) if baseline_share is not None else None
         ),
+        "share": share,
+        "baselineShare": baseline_share,
         "multiple": candidate.get("_multiple"),
         "titleCount": len(candidate["contributors"]),
+        "meaningfulTitleCount": stats["meaningfulCount"],
         "mediaTypeCount": len(candidate["media_types"]),
-        "mediaTypes": candidate["media_types"],
         "mediaTypeLabel": _media_scope_label(candidate),
         "contributors": top_titles,
         "inactiveDays": candidate.get("_inactive_days") or 0,
+        "expectedHours": candidate.get("expected_hours"),
+        "actualHours": candidate.get("actual_hours"),
+        "baselineHours": candidate.get("baseline_hours"),
+        "preferenceExcessHours": candidate.get("preference_excess_hours"),
+        "historicalPrevalence": candidate.get("historical_prevalence"),
+        "subjectSpecificity": candidate.get("subject_specificity"),
     }
 
 
@@ -1567,28 +2712,264 @@ def _media_scope_label(candidate):
     return gettext("media")
 
 
+def _kind_label(kind):
+    if not kind:
+        return gettext("Titles")
+    try:
+        return app_tags.media_type_readable_plural(kind)
+    except (KeyError, ValueError):
+        return gettext("Titles")
+
+
+def _media_group_noun(variables):
+    kinds = variables.get("mediaTypes") or []
+    if len(kinds) != 1:
+        return gettext("Media")
+    kind = kinds[0]
+    return {
+        "movie": gettext("Films"),
+        "tv": gettext("TV Shows"),
+        "anime": gettext("Anime"),
+        "game": gettext("Games"),
+        "boardgame": gettext("Board Games"),
+        "music": gettext("Music"),
+        "podcast": gettext("Podcasts"),
+        "video": gettext("Videos"),
+        "book": gettext("Books"),
+        "comic": gettext("Comics"),
+        "manga": gettext("Manga"),
+    }.get(kind, gettext("Media"))
+
+
+def _subject_phrase(variables):
+    subject = variables.get("subject") or ""
+    dimension = variables.get("dimension") or ""
+    kinds = variables.get("mediaTypes") or []
+    primary_kind = variables.get("primaryKind") or (kinds[0] if kinds else None)
+    if dimension in {"title", "focus"}:
+        return subject
+    if dimension == "provider_keyword":
+        if len(kinds) == 1:
+            return gettext("%(media)s featuring %(subject)s") % {
+                "media": _kind_label(kinds[0]),
+                "subject": subject,
+            }
+        return gettext("Titles featuring %(subject)s") % {"subject": subject}
+    if dimension == "game_theme":
+        return gettext("%(subject)s games") % {"subject": subject}
+    if dimension == "genre":
+        if len(kinds) == 1:
+            kind = kinds[0]
+            templates = {
+                "tv": gettext("%(subject)s series"),
+                "anime": gettext("%(subject)s anime"),
+                "movie": gettext("%(subject)s movies"),
+                "game": gettext("%(subject)s games"),
+                "book": gettext("%(subject)s books"),
+                "comic": gettext("%(subject)s comics"),
+                "manga": gettext("%(subject)s manga"),
+                "boardgame": gettext("%(subject)s board games"),
+            }
+            return templates.get(kind, gettext("%(subject)s titles")) % {
+                "subject": subject
+            }
+        return gettext("%(subject)s titles") % {"subject": subject}
+    if dimension == "decade":
+        media = _media_group_noun(variables)
+        if media == gettext("Media"):
+            return gettext("Media from the %(subject)s") % {"subject": subject}
+        return gettext("%(media)s from the %(subject)s") % {
+            "media": media,
+            "subject": subject,
+        }
+    if dimension == "country":
+        return gettext("%(media)s from %(subject)s") % {
+            "media": _media_group_noun(variables),
+            "subject": subject,
+        }
+    if dimension == "language":
+        return gettext("%(media)s in %(subject)s") % {
+            "media": _media_group_noun(variables),
+            "subject": subject,
+        }
+    if dimension == "studio":
+        return gettext("Titles produced by %(subject)s") % {"subject": subject}
+    if dimension == "platform":
+        return gettext("Games on %(subject)s") % {"subject": subject}
+    if dimension == "artist":
+        return gettext("Music by %(subject)s") % {"subject": subject}
+    if dimension == "album":
+        return gettext("The album %(subject)s") % {"subject": subject}
+    if dimension == "author":
+        return gettext("%(media)s by %(subject)s") % {
+            "media": _media_group_noun(variables),
+            "subject": subject,
+        }
+    if dimension == "channel":
+        return gettext("Videos from %(subject)s") % {"subject": subject}
+    if dimension == "tag":
+        return gettext("Titles tagged %(subject)s") % {"subject": subject}
+    if dimension == "media_type":
+        return _kind_label(primary_kind)
+    if dimension == "diversity":
+        return gettext("A little of everything")
+    return subject
+
+
+def _sentence_subject(variables):
+    dimension = variables.get("dimension") or ""
+    if dimension in {
+        "genre",
+        "title",
+        "provider_keyword",
+    }:
+        if dimension == "provider_keyword" and not variables.get("subjectSafe"):
+            return _subject_phrase(variables)
+        return variables.get("subject") or ""
+    return _subject_phrase(variables)
+
+
+def _activity_scope_label(variables, compact=False):
+    kinds = variables.get("mediaTypes") or []
+    kind = variables.get("primaryKind") or (kinds[0] if kinds else None)
+    if len(kinds) > 1 and kind is None:
+        return gettext("media") if compact else gettext("media activity")
+    # A cross-media observation spans more than one medium.
+    if len(kinds) > 1 and variables.get("dimension") != "media_type":
+        return gettext("media") if compact else gettext("media activity")
+    if compact:
+        return {
+            "tv": gettext("viewing"),
+            "anime": gettext("anime viewing"),
+            "movie": gettext("movie viewing"),
+            "game": gettext("gaming time"),
+            "boardgame": gettext("board game time"),
+            "music": gettext("music"),
+            "podcast": gettext("podcasts"),
+            "video": gettext("video"),
+            "book": gettext("reading"),
+            "comic": gettext("reading"),
+            "manga": gettext("reading"),
+        }.get(kind, gettext("media"))
+    return {
+        "tv": gettext("television viewing"),
+        "anime": gettext("anime viewing"),
+        "movie": gettext("movie viewing"),
+        "game": gettext("gaming time"),
+        "boardgame": gettext("board game time"),
+        "music": gettext("music listening"),
+        "podcast": gettext("podcast listening"),
+        "video": gettext("video viewing"),
+        "book": gettext("reading"),
+        "comic": gettext("reading"),
+        "manga": gettext("reading"),
+    }.get(kind, gettext("media activity"))
+
+
+def _activity_verb(variables):
+    kinds = variables.get("mediaTypes") or []
+    kind = variables.get("primaryKind") or (kinds[0] if kinds else None)
+    if len(kinds) > 1 and variables.get("dimension") != "media_type":
+        return gettext("consuming")
+    return {
+        "tv": gettext("watching"),
+        "anime": gettext("watching"),
+        "movie": gettext("watching"),
+        "video": gettext("watching"),
+        "game": gettext("playing"),
+        "boardgame": gettext("playing"),
+        "music": gettext("listening to"),
+        "podcast": gettext("listening to"),
+        "book": gettext("reading"),
+        "comic": gettext("reading"),
+        "manga": gettext("reading"),
+    }.get(kind, gettext("spending time with"))
+
+
+def _activity_past_verb(variables):
+    kind = variables.get("primaryKind") or ((variables.get("mediaTypes") or [None])[0])
+    if kind in {"book", "comic", "manga"}:
+        return gettext("read")
+    if kind in {"boardgame", "game"}:
+        return gettext("played")
+    return gettext("logged")
+
+
+def _titles_phrase(variables):
+    count = int(variables.get("titleCount") or 0)
+    kinds = variables.get("mediaTypes") or []
+    if len(kinds) == 1:
+        kind = kinds[0]
+        mapping = {
+            "movie": ("%(count)s movie", "%(count)s movies"),
+            "tv": ("%(count)s show", "%(count)s shows"),
+            "anime": ("%(count)s anime", "%(count)s anime"),
+            "game": ("%(count)s game", "%(count)s games"),
+            "boardgame": ("%(count)s board game", "%(count)s board games"),
+            "music": ("%(count)s track", "%(count)s tracks"),
+            "podcast": ("%(count)s show", "%(count)s shows"),
+            "video": ("%(count)s video", "%(count)s videos"),
+            "book": ("%(count)s book", "%(count)s books"),
+            "comic": ("%(count)s comic", "%(count)s comics"),
+            "manga": ("%(count)s manga", "%(count)s manga"),
+        }.get(kind)
+        if mapping:
+            singular, plural = mapping
+            return ngettext(singular, plural, count) % {"count": count}
+    return ngettext("%(count)s title", "%(count)s titles", count) % {"count": count}
+
+
+def _amount_text(variables, duration_format):
+    minutes = float(variables.get("durationMinutes") or 0)
+    count_phrase = _format_count_phrase(
+        variables.get("count") or 0,
+        variables.get("unit") or "plays",
+        variables.get("primaryKind"),
+    )
+    if variables.get("mode") == "count":
+        return count_phrase
+    if minutes > 0:
+        return _format_hours_minutes(minutes, duration_format)
+    return count_phrase
+
+
 def format_observation_text(observation, duration_format="hours_minutes"):
-    """Fill headline/subtitle (and the period label) from stored evidence."""
+    """Fill headline/subtitle/card text from stored structured evidence."""
     variables = observation.get("variables") or {}
-    period_label_text = variables.get("periodLabel") or observation.get("periodId") or ""
+    period_label_text = (
+        variables.get("periodLabel") or observation.get("periodId") or ""
+    )
     headline_template = observation.get("headlineTemplate") or "month_for"
-    subtitle_template = observation.get("subtitleTemplate") or "duration_with"
+    subtitle_template = observation.get("subtitleTemplate") or "grouped_amount"
+    card_title_template = observation.get("cardTitleTemplate") or "subject"
+    card_subtitle_template = (
+        observation.get("cardSubtitleTemplate") or "duration_compact"
+    )
     subject = variables.get("subject") or ""
     period_unit = variables.get("periodUnit") or "month"
-    minutes = float(variables.get("durationMinutes") or 0)
-    if minutes > 0:
-        duration = _format_hours_minutes(minutes, duration_format)
-    else:
-        duration = _format_count_phrase(variables.get("count") or 0, variables.get("unit") or "plays")
-    count_phrase = _format_count_phrase(variables.get("count") or 0, variables.get("unit") or "plays")
+    period_unit_title = variables.get("periodUnitTitle") or gettext("Month")
+    count_phrase = _format_count_phrase(
+        variables.get("count") or 0,
+        variables.get("unit") or "plays",
+        variables.get("primaryKind"),
+    )
+    amount = _amount_text(variables, duration_format)
     multiple = _format_multiple(variables.get("multiple"))
     contributors = _join_names(variables.get("contributors") or [])
     inactive = _format_inactive_phrase(variables.get("inactiveDays") or 0)
     share_pct = variables.get("sharePct")
+    baseline_share_raw = variables.get("baselineShare")
     baseline_share_pct = variables.get("baselineSharePct")
     media_label = variables.get("mediaTypeLabel") or gettext("media")
     title_count = int(variables.get("titleCount") or 0)
     media_type_count = int(variables.get("mediaTypeCount") or 0)
+    subject_phrase = _subject_phrase(variables)
+    sentence_subject = _sentence_subject(variables)
+    scope = _activity_scope_label(variables)
+    scope_compact = _activity_scope_label(variables, compact=True)
+    verb = _activity_verb(variables)
+    past_verb = _activity_past_verb(variables)
+    titles_phrase = _titles_phrase(variables)
 
     if observation.get("empty"):
         observation["headline"] = (
@@ -1597,89 +2978,209 @@ def format_observation_text(observation, duration_format="hours_minutes"):
             else gettext("Nothing tracked")
         )
         observation["subtitle"] = gettext("No activity was recorded in this period.")
+        observation["cardTitle"] = ""
+        observation["cardSubtitle"] = ""
         return observation
 
-    # Headline copy is deliberately telegraphic: the UI fits it to one line
-    # at hero size, so every saved word buys font size.
     headlines = {
         "month_for": gettext("%(period)s: A %(unit_title)s for %(subject)s"),
-        "takes_over": gettext("%(period)s: %(subject)s Takes Over"),
-        "shift": gettext("%(period)s: Shifting to %(subject)s"),
-        "returning": gettext("%(period)s: Back to %(subject)s"),
-        "discovering": gettext("%(period)s: Discovering %(subject)s"),
-        "exploring": gettext("%(period)s: Exploring %(subject)s"),
-        "record": gettext("%(period)s: New High for %(subject)s"),
+        "month_for_phrase": gettext(
+            "%(period)s: A %(unit_title)s for %(subjectPhrase)s"
+        ),
+        "title_takes_over": gettext("%(period)s: %(subject)s Takes Over"),
+        "title_binge": gettext("%(period)s: The %(subject)s Binge"),
+        "title_new_high": gettext(
+            "%(period)s: A New High for %(subject)s in This Range"
+        ),
+        "title_returning": gettext("%(period)s: Back to %(subject)s"),
+        "title_discovering": gettext("%(period)s: Discovering %(subject)s"),
+        "title_month": gettext("%(period)s: A %(unit_title)s for %(subject)s"),
+        "media_type_surge": gettext("%(period)s: More %(subjectPhrase)s Than Usual"),
+        "interest_shift": gettext("%(period)s: A Shift Toward %(subject)s"),
+        "interest_new_high": gettext(
+            "%(period)s: A New High for %(subject)s in This Range"
+        ),
+        "interest_month": gettext("%(period)s: A %(unit_title)s of %(subject)s"),
+        "interest_subject": gettext("%(period)s: %(subject)s"),
+        "interest_phrase_subject": gettext("%(period)s: %(subjectPhrase)s"),
+        "neutral_subject": gettext("%(period)s: %(subjectPhrase)s"),
+        "neutral": gettext("%(period)s: What Stood Out"),
+        "returning_phrase": gettext("%(period)s: Back to %(subjectPhrase)s"),
         "diversity": gettext("%(period)s: A Little of Everything"),
-        "neutral": gettext("%(period)s: A Shift in What You Watched"),
+        "focus_subject": gettext("%(period)s: %(subject)s"),
     }
     headline_format = headlines.get(headline_template, headlines["month_for"])
-    # Templates without a %(subject)s slot simply ignore the extra values.
     observation["headline"] = headline_format % {
         "period": period_label_text,
-        "unit_title": (variables.get("periodUnitTitle") or "Month"),
+        "unit_title": period_unit_title,
         "subject": subject,
+        "subjectPhrase": subject_phrase,
     }
 
-    titles_phrase = ngettext(
-        "%(count)s distinct title",
-        "%(count)s distinct titles",
-        title_count,
-    ) % {"count": title_count}
-    # Subtitle copy stays under roughly two lines on a phone.
     subtitles = {
-        "concentration": gettext(
-            "You spent %(duration)s on %(subject)s, across %(titles)s."
+        "title_activity_share": gettext(
+            "You spent %(amount)s %(verb)s %(subject)s across %(countPhrase)s, "
+            "accounting for %(share)s%% of your %(scope)s."
+        ),
+        "title_activity": gettext(
+            "You spent %(amount)s %(verb)s %(subject)s across %(countPhrase)s."
+        ),
+        "title_episodes_share": gettext(
+            "You watched %(countPhrase)s of %(subject)s, accounting for "
+            "%(share)s%% of your %(scope)s."
+        ),
+        "title_episodes": gettext("You watched %(countPhrase)s of %(subject)s."),
+        "title_amount_share": gettext(
+            "You spent %(amount)s %(verb)s %(subject)s, accounting for "
+            "%(share)s%% of your %(scope)s."
+        ),
+        "title_amount": gettext("You spent %(amount)s %(verb)s %(subject)s."),
+        "title_count_share": gettext(
+            "You %(pastVerb)s %(amount)s of %(subject)s, accounting for "
+            "%(share)s%% of your %(scope)s."
+        ),
+        "title_count": gettext("You %(pastVerb)s %(amount)s of %(subject)s."),
+        "returning_phrase": gettext(
+            "After %(inactive)s away, you returned to %(subjectPhrase)s for %(amount)s."
+        ),
+        "returning_grouped_led": gettext(
+            "After %(inactive)s away, you returned to %(subjectPhrase)s for %(amount)s, "
+            "led by %(contributors)s."
+        ),
+        "titles_featuring": gettext(
+            "You spent %(amount)s %(verb)s %(titlesPhrase)s featuring %(subject)s, "
+            "including %(contributors)s."
+        ),
+        "titles_featuring_cross": gettext(
+            "You spent %(amount)s across %(titlesPhrase)s featuring %(subject)s, "
+            "including %(contributors)s."
+        ),
+        "share_led": gettext(
+            "%(sentenceSubject)s accounted for %(share)s%% of your %(scope)s, led by "
+            "%(contributors)s."
+        ),
+        "preference_shift_led": gettext(
+            "%(sentenceSubject)s accounted for %(share)s%% of your %(scope)s, "
+            "compared with your usual %(baseline)s%%, led by %(contributors)s."
+        ),
+        "preference_shift_zero_led": gettext(
+            "%(sentenceSubject)s accounted for %(share)s%% of your %(scope)s, "
+            "compared with almost none in a typical %(periodUnit)s, led by "
+            "%(contributors)s."
+        ),
+        "preference_shift_small_led": gettext(
+            "%(sentenceSubject)s accounted for %(share)s%% of your %(scope)s, "
+            "compared with less than 1%% usually, led by %(contributors)s."
+        ),
+        "duration_titles_led": gettext(
+            "You spent %(amount)s on %(subjectPhrase)s across %(titlesPhrase)s, led "
+            "by %(contributors)s."
+        ),
+        "count_titles_led": gettext(
+            "You logged %(amount)s of %(subjectPhrase)s across %(titlesPhrase)s, led "
+            "by %(contributors)s."
+        ),
+        "count_titles": gettext(
+            "You logged %(amount)s of %(subjectPhrase)s across %(titlesPhrase)s."
+        ),
+        "grouped_amount": gettext(
+            "You spent %(amount)s on %(subjectPhrase)s across %(titlesPhrase)s."
+        ),
+        "cross_media_surge": gettext(
+            "You spent %(amount)s consuming %(subject)s across %(titlesPhrase)s, "
+            "%(multiple)s times your typical %(periodUnit)s amount."
+        ),
+        "surge_multiple_phrase": gettext(
+            "You spent %(amount)s on %(subjectPhrase)s, %(multiple)s times your "
+            "typical %(periodUnit)s amount."
         ),
         "surge_multiple": gettext(
-            "You spent %(duration)s with %(subject)s — %(multiple)sx your usual %(unit)s."
+            "You spent %(amount)s with %(subject)s, %(multiple)s times your typical "
+            "%(periodUnit)s amount."
         ),
-        "preference_shift": gettext(
-            "%(subject)s was %(share)s%% of your %(media)s activity, usually %(baseline)s%%."
+        "media_type_surge": gettext(
+            "You spent %(amount)s on %(subjectPhrase)s, %(multiple)s times your "
+            "typical %(periodUnit)s amount."
         ),
-        "led_by": gettext("You spent %(duration)s with %(subject)s, led by %(contributors)s."),
-        "title_count": gettext(
-            "%(count)s of %(subject)s — %(share)s%% of your %(media)s activity."
+        "media_type_amount": gettext(
+            "You spent %(amount)s on %(subjectPhrase)s across %(titlesPhrase)s."
         ),
-        "returning": gettext(
-            "After %(inactive)s away, you returned for %(duration)s."
-        ),
-        "cross_media": gettext(
-            "You spent %(duration)s with %(subject)s across %(media_count)s media types and %(titles)s."
-        ),
-        "record": gettext(
-            "More time with %(subject)s this %(unit)s than any other %(unit)s in this range."
-        ),
-        "diversity": gettext(
-            "%(count)s distinct titles this %(unit)s — a broad spread."
-        ),
-        "count_amount": gettext("You spent %(duration)s on %(subject)s."),
-        "duration_with": None,
+        "diversity": gettext("%(count)s distinct titles this %(periodUnit)s."),
+        "focus_amount": gettext("You spent %(amount)s on %(subject)s."),
+        "count_amount": gettext("You logged %(amount)s of %(subjectPhrase)s."),
     }
     template = subtitles.get(subtitle_template)
+    values = {
+        "amount": amount,
+        "duration": amount,
+        "subject": subject,
+        "subjectPhrase": subject_phrase,
+        "sentenceSubject": sentence_subject,
+        "verb": verb,
+        "pastVerb": past_verb,
+        "multiple": multiple,
+        "unit": period_unit,
+        "periodUnit": period_unit,
+        "scope": scope,
+        "scopeCompact": scope_compact,
+        "share": share_pct if share_pct is not None else 0,
+        "baseline": (baseline_share_pct if baseline_share_pct is not None else 0),
+        "media": media_label,
+        "contributors": contributors,
+        "count": count_phrase,
+        "countPhrase": count_phrase,
+        "titlesPhrase": titles_phrase,
+        "titleCount": title_count,
+        "inactive": inactive,
+        "media_count": media_type_count,
+        "titles": titles_phrase,
+    }
     if template is not None:
-        values = {
-            "duration": duration,
-            "subject": subject,
-            "multiple": multiple,
-            "unit": period_unit,
-            "share": share_pct if share_pct is not None else 0,
-            "baseline": baseline_share_pct if baseline_share_pct is not None else 0,
-            "media": media_label,
-            "contributors": contributors,
-            "count": count_phrase,
-            "inactive": inactive,
-            "media_count": media_type_count,
-            "titles": titles_phrase,
-        }
         try:
             observation["subtitle"] = template % values
         except (KeyError, TypeError, ValueError):
             observation["subtitle"] = ""
     else:
-        observation["subtitle"] = gettext("You spent %(duration)s with %(subject)s.") % {
-            "duration": duration,
-            "subject": subject,
-        }
+        observation["subtitle"] = (
+            gettext(
+                "You spent %(amount)s on %(subjectPhrase)s across %(titlesPhrase)s."
+            )
+            % values
+        )
+
+    card_titles = {
+        "subject": subject,
+        "subject_phrase": subject_phrase,
+        "the_subject": gettext("The %(subject)s") % {"subject": subject},
+        "from_subject": gettext("From %(subject)s") % {"subject": subject},
+        "in_subject": gettext("In %(subject)s") % {"subject": subject},
+        "by_subject": gettext("By %(subject)s") % {"subject": subject},
+        "on_subject": gettext("On %(subject)s") % {"subject": subject},
+        "diversity_title": gettext("A Little of Everything"),
+    }
+    observation["cardTitle"] = card_titles.get(card_title_template, subject)
+
+    card_subtitles = {
+        "share_scope": gettext("%(share)s%% of %(scopeCompact)s") % values,
+        "share_scope_vs_usual": gettext(
+            "%(share)s%% of %(scopeCompact)s · Usually %(baseline)s%%"
+        )
+        % values,
+        "share_scope_vs_none": gettext("%(share)s%% of %(scopeCompact)s · Usually none")
+        % values,
+        "share_scope_vs_under_one": gettext(
+            "%(share)s%% of %(scopeCompact)s · Usually <1%%"
+        )
+        % values,
+        "episodes_watched": gettext("%(countPhrase)s watched") % values,
+        "count_compact": amount,
+        "duration_compact": amount,
+        "titles_duration": gettext("%(titlesPhrase)s · %(amount)s") % values,
+        "multiple": gettext("%(multiple)s× typical consumption") % values,  # noqa: RUF001
+        "titles": titles_phrase,
+    }
+    observation["cardSubtitle"] = card_subtitles.get(card_subtitle_template, amount)
+    del baseline_share_raw
     return observation
 
 
@@ -1733,8 +3234,16 @@ def _public_representative(representative):
     }
 
 
-def _publish_observation(candidate, period, periods, enriched, artwork_rows):
-    config = TREND_CONFIG
+def _publish_observation(
+    candidate,
+    period,
+    periods,
+    enriched,
+    artwork_rows,
+    *,
+    config=None,
+):
+    config = TREND_CONFIG if config is None else config
     representative = candidate.get("_representative")
     if representative and not representative.get("href"):
         row = enriched.get(representative["key"]) or {}
@@ -1764,20 +3273,28 @@ def _publish_observation(candidate, period, periods, enriched, artwork_rows):
     for row in contributors:
         if row.get("artItemId"):
             artwork_rows.append((row, row["kind"]))
-    # The representative's backdrop (landscape) resolves with the same
-    # bounded attach pass as the contributors; the UI backdrop must come
-    # from this, never from the poster's portrait crop.
     representative_row = _public_representative(candidate.get("_representative"))
     if representative_row and representative_row.get("artItemId"):
         artwork_rows.append((representative_row, representative_row["kind"]))
     baseline_amount = candidate.get("baseline_amount") or 0.0
+    baseline_hours = candidate.get("baseline_hours") or 0.0
     multiple = None
-    if baseline_amount > 0 and candidate["amount"] > 0:
+    if (
+        baseline_amount > 0
+        and candidate["amount"] > 0
+        and baseline_hours >= config["multiple_min_baseline_hours"]
+    ):
         multiple = candidate["amount"] / baseline_amount
     candidate["_multiple"] = multiple
-    headline_template, subtitle_template = _choose_templates(candidate)
-    variables = _template_variables(candidate, period, periods)
+    (
+        headline_template,
+        subtitle_template,
+        card_title_template,
+        card_subtitle_template,
+    ) = _choose_templates(candidate, config)
+    variables = _template_variables(candidate, period, periods, config)
     variables["multiple"] = round(multiple, 3) if multiple is not None else None
+    stats = candidate.get("_contributor_stats") or {}
     observation = {
         "periodId": period["id"],
         "periodIndex": period["index"],
@@ -1793,8 +3310,14 @@ def _publish_observation(candidate, period, periods, enriched, artwork_rows):
         "subjectKey": candidate["subject_key"],
         "subjectLabel": candidate["subject_label"],
         "score": candidate["score"],
+        "absoluteScore": candidate.get(
+            "absolute_score", candidate.get("base_score", 0)
+        ),
+        "preferenceScore": candidate.get("preference_score", 0),
+        "scoringMode": candidate.get("scoring_mode", "absolute"),
         "confidence": candidate["confidence"],
         "modifiers": candidate["modifiers"],
+        "scoringFactors": candidate.get("scoring_factors") or {},
         "amount": {
             "minutes": candidate["minutes"],
             "count": candidate["count"],
@@ -1806,19 +3329,38 @@ def _publish_observation(candidate, period, periods, enriched, artwork_rows):
             "medianAmount": baseline_amount,
             "baselineShare": candidate.get("baseline_share"),
             "share": candidate.get("share"),
+            "expectedAmount": candidate.get("expected_amount"),
+            "expectedHours": candidate.get("expected_hours"),
+            "preferenceExcessHours": candidate.get("preference_excess_hours"),
             "multiple": round(multiple, 3) if multiple is not None else None,
             "excessEquivHours": candidate.get("excess_equiv_hours"),
             "previousAmount": None,
         },
         "mediaTypes": candidate["media_types"],
         "contributors": contributors,
+        "contributorSignificance": [
+            {
+                "title": entry["title"],
+                "key": entry["key"],
+                "share": round(entry["share"], 4),
+                "meaningful": bool(entry["meaningful"]),
+                "amount": round(entry["amount"], 3),
+            }
+            for entry in (stats.get("entries") or [])[
+                : config["published_contributors"]
+            ]
+        ],
         "representative": representative_row,
         "artworkCandidates": artwork_candidates,
         "headlineTemplate": headline_template,
         "subtitleTemplate": subtitle_template,
+        "cardTitleTemplate": card_title_template,
+        "cardSubtitleTemplate": card_subtitle_template,
         "variables": variables,
         "headline": "",
         "subtitle": "",
+        "cardTitle": "",
+        "cardSubtitle": "",
     }
     format_observation_text(observation)
     return observation
@@ -1830,15 +3372,23 @@ def _empty_observation(period, periods):
         "periodUnit": _period_unit_words(period["granularity"])[1],
         "periodUnitTitle": _period_unit_words(period["granularity"])[0],
         "subject": "",
+        "dimension": "empty",
+        "scopeKind": None,
+        "primaryKind": None,
+        "mediaTypes": [],
+        "mode": "timed",
+        "subjectSafe": False,
         "durationMinutes": 0,
         "count": 0,
         "unit": "plays",
         "sharePct": None,
         "baselineSharePct": None,
+        "share": None,
+        "baselineShare": None,
         "multiple": None,
         "titleCount": 0,
+        "meaningfulTitleCount": 0,
         "mediaTypeCount": 0,
-        "mediaTypes": [],
         "mediaTypeLabel": gettext("media"),
         "contributors": [],
         "inactiveDays": 0,
@@ -1858,60 +3408,99 @@ def _empty_observation(period, periods):
         "subjectKey": "",
         "subjectLabel": "",
         "score": 0,
+        "absoluteScore": 0,
+        "preferenceScore": 0,
+        "scoringMode": "absolute",
         "confidence": 0,
         "modifiers": {},
-        "amount": {"minutes": 0, "count": 0, "unit": "plays", "mode": "timed", "amount": 0},
+        "scoringFactors": {},
+        "amount": {
+            "minutes": 0,
+            "count": 0,
+            "unit": "plays",
+            "mode": "timed",
+            "amount": 0,
+        },
         "baseline": {
             "medianAmount": 0,
             "baselineShare": None,
             "share": None,
+            "expectedAmount": None,
+            "expectedHours": None,
+            "preferenceExcessHours": 0,
             "multiple": None,
             "excessEquivHours": 0,
             "previousAmount": None,
         },
         "mediaTypes": [],
         "contributors": [],
+        "contributorSignificance": [],
         "representative": None,
         "artworkCandidates": [],
         "headlineTemplate": "empty",
         "subtitleTemplate": "empty",
+        "cardTitleTemplate": "empty",
+        "cardSubtitleTemplate": "empty",
         "variables": variables,
         "headline": "",
         "subtitle": "",
+        "cardTitle": "",
+        "cardSubtitle": "",
     }
     format_observation_text(observation)
     return observation
 
 
-def build_media_story(user, collector, *, diagnostics=False, duration_format="hours_minutes"):
-    """Build the published Media Story payload from a filled collector."""
-    if collector is None or not collector.periods:
-        return {"granularity": "month", "periods": [], "byScope": {}}
-    periods = collector.periods
-    period_buckets = collector.buckets
-    enriched = _enrich_activities(user, period_buckets)
-    subjects = _generate_subjects(periods, period_buckets, enriched)
-    candidates_by_period = _build_candidates(periods, period_buckets, subjects, enriched)
+def _multiple_for_candidate(candidate, config):
+    baseline_amount = candidate.get("baseline_amount") or 0.0
+    baseline_hours = candidate.get("baseline_hours") or 0.0
+    if (
+        baseline_amount > 0
+        and candidate["amount"] > 0
+        and baseline_hours >= config["multiple_min_baseline_hours"]
+    ):
+        return candidate["amount"] / baseline_amount
+    return None
 
+
+def _build_media_story_pipeline(
+    periods,
+    period_buckets,
+    enriched,
+    *,
+    coverage_table=None,
+    diagnostics=False,
+    duration_format="hours_minutes",
+    config=None,
+    resolve_artwork=True,
+):
+    config = _merge_config(config) if config is not None else TREND_CONFIG
+    subjects = _generate_subjects(periods, period_buckets, enriched)
+    candidates_by_period = _build_candidates(
+        periods,
+        period_buckets,
+        subjects,
+        enriched,
+        coverage_table=coverage_table,
+        config=config,
+    )
     for period_candidates in candidates_by_period:
         for candidate in period_candidates:
             series = candidate.get("_series_amounts") or []
-            _classify_family(candidate, periods, series)
-            # Previous-period amount for the published evidence.
+            _classify_family(candidate, periods, series, config)
             index = candidate["period_index"]
             candidate["_previous_amount"] = (
                 series[index - 1] if index > 0 and index - 1 < len(series) else None
             )
-            baseline_amount = candidate.get("baseline_amount") or 0.0
-            candidate["_multiple"] = (
-                candidate["amount"] / baseline_amount if baseline_amount > 0 else None
-            )
+            candidate["_multiple"] = _multiple_for_candidate(candidate, config)
 
     kinds_present = [
         kind
         for kind in MEDIA_TYPE_HOURS_ORDER
         if any(
-            bucket["minutes_by_type"].get(kind) or bucket["units_by_type"].get(kind)
+            bucket["minutes_by_type"].get(kind)
+            or bucket["units_by_type"].get(kind)
+            or bucket["plays_by_type"].get(kind)
             for bucket in period_buckets
         )
     ]
@@ -1929,9 +3518,18 @@ def build_media_story(user, collector, *, diagnostics=False, duration_format="ho
         ]
 
     by_scope = {}
+    assigned_by_scope = {}
     artwork_rows = []
     for scope in ["all", *kinds_present]:
-        assigned = _select_observations(periods, scope_candidates(scope), enriched)
+        assigned = _select_observations(
+            periods,
+            scope_candidates(scope),
+            enriched,
+            scope=scope,
+            config=config,
+            diagnostics=diagnostics,
+        )
+        assigned_by_scope[scope] = assigned
         observations = []
         for period in periods:
             candidate = assigned.get(period["index"])
@@ -1939,33 +3537,40 @@ def build_media_story(user, collector, *, diagnostics=False, duration_format="ho
                 observations.append(_empty_observation(period, periods))
                 continue
             observation = _publish_observation(
-                candidate, period, periods, enriched, artwork_rows
+                candidate,
+                period,
+                periods,
+                enriched,
+                artwork_rows,
+                config=config,
             )
-            observation["baseline"]["previousAmount"] = candidate.get("_previous_amount")
+            observation["baseline"]["previousAmount"] = candidate.get(
+                "_previous_amount"
+            )
             format_observation_text(observation, duration_format)
             observations.append(observation)
         by_scope[scope] = observations
 
-    # Backdrops for the bounded published rows, like Top Content's artwork.
-    entries = [
-        (row, {"item": {"id": row["artItemId"]}, "media_type": row["kind"]})
-        for row, _kind in artwork_rows
-        if row.get("artItemId")
-    ]
-    for batch in _batches(entries):
-        attach_list_art([{"entries": [entry for _row, entry in batch]}])
-    for row, entry in entries:
-        if entry.get("landscape"):
-            row["landscape"] = app_tags.image_url(entry["landscape"])
-    # Artwork candidates were copied before the attach pass; sync their
-    # backdrops from the contributor rows they came from.
-    for observations in by_scope.values():
-        for observation in observations:
-            by_key = {row["key"]: row for row in observation.get("contributors") or []}
-            for candidate_row in observation.get("artworkCandidates") or []:
-                match = by_key.get(candidate_row["key"])
-                if match:
-                    candidate_row["landscape"] = match.get("landscape") or ""
+    if resolve_artwork and artwork_rows:
+        entries = [
+            (row, {"item": {"id": row["artItemId"]}, "media_type": row["kind"]})
+            for row, _kind in artwork_rows
+            if row.get("artItemId")
+        ]
+        for batch in _batches(entries):
+            attach_list_art([{"entries": [entry for _row, entry in batch]}])
+        for row, entry in entries:
+            if entry.get("landscape"):
+                row["landscape"] = app_tags.image_url(entry["landscape"])
+        for observations in by_scope.values():
+            for observation in observations:
+                by_key = {
+                    row["key"]: row for row in observation.get("contributors") or []
+                }
+                for candidate_row in observation.get("artworkCandidates") or []:
+                    match = by_key.get(candidate_row["key"])
+                    if match:
+                        candidate_row["landscape"] = match.get("landscape") or ""
 
     story = {
         "granularity": periods[0]["granularity"] if periods else "month",
@@ -1983,60 +3588,587 @@ def build_media_story(user, collector, *, diagnostics=False, duration_format="ho
         "byScope": by_scope,
     }
     if diagnostics:
-        story["diagnostics"] = _diagnostics(candidates_by_period, by_scope)
+        story["diagnostics"] = _diagnostics(
+            candidates_by_period,
+            by_scope,
+            assigned_by_scope,
+            config,
+            periods,
+        )
     return story
 
 
-def _diagnostics(candidates_by_period, by_scope):
-    config = TREND_CONFIG
+def build_media_story_from_inputs(
+    periods,
+    period_buckets,
+    enriched,
+    *,
+    coverage_table=None,
+    diagnostics=False,
+    duration_format="hours_minutes",
+    config=None,
+    resolve_artwork=False,
+):
+    """Build the published story from already-enriched scoring inputs."""
+    if not periods:
+        return {"granularity": "month", "periods": [], "byScope": {}}
+    return _build_media_story_pipeline(
+        periods,
+        period_buckets,
+        enriched,
+        coverage_table=coverage_table,
+        diagnostics=diagnostics,
+        duration_format=duration_format,
+        config=config,
+        resolve_artwork=resolve_artwork,
+    )
+
+
+def build_media_story(
+    user,
+    collector,
+    *,
+    diagnostics=False,
+    duration_format="hours_minutes",
+    config=None,
+    resolve_artwork=True,
+):
+    """Build the published Media Story payload from a filled collector."""
+    if collector is None or not collector.periods:
+        return {"granularity": "month", "periods": [], "byScope": {}}
+    periods = collector.periods
+    period_buckets = collector.buckets
+    enriched = _enrich_activities(user, period_buckets)
+    return _build_media_story_pipeline(
+        periods,
+        period_buckets,
+        enriched,
+        diagnostics=diagnostics,
+        duration_format=duration_format,
+        config=config,
+        resolve_artwork=resolve_artwork,
+    )
+
+
+def _diagnostic_contributors(candidate, config):
+    stats = candidate.get("_contributor_stats") or _contributor_stats(candidate, config)
+    entries = sorted(
+        stats["entries"],
+        key=lambda entry: (-entry["amount"], entry["title"].casefold(), entry["key"]),
+    )[:10]
+    return [
+        {
+            "key": entry["key"],
+            "kind": entry["kind"],
+            "title": entry["title"],
+            "minutes": round(entry["minutes"], 3),
+            "count": round(entry["count"], 3),
+            "amount": round(entry["amount"], 3),
+            "share": round(entry["share"], 4),
+            "meaningful": bool(entry["meaningful"]),
+            "significance": round(entry["share"], 4),
+        }
+        for entry in entries
+    ], {
+        "total": stats["total"],
+        "count": len(stats["entries"]),
+        "meaningfulCount": stats["meaningfulCount"],
+        "independentMeaningfulCount": stats["independentMeaningfulCount"],
+        "independentMeaningfulShare": round(stats["independentMeaningfulShare"], 4),
+        "topKey": stats["topKey"],
+        "topShare": round(stats["topShare"], 4),
+    }
+
+
+def _diagnostic_candidate(candidate, config):
+    contributors, contributor_stats = _diagnostic_contributors(candidate, config)
+    selection = candidate.get("_selection_by_scope") or {}
+    all_selection = selection.get("all") or {}
+    scope_selection = {
+        scope: {
+            "selected": bool(info.get("selected")),
+            "adjustedScore": info.get("adjustedScore"),
+            "representative": info.get("representative"),
+            "factors": info.get("factors"),
+            "note": info.get("note"),
+        }
+        for scope, info in sorted(selection.items())
+    }
+    return {
+        "dimension": candidate["dimension"],
+        "scopeKind": candidate.get("scope_kind"),
+        "subject": candidate["subject_label"],
+        "subjectKey": candidate["subject_key"],
+        "subjectIdentity": list(candidate.get("_semantic_subject_id") or ()),
+        "mediaTypes": candidate["media_types"],
+        "family": candidate.get("family"),
+        "score": candidate["score"],
+        "originalScore": candidate["score"],
+        "baseScore": candidate.get("base_score"),
+        "shareScore": candidate.get("share_score"),
+        "absoluteScore": candidate.get("absolute_score", candidate.get("base_score")),
+        "preferenceScore": candidate.get("preference_score"),
+        "primaryScore": candidate.get("primary_score"),
+        "adjustedScore": all_selection.get("adjustedScore"),
+        "confidence": candidate["confidence"],
+        "scoringMode": candidate.get("scoring_mode"),
+        "modifiers": candidate["modifiers"],
+        "scoringFactors": candidate.get("scoring_factors") or {},
+        "subjectSpecificity": candidate.get("subject_specificity"),
+        "historicalPrevalence": candidate.get("historical_prevalence"),
+        "amount": {
+            "amount": candidate["amount"],
+            "minutes": candidate["minutes"],
+            "count": candidate["count"],
+            "unit": candidate["unit"],
+            "mode": candidate["mode"],
+            "equivHours": round(
+                _to_equiv_hours(
+                    candidate["amount"],
+                    candidate["mode"],
+                    candidate["unit"],
+                    config,
+                ),
+                4,
+            ),
+        },
+        "baselineAmount": candidate.get("baseline_amount"),
+        "share": candidate.get("share"),
+        "baselineShare": candidate.get("baseline_share"),
+        "baseline": {
+            "absolute": {
+                "medianAmount": candidate.get("baseline_amount"),
+                "medianHours": candidate.get("baseline_hours"),
+                "excessEquivHours": candidate.get("excess_equiv_hours"),
+                "surprise": candidate.get("surprise"),
+                "score": candidate.get("base_score"),
+                "available": candidate.get("baseline_amount") is not None,
+            },
+            "preference": {
+                "available": candidate.get("preference_available"),
+                "baselineShare": candidate.get("baseline_share"),
+                "expectedAmount": candidate.get("expected_amount"),
+                "expectedHours": candidate.get("expected_hours"),
+                "actualHours": candidate.get("actual_hours"),
+                "excessHours": candidate.get("preference_excess_hours"),
+                "surprise": candidate.get("preference_surprise"),
+                "score": candidate.get("preference_score"),
+            },
+        },
+        "multiple": candidate.get("_multiple"),
+        "contributors": contributors,
+        "contributorStats": contributor_stats,
+        "rejection": candidate.get("rejection"),
+        "selection": all_selection.get("note")
+        or (
+            "selected"
+            if all_selection.get("selected")
+            else candidate.get("_selection_note")
+        ),
+        "selectionByScope": scope_selection,
+    }
+
+
+def _selected_diagnostics(observations, assigned):
+    rows = []
+    for observation in observations:
+        if observation.get("empty"):
+            rows.append(
+                {
+                    "periodIndex": observation["periodIndex"],
+                    "periodId": observation["periodId"],
+                    "periodLabel": observation["periodLabel"],
+                    "empty": True,
+                    "headline": observation["headline"],
+                    "subtitle": observation["subtitle"],
+                    "cardTitle": "",
+                    "cardSubtitle": "",
+                }
+            )
+            continue
+        candidate = assigned.get(observation["periodIndex"]) or {}
+        row = {
+            "periodIndex": observation["periodIndex"],
+            "periodId": observation["periodId"],
+            "periodLabel": observation["periodLabel"],
+            "empty": False,
+            "family": observation["family"],
+            "observationType": observation["observationType"],
+            "dimension": observation["dimension"],
+            "subject": observation["subjectLabel"],
+            "subjectKey": observation["subjectKey"],
+            "mediaTypes": observation["mediaTypes"],
+            "score": observation["score"],
+            "absoluteScore": observation.get("absoluteScore"),
+            "preferenceScore": observation.get("preferenceScore"),
+            "scoringMode": observation.get("scoringMode"),
+            "adjustedScore": candidate.get("_adjusted_score"),
+            "confidence": observation["confidence"],
+            "modifiers": observation["modifiers"],
+            "scoringFactors": observation.get("scoringFactors") or {},
+            "amount": observation["amount"],
+            "baseline": observation["baseline"],
+            "contributors": observation["contributors"],
+            "contributorSignificance": observation.get("contributorSignificance") or [],
+            "selectionNote": candidate.get("_selection_note"),
+            "selectionFactors": candidate.get("_selection_factors") or {},
+            "representative": observation["representative"],
+            "cardTitle": observation.get("cardTitle", ""),
+            "cardSubtitle": observation.get("cardSubtitle", ""),
+            "headline": observation["headline"],
+            "subtitle": observation["subtitle"],
+            "headlineTemplate": observation.get("headlineTemplate"),
+            "subtitleTemplate": observation.get("subtitleTemplate"),
+            "cardTitleTemplate": observation.get("cardTitleTemplate"),
+            "cardSubtitleTemplate": observation.get("cardSubtitleTemplate"),
+            "variables": observation.get("variables") or {},
+        }
+        rows.append(row)
+    return rows
+
+
+def _diagnostic_candidates_for_period(period_candidates, limit):
+    """Keep the score-leading rows plus a leader from every dimension."""
+    if limit <= 0:
+        return []
+    if len(period_candidates) <= limit:
+        return list(period_candidates)
+    chosen_ids = set()
+    chosen = []
+
+    def add(candidate):
+        if id(candidate) in chosen_ids or len(chosen) >= limit:
+            return
+        chosen_ids.add(id(candidate))
+        chosen.append(candidate)
+
+    seen_dimensions = set()
+    for candidate in period_candidates:
+        dimension = candidate["dimension"]
+        if dimension not in seen_dimensions:
+            seen_dimensions.add(dimension)
+            add(candidate)
+    for candidate in period_candidates:
+        add(candidate)
+    order = {id(candidate): rank for rank, candidate in enumerate(period_candidates)}
+    return sorted(chosen, key=lambda candidate: order[id(candidate)])
+
+
+def _diagnostics(
+    candidates_by_period,
+    by_scope,
+    assigned_by_scope,
+    config,
+    periods,
+):
     periods_diag = []
     for index, period_candidates in enumerate(candidates_by_period):
+        limit = max(0, int(config["diagnostic_candidates_per_period"]))
         rows = [
-            {
-                "dimension": candidate["dimension"],
-                "subject": candidate["subject_label"],
-                "subjectKey": candidate["subject_key"],
-                "family": candidate.get("family"),
-                "score": candidate["score"],
-                "adjustedScore": candidate.get("_adjusted_score"),
-                "baseScore": candidate.get("base_score"),
-                "shareScore": candidate.get("share_score"),
-                "confidence": candidate["confidence"],
-                "modifiers": candidate["modifiers"],
-                "amount": candidate["amount"],
-                "baselineAmount": candidate.get("baseline_amount"),
-                "share": candidate.get("share"),
-                "baselineShare": candidate.get("baseline_share"),
-                "contributors": [
-                    {"title": contrib["title"], "minutes": contrib["minutes"]}
-                    for contrib in candidate["contributors"][:5]
-                ],
-                "rejection": candidate.get("rejection"),
-                "selection": candidate.get("_selection_note"),
-            }
-            for candidate in period_candidates[
-                : config["diagnostic_candidates_per_period"]
-            ]
+            _diagnostic_candidate(candidate, config)
+            for candidate in _diagnostic_candidates_for_period(
+                period_candidates, limit
+            )
         ]
-        periods_diag.append({"periodIndex": index, "candidates": rows})
+        periods_diag.append(
+            {
+                "periodIndex": index,
+                "periodId": periods[index]["id"] if index < len(periods) else None,
+                "candidateCount": len(period_candidates),
+                "candidates": rows,
+            }
+        )
     return {
+        "candidatesPerPeriod": config["diagnostic_candidates_per_period"],
         "periods": periods_diag,
         "selectedByScope": {
-            scope: [
-                {
-                    "periodIndex": obs["periodIndex"],
-                    "family": obs["family"],
-                    "subject": obs["subjectLabel"],
-                    "score": obs["score"],
-                    "representative": (
-                        obs["representative"]["title"] if obs.get("representative") else None
-                    ),
-                }
-                for obs in observations
-            ]
+            scope: _selected_diagnostics(
+                observations, assigned_by_scope.get(scope) or {}
+            )
             for scope, observations in by_scope.items()
         },
     }
+
+
+def _snapshot_periods(periods):
+    return [
+        {
+            "id": period["id"],
+            "granularity": period["granularity"],
+            "start": period["start"].isoformat(),
+            "end": period["end"].isoformat(),
+            "elapsedDays": period["elapsed_days"],
+            "index": period.get("index", index),
+        }
+        for index, period in enumerate(periods)
+    ]
+
+
+def _snapshot_buckets(period_buckets):
+    rows = []
+    for bucket in period_buckets:
+        titles = {}
+        for key, activity in (bucket.get("titles") or {}).items():
+            titles[key] = {
+                "key": activity.get("key") or key,
+                "kind": activity.get("kind"),
+                "item_id": activity.get("item_id"),
+                "media_id": activity.get("media_id"),
+                "title": activity.get("title") or "",
+                "minutes": float(activity.get("minutes") or 0),
+                "plays": float(activity.get("plays") or 0),
+                "episode_count": float(activity.get("episode_count") or 0),
+                "duration_minutes": float(activity.get("duration_minutes") or 0),
+                "channel": activity.get("channel") or "",
+                "image": activity.get("image") or "",
+            }
+        rows.append(
+            {
+                "titles": titles,
+                "minutes_by_type": {
+                    str(kind): float(value)
+                    for kind, value in (bucket.get("minutes_by_type") or {}).items()
+                },
+                "plays_by_type": {
+                    str(kind): float(value)
+                    for kind, value in (bucket.get("plays_by_type") or {}).items()
+                },
+                "units_by_type": {
+                    str(kind): float(value)
+                    for kind, value in (bucket.get("units_by_type") or {}).items()
+                },
+            }
+        )
+    return rows
+
+
+def _snapshot_enriched(enriched):
+    rows = {}
+    for key, row in enriched.items():
+        if not row.get("href") and row.get("_url_item"):
+            row["href"] = app_tags.media_url(row["_url_item"])
+        rows[key] = {
+            "key": key,
+            "canonicalKey": key,
+            "kind": row.get("kind"),
+            "item_id": row.get("item_id"),
+            "title": row.get("title") or "",
+            "image": row.get("image") or "",
+            "landscape": row.get("landscape") or "",
+            "href": row.get("href") or "",
+            "artItemId": row.get("artItemId"),
+            "genres": list(row.get("genres") or []),
+            "keywords": list(row.get("keywords") or []),
+            "themes": list(row.get("themes") or []),
+            "tags": list(row.get("tags") or []),
+            "studios": list(row.get("studios") or []),
+            "authors": list(row.get("authors") or []),
+            "decades": list(row.get("decades") or []),
+            "countries": list(row.get("countries") or []),
+            "languages": list(row.get("languages") or []),
+            "platforms": list(row.get("platforms") or []),
+            "artists": list(row.get("artists") or []),
+            "albums": list(row.get("albums") or []),
+            "channel": row.get("channel") or "",
+            "canonicalSubjects": copy.deepcopy(row.get("canonicalSubjects") or {}),
+        }
+    return rows
+
+
+def _snapshot_coverage(coverage_table):
+    rows = []
+    for (period_index, dimension, scope_kind), (timed, count) in sorted(
+        coverage_table.items(),
+        key=lambda item: (item[0][0], item[0][1], str(item[0][2])),
+    ):
+        rows.append(
+            {
+                "periodIndex": period_index,
+                "dimension": dimension,
+                "scopeKind": scope_kind,
+                "timed": timed,
+                "count": count,
+            }
+        )
+    return rows
+
+
+def build_media_story_snapshot(
+    periods,
+    period_buckets,
+    enriched,
+    coverage_table=None,
+    *,
+    duration_format="hours_minutes",
+    config=None,
+):
+    """Return a portable snapshot of the exact scoring inputs."""
+    config = _merge_config(config) if config is not None else _merge_config(None)
+    if coverage_table is None:
+        coverage_table = _dimension_coverage(period_buckets, enriched)
+    return {
+        "schema": "floppy.media-story.snapshot",
+        "version": 1,
+        "preferences": {"durationFormat": duration_format},
+        "scoring": config,
+        "periods": _snapshot_periods(periods),
+        "periodBuckets": _snapshot_buckets(period_buckets),
+        "enriched": _snapshot_enriched(enriched),
+        "coverage": _snapshot_coverage(coverage_table),
+    }
+
+
+def export_media_story_snapshot(
+    user,
+    collector,
+    *,
+    duration_format=None,
+    config=None,
+):
+    """Collect a filled collector's scoring inputs into a portable snapshot."""
+    if collector is None or not collector.periods:
+        return {
+            "schema": "floppy.media-story.snapshot",
+            "version": 1,
+            "preferences": {
+                "durationFormat": duration_format
+                or getattr(user, "duration_format", "hours_minutes")
+            },
+            "scoring": _merge_config(config)
+            if config is not None
+            else _merge_config(None),
+            "periods": [],
+            "periodBuckets": [],
+            "enriched": {},
+            "coverage": [],
+        }
+    periods = collector.periods
+    period_buckets = collector.buckets
+    enriched = _enrich_activities(user, period_buckets)
+    coverage_table = _dimension_coverage(period_buckets, enriched)
+    return build_media_story_snapshot(
+        periods,
+        period_buckets,
+        enriched,
+        coverage_table,
+        duration_format=duration_format
+        or getattr(user, "duration_format", "hours_minutes"),
+        config=config,
+    )
+
+
+def snapshot_inputs(snapshot):
+    """Convert a JSON snapshot back into scoring function inputs."""
+    if (
+        not isinstance(snapshot, dict)
+        or snapshot.get("schema") != "floppy.media-story.snapshot"
+    ):
+        msg = "Unsupported media story snapshot"
+        raise ValueError(msg)
+    periods = []
+    for index, raw in enumerate(snapshot.get("periods") or []):
+        periods.append(
+            {
+                "id": raw.get("id"),
+                "granularity": raw.get("granularity") or "month",
+                "start": _as_date(raw.get("start")),
+                "end": _as_date(raw.get("end")),
+                "elapsed_days": raw.get("elapsedDays") or 1,
+                "index": raw.get("index", index),
+            }
+        )
+    buckets = []
+    for raw in snapshot.get("periodBuckets") or []:
+        titles = {}
+        for key, activity in (raw.get("titles") or {}).items():
+            titles[key] = {
+                **activity,
+                "minutes": float(activity.get("minutes") or 0),
+                "plays": float(activity.get("plays") or 0),
+                "episode_count": float(activity.get("episode_count") or 0),
+                "duration_minutes": float(activity.get("duration_minutes") or 0),
+            }
+        buckets.append(
+            {
+                "titles": titles,
+                "minutes_by_type": defaultdict(
+                    float,
+                    {
+                        kind: float(value)
+                        for kind, value in (raw.get("minutes_by_type") or {}).items()
+                    },
+                ),
+                "plays_by_type": defaultdict(
+                    float,
+                    {
+                        kind: float(value)
+                        for kind, value in (raw.get("plays_by_type") or {}).items()
+                    },
+                ),
+                "units_by_type": defaultdict(
+                    float,
+                    {
+                        kind: float(value)
+                        for kind, value in (raw.get("units_by_type") or {}).items()
+                    },
+                ),
+            }
+        )
+    enriched = {
+        key: {
+            **row,
+            "genres": list(row.get("genres") or []),
+            "keywords": list(row.get("keywords") or []),
+            "themes": list(row.get("themes") or []),
+            "tags": list(row.get("tags") or []),
+            "studios": list(row.get("studios") or []),
+            "authors": list(row.get("authors") or []),
+            "decades": list(row.get("decades") or []),
+            "countries": list(row.get("countries") or []),
+            "languages": list(row.get("languages") or []),
+            "platforms": list(row.get("platforms") or []),
+            "artists": list(row.get("artists") or []),
+            "albums": list(row.get("albums") or []),
+            "canonicalSubjects": copy.deepcopy(row.get("canonicalSubjects") or {}),
+        }
+        for key, row in (snapshot.get("enriched") or {}).items()
+    }
+    coverage_table = {}
+    for row in snapshot.get("coverage") or []:
+        coverage_table[
+            (
+                row.get("periodIndex"),
+                row.get("dimension"),
+                row.get("scopeKind"),
+            )
+        ] = (float(row.get("timed") or 0.0), float(row.get("count") or 0.0))
+    return periods, buckets, enriched, coverage_table
+
+
+def replay_media_story_snapshot(
+    snapshot,
+    *,
+    config_overrides=None,
+    diagnostics=True,
+    resolve_artwork=False,
+):
+    """Run the production discovery engine on a portable snapshot."""
+    periods, buckets, enriched, coverage_table = snapshot_inputs(snapshot)
+    base_config = snapshot.get("scoring") or TREND_CONFIG
+    config = _merge_config(config_overrides, base=base_config)
+    duration_format = (snapshot.get("preferences") or {}).get(
+        "durationFormat"
+    ) or "hours_minutes"
+    return build_media_story_from_inputs(
+        periods,
+        buckets,
+        enriched,
+        coverage_table=coverage_table,
+        diagnostics=diagnostics,
+        duration_format=duration_format,
+        config=config,
+        resolve_artwork=resolve_artwork,
+    )
 
 
 def refresh_media_story(data, user=None):
@@ -2046,7 +4178,11 @@ def refresh_media_story(data, user=None):
     story = data.get("media_story") or {}
     if not story:
         return
-    duration_format = getattr(user, "duration_format", "hours_minutes") if user else "hours_minutes"
+    # Diagnostics are development-only and never belong on a normal response.
+    story.pop("diagnostics", None)
+    duration_format = (
+        getattr(user, "duration_format", "hours_minutes") if user else "hours_minutes"
+    )
     periods = []
     for raw in story.get("periods") or []:
         start = _as_date(raw.get("start"))

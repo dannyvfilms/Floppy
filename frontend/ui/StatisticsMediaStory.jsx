@@ -221,13 +221,18 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
   const renderCard = item => {
     const index = item.periodIndex;
     const rep = item.representative || item.contributors?.[0] || {};
+    // The card names the observation, not just the representative title. The
+    // compact metric is the line under it; the full observation subtitle stays
+    // in the tooltip and stays separate from the representative media identity.
     const card = item.empty
-      ? { title: copy.emptyPeriod, label: item.periodLabel }
+      ? { title: copy.emptyPeriod, label: item.periodLabel, subtitle: '', metric: '' }
       : {
         mediaType: rep.kind,
         image: rep.image,
         href: rep.href,
-        title: rep.title,
+        title: item.cardTitle || rep.title,
+        subtitle: item.subtitle || '',
+        metric: item.cardSubtitle || '',
         label: item.periodLabel,
       };
     return <HighlightCard testID="stats-media-story-card" item={card} palette={palette}
