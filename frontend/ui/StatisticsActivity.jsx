@@ -57,7 +57,9 @@ function Scale({ color, palette, unit }) {
   </View>;
 }
 
-function TrendCard({ kind, series, palette }) {
+// Beside the overview the bars give up height so that card sets the row's;
+// stacked, nothing is beside them and they keep a comfortable chart.
+function TrendCard({ kind, series, paired, palette }) {
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const [active, setActive] = useState(null);
   useEffect(() => setActive(null), [kind, series]);
@@ -73,7 +75,7 @@ function TrendCard({ kind, series, palette }) {
     <View style={styles.trendChart}>
       {/* Bars wait for a measured size and use exact heights: with percentage
           heights iOS drew the last bar out of place on a closed iPhone Duo. */}
-      <View style={styles.trendPlot} onLayout={event => {
+      <View style={[styles.trendPlot, paired && styles.trendPlotPaired]} onLayout={event => {
         const { layout } = event.nativeEvent;
         setSize({ width: layout.width, height: layout.height });
       }}>
@@ -281,7 +283,7 @@ export function StatisticsActivity({ activity, selectedTypes = [], palette, Menu
         icon="calendar" tint={palette.ratingStar} palette={palette}
         menu={menu('activity-trend', 'Activity Trends', TREND_OPTIONS, trend, setTrend, 'statistics_activity_trend', TREND_SHORT)} />
       <View style={card}>
-        <TrendCard kind={trend} series={charts[TREND_SERIES[trend]]} palette={palette} />
+        <TrendCard kind={trend} series={charts[TREND_SERIES[trend]]} paired={paired} palette={palette} />
       </View>
     </View>
     <View testID="stats-activity-overview" style={[styles.column, column(2)]}>
@@ -317,6 +319,7 @@ const styles = StyleSheet.create({
   axis: { fontSize: 11, lineHeight: 14 },
   trendChart: { flexGrow: 1 },
   trendPlot: { flexGrow: 1, minHeight: 130 },
+  trendPlotPaired: { minHeight: 56 },
   trendBars: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, flexDirection: 'row', alignItems: 'stretch' },
   trendSlot: { flex: 1, minWidth: 0, justifyContent: 'flex-end', paddingHorizontal: 1.5 },
   trendBar: { width: '100%', borderRadius: 5 },
