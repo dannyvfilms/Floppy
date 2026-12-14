@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { detailArtworkCrop } from './detailHeroLayout';
-import { ART_FALL, ART_FEATHER, frameFall } from './storyBackdropStops';
+import { ART_FALL, ART_FEATHER, FRAME_FALL } from './storyBackdropStops';
 
 export function DetailBackdrop({ source, layout, background, onSharpEnd, initialAspect }) {
   const [aspect, setAspect] = useState(initialAspect || 16 / 9);
@@ -35,10 +35,10 @@ function mask(image) {
   return { maskImage: image, WebkitMaskImage: image };
 }
 
-export function StoryBackdrop({ source, style, height, art, feather, topFade }) {
+export function StoryBackdrop({ source, style, art, feather }) {
   const sharp = [gradient('bottom', ART_FALL), ...(feather ? [gradient('right', ART_FEATHER)] : [])];
   return <View pointerEvents="none" accessible={false}
-    style={[style, mask(gradient('bottom', frameFall(topFade / height)))]}>
+    style={[style, mask(gradient('bottom', FRAME_FALL))]}>
     <Image source={{ uri: source }} blurRadius={56} resizeMode="cover" accessible={false}
       style={[StyleSheet.absoluteFill, { opacity: 0.6, transform: [{ scale: 1.15 }] }]} />
     <View style={{

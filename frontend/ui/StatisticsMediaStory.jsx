@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SHELF_CARD_WIDTHS } from './HomeShelves';
 import { MediaCard } from './MediaCard';
 import { Rail } from './Rail';
@@ -134,7 +134,8 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
   }, [scopeKey]);
 
   const [headlineHeight, setHeadlineHeight] = useState(0);
-  const [headingHeight, setHeadingHeight] = useState(0);
+  // Shape of each loaded backdrop, so a narrow screen can fit its width.
+  const [aspects, setAspects] = useState({});
   // Distance from the section to each side of the window, so the artwork can
   // run under a side rail as Media Details does.
   const [edges, setEdges] = useState(null);
@@ -152,6 +153,13 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
   const firstSelection = useRef(true);
   const featuredSrcNow = backdropSrcFor(observations[selectedIndex]?.representative);
   useEffect(() => {
+    if (featuredSrcNow) {
+      Image.getSize(featuredSrcNow, (imageWidth, imageHeight) => {
+        if (imageWidth && imageHeight) {
+          setAspects(prev => ({ ...prev, [featuredSrcNow]: imageWidth / imageHeight }));
+        }
+      }, () => {});
+    }
     setBackdropState(prev => (prev.src === featuredSrcNow
       ? prev
       : { src: featuredSrcNow, prev: prev.src || null }));
@@ -181,10 +189,10 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
   const representative = selected.representative || null;
   const featuredSrc = backdropSrcFor(representative);
   const wide = width >= 640;
-  // The artwork has its own space, framed like Media Details and bled to the
-  // screen edges. Wide: a box on the right, from the section top, with the
-  // headline beside it. Narrow: a full-width box the headline overlaps only
-  // where the art has mostly dissolved.
+  // The artwork has its own space under the section heading, bled to the screen
+  // edges. Wide: a box on the right with the headline beside it. Narrow: a
+  // full-width box the headline overlaps only where the art has mostly
+  // dissolved.
   // Reach the window edge on each side. A large distance means something
   // permanent sits beside the page (the web sidebar), so stop at the gutter.
   const gutter = wide ? 32 : 16;
@@ -193,18 +201,20 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
   const bleedRight = reach('right');
   const sectionWidth = rowWidth || Math.max(width - 32, 1);
   const frameWidth = sectionWidth + bleedLeft + bleedRight;
-  const artHeight = wide
-    ? Math.round(Math.min(460, Math.max(340, sectionWidth * 0.37)))
-    : Math.round(frameWidth * 0.62);
-  const art = {
-    height: artHeight,
-    width: wide ? Math.round(Math.min(artHeight * 16 / 9, frameWidth * 0.66)) : frameWidth,
+  // Narrow boxes follow the artwork's own shape so its whole width shows. Very
+  // wide art is cropped a little rather than left as a thin strip.
+  const artFor = src => {
+    const height = wide
+      ? Math.round(Math.min(460, Math.max(340, sectionWidth * 0.37)))
+      : Math.round(frameWidth * Math.min(0.62, Math.max(0.42, 1 / (aspects[src] || 16 / 9))));
+    return { height, width: wide ? Math.round(Math.min(height * 16 / 9, frameWidth * 0.66)) : frameWidth };
   };
+  const shownSrc = backdropState.src || featuredSrc;
+  const artHeight = artFor(shownSrc).height;
   const artworkSpacer = !wide && featuredSrc ? Math.round(artHeight * 0.72) : 0;
   const headlineMinHeight = wide ? Math.max(artHeight - 120, 180) : 0;
   const cardsHeight = Math.round(cardWidth * 1.5);
-  const frameTop = wide ? -headingHeight : 0;
-  const frameHeight = Math.max(artHeight, (wide ? headingHeight : artworkSpacer)
+  const frameHeight = Math.max(artHeight, artworkSpacer
     + (headlineHeight || headlineMinHeight || 120) + Math.round(cardsHeight * 0.7));
   // The headline shrinks toward one line in its column; a long one wraps to a
   // second line at a readable size instead of being cut off.
@@ -240,30 +250,27 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
     textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 14,
   } : null;
   const backdropStyle = [styles.backdropWrap, {
-    top: frameTop, left: -bleedLeft, width: frameWidth, height: frameHeight,
+    top: 0, left: -bleedLeft, width: frameWidth, height: frameHeight,
   }];
-  const backdropProps = {
-    width: frameWidth, height: frameHeight, art, feather: wide, topFade: wide ? 72 : 28,
-  };
+  const backdropProps = src => ({
+    source: src, width: frameWidth, height: frameHeight, art: artFor(src), feather: wide,
+  });
   return <View ref={rootRef} testID="stats-media-story" onLayout={event => {
     setRowWidth(event.nativeEvent.layout.width);
     measureEdges();
   }}>
-    <View style={styles.above} onLayout={event => setHeadingHeight(event.nativeEvent.layout.height)}>
-      <StatisticsSectionHeading testID="stats-media-story-heading" title={copy.title}
-        subtitle={copy.copy} palette={palette} />
-    </View>
+    <StatisticsSectionHeading testID="stats-media-story-heading" title={copy.title}
+      subtitle={copy.copy} palette={palette} />
     <View style={styles.stage}>
       {featuredSrc ? (
         <View testID="stats-media-story-artwork" pointerEvents="none" style={backdropStyle}>
           {backdropState.prev ? (
-            <StoryBackdrop key={`prev-${backdropState.prev}`} source={backdropState.prev}
-              style={StyleSheet.absoluteFill} {...backdropProps} />
+            <StoryBackdrop key={`prev-${backdropState.prev}`}
+              style={StyleSheet.absoluteFill} {...backdropProps(backdropState.prev)} />
           ) : null}
           <Animated.View style={[StyleSheet.absoluteFill, { opacity: backdropFade }]}>
-            <StoryBackdrop key={backdropState.src || featuredSrc}
-              source={backdropState.src || featuredSrc}
-              style={StyleSheet.absoluteFill} {...backdropProps} />
+            <StoryBackdrop key={shownSrc}
+              style={StyleSheet.absoluteFill} {...backdropProps(shownSrc)} />
           </Animated.View>
         </View>
       ) : null}
@@ -295,7 +302,6 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
 }
 
 const styles = StyleSheet.create({
-  above: { zIndex: 1 },
   stage: { position: 'relative' },
   backdropWrap: { position: 'absolute', overflow: 'hidden' },
   headlineBlock: { gap: 8, justifyContent: 'center', paddingBottom: 20 },

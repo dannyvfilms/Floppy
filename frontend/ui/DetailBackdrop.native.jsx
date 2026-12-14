@@ -3,7 +3,7 @@ import { Image, StyleSheet, View } from 'react-native';
 import MaskedView from '@react-native-masked-view/masked-view';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { detailArtworkCrop } from './detailHeroLayout';
-import { ART_FALL, ART_FEATHER, frameFall } from './storyBackdropStops';
+import { ART_FALL, ART_FEATHER, FRAME_FALL } from './storyBackdropStops';
 
 export function DetailBackdrop({ source, layout, onSharpEnd, initialAspect }) {
   const id = useId().replace(/:/g, '');
@@ -83,7 +83,7 @@ function Mask({ id, stops, from, to, width, height, children }) {
   </MaskedView>;
 }
 
-export function StoryBackdrop({ source, style, width, height, art, feather, topFade }) {
+export function StoryBackdrop({ source, style, width, height, art, feather }) {
   const id = useId().replace(/[:]/g, '');
   const left = width - art.width;
   const image = <Image source={{ uri: source }} resizeMode="cover" accessible={false}
@@ -91,7 +91,7 @@ export function StoryBackdrop({ source, style, width, height, art, feather, topF
   const fall = <Mask id={`${id}-fall`} stops={ART_FALL} from={[0, 0]} to={[0, art.height]}
     width={width} height={height}>{image}</Mask>;
   return <View pointerEvents="none" accessible={false} style={style}>
-    <Mask id={`${id}-frame`} stops={frameFall(topFade / height)} from={[0, 0]} to={[0, height]}
+    <Mask id={`${id}-frame`} stops={FRAME_FALL} from={[0, 0]} to={[0, height]}
       width={width} height={height}>
       <Image source={{ uri: source }} blurRadius={56} resizeMode="cover" accessible={false}
         style={[StyleSheet.absoluteFill, { opacity: 0.6, transform: [{ scale: 1.15 }] }]} />

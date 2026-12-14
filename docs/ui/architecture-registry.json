@@ -4658,7 +4658,7 @@
       "components": [
         "ART_FALL",
         "ART_FEATHER",
-        "frameFall"
+        "FRAME_FALL"
       ],
       "purpose": "Alpha stops shared by the web and native story masks.",
       "register": "STATISTICS",
