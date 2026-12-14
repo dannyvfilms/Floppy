@@ -64,6 +64,43 @@ This never waives construction checks. Rehearse with
 Reviewers still check prop forwarding, indirect wrappers, dynamic branches,
 disabled states and whether the chosen control fits the interaction.
 
+### Menu and selection layout contract
+
+The selection family owns this layout. A feature supplies options, values and
+callbacks; it never adds its own spacing, check glyph or logo mapping.
+
+**Intent decides the menu.** A *value selector* sets one field (`SelectField`,
+`GroupedSelectRow`). A *multi-select* sets several. A *command menu* runs actions
+(`DropdownMenu` with `DropdownItem`), with destructive commands last.
+
+**Separate slots, in this order:** selection indicator, icon or logo, label,
+trailing value or chevron.
+
+- A selectable group reserves the indicator slot on every row, including when
+  nothing is selected. Choosing, clearing or changing a value moves no label, no
+  icon and not the menu itself.
+- On iOS use a native `Picker` or `Toggle`, so the system owns the gutter. Never
+  express selection with a row icon that exists only on the chosen row.
+- Web and Android take the slot widths from `dropdownRowLayout` in
+  `dropdownMetrics.js`. A command menu reserves no indicator slot.
+- Trailing values and chevrons align at the row end.
+
+**Icons and logos.** Value selectors are text only unless an image helps someone
+tell options apart. Provider, brand and platform selectors may use the identity
+logo when one exists for the set from the established source (`ProviderLogo`,
+`src/static/img/`). If any row in a group has one, every row reserves the slot
+and `fallbackIcon` fills the gaps. Command menus use action symbols. No
+decorative icons. The game Platform picker ships without logos because only some
+platforms have one.
+
+**Long lists.** Keep the values that matter for this title in the first level and
+put the rest behind a row that says what it opens ("Other Platforms…"), with
+search, an empty state ("No results") and a way back that leaves the parent
+form's draft alone. A value chosen from the long list shows, checked, at the top
+of the first level. The row's trailing chevron is web and Android only: iOS 27
+draws a menu item's symbol before its label, so iOS relies on the ellipsis.
+iOS opens the long list in a native searchable sheet with a Close button.
+
 ### Choose the interaction before styling it
 
 | User intent | Starting point | Reject in review |
