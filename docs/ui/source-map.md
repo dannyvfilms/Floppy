@@ -869,7 +869,7 @@ Status: `Partial / coexisting`
 
 Status: `Legacy`
 
-PeopleView's native full-page grid uses canonical MediaCard models and a render-grid slot; web filmography stays server-owned until shared adoption. Pre-fix browser comparison captured person and credits; post-fix verification pending. iOS and Android not verified.
+PeopleView's native full-page grid uses canonical MediaCard models and a render-grid slot; web filmography stays server-owned until shared adoption. Game-group catalogue pages share the same `PeopleView` hero, optional `RefreshNotice`, `FilterBar` toolbar and `StudioHero` without artwork; `frontend/ui/gameGroupFilters.js` maps the toolbar state to the server query. Pre-fix browser comparison captured person and credits; post-fix verification pending. iOS and Android not verified.
 
 The `people_cast` web adapter supplies the episode route's provider to its legacy cast fallback when no media source is present; the shared React rail and fallback continue to coexist. Browser rendering is regression-tested; runtime verification is pending. Expo uses its native detail model and does not render the Django fallback; iOS and Android runtime verification is pending.
 
@@ -891,7 +891,8 @@ The `people_cast` web adapter supplies the episode route's provider to its legac
 - `src/templates/app/components/youtube_player.html`
 - `src/templates/app/person_detail.html`
 - `src/templates/app/studio_detail.html`
-- `src/templates/app/game_group_detail.html`, `src/app/game_group_views.py` (IGDB franchise/series catalogue page; Expo reaches the same loader through `PeopleScreen` franchise/collection identities and `src/api/fork_views_game_groups.py`)
+- `src/templates/app/game_group_detail.html`, `src/templates/app/components/game_group_cards.html`, `src/app/game_group_views.py` (IGDB franchise/series catalogue page; the hero/toolbar/notice island uses `{% people_hero "game_group" %}` and the last card loads the next page; Expo reaches the same loader through `PeopleScreen` franchise/collection identities and `src/api/fork_views_game_groups.py`)
+- `frontend/ui/gameGroupFilters.js` (shared FilterBar-to-query mapping for the game-group catalogue on web and Expo)
 - `frontend/ui/PeopleToolbar.jsx`
 
 ## TAGS

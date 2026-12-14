@@ -87,6 +87,16 @@ class GameGroupApiTests(FloppyApiTestCase):
             [entry["mediaId"] for entry in body["results"]], ["102", "122", "1191"]
         )
         self.assertEqual(body["pagination"]["total"], 3)
+        self.assertEqual(body["resultsLabel"], "3 games")
+        self.assertEqual(body["filterBar"]["filters"]["sort"], "release")
+        self.assertEqual(body["filterBar"]["filters"]["direction"], "asc")
+        self.assertEqual(body["filterBar"]["options"]["statuses"], False)
+        self.assertEqual(
+            body["filterBar"]["options"]["sections"][0]["options"][1],
+            {"value": "collected", "label": "In your library"},
+        )
+        self.assertEqual(body["entity"]["hero"]["eyebrow"], "Franchise · IGDB")
+        self.assertEqual(body["labels"]["noTitles"], "No games found.")
         # A read never creates trackers or items for untracked catalogue games.
         self.assertEqual(Item.objects.count(), item_count)
         self.assertEqual(Game.objects.count(), game_count)
@@ -112,6 +122,21 @@ class GameGroupApiTests(FloppyApiTestCase):
 
         self.assertEqual([entry["mediaId"] for entry in body["results"]], ["122"])
         self.assertEqual(body["pagination"]["total"], 1)
+        self.assertEqual(body["resultsLabel"], "1 game")
+        self.assertEqual(body["counts"][0]["label"], "3 games")
+        self.assertEqual(body["filterBar"]["filters"]["fields"]["library"], "collected")
+        self.assertEqual(body["labels"]["noTitles"], "No games from this group are in your library yet.")
+
+    def test_title_desc_sort_orders_games_reverse_alpha(self):
+        body = self.client.get(
+            "/api/v1/franchises/igdb/1021/games/?sort=title_desc",
+            **self.auth_headers,
+        ).json()
+
+        self.assertEqual(
+            [entry["mediaId"] for entry in body["results"]], ["1191", "122", "102"]
+        )
+        self.assertEqual(body["sort"], "title_desc")
 
     def test_collection_route_is_a_distinct_kind(self):
         body = self.client.get("/api/v1/collections/igdb/1021/", **self.auth_headers).json()

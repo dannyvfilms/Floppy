@@ -9,6 +9,8 @@ import { rootStyle } from './rootStyle.web';
 import { createWebRequest } from './webRequest.web';
 import { useDeferredYoutubeWatch } from './useDeferredYoutubeWatch';
 import { TagAssignmentDialog } from './TagManagement';
+import { FilterBar } from './FilterBar';
+import { applyGameGroupFilterIntent, gameGroupHref } from './gameGroupFilters';
 import { createPersonTagActions, createPersonTagStore } from './personTagsCore';
 import { usePersonTags } from './usePersonTags';
 
@@ -189,6 +191,10 @@ function Adapter({ props }) {
       onOpenSource={openExternal} />;
   }
 
+  if (props.kind === 'game_group') {
+    return <GameGroupHero props={props} palette={palette} />;
+  }
+
   if (props.kind === 'studio') {
     return <PeopleView
       part="hero"
@@ -200,10 +206,42 @@ function Adapter({ props }) {
       headingLevel={props.headingLevel}
       sourcePlacement={props.sourcePlacement}
       showBiography={props.showBiography}
+      hideArtwork={props.hideArtwork}
+      notice={props.notice}
       onOpenWebsite={openExternal} />;
   }
 
   return <PersonIntroWithTags props={props} palette={palette} />;
+}
+
+function GameGroupHero({ props, palette }) {
+  const [filters, setFilters] = useState(() => props.filterBar?.filters || null);
+  useEffect(() => {
+    if (props.filterBar?.filters) setFilters(props.filterBar.filters);
+  }, [props.filterBar]);
+  const change = intent => {
+    const next = applyGameGroupFilterIntent(filters, intent);
+    setFilters(next);
+    const href = gameGroupHref(props.baseUrl, next);
+    if (href) window.location.assign(href);
+  };
+  const toolbar = props.filterBar && filters ? <FilterBar variant="toolbar" showClear={false}
+    filters={filters} options={props.filterBar.options} labels={props.filterBar.labels}
+    palette={palette} onChange={change} /> : undefined;
+  return <PeopleView
+    part="hero"
+    kind="studio"
+    studio={props.studio}
+    counts={props.counts}
+    labels={props.labels}
+    palette={palette}
+    headingLevel={props.headingLevel}
+    sourcePlacement={props.sourcePlacement}
+    showBiography={props.showBiography}
+    hideArtwork={props.hideArtwork}
+    notice={props.notice}
+    toolbar={toolbar}
+    onOpenWebsite={openExternal} />;
 }
 
 function PersonIntroWithTags({ props, palette }) {

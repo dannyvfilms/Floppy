@@ -52,6 +52,11 @@ test('loadGameGroup sends the typed catalogue path and page', async () => {
   await actions.loadGameGroup({ kind: 'collection', source: 'igdb', groupId: '888', page: 2 });
   assert.equal(calls[1].path, '/api/v1/collections/igdb/888/');
   assert.deepEqual(calls[1].options.query, { page: 2 });
+  await actions.loadGameGroup({
+    kind: 'franchise', source: 'igdb', groupId: '1021',
+    filters: { sort: 'title', direction: 'desc', fields: { library: 'collected' } },
+  });
+  assert.deepEqual(calls[2].options.query, { sort: 'title_desc', library_only: 'true' });
 });
 
 test('appendTitlesPage adds the next catalogue page below, once', () => {

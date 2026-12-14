@@ -11,13 +11,14 @@ from django.conf import settings
 from django.http import Http404, JsonResponse
 from django.shortcuts import render
 from django.utils.translation import gettext as _
+from django.utils.translation import ngettext
 
 from app.models import Item, MediaTypes, Sources
 from app.people_views import _people_credit_contract, attach_card_media
 from app.providers import igdb, services
 
 GAME_GROUP_KINDS = {"franchise", "collection"}
-GAME_GROUP_SORTS = {"release_asc", "release_desc", "title"}
+GAME_GROUP_SORTS = {"release_asc", "release_desc", "title", "title_desc"}
 GAME_GROUP_PAGE_SIZE = 60
 NOT_FOUND_MESSAGE = "No such franchise or collection."
 
@@ -59,8 +60,8 @@ def _sort_entries(entries, sort):
         return (row.get("title", "").lower(), str(row.get("media_id") or ""))
 
     entries = sorted(entries, key=title_key)
-    if sort == "title":
-        return entries
+    if sort in {"title", "title_desc"}:
+        return list(reversed(entries)) if sort == "title_desc" else entries
     dated = [row for row in entries if row.get("release_date")]
     undated = [row for row in entries if not row.get("release_date")]
     dated.sort(key=lambda row: row["release_date"], reverse=sort == "release_desc")
@@ -158,17 +159,102 @@ def paginate_entries(entries, page, limit):
     return entries[start : start + limit], pagination
 
 
-def game_group_contract(user, entity, page_entries, pagination):
+def _game_group_source_label(source):
+    from app.templatetags.app_tags import source_readable
+
+    return "IGDB" if source == "igdb" else source_readable(source)
+
+
+def _game_group_empty_message(entity, library_only):
+    if library_only and entity["games_count"]:
+        return str(_("No games from this group are in your library yet."))
+    return str(_("No games found."))
+
+
+def _game_group_catalogue_notice():
+    return str(_(
+        "The full catalogue is unavailable right now; showing the games "
+        "in your library for this group."
+    ))
+
+
+def game_group_labels(empty_message):
+    """Localized copy for the shared game-group view and catalogue notice."""
+    from users.templatetags.ui_tags import _people_labels
+
+    labels = _people_labels()
+    labels.update({
+        "games": str(_("Games")),
+        "library": str(_("Library")),
+        "noTitles": empty_message,
+        "catalogueUnavailable": _game_group_catalogue_notice(),
+    })
+    return labels
+
+
+def _game_group_filter_bar(sort="release_asc", library_only=False):
+    state_sort = "title" if str(sort).startswith("title") else "release"
+    state_direction = "desc" if str(sort).endswith("_desc") else "asc"
+    filters = {
+        "sort": state_sort,
+        "direction": state_direction,
+        "fields": {"library": "collected" if library_only else "all"},
+    }
+    options = {
+        "filters": True,
+        "statuses": False,
+        "mediaTypes": [],
+        "sorts": [
+            {"value": "release", "label": str(_("Release date"))},
+            {"value": "title", "label": str(_("Title"))},
+        ],
+        "views": [],
+        "ranges": [],
+        "sections": [
+            {
+                "key": "library",
+                "label": str(_("Library")),
+                "state": "library",
+                "type": "single",
+                "options": [
+                    {"value": "all", "label": str(_("All games"))},
+                    {"value": "collected", "label": str(_("In your library"))},
+                ],
+                "clearValue": "all",
+                "idleLabel": str(_("All games")),
+                "searchable": False,
+            },
+        ],
+    }
+    labels = {
+        "filters": str(_("Filters")),
+        "all": str(_("All")),
+        "allGames": str(_("All games")),
+        "sort": str(_("Sort")),
+        "direction": str(_("Direction")),
+        "ascending": str(_("ascending")),
+        "descending": str(_("descending")),
+        "clear": str(_("Clear")),
+        "clearAll": str(_("Clear all filters")),
+        "any": str(_("Any")),
+        "close": str(_("Close")),
+        "library": str(_("Library")),
+    }
+    return {"filters": filters, "options": options, "labels": labels}
+
+
+def game_group_contract(user, entity, page_entries, pagination, *,
+                        sort="release_asc", library_only=False):
     """Shape one page of a game group for the API and native clients."""
-    from django.utils.translation import ngettext
-
-    from app.templatetags.app_tags import image_url
-
     attach_card_media(user, page_entries, entity["source"])
     results = [
         _people_credit_contract(entry, entity["source"], user) for entry in page_entries
     ]
     total = pagination["total"]
+    source_name = _game_group_source_label(entity["source"])
+    kind_label = _("Franchise") if entity["kind"] == "franchise" else _("Series")
+    empty_message = _game_group_empty_message(entity, library_only)
+    labels = game_group_labels(empty_message)
     entity_payload = {
         "kind": entity["kind"],
         "source": entity["source"],
@@ -185,19 +271,24 @@ def game_group_contract(user, entity, page_entries, pagination):
         "providerError": entity.get("provider_error", ""),
         "hero": {
             "name": entity["name"],
-            "logoUrl": image_url(settings.IMG_NONE),
+            "logoUrl": "",
             "description": "",
             "founded": "",
-            "mediaLabel": _("Games"),
+            "eyebrow": f"{kind_label} · {source_name}",
+            "mediaLabel": str(_("Games")),
             "titleCount": entity["games_count"],
             "developedCount": None,
             "publishedCount": None,
-            "sourceLabel": "IGDB",
+            "sourceLabel": source_name,
             "websiteUrl": entity["source_url"],
+            "websiteLabel": str(_("View on %(source)s") % {"source": source_name}),
         },
     }
     counts = [
-        {"label": ngettext("%(value)s game", "%(value)s games", total) % {"value": total}},
+        {
+            "label": ngettext("%(value)s game", "%(value)s games", entity["games_count"])
+            % {"value": entity["games_count"]}
+        },
         {
             "label": ngettext(
                 "%(value)s in your library", "%(value)s in your library", entity["library_count"]
@@ -214,6 +305,13 @@ def game_group_contract(user, entity, page_entries, pagination):
         "libraryCount": entity["library_count"],
         "catalogueAvailable": entity["catalogue_available"],
         "counts": counts,
+        "labels": labels,
+        "filterBar": _game_group_filter_bar(sort, library_only),
+        "sort": sort,
+        "libraryOnly": bool(library_only),
+        "resultsLabel": ngettext("%(value)s game", "%(value)s games", total)
+        % {"value": total},
+        "emptyLabel": empty_message,
         "pagination": pagination,
         "titlesTotal": total,
         "titlesNextPage": pagination["next"],
@@ -272,9 +370,24 @@ def game_group_detail(request, kind, source, group_id, name=""):
         entries, _requested_page(request), GAME_GROUP_PAGE_SIZE
     )
     if request.GET.get("format") == "json":
-        return JsonResponse(game_group_contract(request.user, entity, page_entries, pagination))
+        return JsonResponse(game_group_contract(
+            request.user, entity, page_entries, pagination,
+            sort=sort, library_only=library_only,
+        ))
 
     attach_card_media(request.user, page_entries, source)
+    if request.GET.get("fragment") == "1":
+        return render(request, "app/components/game_group_cards.html", {
+            "entries": page_entries,
+            "pagination": pagination,
+            "sort": sort,
+            "library_only": library_only,
+            "game_group_url": request.path,
+        })
+
+    empty_message = _game_group_empty_message(entity, library_only)
+    labels = game_group_labels(empty_message)
+    total = pagination["total"]
     context = {
         "entity": entity,
         "group_kind": kind,
@@ -287,9 +400,17 @@ def game_group_detail(request, kind, source, group_id, name=""):
             ("release_asc", _("Release date (oldest first)")),
             ("release_desc", _("Release date (newest first)")),
             ("title", _("Title (A-Z)")),
+            ("title_desc", _("Title (Z-A)")),
         ],
         "library_only": library_only,
         "catalogue_available": entity["catalogue_available"],
+        "catalogue_notice": labels["catalogueUnavailable"],
+        "empty_message": empty_message,
+        "results_label": ngettext("%(value)s game", "%(value)s games", total)
+        % {"value": total},
+        "game_group_url": request.path,
+        "source_label": _game_group_source_label(source),
+        "game_group_filter_bar": _game_group_filter_bar(sort, library_only),
         "IMG_NONE": settings.IMG_NONE,
         "source": source,
     }

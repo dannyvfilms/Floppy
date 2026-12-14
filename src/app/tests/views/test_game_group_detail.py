@@ -132,6 +132,63 @@ class GameGroupDetailViewTests(TestCase):
         self.assertEqual(
             [entry["media_id"] for entry in response.context["entries"]], ["122"]
         )
+        self.assertContains(response, "1 game")
+        self.assertContains(response, "In your library")
+
+    @patch("app.providers.igdb.game_group_profile")
+    def test_fragment_page_renders_only_catalogue_cards(self, mock_profile):
+        mock_profile.return_value = _profile([
+            _game(1191, "Grand Theft Auto VI", "2026-11-19"),
+            _game(122, "Grand Theft Auto IV", "2008-04-29"),
+        ])
+
+        response = self.client.get(self._url() + "?fragment=1&sort=title_desc")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "app/components/game_group_cards.html")
+        self.assertNotContains(response, "<html")
+        self.assertContains(response, "Grand Theft Auto VI")
+        self.assertContains(response, "Grand Theft Auto IV")
+        first = response.content.decode().index("Grand Theft Auto VI")
+        second = response.content.decode().index("Grand Theft Auto IV")
+        self.assertLess(first, second)
+
+    @patch("app.providers.igdb.game_group_profile")
+    def test_last_card_loads_the_next_page_fragment(self, mock_profile):
+        mock_profile.return_value = _profile([
+            _game(index, f"Game {index:02d}", "2020-01-01") for index in range(1, 62)
+        ])
+
+        response = self.client.get(self._url())
+        content = response.content.decode()
+
+        self.assertEqual(response.context["pagination"]["next"], 2)
+        self.assertEqual(content.count("data-game-group-card"), 60)
+        self.assertIn("fragment=1", content)
+        self.assertIn('hx-trigger="revealed threshold:200px once"', content)
+        self.assertIn("Game 60", content)
+        self.assertNotIn("Game 61", content)
+
+        fragment = self.client.get(self._url() + "?page=2&fragment=1")
+        self.assertTemplateUsed(fragment, "app/components/game_group_cards.html")
+        self.assertContains(fragment, "Game 61")
+        self.assertNotIn("hx-get", fragment.content.decode())
+
+    @patch("app.providers.igdb.game_group_profile")
+    def test_catalogue_hero_uses_shared_island_and_toolbar(self, mock_profile):
+        mock_profile.return_value = _profile([
+            _game(122, "Grand Theft Auto IV", "2008-04-29"),
+        ])
+
+        response = self.client.get(self._url())
+
+        self.assertContains(response, "data-people-hero-root")
+        self.assertContains(response, "data-game-group-card")
+        props = response.context["game_group_filter_bar"]
+        self.assertEqual(props["filters"]["sort"], "release")
+        self.assertEqual(props["filters"]["direction"], "asc")
+        self.assertEqual(props["options"]["statuses"], False)
+        self.assertEqual(props["options"]["sections"][0]["key"], "library")
 
     @patch("app.providers.igdb.game_group_profile")
     def test_unconfigured_provider_still_shows_library_games(self, mock_profile):

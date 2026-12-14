@@ -12,6 +12,8 @@ import { AdaptivePresentationSheet } from '../components/AdaptivePresentationShe
 import { createListTransport } from '../data/listTransport';
 import { loadPersonLists, togglePersonList } from '../surfaces/mediaCardTransport';
 import { PeopleToolbar } from '../../../frontend/ui/PeopleToolbar';
+import { FilterBar } from '../../../frontend/ui/FilterBar';
+import { applyGameGroupFilterIntent, defaultGameGroupFilters } from '../../../frontend/ui/gameGroupFilters';
 import { Screen, Section } from '../components/Screen';
 import { createPeopleTransport } from '../data/peopleTransport';
 import { appendCreditPage, appendTitlesPage, keepLoadedCredits } from '../data/peopleTransportCore';
@@ -25,7 +27,7 @@ export const surface = {
   status: 'in_progress',
   title: 'People, studios and credits',
   where: 'Person and studio pages, watched and filmography credit rails, filter and sort toolbar',
-  note: 'Person and studio pages load /api/v1/people/{source}/{id}/ and /api/v1/studios/{source}/{id}/ (the web profile views as JSON, token or session) and render the shared hero, watched, filmography and studio title rails. Franchise/collection identities load /api/v1/franchises|collections/{source}/{id}/ on the same screen: the studio hero (name only, no logo) plus the full IGDB game catalogue, tracked or not. The filmography toolbar (sort, direction, rated, collected, department, year, genre) re-requests the profile with those filters. Credits arrive 60 at a time; Show more under each grid asks for the next page (section + watched_page / credits_page; game groups use page). Loading, empty, error with retry and signed-out states are real; there is no sample content. Route params: { identity: { kind: "person" | "studio" | "franchise" | "collection", source, personId | studioId | groupId } } (flat params are accepted too). Cast, crew, gallery and extras rails render only when a caller passes them in route params. Browser, iOS and Android runtime passes were not run.',
+  note: 'Person and studio pages load /api/v1/people/{source}/{id}/ and /api/v1/studios/{source}/{id}/ (the web profile views as JSON, token or session) and render the shared hero, watched, filmography and studio title rails. Franchise/collection identities load /api/v1/franchises|collections/{source}/{id}/ on the same screen: the shared StudioHero (name only, no artwork), a catalogue-fallback notice when IGDB is unavailable, the shared FilterBar toolbar (sort, direction, in-your-library) and the full IGDB game catalogue, tracked or not. The filmography toolbar (sort, direction, rated, collected, department, year, genre) re-requests the profile with those filters. Credits arrive 60 at a time; Show more under each grid asks for the next page (section + watched_page / credits_page; game groups send sort, direction and library_only). Loading, empty, error with retry and signed-out states are real; there is no sample content. Route params: { identity: { kind: "person" | "studio" | "franchise" | "collection", source, personId | studioId | groupId } } (flat params are accepted too). Cast, crew, gallery and extras rails render only when a caller passes them in route params. Browser, iOS and Android runtime passes were not run.',
 };
 
 // getState must return the same object every time, or the screen re-renders forever.
@@ -79,12 +81,18 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
     [params?.identity?.kind, params?.identity?.source, params?.identity?.personId,
       params?.identity?.studioId, params?.identity?.groupId, params?.kind, params?.source, params?.personId, params?.studioId, params?.groupId],
   );
+  const isGameGroupIdentity = identity?.kind === 'franchise' || identity?.kind === 'collection';
+  const gameGroupKey = isGameGroupIdentity ? `${identity.kind}:${identity.source}:${identity.groupId}` : '';
   const [profile, setProfile] = useState(params?.profile || null);
   const [mode, setMode] = useState(params?.profile ? 'ready' : 'loading');
   // The provider whose missing credentials caused the error, if the server named one.
   const [errorProvider, setErrorProvider] = useState(null);
   const [error, setError] = useState('');
   const [filters, setFilters] = useState({});
+  const [gameGroupFilterState, setGameGroupFilterState] = useState({ key: '', filters: null });
+  const fallbackGameGroupFilters = useMemo(() => defaultGameGroupFilters(), []);
+  const gameGroupFilters = gameGroupFilterState.key === gameGroupKey && gameGroupFilterState.filters
+    ? gameGroupFilterState.filters : fallbackGameGroupFilters;
   const [attempt, setAttempt] = useState(0);
   const [talentPoll, setTalentPoll] = useState(0);
   const pollState = useRef({ key: '', count: 0, quiet: false });
@@ -131,7 +139,7 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
     const request = identity.kind === 'studio'
       ? transport.loadStudio(identity)
       : identity.kind === 'franchise' || identity.kind === 'collection'
-        ? transport.loadGameGroup(identity)
+        ? transport.loadGameGroup({ ...identity, filters: gameGroupFilters })
         : transport.loadPerson({ ...identity, filters });
     Promise.resolve(request).then(data => {
       if (!active) return;
@@ -146,7 +154,7 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
       setErrorProvider(requestError?.provider || null);
     });
     return () => { active = false; };
-  }, [transport, identity, filters, attempt, talentPoll, params?.profile]);
+  }, [transport, identity, filters, gameGroupFilters, attempt, talentPoll, params?.profile]);
 
   // The server builds play totals in the background on a first visit and says
   // so with talentPending. Ask again a few seconds apart, for about two minutes.
@@ -175,7 +183,7 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
     const generation = loadGeneration.current;
     setLoadingMore(section);
     Promise.resolve(isGameGroup
-      ? transport.loadGameGroup({ ...identity, page: next })
+      ? transport.loadGameGroup({ ...identity, filters: gameGroupFilters, page: next })
       : transport.loadPerson({ ...identity, filters, page: { section, page: next } }))
       .then(data => {
         if (generation !== loadGeneration.current) return;
@@ -186,7 +194,7 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
       .finally(() => {
         if (generation === loadGeneration.current) setLoadingMore('');
       });
-  }, [profile, loadingMore, identity, transport, filters]);
+  }, [profile, loadingMore, identity, transport, filters, gameGroupFilters]);
 
   const openCredit = useCallback(entry => {
     navigate?.('Detail', {
@@ -338,6 +346,17 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
   // grid of games, and no provider logo, so the hero shows the name alone.
   function gameGroupPage(data) {
     const labels = data.labels || {};
+    const toolbar = data.filterBar ? <FilterBar
+      variant="toolbar"
+      showClear={false}
+      filters={gameGroupFilters}
+      options={data.filterBar.options}
+      labels={data.filterBar.labels}
+      palette={common.palette}
+      onChange={intent => setGameGroupFilterState({
+        key: gameGroupKey,
+        filters: applyGameGroupFilterIntent(gameGroupFilters, intent),
+      })} /> : undefined;
     return <PeopleView
       {...common}
       part="full"
@@ -347,10 +366,13 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
       labels={labels}
       filmography={data.titles || []}
       filmographyTotal={data.titlesTotal}
-      creditsTitle={data.entity?.hero?.mediaLabel || 'Games'}
-      creditsSummary={data.counts?.[0]?.label}
+      creditsTitle={data.entity?.hero?.mediaLabel || labels.games || 'Games'}
+      creditsSummary={data.resultsLabel || data.counts?.[0]?.label}
       sourcePlacement="facts"
       showBiography={false}
+      hideArtwork
+      notice={data.catalogueAvailable === false ? labels.catalogueUnavailable || '' : ''}
+      toolbar={toolbar}
       loadingMore={loadingMore}
       onLoadMoreFilmography={data.titlesNextPage ? () => loadMoreCredits('filmography') : undefined}
       onOpenWebsite={openExternal} />;

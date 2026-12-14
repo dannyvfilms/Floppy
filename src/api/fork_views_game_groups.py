@@ -26,7 +26,7 @@ GAME_GROUP_PARAMS = [
         name="sort",
         type=str,
         location=OpenApiParameter.QUERY,
-        description="release_asc (default), release_desc, or title",
+        description="release_asc (default), release_desc, title, or title_desc",
     ),
     OpenApiParameter(
         name="library_only",
@@ -48,7 +48,7 @@ def _game_group_response(request, kind, source, group_id):
     sort = request.query_params.get("sort") or "release_asc"
     if sort not in game_group_views.GAME_GROUP_SORTS:
         return _bad_request(
-            "sort must be one of: release_asc, release_desc, title.",
+            "sort must be one of: release_asc, release_desc, title, title_desc.",
         )
     try:
         page = int(request.query_params.get("page") or 1)
@@ -91,7 +91,10 @@ def _game_group_response(request, kind, source, group_id):
 
     page_entries, pagination = game_group_views.paginate_entries(entries, page, limit)
     return Response(
-        game_group_views.game_group_contract(request.user, entity, page_entries, pagination)
+        game_group_views.game_group_contract(
+            request.user, entity, page_entries, pagination,
+            sort=sort, library_only=library_only,
+        )
     )
 
 

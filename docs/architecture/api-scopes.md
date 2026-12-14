@@ -243,8 +243,9 @@ The IGDB game-group reads (`/franchises/{source}/{group_id}/`,
 one provider entity plus a page of its games — tracked and untracked alike,
 with the viewer's card state on tracked rows. Query params: `page` (default 1),
 `limit` (default 60, max 200), `sort` (`release_asc` default, `release_desc`,
-`title`), and `library_only=true` to keep only tracked games. Responses carry
-`entity` (kind/source/id/name/slug/source_url, catalogue and library counts),
+`title`, `title_desc`), and `library_only=true` to keep only tracked games.
+Responses carry `entity` (kind/source/id/name/slug/source_url, catalogue and
+library counts), localized `labels`, the shared `filterBar` state/options,
 `pagination`, and credit-shaped `results` with shared media cards. Unknown
 groups are 404, bad params 400, and an unconfigured/unavailable IGDB is 502
 naming the provider and its settings path. Reads never write trackers.

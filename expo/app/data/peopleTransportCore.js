@@ -1,5 +1,6 @@
 import { expectObject } from './payloadGuard.js';
 import { createPersonTagActions } from '../../../frontend/ui/personTagsCore.js';
+import { gameGroupQuery } from '../../../frontend/ui/gameGroupFilters.js';
 
 const FILTER_KEYS = ['department', 'year', 'genre', 'implied_genre', 'source', 'rating', 'collection', 'sort', 'direction'];
 
@@ -92,11 +93,13 @@ export function createRemotePeopleActions(request) {
     tagActions({ source, personId }) {
       return createPersonTagActions(request, { source, personId });
     },
-    loadGameGroup({ kind, source, groupId, page }) {
+    loadGameGroup({ kind, source, groupId, page, filters }) {
       const segment = kind === 'collection' ? 'collections' : 'franchises';
+      const query = gameGroupQuery(filters);
+      if (page) query.page = page;
       return request(
         `/api/v1/${segment}/${encodeURIComponent(source)}/${encodeURIComponent(groupId)}/`,
-        { query: page ? { page } : {} },
+        { query },
       ).then(data => expectObject(data, 'The franchise or series'));
     },
   };
