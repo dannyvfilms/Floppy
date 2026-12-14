@@ -125,6 +125,8 @@ function RankedRows({ rows, palette, onSelect, denominator, narrow, testID, limi
     : <View testID={testID}>{items}</View>;
 }
 
+const SECTION_GAP = 22;
+
 export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenItem, renderSheet }) {
   const [contentMode, setContentMode] = useState('overall');
   const [interestMode, setInterestMode] = useState('genres');
@@ -194,9 +196,14 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
       </Text> : null}
     </>,
   };
+  // Columns get an explicit half: left to `flex`, iOS sizes them by their text,
+  // and the longer genre names push Top Interests under the side rail.
+  const paired = width >= 840 && activeContent && activeInterest;
+  const column = width >= 840
+    ? [styles.column, { width: paired ? (width - SECTION_GAP) / 2 : width }] : styles.section;
   return <View testID="stats-rankings" onLayout={event => setWidth(event.nativeEvent.layout.width)}
     style={[styles.sections, width >= 840 && styles.sideBySide]}>
-    {activeContent ? <View style={styles.section}>
+    {activeContent ? <View style={column}>
       <StatisticsSectionHeading title={contentTitle} subtitle="Leaders for this period." singleLine
         icon="trophy" tint={palette.ratingStar} palette={palette}
         menu={modeMenu('top-content', contentTitle, CONTENT_MODES, contentKeys, activeContent, setContentMode)} />
@@ -216,7 +223,7 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
           denominator: activeContent === 'rated' ? null : total,
         })} />
     </View> : null}
-    {activeInterest ? <View style={styles.section}>
+    {activeInterest ? <View style={column}>
       <StatisticsSectionHeading title={interestsTitle} subtitle="What held your attention this period."
         icon="pulse" tint={palette.link} palette={palette}
         menu={modeMenu('top-interests', interestsTitle, data.interestModes, interestKeys, activeInterest, setInterestMode)} />
@@ -244,9 +251,10 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
 }
 
 const styles = StyleSheet.create({
-  sections: { gap: 22, width: '100%' },
+  sections: { gap: SECTION_GAP, width: '100%' },
   sideBySide: { flexDirection: 'row' },
-  section: { flex: 1, minWidth: 0 },
+  section: { minWidth: 0 },
+  column: { minWidth: 0, flexGrow: 0, flexShrink: 0 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   badge: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   headingCopy: { flex: 1, minWidth: 0 },
