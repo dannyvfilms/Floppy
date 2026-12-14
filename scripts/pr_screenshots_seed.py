@@ -19,7 +19,17 @@ from django.urls import NoReverseMatch, reverse
 from django.utils.text import slugify
 from shots_library import build_sample_library
 
-from app.models import PodcastEpisode, PodcastShow, Sources
+from app import statistics_cache
+from app.models import (
+    Item,
+    MediaTypes,
+    Movie,
+    MoviePlay,
+    PodcastEpisode,
+    PodcastShow,
+    Sources,
+    Status,
+)
 
 USERNAME = "shots"
 PASSWORD = "shots-pass-12345"  # noqa: S105 - throwaway local database
@@ -80,7 +90,63 @@ podcast_kwargs = {
     "media_id": podcast_show.podcast_uuid,
     "title": slugify(podcast_show.title),
 }
+# A small, dated media library so Your Media Story has real observations and
+# separate card title/subtitle fields to compare in screenshots.
+today = datetime.now(UTC).date()
+
+
+def story_month_start(offset):
+    """Return the first day of the month ``offset`` months before today."""
+    month_start = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
+    for _ in range(offset - 1):
+        month_start = (month_start - timedelta(days=1)).replace(day=1)
+    return month_start
+
+
+def seed_story_movie(number, keywords, offsets):
+    """Create one manual movie and its dated plays for story screenshots."""
+    item, _ = Item.objects.get_or_create(
+        media_id=f"shots-story-movie-{number}",
+        source=Sources.MANUAL.value,
+        media_type=MediaTypes.MOVIE.value,
+        defaults={
+            "title": f"Story Movie {number}",
+            "image": f"https://image.tmdb.org/t/p/w500/poster-{number}.jpg",
+            "runtime_minutes": 120,
+            "genres": ["Family"],
+            "provider_keywords": keywords,
+            "release_datetime": datetime(2024, 1, 1, tzinfo=UTC),
+        },
+    )
+    movie = Movie.objects.filter(user=user, item=item).first()
+    if movie is None:
+        movie = Movie.objects.create(
+            user=user,
+            item=item,
+            status=Status.COMPLETED.value,
+            progress=1,
+            end_date=datetime.combine(today, datetime.min.time(), tzinfo=UTC),
+        )
+    if MoviePlay.objects.filter(movie=movie).exists():
+        return
+    for offset in offsets:
+        played_at = datetime.combine(
+            story_month_start(offset).replace(day=15),
+            datetime.min.time(),
+            tzinfo=UTC,
+        )
+        MoviePlay.objects.create(movie=movie, end_date=played_at)
+
+
+for number in (1, 2):
+    seed_story_movie(number, [], range(1, 7))
+for number in (3, 4, 5, 6):
+    seed_story_movie(number, ["talking animals"], (1,))
+
+statistics_cache.refresh_statistics_cache(user.id, "Last 12 Months")
+
 paths = {
+    "statistics": resolve("statistics"),
     "home": resolve("home"),
     "providers": resolve("providers"),
     "letterboxd-import": f"{letterboxd_path}?tab=import" if letterboxd_path else None,
