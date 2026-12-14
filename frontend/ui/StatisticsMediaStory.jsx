@@ -1,9 +1,45 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { CARD_GAP, HighlightCard, statisticsCardWidth } from './StatisticsHighlightCard';
+import { Animated, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { SHELF_CARD_WIDTHS } from './HomeShelves';
+import { MediaCard } from './MediaCard';
 import { Rail } from './Rail';
 import { StatisticsSectionHeading } from './StatisticsRankings';
-import { StoryBackdrop } from './StoryBackdrop';
+import { StoryBackdrop } from './DetailBackdrop';
+
+// The one card of the Statistics rows (top cards, Highlights, Your Media Story),
+// so their size, gap, label and outline cannot drift apart.
+export const CARD_GAP = 12;
+
+export function statisticsCardWidth(model, rowWidth) {
+  return Math.min(model.highlightCardWidth || SHELF_CARD_WIDTHS.default, (rowWidth - CARD_GAP) / 2);
+}
+
+// `onOpen` replaces opening the title, for rows where a tap selects the card.
+export function HighlightCard({ item, palette, onSelectHighlight, onOpen, highlighted, width,
+  testID = 'stats-highlight-card' }) {
+  const open = onOpen || (item.href && onSelectHighlight ? () => onSelectHighlight(item) : undefined);
+  const subtitle = [item.metric, item.subtitle].filter(Boolean);
+  const card = {
+    shape: 'poster',
+    mediaType: item.mediaType,
+    image: { src: item.image, source: 'primary' },
+    href: item.href,
+    title: item.title,
+    wrapTitle: true,
+    recommend: !item.href,
+    subtitleAlways: true,
+    highlighted,
+    lines: subtitle.length ? [{
+      clamp: true, dormant: true, parts: subtitle.map(text => ({ text })),
+      tooltip: subtitle.join(' · '),
+    }] : [],
+    cornerChips: [{ kind: 'text', position: 'top-left', text: item.label }],
+  };
+  return <View testID={testID} style={{ width }}>
+    <MediaCard model={card} variant="grid" width={width} readOnly
+      palette={{ ...palette, card: palette.surface }} onOpen={open} />
+  </View>;
+}
 
 const DEFAULT_LABELS = {
   title: 'Your Media Story',
@@ -149,12 +185,10 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
   // screen edges. Wide: a box on the right, from the section top, with the
   // headline beside it. Narrow: a full-width box the headline overlaps only
   // where the art has mostly dissolved.
-  // Web keeps its page gutter (the left side there is the app sidebar). Native
-  // reaches the window edges; a large distance means something permanent sits
-  // beside the page, so stop at the gutter.
-  const gutter = Platform.OS === 'web' && wide ? 32 : 16;
-  const reach = side => (Platform.OS !== 'web' && edges?.[side] >= 0 && edges[side] <= 140
-    ? edges[side] : gutter);
+  // Reach the window edge on each side. A large distance means something
+  // permanent sits beside the page (the web sidebar), so stop at the gutter.
+  const gutter = wide ? 32 : 16;
+  const reach = side => (edges?.[side] >= 0 && edges[side] <= 140 ? edges[side] : gutter);
   const bleedLeft = reach('left');
   const bleedRight = reach('right');
   const sectionWidth = rowWidth || Math.max(width - 32, 1);

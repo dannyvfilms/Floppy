@@ -19,10 +19,9 @@ import { MediaCard } from './MediaCard';
 import { Rail } from './Rail';
 import { statisticsHighlightScope } from './statisticsHighlightScope';
 import { Tooltip } from './controls/Tooltip';
-import { StatisticsMediaStory } from './StatisticsMediaStory';
+import { CARD_GAP, HighlightCard, StatisticsMediaStory, statisticsCardWidth } from './StatisticsMediaStory';
 import { StatisticsRankings, StatisticsSectionHeading } from './StatisticsRankings';
 import { statisticsButtonPalette, StatisticsToolbar } from './StatisticsToolbar';
-import { CARD_GAP, HighlightCard, statisticsCardWidth } from './StatisticsHighlightCard';
 
 const DEFAULT_PALETTE = {
   background: '#18181b',
