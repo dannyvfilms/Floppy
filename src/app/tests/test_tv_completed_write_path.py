@@ -197,7 +197,9 @@ class CompletedShowTests(TestCase):
         """40 and 200 episodes cost the same; it was two queries per episode."""
         small = self._count_for(5)
         large = self._count_for(25)
-        self.assertLessEqual(large - small, 5, (small, large))
+        # The review columns (#2449) widen each Episode row, so SQLite's
+        # parameter limit needs one more insert chunk at 200 episodes.
+        self.assertLessEqual(large - small, 6, (small, large))
         # About 210 at 200 episodes, including the one History refresh after commit.
         self.assertLessEqual(large, 230)
 

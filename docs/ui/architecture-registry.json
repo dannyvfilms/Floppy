@@ -223,6 +223,63 @@
     }
   },
   "universal": {
+    "frontend/ui/ReviewShareFields.jsx": {
+      "components": [
+        "ReviewShareFields"
+      ],
+      "register": "REVIEWS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280x900 and 390x844, dark theme: tracking sheet and review page, private, unlisted and public states, publishing from the note editor (2026-12-14). Light theme not checked."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone 16 Pro simulator: tracking sheet and notes sheet, native visibility menu, saving spoilers from the tracking sheet (2026-12-14)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator or device."
+        }
+      },
+      "design": {
+        "families": [
+          "group"
+        ],
+        "kind": "composition",
+        "reuse": "RowGroup with GroupedSelectRow, GroupedSwitchRow and GroupedRow; no new control"
+      }
+    },
+    "frontend/ui/Reviews.jsx": {
+      "components": [
+        "ReviewList",
+        "ReviewPanel"
+      ],
+      "register": "REVIEWS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280x900 and 390x844, dark theme: profile section, reviews page search, review page controls and remove confirmation (2026-12-14). Light theme not checked."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Web pages only; the Expo app has no public profile screens."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Web pages only; the Expo app has no public profile screens."
+        }
+      },
+      "design": {
+        "families": [
+          "confirmation",
+          "history",
+          "action"
+        ],
+        "kind": "composition",
+        "reuse": "FilterBar toolbar, TextField, HistoryRow, DropdownMenu, Button and ConfirmDialog"
+      }
+    },
     "frontend/ui/StatisticsMediaStory.jsx": {
       "components": [
         "StatisticsMediaStory",
@@ -4656,6 +4713,28 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/systemConfirm.js": {
+      "components": [
+        "hasSystemConfirm",
+        "systemConfirm"
+      ],
+      "purpose": "Web default: ConfirmDialog keeps its own dialog.",
+      "register": "REVIEWS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Sheet confirmation contract tests only."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator or device."
+        }
+      }
+    },
     "frontend/ui/storyBackdropStops.js": {
       "components": [
         "ART_FALL",
@@ -5673,6 +5752,94 @@
     }
   },
   "platform": {
+    "frontend/ui/systemConfirm.web.js": {
+      "kind": "adapter",
+      "register": "REVIEWS",
+      "components": [
+        "systemConfirm"
+      ],
+      "purpose": "Web keeps the app's own confirmation dialog.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Sheet confirmation contract tests only."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on Android."
+        }
+      }
+    },
+    "frontend/ui/systemConfirm.native.js": {
+      "kind": "adapter",
+      "register": "REVIEWS",
+      "components": [
+        "systemConfirm"
+      ],
+      "purpose": "Show a yes/no confirmation with the system alert on iOS and Android.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Expo Go on the iPhone Duo simulator: the notes discard prompt shows the system alert over the dimmed screen; Keep editing keeps the draft and Discard closes (2026-12-14)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator or device."
+        }
+      }
+    },
+    "frontend/ui/shareLink.native.js": {
+      "kind": "adapter",
+      "register": "REVIEWS",
+      "components": [
+        "shareLink"
+      ],
+      "purpose": "Open the system share sheet for a review link on iOS and Android.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone 16 Pro simulator: Share link opens the system share sheet with one link (2026-12-14)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator or device."
+        }
+      }
+    },
+    "frontend/ui/shareLink.web.js": {
+      "kind": "adapter",
+      "register": "REVIEWS",
+      "components": [
+        "shareLink"
+      ],
+      "purpose": "Use the browser share sheet, or copy the link where there is none.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium without a share sheet copied the absolute link and showed \"Link copied\" (2026-12-14). The browser share sheet path was not run."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on Android."
+        }
+      }
+    },
     "frontend/settings/HomeColorInput.native.jsx": {
       "kind": "presentation",
       "components": [
@@ -7183,6 +7350,10 @@
     }
   },
   "web_adapters": {
+    "frontend/ui/mountReviews.js": {
+      "register": "REVIEWS",
+      "purpose": "Django/browser integration for the review list and review page controls: theme tokens, sharing and in-place saving."
+    },
     "frontend/settings/mountHomeScreen.jsx": {
       "register": "SET-HOME",
       "purpose": "Browser adapter for the shared Home screen editor: theme colours, list search and filter-field requests, and the Django form post that saves the page."

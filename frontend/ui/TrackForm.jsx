@@ -14,6 +14,7 @@ import {
   FormTextField,
 } from './MediaCardFormControls';
 import { MarkdownNotes } from './MarkdownNotes';
+import { ReviewShareFields } from './ReviewShareFields';
 import { RatingStars } from './RatingStars';
 import { SelectField } from './SelectField';
 import { TrackTabs, trackTabItems } from './TrackFormTabs';
@@ -199,6 +200,7 @@ export function TrackForm({
   railTabs = false,
   onRetryTabs,
   onTagToggle,
+  onShareLink,
   onTagCreate,
   onArtworkSave,
   onDiscoverToggle,
@@ -528,6 +530,19 @@ export function TrackForm({
     placeholder={labels.notesPlaceholder || 'Add any notes or comments...'}
     grouped={groupedRows} Preview={MarkdownRenderer}
     error={fieldErrors[field.name]} palette={groupedRows ? palette : inputPalette} />);
+  const [shareState, setShareState] = useState('');
+  // Sharing sits right under the note it publishes. The link exists once saved.
+  const sharing = model?.review && notes.length ? <ReviewShareFields key="sharing"
+    visibility={values.review_visibility} spoilers={values.review_contains_spoilers}
+    hasText={Boolean(String(values.notes || '').trim())}
+    onVisibilityChange={next => change('review_visibility', next)}
+    onSpoilersChange={next => change('review_contains_spoilers', next)}
+    onShare={model.review.url && onShareLink ? () => onShareLink(model.review.url)
+      .then(result => setShareState(result === 'copied' ? 'copied' : ''))
+      .catch(() => setShareState('failed')) : undefined}
+    labels={{ ...labels.review, ...(shareState ? { share: shareState === 'copied'
+      ? (labels.review?.copied || 'Link copied') : (labels.review?.shareFailed || "Couldn't share") } : {}) }}
+    disabled={busy} palette={palette} renderPicker={renderSelectPicker} /> : null;
   const deleteButton = model?.deleteAction && onDelete
     ? <Button label={labels.delete} tone="danger-solid" disabled={busy}
       onPress={() => onDelete(values)} palette={palette} /> : null;
@@ -578,6 +593,7 @@ export function TrackForm({
     </View>
       : sidebar ? <View style={styles.grid}>{cells}</View> : cells}
     {notes}
+    {sharing}
     {groupedRows ? entryActions : null}
     {groupedRows ? (sidebar ? groupedFooter : null) : sidebar ? <View style={styles.footer}>
       <View style={styles.footerStart}>{deleteButton}{secondary}</View>

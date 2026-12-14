@@ -907,6 +907,7 @@ Song and podcast episode tracking uses the shared TrackDialog and TrackForm, wit
 - Data: bound note fields and music note handler in `src/app/music_views.py`.
 - Reuse/blockers: text/formatting intent shared; textarea selection and HTML preview need platform implementation/content safety review.
 - Validation targets: `src/app/tests/views/test_music_track_notes.py`; general editor interactions unverified.
+- Published reviews (#2449): the note text stays on its tracker row; visibility, spoiler flag and link id sit beside it. Sharing is owned by REVIEWS.
 
 ### PROGRESS — Adjustment and repeat breakdown
 
@@ -1171,7 +1172,7 @@ Song and podcast episode tracking uses the shared TrackDialog and TrackForm, wit
 - Native ListsPageView/ListCard hide hub metadata only when requested; ListResults uses a desktop-only editor selection trigger and shares its bulk bar with tier view. Native list pins persist per server and user and appear in Sidebar. The shared `MdblistConnect` uses server-provided schedule options and keeps the entered credential local; native ListImportDialog owns transport and link behavior. Web list, import and tier templates retain ownership and existing defaults; retire them after shared adoption and parity. Browser recheck of these fixes pending; iOS and Android not verified. Native readiness: `Primitives`.
 - Purpose/usage: list browser/detail/activity/profile/forms and membership popup.
 - Status: `Legacy`. Manual-list grid/table/tiers and public detail pages use the React alphabet rail (ALPHABET), media cards, `Spinner` and `Button`. List headers, toolbars, tables and editing controls retain legacy ownership; migrate each when edited.
-- Implementation: `src/templates/lists/custom_lists.html`, `list_detail.html`, `user_profile.html`, `list_activity.html`, list grid/form/visibility/membership/table components.
+- Implementation: `src/templates/lists/custom_lists.html`, `list_detail.html`, `user_profile.html`, `list_activity.html`, list grid/form/visibility/membership/table components. Public profiles (#2449) also show a Reviews section, drawn by REVIEWS.
 - Contract: manual/smart/source-backed distinction, search/tags/roles, public/unlisted/private, membership/pins/feed/export/sync and public read-only rendering.
 - Data: `src/lists/views.py`, browse/action/helper views, models/forms; REST parity separately assessed.
 - Reuse/blockers: list card/editor/membership shared; consume canonical media/filter/table systems; collection ownership is separate.
@@ -1838,3 +1839,15 @@ Use `libraryGridLayout` for wrapping poster grids and `shelfCardWidth` for phone
 Chromium desktop and phone component previews cover the grids and shelves. iOS Expo Go covers 16 Pro and Duo cover. Android Expo Go covers API 35. The native previews also cover tracked Library cards. These checks use local data.
 
 **LISTS / PLAYBACK — usable width.** React owns grid metrics in ListResults, LibraryGrid, MediaCardSlot and CollectionBrowser including row shelves. Measure inside the shell after padding on each layout change. Virtualized grids use identical space for column count and card width. Server CSS continues to own browser Library and list grids until their page migration.
+
+### REVIEWS — published reviews and sharing
+
+- Components: `ReviewShareFields` (Visibility, Spoilers, Share link), `ReviewList` (profile section and reviews page with search, type and sort), `ReviewPanel` (owner and reader controls on a review), `shareLink` and `systemConfirm` (`hasSystemConfirm`) adapters; `ReviewList` rows are `HistoryRow` with the toolbar `FilterBar`, and `ReviewPanel` opens `SettingsMenu` with a "more" icon.
+- Consumers: `TrackForm` (web and Expo tracking sheet), the Expo quick notes sheet in `DetailFeatures.jsx`, `ConfirmDialog` discard prompts in the notes, collection copy, rating scale, rating criteria and list form sheets (`systemAlert`), `app/review_detail.html`, `app/reviews_list.html`, `lists/user_profile.html`.
+- Status: `Partial / coexisting`. The review page header and spoiler gate, and the detail notes block, stay server templates; retire them when the review page gets a shared owner.
+- `SettingsMenu` now draws its trigger with `Button iconOnly` (a new 40pt square on both Button adapters) instead of its own painted button. Its gear on the media list keeps the same size and colours, checked in Chromium before and after (2026-12-14); it gains a hover shade on web. The Expo library gear was not re-run.
+- Native readiness: `Primitives`. The shared pieces use React Native primitives; `ReviewShareFields`, share links and discard alerts were run in the iPhone simulators, Android was not run.
+- Carve-out: iOS and Android show discard prompts with the system alert, because a dialog drawn inside a sheet cannot dim its system buttons; web keeps the app dialog.
+- Carve-out: Expo has no public profile screens, so the reviews list and review page are web only; iOS and Android set sharing where notes are written and share the web link.
+- Verification (2026-12-14): web checked in Chromium at desktop and phone widths, dark theme; iPhone 16 Pro simulator checked for the tracking sheet, notes sheet, visibility menu, share sheet and discard prompt; iPhone Duo simulator checked for the discard alert and the wide detail header (`DetailView` puts actions, rating and synopsis beside the poster at 768pt and up, as the web page does); Android not run. Details in the architecture registry.
+
