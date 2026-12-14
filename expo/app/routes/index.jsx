@@ -8,6 +8,7 @@ import ListPreview from './list-preview';
 import RatingPreview from './rating-preview';
 import BrowsePreview from './browse-preview';
 import LibraryPreview from './library-preview';
+import MediaStoryPreview from './media-story-preview';
 import GameGroupPreview from './game-group-preview';
 
 export default function Index() {
@@ -21,6 +22,7 @@ export default function Index() {
   if (['1', 'grouped', 'discover'].includes(process.env.EXPO_PUBLIC_SHEET_PREVIEW)) return <SheetPreview />;
   if (process.env.EXPO_PUBLIC_LIST_PREVIEW === '1') return <ListPreview />;
   if (process.env.EXPO_PUBLIC_LIBRARY_PREVIEW === '1') return <LibraryPreview />;
+  if (process.env.EXPO_PUBLIC_MEDIA_STORY_PREVIEW === '1') return <MediaStoryPreview />;
   if (process.env.EXPO_PUBLIC_GAME_GROUP_PREVIEW) return <GameGroupPreview scene={process.env.EXPO_PUBLIC_GAME_GROUP_PREVIEW} />;
   return process.env.EXPO_PUBLIC_RAIL_PREVIEW === '1' ? <RailPreview /> : <App />;
 }

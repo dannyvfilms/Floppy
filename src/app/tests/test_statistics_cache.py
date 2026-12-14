@@ -667,25 +667,22 @@ class StatisticsAudiobookDayTests(TestCase):
             ).exists(),
         )
 
-    def test_legacy_consumption_keeps_pages_and_listening_apart(self):
-        from app import statistics as stats_module
-
+    def test_range_totals_keep_pages_and_listening_apart(self):
         self._book("ebook2", "ebook", 120)
         audio = self._book("audio4", "audiobook", 300)
         BookListeningSession.objects.create(
             book=audio, session_id="s1", started_at=self.day, minutes=84,
         )
 
-        result = stats_module.get_reading_consumption_stats(
-            {MediaTypes.BOOK.value: Book.objects.filter(user=self.user)},
-            None,
-            None,
-            MediaTypes.BOOK.value,
+        data = statistics_cache.get_statistics_data(
+            self.user, self.day.replace(hour=0), self.day.replace(hour=23),
         )
 
-        self.assertEqual(result["units"]["total"], 120)
-        self.assertEqual(result["listening"]["minutes"], 84)
-        self.assertEqual(result["listening"]["formatted"], "1h 24min")
+        self.assertEqual(data["book_consumption"]["units"]["total"], 120)
+        self.assertEqual(data["book_consumption"]["listening"]["minutes"], 84)
+        self.assertEqual(
+            data["book_consumption"]["listening"]["formatted"], "1h 24min",
+        )
 
 
 class StatisticsMusicDayTests(TestCase):

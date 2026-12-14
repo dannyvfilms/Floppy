@@ -233,15 +233,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium at desktop, tablet and phone widths on a seeded library: story artwork frame, month selection, card sizes matching Highlights, no horizontal overflow. Light theme not checked."
+          "evidence": "Chromium at desktop, tablet and phone widths on a seeded library: story artwork frame, month selection, card sizes matching Highlights, no horizontal overflow. Light theme not checked. For the 2026-12-14 card-field change: Chromium desktop and phone in light and dark showed observation cardTitle/cardSubtitle under the period label."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Expo Go on the iPhone Duo simulator, open and folded: artwork under the side rail, month selection, cards matching Highlights."
+          "evidence": "Expo Go on the iPhone Duo simulator, open and folded: artwork under the side rail, month selection, cards matching Highlights. For the 2026-12-14 card-field change: Expo Go on iPhone 16 Pro through EXPO_PUBLIC_MEDIA_STORY_PREVIEW=1 rendered the real shared component with Talking Animals, Stealth games and Grand Theft Auto VI cardTitle/cardSubtitle fields visible."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Not run on an emulator or device."
+          "evidence": "Not run on an emulator or device for the 2026-12-14 card-field change; JS tests and Expo bundle checks only. An emulator frame captured during review showed another Statistics preview, not this route."
         }
       },
       "design": {

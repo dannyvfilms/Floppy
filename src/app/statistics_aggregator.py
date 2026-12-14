@@ -944,6 +944,41 @@ class _RangeAccumulators:
 # --- Day walk -------------------------------------------------------------
 
 
+def collect_media_story_collector(
+    user,
+    day_list,
+    start_date,
+    end_date,
+    *,
+    build_missing=False,
+    missing_days=None,
+):
+    """Read the day payloads once into a TrendCollector for replay export.
+
+    Uses the same day walk and the same cached day payloads as a Statistics
+    range build, so effective video durations, music rollups and podcast shows
+    enter the snapshot exactly as production discovery sees them.
+    """
+    periods = build_periods(day_list, start_date, end_date)
+    collector = TrendCollector(periods)
+    acc = _RangeAccumulators()
+    acc.trend_collector = collector
+    if missing_days is None:
+        missing_days = []
+    _walk_days(
+        acc,
+        user,
+        day_list,
+        build_missing=build_missing,
+        prebuilt_days=None,
+        build_days=None,
+        clock=_PhaseClock(None),
+        timings=None,
+        missing_days=missing_days,
+    )
+    return collector, missing_days
+
+
 def _walk_days(
     acc,
     user,
@@ -2439,8 +2474,7 @@ def _reading_completions(user, media_type, start_date, end_date):
 
     Returns ``(completed_lengths, completed_datetimes)``.
     """
-    # One finished title per item, dated by its latest completed entry
-    # (same rule as get_reading_consumption_stats).
+    # One finished title per item, dated by its latest completed entry.
     completed_lengths = []
     latest_completed_by_item = {}
     model = apps.get_model("app", media_type)

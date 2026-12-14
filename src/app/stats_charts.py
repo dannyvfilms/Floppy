@@ -8,52 +8,11 @@ import calendar
 import datetime
 from collections import Counter, defaultdict
 
-from app.stats_utils import _localize_datetime
-
 HOUR_NOON = 12  # 24-hour clock hour marking noon, splits am/pm labels
 
 # ---------------------------------------------------------------------------
 # Metric breakdown (rates over time)
 # ---------------------------------------------------------------------------
-
-
-def _compute_metric_breakdown(total_value, datetimes, start_date, end_date):
-    """Return aggregate totals alongside per-year/month/day rates."""
-    breakdown = {
-        "total": total_value,
-        "per_year": 0,
-        "per_month": 0,
-        "per_day": 0,
-    }
-
-    if total_value == 0 or not datetimes:
-        return breakdown
-
-    range_start = start_date or min(datetimes)
-    range_end = end_date or max(datetimes)
-
-    if range_start > range_end:
-        range_start, range_end = range_end, range_start
-
-    range_start = _localize_datetime(range_start)
-    range_end = _localize_datetime(range_end)
-
-    start_date_only = range_start.date()
-    end_date_only = range_end.date()
-
-    total_days = (end_date_only - start_date_only).days + 1
-    if total_days <= 0:
-        total_days = 1
-
-    # Avoid exaggerated projections when the range is shorter than a month/year (e.g., new data)
-    total_years = max(total_days / 365.25, 1)
-    total_months = max(total_days / 30.4375, 1)
-
-    breakdown["per_year"] = total_value / total_years if total_years else total_value
-    breakdown["per_month"] = total_value / total_months if total_months else total_value
-    breakdown["per_day"] = total_value / total_days if total_days else total_value
-
-    return breakdown
 
 
 # ---------------------------------------------------------------------------
