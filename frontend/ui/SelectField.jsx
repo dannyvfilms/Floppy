@@ -1,10 +1,11 @@
 import { actionIcons } from './actionIcons';
+import { Button } from './Button';
 import { Icon } from './Icon';
 import { Title } from './Title';
 import { Modal } from './Modal';
 import { DropdownBackItem, DropdownField, DropdownItem, DropdownMenu } from './DropdownMenu';
 import { dropdownRowLayout, filterDropdownOptions, toggleDropdownSelection } from './dropdownMetrics';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 const defaultPalette = {
@@ -92,17 +93,14 @@ export function SelectField({
   const labelId = id ? `${id}-label` : undefined;
   const triggerLabel = accessibilityLabel || `${label}: ${selectedLabel || placeholder}`;
 
-  function closePicker() {
-    setOpen(false);
-    setLevel('root');
-    setQuery('');
-  }
+  // Every way of closing ends here, so a reopened picker starts at its first level with an empty search.
+  useEffect(() => { if (!open) { setLevel('root'); setQuery(''); } }, [open]);
 
   function choose(option) {
     if (option.disabled) return;
     const next = multiple ? toggleDropdownSelection(selectedValues, option.value) : option.value;
     onChange?.({ target: { name, value: next } });
-    if (!multiple) closePicker();
+    if (!multiple) setOpen(false);
   }
 
   // One layout for every level: the selection gutter is reserved on each row whether or not it is checked,
@@ -118,7 +116,9 @@ export function SelectField({
   const customLevel = hasCustom ? <>
     <DropdownBackItem label={label} palette={colors} onPress={() => setLevel('root')} />
     <DropdownField accessibilityLabel={searchPlaceholder} placeholder={searchPlaceholder}
-      value={query} onChangeText={setQuery} palette={colors} />
+      value={query} onChangeText={setQuery} palette={colors}
+      // The web text field keeps Escape to itself, so the menu's own key handler never hears it from here.
+      onKeyPress={event => { if (event.nativeEvent.key === 'Escape') setLevel('root'); }} />
     <ScrollView keyboardShouldPersistTaps="handled" style={styles.customResults}>
       {customResults.length ? customResults.map(option => row(option, option.value === value))
         : <Text accessibilityRole="text" style={[styles.empty, { color: colors.textMuted }]}>{emptyLabel}</Text>}
@@ -142,8 +142,6 @@ export function SelectField({
       accessibilityHint={labelHidden ? undefined : `Opens ${label} choices`}
       disabled={disabled}
       onPress={() => {
-        setLevel('root');
-        setQuery('');
         if (popover && trigger.current?.measureInWindow) {
           trigger.current.measureInWindow((x, y, width, height) => { setAnchor({ x, y, width, height }); setOpen(true); });
         } else { setAnchor(null); setOpen(true); }
@@ -167,25 +165,35 @@ export function SelectField({
           : <Text style={[styles.chevron, { color: colors.textMuted }]}>▾</Text>)}
     </Pressable>
     {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
-    {popover ? <DropdownMenu open={open} anchor={anchor} palette={colors} closeLabel={defaultLabels.close}
-      estimatedHeight={Math.min(420, options.length * 40 + 8)} onClose={closePicker}
-      onRequestClose={hasCustom && level === 'custom' ? () => setLevel('root') : undefined}>
+    {/* A long list needs the menu's second level and search field, so such a field always uses the menu. */}
+    {popover || hasCustom ? <DropdownMenu open={open} anchor={anchor} closeLabel={defaultLabels.close}
+      // Unanchored, the menu is a dialog: give it the same surface as the other fields' dialogs.
+      palette={popover ? colors : { ...colors, surfaceStrong: colors.surface }}
+      estimatedHeight={Math.min(420, options.length * 40 + 8)} onClose={() => setOpen(false)}
+      // Passed on both levels so one Escape does one thing: without it, the key's release closes the menu that
+      // the same press had just stepped back.
+      onRequestClose={hasCustom ? () => (level === 'custom' ? setLevel('root') : setOpen(false)) : undefined}>
+      {/* Unanchored (the web form), it keeps the title and Close the field's plain dialog has. */}
+      {popover ? null : <View style={styles.dialogHeader}>
+        <Title size="compact" color={colors.text} style={styles.dialogTitle}>{label}</Title>
+        <Button tone="ghost" palette={colors} label={defaultLabels.closeAction}
+          accessibilityLabel={`${defaultLabels.closeAction}: ${label}`} onPress={() => setOpen(false)} />
+      </View>}
       {hasCustom && level === 'custom' ? customLevel : <ScrollView keyboardShouldPersistTaps="handled">{choices}{customRow}</ScrollView>}
-    </DropdownMenu> : <Modal transparent visible={open} animationType="fade"
-      onRequestClose={hasCustom && level === 'custom' ? () => setLevel('root') : closePicker}>
+    </DropdownMenu> : <Modal transparent visible={open} animationType="fade" onRequestClose={() => setOpen(false)}>
       <View style={styles.overlay}>
-        <Pressable accessibilityRole="button" accessibilityLabel={defaultLabels.close} onPress={closePicker} style={styles.backdrop} />
+        <Pressable accessibilityRole="button" accessibilityLabel={defaultLabels.close} onPress={() => setOpen(false)} style={styles.backdrop} />
         <View accessibilityViewIsModal style={[styles.dialog, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={styles.dialogHeader}>
             <Title size="compact" color={colors.text} style={styles.dialogTitle}>{label}</Title>
             <Pressable accessibilityRole="button" accessibilityLabel={`${defaultLabels.closeAction}: ${label}`}
-              onPress={closePicker} style={({ pressed }) => [styles.close, pressed && { opacity: 0.7 }]}>
+              onPress={() => setOpen(false)} style={({ pressed }) => [styles.close, pressed && { opacity: 0.7 }]}>
               <Text style={[styles.closeText, { color: colors.accent }]}>{defaultLabels.closeAction}</Text>
             </Pressable>
           </View>
-          {hasCustom && level === 'custom' ? customLevel : <ScrollView style={styles.options} keyboardShouldPersistTaps="handled">
-            {choices}{customRow}
-          </ScrollView>}
+          <ScrollView style={styles.options} keyboardShouldPersistTaps="handled">
+            {choices}
+          </ScrollView>
         </View>
       </View>
     </Modal>}

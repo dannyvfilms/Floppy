@@ -52,8 +52,8 @@
       "avoid": "Local row borders, raw TextInput or Switch, hand drawn checkmarks"
     },
     "selection": {
-      "choose": "Choose one value with SelectField or GroupedSelectRow. Show the current value before opening. Use DropdownMenu with DropdownItem for commands. Separate destructive commands last.",
-      "check": "Open from the bottom row. Check current and disabled options, keyboard selection, nested Back and returning focus to the same trigger.",
+      "choose": "Choose one value with SelectField or GroupedSelectRow. Show the current value before opening. Use DropdownMenu with DropdownItem for commands. Separate destructive commands last. Follow the menu and selection layout contract in docs/architecture/ui-modernization.md for indicator, icon and trailing slots.",
+      "check": "Open from the bottom row. Check current and disabled options, keyboard selection, nested Back and returning focus to the same trigger. Change and clear the value and confirm no label, icon or menu moves; search to no results and back.",
       "search": ["context menu", "radio", "checkbox", "more", "ellipsis", "sort", "filter"],
       "owners": {
         "frontend/ui/SelectField.jsx": [

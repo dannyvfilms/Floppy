@@ -3,7 +3,7 @@ import {
   BottomSheet, Button, ContentUnavailableView, Host, HStack, Image, List, Menu, NavigationStack, Picker, Text, Toggle, Toolbar, ToolbarItem, useNativeState,
 } from '@expo/ui/swift-ui';
 import {
-  navigationTitle, searchable,
+  labelsHidden, navigationTitle, searchable,
   buttonStyle, font, foregroundStyle, frame, lineLimit, menuActionDismissBehavior, minimumScaleFactor, pickerStyle, tag,
 } from '@expo/ui/swift-ui/modifiers';
 import { filterDropdownOptions } from '../../../frontend/ui/dropdownMetrics';
@@ -59,14 +59,19 @@ function CustomSearchPicker({ label, value, options, onChange, palette, customOp
       <Picker label={label} selection={value} onSelectionChange={onChange} modifiers={[pickerStyle('inline')]}>
         {[...(expanded ? [expanded] : []), ...options].map(option => <Text key={option.value} modifiers={[tag(option.value)]}>{option.label}</Text>)}
       </Picker>
-      <Button label={customLabel} systemImage="chevron.right" onPress={() => setSheet(true)} />
+      {/* No icon: iOS 27 draws a menu item's symbol before its label, which would break the label column, and
+          the ellipsis in the label already says more is coming. Web keeps a trailing chevron. */}
+      <Button label={customLabel} onPress={() => setSheet(true)} />
     </Menu>
     <BottomSheet isPresented={sheet} onIsPresentedChange={open => (open ? setSheet(true) : close())}>
       <NavigationStack>
         <Toolbar>
-          <List modifiers={[navigationTitle(label), searchable(text, { prompt: searchPlaceholder, placement: 'navigationBarDrawer', onChange: setQuery })]}>
+          {/* 'automatic', not 'navigationBarDrawer': the drawer stays hidden on iPhone Duo until the list is pulled
+              down, so the sheet opened with no visible search there. */}
+          <List modifiers={[navigationTitle(label), searchable(text, { prompt: searchPlaceholder, placement: 'automatic', onChange: setQuery })]}>
             {choices.length
-              ? <Picker label={label} selection={value} modifiers={[pickerStyle('inline')]}
+              // The sheet title already names the field, so the picker's own section header is hidden.
+              ? <Picker label={label} selection={value} modifiers={[pickerStyle('inline'), labelsHidden()]}
                 onSelectionChange={next => { onChange(next); close(); }}>
                 {choices.map(option => <Text key={option.value} modifiers={[tag(option.value)]}>{option.label}</Text>)}
               </Picker>
