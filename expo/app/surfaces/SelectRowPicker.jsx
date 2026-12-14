@@ -10,7 +10,8 @@ export function renderSelectRowPicker({ label = 'Calendar Type', value, options,
   return <SelectField label={label} labelHidden value={value} options={options}
     customOptions={customOptions} customLabel={customLabel} searchPlaceholder={searchPlaceholder}
     displayValue={selected?.displayLabel} palette={palette} popover
-    accessibilityLabel={`${label}: ${selected?.label ?? ''}`}
+    // Without a match here (a value from the long list), SelectField names it from `customOptions`.
+    accessibilityLabel={selected ? `${label}: ${selected.label}` : undefined}
     onChange={event => onChange(event.target.value)}
     triggerStyle={{ borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 }}
     triggerTextStyle={{ color: palette.textSecondary, fontSize: 16 }}
