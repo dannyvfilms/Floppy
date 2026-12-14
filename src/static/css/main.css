@@ -10028,6 +10028,143 @@ html[data-viewport-inset] {
 :root {
   --viewport-lvh: 100lvh;
 }
+.floppy-article {
+  max-width: 68ch;
+  font-size: clamp(1rem, 0.96rem + 0.18vw, 1.125rem);
+  line-height: 1.7;
+  color: var(--color-text-secondary);
+  overflow-wrap: break-word;
+}
+.floppy-article > :first-child {
+  margin-top: 0;
+}
+.floppy-article > :last-child {
+  margin-bottom: 0;
+}
+.floppy-article p {
+  margin: 0 0 1.25em;
+}
+.floppy-article h1, .floppy-article h2, .floppy-article h3, .floppy-article h4, .floppy-article h5, .floppy-article h6 {
+  color: var(--color-text);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  margin: 1.6em 0 0.6em;
+}
+.floppy-article h1 {
+  font-size: 1.9em;
+}
+.floppy-article h2 {
+  font-size: 1.55em;
+}
+.floppy-article h3 {
+  font-size: 1.3em;
+}
+.floppy-article h4 {
+  font-size: 1.15em;
+}
+.floppy-article h5 {
+  font-size: 1em;
+}
+.floppy-article h6 {
+  font-size: 0.9em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.floppy-article a {
+  color: var(--color-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+.floppy-article a:hover {
+  color: var(--color-link-hover, var(--color-link));
+}
+.floppy-article strong {
+  color: var(--color-text);
+  font-weight: 700;
+}
+.floppy-article ul, .floppy-article ol {
+  margin: 0 0 1.25em;
+  padding-left: 1.6em;
+}
+.floppy-article ul {
+  list-style-type: disc;
+}
+.floppy-article ol {
+  list-style-type: decimal;
+}
+.floppy-article li {
+  margin: 0.3em 0;
+}
+.floppy-article li > ul, .floppy-article li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0;
+}
+.floppy-article blockquote {
+  margin: 1.5em 0;
+  padding-left: 1em;
+  border-left: 3px solid var(--color-surface-border);
+  color: var(--color-text-muted);
+}
+.floppy-article img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1.5em auto;
+  border-radius: 0.5rem;
+}
+.floppy-article hr {
+  border: 0;
+  border-top: 1px solid var(--color-surface-border);
+  margin: 2em 0;
+}
+.floppy-article code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  background-color: var(--color-surface-dim);
+  color: var(--color-text);
+  padding: 0.15em 0.35em;
+  border-radius: 0.375rem;
+  overflow-wrap: anywhere;
+}
+.floppy-article pre {
+  margin: 1.5em 0;
+  padding: 1em 1.25em;
+  background-color: var(--color-surface-dim);
+  border: 1px solid var(--color-surface-border);
+  border-radius: 0.5rem;
+  overflow-x: auto;
+}
+.floppy-article pre code {
+  background-color: transparent;
+  padding: 0;
+  overflow-wrap: normal;
+}
+.floppy-article .floppy-article-table {
+  overflow-x: auto;
+  margin: 1.5em 0;
+}
+.floppy-article table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.92em;
+  line-height: 1.5;
+}
+.floppy-article th, .floppy-article td {
+  border: 1px solid var(--color-surface-border);
+  padding: 0.55em 0.8em;
+  text-align: left;
+  vertical-align: top;
+}
+.floppy-article th {
+  background-color: var(--color-surface-dim);
+  color: var(--color-text);
+  font-weight: 600;
+}
+.floppy-article del {
+  text-decoration-line: line-through;
+}
 @property --tw-translate-x {
   syntax: "*";
   inherits: false;
@@ -10447,187 +10584,4 @@ html[data-viewport-inset] {
       --tw-content: "";
     }
   }
-}
-
-/*
- * Shared Markdown article typography (#2449): one prose treatment for
- * rendered notes and published reviews. Content flows on the page
- * background at a comfortable reading measure; colours come from the
- * theme tokens so every Floppy theme (light and dark) reads correctly.
- * The renderer in frontend/ui/MarkdownPreview.web.jsx emits bare
- * elements wrapped in .floppy-article; this block styles them.
- */
-.floppy-article {
-  max-width: 68ch;
-  font-size: clamp(1rem, 0.96rem + 0.18vw, 1.125rem);
-  line-height: 1.7;
-  color: var(--color-text-secondary);
-  overflow-wrap: break-word;
-}
-
-.floppy-article > :first-child {
-  margin-top: 0;
-}
-
-.floppy-article > :last-child {
-  margin-bottom: 0;
-}
-
-.floppy-article p {
-  margin: 0 0 1.25em;
-}
-
-.floppy-article h1,
-.floppy-article h2,
-.floppy-article h3,
-.floppy-article h4,
-.floppy-article h5,
-.floppy-article h6 {
-  color: var(--color-text);
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-  margin: 1.6em 0 0.6em;
-}
-
-.floppy-article h1 {
-  font-size: 1.9em;
-}
-
-.floppy-article h2 {
-  font-size: 1.55em;
-}
-
-.floppy-article h3 {
-  font-size: 1.3em;
-}
-
-.floppy-article h4 {
-  font-size: 1.15em;
-}
-
-.floppy-article h5 {
-  font-size: 1em;
-}
-
-.floppy-article h6 {
-  font-size: 0.9em;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.floppy-article a {
-  color: var(--color-link);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  overflow-wrap: anywhere;
-}
-
-.floppy-article a:hover {
-  color: var(--color-link-hover, var(--color-link));
-}
-
-.floppy-article strong {
-  color: var(--color-text);
-  font-weight: 700;
-}
-
-.floppy-article ul,
-.floppy-article ol {
-  margin: 0 0 1.25em;
-  padding-left: 1.6em;
-}
-
-.floppy-article ul {
-  list-style-type: disc;
-}
-
-.floppy-article ol {
-  list-style-type: decimal;
-}
-
-.floppy-article li {
-  margin: 0.3em 0;
-}
-
-.floppy-article li > ul,
-.floppy-article li > ol {
-  margin-top: 0.3em;
-  margin-bottom: 0;
-}
-
-.floppy-article blockquote {
-  margin: 1.5em 0;
-  padding-left: 1em;
-  border-left: 3px solid var(--color-surface-border);
-  color: var(--color-text-muted);
-}
-
-.floppy-article img {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  margin: 1.5em auto;
-  border-radius: 0.5rem;
-}
-
-.floppy-article hr {
-  border: 0;
-  border-top: 1px solid var(--color-surface-border);
-  margin: 2em 0;
-}
-
-.floppy-article code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.88em;
-  background-color: var(--color-surface-dim);
-  color: var(--color-text);
-  padding: 0.15em 0.35em;
-  border-radius: 0.375rem;
-  overflow-wrap: anywhere;
-}
-
-.floppy-article pre {
-  margin: 1.5em 0;
-  padding: 1em 1.25em;
-  background-color: var(--color-surface-dim);
-  border: 1px solid var(--color-surface-border);
-  border-radius: 0.5rem;
-  overflow-x: auto;
-}
-
-.floppy-article pre code {
-  background-color: transparent;
-  padding: 0;
-  overflow-wrap: normal;
-}
-
-.floppy-article .floppy-article-table {
-  overflow-x: auto;
-  margin: 1.5em 0;
-}
-
-.floppy-article table {
-  border-collapse: collapse;
-  width: 100%;
-  font-size: 0.92em;
-  line-height: 1.5;
-}
-
-.floppy-article th,
-.floppy-article td {
-  border: 1px solid var(--color-surface-border);
-  padding: 0.55em 0.8em;
-  text-align: left;
-  vertical-align: top;
-}
-
-.floppy-article th {
-  background-color: var(--color-surface-dim);
-  color: var(--color-text);
-  font-weight: 600;
-}
-
-.floppy-article del {
-  text-decoration-line: line-through;
 }
