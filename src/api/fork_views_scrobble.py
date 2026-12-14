@@ -3,6 +3,7 @@
 # fork_views_tracking.py since it's a public integration surface rather
 # than a web-UI parity mirror. URL wiring lives in fork_urls.py.
 import logging
+import math
 from datetime import UTC
 from functools import partial
 from http import HTTPStatus as HTTP  # noqa: N814
@@ -41,7 +42,12 @@ from app.services.unwatch import retract_watch
 from app.stats_utils import parse_runtime_to_minutes
 from integrations.delivery import get_or_record_atomic_receipt
 from integrations.models import IntegrationToken
-from integrations.webhooks.generic_scrobble import GenericScrobbleProcessor, is_played
+from integrations.webhooks.generic_scrobble import (
+    SCROBBLE_MIN_PROGRESS_MAX,
+    SCROBBLE_MIN_PROGRESS_MIN,
+    GenericScrobbleProcessor,
+    is_played,
+)
 from integrations.webhooks.write_policy import minimum_stop_position_seconds
 
 from . import fork_views_playback
@@ -355,6 +361,31 @@ class CompletionView(drf_views.APIView):
         return response
 
 
+def _parse_min_progress(raw_value):
+    """Parse the optional completion threshold query parameter, or return an error."""
+    if raw_value is None:
+        return None, None
+    try:
+        value = float(raw_value)
+    except (TypeError, ValueError):
+        value = None
+    if (
+        value is None
+        or not math.isfinite(value)
+        or not SCROBBLE_MIN_PROGRESS_MIN <= value <= SCROBBLE_MIN_PROGRESS_MAX
+    ):
+        return None, Response(
+            {
+                "detail": (
+                    f"'min_progress' must be a number from "
+                    f"{SCROBBLE_MIN_PROGRESS_MIN} to {SCROBBLE_MIN_PROGRESS_MAX}."
+                ),
+            },
+            status=HTTP.BAD_REQUEST,
+        )
+    return value, None
+
+
 def _scrobble_request_error(data):
     """Return a 400 Response if the scrobble payload is malformed, else None."""
     action = data.get("action")
@@ -597,6 +628,22 @@ class ScrobbleView(drf_views.APIView):
             "skim floor; 'stop' persists a durable watch/progress update; 'unwatch' "
             "retracts the recorded watch and clears the saved resume position."
         ),
+        parameters=[
+            OpenApiParameter(
+                "min_progress",
+                float,
+                OpenApiParameter.QUERY,
+                required=False,
+                default=90,
+                description=(
+                    "Optional completion threshold percentage from 50 to 100 "
+                    "for 'stop' events. Defaults to 90 when omitted. An explicit "
+                    "'completed' flag still wins, and a supplied threshold "
+                    "without a calculable progress value never falls back to "
+                    "elapsed seconds."
+                ),
+            ),
+        ],
         request={
             "application/json": {
                 "type": "object",
@@ -731,8 +778,13 @@ class ScrobbleView(drf_views.APIView):
             error = _scrobble_request_error(request.data)
             if error:
                 return error
+            min_progress, error = _parse_min_progress(
+                request.query_params.get("min_progress"),
+            )
+            if error:
+                return error
 
-            data = request.data
+            data = {**request.data, "min_progress": min_progress}
             action = data.get("action")
             media_type = data.get("media_type")
             ids = data.get("ids") or {}
@@ -790,7 +842,16 @@ class ScrobbleView(drf_views.APIView):
                     return self._apply_scrobble(request, normalized, address=local)
             return self._apply_scrobble(request, data)
 
-        return execute_with_receipt(request, _execute)
+        raw_min_progress = request.query_params.get("min_progress")
+        receipt_payload = (
+            {
+                "body": request.data,
+                "query": {"min_progress": raw_min_progress},
+            }
+            if raw_min_progress is not None
+            else None
+        )
+        return execute_with_receipt(request, _execute, payload=receipt_payload)
 
     def _apply_verified_episode(self, request, data, address):
         user = request.user
@@ -897,6 +958,7 @@ class ScrobbleView(drf_views.APIView):
             "position_seconds": data.get("position_seconds"),
             "duration_seconds": data.get("duration_seconds"),
             "progress_percent": data.get("progress_percent"),
+            "min_progress": data.get("min_progress"),
             # A pause is never a finished play, whatever the position.
             "completed": False if action == "pause" else data.get("completed"),
             "manual": None if action == "pause" else data.get("manual"),
