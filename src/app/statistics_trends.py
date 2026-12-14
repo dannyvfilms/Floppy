@@ -1787,17 +1787,28 @@ def _choose_representative(candidate, enriched, used_dedup_keys):
 
 
 def _meaningful_weight_map(candidate, config):
+    cached = candidate.get("_meaningful_weights")
+    if cached is not None:
+        return cached
     stats = candidate.get("_contributor_stats") or _contributor_stats(candidate, config)
     meaningful = stats["meaningfulEntries"]
     if meaningful:
-        return {entry["key"]: entry["share"] for entry in meaningful}
-    top_key = stats.get("topKey")
-    if top_key:
-        return {top_key: stats["topShare"]}
-    return {}
+        result = {entry["key"]: entry["share"] for entry in meaningful}
+    else:
+        top_key = stats.get("topKey")
+        result = {top_key: stats["topShare"]} if top_key else {}
+    candidate["_meaningful_weights"] = result
+    return result
 
 
 def _overlap_info(candidate, other, config):
+    cache = candidate.get("_overlap_cache")
+    if cache is None:
+        cache = {}
+        candidate["_overlap_cache"] = cache
+    other_id = id(other)
+    if other_id in cache:
+        return cache[other_id]
     left_w = _meaningful_weight_map(candidate, config)
     right_w = _meaningful_weight_map(other, config)
     common = left_w.keys() & right_w.keys()
@@ -1845,12 +1856,14 @@ def _overlap_info(candidate, other, config):
             factor *= config["penalty_overlap_disguised"]
             tier = "disguised"
         break
-    return {
+    result = {
         "overlap": overlap,
         "penalty": factor,
         "tier": tier,
         "sharedKeys": sorted(common),
     }
+    cache[other_id] = result
+    return result
 
 
 def _selection_factors(
@@ -2646,7 +2659,7 @@ def _choose_templates(candidate, config=None):
             "multiple" if surge and multiple is not None else "titles_duration"
         )
     elif dimension == "diversity":
-        card_subtitle_template = "titles_duration"
+        card_subtitle_template = "titles_only"
     else:
         card_subtitle_template = (
             "share_scope" if share is not None else "duration_compact"
@@ -2970,6 +2983,11 @@ def format_observation_text(observation, duration_format="hours_minutes"):
     verb = _activity_verb(variables)
     past_verb = _activity_past_verb(variables)
     titles_phrase = _titles_phrase(variables)
+    distinct_titles_phrase = ngettext(
+        "%(count)s distinct title",
+        "%(count)s distinct titles",
+        title_count,
+    ) % {"count": title_count}
 
     if observation.get("empty"):
         observation["headline"] = (
@@ -3105,7 +3123,7 @@ def format_observation_text(observation, duration_format="hours_minutes"):
         "media_type_amount": gettext(
             "You spent %(amount)s on %(subjectPhrase)s across %(titlesPhrase)s."
         ),
-        "diversity": gettext("%(count)s distinct titles this %(periodUnit)s."),
+        "diversity": gettext("%(distinctTitlesPhrase)s this %(periodUnit)s."),
         "focus_amount": gettext("You spent %(amount)s on %(subject)s."),
         "count_amount": gettext("You logged %(amount)s of %(subjectPhrase)s."),
     }
@@ -3130,6 +3148,7 @@ def format_observation_text(observation, duration_format="hours_minutes"):
         "count": count_phrase,
         "countPhrase": count_phrase,
         "titlesPhrase": titles_phrase,
+        "distinctTitlesPhrase": distinct_titles_phrase,
         "titleCount": title_count,
         "inactive": inactive,
         "media_count": media_type_count,
@@ -3176,6 +3195,7 @@ def format_observation_text(observation, duration_format="hours_minutes"):
         "count_compact": amount,
         "duration_compact": amount,
         "titles_duration": gettext("%(titlesPhrase)s · %(amount)s") % values,
+        "titles_only": titles_phrase,
         "multiple": gettext("%(multiple)s× typical consumption") % values,  # noqa: RUF001
         "titles": titles_phrase,
     }

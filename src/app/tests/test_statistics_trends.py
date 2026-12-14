@@ -920,6 +920,46 @@ class MediaStoryQualityTests(MediaStoryCase):
             self.assertTrue(observation["cardSubtitle"])
             self.assertRegex(observation["cardSubtitle"], r"\d")
 
+    def test_diversity_copy_counts_distinct_titles_once(self):
+        observation = {
+            "empty": False,
+            "periodId": "2026-04",
+            "periodLabel": "April",
+            "headlineTemplate": "diversity",
+            "subtitleTemplate": "diversity",
+            "cardTitleTemplate": "diversity_title",
+            "cardSubtitleTemplate": "titles_only",
+            "variables": {
+                "periodLabel": "April",
+                "periodUnit": "month",
+                "periodUnitTitle": "Month",
+                "subject": "",
+                "dimension": "diversity",
+                "scopeKind": None,
+                "primaryKind": "movie",
+                "mediaTypes": ["movie"],
+                "mode": "count",
+                "subjectSafe": False,
+                "durationMinutes": 600,
+                "count": 5,
+                "unit": "titles",
+                "sharePct": None,
+                "baselineSharePct": None,
+                "share": None,
+                "baselineShare": None,
+                "multiple": None,
+                "titleCount": 5,
+                "meaningfulTitleCount": 5,
+                "mediaTypeCount": 1,
+                "mediaTypeLabel": "Movie",
+                "contributors": [],
+                "inactiveDays": 0,
+            },
+        }
+        format_observation_text(observation)
+        self.assertEqual(observation["subtitle"], "5 distinct titles this month.")
+        self.assertEqual(observation["cardSubtitle"], "5 movies")
+
     def test_same_title_remake_and_original_keep_separate_identities(self):
         self.make_item(600, "How to Train Your Dragon", "movie", ["Family"])
         self.make_item(700, "How to Train Your Dragon", "movie", ["Family"])
