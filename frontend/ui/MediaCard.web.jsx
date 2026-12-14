@@ -329,7 +329,7 @@ function PinButton({ action }) {
 
 // The hover buttons. Track and list popups still live in the card's Alpine scope
 // (trackOpen, listsOpen) because their server forms close themselves through it.
-function CardOverlay({ actions, host, revealed, labels, onAction }) {
+function CardOverlay({ actions, host, revealed, labels, onAction, onOpen }) {
   const editing = usePageValue(host, (scope) => scope.isOrderEditing);
 
   function run(action) {
@@ -356,7 +356,12 @@ function CardOverlay({ actions, host, revealed, labels, onAction }) {
 
   return <div className={`media-card-overlay absolute inset-0 flex items-center justify-center transition-opacity duration-200 ease-in-out${actions.clickable ? ' pointer-coarse:hidden' : ''}${revealed ? ' opacity-100 pointer-events-auto media-card-overlay-revealed' : ' opacity-0 pointer-events-none'}`}>
     {/* The darkening is a filter on the poster (input.css), not a layer here: a black layer clipped to the rounded corners lets the bright poster show at the anti-aliased edge. */}
-    <a href={actions.href} {...(actions.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className="absolute inset-0 z-0" />
+    {/* The native overlay opens through its onOpen callback; the release's markup
+        uses a card-wide link, so keep the href for keyboard and middle-click and
+        let onOpen take over the plain click. */}
+    <a href={actions.href} {...(actions.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+      className="absolute inset-0 z-0"
+      onClick={onOpen ? (event) => { event.preventDefault(); onOpen(); } : undefined} />
     {!editing && <div className="relative z-10 flex w-full max-w-full flex-wrap items-center justify-center gap-2.5 px-2">
       {actions.items.map((action, index) => action.kind === 'pin' ? <PinButton key={index} action={action} /> : action.kind === 'link'
         ? <a key={index} href={action.href} {...(actions.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})} title={action.title} className={actionClass(action.tone)}><Icon spec={action.icon} className="w-4 h-4" /></a>
@@ -685,8 +690,9 @@ export const MediaCard = React.memo(function MediaCard({
       className="absolute inset-0 h-full w-full object-contain" />
   </span> : <img decoding="sync" loading="lazy" alt={model.title} className={imgClass} style={aspectStyle} src={art.src}
     data-image-source={art.source} {...(model.video ? { 'data-image-fallback': art.fallback, 'data-image-fallback-on-small': 'true' } : {})} />;
-  const bar = model.progressBar;
-  const lineNodes = (model.lines || []).map((line, index) => <Line key={index} line={line} />);
+  const bar = live && 'progressBar' in live ? live.progressBar : model.progressBar;
+  const lineNodes = (((live && 'lines' in live) ? live.lines : model.lines) || [])
+    .map((line, index) => <Line key={index} line={line} />);
   const card = <>
     <div ref={visualRef} className={`media-card-visual relative${quickActive || quickOpen ? ' media-quick-status-active' : ''}`}>
       {model.recommend ? <div className="cursor-pointer">{art.src ? artwork : <div className={imgClass} style={aspectStyle} />}</div> : <a href={model.href} {...(model.boost ? { 'hx-boost': 'true' } : {})} {...(model.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})} onClick={(event) => {
@@ -729,7 +735,7 @@ export const MediaCard = React.memo(function MediaCard({
           style={{ width: `${bar.percent}%` }} />
       </div>}
       {shownActions && !selection?.active && <CardOverlay actions={shownActions} host={host} revealed={revealed}
-        labels={copy} onAction={onAction} />}
+        labels={copy} onAction={onAction} onOpen={onOpen} />}
     </div>
     <div className="media-card-body p-3 bg-card-body">
       {model.subtitleAbove && lineNodes}

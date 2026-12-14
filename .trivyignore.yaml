@@ -1,3 +1,15 @@
-# Reviewed container-scan exceptions (issue #1625). Each entry needs an id,
-# a statement of why it does not apply, and an expiry.
+# Reviewed container-scan exceptions (issue #1625).
+#
+# Every entry needs all three fields and is checked by
+# scripts/tests/test_container_scan_policy.py:
+#   - id: the Trivy vulnerability id
+#   - statement: why it does not apply, or what was reviewed
+#   - expired_at: YYYY-MM-DD; Trivy stops ignoring the entry after this date and
+#     the policy test rejects an entry that is already expired.
+#
+# Example:
+#   vulnerabilities:
+#     - id: CVE-0000-0000
+#       statement: "Not reachable: the affected library is not loaded at runtime."
+#       expired_at: "2027-01-31"
 vulnerabilities: []

@@ -452,6 +452,10 @@ export function DetailChildren({
   variant,
   showHeading = true,
   onOrderChange,
+  sortOptions,
+  sort,
+  direction,
+  onSortChange,
   onOpenSeason,
   onOpenChild,
   onOpenHistory,
@@ -465,8 +469,10 @@ export function DetailChildren({
   const copy = { ...DEFAULT_LABELS, ...(labels || {}) };
   const colors = mergePalette(palette);
   const [revealed, setRevealed] = useState({});
-  const episodes = sortedRows(model?.episodes, order);
-  const issues = sortedRows(model?.issues, order);
+  // A server sort (issue #1958) arrives already ordered globally;
+  // re-sorting the loaded page by number would undo it.
+  const episodes = onSortChange ? (model?.episodes || []) : sortedRows(model?.episodes, order);
+  const issues = onSortChange ? (model?.issues || []) : sortedRows(model?.issues, order);
   const seasons = model?.seasons || [];
   const kind = model?.kind === 'comic' ? 'issue' : 'episode';
   const rows = kind === 'issue' ? issues : episodes;
@@ -488,7 +494,7 @@ export function DetailChildren({
           <Text style={[styles.count, { color: colors.textMuted }]}>{rows.length}</Text>
         </View>
         <View style={styles.toolbarActions}>
-          {onOrderChange ? <Button
+          {onOrderChange && !onSortChange ? <Button
             label={order === 'desc' ? copy.newestFirst : copy.oldestFirst}
             accessibilityLabel={copy.toggleOrder} tone="surface" size="sm"
             palette={colors.button} onPress={onOrderChange} /> : null}
@@ -497,6 +503,20 @@ export function DetailChildren({
             tone="surface" size="sm" palette={colors.button}
             onPress={() => onToggleObfuscation?.(!obfuscation.active)} /> : null}
         </View>
+      </View> : null}
+      {sortOptions?.length && onSortChange ? <View style={styles.sortRow}>
+        {sortOptions.map(option => {
+          const active = sort === option.value;
+          const nextDirection = active ? (direction === 'desc' ? 'asc' : 'desc') : (option.direction || 'asc');
+          return <Pressable key={option.value} accessibilityRole="button"
+            accessibilityLabel={option.label} accessibilityState={{ selected: active }}
+            onPress={() => onSortChange(option.value, nextDirection)}
+            style={[styles.sortChip, { backgroundColor: active ? colors.accentStrong : colors.surfaceStrong, borderColor: colors.surfaceBorder }]}>
+            <Text style={[styles.sortChipText, { color: active ? colors.accentContrast : colors.text }]}>
+              {option.label}{active ? (direction === 'desc' ? ' ↓' : ' ↑') : ''}
+            </Text>
+          </Pressable>;
+        })}
       </View> : null}
       {rows.length ? rows.map((item, index) => {
         const key = item.key || item.number || index;
@@ -549,6 +569,9 @@ const styles = StyleSheet.create({
   heading: { fontSize: 17, fontWeight: '600' },
   count: { fontSize: 12, fontWeight: '600' },
   toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },
+  sortRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sortChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, minHeight: 36, justifyContent: 'center' },
+  sortChipText: { fontSize: 13, fontWeight: '500' },
   toolbarActions: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   season: { borderWidth: 1, borderRadius: 10, padding: 12, gap: 8 },
   seasonMain: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },

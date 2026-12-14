@@ -1742,6 +1742,7 @@ else:
     CELERY_IMPORTS = (
         "app.tasks_game_groups",
         "integrations.tasks._change_log",
+        "integrations.tasks._jellyfin_collection",
         "integrations.tasks._jellyfin_pull",
         "integrations.tasks._koito",
         "integrations.tasks._lastfm",

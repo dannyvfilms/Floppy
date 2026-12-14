@@ -58,9 +58,6 @@ export function Rail({
   getItemWidth,
   itemGap = 16,
   endPadding = 8,
-  // Inset around the scroller content (e.g. so a selected card's outline at
-  // the row's ends is not clipped by the scroll bounds).
-  contentPadding = 0,
   // Card index to scroll into view once on mount (parent remounts via key
   // to re-apply it for a new scope).
   initialScrollIndex = 0,
@@ -159,10 +156,10 @@ export function Rail({
       ? items.slice(0, initialScrollIndex).reduce((sum, item) => sum + getItemWidth(item) + itemGap, 0)
       : initialScrollIndex * (itemWidth + itemGap);
     const node = resolvedScrollRef.current;
-    if (node?.scrollTo) node.scrollTo({ x: contentPadding + widths, y: 0, animated: false });
-    else if (node?.scrollToOffset) node.scrollToOffset({ offset: contentPadding + widths, animated: false });
+    if (node?.scrollTo) node.scrollTo({ x: widths, y: 0, animated: false });
+    else if (node?.scrollToOffset) node.scrollToOffset({ offset: widths, animated: false });
     initialScrollDone.current = true;
-  }, [initialScrollIndex, itemWidth, itemGap, getItemWidth, items, contentPadding, resolvedScrollRef]);
+  }, [initialScrollIndex, itemWidth, itemGap, getItemWidth, items, resolvedScrollRef]);
 
   function handleContentSizeChange(content) {
     const next = { ...metricsRef.current, content };
@@ -266,12 +263,7 @@ export function Rail({
         onScroll={handleScroll}
         onContentSizeChange={handleContentSizeChange}
         onLayout={handleLayout}
-        contentContainerStyle={[styles.scroller, {
-          gap: itemGap,
-          paddingTop: contentPadding,
-          paddingLeft: contentPadding,
-          paddingRight: endPadding + contentPadding,
-        }]}>
+        contentContainerStyle={[styles.scroller, { gap: itemGap, paddingRight: endPadding }]}>
         {items.map((item, index) => <View key={keys[index]} style={[styles.item, { width: getItemWidth ? getItemWidth(item) : itemWidth }]}>
           {index < mountedCards ? renderItem?.(item, index) : null}
         </View>)}

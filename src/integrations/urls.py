@@ -174,6 +174,7 @@ urlpatterns = [
     ),
     path("import/tvtime", views.import_tvtime, name="import_tvtime"),
     path("import/wetrakr", views.import_wetrakr, name="import_wetrakr"),
+    path("import/letterboxd", views.import_letterboxd, name="import_letterboxd"),
     path(
         "import/wetrakr/account",
         views.import_wetrakr_account,
@@ -394,6 +395,7 @@ urlpatterns = [
     ),
     path("import/koito/poll", views.poll_koito_manual, name="poll_koito_manual"),
     path("export/csv", views.export_csv, name="export_csv"),
+    path("export/portable", views.export_portable, name="export_portable"),
     path(
         "export/csv/letterboxd",
         views.export_csv_letterboxd,

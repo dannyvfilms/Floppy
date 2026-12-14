@@ -75,6 +75,7 @@ from app.activity_builders import (
 )
 from app.bulk_action_views import (
     bulk_collection_quick_add,
+    bulk_delete,
     bulk_show_plays_start,
     bulk_show_plays_status,
     bulk_status_update,
@@ -512,6 +513,7 @@ def home(request):
 
         deferred_groups = [
             {
+                "key": group.get("key"),
                 "media_type": group["media_type"],
                 "label": group["label"],
                 "icon_svg": group["icon_svg"],
@@ -915,12 +917,48 @@ def progress_edit(request, media_type, instance_id):
 
     context = {
         "media": media,
+        "library_card": request.POST.get("library_card") == "1",
     }
-    return render(
+    response = render(
         request,
         "app/components/progress_changer.html",
         context,
     )
+    # Tell every React card for this item its new status, so a Home or library
+    # card's chip follows the quick update without a page reload. Library
+    # cards also get their refreshed progress bar and lines.
+    from app.card_events import add_card_update
+    from app.card_surfaces import card_context
+
+    extra = None
+    if request.POST.get("library_card") == "1" and media_type in {
+        MediaTypes.TV.value,
+        MediaTypes.SEASON.value,
+    }:
+        card_ctx = card_context(
+            {
+                "user": request.user,
+                "request": request,
+                "csrf_token": get_token(request),
+            },
+            "library",
+            {
+                "media": media,
+                "item": media.item,
+                "title": media.item,
+                "card_media_type": media_type,
+                "image_override": getattr(media, "card_image_override", None)
+                or media.item.image,
+                "image_source": getattr(media, "card_image_source", None) or "primary",
+                "enable_bulk_select": True,
+            },
+        )
+        card_model = (card_ctx.get("react_props") or {}).get("model") or {}
+        extra = {
+            "progressBar": card_model.get("progressBar"),
+            "lines": card_model.get("lines"),
+        }
+    return add_card_update(response, media.item, media, request.user, extra)
 
 
 @login_not_required
@@ -2147,6 +2185,7 @@ __all__ = [
     "artist_save",
     "artist_track_modal",
     "bulk_collection_quick_add",
+    "bulk_delete",
     "bulk_episode_tracking",
     "bulk_music_tracking",
     "bulk_show_plays_start",

@@ -479,6 +479,54 @@ def _paginate_detail_episodes(
     return list(page_obj.object_list), load_more
 
 
+def sort_detail_episodes(request, episodes, *, media_type):
+    """Order provider episode/issue dicts by the requested child sort.
+
+    Returns ``(rows, context)`` where context carries the advertised
+    ``episode_sort_options`` plus the resolved sort/direction for the
+    template form. With no sort requested the provider's canonical
+    order is kept untouched (alternate episode orders included); an
+    unsupported sort falls back to episode number. Sorting happens
+    before pagination so a multi-page list is ordered globally, and
+    the load-more querystring (built from the request GET) carries
+    the sort to the next batch.
+    """
+    from django.utils.translation import gettext_lazy
+
+    from app.library_query.sorts import (
+        CHILD_CATALOG_SORT_KEYS,
+        child_sort_options,
+        resolve_child_sort,
+        sort_child_dicts,
+    )
+
+    is_comic = media_type == "comic"
+    options = child_sort_options(
+        CHILD_CATALOG_SORT_KEYS,
+        media_type=media_type,
+        number_label=gettext_lazy("Issue Number") if is_comic else gettext_lazy("Episode Number"),
+        release_label=gettext_lazy("Release Date") if is_comic else gettext_lazy("Air Date"),
+    )
+    context = {
+        "episode_sort_options": options,
+        "episode_sort": "",
+        "episode_direction": "",
+    }
+    sort_param = request.GET.get("episode_sort") or request.GET.get("sort")
+    if not sort_param:
+        return episodes, context
+    sort_key, direction = resolve_child_sort(
+        sort_param,
+        request.GET.get("episode_direction") or request.GET.get("direction"),
+        CHILD_CATALOG_SORT_KEYS,
+        default_key="number",
+        default_direction="asc",
+    )
+    context["episode_sort"] = sort_key
+    context["episode_direction"] = direction
+    return sort_child_dicts(episodes, sort_key, direction), context
+
+
 def _normalize_detail_episode_actions(episodes):
     """Ensure detail-page episode dicts default to enabled actions unless disabled."""
     normalized_episodes = []

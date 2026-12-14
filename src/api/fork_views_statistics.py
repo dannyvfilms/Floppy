@@ -20,6 +20,11 @@ from app import statistics_views as web_statistics
 from app.models import MediaTypes
 from app.statistics_goal_cards import build_goal_cards
 from app.statistics_insights import build_insights
+from app.statistics_scope import (
+    InvalidStatisticsMediaTypeError,
+    resolve_statistics_media_type,
+    scope_statistics_data,
+)
 from app.statistics_views import (
     _get_predefined_range_date_strings,
     _identify_predefined_range,
@@ -36,6 +41,7 @@ from users.models import (
 )
 
 from .fork_views_history import django_request
+from .schema import STATISTICS_MEDIA_TYPE_PARAM
 
 logger = logging.getLogger(__name__)
 
@@ -181,7 +187,29 @@ def _media_type_gate(user):
     }
 
 
-def _comparison_block(request, data, start_date, end_date, range_name):
+def _scoped_top_talent(user, start_date, end_date, media_type):
+    """Re-aggregate talent for one type, as the page's filtered section does.
+
+    The published range payload stores one cross-type talent rollup, so it is
+    rebuilt from the same source the Statistics page uses rather than filtered
+    from truncated top-N lists. Types without cast or crew have no talent.
+    """
+    from app.statistics_aggregator import _empty_top_talent_payload
+    from app.statistics_talent import TALENT_MEDIA_TYPES, _aggregate_top_talent
+
+    sort_by = getattr(user, "top_talent_sort_by", "plays")
+    if media_type not in TALENT_MEDIA_TYPES:
+        return _empty_top_talent_payload(sort_by=sort_by)
+    return _aggregate_top_talent(
+        user,
+        start_date,
+        end_date,
+        media_type=media_type,
+        is_all_time=start_date is None and end_date is None,
+    )
+
+
+def _comparison_block(request, data, start_date, end_date, range_name, media_type=None):
     """Return the Compare-to section: options plus per-type deltas."""
     web = web_statistics
     requested = request.GET.get("compare")
@@ -208,6 +236,12 @@ def _comparison_block(request, data, start_date, end_date, range_name):
             compare_end,
             range_name=_identify_predefined_range(compare_start, compare_end),
         )
+        if media_type:
+            comparison_minutes = {
+                key: value
+                for key, value in comparison_minutes.items()
+                if key == media_type
+            }
     current_tooltip, compare_tooltip = web._get_statistics_card_tooltip_labels(
         range_name,
         selected,
@@ -271,6 +305,7 @@ class StatisticsOverviewView(drf_views.APIView):
     @extend_schema(
         operation_id="getStatisticsOverview",
         parameters=[
+            STATISTICS_MEDIA_TYPE_PARAM,
             OpenApiParameter("start_date", str),
             OpenApiParameter("end_date", str),
             OpenApiParameter(
@@ -283,6 +318,15 @@ class StatisticsOverviewView(drf_views.APIView):
     )
     def get(self, request):
         """Return statistics for the date range (default: user's preference)."""
+        try:
+            media_type = resolve_statistics_media_type(
+                request.query_params.get("media_type")
+            )
+        except InvalidStatisticsMediaTypeError as exc:
+            return Response(
+                {"detail": exc.detail, "valid_values": exc.valid_values},
+                status=HTTP.BAD_REQUEST,
+            )
         start_date, end_date, range_name, error = _resolve_range(request)
         if error:
             return error
@@ -293,6 +337,15 @@ class StatisticsOverviewView(drf_views.APIView):
             range_name=range_name,
         )
         building = bool(data.pop("statistics_building", False))
+        if media_type:
+            data = scope_statistics_data(data, media_type)
+            # A range with no snapshot yet is served empty while it builds;
+            # leave talent empty too instead of scanning the library inline.
+            data["top_talent"] = (
+                {} if building else _scoped_top_talent(
+                    request.user, start_date, end_date, media_type
+                )
+            )
         from app import statistics_sync
 
         entry = statistics_sync.load_snapshot_meta(request.user.id, range_name) if range_name else None
@@ -303,8 +356,15 @@ class StatisticsOverviewView(drf_views.APIView):
             start_date,
             end_date,
             range_name,
+            media_type=media_type,
         )
-        goals = build_goal_cards(data, request.user, start_date, end_date)
+        goals = build_goal_cards(
+            data,
+            request.user,
+            start_date,
+            end_date,
+            media_types=[media_type] if media_type else None,
+        )
         public_cards = [*goals["all"], *goals["mediumByType"].values(), *goals["memories"]["all"]]
         for groups in (goals["byType"], goals["candidatesByType"], goals["genresByType"], goals["memories"]["byType"]):
             for cards in groups.values():

@@ -5,6 +5,7 @@ from django.urls import path, re_path
 from . import (
     fork_views,
     fork_views_calendar,
+    fork_views_capabilities,
     fork_views_collection,
     fork_views_consumption_batch,
     fork_views_detail,
@@ -78,6 +79,7 @@ priority_urlpatterns = [
 ]
 
 urlpatterns = [
+    path("capabilities/", fork_views_capabilities.CapabilitiesView.as_view(), name="api_capabilities"),
     path("floppy/<str:kind>/<uuid:public_id>/", fork_views_identity.FloppyIdentityView.as_view(), name="api_floppy_identity"),
     path("floppy/<str:kind>/<uuid:public_id>/fields/<str:field>/", fork_views_metadata.FloppyMetadataFieldView.as_view(), name="api_floppy_metadata_field"),
     path("floppy/<str:kind>/<uuid:public_id>/link/", fork_views_identity.FloppyRelationshipView.as_view(),
@@ -131,6 +133,11 @@ urlpatterns = [
         r"^library/bulk/tags/?$",
         fork_views_library.LibraryBulkTagView.as_view(),
         name="api_library_bulk_tags",
+    ),
+    re_path(
+        r"^library/bulk/delete/?$",
+        fork_views_library.LibraryBulkDeleteView.as_view(),
+        name="api_library_bulk_delete",
     ),
     re_path(
         r"^library/bulk/video-game/?$",
@@ -288,6 +295,16 @@ urlpatterns = [
         r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/(?P<season_number>\d+)/progress-card/?$",
         fork_views_detail.MediaSeasonProgressCardView.as_view(),
         name="api_media_season_progress_card",
+    ),
+    re_path(
+        r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/rewatch/?$",
+        fork_views_detail.MediaRewatchView.as_view(),
+        name="api_media_rewatch",
+    ),
+    re_path(
+        r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/(?P<season_number>\d+)/rewatch/?$",
+        fork_views_detail.MediaSeasonRewatchView.as_view(),
+        name="api_media_season_rewatch",
     ),
     re_path(
         r"^media/(?P<media_type>[^/]+)/(?P<source>[^/]+)/(?P<media_id>[^/]+)/collect/?$",
@@ -675,6 +692,11 @@ urlpatterns = [
         name="api_list_smart_sync",
     ),
     re_path(
+        r"^lists/(?P<list_id>\d+)/sort-default/?$",
+        fork_views_lists.ListSortDefaultView.as_view(),
+        name="api_list_sort_default",
+    ),
+    re_path(
         r"^lists/(?P<list_id>\d+)/collaborators/?$",
         fork_views_lists.ListCollaboratorsView.as_view(),
         name="api_list_collaborators",
@@ -1051,6 +1073,11 @@ urlpatterns = [
         name="api_export_csv",
     ),
     re_path(
+        r"^export/portable/?$",
+        fork_views_integrations.ExportPortableView.as_view(),
+        name="api_export_portable",
+    ),
+    re_path(
         r"^export/template/?$",
         fork_views_integrations.ExportTemplateView.as_view(),
         name="api_export_template",
@@ -1074,6 +1101,11 @@ urlpatterns = [
         r"^scrobble/?$",
         fork_views_scrobble.ScrobbleView.as_view(),
         name="api_scrobble",
+    ),
+    re_path(
+        r"^scrobble/completions/v1/?$",
+        fork_views_scrobble.CompletionView.as_view(),
+        name="api_scrobble_movie_completion_v1",
     ),
     re_path(
         r"^statistics/overview/?$",

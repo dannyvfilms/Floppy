@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { CollectionGroup, CollectionRow, CollectionTextRow, separatorStyle } from './CollectionCopies';
+import { RowGroup, GroupedRow, GroupedTextRow, separatorStyle } from './GroupedRows';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 import { NumberInput, NumberStepper } from './NumberPickerRow';
 import { useInlineNumbers } from './inlineNumbers';
 import { RatingSheet } from './RatingSheet';
+import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { ReorderList } from './ReorderList';
 import { systemFillColor } from './separatorColor';
 import {
@@ -29,11 +30,17 @@ const DEFAULT_LABELS = {
   moveDown: 'Move to higher weight',
   remove: 'Remove criterion',
   save: 'Save',
-  saving: 'Saving',
+  saving: 'Saving…',
+  deleting: 'Deleting…',
   cancel: 'Cancel',
   close: 'Close',
   delete: 'Delete Rating Scale',
   deleteHint: 'Ratings already saved with this scale keep their scores.',
+  deleteMessage: 'Delete this rating scale? Ratings already saved with this scale keep their scores.',
+  discardTitle: 'Discard changes?',
+  discardMessage: 'Your changes have not been saved.',
+  discardConfirm: 'Discard Changes',
+  keepEditing: 'Keep Editing',
 };
 
 // Creates or edits a named rating scale. Criteria sit in weight tiers (Weight 1, Weight 2, ...): the tier a
@@ -41,20 +48,64 @@ const DEFAULT_LABELS = {
 // arrows to move a criterion to the next tier. Minimum and maximum use the date picker's number controls.
 // Props only: the adapter owns the draft, saving and deleting.
 export function RatingScaleEditor({
-  open, draft, onChange, onSave, onClose, onDelete, busy = false, error = '', palette,
-  labels: suppliedLabels, renderWheel,
+  open, draft, onChange, onSave, onClose, onDelete, busy = false, pendingAction: suppliedPendingAction = null, error = '', palette,
+  labels: suppliedLabels, renderWheel, renderSheet,
 }) {
   const labels = { ...DEFAULT_LABELS, ...suppliedLabels };
   const [picker, setPicker] = useState(null);
   const [checked, setChecked] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const inline = useInlineNumbers();
+  // Which mutation is running, if any. `pendingAction` is the canonical prop
+  // so save and delete never appear to be each other; the legacy boolean
+  // `busy` keeps reading as a save in flight.
+  const pendingAction = suppliedPendingAction ?? (busy ? 'save' : null);
+  const saving = pendingAction === 'save';
+  const deleting = pendingAction === 'delete';
+  // Dirty baseline: the draft as it stood when the editor opened, in the
+  // fields the payload carries. The adapter owns the draft and this sheet
+  // stays mounted between openings, so capture on the open transition;
+  // reverting every field (or removing an added criterion) is clean again.
+  const baselineRef = useRef(null);
+  const snapshotOf = current => current ? JSON.stringify({
+    name: current.name, tiers: current.tiers,
+    criteria: (current.criteria || []).map(criterion => [criterion.id, criterion.name, criterion.min, criterion.max, criterion.weight]),
+  }) : '';
+  if (!open || !draft) baselineRef.current = null;
+  // A delete that settles without closing the editor failed (success closes
+  // the editor in the consumer); drop the confirmation so the error shows,
+  // exactly as the list editor does.
+  const wasDeletingRef = useRef(false);
+  useEffect(() => {
+    if (deleting) wasDeletingRef.current = true;
+    if (wasDeletingRef.current && !deleting) {
+      wasDeletingRef.current = false;
+      setConfirmDelete(false);
+    }
+  }, [deleting]);
   if (!draft) return null;
+  // Capture on the first open render (the list editor's baseline pattern).
+  if (baselineRef.current === null) baselineRef.current = snapshotOf(draft);
+  const dirty = baselineRef.current !== null && snapshotOf(draft) !== baselineRef.current;
+  // Every dismissal route (toolbar Cancel, close, rail close, swipe, Back,
+  // Escape, backdrop) comes through here: pending mutations are never
+  // interrupted, a dirty draft asks first, a clean draft closes at once.
+  function requestClose() {
+    if (pendingAction) return;
+    if (dirty) {
+      setDiscardOpen(true);
+      return;
+    }
+    onClose?.();
+  }
   const errors = checked ? validateDraft(draft) : {};
   const tiers = groupByTier(draft.criteria, draft.tiers);
   const fill = systemFillColor() || palette.surfaceStrong;
   const edit = (id, changes) => onChange(updateCriterion(draft, id, changes));
 
   function save() {
+    if (pendingAction) return;
     setChecked(true);
     if (Object.keys(validateDraft(draft)).length) return;
     onSave(draft);
@@ -129,22 +180,33 @@ export function RatingScaleEditor({
     </View>;
   };
 
-  return <RatingSheet open={open} palette={palette} onClose={onClose} closeLabel={labels.close}
+  return <RatingSheet renderSheet={renderSheet} open={open} palette={palette} onClose={onClose}
+    onRequestClose={requestClose} dismissGuarded={dirty || Boolean(pendingAction)} closeLabel={labels.close}
     title={draft.id ? labels.editTitle : labels.newTitle} subtitle={labels.subtitle}
-    primaryLabel={busy ? labels.saving : labels.save} onPrimary={save} primaryBusy={busy} cancelLabel={labels.cancel}
+    primaryLabel={labels.save} primaryPendingLabel={labels.saving} onPrimary={save} primaryBusy={saving}
+    primaryDisabled={Boolean(pendingAction)} cancelLabel={labels.cancel}
     danger={draft.id && onDelete ? <View style={styles.deleteBlock}>
-      <CollectionGroup palette={palette}>
-        <CollectionRow key="delete" label={labels.delete} tone="danger" palette={palette} onPress={busy ? undefined : onDelete} />
-      </CollectionGroup>
+      <RowGroup palette={palette}>
+        <GroupedRow key="delete" label={labels.delete} tone="danger" palette={palette}
+          onPress={pendingAction ? undefined : () => setConfirmDelete(true)} />
+      </RowGroup>
       <Text style={[styles.hint, { color: palette.textMuted }]}>{labels.deleteHint}</Text>
+      <ConfirmDialog visible={confirmDelete} title={labels.delete}
+        message={labels.deleteMessage} confirmLabel={labels.delete} cancelLabel={labels.cancel}
+        busy={deleting} palette={palette} onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => { if (!pendingAction) onDelete?.(); }} />
     </View> : null}>
-    <CollectionGroup palette={palette}>
-      <CollectionTextRow key="name" label={labels.name} value={draft.name} placeholder={labels.namePlaceholder}
+    <ConfirmDialog visible={discardOpen} title={labels.discardTitle}
+      message={labels.discardMessage} confirmLabel={labels.discardConfirm} cancelLabel={labels.keepEditing}
+      palette={palette} onCancel={() => setDiscardOpen(false)}
+      onConfirm={() => { setDiscardOpen(false); onClose?.(); }} />
+    <RowGroup palette={palette}>
+      <GroupedTextRow key="name" label={labels.name} value={draft.name} placeholder={labels.namePlaceholder}
         error={errors.name} palette={palette} onChangeText={name => onChange({ ...draft, name })} />
-    </CollectionGroup>
+    </RowGroup>
     {error ? <Text accessibilityRole="alert" style={[styles.error, { color: palette.danger, paddingHorizontal: 0 }]}>{error}</Text> : null}
     {errors.criteria ? <Text accessibilityLiveRegion="polite" style={[styles.error, { color: palette.danger, paddingHorizontal: 0 }]}>{errors.criteria}</Text> : null}
-    {tiers.map(tier => <CollectionGroup key={tier.weight} palette={palette} title={`${labels.weight} ${tier.weight}`}>
+    {tiers.map(tier => <RowGroup key={tier.weight} palette={palette} title={`${labels.weight} ${tier.weight}`}>
       {tier.items.length ? <View key="items">
         <ReorderList items={tier.items} keyForItem={item => item.id} labelForItem={item => item.name || labels.criterionName}
           icon={actionIcons.grip} palette={palette} gap={0}
@@ -154,20 +216,20 @@ export function RatingScaleEditor({
             {criterionBlock(item, handle)}
           </View>} />
       </View> : null}
-      {draft.criteria.length < MAX_CRITERIA ? <CollectionRow key="add" icon={actionIcons.plus} tone="accent"
+      {draft.criteria.length < MAX_CRITERIA ? <GroupedRow key="add" icon={actionIcons.plus} tone="accent"
         label={labels.addCriterion} palette={palette}
         onPress={() => onChange(addCriterion(draft, tier.weight))} /> : null}
-    </CollectionGroup>)}
-    {draft.tiers < MAX_TIERS ? <CollectionGroup palette={palette}>
-      <CollectionRow key="tier" icon={actionIcons.plus} tone="accent" label={labels.addTier} palette={palette}
+    </RowGroup>)}
+    {draft.tiers < MAX_TIERS ? <RowGroup palette={palette}>
+      <GroupedRow key="tier" icon={actionIcons.plus} tone="accent" label={labels.addTier} palette={palette}
         onPress={() => onChange(addTier(draft))} />
-    </CollectionGroup> : null}
+    </RowGroup> : null}
   </RatingSheet>;
 }
 
 const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 50 },
-  nameInput: { flex: 1, minWidth: 40, fontSize: 17, paddingVertical: 8 },
+  nameInput: { flex: 1, width: 0, minWidth: 40, fontSize: 17, paddingVertical: 8 },
   iconButton: { width: 24, height: 28, alignItems: 'center', justifyContent: 'center' },
   rangeLabel: { fontSize: 14 },
   pill: { borderRadius: 17, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 5, minWidth: 48, alignItems: 'center' },

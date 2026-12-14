@@ -5071,7 +5071,7 @@ msgstr ""
 "diese Ansicht zu füllen."
 
 #: templates/app/home.html:101
-msgid "Open Home Screen Settings"
+msgid "Configure Home Screen"
 msgstr "Startseiten-Einstellungen öffnen"
 
 #: templates/app/media_details.html:11

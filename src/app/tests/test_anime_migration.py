@@ -158,6 +158,161 @@ class AnimeMigrationTests(TestCase):
     @patch("app.services.anime_migration.anime_mapping.find_entries_for_mal_id")
     @patch("app.services.anime_migration.anime_mapping.resolve_provider_series_id")
     @patch("app.services.anime_migration.services.get_media_metadata")
+    def test_migrate_flat_anime_with_two_entries_in_one_season(
+        self,
+        mock_get_media_metadata,
+        mock_resolve_provider_series_id,
+        mock_find_entries_for_mal_id,
+    ):
+        """Two flat entries in one grouped season migrate with distinct offsets.
+
+        Specials (season 0) routinely hold several MAL entries at different
+        episode offsets; the second entry must not collide with the first
+        entry's provider link (#2362).
+        """
+        mock_resolve_provider_series_id.return_value = "9350138"
+        mock_find_entries_for_mal_id.side_effect = lambda mal_id: {
+            "52991": [
+                {
+                    "mal_id": "52991",
+                    "tvdb_id": "9350138",
+                    "tvdb_season": 0,
+                    "tvdb_epoffset": 0,
+                },
+            ],
+            "40080": [
+                {
+                    "mal_id": "40080",
+                    "tvdb_id": "9350138",
+                    "tvdb_season": 0,
+                    "tvdb_epoffset": 3,
+                },
+            ],
+        }[mal_id]
+        mock_get_media_metadata.return_value = {
+            "max_progress": 6,
+            "details": {"episodes": 6},
+            "related": {"seasons": [{"season_number": 0}]},
+            "season/0": {
+                "title": "Frieren: Beyond Journey's End",
+                "image": "https://example.com/season0.jpg",
+                "season_number": 0,
+                "episodes": [
+                    {"episode_number": number, "runtime": 24}
+                    for number in range(1, 7)
+                ],
+            },
+        }
+        special_item = Item.objects.create(
+            media_id="40080",
+            source=Sources.MAL.value,
+            media_type=MediaTypes.ANIME.value,
+            title="Frieren Special",
+            image="https://example.com/special.jpg",
+        )
+        special_entry = Anime.objects.create(
+            item=special_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+            progress=1,
+            start_date=timezone.now() - timedelta(days=1),
+            end_date=timezone.now(),
+        )
+
+        result = anime_migration.migrate_flat_anime_to_grouped(
+            self.user,
+            self.flat_item,
+            Sources.TVDB.value,
+        )
+
+        grouped_season = Season.objects.get(
+            related_tv=result.grouped_tv,
+            item__season_number=0,
+            user=self.user,
+        )
+        self.assertEqual(
+            list(
+                Episode.objects.filter(related_season=grouped_season)
+                .order_by("item__episode_number")
+                .values_list("item__episode_number", flat=True)
+            ),
+            [1, 2, 3, 4],
+        )
+        for item, offset in ((self.flat_item, 0), (special_item, 3)):
+            self.assertTrue(
+                ItemProviderLink.objects.filter(
+                    item=item,
+                    provider=Sources.TVDB.value,
+                    provider_media_id="9350138",
+                    provider_media_type=MediaTypes.TV.value,
+                    season_number=0,
+                    episode_offset=offset,
+                ).exists(),
+            )
+        self.flat_entry.refresh_from_db()
+        special_entry.refresh_from_db()
+        self.assertEqual(self.flat_entry.migrated_to_item, self.grouped_item)
+        self.assertEqual(special_entry.migrated_to_item, self.grouped_item)
+
+    @patch("app.services.anime_migration.anime_mapping.find_entries_for_mal_id")
+    @patch("app.services.anime_migration.anime_mapping.resolve_provider_series_id")
+    @patch("app.services.anime_migration.services.get_media_metadata")
+    def test_migration_refuses_two_entries_at_the_same_offset(
+        self,
+        mock_get_media_metadata,
+        mock_resolve_provider_series_id,
+        mock_find_entries_for_mal_id,
+    ):
+        """Overlapping season placements are refused, not a database error."""
+        mock_resolve_provider_series_id.return_value = "9350138"
+        mock_find_entries_for_mal_id.side_effect = lambda mal_id: [
+            {
+                "mal_id": mal_id,
+                "tvdb_id": "9350138",
+                "tvdb_season": 0,
+                "tvdb_epoffset": 0,
+            },
+        ]
+        mock_get_media_metadata.return_value = {
+            "max_progress": 6,
+            "details": {"episodes": 6},
+            "related": {"seasons": [{"season_number": 0}]},
+            "season/0": {
+                "season_number": 0,
+                "episodes": [
+                    {"episode_number": number, "runtime": 24}
+                    for number in range(1, 7)
+                ],
+            },
+        }
+        special_item = Item.objects.create(
+            media_id="40080",
+            source=Sources.MAL.value,
+            media_type=MediaTypes.ANIME.value,
+            title="Frieren Special",
+            image="https://example.com/special.jpg",
+        )
+        Anime.objects.create(
+            item=special_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+            progress=1,
+        )
+
+        with self.assertRaises(anime_migration.AnimeMigrationError):
+            anime_migration.migrate_flat_anime_to_grouped(
+                self.user,
+                self.flat_item,
+                Sources.TVDB.value,
+            )
+
+        self.assertFalse(TV.objects.filter(user=self.user).exists())
+        self.flat_entry.refresh_from_db()
+        self.assertIsNone(self.flat_entry.migrated_to_item)
+
+    @patch("app.services.anime_migration.anime_mapping.find_entries_for_mal_id")
+    @patch("app.services.anime_migration.anime_mapping.resolve_provider_series_id")
+    @patch("app.services.anime_migration.services.get_media_metadata")
     def test_migration_keeps_a_dropped_status(
         self,
         mock_get_media_metadata,

@@ -1,12 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { MediaCard } from './MediaCard';
+import { Animated, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { CARD_GAP, HighlightCard, statisticsCardWidth } from './StatisticsHighlightCard';
 import { Rail } from './Rail';
-import { MediaStoryFade } from './MediaStoryFade';
 import { StatisticsSectionHeading } from './StatisticsRankings';
 import { StoryBackdrop } from './StoryBackdrop';
-
-const CARD_GAP = 12;
 
 const DEFAULT_LABELS = {
   title: 'Your Media Story',
@@ -93,10 +90,7 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
   const [selectedIndex, setSelectedIndex] = useState(() => highestScoreIndex(observations));
   const [rowWidth, setRowWidth] = useState(0);
   const { width } = useWindowDimensions();
-  const cardWidth = Math.min(
-    model.highlightCardWidth || 176,
-    (rowWidth || Math.max(width - 32, 0) - CARD_GAP) / 2 || 176,
-  );
+  const cardWidth = statisticsCardWidth(model, rowWidth || Math.max(width - 32, 1));
 
   useEffect(() => {
     setSelectedIndex(highestScoreIndex(observations));
@@ -104,6 +98,15 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
   }, [scopeKey]);
 
   const [headlineHeight, setHeadlineHeight] = useState(0);
+  const [headingHeight, setHeadingHeight] = useState(0);
+  // Distance from the section to each side of the window, so the artwork can
+  // run under a side rail as Media Details does.
+  const [edges, setEdges] = useState(null);
+  const rootRef = useRef(null);
+  const measureEdges = () => rootRef.current?.measureInWindow?.((x, y, measured) => {
+    const next = { left: Math.round(x), right: Math.round(width - x - measured) };
+    setEdges(prev => (prev?.left === next.left && prev?.right === next.right ? prev : next));
+  });
 
   // Artwork crossfade: the previous backdrop stays mounted underneath while
   // the new one fades in, so switching periods never flashes an empty frame.
@@ -142,93 +145,80 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
   const representative = selected.representative || null;
   const featuredSrc = backdropSrcFor(representative);
   const wide = width >= 640;
-  // Backdrop frame (Media Details arrangements): the frame top is the
-  // stage top, below the section header — no bleed into the section above.
-  // Desktop frames the sharp artwork at the right half (left edge at the
-  // Top Content / Top Interests division, ~50%); mobile carves a
-  // recognizable artwork area above the headline, which then sits toward
-  // its lower edge as it transitions into blur. The headline block's
-  // bottom padding is the rail overlap, so the rail pulls up over padding
-  // only — text is never covered and the frame's bottom (alpha-masked to
-  // nothing) lands well inside the cards.
-  const overlap = wide ? Math.round(cardWidth * 0.95) : 72;
+  // The artwork has its own space, framed like Media Details and bled to the
+  // screen edges. Wide: a box on the right, from the section top, with the
+  // headline beside it. Narrow: a full-width box the headline overlaps only
+  // where the art has mostly dissolved.
+  // Web keeps its page gutter (the left side there is the app sidebar). Native
+  // reaches the window edges; a large distance means something permanent sits
+  // beside the page, so stop at the gutter.
+  const gutter = Platform.OS === 'web' && wide ? 32 : 16;
+  const reach = side => (Platform.OS !== 'web' && edges?.[side] >= 0 && edges[side] <= 140
+    ? edges[side] : gutter);
+  const bleedLeft = reach('left');
+  const bleedRight = reach('right');
   const sectionWidth = rowWidth || Math.max(width - 32, 1);
-  const artworkSpacer = wide ? 0 : 132;
-  const frameHeight = artworkSpacer + (headlineHeight || (wide ? 284 : 184));
-  const frameWidth = sectionWidth + (wide ? 96 : 32);
-  const sharpHeight = Math.round(wide
-    ? frameHeight * 0.8
-    : artworkSpacer + (headlineHeight || 184) * 0.45);
-  const sharpWidth = wide ? Math.round(sectionWidth * 0.5) + 48 : undefined;
-  // Hero title sizing adapted from StatisticsHero: the headline shrinks to
-  // fit one line in its column at every width rather than wrapping (the
-  // shortened copy templates keep the floor size readable).
+  const frameWidth = sectionWidth + bleedLeft + bleedRight;
+  const artHeight = wide
+    ? Math.round(Math.min(460, Math.max(340, sectionWidth * 0.37)))
+    : Math.round(frameWidth * 0.62);
+  const art = {
+    height: artHeight,
+    width: wide ? Math.round(Math.min(artHeight * 16 / 9, frameWidth * 0.66)) : frameWidth,
+  };
+  const artworkSpacer = !wide && featuredSrc ? Math.round(artHeight * 0.72) : 0;
+  const headlineMinHeight = wide ? Math.max(artHeight - 120, 180) : 0;
+  const cardsHeight = Math.round(cardWidth * 1.5);
+  const frameTop = wide ? -headingHeight : 0;
+  const frameHeight = Math.max(artHeight, (wide ? headingHeight : artworkSpacer)
+    + (headlineHeight || headlineMinHeight || 120) + Math.round(cardsHeight * 0.7));
+  // The headline shrinks toward one line in its column; a long one wraps to a
+  // second line at a readable size instead of being cut off.
   const headlineText = selected.headline || '';
-  const headlineAvail = (rowWidth || Math.max(width - 32, 1)) * (wide ? 0.58 : 0.92);
+  const headlineAvail = sectionWidth * (wide ? 0.54 : 1);
   const headlineSize = Math.max(
-    17,
-    Math.min(wide ? 42 : 28, headlineAvail / Math.max(headlineText.length * 0.6, 1)),
+    wide ? 24 : 20,
+    Math.min(wide ? 42 : 28, headlineAvail / Math.max(headlineText.length * 0.56, 1)),
   );
 
   const renderCard = item => {
     const index = item.periodIndex;
-    const isSelected = index === selectedIndex;
-    if (item.empty) {
-      return <Pressable testID="stats-media-story-empty-card" accessibilityRole="button"
-        accessibilityLabel={`${copy.showPeriod} ${item.periodLabel}`}
-        onPress={() => setSelectedIndex(index)}>
-        <View style={{ width: cardWidth }}>
-          <View style={[styles.emptyCard, {
-            aspectRatio: 2 / 3,
-            backgroundColor: palette.surfaceMuted,
-            borderColor: isSelected ? palette.link : 'transparent',
-          }]}>
-            <Text style={[styles.emptyCardText, { color: palette.textMuted }]}>{copy.emptyPeriod}</Text>
-          </View>
-          <Text numberOfLines={1} style={[styles.periodLabel, { color: palette.textMuted }]}>{item.periodLabel}</Text>
-        </View>
-      </Pressable>;
-    }
     const rep = item.representative || item.contributors?.[0] || {};
-    const amount = amountLabel(item);
-    const card = {
-      shape: 'poster',
-      mediaType: rep.kind,
-      image: { src: rep.image, source: 'primary' },
-      href: rep.href,
-      title: rep.title,
-      wrapTitle: true,
-      recommend: !rep.href,
-      subtitleAlways: true,
-      lines: amount ? [{
-        clamp: true,
-        dormant: true,
-        parts: [{ text: amount }],
-        tooltip: amount,
-      }] : [],
-    };
-    return <View testID="stats-media-story-card" style={{ width: cardWidth }}>
-      <View style={[styles.cardShell, isSelected && { borderColor: palette.link }]}>
-        <MediaCard model={card} variant="grid" width={cardWidth} readOnly
-          palette={{ ...palette, card: palette.surface }}
-          onOpen={() => setSelectedIndex(index)} />
-      </View>
-      <Text testID="stats-media-story-period" numberOfLines={1}
-        style={[styles.periodLabel, { color: palette.textMuted }]}>{item.periodLabel}</Text>
-    </View>;
+    const card = item.empty
+      ? { title: copy.emptyPeriod, label: item.periodLabel }
+      : {
+        mediaType: rep.kind,
+        image: rep.image,
+        href: rep.href,
+        title: rep.title,
+        metric: amountLabel(item),
+        label: item.periodLabel,
+      };
+    return <HighlightCard testID="stats-media-story-card" item={card} palette={palette}
+      width={cardWidth} highlighted={index === selectedIndex}
+      onOpen={() => setSelectedIndex(index)} />;
   };
 
-  const pageBackground = palette.background || '#18181b';
+  // A page-coloured glow keeps the words readable over bright artwork without
+  // laying a panel (and its edges) over the picture.
+  const halo = featuredSrc ? {
+    textShadowColor: palette.background || '#18181b',
+    textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 14,
+  } : null;
   const backdropStyle = [styles.backdropWrap, {
-    width: frameWidth, height: frameHeight, right: wide ? -48 : -16,
+    top: frameTop, left: -bleedLeft, width: frameWidth, height: frameHeight,
   }];
   const backdropProps = {
-    width: frameWidth, height: frameHeight, sharpHeight, sharpRight: wide,
-    sharpWidth, background: pageBackground,
+    width: frameWidth, height: frameHeight, art, feather: wide, topFade: wide ? 72 : 28,
   };
-  return <View testID="stats-media-story" onLayout={event => setRowWidth(event.nativeEvent.layout.width)}>
-    <StatisticsSectionHeading testID="stats-media-story-heading" title={copy.title}
-      subtitle={copy.copy} palette={palette} />
+  return <View ref={rootRef} testID="stats-media-story" onLayout={event => {
+    setRowWidth(event.nativeEvent.layout.width);
+    measureEdges();
+  }}>
+    <View style={styles.above} onLayout={event => setHeadingHeight(event.nativeEvent.layout.height)}>
+      <StatisticsSectionHeading testID="stats-media-story-heading" title={copy.title}
+        subtitle={copy.copy} palette={palette} />
+    </View>
     <View style={styles.stage}>
       {featuredSrc ? (
         <View testID="stats-media-story-artwork" pointerEvents="none" style={backdropStyle}>
@@ -246,59 +236,35 @@ export function StatisticsMediaStory({ model = {}, labels = {}, palette }) {
       {artworkSpacer ? <View style={{ height: artworkSpacer }} /> : null}
       <Animated.View onLayout={event => setHeadlineHeight(event.nativeEvent.layout.height)}
         style={[styles.headlineBlock, {
-          minHeight: wide ? 284 : 184,
-          maxWidth: wide ? '58%' : '88%',
-          paddingBottom: overlap,
+          minHeight: headlineMinHeight,
+          maxWidth: wide ? '54%' : '100%',
           opacity: textFade,
         }]}>
-        {featuredSrc ? (
-          <MediaStoryFade direction="left" color={pageBackground} strength={wide ? 0.38 : 0.85}
-            style={[styles.textVeil, { right: wide ? -12 : '-45%' }]} />
-        ) : null}
         <Text testID="stats-media-story-headline" accessibilityRole="header"
-          numberOfLines={1}
-          style={[styles.headline, { color: palette.text, fontSize: headlineSize, lineHeight: Math.round(headlineSize * 1.08) }]}>
+          numberOfLines={2}
+          style={[styles.headline, halo, { color: palette.text, fontSize: headlineSize, lineHeight: Math.round(headlineSize * 1.15) }]}>
           {headlineParts(selected.headline).prefix}
           {headlineParts(selected.headline).rest ? (
             <Text style={{ color: palette.link }}>: {headlineParts(selected.headline).rest}</Text>
           ) : null}
         </Text>
         {selected.subtitle ? <Text testID="stats-media-story-subtitle"
-          style={[styles.subtitle, { color: palette.textSecondary || palette.textMuted }]}>{selected.subtitle}</Text> : null}
+          style={[styles.subtitle, halo, { color: palette.textSecondary || palette.textMuted }]}>{selected.subtitle}</Text> : null}
       </Animated.View>
-      <View style={{ marginTop: -overlap }}>
-        <Rail key={scopeKey} testID="stats-media-story-rail" accessibilityLabel={copy.title}
-          items={observations.map(obs => ({ ...obs, id: `${obs.periodId}-${obs.periodIndex}` }))}
-          itemWidth={cardWidth} itemGap={CARD_GAP} endPadding={0} contentPadding={4}
-          initialScrollIndex={highestScoreIndex(observations)}
-          palette={palette} renderItem={renderCard} />
-      </View>
+      <Rail key={scopeKey} testID="stats-media-story-rail" accessibilityLabel={copy.title}
+        items={observations.map(obs => ({ ...obs, id: `${obs.periodId}-${obs.periodIndex}` }))}
+        itemWidth={cardWidth} itemGap={CARD_GAP} endPadding={0}
+        initialScrollIndex={highestScoreIndex(observations)}
+        palette={palette} renderItem={renderCard} />
     </View>
   </View>;
 }
 
 const styles = StyleSheet.create({
+  above: { zIndex: 1 },
   stage: { position: 'relative' },
-  // Clipped to the backdrop frame + bleed: the blurred layer is scaled
-  // past the frame and would leak a hard edge below it mid-page. The frame
-  // starts at the stage top (below the section header) and bleeds past
-  // the side gutters only.
-  backdropWrap: { position: 'absolute', top: 0, overflow: 'hidden' },
-  textVeil: { position: 'absolute', left: -12, top: -12, bottom: 0 },
-  headlineBlock: { gap: 8 },
+  backdropWrap: { position: 'absolute', overflow: 'hidden' },
+  headlineBlock: { gap: 8, justifyContent: 'center', paddingBottom: 20 },
   headline: { fontWeight: '700' },
   subtitle: { fontSize: 15, lineHeight: 22 },
-  cardShell: {
-    borderRadius: 14,
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  emptyCard: {
-    borderRadius: 12,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyCardText: { fontSize: 12, fontWeight: '600' },
-  periodLabel: { fontSize: 12, lineHeight: 16, marginTop: 6, fontWeight: '600' },
 });

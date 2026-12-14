@@ -19,6 +19,9 @@ from django.utils import timezone
 
 from app.models import CollectionEntry, Item, MediaTypes, Sources, Status
 from app.providers import tmdb
+from app.services.video_format import FILTER_VALUES as VIDEO_FORMAT_FILTER_VALUES
+from app.services.video_format import FORMATS as VIDEO_FORMATS
+from app.services.video_format import LABELS as VIDEO_FORMAT_LABELS
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +56,7 @@ SMART_FILTER_KEYS = (
     "platform",
     "origin",
     "format",
+    "video_format",
     "author",
     "provider",
     "tag",
@@ -96,6 +100,7 @@ SMART_FILTER_DEFAULTS = {
     "platform": "",
     "origin": "",
     "format": "",
+    "video_format": "",
     "author": "",
     "provider": "",
     "tag": [],
@@ -619,6 +624,9 @@ def normalize_rule_payload(payload, owner):
     source = str(_payload_get(payload, "source", "") or "").strip().lower()
     if source and source not in Sources.values:
         source = ""
+    video_format_value = str(_payload_get(payload, "video_format", "") or "").strip().lower()
+    if video_format_value not in VIDEO_FORMAT_FILTER_VALUES:
+        video_format_value = ""
     sort = str(_payload_get(payload, "sort", "") or "").strip()
     sort_direction = (
         str(_payload_get(payload, "sort_direction", "") or "").strip().lower()
@@ -682,6 +690,7 @@ def normalize_rule_payload(payload, owner):
         "platform": str(_payload_get(payload, "platform", "") or "").strip(),
         "origin": str(_payload_get(payload, "origin", "") or "").strip(),
         "format": str(_payload_get(payload, "format", "") or "").strip(),
+        "video_format": video_format_value,
         "author": str(_payload_get(payload, "author", "") or "").strip(),
         "provider": str(_payload_get(payload, "provider", "") or "").strip(),
         "tag": deduped_tags,
@@ -1223,6 +1232,8 @@ def build_filter_data_for_items(
     platforms_set = set()
     origins_set = set()
     formats_set = set()
+    video_formats_set = set()
+    has_unclassified_video = False
     authors_set = set()
     providers_set = set()
     has_unknown_year = False
@@ -1275,8 +1286,10 @@ def build_filter_data_for_items(
             else:
                 has_unknown_year = True
 
-        for source, country, raw_format in (
-            scope.values_list("source", "country", "format").distinct().order_by()
+        for source, country, raw_format, raw_video_format, row_media_type in (
+            scope.values_list(
+                "source", "country", "format", "video_format", "media_type",
+            ).distinct().order_by()
         ):
             if source:
                 sources_set.add(source)
@@ -1287,6 +1300,12 @@ def build_filter_data_for_items(
             format_value = str(raw_format or "").strip()
             if format_value:
                 formats_set.add(format_value)
+            if row_media_type == MediaTypes.VIDEO.value:
+                video_format_value = str(raw_video_format or "").strip().lower()
+                if video_format_value in VIDEO_FORMATS:
+                    video_formats_set.add(video_format_value)
+                else:
+                    has_unclassified_video = True
 
     source_labels = dict(Sources.choices)
     filter_data = {
@@ -1350,6 +1369,17 @@ def build_filter_data_for_items(
         "show_formats": any(
             media_type in FORMAT_MEDIA_TYPES for media_type in target_media_types
         ),
+        "video_formats": [
+            {"value": value, "label": VIDEO_FORMAT_LABELS[value]}
+            for value in VIDEO_FORMATS
+            if value in video_formats_set
+        ]
+        + (
+            [{"value": "unknown", "label": VIDEO_FORMAT_LABELS["unknown"]}]
+            if has_unclassified_video
+            else []
+        ),
+        "show_video_formats": MediaTypes.VIDEO.value in target_media_types,
         "authors": [
             {"value": value, "label": value}
             for value in sorted(authors_set, key=lambda value: value.lower())
