@@ -331,7 +331,7 @@ const styles = StyleSheet.create({
   collectionSurfaceContent: { gap: 12 },
   contextHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   contextTitle: { ...cardTypography.title, flexShrink: 1 },
-  contextMeta: { ...cardTypography.secondary, flexShrink: 1, minWidth: 0, textAlign: 'right' },
+  contextMeta: { ...cardTypography.secondary, flexShrink: 1, minWidth: 0 },
   contextBar: { height: 8, borderRadius: 4, overflow: 'hidden', flexDirection: 'row' },
   contextBreakdown: { borderTopWidth: 1, paddingTop: 12, gap: 10 },
   contextRow: { flexDirection: 'row', alignItems: 'center', gap: 8, width: '100%' },
