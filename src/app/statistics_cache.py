@@ -1060,13 +1060,15 @@ def get_statistics_minutes_by_type(user, start_date, end_date, range_name=None):
     return _custom_range_result("minutes", user, start_date, end_date, build)
 
 
-def _finalize_for_read(data):
+def _finalize_for_read(data, user=None):
     """Normalize a statistics payload for display without calling providers."""
     from app.statistics_rankings import refresh_ranking_artwork
+    from app.statistics_trends import refresh_media_story
 
     _normalize_hours_per_media_type(data.get("hours_per_media_type"))
     normalize_highlight_images(data)
     refresh_ranking_artwork(data)
+    refresh_media_story(data, user)
 
 
 def get_statistics_data(user, start_date, end_date, range_name=None):
@@ -1106,7 +1108,7 @@ def get_statistics_data(user, start_date, end_date, range_name=None):
             )
 
         data = _custom_range_result("range", user, start_date, end_date, build)
-        _finalize_for_read(data)
+        _finalize_for_read(data, user)
         return data
 
     from app import statistics_sync
@@ -1117,7 +1119,7 @@ def get_statistics_data(user, start_date, end_date, range_name=None):
         # Eager/test mode has no worker: rebuild inline so reads see changes.
         data = refresh_statistics_cache(user.id, range_name)
         if data is not None:
-            _finalize_for_read(data)
+            _finalize_for_read(data, user)
             return data
     if stale:
         # A never-built range is the one case the user is waiting on.
@@ -1127,7 +1129,7 @@ def get_statistics_data(user, start_date, end_date, range_name=None):
         data["statistics_building"] = True
         return data
     data = entry.get("data", {})
-    _finalize_for_read(data)
+    _finalize_for_read(data, user)
     return data
 
 

@@ -328,7 +328,9 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                 ).to_have_count(0)
                 subtitles = cards.first.locator(".media-card-year")
                 expect(subtitles).to_have_count(1)
-                expect(subtitles).to_contain_text(" · ")
+                # One short detail on the card; the full text stays on hover.
+                expect(subtitles).not_to_contain_text(" · ")
+                expect(subtitles).to_have_attribute("title", re.compile(" · "))
                 self.assertEqual(
                     subtitles.evaluate("e => getComputedStyle(e).webkitLineClamp"), "1"
                 )
@@ -356,12 +358,15 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                     )
                 titles = cards.locator(".media-card-title")
                 expect(titles.first).to_contain_text("history of everything")
+                # The standard card title: one line at rest, so the artwork
+                # stays in view, with the full text on hover.
+                page.mouse.move(0, 0)
+                rows = cards.locator(".media-card-title-row")
                 self.assertTrue(
-                    titles.evaluate_all("""titles => titles.every(title => {
-                    const box = title.getBoundingClientRect();
-                    const card = title.closest('[data-testid="stats-highlight-card"]').getBoundingClientRect();
-                    return title.scrollWidth <= title.clientWidth && title.scrollHeight <= title.clientHeight
-                        && box.bottom <= card.bottom && box.top >= card.top;
+                    rows.evaluate_all("""rows => rows.every(row => {
+                    const box = row.getBoundingClientRect();
+                    const card = row.closest('[data-testid="stats-highlight-card"]').getBoundingClientRect();
+                    return box.height <= 24 && box.bottom <= card.bottom && box.top >= card.top;
                 })""")
                 )
 

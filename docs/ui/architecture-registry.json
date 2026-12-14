@@ -223,6 +223,35 @@
     }
   },
   "universal": {
+    "frontend/ui/StatisticsMediaStory.jsx": {
+      "components": [
+        "StatisticsMediaStory",
+        "HighlightCard"
+      ],
+      "purpose": "Featured period headline over its artwork, and the Statistics card and width rule it shares with Highlights.",
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at desktop, tablet and phone widths on a seeded library: story artwork frame, month selection, card sizes matching Highlights, no horizontal overflow. Light theme not checked."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator, open and folded: artwork under the side rail, month selection, cards matching Highlights."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator or device."
+        }
+      },
+      "design": {
+        "families": [
+          "media"
+        ],
+        "kind": "composition",
+        "reuse": "HighlightCard wraps MediaCard for Highlights and the period row, inside the shared Rail"
+      }
+    },
     "frontend/settings/HomeColorInput.jsx": {
       "components": [
         "HomeColorInput"
@@ -1645,7 +1674,6 @@
         "StatisticsActivityOverview",
         "StatisticsHero",
         "StatisticsHighlights",
-        "HighlightCard",
         "StatisticsSummaryCards",
         "StatisticsState"
       ],
@@ -4294,9 +4322,7 @@
       }
     },
     "frontend/ui/DetailBackdrop.jsx": {
-      "components": [
-        "DetailBackdrop"
-      ],
+      "components": ["DetailBackdrop", "StoryBackdrop"],
       "register": "DETAIL",
       "verification": {
         "web": {
@@ -4669,6 +4695,29 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/storyBackdropStops.js": {
+      "components": [
+        "ART_FALL",
+        "ART_FEATHER",
+        "FRAME_FALL"
+      ],
+      "purpose": "Alpha stops shared by the web and native story masks.",
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at desktop, tablet and phone widths on a seeded library: story artwork frame, month selection, card sizes matching Highlights, no horizontal overflow. Light theme not checked."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone Duo simulator, open and folded: artwork under the side rail, month selection, cards matching Highlights."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator or device."
+        }
+      }
+    },
     "frontend/ui/savedViewHref.mjs": {
       "components": [
         "normalizedSavedViewPairs",
@@ -7042,9 +7091,7 @@
     "frontend/ui/DetailBackdrop.native.jsx": {
       "kind": "presentation",
       "register": "DETAIL",
-      "components": [
-        "DetailBackdrop"
-      ],
+      "components": ["DetailBackdrop", "StoryBackdrop"],
       "purpose": "Render sharp artwork and a blurred backdrop with the crop anchored to the inner content strip, allowing native search and rail bleed.",
       "verification": {
         "web": {
@@ -7064,9 +7111,7 @@
     "frontend/ui/DetailBackdrop.web.jsx": {
       "kind": "presentation",
       "register": "DETAIL",
-      "components": [
-        "DetailBackdrop"
-      ],
+      "components": ["DetailBackdrop", "StoryBackdrop"],
       "purpose": "Render sharp artwork and a blurred backdrop with the crop anchored to the inner content strip, allowing native search and rail bleed.",
       "verification": {
         "web": {

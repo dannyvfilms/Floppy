@@ -433,6 +433,7 @@ export function statisticsModelFromPayload(payload, selectedTypes = [], options 
     highlights: highlightsFromCards(activeHighlights),
     highlightGoals: payload?.highlightGoals || {},
     rankings: stats.rankings || {},
+    mediaStory: stats.media_story || {},
     charts: chartFamily(stats, mediaType, colors),
     comparison: comparisonModel(payload?.comparison, colors),
     overviews: overviewItems,
