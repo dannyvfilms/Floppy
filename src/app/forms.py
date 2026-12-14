@@ -37,6 +37,7 @@ from app.models import (
     Status,
     Video,
 )
+from app.services import reviews as review_service
 from users import rating_scales
 
 CHOICE_PAIR_LENGTH = 2
@@ -501,6 +502,7 @@ class RatingScaleFormMixin:
         result = getattr(self, "_criteria_result", None)
         if result is not None:
             instance._pending_entry_rating = result
+        review_service.assign_submitted(instance, self.data)
         if commit:
             instance.save()
             self._save_m2m()

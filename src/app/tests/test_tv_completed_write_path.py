@@ -198,8 +198,9 @@ class CompletedShowTests(TestCase):
         small = self._count_for(5)
         large = self._count_for(25)
         # SQLite caps parameters per statement, so a bulk insert of 200 episodes
-        # splits into a few more batches than one of 40 does (one more per column
-        # added to Episode now and then). A per-episode query would add hundreds.
+        # splits into a few more batches than one of 40 does: one more for each
+        # widening of Episode (the review columns (#2449), Episode.import_run).
+        # A per-episode query would add hundreds.
         self.assertLessEqual(large - small, 6, (small, large))
         # About 210 at 200 episodes, including the one History refresh after commit.
         self.assertLessEqual(large, 230)

@@ -364,7 +364,7 @@ export function ListForm({
     message={copy.deleteConfirm} confirmLabel={copy.deleteYes} cancelLabel={copy.cancel}
     busy={pendingAction === 'delete'} palette={colors} onCancel={() => setConfirmDelete(false)}
     onConfirm={() => { if (!pendingAction) onDelete?.(list); }} />;
-  const discard = <ConfirmDialog visible={discardOpen} title={copy.discardTitle}
+  const discard = <ConfirmDialog systemAlert visible={discardOpen} title={copy.discardTitle}
     message={copy.discardMessage} confirmLabel={copy.discardConfirm} cancelLabel={copy.keepEditing}
     palette={colors} onCancel={() => setDiscardOpen(false)}
     onConfirm={() => { setDiscardOpen(false); onClose?.(); }} />;

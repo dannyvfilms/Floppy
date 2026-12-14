@@ -1,5 +1,6 @@
 import contextlib
 import logging
+import uuid
 from datetime import UTC, datetime
 
 from django.conf import settings
@@ -19,7 +20,13 @@ from simple_history.utils import bulk_create_with_history, bulk_update_with_hist
 
 import events
 from app import cache_utils, providers
-from app.models.choices import USER_HELD_STATUSES, MediaTypes, Sources, Status
+from app.models.choices import (
+    USER_HELD_STATUSES,
+    MediaTypes,
+    ReviewVisibility,
+    Sources,
+    Status,
+)
 from app.models.item import Item
 from app.models.manager import MediaManager
 from app.models.media import Media, ScoreMonitorField
@@ -2695,6 +2702,9 @@ class Episode(models.Model):
             # progress, and the history modal must tell it apart from a finish
             # without a date (issues #377, #1278).
             "notes",
+            "review_visibility",
+            "review_contains_spoilers",
+            "review_uuid",
             "entry_source",
             # Provenance bookkeeping, not watch content (like entry_source).
             "import_run",
@@ -2719,6 +2729,16 @@ class Episode(models.Model):
         default=Status.COMPLETED.value,
     )
     notes = models.TextField(blank=True, default="")
+    # Review publication for this play's note (issue #2449); see Media.
+    review_visibility = models.CharField(
+        max_length=10,
+        choices=ReviewVisibility.choices,
+        default=ReviewVisibility.PRIVATE,
+    )
+    review_contains_spoilers = models.BooleanField(default=False)
+    review_uuid = models.UUIDField(
+        null=True, blank=True, default=uuid.uuid4, editable=False, db_index=True
+    )
     entry_source = models.CharField(max_length=50, blank=True, default="")
     import_run = models.ForeignKey(
         "integrations.ImportRun",

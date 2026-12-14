@@ -100,6 +100,21 @@ Solve architectural incompatibilities; do not bypass checks or reclassify compon
 If reasonable solutions encounter an external blocker, report evidence and attempts;
 the affected work remains incomplete. Record actual platform verification separately.
 
+## Never work around a file to avoid changing it
+
+You are directed to make changes. When the right change is in a shared component,
+edit that component, even if the edit makes a check require more of the file (for
+example, replacing its hand-painted button) or changes what other pages show.
+Do not copy the component, build a parallel one, or pick a weaker design so the
+file stays untouched.
+
+These rules do not conflict: the migration and check requirements decide what to
+change, and the visual baseline decides how it should look. Bring the file up to
+the canonical component and keep its current appearance by extending that
+component where needed. If a difference remains, it is an authorized part of the
+task, not a regression: show before and after for every affected consumer and name
+it in the PR.
+
 ## Cross-platform by default
 
 Web, iOS and Android are all first-class. Unless the task names one platform, a UI

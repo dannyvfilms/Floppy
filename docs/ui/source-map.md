@@ -769,6 +769,8 @@ Status: `Legacy`
 - `src/static/js/libraries/marked-12.0.2.min.js`
 - `src/templates/app/components/detail_notes_block.html`
 - `src/templates/app/components/markdown_notes.html`
+- `src/templates/app/review_detail.html`
+- `src/templates/app/reviews_list.html`
 - `src/templates/app/components/music_track_notes.html`
 - `src/templates/app/components/music_track_notes_button.html`
 
@@ -1931,3 +1933,18 @@ keeps the React membership editor. See the register for platform evidence.
 `frontend/ui/shelfWidth.web.js` observes the body preference for mountCollectionBrowser and mountDiscover. Expo CollectionScreen, ListDetailScreen, DiscoverSlot and LibraryGrid read useMobileGridLayout from the account adapter. Pass it through CollectionView, ListResults and DiscoverView to React card layouts. `frontend/ui/mediaCardSizing.js` owns grid sizing. HomeShelves supplies shelf width and `frontend/ui/media-card.css` sizes desktop Collection columns. Browser Library and List Details retain the server wrappers described in the [register](component-register.md#choosing-a-card-layout).
 
 **Browse grids** · LibraryGrid and MediaCardSlot (Expo Library), ListResults (Expo List Details) and CollectionBrowser (Collection and Discover) → mediaCardSizing.js. React owns the measured layout. Retain server grid CSS for Library and List Details until the server results are replaced. Chromium desktop and mobile fixtures checked separately from Expo Go shell captures on iPhone 16 Pro, Duo cover and Android API 35. Unfolded native rendering remains unverified.
+
+## REVIEWS
+
+Status: `Partial / coexisting`
+
+- `frontend/ui/ReviewShareFields.jsx`
+- `frontend/ui/Reviews.jsx`
+- `frontend/ui/mountReviews.js`
+- `frontend/ui/shareLink.native.js`
+- `frontend/ui/shareLink.web.js`
+- `frontend/ui/systemConfirm.js`
+- `frontend/ui/systemConfirm.native.js`
+- `frontend/ui/systemConfirm.web.js`
+- `src/app/review_views.py`
+- `src/app/services/reviews.py`
