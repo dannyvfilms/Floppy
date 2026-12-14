@@ -14,6 +14,7 @@ const DEFAULT_LABELS = {
   title: 'Manage episodes',
   add: 'Add episode',
   edit: 'Edit',
+  editTitle: 'Edit episode',
   delete: 'Delete',
   save: 'Save',
   cancel: 'Cancel',
@@ -28,7 +29,7 @@ const DEFAULT_LABELS = {
   descriptionField: 'Description',
   episodeNumberField: 'Episode number',
   seasonNumberField: 'Season number',
-  publishedField: 'Publication date',
+  publishedField: 'Published',
   durationField: 'Duration',
   durationHelp: 'mm:ss',
   linksGroup: 'Links',
@@ -224,7 +225,7 @@ export function PodcastEpisodeManager({
   // Its own presentation over the list, so the sheet toolbar (and the Duo rail) never
   // changes shape while one sheet is up.
   const editor = renderSheet || view === 'form' ? <RatingSheet renderSheet={renderSheet} open={open && view === 'form'}
-    title={editing ? text(labels, 'edit') : text(labels, 'add')} palette={palette}
+    title={editing ? text(labels, 'editTitle') : text(labels, 'add')} palette={palette}
     cancelLabel={text(labels, 'cancel')} closeLabel={text(labels, 'close')} primaryLabel={text(labels, 'save')}
     primaryBusy={saving} primaryDisabled={!values.title.trim()} dismissGuarded={dirty}
     onPrimary={submit} onClose={requestCloseForm}>

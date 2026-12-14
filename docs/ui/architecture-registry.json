@@ -4054,15 +4054,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Headless Chromium against a local manual podcast show: opened the manager, added an episode, edited it, deleted it, and opened the episode track modal; the web bundle was served from the committed build. Additional browser fixtures exercised edit, save, confirmation, cancellation and add. Chromium phone and desktop with local models inspected for episode manager."
+          "evidence": "Built-in browser, desktop and 375px phone, local manual show (2026-12-14): grouped episode list, editor, discard question, row menu, delete question (cancelled) and a save that persisted."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Inspected the manager list and actions with local data in Expo Go in the production shell on iPhone 16 Pro and Duo cover. No live edits. Expo Go on iPhone 16 Pro and Duo cover with local models inspected for episode manager."
+          "evidence": "Expo Go on an iPhone 16 Pro simulator (2026-12-14): list, edit, add, inline date picker, discard, delete, and clearing a field then saving. iPhone Duo was not re-verified after this change."
         },
         "android": {
-          "status": "verified",
-          "evidence": "Inspected the manager list and actions with local data in Expo Go in the production shell on Android API 35. No live edits. Expo Go on Android API 35 with local models inspected for episode manager."
+          "status": "unverified",
+          "evidence": "Not verified after this change; the earlier Android inspection was of the previous editor."
         }
       }
     },

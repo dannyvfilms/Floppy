@@ -130,7 +130,7 @@ function RowLabel({ icon, image, label, palette, tone, after, link }) {
 
 // Label on the left, any control or value on the right; a value + onPress makes the row a
 // button, and chevron marks a row that opens something. `multiline` lets long values wrap.
-export function GroupedRow({ icon, image, link, tone, after, label, value, onPress, linkProps, expanded, disabled, chevron = false, multiline = false, palette: suppliedPalette, children, accessibilityLabel }) {
+export function GroupedRow({ icon, image, link, tone, after, label, value, onPress, linkProps, expanded, disabled, chevron = false, multiline = false, wrap = false, palette: suppliedPalette, children, accessibilityLabel }) {
   const palette = groupPalette(suppliedPalette);
   const valueText = value !== undefined
     ? <Text style={[styles.rowValue, { color: palette.textSecondary }]}>{value}</Text>
@@ -143,7 +143,8 @@ export function GroupedRow({ icon, image, link, tone, after, label, value, onPre
       <Icon spec={actionIcons.chevronRight} color={palette.textMuted} size={16} />
     </View> : <>{valueText}{children}</>}
   </>;
-  const rowStyle = [styles.groupRow, multiline && styles.groupRowMultiline];
+  // `wrap` lets wide trailing controls drop under the label rather than be cut off on a narrow sheet.
+  const rowStyle = [styles.groupRow, multiline && styles.groupRowMultiline, wrap && styles.groupRowWrap];
   if (!onPress && !linkProps) return <View style={rowStyle}>{content}</View>;
   // linkProps (web: href) keeps a row that navigates a real link.
   return <Pressable accessibilityRole={linkProps ? 'link' : 'button'} accessibilityLabel={accessibilityLabel || label}
@@ -334,6 +335,7 @@ const styles = StyleSheet.create({
   rowLabelHovered: { textDecorationLine: 'underline' },
   expandEnd: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   groupRowMultiline: { paddingVertical: 8 },
+  groupRowWrap: { flexWrap: 'wrap', rowGap: 4, paddingVertical: 8 },
   rowLabel: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   rowLabelText: { ...cardTypography.title, flexShrink: 1 },
   rowValue: { fontSize: 16 },

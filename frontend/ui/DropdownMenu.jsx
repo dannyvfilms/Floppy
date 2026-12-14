@@ -87,7 +87,7 @@ export function DropdownItem({ label, icon, fallbackIcon, detail, description, c
     {description ? <View style={styles.itemBody}>
       <Text numberOfLines={numberOfLines} style={[styles.itemText, { color }]}>{label}</Text>
       {/* A second line for facts too long to trail the label (a release's date, country and format). */}
-      <Text style={[styles.itemDetail, { color: palette.textMuted }]}>{description}</Text>
+      <Text style={[styles.itemSubtitle, { color: palette.textMuted }]}>{description}</Text>
     </View> : <Text numberOfLines={numberOfLines} style={[styles.itemText, { color }]}>{label}</Text>}
     {detail ? <Text style={[styles.itemDetail, { color: palette.textMuted }]}>{detail}</Text> : null}
     {checked && !selectionGutter ? <Text accessible={false} style={[styles.itemDetail, { color: palette.accent || palette.textSecondary }]}>✓</Text> : null}
@@ -127,6 +127,7 @@ const styles = StyleSheet.create({
   itemBody: { flex: 1, minWidth: 0, gap: 2 },
   itemText: { flexShrink: 1, fontSize: DROPDOWN.fontSize },
   itemDetail: { marginLeft: 'auto', fontSize: 12 },
+  itemSubtitle: { fontSize: 12 },
   chevron: { fontSize: 16, lineHeight: 18, width: DROPDOWN.chevronSlot, textAlign: 'right' },
   chevronTrailing: { marginLeft: 'auto' },
   gutter: { width: DROPDOWN.selectionGutter, alignItems: 'center', justifyContent: 'center' },
