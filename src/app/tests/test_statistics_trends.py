@@ -1270,3 +1270,557 @@ class MediaStorySimulationToolingTests(MediaStoryCase):
                 ),
                 "2026-04",
             )["score"])
+
+
+def _music_tracks_payload(tracks):
+    """Day payload with several music tracks: (id, title, minutes, plays, artist, album, genres)."""
+    payload = _day_stats([])
+    payload["totals"]["minutes_by_type"] = {
+        "music": sum(track[2] for track in tracks)
+    }
+    payload["totals"]["plays_by_type"] = {"music": sum(track[3] for track in tracks)}
+    payload["music"] = {
+        "tracks": {
+            str(track[0]): {
+                "id": track[0],
+                "title": track[1],
+                "minutes": track[2],
+                "plays": track[3],
+                "artist": track[4],
+                "album": track[5],
+                "album_image": "https://example.com/album.jpg",
+                # Optional trailing tuple items: explicit (album_id, artist_id).
+                "album_id": track[7] if len(track) > 7 else 5,
+                "album_artist_id": track[8] if len(track) > 8 else 6,
+                "genres": list(track[6]),
+            }
+            for track in tracks
+        }
+    }
+    return payload
+
+
+class MediaStoryDiscoveryQualityTests(MediaStoryCase):
+    def _period_index(self, story, period_id):
+        return next(
+            i for i, period in enumerate(story["periods"]) if period["id"] == period_id
+        )
+
+    def _find_candidate(
+        self, story, period_id, dimension, subject=None, scope_kind="__any__"
+    ):
+        index = self._period_index(story, period_id)
+        for candidate in story["diagnostics"]["periods"][index]["candidates"]:
+            if candidate["dimension"] != dimension:
+                continue
+            if subject is not None and candidate["subject"].casefold() != subject.casefold():
+                continue
+            if scope_kind != "__any__" and candidate.get("scopeKind") != scope_kind:
+                continue
+            return candidate
+        return None
+
+    def test_broad_animation_qualifies_under_adaptive_share(self):
+        self.make_item(900, "Baseline Drama", "tv", ["Drama"])
+        for offset in range(25):
+            self.make_item(
+                1000 + offset, f"Animated Show {offset}", "tv", ["Animation"]
+            )
+        activity = {}
+        for month in (1, 2, 3, 4):
+            activity[date(2026, month, 1)] = [
+                {"kind": "tv", "item_id": 900, "minutes": 600, "episode_count": 10}
+            ]
+        activity[date(2026, 5, 1)] = [
+            {
+                "kind": "tv",
+                "item_id": 1000 + offset,
+                "minutes": 110 + (offset * 7) % 50,
+                "episode_count": 2,
+            }
+            for offset in range(25)
+        ]
+        story = self.story(
+            date(2026, 1, 1), date(2026, 5, 31), activity, diagnostics=True
+        )
+        animation = self._find_candidate(story, "2026-05", "genre", "Animation")
+        self.assertIsNotNone(animation)
+        self.assertIsNone(animation["rejection"])
+        self.assertEqual(animation["contributorStats"]["count"], 25)
+        self.assertEqual(animation["contributorStats"]["distinctContributorCount"], 25)
+        self.assertAlmostEqual(
+            animation["contributorStats"]["minimumShare"], 0.04, places=6
+        )
+        self.assertGreaterEqual(animation["contributorStats"]["meaningfulCount"], 8)
+        self.assertLess(animation["contributorStats"]["topShare"], 0.4)
+        may = self.obs(story, "2026-05")
+        self.assertEqual(may["dimension"], "genre")
+        self.assertEqual(may["subjectLabel"].casefold(), "animation")
+
+    def test_soundtrack_short_tracks_qualify_as_album(self):
+        surge_tracks = [
+            (
+                2000 + offset,
+                f"Quest Track {offset}",
+                (2, 3, 4, 5)[offset % 4],
+                2,
+                "Quest Composer",
+                "Star Quest OST",
+                ["Soundtrack"],
+                5001,
+                6001,
+            )
+            for offset in range(40)
+        ]
+        other_tracks = [
+            (
+                3000 + offset,
+                f"Other Track {offset}",
+                3,
+                1,
+                "Other Artist",
+                "Other Record",
+                ["Rock"],
+                5002,
+                6002,
+            )
+            for offset in range(20)
+        ]
+        activity = {
+            date(2026, 1, 1): _music_tracks_payload(surge_tracks),
+            date(2026, 2, 1): _music_tracks_payload(other_tracks),
+            date(2026, 3, 1): _music_tracks_payload(other_tracks),
+            date(2026, 4, 1): _music_tracks_payload(other_tracks),
+        }
+        story = self.story(
+            date(2026, 1, 1), date(2026, 4, 30), activity, diagnostics=True
+        )
+        album = self._find_candidate(
+            story, "2026-01", "album", "Star Quest OST", scope_kind="music"
+        )
+        self.assertIsNotNone(album)
+        self.assertIsNone(album["rejection"])
+        self.assertGreaterEqual(album["contributorStats"]["meaningfulCount"], 10)
+        self.assertGreater(album["modifiers"]["independent_contribution"], 0.9)
+        self.assertGreater(album["scoringFactors"]["independenceMultiplier"], 1.5)
+        self.assertGreater(album["scoringFactors"]["mediaRelativeMultiplier"], 1.0)
+        self.assertGreaterEqual(album["confidence"], 0.9)
+        january = self.obs(story, "2026-01", scope="music")
+        self.assertIn(january["dimension"], {"album", "artist", "genre"})
+        self.assertIn("100%", january["subtitle"])
+        self.assertIn("music", january["cardSubtitle"])
+
+    def test_short_form_channel_count_surge_but_not_consistent_channel(self):
+        for item_id in (1001, 1002):
+            self.make_item(item_id, f"Steady Video {item_id}", "video", [])
+        for item_id in (9001, 9002):
+            self.make_item(item_id, f"Filler Video {item_id}", "video", [])
+        for offset in range(60):
+            self.make_item(2000 + offset, f"Surge Video {offset}", "video", [])
+        filler_baseline = [
+            {
+                "kind": "video",
+                "item_id": item_id,
+                "minutes": 970,
+                "plays": 1,
+                "channel": "Filler Channel",
+            }
+            for item_id in (9001, 9002)
+        ]
+        activity = {}
+        for month in (1, 2, 3):
+            activity[date(2026, month, 1)] = [
+                *[
+                    {
+                        "kind": "video",
+                        "item_id": item_id,
+                        "minutes": 30,
+                        "plays": 1,
+                        "channel": "Surge Channel",
+                    }
+                    for item_id in (1001, 1002)
+                ],
+                *filler_baseline,
+            ]
+        activity[date(2026, 4, 1)] = [
+            {
+                "kind": "video",
+                "item_id": 2000 + offset,
+                "minutes": (15, 25)[offset % 2],
+                "plays": 1,
+                "channel": "Surge Channel",
+            }
+            for offset in range(60)
+        ] + [
+            {
+                "kind": "video",
+                "item_id": item_id,
+                "minutes": 450,
+                "plays": 1,
+                "channel": "Filler Channel",
+            }
+            for item_id in (9001, 9002)
+        ]
+        story = self.story(
+            date(2026, 1, 1), date(2026, 4, 30), activity, diagnostics=True
+        )
+        april = self.obs(story, "2026-04", scope="video")
+        self.assertEqual(april["dimension"], "channel")
+        self.assertEqual(april["subjectLabel"], "Surge Channel")
+        self.assertIn("57% of video", april["cardSubtitle"])
+        channel = self._find_candidate(
+            story, "2026-04", "channel", "Surge Channel", scope_kind="video"
+        )
+        self.assertIsNotNone(channel)
+        self.assertGreaterEqual(channel["contributorStats"]["meaningfulCount"], 20)
+        self.assertGreaterEqual(channel["activityCountSurprise"], 2.0)
+        self.assertAlmostEqual(channel["activityCountMultiplier"], 1.25, places=4)
+
+        # A channel consumed at the same rate every month earns no bonus.
+        for month in (1, 2, 3, 4):
+            for offset in range(30):
+                self.make_item(
+                    3000 + month * 100 + offset,
+                    f"Steady Episode {month}-{offset}",
+                    "video",
+                    [],
+                )
+        steady_activity = {}
+        for month in (1, 2, 3, 4):
+            steady_activity[date(2026, month, 1)] = [
+                {
+                    "kind": "video",
+                    "item_id": 3000 + month * 100 + offset,
+                    "minutes": 2,
+                    "plays": 1,
+                    "channel": "Steady Channel",
+                }
+                for offset in range(30)
+            ]
+        steady = self.story(
+            date(2026, 1, 1), date(2026, 4, 30), steady_activity, diagnostics=True
+        )
+        steady_channel = self._find_candidate(
+            steady, "2026-04", "channel", "Steady Channel", scope_kind="video"
+        )
+        self.assertIsNotNone(steady_channel)
+        self.assertLess(steady_channel["activityCountSurprise"], 0.5)
+        self.assertLess(steady_channel["activityCountMultiplier"], 1.01)
+
+    def test_shared_keyword_beats_media_type_surge(self):
+        self._talking_animal_setup()
+        story = self.story(
+            date(2026, 1, 1),
+            date(2026, 4, 30),
+            _talking_animals_months(),
+            diagnostics=True,
+        )
+        april = self.obs(story, "2026-04")
+        self.assertEqual(april["dimension"], "provider_keyword")
+        media_type = self._find_candidate(
+            story, "2026-04", "media_type", scope_kind="movie"
+        )
+        self.assertIsNotNone(media_type)
+        # A media type compared with itself has no concentration evidence.
+        self.assertEqual(media_type["modifiers"]["concentration"], 0.0)
+        self.assertAlmostEqual(
+            media_type["scoringFactors"]["dimensionWeight"], 0.80, places=4
+        )
+        keyword = self._find_candidate(
+            story, "2026-04", "provider_keyword", "Talking Animals"
+        )
+        self.assertGreater(keyword["score"], media_type["score"])
+
+    def test_genre_spanning_three_series_beats_largest_title(self):
+        self.make_item(1, "Crime Show A")
+        self.make_item(2, "Crime Show B")
+        self.make_item(3, "Crime Show C")
+        self.make_item(9, "Other Drama")
+        activity = {}
+        for month in (1, 2, 3):
+            activity[date(2026, month, 1)] = [
+                {"kind": "tv", "item_id": 1, "minutes": 60, "episode_count": 1},
+                {"kind": "tv", "item_id": 2, "minutes": 60, "episode_count": 1},
+                {"kind": "tv", "item_id": 3, "minutes": 60, "episode_count": 1},
+                {"kind": "tv", "item_id": 9, "minutes": 900, "episode_count": 15},
+            ]
+        activity[date(2026, 4, 1)] = [
+            {"kind": "tv", "item_id": 1, "minutes": 400, "episode_count": 7},
+            {"kind": "tv", "item_id": 2, "minutes": 400, "episode_count": 7},
+            {"kind": "tv", "item_id": 3, "minutes": 400, "episode_count": 7},
+            {"kind": "tv", "item_id": 9, "minutes": 300, "episode_count": 5},
+        ]
+        story = self.story(
+            date(2026, 1, 1), date(2026, 4, 30), activity, diagnostics=True
+        )
+        april = self.obs(story, "2026-04")
+        self.assertEqual(april["dimension"], "genre")
+        self.assertEqual(april["subjectLabel"].casefold(), "crime")
+        genre = self._find_candidate(story, "2026-04", "genre", "Crime")
+        self.assertIsNone(genre["rejection"])
+        self.assertAlmostEqual(
+            genre["modifiers"]["independent_contribution"], 2 / 3, places=3
+        )
+        self.assertAlmostEqual(
+            genre["scoringFactors"]["independenceMultiplier"],
+            1 + 0.65 * (2 / 3),
+            places=3,
+        )
+        title = self._find_candidate(story, "2026-04", "title", "Crime Show A")
+        self.assertGreater(genre["score"], title["score"])
+        self.assertAlmostEqual(
+            title["scoringFactors"]["dimensionWeight"], 0.88, places=4
+        )
+
+    def test_legitimate_title_binge_retains_significance(self):
+        self.make_item(1, "The Last of Us")
+        self.make_item(9, "Other Drama")
+        activity = {}
+        for month in (1, 2, 3):
+            activity[date(2026, month, 1)] = [
+                {"kind": "tv", "item_id": 1, "minutes": 60, "episode_count": 1},
+                {"kind": "tv", "item_id": 9, "minutes": 900, "episode_count": 15},
+            ]
+        activity[date(2026, 4, 1)] = [
+            {"kind": "tv", "item_id": 1, "minutes": 1500, "episode_count": 25},
+            {"kind": "tv", "item_id": 9, "minutes": 1600, "episode_count": 27},
+        ]
+        story = self.story(date(2026, 1, 1), date(2026, 4, 30), activity)
+        april = self.obs(story, "2026-04")
+        self.assertEqual(april["dimension"], "title")
+        self.assertEqual(april["subjectLabel"], "The Last of Us")
+        self.assertEqual(april["headline"], "April: The Last of Us Binge")
+        self.assertIn("25h", april["subtitle"])
+        self.assertIn("48% of your television viewing", april["subtitle"])
+        self.assertEqual(april["cardSubtitle"], "48% of TV viewing")
+
+    def test_multiple_unrelated_genres_across_retrospective(self):
+        activity = {}
+        for month in range(1, 7):
+            entries = []
+            for offset in range(2):
+                item_id = 5000 + month * 10 + offset
+                self.make_item(
+                    item_id,
+                    f"Show {month}-{offset}",
+                    "tv",
+                    [f"Genre{month}"],
+                )
+                entries.append(
+                    {
+                        "kind": "tv",
+                        "item_id": item_id,
+                        "minutes": 400,
+                        "episode_count": 7,
+                    }
+                )
+            activity[date(2026, month, 1)] = entries
+        story = self.story(
+            date(2026, 1, 1), date(2026, 6, 30), activity, diagnostics=True
+        )
+        selected = [self.obs(story, f"2026-{month:02d}") for month in range(1, 7)]
+        self.assertTrue(all(obs["dimension"] == "genre" for obs in selected))
+        self.assertGreaterEqual(
+            len({obs["subjectLabel"] for obs in selected}), 5
+        )
+        # The third genre month repeats the dimension with only the mild
+        # informative penalty, unlike a repeated catalog classification.
+        march = story["diagnostics"]["selectedByScope"]["all"][2]
+        self.assertGreaterEqual(
+            march["selectionFactors"]["dimensionRepeatPenalty"], 0.9
+        )
+
+    def test_negligible_contributors_do_not_bypass_dominance(self):
+        self.make_item(6001, "Big Crime Show", "tv", ["Crime"])
+        self.make_item(6002, "Other Drama", "tv", ["Drama"])
+        for offset in range(50):
+            self.make_item(
+                6100 + offset, f"Tiny Crime {offset}", "tv", ["Crime"]
+            )
+        activity = {}
+        for month in (1, 2, 3):
+            activity[date(2026, month, 1)] = [
+                {"kind": "tv", "item_id": 6002, "minutes": 900, "episode_count": 15}
+            ]
+        activity[date(2026, 4, 1)] = [
+            {"kind": "tv", "item_id": 6001, "minutes": 2000, "episode_count": 35},
+            *[
+                {"kind": "tv", "item_id": 6100 + offset, "minutes": 5, "episode_count": 1}
+                for offset in range(50)
+            ],
+        ]
+        story = self.story(
+            date(2026, 1, 1), date(2026, 4, 30), activity, diagnostics=True
+        )
+        genre = self._find_candidate(story, "2026-04", "genre", "Crime")
+        self.assertIsNotNone(genre)
+        self.assertIsNotNone(genre["rejection"])
+        self.assertEqual(genre["contributorStats"]["meaningfulCount"], 1)
+        self.assertNotEqual(self.obs(story, "2026-04")["dimension"], "genre")
+
+    def test_mixed_media_genre_qualifies_each_contributor_by_its_kind(self):
+        self.make_item(7001, "Crossover Show", "tv", ["Crossover"])
+        self.make_item(7002, "Crossover Film", "movie", ["Crossover"])
+        self.make_item(7003, "Crossover Game", "game", ["Crossover"])
+        self.make_item(7004, "Filler Drama", "tv", ["Drama"])
+        activity = {}
+        for month in (1, 2, 3):
+            activity[date(2026, month, 1)] = [
+                {"kind": "tv", "item_id": 7001, "minutes": 100, "episode_count": 2},
+                {"kind": "movie", "item_id": 7002, "minutes": 100},
+                {"kind": "game", "item_id": 7003, "minutes": 100},
+                {"kind": "tv", "item_id": 7004, "minutes": 2000, "episode_count": 35},
+            ]
+        activity[date(2026, 4, 1)] = [
+            {"kind": "tv", "item_id": 7001, "minutes": 600, "episode_count": 10},
+            {"kind": "movie", "item_id": 7002, "minutes": 600},
+            {"kind": "game", "item_id": 7003, "minutes": 600},
+        ]
+        story = self.story(
+            date(2026, 1, 1), date(2026, 4, 30), activity, diagnostics=True
+        )
+        genre = self._find_candidate(story, "2026-04", "genre", "Crossover")
+        self.assertIsNotNone(genre)
+        self.assertIsNone(genre["rejection"])
+        self.assertEqual(genre["contributorStats"]["meaningfulCount"], 3)
+        april = self.obs(story, "2026-04")
+        self.assertEqual(april["dimension"], "genre")
+        self.assertEqual(set(april["mediaTypes"]), {"tv", "movie", "game"})
+
+    def test_sparse_history_zero_baseline_earns_no_relative_bonus(self):
+        activity = {
+            date(2026, 2, 1): _music_day_stats(
+                900, 600, plays=100, title="Sparse Song", artist="Sparse Artist"
+            )
+        }
+        story = self.story(
+            date(2026, 1, 1), date(2026, 2, 28), activity, diagnostics=True
+        )
+        january = self.obs(story, "2026-01", scope="music")
+        self.assertTrue(january["empty"])
+        february = self.obs(story, "2026-02", scope="music")
+        self.assertFalse(february["empty"])
+        self.assertEqual(february["dimension"], "title")
+        title = self._find_candidate(story, "2026-02", "title", "Sparse Song")
+        self.assertIsNotNone(title)
+        self.assertEqual(title["mediaTypicalHours"], 0.0)
+        self.assertEqual(title["scoringFactors"]["mediaRelativeMultiplier"], 1.0)
+
+    def test_focus_subject_matches_its_own_period(self):
+        self.make_item(8001, "January Top", "tv", ["Drama"])
+        self.make_item(8002, "April Top", "tv", ["Drama"])
+        self.make_item(8003, "Filler Drama", "tv", ["Drama"])
+        activity = {
+            date(2026, 1, 1): [
+                {"kind": "tv", "item_id": 8001, "minutes": 1000, "episode_count": 20},
+                {"kind": "tv", "item_id": 8003, "minutes": 100, "episode_count": 2},
+            ],
+            date(2026, 2, 1): [
+                {"kind": "tv", "item_id": 8003, "minutes": 600, "episode_count": 10}
+            ],
+            date(2026, 3, 1): [
+                {"kind": "tv", "item_id": 8003, "minutes": 600, "episode_count": 10}
+            ],
+            date(2026, 4, 1): [
+                {"kind": "tv", "item_id": 8002, "minutes": 1200, "episode_count": 20},
+                {"kind": "tv", "item_id": 8003, "minutes": 100, "episode_count": 2},
+            ],
+        }
+        collector = self.collector(date(2026, 1, 1), date(2026, 4, 30), activity)
+        story = build_media_story(
+            self.user,
+            collector,
+            diagnostics=True,
+            resolve_artwork=False,
+            config={"dimension_weights": {"focus": 50.0, "title": 0.01}},
+        )
+        january_focus = self._find_candidate(story, "2026-01", "focus")
+        april_focus = self._find_candidate(story, "2026-04", "focus")
+        self.assertIsNotNone(january_focus)
+        self.assertIsNotNone(april_focus)
+        self.assertEqual(january_focus["subject"], "January Top")
+        self.assertEqual(april_focus["subject"], "April Top")
+
+    def test_headline_grammar_and_media_specific_denominator(self):
+        observation = {
+            "empty": False,
+            "periodId": "2026-03",
+            "periodLabel": "March",
+            "headlineTemplate": "title_binge",
+            "subtitleTemplate": "title_episodes_share",
+            "cardTitleTemplate": "subject",
+            "cardSubtitleTemplate": "share_scope",
+            "variables": {
+                "periodLabel": "March",
+                "periodUnit": "month",
+                "periodUnitTitle": "Month",
+                "subject": "The Gilded Age",
+                "dimension": "title",
+                "scopeKind": "tv",
+                "primaryKind": "tv",
+                "mediaTypes": ["tv"],
+                "mode": "timed",
+                "subjectSafe": True,
+                "durationMinutes": 1420,
+                "count": 25,
+                "unit": "episodes",
+                "sharePct": 38,
+                "baselineSharePct": 10,
+                "share": 0.38,
+                "baselineShare": 0.10,
+                "multiple": None,
+                "titleCount": 1,
+                "meaningfulTitleCount": 0,
+                "mediaTypeCount": 1,
+                "mediaTypeLabel": "TV",
+                "contributors": [],
+                "inactiveDays": 0,
+            },
+        }
+        format_observation_text(observation)
+        self.assertEqual(observation["headline"], "March: The Gilded Age Binge")
+        self.assertEqual(observation["cardSubtitle"], "38% of TV viewing")
+        self.assertIn("television viewing", observation["subtitle"])
+
+        # Creator surges lead with the distinct-content count evidence.
+        creator = {
+            "empty": False,
+            "periodId": "2026-06",
+            "periodLabel": "June",
+            "headlineTemplate": "neutral_subject",
+            "subtitleTemplate": "creator_count_led",
+            "cardTitleTemplate": "subject",
+            "cardSubtitleTemplate": "titles_duration",
+            "variables": {
+                "periodLabel": "June",
+                "periodUnit": "month",
+                "periodUnitTitle": "Month",
+                "subject": "Surge Channel",
+                "dimension": "channel",
+                "scopeKind": "video",
+                "primaryKind": "video",
+                "mediaTypes": ["video"],
+                "mode": "timed",
+                "subjectSafe": True,
+                "durationMinutes": 150,
+                "count": 128,
+                "unit": "plays",
+                "sharePct": None,
+                "baselineSharePct": None,
+                "share": None,
+                "baselineShare": None,
+                "multiple": None,
+                "titleCount": 127,
+                "meaningfulTitleCount": 52,
+                "mediaTypeCount": 1,
+                "mediaTypeLabel": "Video",
+                "contributors": [],
+                "inactiveDays": 0,
+            },
+        }
+        format_observation_text(creator)
+        self.assertEqual(
+            creator["subtitle"],
+            "You spent 2h 30min on 127 videos from Surge Channel.",
+        )
+        self.assertEqual(creator["cardSubtitle"], "127 videos · 2h 30min")
