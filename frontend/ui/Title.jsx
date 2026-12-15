@@ -1,16 +1,9 @@
 import React from 'react';
 import { StyleSheet, Text } from 'react-native';
+import { titleSizes as SIZES } from './textRoles';
 
-// One title for every sheet, dialog, form bar and page. Role decides the size:
-// compact pickers 16, dialogs 18, sheets 20, form bars 24 (all 600), and bold headings 24 and page titles 28 (700).
-const SIZES = {
-  compact: { fontSize: 16, fontWeight: '600' },
-  dialog: { fontSize: 18, fontWeight: '600' },
-  sheet: { fontSize: 20, fontWeight: '600' },
-  bar: { fontSize: 24, fontWeight: '600' },
-  heading: { fontSize: 24, fontWeight: '700' },
-  page: { fontSize: 28, fontWeight: '700' },
-};
+// One title for every sheet, dialog, form bar and page. `size` names the job and
+// the platform's text role decides how large and heavy it is (F-TYPE).
 
 /**
  * The title every sheet, dialog and page draws. Presentation only: the caller owns the

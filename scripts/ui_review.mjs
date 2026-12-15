@@ -14,10 +14,11 @@ const policy = new Set([
   'scripts/ui_patterns.mjs', 'scripts/ui_review.mjs', 'scripts/check_ui_architecture.mjs',
   'scripts/ui_template_controls.py', 'scripts/check_ui_architecture.test.mjs',
   '.github/workflows/lint.yml', '.github/workflows/design-acceptance.yml',
-  'docs/architecture/ui-modernization.md',
+  'docs/architecture/ui-modernization.md', 'scripts/ui_design.mjs', 'docs/ui/design-index.json',
+  'docs/architecture/ui-design-components.md', 'docs/architecture/ui-design-layouts.md',
 ]);
 const foundations = new Set([
-  'frontend/ui/controls.css', 'frontend/ui/cardTypography', 'frontend/ui/sectionSpacing',
+  'frontend/ui/controls.css', 'frontend/ui/cardTypography', 'frontend/ui/textRoles', 'frontend/ui/sectionSpacing',
   'frontend/ui/separatorColor', 'frontend/ui/Modal', 'expo/app/components/SheetHost',
   'expo/app/surfaces/NativeShell', 'expo/app/safeAreaSpacing', 'expo/app/theme',
   'expo/app/themeColor', 'expo/app/themeState',
@@ -123,6 +124,99 @@ export function designAccepted({ reviews, permissions = {}, author, head, owner 
   return { accepted: false, via: null };
 }
 
+// Design contracts are read as data. This file runs from a lone copy of the
+// target branch in CI, so the parser lives here and imports nothing local.
+const designIndex = 'docs/ui/design-index.json';
+const CONTRACT = String.raw`[FCLSA]-[A-Z]+(?:-[A-Z]+)*(?:\.\d+)?`;
+
+export function parseContracts(text, doc) {
+  const lines = text.split(/\r?\n/);
+  const marks = [];
+  let fenced = false;
+  lines.forEach((line, at) => {
+    if (/^\s*```/.test(line)) { fenced = !fenced; return; }
+    if (fenced) return;
+    const heading = line.match(/^(#{1,4}) (.*)$/);
+    const named = heading
+      ? heading[2].match(new RegExp(`^(${CONTRACT})(?![\\w.-])\\s*(?:—\\s*)?(.*)$`))
+      : line.match(new RegExp(`^\\*\\*(${CONTRACT}\\.\\d+)\\s+([^*]*)`));
+    if (heading || named) marks.push({ at, level: heading ? heading[1].length : 9, id: named?.[1], title: named?.[2] });
+  });
+  const contracts = new Map();
+  marks.forEach((mark, i) => {
+    if (!mark.id) return;
+    if (contracts.has(mark.id)) throw new Error(`${doc}: ${mark.id} is defined twice`);
+    const next = marks.slice(i + 1).find(other => other.level <= mark.level || (mark.level === 9));
+    // Trim trailing blank lines and rules by line: a regex here backtracks badly.
+    let end = next?.at ?? lines.length;
+    while (end > mark.at + 1 && ['', '---'].includes(lines[end - 1].trim())) end -= 1;
+    const body = lines.slice(mark.at, end).join('\n');
+    const card = {};
+    const block = body.split(/^#### Card$/m)[1]?.split(/^(?!- |\s*$)/m)[0] || '';
+    for (const [, key, value] of block.matchAll(/^- (\w+): (.*)$/gm)) (card[key] ||= []).push(value);
+    contracts.set(mark.id, { id: mark.id, title: mark.title.replace(/[.\s]+$/, ''), doc, card, body });
+  });
+  return contracts;
+}
+
+export function loadDesign(source) {
+  const index = JSON.parse(source(designIndex));
+  const contracts = new Map();
+  for (const doc of index.docs) {
+    for (const [id, contract] of parseContracts(source(doc), doc)) {
+      if (contracts.has(id)) throw new Error(`${doc}: ${id} is also defined in ${contracts.get(id).doc}`);
+      contracts.set(id, contract);
+    }
+  }
+  return { index, contracts };
+}
+
+const userInterface = file => !/\.test\./.test(file) &&
+  /^(frontend\/.*\.(?:[mc]?[jt]sx?|css)|expo\/(?:app\/.*|App)\.[jt]sx?|src\/templates\/.*\.html|src\/static\/css\/input\.css)$/.test(file);
+
+// Only what the changed files reach. Guidance for a person, never a failure.
+export function designScope({ index }, patterns, webAdapters, files) {
+  const touched = files.filter(userInterface);
+  const stems = new Set(touched.map(stem));
+  const reaches = paths => paths.some(path => stems.has(stem(path)));
+  const why = new Map();
+  const add = (ids, reason) => ids.forEach(id => why.set(id, [...new Set([...(why.get(id) || []), reason])]));
+  for (const [id, pattern] of Object.entries(patterns)) {
+    if (reaches(Object.keys(pattern.owners))) add(index.families[id]?.contracts || [], 'family ' + id);
+  }
+  for (const [id, record] of Object.entries(index.records)) {
+    if (reaches(Object.keys(record.owners))) add(record.contracts, id);
+  }
+  for (const [id, layout] of Object.entries(index.layouts)) {
+    if (reaches(layout.files)) add([layout.archetype], 'layout ' + id);
+  }
+  const web = touched.filter(f => /\.web\.[jt]sx?$|^src\/|\.css$/.test(f) || Object.hasOwn(webAdapters, f));
+  const platforms = [];
+  if (touched.some(f => /\.ios\.[jt]sx?$/.test(f))) platforms.push('iOS file changed: an iOS idiom ships with its Android counterpart in the same change (F-PLAT.3).');
+  if (touched.some(f => /\.android\.[jt]sx?$/.test(f))) platforms.push('Android file changed: check the Android column of F-PLAT.4 on an emulator or device.');
+  if (touched.some(f => /\.native\.[jt]sx?$/.test(f))) platforms.push('Native file changed: it reaches iOS and Android, so it must be neutral or branch for each (F-PLAT.3).');
+  if (web.length) platforms.push('Web presentation changed: check pointer, keyboard, links and width against F-PLAT.7.');
+  return { touched, why, platforms };
+}
+
+export function designReview(design, patterns, webAdapters, files) {
+  const { touched, why, platforms } = designScope(design, patterns, webAdapters, files);
+  if (!touched.length) return [];
+  const lines = ['', 'Design contracts for the changed files (review guidance, not a static check):'];
+  for (const [id, reasons] of why) {
+    const contract = design.contracts.get(id);
+    if (!contract) continue;
+    lines.push(`${id} ${contract.title} · ${reasons.join(', ')} · npm run ui:find -- ${id}`);
+    for (const value of contract.card.Must || []) lines.push('  Accept: ' + value);
+    for (const value of contract.card.Review || []) lines.push('  Look for: ' + value);
+  }
+  if (!why.size) lines.push('No contract is mapped to these files. Find the relevant one with npm run ui:find or npm run ui:plan -- --compose.');
+  lines.push(...platforms, design.index.platform_reminder);
+  lines.push('Judge each change against its own states and platforms; do not audit untouched screens.');
+  if (why.size) lines.push('PR body: Design contracts: ' + [...why.keys()].join(', '));
+  return lines;
+}
+
 function run() {
   const ci = process.argv.includes('--ci');
   const pr = ci ? JSON.parse(read(process.env.GITHUB_EVENT_PATH)).pull_request : null;
@@ -137,8 +231,18 @@ function run() {
   const after = path => head ? git('show',head + ':' + path) : read(path);
   const current = JSON.parse(after(registry));
   const scopes = reviewScope(JSON.parse(before(registry)), current, files, before(ledger), after(ledger));
+  // Guidance never decides acceptance, so a missing or broken index only warns.
+  const guidance = () => {
+    try {
+      const lines = designReview(loadDesign(after), current.patterns || {}, current.web_adapters || {}, files);
+      if (lines.length) console.log(lines.join('\n'));
+    } catch (error) {
+      console.log('Design contracts could not be read: ' + error.message);
+    }
+  };
   if (!scopes.length) {
     console.log('Routine change. Check family fit, interaction states and visual comparisons.');
+    guidance();
     return;
   }
   console.log('Independent design review required for ' + scopes.join(', '));
@@ -147,6 +251,7 @@ function run() {
     if (pattern) console.log(id, '→', pattern.example, '· npm run --silent ui:inventory -- --family', id, '--json');
   }
   console.log('Show the gap, alternatives, affected consumers, before/after evidence and fallback. See docs/architecture/ui-modernization.md.');
+  guidance();
   if (!ci) return;
   const json = (path, fallback) => {
     try { return JSON.parse(read(path)); } catch { return fallback; }

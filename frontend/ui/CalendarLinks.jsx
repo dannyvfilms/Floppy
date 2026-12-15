@@ -12,7 +12,6 @@ import { Button } from './Button.jsx';
 import { RowGroup, GroupedRow, GroupedSwitchRow } from './GroupedRows';
 import { SelectField } from './SelectField';
 import { actionIcons } from './actionIcons';
-import { cardTypography } from './cardTypography';
 
 const FALLBACK_PALETTE = {
   surface: '#27272a',
