@@ -33,6 +33,11 @@ from django.utils.translation import gettext, ngettext
 
 from app.history_artwork import attach_list_art
 from app.models import MediaTypes
+from app.statistics_baselines import (
+    baseline_sets,
+    combine_scores,
+    comparable_indices,
+)
 from app.statistics_goal_cards import _music_track_href, _podcast_href
 from app.statistics_rankings import (
     _batches,
@@ -152,6 +157,19 @@ TREND_CONFIG = {
     "annual_excess_exponent": 0.50,
     "annual_smoothing_hours": 5.0,
     "annual_surprise_cap": 3.0,
+    # A year is judged against its neighbours (local), every comparable year
+    # (historical) and the years before it (transition); see
+    # statistics_baselines.py. Experimental starting points.
+    "annual_local_neighbor_count": 4,
+    "annual_local_min_comparable_periods": 2,
+    "annual_min_comparable_fraction": 0.10,
+    "annual_local_weight": 0.65,
+    "annual_historical_weight": 0.20,
+    "annual_transition_weight": 0.15,
+    # A subject that stays above its usual share across neighbouring years
+    # keeps a share of its historical score even when neighbours match it.
+    "annual_sustained_min_neighbors": 2,
+    "annual_sustained_credit": 0.50,
     "weights": {
         "concentration": 0.20,
         "temporal_concentration": 0.20,
@@ -1261,51 +1279,144 @@ def _score_candidate(candidate, periods, series_amounts, shares, config=None):
     mode = candidate["mode"]
     unit = candidate["unit"]
     others = [i for i in range(len(periods)) if i != index]
-    other_rates = [
-        series_amounts[i] / periods[i]["elapsed_days"]
-        for i in others
-        if periods[i]["elapsed_days"]
-    ]
-    median_rate = _median(other_rates) or 0.0
-    baseline_amount = median_rate * elapsed
     hours = _to_equiv_hours(amount, mode, unit, config)
-    baseline_hours = _to_equiv_hours(baseline_amount, mode, unit, config)
     exponent, smoothing, surprise_cap = _base_score_terms(periods[index], config)
-    excess = max(0.0, hours - baseline_hours)
-    surprise = max(
-        0.0,
-        min(
-            surprise_cap,
-            math.log2((hours + smoothing) / (baseline_hours + smoothing)),
-        ),
-    )
-    base_score = (excess**exponent) * surprise
-
     share = shares[index]
-    other_shares = [shares[i] for i in others if shares[i] is not None]
-    baseline_share = _median(other_shares)
-    preference_available = share is not None and baseline_share is not None
-    expected_amount = None
-    expected_hours = None
-    preference_excess = 0.0
-    preference_surprise = 0.0
-    preference_score = 0.0
-    if preference_available:
-        relevant_amount = series_amounts[index]
-        _relevant_amounts = candidate.get("_relevant_amounts") or []
-        if index < len(_relevant_amounts):
-            relevant_amount = _relevant_amounts[index]
-        expected_amount = float(relevant_amount) * baseline_share
-        expected_hours = _to_equiv_hours(expected_amount, mode, unit, config)
-        preference_excess = max(0.0, hours - expected_hours)
-        preference_surprise = max(
+    relevant_amounts = candidate.get("_relevant_amounts") or []
+    relevant_now = (
+        relevant_amounts[index]
+        if index < len(relevant_amounts)
+        else series_amounts[index]
+    )
+
+    def _against(indices):
+        """Score this candidate against the periods in ``indices``."""
+        rates = [
+            series_amounts[i] / periods[i]["elapsed_days"]
+            for i in indices
+            if periods[i]["elapsed_days"]
+        ]
+        baseline_amount = (_median(rates) or 0.0) * elapsed
+        baseline_hours = _to_equiv_hours(baseline_amount, mode, unit, config)
+        excess = max(0.0, hours - baseline_hours)
+        surprise = max(
             0.0,
             min(
                 surprise_cap,
-                math.log2((hours + smoothing) / (expected_hours + smoothing)),
+                math.log2((hours + smoothing) / (baseline_hours + smoothing)),
             ),
         )
-        preference_score = (preference_excess**exponent) * preference_surprise
+        result = {
+            "baseline_amount": baseline_amount,
+            "baseline_hours": baseline_hours,
+            "excess": excess,
+            "surprise": surprise,
+            "base": (excess**exponent) * surprise,
+            "baseline_share": _median(
+                [shares[i] for i in indices if shares[i] is not None]
+            ),
+            "expected_amount": None,
+            "expected_hours": None,
+            "preference_excess": 0.0,
+            "preference_surprise": 0.0,
+            "preference": None,
+        }
+        if share is not None and result["baseline_share"] is not None:
+            expected_amount = float(relevant_now) * result["baseline_share"]
+            expected_hours = _to_equiv_hours(expected_amount, mode, unit, config)
+            preference_excess = max(0.0, hours - expected_hours)
+            preference_surprise = max(
+                0.0,
+                min(
+                    surprise_cap,
+                    math.log2((hours + smoothing) / (expected_hours + smoothing)),
+                ),
+            )
+            result.update(
+                expected_amount=expected_amount,
+                expected_hours=expected_hours,
+                preference_excess=preference_excess,
+                preference_surprise=preference_surprise,
+                preference=(preference_excess**exponent) * preference_surprise,
+            )
+        return result
+
+    # Every period compared with every other (the original behaviour), unless
+    # the period is a year with enough comparable years to judge it locally,
+    # historically and against what came before.
+    primary = _against(others)
+    base_score = primary["base"]
+    preference_score = primary["preference"] or 0.0
+    preference_available = primary["preference"] is not None
+    baseline_context = {"mode": "all_periods"}
+    if periods[index].get("granularity") == "year":
+        comparable = comparable_indices(
+            index,
+            periods,
+            relevant_amounts or series_amounts,
+            config,
+            candidate["dimension"],
+            candidate.get("subject_key"),
+        )
+        sets = baseline_sets(index, comparable, config)
+        results = {name: _against(indices) for name, indices in sets.items()}
+        if results:
+            primary = (
+                results.get("local")
+                or results.get("historical")
+                or next(iter(results.values()))
+            )
+            base_score = combine_scores(
+                {name: result["base"] for name, result in results.items()}, config
+            )
+            preferences = {
+                name: result["preference"]
+                for name, result in results.items()
+                if result["preference"] is not None
+            }
+            preference_available = bool(preferences)
+            preference_score = combine_scores(preferences, config) if preferences else 0.0
+            sustained = False
+            history = results.get("historical")
+            local = sets.get("local") or []
+            if history and history["baseline_share"] is not None:
+                carried = sum(
+                    1
+                    for other in local
+                    if shares[other] is not None
+                    and series_amounts[other] > 0
+                    and shares[other] >= history["baseline_share"]
+                )
+                if carried >= int(config["annual_sustained_min_neighbors"]):
+                    credit = float(config["annual_sustained_credit"])
+                    held_base = credit * history["base"]
+                    held_preference = credit * (history["preference"] or 0.0)
+                    sustained = held_base > base_score or (
+                        preference_available and held_preference > preference_score
+                    )
+                    base_score = max(base_score, held_base)
+                    if preference_available:
+                        preference_score = max(preference_score, held_preference)
+            baseline_context = {
+                "mode": "annual",
+                "periods": {name: [periods[i]["id"] for i in idx] for name, idx in sets.items()},
+                "scores": {
+                    name: round(result["base"], 4) for name, result in results.items()
+                },
+                "sustained": sustained,
+            }
+        else:
+            baseline_context = {"mode": "all_periods", "insufficientComparable": True}
+
+    baseline_amount = primary["baseline_amount"]
+    baseline_hours = primary["baseline_hours"]
+    excess = primary["excess"]
+    surprise = primary["surprise"]
+    baseline_share = primary["baseline_share"]
+    expected_amount = primary["expected_amount"]
+    expected_hours = primary["expected_hours"]
+    preference_excess = primary["preference_excess"]
+    preference_surprise = primary["preference_surprise"]
     if share is not None and baseline_share is not None and share > baseline_share:
         share_deviation = _clamp01(
             (share - baseline_share) / max(1.0 - baseline_share, 0.05)
@@ -1598,6 +1709,7 @@ def _score_candidate(candidate, periods, series_amounts, shares, config=None):
             "activity_count_multiplier": round(activity_count_multiplier, 4),
             "activity_count_baseline": activity_count_baseline,
             "baseline_amount": baseline_amount,
+            "baseline_context": baseline_context,
             "baseline_share": baseline_share,
             "share": share,
             "excess_equiv_hours": excess,
@@ -4125,6 +4237,7 @@ def _diagnostic_candidate(candidate, config):
             ),
         },
         "baselineAmount": candidate.get("baseline_amount"),
+"baselineContext": candidate.get("baseline_context"),
         "share": candidate.get("share"),
         "baselineShare": candidate.get("baseline_share"),
         "baseline": {
