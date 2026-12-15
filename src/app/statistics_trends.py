@@ -58,13 +58,16 @@ logger = logging.getLogger(__name__)
 DIMENSION_WEIGHTS = {
     "provider_keyword": 1.50,
     "game_theme": 1.50,
-    "title": 1.00,
+    # Individual titles and bare media-type surges are slightly discounted:
+    # they describe consumption without much information of their own, while
+    # an exceptional title remains a strong candidate on its own evidence.
+    "title": 0.88,
     "channel": 1.00,
     "artist": 1.00,
     "album": 1.00,
     "author": 1.00,
     "genre": 1.00,
-    "media_type": 1.00,
+    "media_type": 0.80,
     "platform": 0.85,
     "studio": 0.65,
     "decade": 0.45,
@@ -93,6 +96,49 @@ PREFERENCE_DIMENSIONS = GROUPED_DIMENSIONS
 CREATOR_DIMENSIONS = ("channel", "artist", "album", "author")
 BROAD_DIMENSIONS = ("decade", "country", "language", "studio", "platform")
 RETURNING_DIMENSIONS = ("title", "artist", "author", "channel")
+# Dimensions whose repetition only mildly diminishes a retrospective:
+# different genres, keywords, or themes are different discoveries even when
+# they share a metadata source, unlike repeated catalog classifications.
+INFORMATIVE_DIMENSIONS = ("genre", "provider_keyword", "game_theme", "tag")
+# Grouped dimensions eligible for the independent-contribution multiplier.
+# Generic catalog classifications (decade, country, language, studio,
+# platform) are deliberately excluded so the multiplier cannot bypass the
+# specificity and prevalence corrections applied to those dimensions.
+INDEPENDENT_CONTRIBUTION_DIMENSIONS = (
+    "genre",
+    "provider_keyword",
+    "game_theme",
+    "tag",
+    "artist",
+    "album",
+    "author",
+    "channel",
+)
+# Creator dimensions whose distinct-content count carries its own surprise
+# signal (a channel publishing far more videos than usual, for example).
+ACTIVITY_COUNT_DIMENSIONS = ("channel", "artist", "album", "author")
+# Broad discovery classes used only for global selection balance. Title
+# observations are soft-capped as a class, while shared-interest dimensions
+# repeat comparatively cheaply; this is not a user-facing taxonomy.
+DISCOVERY_CLASSES = {
+    "title": "individual_title",
+    "focus": "individual_title",
+    "genre": "shared_interest",
+    "provider_keyword": "shared_interest",
+    "game_theme": "shared_interest",
+    "tag": "shared_interest",
+    "channel": "creator_interest",
+    "artist": "creator_interest",
+    "album": "creator_interest",
+    "author": "creator_interest",
+    "media_type": "media_type_surge",
+    "decade": "catalog_classification",
+    "country": "catalog_classification",
+    "language": "catalog_classification",
+    "studio": "catalog_classification",
+    "platform": "catalog_classification",
+    "diversity": "consumption_pattern",
+}
 
 # Central scoring configuration. Candidate generators and the selector read
 # these instead of scattering constants through the discovery code.
@@ -125,6 +171,10 @@ TREND_CONFIG = {
         "author",
         "channel",
     ),
+    "informative_dimensions": INFORMATIVE_DIMENSIONS,
+    "independent_contribution_dimensions": INDEPENDENT_CONTRIBUTION_DIMENSIONS,
+    "activity_count_dimensions": ACTIVITY_COUNT_DIMENSIONS,
+    "discovery_classes": dict(DISCOVERY_CLASSES),
     # Combined creator dimensions let absolute consumption contribute a
     # smaller share; pure preference dimensions never fall back to taking the
     # maximum of both paths. Cross-media themes combine their conditional
@@ -160,11 +210,42 @@ TREND_CONFIG = {
     "breadth_independence_half": 0.5,
     "breadth_specificity_floor": 0.55,
     "meaningful_contributor_share": 0.1,
+    # The share floor adapts to the number of distinct positive contributors
+    # (min(share, 1/count)) so a broadly distributed observation is not
+    # rejected merely because no single contributor clears a fixed share.
+    "adaptive_contributor_share": True,
     "meaningful_contributor_min_minutes": 20,
+    # Per-media floors in the contributor's own minutes: a two-minute track
+    # or a one-minute short video can be meaningful activity, unlike the
+    # long-form default. Each contributor is judged against its own kind.
+    "meaningful_contributor_minutes_by_type": {
+        "music": 2.0,
+        "video": 1.0,
+        "default": 20.0,
+    },
     "meaningful_contributor_min_fraction": 0.25,
     "meaningful_contributors": 2,
+    # Activity explained beyond the largest contributor is extra evidence a
+    # grouped observation conveys; the multiplier is linear in that share.
+    "independent_contribution_weight": 0.65,
     "single_title_dominance": 0.88,
     "studio_max_dominant_share": 0.75,
+    # A media-type surge compared with itself always has concentration 1.0;
+    # neutralize that self-reference and keep only the baseline deviation.
+    "neutralize_media_type_concentration": True,
+    # Bounded media-relative significance for music and short-form video:
+    # consumption is judged against the user's typical activity in the same
+    # medium, so a heavy month of listening counts even at small durations.
+    "media_relative_bonus_max": 0.50,
+    "media_relative_kinds": ("music", "video"),
+    # Near-zero baseline guard, in elapsed-adjusted equivalent hours: a
+    # partial period shrinks the typical amount proportionally, so the
+    # guard stays small; a zero median (no typical activity) earns nothing.
+    "media_relative_min_hours": 0.25,
+    # Bounded distinct-content count surprise for creator dimensions.
+    "activity_count_smoothing": 5.0,
+    "activity_count_surprise_cap": 3.0,
+    "activity_count_bonus_max": 0.25,
     # Selection penalties (multiplicative) for repeating an earlier choice.
     "penalty_representative_repeat": 0.18,
     "penalty_subject_repeat": 0.35,
@@ -181,8 +262,14 @@ TREND_CONFIG = {
     "penalty_overlap_disguised": 0.55,
     "penalty_dimension_repeat_broad": 0.55,
     "penalty_dimension_repeat_grouped": 0.72,
+    "informative_dimension_repeat_penalty": 0.95,
     "dimension_allowance_broad": 0.08,
     "dimension_allowance_grouped": 0.15,
+    # Soft cap on individual-title observations as a class: beyond this
+    # fraction of active periods, further titles are progressively
+    # discounted rather than barred, so a binge-heavy library still stories.
+    "individual_title_allowance_fraction": 0.40,
+    "individual_title_repeat_penalty": 0.90,
     "consecutive_dimension_penalty": 0.75,
     "consecutive_subject_penalty": 0.55,
     # Deterministic reassignment after the strongest-claim-first pass.
@@ -207,26 +294,36 @@ TREND_CONFIG = {
 
 
 def _merge_config(overrides, base=None):
-    """Return a deep copy of ``base`` config with ``overrides`` merged in."""
-    config = copy.deepcopy(TREND_CONFIG if base is None else base)
-    if not overrides:
-        return config
-    unknown = set(overrides) - set(TREND_CONFIG)
-    if unknown:
-        msg = f"Unknown trend config keys: {', '.join(sorted(unknown))}"
-        raise ValueError(msg)
-    for key, value in overrides.items():
-        if isinstance(value, dict) and isinstance(config.get(key), dict):
-            unknown_nested = set(value) - set(TREND_CONFIG.get(key) or {})
-            if unknown_nested and key in {"weights", "dimension_weights"}:
-                msg = (
-                    f"Unknown trend config keys for {key}: "
-                    f"{', '.join(sorted(unknown_nested))}"
-                )
-                raise ValueError(msg)
-            config[key] = {**config.get(key, {}), **copy.deepcopy(value)}
-        else:
-            config[key] = copy.deepcopy(value)
+    """Return ``base`` config over the current defaults, plus ``overrides``.
+
+    A snapshot exported by an older build carries a complete config from
+    that build; starting from today's defaults underneath it keeps new
+    calibration keys available when such a snapshot is replayed, instead
+    of failing on the first missing key.
+    """
+    if overrides:
+        unknown = set(overrides) - set(TREND_CONFIG)
+        if unknown:
+            msg = f"Unknown trend config keys: {', '.join(sorted(unknown))}"
+            raise ValueError(msg)
+        for key, value in overrides.items():
+            if isinstance(value, dict) and key in {"weights", "dimension_weights"}:
+                unknown_nested = set(value) - set(TREND_CONFIG.get(key) or {})
+                if unknown_nested:
+                    msg = (
+                        f"Unknown trend config keys for {key}: "
+                        f"{', '.join(sorted(unknown_nested))}"
+                    )
+                    raise ValueError(msg)
+    config = copy.deepcopy(TREND_CONFIG)
+    for source in (base, overrides):
+        if not isinstance(source, dict):
+            continue
+        for key, value in source.items():
+            if isinstance(value, dict) and isinstance(config.get(key), dict):
+                config[key] = {**config[key], **copy.deepcopy(value)}
+            else:
+                config[key] = copy.deepcopy(value)
     return config
 
 
@@ -1034,9 +1131,25 @@ def _contributor_weight(candidate, contrib):
     return float(contrib.get("minutes") or 0.0)
 
 
-def _meaningful_contributor_floor(candidate, config):
+def _meaningful_contributor_floor(candidate, config, contrib=None):
+    """Minimum activity for one contributor to count as meaningful.
+
+    Timed contributors are judged against their own media type's floor
+    (music and short-form video need far less than long-form media);
+    untimed contributors keep the count-based floor in the candidate's unit.
+    """
     if candidate["mode"] == "timed":
-        return float(config["meaningful_contributor_min_minutes"])
+        thresholds = config.get("meaningful_contributor_minutes_by_type") or {}
+        kind = (
+            (contrib or {}).get("kind")
+            or candidate.get("primary_kind")
+            or candidate.get("scope_kind")
+        )
+        if kind in thresholds:
+            return float(thresholds[kind])
+        if "default" in thresholds:
+            return float(thresholds["default"])
+        return float(config.get("meaningful_contributor_min_minutes", 20))
     if candidate["dimension"] == "diversity":
         return 1.0
     floor = config["min_count"].get(candidate["unit"], 2)
@@ -1046,23 +1159,33 @@ def _meaningful_contributor_floor(candidate, config):
 def _contributor_stats(candidate, config):
     """Contributor significance in the candidate's own primary unit."""
     contributors = candidate["contributors"]
-    floor = _meaningful_contributor_floor(candidate, config)
-    raw = [
-        (contrib, _contributor_weight(candidate, contrib)) for contrib in contributors
-    ]
+    # Aggregate by canonical key first: duplicate identities for one work
+    # must not inflate the contributor count or shrink the adaptive share.
+    aggregated = {}
+    for contrib in contributors:
+        entry = aggregated.setdefault(contrib["key"], [contrib, 0.0])
+        entry[1] += _contributor_weight(candidate, contrib)
+    raw = [(contrib, value) for contrib, value in aggregated.values()]
     total = sum(value for _contrib, value in raw)
     if total <= 0 and raw:
         raw = [(contrib, 1.0) for contrib, _value in raw]
         total = float(len(raw))
+    # Only distinct contributors with positive activity may lower the
+    # adaptive share floor; the per-media activity floor below still stops
+    # negligible contributors from masquerading as independent evidence.
+    distinct_positive = sum(1 for _contrib, value in raw if value > 0)
+    minimum_share = float(config["meaningful_contributor_share"])
+    if config.get("adaptive_contributor_share") and distinct_positive > 0:
+        minimum_share = min(minimum_share, 1.0 / distinct_positive)
     entries = []
     weights = {}
     for contrib, value in raw:
         share = (value / total) if total > 0 else 0.0
         weights[contrib["key"]] = share
         meaningful = (
-            len(contributors) > 1
-            and share >= config["meaningful_contributor_share"]
-            and value >= floor
+            len(raw) > 1
+            and share >= minimum_share
+            and value >= _meaningful_contributor_floor(candidate, config, contrib)
         )
         entries.append(
             {
@@ -1096,6 +1219,8 @@ def _contributor_stats(candidate, config):
         "independentMeaningfulCount": len(independent),
         "independentMeaningfulShare": sum(entry["share"] for entry in independent),
         "meaningfulEntries": meaningful_entries,
+        "distinctContributorCount": distinct_positive,
+        "minimumShare": minimum_share,
     }
 
 
@@ -1237,7 +1362,99 @@ def _score_candidate(candidate, periods, series_amounts, shares, config=None):
 
     relevant_total = candidate["_relevant_total"]
     concentration = _clamp01(amount / relevant_total) if relevant_total > 0 else 0.0
+    if (
+        candidate["dimension"] == "media_type"
+        and config.get("neutralize_media_type_concentration", True)
+    ):
+        # The comparison scope of a media-type surge is the type itself, so
+        # its concentration is 1.0 by construction and proves nothing. Its
+        # deviation from its own historical baseline still counts above.
+        concentration = 0.0
     cross_media = _clamp01((len(candidate["media_types"]) - 1) / 2.0)
+
+    # Independent contribution: how much activity a qualified grouped
+    # observation explains beyond its largest contributor. Generic catalog
+    # classifications, individual titles, media-type surges, and synthetic
+    # focus candidates never receive it.
+    dimension = candidate["dimension"]
+    independent_contribution = 0.0
+    independence_multiplier = 1.0
+    if dimension in config.get("independent_contribution_dimensions", ()) and (
+        stats["meaningfulCount"] >= config["meaningful_contributors"]
+    ):
+        independent_contribution = _clamp01(1.0 - stats["topShare"])
+        independence_multiplier = 1.0 + (
+            float(config.get("independent_contribution_weight", 0.0))
+            * independent_contribution
+        )
+
+    # Media-relative significance, bounded: candidate equivalent hours
+    # against the elapsed-adjusted median for the same single medium.
+    # Sparse history and near-zero typical activity earn nothing.
+    media_relative_significance = 0.0
+    media_relative_multiplier = 1.0
+    media_typical_hours = None
+    media_kinds = candidate["media_types"]
+    if len(media_kinds) == 1 and media_kinds[0] in config.get(
+        "media_relative_kinds", ()
+    ):
+        typical_rates = [
+            _to_equiv_hours(kind_series[i], mode, unit, config)
+            / periods[i]["elapsed_days"]
+            for i in others
+            if periods[i]["elapsed_days"]
+        ]
+        typical_rate = _median(typical_rates)
+        if typical_rate is not None:
+            media_typical_hours = typical_rate * elapsed
+        min_hours = float(config.get("media_relative_min_hours", 1.0))
+        if (
+            media_typical_hours is not None
+            and media_typical_hours >= min_hours
+            and hours >= min_hours
+        ):
+            media_relative_significance = _clamp01(hours / media_typical_hours)
+            media_relative_multiplier = 1.0 + (
+                float(config.get("media_relative_bonus_max", 0.0))
+                * media_relative_significance
+            )
+
+    # Distinct-content count surprise against the subject's own elapsed-
+    # adjusted baseline, smoothed and capped like the duration surprise.
+    activity_count_surprise = 0.0
+    activity_count_multiplier = 1.0
+    activity_count_baseline = None
+    count_series = candidate.get("_contributor_count_series") or []
+    if (
+        dimension in config.get("activity_count_dimensions", ())
+        and len(count_series) == len(periods)
+    ):
+        current_count = float(count_series[index])
+        baseline_rates = [
+            float(count_series[i]) / periods[i]["elapsed_days"]
+            for i in others
+            if periods[i]["elapsed_days"]
+        ]
+        baseline_rate = _median(baseline_rates)
+        if baseline_rate is not None:
+            activity_count_baseline = baseline_rate * elapsed
+            smoothing = float(config.get("activity_count_smoothing", 5.0))
+            cap = float(config.get("activity_count_surprise_cap", 3.0))
+            bonus_max = float(config.get("activity_count_bonus_max", 0.0))
+            if cap > 0 and bonus_max > 0 and current_count > 0:
+                activity_count_surprise = max(
+                    0.0,
+                    min(
+                        cap,
+                        math.log2(
+                            (current_count + smoothing)
+                            / (activity_count_baseline + smoothing)
+                        ),
+                    ),
+                )
+                activity_count_multiplier = 1.0 + (
+                    bonus_max * activity_count_surprise / cap
+                )
 
     modifiers = {
         "concentration": concentration,
@@ -1246,10 +1463,20 @@ def _score_candidate(candidate, periods, series_amounts, shares, config=None):
         "share_deviation": share_deviation,
         "breadth": breadth,
         "contributor_independence": independence,
+        "independent_contribution": independent_contribution,
+        "media_relative_significance": media_relative_significance,
+        "activity_count_surprise": (
+            activity_count_surprise
+            / float(config.get("activity_count_surprise_cap", 3.0) or 3.0)
+        ),
         "cross_media_breadth": cross_media,
         "specificity": subject_specificity,
     }
     activity_confidence = _clamp01(hours / 4.0)
+    if media_relative_multiplier > 1.0:
+        # A collection that is large for its own medium is not low-confidence
+        # merely for being small in absolute hours.
+        activity_confidence = max(activity_confidence, media_relative_significance)
     if mode == "count":
         floor = config["min_count"].get(unit, 2)
         activity_confidence = max(activity_confidence, _clamp01(amount / (floor * 4)))
@@ -1321,6 +1548,9 @@ def _score_candidate(candidate, periods, series_amounts, shares, config=None):
         * prevalence_factor
         * modifier_multiplier
         * confidence
+        * independence_multiplier
+        * media_relative_multiplier
+        * activity_count_multiplier
     )
 
     candidate.update(
@@ -1339,7 +1569,18 @@ def _score_candidate(candidate, periods, series_amounts, shares, config=None):
                 "specificityMultiplier": round(specificity_multiplier, 4),
                 "prevalenceFactor": round(prevalence_factor, 4),
                 "modifierMultiplier": round(modifier_multiplier, 4),
+                "independenceMultiplier": round(independence_multiplier, 4),
+                "mediaRelativeMultiplier": round(media_relative_multiplier, 4),
+                "activityCountMultiplier": round(activity_count_multiplier, 4),
             },
+            "independent_contribution": round(independent_contribution, 4),
+            "independence_multiplier": round(independence_multiplier, 4),
+            "media_relative_significance": round(media_relative_significance, 4),
+            "media_relative_multiplier": round(media_relative_multiplier, 4),
+            "media_typical_hours": media_typical_hours,
+            "activity_count_surprise": round(activity_count_surprise, 4),
+            "activity_count_multiplier": round(activity_count_multiplier, 4),
+            "activity_count_baseline": activity_count_baseline,
             "baseline_amount": baseline_amount,
             "baseline_share": baseline_share,
             "share": share,
@@ -1564,6 +1805,10 @@ def _build_candidates(
         series_amounts = [
             _agg_amount(agg, dimension, mode) for agg in subject["periods"]
         ]
+        contributor_count_series = [
+            float(len(agg["contributors"])) if agg else 0.0
+            for agg in subject["periods"]
+        ]
         if dimension == "diversity":
             subject_unit = "titles"
         elif mode == "count":
@@ -1626,13 +1871,26 @@ def _build_candidates(
                         contrib["key"],
                     )
                 )
+            subject_label = subject["label"]
+            if dimension == "focus" and contributors:
+                # The synthetic focus subject is shared across periods, but
+                # its label is that period's own top contributor; never let
+                # an earlier period's subject leak into this period's card.
+                subject_label = max(
+                    contributors,
+                    key=lambda contrib: (
+                        contrib["units"] if mode == "count" else contrib["minutes"],
+                        contrib["title"].casefold(),
+                        contrib["key"],
+                    ),
+                )["title"]
             candidate = {
                 "period_index": index,
                 "dimension": dimension,
                 "scope_kind": scope_kind,
                 "subject_key": subject_key_name,
                 "identity_key": subject_key_name,
-                "subject_label": subject["label"],
+                "subject_label": subject_label,
                 "mode": mode,
                 "unit": unit,
                 "amount": amount,
@@ -1654,6 +1912,7 @@ def _build_candidates(
                     else 1.0
                 ),
                 "_series_amounts": series_amounts,
+                "_contributor_count_series": contributor_count_series,
                 "_shares": shares,
                 "_subject_specificity": specificity_table.get(
                     (dimension, subject_key_name), 0.0
@@ -1739,6 +1998,13 @@ def _representative_options(candidate, enriched):
         return cached
     options = []
     mode = candidate["mode"]
+    # The poster must depict a contributor that actually qualified the
+    # observation; meaningful contributors are preferred over negligible
+    # ones that merely happen to carry artwork.
+    stats = candidate.get("_contributor_stats") or {}
+    meaningful_keys = {
+        entry["key"] for entry in stats.get("meaningfulEntries") or []
+    }
     for contrib in candidate["contributors"]:
         row = enriched.get(contrib["key"]) or {}
         option = {
@@ -1755,9 +2021,11 @@ def _representative_options(candidate, enriched):
         }
         option["dedup_keys"] = _representative_keys(option)
         option["dedup_key"] = option["dedup_keys"][0]
+        option["meaningful"] = contrib["key"] in meaningful_keys
         options.append(option)
     options.sort(
         key=lambda option: (
+            -(1 if option.get("meaningful") else 0),
             -(1 if (option["image"] or option["href"]) else 0),
             -(
                 float(option.get("minutes") or 0)
@@ -1875,6 +2143,7 @@ def _selection_factors(
     *,
     representative=None,
     is_repeat=False,
+    active_period_count=None,
 ):
     # Repetition is chronological: a later period is penalized against the
     # earlier observations, never the other way round. A strong June title
@@ -1899,6 +2168,11 @@ def _selection_factors(
         "overlapTier": None,
         "overlapPenalty": 1.0,
         "overlapSharedKeys": [],
+        "discoveryClass": (
+            (config.get("discovery_classes") or {}).get(candidate["dimension"])
+        ),
+        "individualTitleRepeatCount": 0,
+        "individualTitleRepeatPenalty": 1.0,
     }
     if is_repeat:
         factor *= config["penalty_representative_repeat"]
@@ -1927,6 +2201,15 @@ def _selection_factors(
                 1,
                 math.ceil(period_count * config["dimension_allowance_broad"]),
             )
+        elif dimension in config.get("informative_dimensions", ()):
+            # Different genres, keywords, and themes are different
+            # discoveries; only a token penalty applies, and consecutive
+            # periods are not additionally punished for sharing a source.
+            base = config.get("informative_dimension_repeat_penalty", 0.95)
+            allowance = max(
+                1,
+                math.ceil(period_count * config["dimension_allowance_grouped"]),
+            )
         elif dimension in config["grouped_dimensions"]:
             base = config["penalty_dimension_repeat_grouped"]
             allowance = max(
@@ -1948,12 +2231,36 @@ def _selection_factors(
         if (
             any(abs(index - period_index) == 1 for index in same_dimension)
             and base < 1.0
+            and dimension not in config.get("informative_dimensions", ())
         ):
             factor *= config["consecutive_dimension_penalty"]
             details["consecutiveDimension"] = True
             details["consecutiveDimensionPenalty"] = config[
                 "consecutive_dimension_penalty"
             ]
+    # Individual titles as a class carry a mild escalating penalty beyond a
+    # soft allowance scaled to the active periods. It is a preference for
+    # grouped discoveries, never a quota: a strong late title still wins.
+    discovery_classes = config.get("discovery_classes") or {}
+    if discovery_classes.get(candidate["dimension"]) == "individual_title":
+        title_penalty = float(config.get("individual_title_repeat_penalty", 1.0))
+        if title_penalty < 1.0:
+            prior_titles = sum(
+                1
+                for _index, other in others
+                if discovery_classes.get(other["dimension"]) == "individual_title"
+            )
+            active_count = active_period_count or period_count
+            allowance = int(
+                active_count
+                * float(config.get("individual_title_allowance_fraction", 0.40))
+            )
+            details["individualTitleRepeatCount"] = prior_titles
+            details["individualTitleAllowance"] = allowance
+            if prior_titles >= allowance:
+                penalty = title_penalty ** (prior_titles - allowance + 1)
+                factor *= penalty
+                details["individualTitleRepeatPenalty"] = penalty
     worst_overlap = {
         "overlap": 0.0,
         "penalty": 1.0,
@@ -2098,7 +2405,9 @@ def _candidate_pool(period_candidates, config):
     return sorted(chosen, key=lambda candidate: order[id(candidate)])
 
 
-def _evaluate_assignment(assignment, enriched, config, period_count):
+def _evaluate_assignment(
+    assignment, enriched, config, period_count, active_period_count=None
+):
     used_keys = set()
     representatives = {}
     repeats = {}
@@ -2134,6 +2443,7 @@ def _evaluate_assignment(assignment, enriched, config, period_count):
             period_count,
             representative=representatives[index],
             is_repeat=repeats[index],
+            active_period_count=active_period_count,
         )
         adjusted = candidate["score"] * factor
         total += adjusted
@@ -2159,6 +2469,10 @@ def _selection_note(details, is_repeat):
         )
     if details.get("familyRepeat"):
         reasons.append("same observation family")
+    if details.get("individualTitleRepeatPenalty", 1.0) < 1.0:
+        reasons.append(
+            f"individual-title repeat x{details.get('individualTitleRepeatCount')}"
+        )
     return "selected" + (f": {'; '.join(reasons)}" if reasons else "")
 
 
@@ -2198,6 +2512,9 @@ def _select_observations(
         _candidate_pool(period_candidates, config)
         for period_candidates in candidates_by_period
     ]
+    # Active periods are those with at least one eligible candidate; the
+    # individual-title allowance scales to them rather than to empty span.
+    active_period_count = sum(1 for pool in eligible if pool) or period_count
 
     assigned = {}
     representatives = {}
@@ -2218,6 +2535,7 @@ def _select_observations(
                     period_count,
                     representative=representative,
                     is_repeat=is_repeat,
+                    active_period_count=active_period_count,
                 )
                 adjusted = candidate["score"] * factor
                 key = (adjusted, candidate["score"])
@@ -2254,7 +2572,7 @@ def _select_observations(
         if len(assigned) < 2:  # noqa: PLR2004
             break
         current_total, _details, _reps = _evaluate_assignment(
-            assigned, enriched, config, period_count
+            assigned, enriched, config, period_count, active_period_count
         )
         changed = False
         for index in sorted(assigned):
@@ -2270,7 +2588,7 @@ def _select_observations(
                 trial = dict(assigned)
                 trial[index] = candidate
                 total, _trial_details, _trial_reps = _evaluate_assignment(
-                    trial, enriched, config, period_count
+                    trial, enriched, config, period_count, active_period_count
                 )
                 if total > best_total + 1e-9:
                     best_total = total
@@ -2283,7 +2601,7 @@ def _select_observations(
             break
 
     _total, details, _final_representatives = _evaluate_assignment(
-        assigned, enriched, config, period_count
+        assigned, enriched, config, period_count, active_period_count
     )
     final_assigned = {}
     for index in sorted(assigned):
@@ -2330,6 +2648,7 @@ def _select_observations(
                     period_count,
                     representative=representative,
                     is_repeat=False,
+                    active_period_count=active_period_count,
                 )
                 candidate.setdefault("_selection_by_scope", {})[scope] = {
                     "selected": False,
@@ -2455,6 +2774,15 @@ def _choose_templates(candidate, config=None):
     stats = candidate.get("_contributor_stats") or _contributor_stats(candidate, config)
     meaningful_count = stats["meaningfulCount"]
     primary_kind = candidate.get("primary_kind")
+    # A creator surge measured in distinct content (127 videos in a month)
+    # is stronger evidence than the duration multiple or than naming the
+    # three longest pieces, so it gets its own subtitle and card evidence.
+    creator_count_case = (
+        dimension in config.get("activity_count_dimensions", ())
+        and candidate["mode"] == "timed"
+        and meaningful_count >= 2  # noqa: PLR2004
+        and float(candidate.get("activity_count_surprise") or 0.0) >= 1.0
+    )
 
     if dimension == "diversity":
         headline_template = "diversity"
@@ -2576,6 +2904,8 @@ def _choose_templates(candidate, config=None):
                     subtitle_template = "preference_shift_small_led"
                 else:
                     subtitle_template = "preference_shift_led"
+            elif creator_count_case:
+                subtitle_template = "creator_count_led"
             elif cross_media and surge:
                 subtitle_template = "cross_media_surge"
             elif candidate["mode"] == "count":
@@ -2646,6 +2976,8 @@ def _choose_templates(candidate, config=None):
                 card_subtitle_template = "share_scope_vs_under_one"
             else:
                 card_subtitle_template = "share_scope_vs_usual"
+        elif creator_count_case:
+            card_subtitle_template = "titles_duration"
         elif (cross_media and surge) or (surge and multiple is not None):
             card_subtitle_template = "multiple"
         elif meaningful_count >= 2 or len(candidate["contributors"]) > 1:  # noqa: PLR2004
@@ -2852,7 +3184,7 @@ def _activity_scope_label(variables, compact=False):
         return gettext("media") if compact else gettext("media activity")
     if compact:
         return {
-            "tv": gettext("viewing"),
+            "tv": gettext("TV viewing"),
             "anime": gettext("anime viewing"),
             "movie": gettext("movie viewing"),
             "game": gettext("gaming time"),
@@ -2946,6 +3278,10 @@ def _amount_text(variables, duration_format):
     return count_phrase
 
 
+def _capitalise_first(text):
+    return text[:1].upper() + text[1:] if text else text
+
+
 def format_observation_text(observation, duration_format="hours_minutes"):
     """Fill headline/subtitle/card text from stored structured evidence."""
     variables = observation.get("variables") or {}
@@ -3028,10 +3364,15 @@ def format_observation_text(observation, duration_format="hours_minutes"):
         "focus_subject": gettext("%(period)s: %(subject)s"),
     }
     headline_format = headlines.get(headline_template, headlines["month_for"])
+    headline_subject = subject
+    if headline_template == "title_binge":
+        # The template supplies its own article; a title that already
+        # begins with one must not double it ("The The Last of Us Binge").
+        headline_subject = re.sub(r"^The\s+", "", subject, flags=re.IGNORECASE)
     observation["headline"] = headline_format % {
         "period": period_label_text,
         "unit_title": period_unit_title,
-        "subject": subject,
+        "subject": _capitalise_first(headline_subject),
         "subjectPhrase": subject_phrase,
     }
 
@@ -3094,6 +3435,9 @@ def format_observation_text(observation, duration_format="hours_minutes"):
             "You spent %(amount)s on %(subjectPhrase)s across %(titlesPhrase)s, led "
             "by %(contributors)s."
         ),
+        "creator_count_led": gettext(
+            "You spent %(amount)s on %(titlesPhrase)s from %(subject)s."
+        ),
         "count_titles_led": gettext(
             "You logged %(amount)s of %(subjectPhrase)s across %(titlesPhrase)s, led "
             "by %(contributors)s."
@@ -3133,7 +3477,7 @@ def format_observation_text(observation, duration_format="hours_minutes"):
         "duration": amount,
         "subject": subject,
         "subjectPhrase": subject_phrase,
-        "sentenceSubject": sentence_subject,
+        "sentenceSubject": _capitalise_first(sentence_subject),
         "verb": verb,
         "pastVerb": past_verb,
         "multiple": multiple,
@@ -3177,7 +3521,9 @@ def format_observation_text(observation, duration_format="hours_minutes"):
         "on_subject": gettext("On %(subject)s") % {"subject": subject},
         "diversity_title": gettext("A Little of Everything"),
     }
-    observation["cardTitle"] = card_titles.get(card_title_template, subject)
+    observation["cardTitle"] = _capitalise_first(
+        card_titles.get(card_title_template, subject)
+    )
 
     card_subtitles = {
         "share_scope": gettext("%(share)s%% of %(scopeCompact)s") % values,
@@ -3697,6 +4043,8 @@ def _diagnostic_contributors(candidate, config):
         "independentMeaningfulShare": round(stats["independentMeaningfulShare"], 4),
         "topKey": stats["topKey"],
         "topShare": round(stats["topShare"], 4),
+        "distinctContributorCount": stats.get("distinctContributorCount"),
+        "minimumShare": round(stats.get("minimumShare", 0.0), 6),
     }
 
 
@@ -3734,6 +4082,14 @@ def _diagnostic_candidate(candidate, config):
         "scoringMode": candidate.get("scoring_mode"),
         "modifiers": candidate["modifiers"],
         "scoringFactors": candidate.get("scoring_factors") or {},
+        "independentContribution": candidate.get("independent_contribution"),
+        "independenceMultiplier": candidate.get("independence_multiplier"),
+        "mediaRelativeSignificance": candidate.get("media_relative_significance"),
+        "mediaRelativeMultiplier": candidate.get("media_relative_multiplier"),
+        "mediaTypicalHours": candidate.get("media_typical_hours"),
+        "activityCountSurprise": candidate.get("activity_count_surprise"),
+        "activityCountMultiplier": candidate.get("activity_count_multiplier"),
+        "activityCountBaseline": candidate.get("activity_count_baseline"),
         "subjectSpecificity": candidate.get("subject_specificity"),
         "historicalPrevalence": candidate.get("historical_prevalence"),
         "amount": {
