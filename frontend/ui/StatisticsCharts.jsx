@@ -34,23 +34,10 @@ const DEFAULT_PALETTE = {
 };
 
 const DEFAULT_LABELS = {
-  rhythmTitle: 'Activity Rhythm',
-  rhythmCopy: 'Each cell is one day. Brighter means more.',
-  rhythmEmpty: 'No activity data for this range.',
-  low: 'Low',
-  high: 'High',
-  heatmapTitle: 'Activity History',
-  heatmapCopy: 'Each cell is one day. Brighter means more activity.',
-  heatmapEmpty: 'No activity history for this range.',
-  less: 'Less',
-  more: 'More',
   hoursTitle: 'Hours by Media Type',
   hoursCopy: 'Where your hours go.',
   hoursTotal: 'total',
   hoursEmpty: 'No time data available for this range.',
-  hoursMonthTitle: 'Hours by Month',
-  hoursWeekdayTitle: 'Hours by Day of Week',
-  hoursTimeTitle: 'Hours by Time of Day',
   hoursChartEmpty: 'No data for this filter.',
   breakdownTitle: 'Status Breakdown',
   breakdownCopy: 'Breakdown by type across all status states.',
@@ -221,135 +208,6 @@ function LegendRow({
 function usePadding() {
   const { width } = useWindowDimensions();
   return { padding: width >= 640 ? 24 : 16 };
-}
-
-export function StatisticsRhythmChart({ chart = {}, labels, palette }) {
-  const copy = mergeLabels(labels);
-  const colors = mergePalette(palette);
-  const sizing = usePadding();
-  const matrix = chart.matrix || [];
-  const sessions = matrix.reduce((sum, row) => sum + row.reduce((rowSum, value) => rowSum + numberValue(value), 0), 0);
-  const active = matrix.reduce((sum, row) => sum + row.filter(value => numberValue(value) > 0).length, 0);
-  let peak = 0;
-  matrix.forEach(row => row.forEach(value => { peak = Math.max(peak, numberValue(value)); }));
-  const summary = `${copy.rhythmTitle}. ${active} active hours across ${formatNumber(sessions)} sessions. Peak ${formatNumber(peak)} sessions.`;
-  const dayLabels = chart.weekdayLabels || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const tiers = [0.33, 0.47, 0.6, 0.73, 0.87, 1];
-  return <ChartCard title={copy.rhythmTitle} copy={copy.rhythmCopy} palette={colors}
-      padding={sizing.padding}
-      headerRight={<View style={styles.rhythmLegend}>
-        <Text style={[styles.rhythmLegendLabel, { color: AXIS_MUTED }]}>{copy.low}</Text>
-        {[5, 7, 8, 9, 11, 12].map((size, index) => <View key={size} style={{
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: withAlpha(colors.accent, tiers[index]),
-        }} />)}
-        <Text style={[styles.rhythmLegendLabel, { color: AXIS_MUTED }]}>{copy.high}</Text>
-      </View>}>
-      {sessions <= 0
-        ? <EmptyCopy text={copy.rhythmEmpty} palette={colors} />
-        : <View accessible accessibilityRole="image" accessibilityLabel={summary} style={styles.rhythmBody}>
-          <View style={styles.rhythmHours}>
-            {['12 AM', '6 AM', '12 PM', '6 PM'].map((label, index) => <View key={label} style={[styles.rhythmHourSlot, {
-              left: `${(index + 0.5) * 25 - 7}%`,
-            }]}>
-              <Text style={[styles.rhythmHourLabel, { color: AXIS_MUTED }]}>{label}</Text>
-            </View>)}
-          </View>
-          {matrix.map((row, rowIndex) => <View key={rowIndex} style={styles.rhythmRow}>
-            <Text style={[styles.rhythmDay, { color: AXIS_MUTED }]}>{dayLabels[rowIndex] || ''}</Text>
-            <View style={styles.rhythmCells}>
-              {row.map((value, columnIndex) => {
-                const count = numberValue(value);
-                const tier = count <= 0 ? 0 : Math.min(6, Math.ceil((count / Math.max(1, peak)) * 6));
-                const size = count <= 0 ? 3.6 : 4 + tier * 1.4;
-                return <View key={columnIndex} style={styles.rhythmCell}>
-                  <View style={{
-                    width: size,
-                    height: size,
-                    borderRadius: size / 2,
-                    backgroundColor: count <= 0 ? 'rgba(255,255,255,0.05)' : withAlpha(colors.accent, tiers[tier - 1]),
-                  }} />
-                </View>;
-              })}
-            </View>
-          </View>)}
-        </View>}
-  </ChartCard>;
-}
-
-export function StatisticsHeatmapChart({ chart = {}, labels, palette }) {
-  const copy = mergeLabels(labels);
-  const colors = mergePalette(palette);
-  const sizing = usePadding();
-  const weeks = chart.weeks || [];
-  const monthLabels = chart.monthLabels || [];
-  const dayLabels = chart.weekdayLabels || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const levels = [
-    colors.surfaceMuted,
-    '#4338ca',
-    '#4f46e5',
-    '#6366f1',
-    '#818cf8',
-  ];
-  const activeDays = weeks.reduce((sum, week) => sum + week.days.filter(day => numberValue(day.level) > 0).length, 0);
-  const summary = `${copy.heatmapTitle}. ${activeDays} active days${chart.rangeLabel ? ` in ${chart.rangeLabel}` : ''}.`;
-  const cell = 16;
-  const gap = 4;
-  if (!weeks.length) {
-    return <ChartCard title={copy.heatmapTitle} copy={copy.heatmapCopy} palette={colors}
-      padding={sizing.padding}>
-      <EmptyCopy text={copy.heatmapEmpty} palette={colors} />
-    </ChartCard>;
-  }
-  const gridWidth = weeks.length * cell + (weeks.length - 1) * gap;
-  return <ChartCard title={copy.heatmapTitle} copy={copy.heatmapCopy} palette={colors}
-      padding={sizing.padding}
-      headerRight={<View style={styles.heatmapLegend}>
-        <Text style={[styles.heatmapLegendLabel, { color: colors.textMuted }]}>{copy.less}</Text>
-        {levels.map(level => <View key={level} style={[styles.heatmapLegendCell, { backgroundColor: level }]} />)}
-        <Text style={[styles.heatmapLegendLabel, { color: colors.textMuted }]}>{copy.more}</Text>
-      </View>}>
-      <View accessible accessibilityRole="image" accessibilityLabel={summary}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <View>
-            <View style={styles.heatmapMonths}>
-              <View style={styles.heatmapMonthSpacer} />
-              {monthLabels.map((month, index) => <View key={`${month.label}-${index}`}
-                style={[styles.heatmapMonthCell, {
-                  width: month.span * (cell + gap) - gap,
-                  borderLeftWidth: index === 0 ? 0 : 1,
-                  borderLeftColor: colors.border,
-                  paddingLeft: index === 0 ? 0 : 4,
-                }]}>
-                <Text numberOfLines={1} style={[styles.heatmapMonth, { color: colors.textMuted }]}>{month.label}</Text>
-              </View>)}
-            </View>
-            <View style={styles.heatmapBody}>
-              <View style={styles.heatmapDays}>
-                {dayLabels.map((day, index) => <View key={day} style={[styles.heatmapDaySlot, { height: cell }]}>
-                  {index % 2 === 0 ? <Text style={[styles.heatmapDay, { color: colors.textMuted }]}>{(day || '').slice(0, 3)}</Text> : null}
-                </View>)}
-              </View>
-              <View style={[styles.heatmapWeeks, { width: gridWidth, gap }]}>
-                {weeks.map((week, weekIndex) => <View key={weekIndex} style={{ gap }}>
-                  {week.days.map((day, dayIndex) => {
-                    const level = numberValue(day.level);
-                    return <View key={`${weekIndex}-${dayIndex}`} style={{
-                      width: cell,
-                      height: cell,
-                      borderRadius: 2,
-                      backgroundColor: levels[Math.max(0, Math.min(4, level))],
-                    }} />;
-                  })}
-                </View>)}
-              </View>
-            </View>
-          </View>
-        </ScrollView>
-      </View>
-  </ChartCard>;
 }
 
 function BarChart({
@@ -531,22 +389,12 @@ export function StatisticsFeaturedRepeat({ model = {}, labels, palette, onSelect
   </View>;
 }
 
-const CHART_GROUPS = ['overview', 'heatmap', 'hours', 'featured'];
-
-export function StatisticsCharts({
-  model = {},
-  labels,
-  palette,
-  onSelectPerson,
-  groups = CHART_GROUPS,
-  showFeatured = true,
-}) {
+export function StatisticsCharts({ model = {}, labels, palette, onSelectPerson }) {
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
   const loading = Boolean(model.loading);
   const error = Boolean(model.error);
   const empty = Boolean(model.empty);
-  const { width } = useWindowDimensions();
   if (error || loading || empty) {
     return <StatisticsState kind={error ? 'error' : loading ? 'loading' : 'empty'}
       labels={{
@@ -560,44 +408,14 @@ export function StatisticsCharts({
       }}
       palette={colors} />;
   }
-  const visible = new Set(groups || []);
-  const wide = width >= 1024;
-  const thirdStyle = [styles.cardThird, !wide && styles.cardFull];
   return <View style={styles.root}>
-    {visible.has('overview')
-      ? <StatisticsRhythmChart chart={model.rhythm} labels={copy} palette={colors} />
-      : null}
-    {visible.has('heatmap')
-      ? <StatisticsHeatmapChart chart={model.heatmap} labels={copy} palette={colors} />
-      : null}
-    {visible.has('hours') ? <View style={styles.row}>
-      <View style={thirdStyle}>
-        <StatisticsHoursChart chart={model.hoursByMonth} labels={copy} palette={colors}
-          title={copy.hoursMonthTitle} />
-      </View>
-      <View style={thirdStyle}>
-        <StatisticsHoursChart chart={model.hoursByWeekday} labels={copy} palette={colors}
-          title={copy.hoursWeekdayTitle} />
-      </View>
-      <View style={thirdStyle}>
-        <StatisticsHoursChart chart={model.hoursByTimeOfDay} labels={copy} palette={colors}
-          title={copy.hoursTimeTitle} />
-      </View>
-    </View> : null}
-    {showFeatured && visible.has('featured')
-      ? <StatisticsFeaturedRepeat model={{ featured: model.featured }} labels={copy}
-        palette={colors} onSelectPerson={onSelectPerson} />
-      : null}
+    <StatisticsFeaturedRepeat model={{ featured: model.featured }} labels={copy}
+      palette={colors} onSelectPerson={onSelectPerson} />
   </View>;
 }
 
 const styles = StyleSheet.create({
   root: { gap: 16, width: '100%' },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, width: '100%' },
-  cardHalf: { flexGrow: 1, flexBasis: 320, minWidth: 0 },
-  cardThird: { flexGrow: 1, flexBasis: 220, minWidth: 0 },
-  cardWide: { flexGrow: 2, flexBasis: 460, minWidth: 0 },
-  cardFull: { flexGrow: 0, flexBasis: '100%' },
   card: { width: '100%' },
   cardHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 12 },
   cardHeaderCopy: { flexShrink: 1, minWidth: 0, gap: 2 },
@@ -619,28 +437,6 @@ const styles = StyleSheet.create({
   legendFill: { height: 5, borderRadius: 3 },
   legendPercent: { flexShrink: 0, width: 34, textAlign: 'center', fontSize: 11, lineHeight: 14.3, fontWeight: '600' },
   legendValue: { flexShrink: 0, textAlign: 'center', fontSize: 11, lineHeight: 14.3 },
-  rhythmBody: { height: 153 },
-  rhythmHours: { height: 20 },
-  rhythmHourSlot: { position: 'absolute', width: 44, alignItems: 'center' },
-  rhythmHourLabel: { fontSize: 11, lineHeight: 14 },
-  rhythmRow: { flex: 1, flexDirection: 'row', alignItems: 'center' },
-  rhythmDay: { width: 32, fontSize: 11, lineHeight: 14, textAlign: 'right', paddingRight: 6 },
-  rhythmCells: { flex: 1, flexDirection: 'row', alignItems: 'center' },
-  rhythmCell: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  rhythmLegend: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
-  rhythmLegendLabel: { fontSize: 9, lineHeight: 13.5 },
-  heatmapLegend: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  heatmapLegendLabel: { fontSize: 12, lineHeight: 16 },
-  heatmapLegendCell: { width: 12, height: 12, borderRadius: 3 },
-  heatmapMonths: { flexDirection: 'row', marginBottom: 8 },
-  heatmapMonthSpacer: { width: 37 },
-  heatmapMonthCell: { height: 16 },
-  heatmapMonth: { fontSize: 12, lineHeight: 16 },
-  heatmapBody: { flexDirection: 'row' },
-  heatmapDays: { width: 37, paddingRight: 8, gap: 4 },
-  heatmapDaySlot: { justifyContent: 'center' },
-  heatmapDay: { fontSize: 14, lineHeight: 16, textAlign: 'right' },
-  heatmapWeeks: { flexDirection: 'row' },
   barChart: { flexDirection: 'row' },
   barAxis: { position: 'relative', flexShrink: 0 },
   barTick: { position: 'absolute', left: 0, right: 6, fontSize: 12, lineHeight: 14, textAlign: 'right', marginTop: -7 },

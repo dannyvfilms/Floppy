@@ -1925,6 +1925,13 @@ CELERY_TASK_ROUTES = {
     "Preview sync to MyAnimeList": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
     # The game detail is visible while the viewer waits for these lookups.
     "Backfill opened game's YouTube history": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
+    # A detail page does not wait on either of these, but the viewer is looking
+    # at the page while they run: the collection card polls for the fetch, and
+    # the genre counts appear on the next view once refreshed. Follow-up
+    # priority keeps them ahead of imports and backfills on the default queue
+    # without occupying the single-slot interactive worker (webhooks).
+    "Fetch collection metadata for item": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Refresh genre counts": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     # A per-item push is one quick API call that follows a watch or an edit.
     # At default priority it starved behind back-to-back statistics syncs.
     "Sync status to MyAnimeList": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},

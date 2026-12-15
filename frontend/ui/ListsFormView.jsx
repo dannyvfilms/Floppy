@@ -52,7 +52,7 @@ export function ListDestinationRows({ lists, loading, error, savingId, palette, 
     message="You have no lists you can add to yet. Create one from the Lists page." />;
   return <View style={styles.stack}>
     <FormError message={error} palette={palette} />
-    {lists.length ? <RowGroup palette={palette}>
+    {lists.length ? <RowGroup variant="inset" palette={palette}>
       {lists.map(list => {
         const count = list.itemsCount ?? 0;
         const saving = savingId === list.id;
@@ -146,7 +146,7 @@ export function ListsForm({
         </View> : null}
         {ready && tagOptions.length ? <FormSelect label={labels.filterByTag} value={tag} options={tagOptions}
           onChange={value => onTagChange?.(value)} palette={palette} /> : null}
-        {ready && shown.length ? <RowGroup title={count > 0 ? countLabel : undefined} palette={palette}>
+        {ready && shown.length ? <RowGroup variant="inset" title={count > 0 ? countLabel : undefined} palette={palette}>
           {shown.map(list => {
             const has = Boolean(membership[list.id]);
             const busy = Boolean(pending[list.id]);
@@ -165,7 +165,7 @@ export function ListsForm({
         {ready && !shown.length ? <Text style={[styles.empty, { color: palette.textSecondary }]}>
           {model.lists.length ? labels.emptyTag : labels.emptyLists}
         </Text> : null}
-        {ready && onCreate && creating ? <RowGroup palette={palette}>
+        {ready && onCreate && creating ? <RowGroup variant="inset" palette={palette}>
           <GroupedTextRow label={labels.createName} value={name} onChangeText={setName}
             placeholder={labels.createPlaceholder} error={createError} palette={palette} />
         </RowGroup> : null}

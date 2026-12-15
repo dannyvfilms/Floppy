@@ -5,10 +5,12 @@ import RailPreview from './rail-preview';
 import SearchPreview from './search-preview';
 import SheetPreview from './sheet-preview';
 import ListPreview from './list-preview';
+import MusicPreview from './music-preview';
 import RatingPreview from './rating-preview';
 import BrowsePreview from './browse-preview';
 import LibraryPreview from './library-preview';
 import StatisticsPreview from './statistics-preview';
+import MediaStoryPreview from './media-story-preview';
 import GameGroupPreview from './game-group-preview';
 
 export default function Index() {
@@ -16,6 +18,7 @@ export default function Index() {
   // component instance), so navigation state is kept.
   const [, setVersion] = useState(0);
   useEffect(() => subscribeTheme(() => setVersion(count => count + 1)), []);
+  if (process.env.EXPO_PUBLIC_MUSIC_PREVIEW) return <MusicPreview scene={process.env.EXPO_PUBLIC_MUSIC_PREVIEW} />;
   if (process.env.EXPO_PUBLIC_RATING_PREVIEW) return <RatingPreview scene={process.env.EXPO_PUBLIC_RATING_PREVIEW} />;
   if (process.env.EXPO_PUBLIC_BROWSE_PREVIEW) return <BrowsePreview scene={process.env.EXPO_PUBLIC_BROWSE_PREVIEW} />;
   if (process.env.EXPO_PUBLIC_SEARCH_PREVIEW === '1') return <SearchPreview />;
@@ -23,6 +26,7 @@ export default function Index() {
   if (process.env.EXPO_PUBLIC_LIST_PREVIEW === '1') return <ListPreview />;
   if (process.env.EXPO_PUBLIC_LIBRARY_PREVIEW === '1') return <LibraryPreview />;
   if (process.env.EXPO_PUBLIC_STATISTICS_PREVIEW === '1') return <StatisticsPreview />;
+  if (process.env.EXPO_PUBLIC_MEDIA_STORY_PREVIEW === '1') return <MediaStoryPreview />;
   if (process.env.EXPO_PUBLIC_GAME_GROUP_PREVIEW) return <GameGroupPreview scene={process.env.EXPO_PUBLIC_GAME_GROUP_PREVIEW} />;
   return process.env.EXPO_PUBLIC_RAIL_PREVIEW === '1' ? <RailPreview /> : <App />;
 }

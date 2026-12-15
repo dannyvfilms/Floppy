@@ -72,6 +72,33 @@ components from another branch. Use the installed API or explicitly stack on it.
 Mechanical ports retain the visual baseline. Authorized modernization replaces
 obsolete variants under the contract with documented comparisons and full parity.
 
+## Mandatory design contracts
+
+Before authorized UI work, consult the component, composition and layout contracts
+that apply to it. The tools print them; do not read the documents top to bottom and
+do not work from memory. Answer all five, and name the contract IDs in the plan:
+
+1. Which interaction fits? `npm run ui:plan -- <task>`
+2. Which existing components? `npm run ui:find -- <family or term>`
+   (`typography`, `icon`, `badge`, `chip`, `heading`, `toolbar`, `artwork`,
+   `content-row`, `statistics`, `surface`)
+3. How should they look? The `Must`, `Default` and `Look for` lines in that output;
+   `ui:find -- <ID>` prints a contract in full.
+4. How are they composed? `npm run ui:plan -- --layout <archetype>` for a page, or
+   `npm run ui:plan -- --compose <S-id>` for one section. A change to a section
+   needs only that section's contract.
+5. What differs on web, iOS and Android? F-PLAT.4 and F-PLAT.7.
+
+`Must` lines are obligations for the code you are changing. `Default` lines are
+followed unless you state why not. `Look for` lines are judgment on frames, not
+failures. Output marked "Not implemented yet" is direction: do not import it or
+imitate it locally. Under authorized modernization, improve the reusable owner
+rather than adding a local style around it. A contract never authorizes a redesign,
+a bulk cleanup or design acceptance, and it approves no existing screen.
+
+Review with `npm run ui:review -- origin/latest`, check the listed contracts
+against your frames, and put a `Design contracts: C-ROW, A-SETTINGS` line in the PR.
+
 ## Standing UI migration rule
 
 Whenever an agent creates, edits, or updates a UI component—including copy or
@@ -99,6 +126,21 @@ components, ledger updates and blockers.
 Solve architectural incompatibilities; do not bypass checks or reclassify components.
 If reasonable solutions encounter an external blocker, report evidence and attempts;
 the affected work remains incomplete. Record actual platform verification separately.
+
+## Never work around a file to avoid changing it
+
+You are directed to make changes. When the right change is in a shared component,
+edit that component, even if the edit makes a check require more of the file (for
+example, replacing its hand-painted button) or changes what other pages show.
+Do not copy the component, build a parallel one, or pick a weaker design so the
+file stays untouched.
+
+These rules do not conflict: the migration and check requirements decide what to
+change, and the visual baseline decides how it should look. Bring the file up to
+the canonical component and keep its current appearance by extending that
+component where needed. If a difference remains, it is an authorized part of the
+task, not a regression: show before and after for every affected consumer and name
+it in the PR.
 
 ## Cross-platform by default
 

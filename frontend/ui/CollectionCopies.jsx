@@ -6,12 +6,13 @@ import { actionIcons } from './actionIcons';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { sectionSpacing } from './sectionSpacing';
-import { cardTypography } from './cardTypography';
+import { denseItemSize, textRoles } from './textRoles';
 import { CardRow } from './CardRow';
 import { DateTimePicker } from './DateTimePicker';
 import { FormError, FormHeader, FormSelect } from './MediaCardFormControls';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { BreakdownRow, GroupSurface, RowGroup, GroupedRow, GroupedSwitchRow, GroupedSelectRow, GroupedTextRow, BreakdownCard, GroupSection, groupPalette, SWATCHES } from './GroupedRows';
+import { groupedVariant } from './groupedVariant';
 
 const DEFAULT_LABELS = {
   title: 'Collection Entry',
@@ -64,7 +65,8 @@ function qualityLine(copy) {
     .filter(Boolean).join(' · ');
 }
 
-export function CollectionShowMore({ expanded, onPress, remaining, palette: suppliedPalette, variant = 'native' }) {
+export function CollectionShowMore({ expanded, onPress, remaining, palette: suppliedPalette, variant: requested }) {
+  const variant = groupedVariant(requested);
   const palette = groupPalette(suppliedPalette);
   return <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
     onPress={onPress} style={[styles.copyMore,
@@ -82,7 +84,8 @@ export function collectionSeasonEpisodes(episodes = []) {
   }));
 }
 
-export function CollectionEpisodeList({ episodes = [], palette: suppliedPalette, variant = 'native' }) {
+export function CollectionEpisodeList({ episodes = [], palette: suppliedPalette, variant: requested }) {
+  const variant = groupedVariant(requested);
   const palette = groupPalette(suppliedPalette);
   return <View style={[styles.copyEpisodes, variant === 'web' && styles.copyEpisodesWeb, { borderColor: palette.border }]}>
     {episodes.map(episode => <View key={episode.id} style={styles.contextItemRow}>
@@ -225,11 +228,12 @@ export function CollectionCopyEditor({
   canMutate = false,
   onChange,
   popover = false,
-  variant = 'native',
+  variant: requested,
   title,
   renderSelectPicker,
   children,
 }) {
+  const variant = groupedVariant(requested);
   const labels = mergeLabels(suppliedLabels);
   const palette = groupPalette(suppliedPalette);
   if (!canMutate) return <Text style={[styles.readOnly, { color: palette.textMuted, borderColor: palette.border }]}>
@@ -285,7 +289,8 @@ function collectionResolution(value) {
   return String(value).replace(/_/g, ' ').replace(/\b(hd|sd|uhd)\b/gi, part => part.toUpperCase());
 }
 
-export function CollectionContextCard({ context, palette: suppliedPalette, variant = 'native' }) {
+export function CollectionContextCard({ context, palette: suppliedPalette, variant: requested }) {
+  const variant = groupedVariant(requested);
   const [itemsExpanded, setItemsExpanded] = useState(false);
   const [showAllItems, setShowAllItems] = useState(false);
   const palette = groupPalette(suppliedPalette);
@@ -492,7 +497,7 @@ export function CollectionCopyDialog({
           {canMutate ? <View style={styles.footerButton}><Button label={editingId ? labels.save : labels.addCopy} pendingLabel={labels.saving} size="lg" width="full"
             palette={palette} busy={busy} disabled={busy} onPress={onSave} /></View> : null}
         </View> : null}
-        <ConfirmDialog visible={discardOpen} title={labels.discardTitle}
+        <ConfirmDialog systemAlert visible={discardOpen} title={labels.discardTitle}
           message={labels.discardMessage} confirmLabel={labels.discardConfirm} cancelLabel={labels.keepEditing}
           palette={palette} onCancel={() => setDiscardOpen(false)}
           onConfirm={() => { setDiscardOpen(false); suppliedOnClose?.(); }} />
@@ -525,13 +530,13 @@ const styles = StyleSheet.create({
   rowError: { fontSize: 12, lineHeight: 17, paddingBottom: 8 },
   contextDisclosure: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   contextHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  contextMeta: { ...cardTypography.secondary },
+  contextMeta: { fontSize: textRoles.meta.fontSize },
   contextRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   contextSwatch: { width: 8, height: 8, borderRadius: 2 },
-  contextRowLabel: { flex: 1, ...cardTypography.item },
+  contextRowLabel: { flex: 1, fontSize: denseItemSize },
   contextItemRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  contextItemLabel: { flex: 1, ...cardTypography.item },
-  contextItemResolutions: { flexShrink: 1, textAlign: 'right', ...cardTypography.secondary },
+  contextItemLabel: { flex: 1, fontSize: denseItemSize },
+  contextItemResolutions: { flexShrink: 1, textAlign: 'right', fontSize: textRoles.meta.fontSize },
   contextMore: { fontSize: 14 },
   contextItems: { gap: 10 },
   contextDivider: { height: 1, opacity: 0.4, marginBottom: 2 },
@@ -539,9 +544,9 @@ const styles = StyleSheet.create({
   copyEpisodes: { marginHorizontal: 16, paddingTop: 12, paddingBottom: 16, borderTopWidth: StyleSheet.hairlineWidth, gap: 10 },
   copyEpisodesWeb: { marginHorizontal: 0, marginTop: 12 },
   copyTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  copyTitle: { ...cardTypography.rowTitle },
-  copyDetail: { ...cardTypography.rowDetail },
-  copyMeta: { ...cardTypography.rowMeta },
+  copyTitle: { fontSize: textRoles.cardTitle.fontSize, fontWeight: textRoles.cardTitle.fontWeight },
+  copyDetail: { fontSize: textRoles.meta.fontSize, lineHeight: textRoles.meta.lineHeight },
+  copyMeta: { fontSize: textRoles.caption.fontSize, lineHeight: textRoles.caption.lineHeight },
   copyActions: { flexDirection: 'row', gap: 2 },
   iconButton: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   iconText: { fontSize: 17 },

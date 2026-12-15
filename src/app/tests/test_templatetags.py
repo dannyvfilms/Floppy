@@ -177,7 +177,18 @@ class AppTagsTests(TestCase):
         self.assertEqual(app_tags.slug("//"), "2f2f")
         self.assertEqual(app_tags.slug("."), "2e")
         self.assertEqual(app_tags.slug(".."), "2e2e")
-        self.assertEqual(app_tags.slug("..."), "...")
+        self.assertEqual(app_tags.slug("..."), "2e2e2e")
+        self.assertEqual(app_tags.slug("~"), "7e")
+
+    def test_music_album_url_for_punctuation_titles(self):
+        """An album titled "..." still gets a URL, so search results render (#2454)."""
+        url = app_tags.music_album_url(
+            {"id": 50358, "title": "...", "artist_id": 7979, "artist_name": "Substance"},
+        )
+        self.assertEqual(
+            url,
+            "/details/music/artist/7979/substance/album/50358/2e2e2e/",
+        )
 
     def test_media_url_episode_titled_slash(self):
         """An episode titled "/" links to its page instead of raising (#1322)."""
@@ -1289,6 +1300,11 @@ class AppTagsTests(TestCase):
         self.assertFalse(app_tags.show_media_score(None, mock_user_hide))
 
 
+# A fixed past release time. timezone.now() is wrong for one second an hour:
+# a time ending :59:59 marks a date-only release, so it is not yet released today.
+RELEASED = datetime(2020, 1, 1, 12, tzinfo=UTC)
+
+
 class NextEpisodeUrlTests(TestCase):
     """Test the next_episode_url template tag."""
 
@@ -1352,7 +1368,7 @@ class NextEpisodeUrlTests(TestCase):
         Event.objects.create(
             item=untracked_season_item,
             content_number=1,
-            datetime=timezone.now(),
+            datetime=RELEASED,
             notification_sent=False,
         )
 
@@ -1451,7 +1467,7 @@ class NextEpisodeUrlTests(TestCase):
             Event.objects.create(
                 item=season_item,
                 content_number=episode_number,
-                datetime=timezone.now(),
+                datetime=RELEASED,
             )
         for episode_number in range(1, watched_episodes + 1):
             episode_item = Item.objects.create(
@@ -1534,7 +1550,7 @@ class NextEpisodeUrlTests(TestCase):
             Event.objects.create(
                 item=season_item,
                 content_number=episode_number,
-                datetime=timezone.now(),
+                datetime=RELEASED,
             )
         for episode_number in (1, 2, 3):
             episode_item = Item.objects.create(
@@ -1599,7 +1615,7 @@ class NextEpisodeUrlTests(TestCase):
             Event.objects.create(
                 item=season_item,
                 content_number=episode_number,
-                datetime=timezone.now(),
+                datetime=RELEASED,
             )
         episode_item = Item.objects.create(
             media_id="202851",
@@ -1661,7 +1677,7 @@ class NextEpisodeUrlTests(TestCase):
             Event.objects.create(
                 item=season_item,
                 content_number=episode_number,
-                datetime=timezone.now(),
+                datetime=RELEASED,
             )
         episode_item = Item.objects.create(
             media_id="202851",
@@ -1782,7 +1798,7 @@ class NextEpisodeUrlTests(TestCase):
                 Event.objects.create(
                     item=season_item,
                     content_number=episode_number,
-                    datetime=timezone.now(),
+                    datetime=RELEASED,
                 )
             for episode_number in range(1, watched + 1):
                 episode_item = Item.objects.create(

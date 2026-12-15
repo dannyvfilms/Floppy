@@ -628,7 +628,7 @@ export function HistoryFilterPanel({
   }
 
   return <View style={styles.filterPanel}>
-    <RowGroup palette={colors}>
+    <RowGroup variant="inset" palette={colors}>
       {layout ? selectRow({ name: 'layout', label: copy.layout, icon: actionIcons.grid,
         choices: [{ value: 'grid', label: copy.layoutGrid }, { value: 'list', label: copy.layoutList }] }) : null}
       {selectRow({ name: 'mediaTypes', label: copy.mediaType, icon: actionIcons.funnel,
@@ -670,13 +670,13 @@ export function HistoryFilterPanel({
       <DropdownSeparator palette={colors} />
       <DropdownItem label={copy.close} palette={colors} onPress={() => setGenreMenu(null)} />
     </DialogShell> : null}
-    <RowGroup title={copy.dateRange} palette={colors}>
+    <RowGroup variant="inset" title={copy.dateRange} palette={colors}>
       {['from', 'to'].map(name => <TrackDateRow key={name} label={copy[name]} icon={actionIcons.calendar}
         value={state[name]} palette={colors} mode={openDate === name ? 'date' : null}
         onModeChange={mode => setOpenDate(mode ? name : null)} onChange={value => change(name, value)}
         renderMonthYear={renderMonthYear} />)}
     </RowGroup>
-    <RowGroup palette={colors}>
+    <RowGroup variant="inset" palette={colors}>
       {onSaveView ? <GroupedRow label={copy.saveView} icon={actionIcons.bookmarkPlus} tone="accent" palette={colors}
         onPress={() => setNaming(current => !current)} /> : null}
       {naming && onSaveView ? <GroupedTextRow label={copy.saveViewName} value={viewName}

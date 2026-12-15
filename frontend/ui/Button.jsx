@@ -24,6 +24,8 @@ export function Button({
   accessibilityLabel,
   palette = {},
   icon,
+  expanded,
+  iconOnly = false,
 }) {
   // Busy is a pending command, even when the caller has no other validation.
   const disabled = unavailable || busy;
@@ -51,7 +53,8 @@ export function Button({
   return <Pressable
     accessibilityRole="button"
     accessibilityLabel={accessibilityLabel || text || undefined}
-    accessibilityState={{ disabled, busy }}
+    accessibilityState={{ disabled, busy, ...(expanded === undefined ? null : { expanded }) }}
+    aria-busy={busy || undefined}
     disabled={disabled}
     onPress={disabled ? undefined : onPress}
     style={({ pressed, hovered, focused }) => [
@@ -67,6 +70,8 @@ export function Button({
         width: width === 'full' ? '100%' : undefined,
         alignSelf: width === 'full' ? 'stretch' : 'flex-start',
       },
+      // A 40pt square for a control that is only an icon, such as a menu trigger.
+      iconOnly && styles.iconOnly,
       focused && palette.focusStyle,
     ]}>
     <View style={styles.content}>
@@ -81,6 +86,7 @@ export function Button({
 
 const styles = StyleSheet.create({
   button: { borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  iconOnly: { width: 40, height: 40, paddingVertical: 0, paddingHorizontal: 0 },
   content: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   icon: { alignItems: 'center', justifyContent: 'center' },
   label: { fontWeight: '600', textAlign: 'center' },

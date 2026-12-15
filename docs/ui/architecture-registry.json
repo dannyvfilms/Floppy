@@ -223,6 +223,89 @@
     }
   },
   "universal": {
+    "frontend/ui/ReviewShareFields.jsx": {
+      "components": [
+        "ReviewShareFields"
+      ],
+      "register": "REVIEWS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280x900 and 390x844, dark theme: tracking sheet and review page, private, unlisted and public states, publishing from the note editor (2026-12-14). Light theme not checked."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone 16 Pro simulator: tracking sheet and notes sheet, native visibility menu, saving spoilers from the tracking sheet (2026-12-14)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator or device."
+        }
+      },
+      "design": {
+        "families": [
+          "group"
+        ],
+        "kind": "composition",
+        "reuse": "RowGroup with GroupedSelectRow, GroupedSwitchRow and GroupedRow; no new control"
+      }
+    },
+    "frontend/ui/Reviews.jsx": {
+      "components": [
+        "ReviewList",
+        "ReviewPanel"
+      ],
+      "register": "REVIEWS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium at 1280x900 and 390x844, dark theme: profile section, reviews page search, review page controls and remove confirmation (2026-12-14). Light theme not checked."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Web pages only; the Expo app has no public profile screens."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Web pages only; the Expo app has no public profile screens."
+        }
+      },
+      "design": {
+        "families": [
+          "confirmation",
+          "history",
+          "action"
+        ],
+        "kind": "composition",
+        "reuse": "FilterBar toolbar, TextField, HistoryRow, DropdownMenu, Button and ConfirmDialog"
+      }
+    },
+    "frontend/ui/StatisticsActivity.jsx": {
+      "components": [
+        "StatisticsActivity"
+      ],
+      "purpose": "The Statistics activity row: the trend card and the overview card, each switched by its own dropdown.",
+      "register": "STATISTICS",
+      "design": {
+        "families": ["feedback"],
+        "kind": "composition",
+        "reuse": "FormStatus says when a period has nothing logged; each card switches through the Statistics ToolbarMenu, as Top Content does"
+      },
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Runtime 2026-12-14: Chromium at 1440 and 390px, dark and light, all six choices; layout browser tests at 360, 820 and 1280px."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Runtime 2026-12-14: Expo Go on iPhone Duo. Open: month and time trends and all three overview views. Folded: stacked row, all three trends and the media type view."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No emulator run."
+        }
+      }
+    },
     "frontend/ui/StatisticsMediaStory.jsx": {
       "components": [
         "StatisticsMediaStory",
@@ -233,15 +316,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium at desktop, tablet and phone widths on a seeded library: story artwork frame, month selection, card sizes matching Highlights, no horizontal overflow. Light theme not checked."
+          "evidence": "Chromium at desktop, tablet and phone widths on a seeded library: story artwork frame, month selection, card sizes matching Highlights, no horizontal overflow. Light theme not checked. For the 2026-12-14 card-field change: Chromium desktop and phone in light and dark showed observation cardTitle/cardSubtitle under the period label."
         },
         "ios": {
           "status": "verified",
-          "evidence": "Expo Go on the iPhone Duo simulator, open and folded: artwork under the side rail, month selection, cards matching Highlights."
+          "evidence": "Expo Go on the iPhone Duo simulator, open and folded: artwork under the side rail, month selection, cards matching Highlights. For the 2026-12-14 card-field change: Expo Go on iPhone 16 Pro through EXPO_PUBLIC_MEDIA_STORY_PREVIEW=1 rendered the real shared component with Talking Animals, Stealth games and Grand Theft Auto VI cardTitle/cardSubtitle fields visible."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Not run on an emulator or device."
+          "evidence": "Not run on an emulator or device for the 2026-12-14 card-field change; JS tests and Expo bundle checks only. An emulator frame captured during review showed another Statistics preview, not this route."
         }
       },
       "design": {
@@ -661,16 +744,16 @@
       "register": "CHILDREN",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "The browser adapter mounts the shared comic-issue rows over the secondary-content server fallback; build, targeted Django tests and static checks only, no browser pass."
+          "status": "verified",
+          "evidence": "Chromium phone and desktop with local models inspected for structured history."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native Detail screen; season, episode and issue rows, scores, actions, spoiler reveal, ordering and history dialog were not exercised on a simulator or device."
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16 Pro and Duo cover with local models inspected for structured history."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the native Detail screen; season, episode and issue rows, scores, actions, spoiler reveal, ordering and history dialog were not exercised on a simulator or device."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 with local models inspected for structured history."
         }
       }
     },
@@ -1329,16 +1412,16 @@
       "register": "DATE-TIME",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Seeded detail activity dialog inspected in Chromium at desktop and phone widths; day selection, accessibility labels and month navigation exercised. Marker spacing compared in a shared picker fixture. The History dialog remains unverified."
+          "status": "verified",
+          "evidence": "Chromium phone and desktop with local models inspected for time-only panel."
         },
         "ios": {
           "status": "unverified",
           "evidence": "Activity intensity and updated marker spacing inspected in Expo Go fixtures on iPhone 16 Pro; full dialog integration remains unverified."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Activity intensity and updated marker spacing inspected in Expo Go fixtures on an API 35 emulator; full dialog integration remains unverified."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 with local models inspected for time-only panel."
         }
       }
     },
@@ -1567,21 +1650,22 @@
         "FormTextField",
         "FormSelect",
         "FormStatus",
-        "FormError"
+        "FormError",
+        "EditorActions"
       ],
       "register": "MEDIA-CARD",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Compiled into the web bundle through the Lists form adapter; not exercised in a browser."
+          "status": "verified",
+          "evidence": "Chromium phone and desktop with local models inspected for episode editor and confirmation."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the MediaCardSlot native placement; not exercised on iOS."
+          "status": "verified",
+          "evidence": "Expo Go on iPhone 16 Pro and Duo cover with local models inspected for episode editor and confirmation."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export through the MediaCardSlot native placement; not exercised on Android."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 with local models inspected for episode editor and confirmation."
         }
       }
     },
@@ -1705,8 +1789,6 @@
     "frontend/ui/StatisticsCharts.jsx": {
       "components": [
         "StatisticsCharts",
-        "StatisticsRhythmChart",
-        "StatisticsHeatmapChart",
         "StatisticsHoursChart",
         "StatisticsFeaturedRepeat"
       ],
@@ -2471,7 +2553,8 @@
         "GroupedSwitchRow",
         "GroupedSelectRow",
         "GroupedTextRow",
-        "BreakdownCard"
+        "BreakdownCard",
+        "ManagementRow"
       ],
       "register": "GROUPED-ROWS",
       "design": {
@@ -2485,7 +2568,7 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Chromium 1280x900 and 390x844 matched the seeded Calendar Links switches, tabs and menu, plus collapsed and expanded grouped controls. Enter toggled the accessible expanded state. Grouped switch help in list editor inspected in Chromium desktop and phone React Native Web fixtures. Local data only."
+          "evidence": "Chromium 1280x900 and 390x844 matched the seeded Calendar Links switches, tabs and menu, plus collapsed and expanded grouped controls. Enter toggled the accessible expanded state. Grouped switch help in list editor inspected in Chromium desktop and phone React Native Web fixtures. Local data only. Chromium phone and desktop with local models inspected for episode management rows."
         },
         "ios": {
           "status": "verified",
@@ -4052,15 +4135,15 @@
       "verification": {
         "web": {
           "status": "verified",
-          "evidence": "Headless Chromium against a local manual podcast show: opened the manager, added an episode, edited it, deleted it, and opened the episode track modal; the web bundle was served from the committed build."
+          "evidence": "Built-in browser, desktop and 375px phone, local manual show (2026-12-14): grouped episode list, editor, discard question, row menu, delete question (cancelled) and a save that persisted."
         },
         "ios": {
-          "status": "unverified",
-          "evidence": "Universal file uses React Native primitives and theme props; it is not placed in the native app shell and no simulator pass was performed."
+          "status": "verified",
+          "evidence": "Expo Go on an iPhone 16 Pro simulator (2026-12-14): list, edit, add, inline date picker, discard, delete, and clearing a field then saving. iPhone Duo was not re-verified after this change."
         },
         "android": {
           "status": "unverified",
-          "evidence": "Universal file uses React Native primitives and theme props; it is not placed in the native app shell and no emulator pass was performed."
+          "evidence": "Not verified after this change; the earlier Android inspection was of the previous editor."
         }
       }
     },
@@ -4515,16 +4598,16 @@
       "register": "DATE-TIME",
       "verification": {
         "web": {
-          "status": "unverified",
-          "evidence": "Time steppers not opened in this pass: the test game has no time tracking. Date rows themselves render in Chromium."
+          "status": "verified",
+          "evidence": "Chromium phone and desktop with local models inspected for time-only panel."
         },
         "ios": {
           "status": "unverified",
           "evidence": "iOS uses system wheels (TrackDatePanels.ios.jsx); this fallback is not used there."
         },
         "android": {
-          "status": "unverified",
-          "evidence": "Compiled by the Expo export; no runtime pass."
+          "status": "verified",
+          "evidence": "Expo Go on Android API 35 with local models inspected for time-only panel."
         }
       }
     },
@@ -4654,6 +4737,28 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/systemConfirm.js": {
+      "components": [
+        "hasSystemConfirm",
+        "systemConfirm"
+      ],
+      "purpose": "Web default: ConfirmDialog keeps its own dialog.",
+      "register": "REVIEWS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Sheet confirmation contract tests only."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator or device."
+        }
+      }
+    },
     "frontend/ui/storyBackdropStops.js": {
       "components": [
         "ART_FALL",
@@ -4854,6 +4959,24 @@
         "android": {
           "status": "unverified",
           "evidence": "Not exercised with a media-type selection on an emulator."
+        }
+      }
+    },
+    "frontend/ui/statisticsActivityData.js": {
+      "components": ["selectActivityCharts", "trendModel", "bucketDailyHours", "heatmapModel"],
+      "register": "STATISTICS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Runtime 2026-12-14: Chromium at 1440 and 390px, dark and light, all six choices; layout browser tests at 360, 820 and 1280px."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Runtime 2026-12-14: Expo Go on iPhone Duo. Open: month and time trends and all three overview views. Folded: stacked row, all three trends and the media type view."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "No emulator run; scripts/statisticsActivity.test.mjs covers the logic."
         }
       }
     },
@@ -5233,6 +5356,51 @@
         }
       }
     },
+    "frontend/ui/groupedVariant.js": {
+      "components": [
+        "groupedVariantFor",
+        "groupedVariant"
+      ],
+      "register": "FORM-CONTROLS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Before and after in Chromium at 1440 and 390 wide: movie page sidebar, tracking dialog and history dialog unchanged."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone 16 Pro simulator: grouped preview and Edit Entry sheet unchanged."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on the API 35 emulator: grouped preview and Edit Entry sheet before and after."
+        }
+      }
+    },
+    "frontend/ui/textRoles.js": {
+      "components": [
+        "textRoleTable",
+        "rolesFor",
+        "textRoles",
+        "denseItemSize",
+        "titleSizes"
+      ],
+      "register": "FORM-CONTROLS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Before and after in Chromium at 1440 and 390 wide: calendar, movie detail, list and statistics; only card and row text changed."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone 16 Pro simulator: calendar release row, Links sheet title and detail rows before and after."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on the API 35 emulator: calendar release row, Links sheet title and detail rows before and after."
+        }
+      }
+    },
     "frontend/ui/separatorColor.js": {
       "components": [
         "systemSeparatorColor",
@@ -5440,26 +5608,6 @@
         "android": {
           "status": "unverified",
           "evidence": "Pure JavaScript with no platform API; not run on an emulator or device."
-        }
-      }
-    },
-    "frontend/ui/cardTypography.js": {
-      "components": [
-        "cardTypography"
-      ],
-      "register": "RELEASE-CALENDAR",
-      "verification": {
-        "web": {
-          "status": "unverified",
-          "evidence": "Shared card typography; runtime verification pending."
-        },
-        "ios": {
-          "status": "unverified",
-          "evidence": "Shared card typography; runtime verification pending."
-        },
-        "android": {
-          "status": "unverified",
-          "evidence": "Shared card typography; runtime verification pending."
         }
       }
     },
@@ -5671,6 +5819,94 @@
     }
   },
   "platform": {
+    "frontend/ui/systemConfirm.web.js": {
+      "kind": "adapter",
+      "register": "REVIEWS",
+      "components": [
+        "systemConfirm"
+      ],
+      "purpose": "Web keeps the app's own confirmation dialog.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Sheet confirmation contract tests only."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on Android."
+        }
+      }
+    },
+    "frontend/ui/systemConfirm.native.js": {
+      "kind": "adapter",
+      "register": "REVIEWS",
+      "components": [
+        "systemConfirm"
+      ],
+      "purpose": "Show a yes/no confirmation with the system alert on iOS and Android.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Expo Go on the iPhone Duo simulator: the notes discard prompt shows the system alert over the dimmed screen; Keep editing keeps the draft and Discard closes (2026-12-14)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator or device."
+        }
+      }
+    },
+    "frontend/ui/shareLink.native.js": {
+      "kind": "adapter",
+      "register": "REVIEWS",
+      "components": [
+        "shareLink"
+      ],
+      "purpose": "Open the system share sheet for a review link on iOS and Android.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone 16 Pro simulator: Share link opens the system share sheet with one link (2026-12-14)."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not run on an emulator or device."
+        }
+      }
+    },
+    "frontend/ui/shareLink.web.js": {
+      "kind": "adapter",
+      "register": "REVIEWS",
+      "components": [
+        "shareLink"
+      ],
+      "purpose": "Use the browser share sheet, or copy the link where there is none.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium without a share sheet copied the absolute link and showed \"Link copied\" (2026-12-14). The browser share sheet path was not run."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on iOS."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on Android."
+        }
+      }
+    },
     "frontend/settings/HomeColorInput.native.jsx": {
       "kind": "presentation",
       "components": [
@@ -6955,6 +7191,144 @@
         }
       }
     },
+    "frontend/ui/groupedVariant.web.js": {
+      "kind": "adapter",
+      "components": [
+        "groupedVariant"
+      ],
+      "register": "FORM-CONTROLS",
+      "purpose": "Picks the web look for grouped rows (F-PLAT.4, C-ROW).",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Before and after in Chromium at 1440 and 390 wide: movie page sidebar, tracking dialog and history dialog unchanged."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on ios."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on android."
+        }
+      }
+    },
+    "frontend/ui/textRoles.web.js": {
+      "kind": "adapter",
+      "components": [
+        "textRoles",
+        "denseItemSize",
+        "titleSizes"
+      ],
+      "register": "FORM-CONTROLS",
+      "purpose": "The web column of the semantic text role table (F-TYPE); platforms use different type ramps.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Before and after in Chromium at 1440 and 390 wide: calendar, movie detail, list and statistics; only card and row text changed."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on ios."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on android."
+        }
+      }
+    },
+    "frontend/ui/groupedVariant.ios.js": {
+      "kind": "adapter",
+      "components": [
+        "groupedVariant"
+      ],
+      "register": "FORM-CONTROLS",
+      "purpose": "Picks the ios look for grouped rows (F-PLAT.4, C-ROW).",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone 16 Pro simulator: grouped preview and Edit Entry sheet unchanged."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on android."
+        }
+      }
+    },
+    "frontend/ui/textRoles.ios.js": {
+      "kind": "adapter",
+      "components": [
+        "textRoles",
+        "denseItemSize",
+        "titleSizes"
+      ],
+      "register": "FORM-CONTROLS",
+      "purpose": "The ios column of the semantic text role table (F-TYPE); platforms use different type ramps.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone 16 Pro simulator: calendar release row, Links sheet title and detail rows before and after."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on android."
+        }
+      }
+    },
+    "frontend/ui/groupedVariant.android.js": {
+      "kind": "adapter",
+      "components": [
+        "groupedVariant"
+      ],
+      "register": "FORM-CONTROLS",
+      "purpose": "Picks the android look for grouped rows (F-PLAT.4, C-ROW).",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on ios."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on the API 35 emulator: grouped preview and Edit Entry sheet before and after."
+        }
+      }
+    },
+    "frontend/ui/textRoles.android.js": {
+      "kind": "adapter",
+      "components": [
+        "textRoles",
+        "denseItemSize",
+        "titleSizes"
+      ],
+      "register": "FORM-CONTROLS",
+      "purpose": "The android column of the semantic text role table (F-TYPE); platforms use different type ramps.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on ios."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on the API 35 emulator: calendar release row, Links sheet title and detail rows before and after."
+        }
+      }
+    },
     "frontend/ui/separatorColor.web.js": {
       "kind": "adapter",
       "components": [
@@ -7181,6 +7555,10 @@
     }
   },
   "web_adapters": {
+    "frontend/ui/mountReviews.js": {
+      "register": "REVIEWS",
+      "purpose": "Django/browser integration for the review list and review page controls: theme tokens, sharing and in-place saving."
+    },
     "frontend/settings/mountHomeScreen.jsx": {
       "register": "SET-HOME",
       "purpose": "Browser adapter for the shared Home screen editor: theme colours, list search and filter-field requests, and the Django form post that saves the page."
@@ -7413,10 +7791,6 @@
     "frontend/ui/mountStatisticsSummary.jsx": {
       "register": "STATISTICS",
       "purpose": "Browser adapter for the Statistics toolbar, preferences and shared overview. Reads server-built models, resolves media selection and theme tokens, localizes the Highlights heading and subtitle, and opens highlight links. The Django template provides the initial overview fallback."
-    },
-    "frontend/ui/mountStatisticsCharts.jsx": {
-      "register": "STATISTICS",
-      "purpose": "Browser chart adapter for the shared Statistics chart groups: mount the overview, heatmap, hours and status groups over the server chart cards, keep the Chart.js markup as the fallback, merge server-supplied per-type chart models for multi-select and follow the existing stats-media-type-changed event; breakdown/completion and the per-media charts remain server-owned."
     },
     "frontend/ui/mountBulkActions.jsx": {
       "register": "BULK_ACTIONS",

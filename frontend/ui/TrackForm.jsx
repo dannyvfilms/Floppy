@@ -9,10 +9,12 @@ import {
   FormError,
   FormField,
   FormHeader,
+  EditorActions,
   FormStatus,
   FormTextField,
 } from './MediaCardFormControls';
 import { MarkdownNotes } from './MarkdownNotes';
+import { ReviewShareFields } from './ReviewShareFields';
 import { RatingStars } from './RatingStars';
 import { SelectField } from './SelectField';
 import { TrackTabs, trackTabItems } from './TrackFormTabs';
@@ -198,6 +200,7 @@ export function TrackForm({
   railTabs = false,
   onRetryTabs,
   onTagToggle,
+  onShareLink,
   onTagCreate,
   onArtworkSave,
   onDiscoverToggle,
@@ -210,6 +213,7 @@ export function TrackForm({
   renderMonthYearWheels,
   renderTimeWheels,
   renderNumberWheel,
+  MarkdownRenderer,
   renderSheet,
 }) {
   const labels = { ...DEFAULT_LABELS, ...(suppliedLabels || {}) };
@@ -524,8 +528,21 @@ export function TrackForm({
     key={field.name} label={field.label} value={values[field.name] == null ? '' : values[field.name]}
     onChangeText={next => change(field.name, next)} hint={field.help}
     placeholder={labels.notesPlaceholder || 'Add any notes or comments...'}
-    grouped={groupedRows}
+    grouped={groupedRows} Preview={MarkdownRenderer}
     error={fieldErrors[field.name]} palette={groupedRows ? palette : inputPalette} />);
+  const [shareState, setShareState] = useState('');
+  // Sharing sits right under the note it publishes. The link exists once saved.
+  const sharing = model?.review && notes.length ? <ReviewShareFields key="sharing"
+    visibility={values.review_visibility} spoilers={values.review_contains_spoilers}
+    hasText={Boolean(String(values.notes || '').trim())}
+    onVisibilityChange={next => change('review_visibility', next)}
+    onSpoilersChange={next => change('review_contains_spoilers', next)}
+    onShare={model.review.url && onShareLink ? () => onShareLink(model.review.url)
+      .then(result => setShareState(result === 'copied' ? 'copied' : ''))
+      .catch(() => setShareState('failed')) : undefined}
+    labels={{ ...labels.review, ...(shareState ? { share: shareState === 'copied'
+      ? (labels.review?.copied || 'Link copied') : (labels.review?.shareFailed || "Couldn't share") } : {}) }}
+    disabled={busy} palette={palette} renderPicker={renderSelectPicker} /> : null;
   const deleteButton = model?.deleteAction && onDelete
     ? <Button label={labels.delete} tone="danger-solid" disabled={busy}
       onPress={() => onDelete(values)} palette={palette} /> : null;
@@ -555,18 +572,11 @@ export function TrackForm({
     ...(model?.deleteAction && onDelete ? [<GroupedRow key="delete" label={labels.delete} tone="danger" palette={palette}
       onPress={busy ? undefined : () => onDelete(values)} />] : []),
   ] : [];
-  const entryActions = entryRows.length ? <RowGroup palette={palette}>{entryRows}</RowGroup> : null;
+  const entryActions = entryRows.length ? <RowGroup variant="inset" palette={palette}>{entryRows}</RowGroup> : null;
 
-  // The Collection modal's footer: Cancel and the primary action, at the end of the scrolling form (not pinned, so it takes no space).
-  const groupedFooter = groupedRows ? <View style={styles.groupedFooter}>
-    <View style={styles.footerButton}><Button label={labels.cancel || 'Cancel'} tone="ghost" size="lg" width="full"
-      onPress={onClose} palette={{ ...palette, ghost: {
-        background: 'transparent', pressed: palette.surfaceStrong, hovered: palette.surfaceStrong,
-        text: palette.textSecondary, border: palette.border,
-      } }} /></View>
-    <View style={styles.footerButton}><Button label={busy ? labels.saving : (model?.submitLabel || labels.save)} size="lg"
-      width="full" palette={palette} busy={busy} disabled={busy} onPress={submit} /></View>
-  </View> : null;
+  const groupedFooter = groupedRows ? <EditorActions palette={palette}
+    label={busy ? labels.saving : (model?.submitLabel || labels.save)} busy={busy}
+    cancelLabel={labels.cancel || 'Cancel'} onCancel={onClose} onSubmit={submit} /> : null;
 
   // The custom rating scale's criteria sheet; the score row above is only its button.
   const ratingField = (model?.fields || []).find(field => field.name === 'score' && field.ratingScale);
@@ -578,11 +588,12 @@ export function TrackForm({
     {ratingSheet}
     {generalPrefix}
     {groupedRows ? <View style={styles.generalSide}>
-      {groupedMain.length ? <RowGroup title={labels.details || 'Details'} palette={palette}>{groupedMain}</RowGroup> : null}
-      {groupedDates.length ? <RowGroup title={labels.dates || 'Dates'} palette={palette}>{groupedDates}</RowGroup> : null}
+      {groupedMain.length ? <RowGroup variant="inset" title={labels.details || 'Details'} palette={palette}>{groupedMain}</RowGroup> : null}
+      {groupedDates.length ? <RowGroup variant="inset" title={labels.dates || 'Dates'} palette={palette}>{groupedDates}</RowGroup> : null}
     </View>
       : sidebar ? <View style={styles.grid}>{cells}</View> : cells}
     {notes}
+    {sharing}
     {groupedRows ? entryActions : null}
     {groupedRows ? (sidebar ? groupedFooter : null) : sidebar ? <View style={styles.footer}>
       <View style={styles.footerStart}>{deleteButton}{secondary}</View>
@@ -629,7 +640,7 @@ export function TrackForm({
       </View> : null}
       {serverError ? <FormError message={serverError} palette={palette} /> : null}
       {grouped && tabs.length && !railTabs ? <View style={styles.sectionPicker}>
-        <RowGroup palette={palette}>
+        <RowGroup variant="inset" palette={palette}>
           <GroupedSelectRow label={labels.section || 'Section'} icon={actionIcons.list} palette={palette}
             filter popover renderPicker={renderSelectPicker} value={selectedTab}
             options={trackTabItems(tabs, labels)} onChange={event => selectTab(event.target.value)} />
@@ -676,8 +687,6 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 0 },
   scrollFill: { flex: 1 },
   groupedCard: { flex: 1 },
-  groupedFooter: { flexDirection: 'row', gap: 8, paddingTop: 12, paddingBottom: 8 },
-  footerButton: { flex: 1 },
   stack: { gap: 14 },
   subtitleWrap: { marginTop: -4 },
   ratingStar: { fontSize: 18 },

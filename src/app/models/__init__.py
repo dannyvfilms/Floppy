@@ -6,6 +6,7 @@ from app.models.choices import (
     USER_HELD_STATUSES,
     MediaTypes,
     ProviderMetadataStatus,
+    ReviewVisibility,
     Sources,
     Status,
 )
@@ -207,6 +208,7 @@ __all__ = [
     "ProgressChange",
     "ProgressChangeKind",
     "ProviderMetadataStatus",
+    "ReviewVisibility",
     "RewatchAlreadyCompleteError",
     "RewatchCancellation",
     "Season",

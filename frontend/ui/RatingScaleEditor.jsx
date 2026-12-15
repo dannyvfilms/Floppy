@@ -186,7 +186,7 @@ export function RatingScaleEditor({
     primaryLabel={labels.save} primaryPendingLabel={labels.saving} onPrimary={save} primaryBusy={saving}
     primaryDisabled={Boolean(pendingAction)} cancelLabel={labels.cancel}
     danger={draft.id && onDelete ? <View style={styles.deleteBlock}>
-      <RowGroup palette={palette}>
+      <RowGroup variant="inset" palette={palette}>
         <GroupedRow key="delete" label={labels.delete} tone="danger" palette={palette}
           onPress={pendingAction ? undefined : () => setConfirmDelete(true)} />
       </RowGroup>
@@ -196,17 +196,17 @@ export function RatingScaleEditor({
         busy={deleting} palette={palette} onCancel={() => setConfirmDelete(false)}
         onConfirm={() => { if (!pendingAction) onDelete?.(); }} />
     </View> : null}>
-    <ConfirmDialog visible={discardOpen} title={labels.discardTitle}
+    <ConfirmDialog systemAlert visible={discardOpen} title={labels.discardTitle}
       message={labels.discardMessage} confirmLabel={labels.discardConfirm} cancelLabel={labels.keepEditing}
       palette={palette} onCancel={() => setDiscardOpen(false)}
       onConfirm={() => { setDiscardOpen(false); onClose?.(); }} />
-    <RowGroup palette={palette}>
+    <RowGroup variant="inset" palette={palette}>
       <GroupedTextRow key="name" label={labels.name} value={draft.name} placeholder={labels.namePlaceholder}
         error={errors.name} palette={palette} onChangeText={name => onChange({ ...draft, name })} />
     </RowGroup>
     {error ? <Text accessibilityRole="alert" style={[styles.error, { color: palette.danger, paddingHorizontal: 0 }]}>{error}</Text> : null}
     {errors.criteria ? <Text accessibilityLiveRegion="polite" style={[styles.error, { color: palette.danger, paddingHorizontal: 0 }]}>{errors.criteria}</Text> : null}
-    {tiers.map(tier => <RowGroup key={tier.weight} palette={palette} title={`${labels.weight} ${tier.weight}`}>
+    {tiers.map(tier => <RowGroup variant="inset" key={tier.weight} palette={palette} title={`${labels.weight} ${tier.weight}`}>
       {tier.items.length ? <View key="items">
         <ReorderList items={tier.items} keyForItem={item => item.id} labelForItem={item => item.name || labels.criterionName}
           icon={actionIcons.grip} palette={palette} gap={0}
@@ -220,7 +220,7 @@ export function RatingScaleEditor({
         label={labels.addCriterion} palette={palette}
         onPress={() => onChange(addCriterion(draft, tier.weight))} /> : null}
     </RowGroup>)}
-    {draft.tiers < MAX_TIERS ? <RowGroup palette={palette}>
+    {draft.tiers < MAX_TIERS ? <RowGroup variant="inset" palette={palette}>
       <GroupedRow key="tier" icon={actionIcons.plus} tone="accent" label={labels.addTier} palette={palette}
         onPress={() => onChange(addTier(draft))} />
     </RowGroup> : null}

@@ -109,7 +109,7 @@ export function RatingCriteriaSheet({
   const setValue = (criterion, next) => onChange(`${CRITERION_PREFIX}${criterion.id}`, next);
   const backToCalculated = () => { onChange('score_is_manual', ''); onChange('score', summary.computed === null ? '' : String(summary.computed)); };
 
-  const rating = <RowGroup palette={palette}>
+  const rating = <RowGroup variant="inset" palette={palette}>
     <NumberPickerRow key="rating" label={labels.rating} min={0} max={10} step={0.5} palette={palette} inline={inline} decimal
       value={summary.shown === null ? '' : summary.shown} display={summary.shown === null ? '' : formatResult(summary.shown)}
       startAt={summary.computed ?? 5} renderWheel={renderWheel} placeholder={labels.notRated}
@@ -124,12 +124,12 @@ export function RatingCriteriaSheet({
     onRequestClose={requestClose} dismissGuarded={dirty} closeLabel={labels.close}
     title={labels.title} subtitle={subtitle || scale.name} primaryLabel={labels.done} onPrimary={done}
     cancelLabel={labels.cancel}>
-    <ConfirmDialog visible={discardOpen} title={labels.discardTitle}
+    <ConfirmDialog systemAlert visible={discardOpen} title={labels.discardTitle}
       message={labels.discardMessage} confirmLabel={labels.discardConfirm} cancelLabel={labels.keepEditing}
       palette={palette} onCancel={() => setDiscardOpen(false)}
       onConfirm={() => { setDiscardOpen(false); (onCancel || onClose)?.(); }} />
     {rating}
-    {tiers.map(tier => <RowGroup key={tier.weight} palette={palette}
+    {tiers.map(tier => <RowGroup variant="inset" key={tier.weight} palette={palette}
       title={tiers.length > 1 ? `${labels.weight} ${tier.weight}` : undefined}>
       {tier.items.map(criterion => <NumberPickerRow key={criterion.id} label={criterion.name}
         min={criterion.min} max={criterion.max} step={inline ? 1 : criterionStep(criterion)} palette={palette}

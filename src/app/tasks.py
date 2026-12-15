@@ -224,6 +224,7 @@ from app.tasks_genre import (  # noqa: E402
     populate_genre_backfill_queue,
     populate_genre_data_for_items,
     reconcile_genre_backfill,
+    refresh_genre_counts_task,  # noqa: F401  (registration only)
 )
 from app.tasks_igdb_ratings import (  # noqa: E402
     IGDB_RATINGS_BACKFILL_ITEMS_QUEUE_KEY,
