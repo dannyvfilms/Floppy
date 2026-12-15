@@ -210,7 +210,7 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
             "Longest:"
         )
         expect(
-            sheet.get_by_role("heading", name="Overall Streaks")
+            sheet.get_by_test_id("stats-streak-headline")
         ).to_be_visible()
         type_row = sheet.get_by_test_id("stats-streak-type-movie")
         expect(type_row).to_be_visible()
@@ -221,7 +221,7 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
         page.get_by_role("radio", name="Current").click()
         expect(sheet.get_by_role("button", name="Rank by: Current")).to_be_visible()
         sheet.get_by_role("button", name="Back to all streaks").click()
-        expect(sheet.get_by_role("heading", name="Overall Streaks")).to_be_visible()
+        expect(sheet.get_by_test_id("stats-streak-headline")).to_be_visible()
         self.assertLessEqual(
             page.evaluate("document.documentElement.scrollWidth"), 390
         )
