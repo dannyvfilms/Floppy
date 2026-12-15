@@ -434,7 +434,14 @@ export function statisticsModelFromPayload(payload, selectedTypes = [], options 
     highlightGoals: payload?.highlightGoals || {},
     rankings: stats.rankings || {},
     mediaStory: stats.media_story || {},
-    charts: chartFamily(stats, mediaType, colors),
+    // Every type's own charts, so the activity row can combine a multi-type
+    // filter the way the web does.
+    activity: {
+      all: chartFamily(stats, null, colors),
+      types: Object.fromEntries(Object.keys(summaryStats).filter(type => type !== 'all')
+        .map(type => [type, chartFamily(stats, type, colors)])),
+      dailyHours: stats.daily_hours_by_media_type || {},
+    },
     comparison: comparisonModel(payload?.comparison, colors),
     overviews: overviewItems,
     talent: talentFromTopTalent(stats.top_talent, {
@@ -493,6 +500,9 @@ export function createRemoteStatisticsActions(request) {
     saveDefaultRange({ rangeName }) {
       return patchPreferences({ default_range: rangeName });
     },
+    saveActivityChoice({ key, value }) {
+      return patchPreferences({ [key]: value });
+    },
     saveTopTalentSort({ sortBy }) {
       return patchPreferences({ top_talent_sort_by: sortBy });
     },
@@ -540,6 +550,7 @@ export function createLocalStatisticsActions(reason) {
     saveMediaTypes: async () => ({ local: true }),
     saveCompareMode: async () => ({ local: true }),
     saveDefaultRange: async () => ({ local: true }),
+    saveActivityChoice: async () => ({ local: true }),
     saveTopTalentSort: async () => ({ local: true }),
     selectFeaturedPerson: async () => ({ local: true }),
     requestRefresh: async () => ({ local: true, reason }),

@@ -28,7 +28,7 @@ export const surface = {
   status: 'in_progress',
   title: 'Statistics summary, charts, talent and video game overview',
   where: 'Statistics screen summary cards, highlights, range/compare/media-type controls, charts, talent and video game overview',
-  note: 'The shared StatisticsView owns the heading, summary/comparison/charts/talent/overviews order and section states. Everything comes from /api/v1/statistics: overview (range, Compare-to section with deltas, server media-type gate), talent (role leaders, featured repeat player), preferences (compare mode, default range, media types, sorts) and featured-person selection. The range picker highlights the server-resolved range, named ranges resolve on the server, and custom ranges send explicit dates. The Statistics preferences modal (activity view, duration format, week start, rating scale, anime split) saves through PATCH /api/v1/statistics/preferences/ and the screen shows the Building and Refreshing banners. iOS and Android runtime are unverified.',
+  note: 'The shared StatisticsView owns the heading, summary/comparison/charts/talent/overviews order and section states. Everything comes from /api/v1/statistics: overview (range, Compare-to section with deltas, server media-type gate), talent (role leaders, featured repeat player), preferences (compare mode, default range, media types, sorts) and featured-person selection. The range picker highlights the server-resolved range, named ranges resolve on the server, and custom ranges send explicit dates. The Statistics preferences modal (duration format, week start, rating scale, anime split) saves through PATCH /api/v1/statistics/preferences/ and the screen shows the Building and Refreshing banners. iOS and Android runtime are unverified.',
 };
 
 const labels = {
@@ -207,6 +207,10 @@ export default function StatisticsScreen({ navigate, onBack }) {
     rankings: remote?.rankings,
     mediaStory: remote?.mediaStory,
     insights: remote?.insights,
+    activity: remote?.activity && {
+      ...remote.activity,
+      selected: { trend: prefs?.statistics_activity_trend, view: prefs?.statistics_activity_view },
+    },
     scaleMax: remote?.scaleMax || 10,
     rangeDays: remote?.rangeDays || 0,
     loading,
@@ -214,18 +218,14 @@ export default function StatisticsScreen({ navigate, onBack }) {
     empty,
     refreshing: refreshing || modelState === 'refreshing' || Boolean(remote?.building || remote?.refreshing || remote?.rangeStale),
     updatedLabel: '',
-  }), [range, types, remote, loading, error, empty, refreshing, modelState, width, mobileGridLayout]);
+  }), [range, types, remote, loading, error, empty, refreshing, modelState, width, mobileGridLayout, prefs]);
 
   const featured = useMemo(
     () => featuredOverride || featuredFromPerson(talentPayload?.featuredPerson),
     [featuredOverride, talentPayload],
   );
 
-  const chartModel = useMemo(() => ({
-    ...(remote?.charts || {}),
-    featured,
-    empty,
-  }), [remote, featured, empty]);
+  const chartModel = useMemo(() => ({ featured, empty }), [featured, empty]);
 
   const talentModel = useMemo(() => {
     const base = talentFromPayload(talentPayload) || {
@@ -312,6 +312,13 @@ export default function StatisticsScreen({ navigate, onBack }) {
 
   // The server sorts the talent boards by the saved preference, so a sort
   // change saves it and reloads the section.
+  function saveActivityChoice(key, value) {
+    setPrefs(current => current && { ...current, [key]: value });
+    transport.saveActivityChoice({ key, value }).catch(failure => {
+      console.warn('Statistics choice could not be saved', failure);
+    });
+  }
+
   function saveSort(save, sortBy) {
     save({ sortBy })
       .then(() => setTalentKey(value => value + 1))
@@ -395,6 +402,7 @@ export default function StatisticsScreen({ navigate, onBack }) {
       onChangeMediaTypes={changeMediaTypes}
       onCompareMode={changeCompare}
       onRefresh={refresh}
+      onActivityPreference={saveActivityChoice}
       onSelectHighlight={item => {
         if (item.person) navigate('People', { identity: item.person });
         // Expo History does not expose across-year month/day filters, so its

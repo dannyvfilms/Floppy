@@ -348,11 +348,20 @@ class RatingScaleChoices(models.TextChoices):
     DISABLED = "0", _("Disabled")
 
 
-class ActivityHistoryViewChoices(models.TextChoices):
-    """Choices for which activity history view to show on the statistics page."""
+class StatisticsActivityTrendChoices(models.TextChoices):
+    """Which time-based chart the Statistics Activity Trends card shows."""
 
-    HEATMAP = "heatmap", _("Activity Heatmap")
-    STACKED = "stacked", _("Stacked Bar Chart")
+    MONTH = "month", _("Most Active Month")
+    WEEKDAY = "weekday", _("Most Active Day")
+    TIME = "time", _("Most Active Time")
+
+
+class StatisticsActivityViewChoices(models.TextChoices):
+    """Which visualization the Statistics Activity Overview card shows."""
+
+    RHYTHM = "rhythm", _("Activity Rhythm")
+    HEATMAP = "heatmap", _("Activity Heat Map")
+    MEDIA_TYPES = "media_types", _("Hours by Media Type")
 
 
 class DurationFormatChoices(models.TextChoices):
@@ -1430,11 +1439,18 @@ class User(AbstractUser):
         help_text="Sort metric for the Studio Footprint card on the Statistics page",
     )
 
-    activity_history_view = models.CharField(
-        max_length=20,
-        default=ActivityHistoryViewChoices.HEATMAP,
-        choices=ActivityHistoryViewChoices.choices,
-        help_text="Which activity history visualization to show on the Statistics page",
+    statistics_activity_trend = models.CharField(
+        max_length=10,
+        default=StatisticsActivityTrendChoices.MONTH,
+        choices=StatisticsActivityTrendChoices.choices,
+        help_text="Last chart picked on the Statistics Activity Trends card",
+    )
+
+    statistics_activity_view = models.CharField(
+        max_length=15,
+        default=StatisticsActivityViewChoices.HEATMAP,
+        choices=StatisticsActivityViewChoices.choices,
+        help_text="Last visualization picked on the Statistics Activity Overview card",
     )
     duration_format = models.CharField(
         max_length=20,
@@ -1706,9 +1722,15 @@ class User(AbstractUser):
                 condition=models.Q(lists_direction__in=DirectionChoices.values),
             ),
             models.CheckConstraint(
-                name="activity_history_view_valid",
+                name="statistics_activity_trend_valid",
                 condition=models.Q(
-                    activity_history_view__in=ActivityHistoryViewChoices.values
+                    statistics_activity_trend__in=StatisticsActivityTrendChoices.values,
+                ),
+            ),
+            models.CheckConstraint(
+                name="statistics_activity_view_valid",
+                condition=models.Q(
+                    statistics_activity_view__in=StatisticsActivityViewChoices.values,
                 ),
             ),
             models.CheckConstraint(

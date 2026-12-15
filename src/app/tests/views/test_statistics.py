@@ -235,11 +235,13 @@ class StatisticsViewTests(TestCase):
         self.assertIn("all", props["summary"])
         self.assertIn("highlights", props["summary"])
         self.assertIn("insights", props["summary"])
-        for name in ("overview", "heatmap", "hours"):
-            group = props["charts"][name]
-            self.assertEqual(group["group"], name)
-            self.assertIn("all", group)
-            self.assertIn("types", group)
+        activity = props["summary"]["activity"]
+        for name in ("rhythm", "heatmap", "hoursByMonth", "hoursByWeekday"):
+            self.assertIn(name, activity["all"])
+        self.assertIn("hoursByTimeOfDay", activity["all"])
+        self.assertIn("types", activity)
+        self.assertIn("dailyHours", activity)
+        self.assertEqual(activity["selected"], {"trend": "month", "view": "heatmap"})
 
     def test_statistics_react_props_include_play_highlights(self):
         """Highlights and summary values are built from tracked play data."""
@@ -296,7 +298,7 @@ class StatisticsViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         model = response.json()["model"]
         self.assertIn("all", model["summary"])
-        self.assertIn("overview", model["charts"])
+        self.assertIn("activity", model["summary"])
         self.assertIn("comparison", model["sections"])
         self.assertEqual(
             model["summary"]["rankings"]["content"]["movie"][0]["title"],
@@ -323,22 +325,21 @@ class StatisticsViewTests(TestCase):
         self.assertIn("status_pie_chart_data", response.context)
         self.assertIn("daily_hours_by_media_type", response.context)
 
-    def test_activity_heatmap_month_labels_share_the_week_grid(self):
-        """Month labels must sit on the same grid tracks as the week columns."""
-        response = self.client.get(
-            reverse("statistics") + "?start-date=2026-07-01&end-date=2026-10-01",
-        )
+    def test_activity_card_choices_are_saved(self):
+        """Each activity card remembers its own dropdown."""
+        url = reverse("update_statistics_preferences")
+        self.client.post(url, {"statistics_activity_trend": "time"})
+        self.client.post(url, {"statistics_activity_view": "rhythm"})
+        self.client.post(url, {"statistics_activity_view": "nonsense"})
 
-        self.assertEqual(response.status_code, 200)
-        weeks = len(response.context["activity_data"]["calendar_weeks"])
-        self.assertGreater(weeks, 0)
-        html = response.content.decode()
-        tracks = f"grid-template-columns: repeat({weeks}, minmax(1rem, 20px))"
-        self.assertEqual(html.count(tracks), 2)  # months row + weeks grid
-        months_row = html.split(tracks)[1]
-        spans = [int(n) for n in re.findall(r"grid-column: span (\d+)", months_row)]
-        self.assertTrue(spans)
-        self.assertLessEqual(sum(spans), weeks)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.statistics_activity_trend, "time")
+        self.assertEqual(self.user.statistics_activity_view, "rhythm")
+        props = self.client.get(reverse("statistics")).context["statistics_react_props"]
+        self.assertEqual(
+            props["summary"]["activity"]["selected"],
+            {"trend": "time", "view": "rhythm"},
+        )
 
     @patch("app.statistics_views.tvdb.enabled", return_value=True)
     def test_statistics_view_shows_anime_genre_preference_when_supported(

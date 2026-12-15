@@ -48,6 +48,7 @@ export function StatisticsView({
   ToolbarMenu,
   renderToolbarControls,
   renderRankingSheet,
+  onActivityPreference,
   onRoleSortChange,
   onSelectPerson,
   onOpenPerson,
@@ -76,6 +77,7 @@ export function StatisticsView({
       renderRankingSheet={renderRankingSheet}
       onCompareMode={onCompareMode}
       onSelectHighlight={onSelectHighlight}
+      onActivityPreference={onActivityPreference}
       onRetry={onRetry} />) : null}
     {!loading && !error ? <React.Fragment>
       {show('comparison') && comparison ? <StatisticsComparison model={comparison} labels={labels} palette={palette}
