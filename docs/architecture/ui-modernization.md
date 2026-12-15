@@ -194,6 +194,10 @@ native picker behavior. All three must expose the same data and permitted action
 A mechanical port preserves the accepted baseline. In an authorized modernization
 replace obsolete variants with the contract and explain each intentional change
 against the baseline. Never preserve a defect solely to match a picture.
+A check that fails because you edited a shared component is work to do in that
+component, never a reason to leave it unedited or to duplicate it. Extend the
+canonical component to keep the current appearance; show any remaining difference
+before and after for every consumer.
 
 **Check the owner before adding another rule.** A caller can pass a pending
 flag without blocking repeated activation. Test the production button adapters

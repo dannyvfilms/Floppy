@@ -1,0 +1,18 @@
+{% extends base_template %}
+{% load i18n %}
+
+{% block title %}
+  {% blocktranslate with username=profile_user.username %}Reviews by {{ username }} - Floppy{% endblocktranslate %}
+{% endblock title %}
+
+{% block content %}
+  <div class="mb-6">
+    <p class="mb-2 text-sm">
+      <a href="{% url 'user_profile' username=profile_user.username %}"
+         class="text-[var(--color-link)] hover:text-[var(--color-link-hover)]">← {{ profile_user.username }}</a>
+    </p>
+    <h1 class="text-3xl font-bold">{% translate "Reviews" %}</h1>
+  </div>
+  {{ list_props|json_script:"reviews-props" }}
+  <div data-review-list-root data-props-id="reviews-props"></div>
+{% endblock content %}

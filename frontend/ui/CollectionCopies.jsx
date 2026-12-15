@@ -492,7 +492,7 @@ export function CollectionCopyDialog({
           {canMutate ? <View style={styles.footerButton}><Button label={editingId ? labels.save : labels.addCopy} pendingLabel={labels.saving} size="lg" width="full"
             palette={palette} busy={busy} disabled={busy} onPress={onSave} /></View> : null}
         </View> : null}
-        <ConfirmDialog visible={discardOpen} title={labels.discardTitle}
+        <ConfirmDialog systemAlert visible={discardOpen} title={labels.discardTitle}
           message={labels.discardMessage} confirmLabel={labels.discardConfirm} cancelLabel={labels.keepEditing}
           palette={palette} onCancel={() => setDiscardOpen(false)}
           onConfirm={() => { setDiscardOpen(false); suppliedOnClose?.(); }} />

@@ -501,6 +501,19 @@ def reconcile_genre_backfill(
     return {"selected": selected, "enqueued": enqueued, "cursor": cursor}
 
 
+@shared_task(name="Refresh genre counts")
+def refresh_genre_counts_task(user_id, media_type):
+    """Rebuild one viewer's cached genre tallies for the detail sidebar.
+
+    Queued (deduplicated) by the request path on a cache miss, so the tally
+    query never runs inside a page render. Imported lazily: the props module
+    imports this task to queue it.
+    """
+    from app.detail_secondary_props import refresh_genre_counts
+
+    return refresh_genre_counts(user_id, media_type)
+
+
 @shared_task(name="Ensure genre backfill reconcile")
 def ensure_genre_backfill_reconcile(
     strategy_version: int | None = None,

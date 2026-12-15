@@ -399,53 +399,40 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
             page.get_by_test_id("stats-highlights-rail").get_by_text("Top Medium")
         ).to_have_count(0)
 
-    def test_large_bar_chart_values_keep_axis_labels_inside_the_plot(self):
-        # Synthetic runtimes give the four existing movies thousands of hours
-        # of activity, without creating thousands of database fixtures.
+    def pick(self, page, menu, option):
+        page.get_by_test_id(f"stats-{menu}-trigger").click()
+        page.get_by_role("menuitem", name=option).click()
+
+    def test_activity_row_splits_wide_and_stacks_narrow(self):
+        for width in (360, 820, 1280):
+            with self.subTest(width=width):
+                page = self.open_statistics(width)
+                row = page.get_by_test_id("stats-activity")
+                expect(row).to_be_visible()
+                trends = page.get_by_test_id("stats-activity-trends").bounding_box()
+                overview = page.get_by_test_id("stats-activity-overview").bounding_box()
+                story = page.get_by_test_id("stats-media-story").bounding_box()
+                self.assertGreaterEqual(trends["y"], story["y"] + story["height"] - 1)
+                if width >= 1280:
+                    self.assertAlmostEqual(trends["y"], overview["y"], delta=1)
+                    self.assertAlmostEqual(
+                        overview["width"] / trends["width"], 2, delta=0.02
+                    )
+                else:
+                    self.assertGreater(
+                        overview["y"], trends["y"] + trends["height"] - 1
+                    )
+                for view in ("Activity Rhythm", "Hours by Media Type"):
+                    self.pick(page, "activity-view", view)
+                    box = page.get_by_test_id("stats-activity-overview").bounding_box()
+                    self.assertLessEqual(box["x"] + box["width"], width + 1)
+
+    def test_activity_trends_stay_readable_and_are_remembered(self):
+        # A play in every hour fills all 24 slots, and huge runtimes make long
+        # figures for the headline.
         Item.objects.filter(media_id__startswith="movie-").update(
             runtime_minutes=60_000
         )
-        cache.clear()
-        for width in (360, 1280):
-            with self.subTest(width=width):
-                page = self.open_statistics(width)
-                hours = page.locator('[data-props-id="statistics-charts-hours"]')
-                axes = hours.get_by_test_id("statistics-bar-axis")
-                expect(axes).to_have_count(3)
-                for axis in axes.all():
-                    result = axis.evaluate(
-                        """axis => {
-                          const bounds = axis.getBoundingClientRect();
-                          const ticks = [...axis.querySelectorAll('[data-testid="statistics-bar-tick"]')];
-                          const boxes = ticks.map(tick => tick.getBoundingClientRect());
-                          return {
-                            values: ticks.map(tick => Number(tick.textContent)),
-                            inside: boxes.every(box => {
-                              const centre = (box.top + box.bottom) / 2;
-                              return centre >= bounds.top - 1 && centre <= bounds.bottom + 1;
-                            }),
-                            overlap: boxes.some((box, index) =>
-                              index > 0 && box.top < boxes[index - 1].bottom - 1),
-                            aligned: boxes.every((box, index) => Math.abs(
-                              (box.top + box.bottom) / 2 - bounds.top
-                              - index * bounds.height / (boxes.length - 1)
-                            ) <= 1),
-                          };
-                        }""",
-                    )
-                    values = result["values"]
-                    self.assertGreaterEqual(len(values), 2)
-                    self.assertLessEqual(len(values), 6)
-                    self.assertGreaterEqual(values[0], 1000)
-                    self.assertEqual(values[-1], 0)
-                    self.assertEqual(len(set(values)), len(values))
-                    self.assertEqual(values, sorted(values, reverse=True))
-                    self.assertTrue(result["inside"], result)
-                    self.assertFalse(result["overlap"], result)
-                    self.assertTrue(result["aligned"], result)
-
-    def test_crowded_bar_charts_keep_bars_apart(self):
-        # A play in every hour fills all 24 slots of Hours by Time of Day.
         user = get_user_model().objects.get(username=self.credentials["username"])
         item = Item.objects.get(media_id="movie-0")
         day = timezone.now() - datetime.timedelta(days=60)
@@ -460,31 +447,27 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
                 end_date=played,
             )
         cache.clear()
-        for width in (360, 1024, 1280):
-            with self.subTest(width=width):
-                page = self.open_statistics(width)
-                hours = page.locator('[data-props-id="statistics-charts-hours"]')
-                chart = hours.get_by_role(
-                    "img", name=re.compile("^Hours by Time of Day")
-                )
-                bars = chart.get_by_test_id("statistics-bar")
-                expect(bars).to_have_count(24)
-                boxes = [bar.bounding_box() for bar in bars.all()]
-                gaps = [
-                    right["x"] - (left["x"] + left["width"])
-                    for left, right in pairwise(boxes)
-                ]
-                self.assertGreaterEqual(min(gaps), 1, boxes)
-                for label in hours.get_by_role("img").all():
-                    shown = label.get_by_test_id("statistics-bar-label").evaluate_all(
-                        """els => els.map(el => ({
-                          centre: (el.getBoundingClientRect().left + el.getBoundingClientRect().right) / 2,
-                          cut: el.scrollWidth > el.clientWidth,
-                        }))""",
-                    )
-                    self.assertFalse(any(entry["cut"] for entry in shown), shown)
-                    spacing = [b["centre"] - a["centre"] for a, b in pairwise(shown)]
-                    self.assertGreaterEqual(min(spacing), 17, shown)
+        page = self.open_statistics(360)
+        trends = page.get_by_test_id("stats-activity-trends")
+        with page.expect_response(re.compile("update-preferences|preferences")):
+            self.pick(page, "activity-trend", "Most Active Time")
+        expect(trends).to_contain_text("Your most active hour of the day with")
+        bars = trends.get_by_test_id("stats-activity-bar-fill")
+        expect(bars).to_have_count(24)
+        boxes = [bar.bounding_box() for bar in bars.all()]
+        gaps = [
+            right["x"] - (left["x"] + left["width"])
+            for left, right in pairwise(boxes)
+        ]
+        self.assertGreaterEqual(min(gaps), 1, boxes)
+        cut = trends.get_by_test_id("stats-activity-bar-label").evaluate_all(
+            "els => els.some(el => el.scrollWidth > el.clientWidth)"
+        )
+        self.assertFalse(cut)
+        page.reload()
+        expect(page.get_by_test_id("stats-activity-trend-trigger")).to_have_accessible_name(
+            "Activity Trends: Most Active Time"
+        )
 
     def test_video_game_charts_stay_inside_the_page(self):
         user = get_user_model().objects.get(username=self.credentials["username"])

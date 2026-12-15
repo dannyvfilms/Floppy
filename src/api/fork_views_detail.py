@@ -234,6 +234,10 @@ def _tracking_entries(viewer, item, *, public_view, can_write, media_type, track
             "reading_time": getattr(entry, "reading_time", None),
             "start_date": _primitive(entry.start_date), "end_date": _primitive(entry.end_date),
             "notes": entry.notes,
+            "review_visibility": getattr(entry, "review_visibility", "private"),
+            "review_contains_spoilers": bool(
+                getattr(entry, "review_contains_spoilers", False)
+            ),
             "can_edit": can_write,
         })
     return results, count
@@ -1013,6 +1017,10 @@ class DetailPageView(drf_views.APIView):
             "progress": progress,
             "max_progress": metadata.get("max_progress"),
             "notes": getattr(tracked, "notes", ""),
+            "review_visibility": getattr(tracked, "review_visibility", "private"),
+            "review_contains_spoilers": bool(
+                getattr(tracked, "review_contains_spoilers", False)
+            ),
         }
         history = []
         if tracked is not None and not public_view:

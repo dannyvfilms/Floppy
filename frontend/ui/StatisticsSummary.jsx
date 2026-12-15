@@ -19,6 +19,7 @@ import { MediaCard } from './MediaCard';
 import { Rail } from './Rail';
 import { statisticsHighlightScope } from './statisticsHighlightScope';
 import { Tooltip } from './controls/Tooltip';
+import { StatisticsActivity } from './StatisticsActivity';
 import { CARD_GAP, HighlightCard, StatisticsMediaStory, statisticsCardWidth } from './StatisticsMediaStory';
 import { StatisticsRankings, StatisticsSectionHeading } from './StatisticsRankings';
 import { statisticsButtonPalette, StatisticsToolbar } from './StatisticsToolbar';
@@ -350,7 +351,7 @@ export function StatisticsSummaryCards({ model, labels, palette, renderSheet }) 
   </>;
 }
 
-export function StatisticsActivityOverview({ model, labels, palette, onSelectHighlight, Menu, renderRankingSheet, toolbar }) {
+export function StatisticsActivityOverview({ model, labels, palette, onSelectHighlight, Menu, renderRankingSheet, toolbar, onActivityPreference }) {
   const colors = mergePalette(palette);
   return <View style={styles.activityOverview}>
     <View style={toolbar ? styles.heroToolbarRow : undefined}>
@@ -362,6 +363,8 @@ export function StatisticsActivityOverview({ model, labels, palette, onSelectHig
     <StatisticsRankings model={model} palette={colors} Menu={Menu} renderSheet={renderRankingSheet}
       onOpenItem={onSelectHighlight} />
     <StatisticsMediaStory model={model} labels={labels} palette={colors} />
+    <StatisticsActivity activity={model.activity} selectedTypes={model.mediaTypes?.selected} palette={colors}
+      Menu={Menu} onPreference={onActivityPreference} />
   </View>;
 }
 
@@ -397,6 +400,7 @@ export function StatisticsSummary({
   ToolbarMenu,
   renderToolbarControls,
   renderRankingSheet,
+  onActivityPreference,
 }) {
   const colors = mergePalette(palette);
   const loading = Boolean(model.loading);
@@ -414,7 +418,7 @@ export function StatisticsSummary({
         : empty ? <StatisticsState kind="empty" labels={labels} palette={colors} />
           : <StatisticsActivityOverview model={model} labels={labels} palette={colors}
             onSelectHighlight={onSelectHighlight} Menu={ToolbarMenu} renderRankingSheet={renderRankingSheet}
-            toolbar={inlineToolbar ? toolbar : null} />}
+            toolbar={inlineToolbar ? toolbar : null} onActivityPreference={onActivityPreference} />}
   </View>;
 }
 
