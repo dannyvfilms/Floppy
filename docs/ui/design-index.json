@@ -270,11 +270,10 @@
     },
     {
       "id": "platform-defaults",
-      "status": "proposed",
-      "prerequisite": 2,
+      "status": "implemented",
       "contracts": ["F-PLAT", "C-ROW"],
-      "note": "GroupedRows surfaces default to variant 'native', so web callers must pass variant=\"web\" and Android receives the iOS treatment.",
-      "minimum": "Resolve the variant from the platform in the owner, with an Android branch; keep variant only to choose between real layouts."
+      "note": "GroupedRows resolves its look through groupedVariant: web is the bordered card (variant 'inset' for the rounded list in sheets and dialogs), iOS is inset, Android is Material (16 radius, accent header, full-width 1 dp dividers, no chevron). Android 56 rows, switches, text fields and value placement are not covered.",
+      "evidence": { "file": "frontend/ui/GroupedRows.jsx", "text": "groupedVariant(" }
     },
     {
       "id": "width-classes",

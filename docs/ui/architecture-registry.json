@@ -5235,6 +5235,27 @@
         }
       }
     },
+    "frontend/ui/groupedVariant.js": {
+      "components": [
+        "groupedVariantFor",
+        "groupedVariant"
+      ],
+      "register": "FORM-CONTROLS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Before and after in Chromium at 1440 and 390 wide: movie page sidebar, tracking dialog and history dialog unchanged."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone 16 Pro simulator: grouped preview and Edit Entry sheet unchanged."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on the API 35 emulator: grouped preview and Edit Entry sheet before and after."
+        }
+      }
+    },
     "frontend/ui/textRoles.js": {
       "components": [
         "textRoleTable",
@@ -6961,6 +6982,28 @@
         }
       }
     },
+    "frontend/ui/groupedVariant.web.js": {
+      "kind": "adapter",
+      "components": [
+        "groupedVariant"
+      ],
+      "register": "FORM-CONTROLS",
+      "purpose": "Picks the web look for grouped rows (F-PLAT.4, C-ROW).",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Before and after in Chromium at 1440 and 390 wide: movie page sidebar, tracking dialog and history dialog unchanged."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on ios."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on android."
+        }
+      }
+    },
     "frontend/ui/textRoles.web.js": {
       "kind": "adapter",
       "components": [
@@ -6978,6 +7021,28 @@
         "ios": {
           "status": "unverified",
           "evidence": "Not used on ios."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on android."
+        }
+      }
+    },
+    "frontend/ui/groupedVariant.ios.js": {
+      "kind": "adapter",
+      "components": [
+        "groupedVariant"
+      ],
+      "register": "FORM-CONTROLS",
+      "purpose": "Picks the ios look for grouped rows (F-PLAT.4, C-ROW).",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone 16 Pro simulator: grouped preview and Edit Entry sheet unchanged."
         },
         "android": {
           "status": "unverified",
@@ -7006,6 +7071,28 @@
         "android": {
           "status": "unverified",
           "evidence": "Not used on android."
+        }
+      }
+    },
+    "frontend/ui/groupedVariant.android.js": {
+      "kind": "adapter",
+      "components": [
+        "groupedVariant"
+      ],
+      "register": "FORM-CONTROLS",
+      "purpose": "Picks the android look for grouped rows (F-PLAT.4, C-ROW).",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on ios."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on the API 35 emulator: grouped preview and Edit Entry sheet before and after."
         }
       }
     },

@@ -216,7 +216,7 @@ export function CalendarLinks({
 
   // Expo and mobile web share the grouped-card layout (Collection sheet pattern);
   // desktop web keeps its original single card with tabs.
-  const variant = embedded ? 'web' : 'native';
+  const variant = embedded ? 'web' : 'inset';
   const shared = { ...colors, surfaceMuted: colors.surfaceDim, accentContrast: colors.accentText };
   const mediaKey = feed === 'history' ? 'historyMediaTypes' : 'releaseMediaTypes';
   function switchRows(items, key) {

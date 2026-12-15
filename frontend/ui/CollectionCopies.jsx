@@ -12,6 +12,7 @@ import { DateTimePicker } from './DateTimePicker';
 import { FormError, FormHeader, FormSelect } from './MediaCardFormControls';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { BreakdownRow, GroupSurface, RowGroup, GroupedRow, GroupedSwitchRow, GroupedSelectRow, GroupedTextRow, BreakdownCard, GroupSection, groupPalette, SWATCHES } from './GroupedRows';
+import { groupedVariant } from './groupedVariant';
 
 const DEFAULT_LABELS = {
   title: 'Collection Entry',
@@ -64,7 +65,8 @@ function qualityLine(copy) {
     .filter(Boolean).join(' · ');
 }
 
-export function CollectionShowMore({ expanded, onPress, remaining, palette: suppliedPalette, variant = 'native' }) {
+export function CollectionShowMore({ expanded, onPress, remaining, palette: suppliedPalette, variant: requested }) {
+  const variant = groupedVariant(requested);
   const palette = groupPalette(suppliedPalette);
   return <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
     onPress={onPress} style={[styles.copyMore,
@@ -82,7 +84,8 @@ export function collectionSeasonEpisodes(episodes = []) {
   }));
 }
 
-export function CollectionEpisodeList({ episodes = [], palette: suppliedPalette, variant = 'native' }) {
+export function CollectionEpisodeList({ episodes = [], palette: suppliedPalette, variant: requested }) {
+  const variant = groupedVariant(requested);
   const palette = groupPalette(suppliedPalette);
   return <View style={[styles.copyEpisodes, variant === 'web' && styles.copyEpisodesWeb, { borderColor: palette.border }]}>
     {episodes.map(episode => <View key={episode.id} style={styles.contextItemRow}>
@@ -225,11 +228,12 @@ export function CollectionCopyEditor({
   canMutate = false,
   onChange,
   popover = false,
-  variant = 'native',
+  variant: requested,
   title,
   renderSelectPicker,
   children,
 }) {
+  const variant = groupedVariant(requested);
   const labels = mergeLabels(suppliedLabels);
   const palette = groupPalette(suppliedPalette);
   if (!canMutate) return <Text style={[styles.readOnly, { color: palette.textMuted, borderColor: palette.border }]}>
@@ -285,7 +289,8 @@ function collectionResolution(value) {
   return String(value).replace(/_/g, ' ').replace(/\b(hd|sd|uhd)\b/gi, part => part.toUpperCase());
 }
 
-export function CollectionContextCard({ context, palette: suppliedPalette, variant = 'native' }) {
+export function CollectionContextCard({ context, palette: suppliedPalette, variant: requested }) {
+  const variant = groupedVariant(requested);
   const [itemsExpanded, setItemsExpanded] = useState(false);
   const [showAllItems, setShowAllItems] = useState(false);
   const palette = groupPalette(suppliedPalette);

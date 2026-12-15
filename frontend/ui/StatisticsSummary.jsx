@@ -329,9 +329,7 @@ export function StatisticsSummaryCards({ model, labels, palette, renderSheet }) 
     onClose: () => setInsightOpen(false),
     onDismissed: () => { if (!insightOpen) setInsight(null); },
     children: <StatisticsInsightBody kind={insight} value={headlines[0]} caption={headlines[1]}
-      model={model} palette={colors}
-      // The Expo sheet is the one that supplies its own presenter.
-      variant={renderSheet ? 'native' : 'web'} />,
+      model={model} palette={colors} />,
   };
   const overlay = sheet ? (renderSheet ? renderSheet(sheet) : <RatingSheet open={sheet.open} title={sheet.title}
     subtitle={sheet.subtitle} onClose={sheet.onClose} palette={colors} fitContent>{sheet.children}</RatingSheet>) : null;

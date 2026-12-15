@@ -557,7 +557,7 @@ export function TrackForm({
     ...(model?.deleteAction && onDelete ? [<GroupedRow key="delete" label={labels.delete} tone="danger" palette={palette}
       onPress={busy ? undefined : () => onDelete(values)} />] : []),
   ] : [];
-  const entryActions = entryRows.length ? <RowGroup palette={palette}>{entryRows}</RowGroup> : null;
+  const entryActions = entryRows.length ? <RowGroup variant="inset" palette={palette}>{entryRows}</RowGroup> : null;
 
   const groupedFooter = groupedRows ? <EditorActions palette={palette}
     label={busy ? labels.saving : (model?.submitLabel || labels.save)} busy={busy}
@@ -573,8 +573,8 @@ export function TrackForm({
     {ratingSheet}
     {generalPrefix}
     {groupedRows ? <View style={styles.generalSide}>
-      {groupedMain.length ? <RowGroup title={labels.details || 'Details'} palette={palette}>{groupedMain}</RowGroup> : null}
-      {groupedDates.length ? <RowGroup title={labels.dates || 'Dates'} palette={palette}>{groupedDates}</RowGroup> : null}
+      {groupedMain.length ? <RowGroup variant="inset" title={labels.details || 'Details'} palette={palette}>{groupedMain}</RowGroup> : null}
+      {groupedDates.length ? <RowGroup variant="inset" title={labels.dates || 'Dates'} palette={palette}>{groupedDates}</RowGroup> : null}
     </View>
       : sidebar ? <View style={styles.grid}>{cells}</View> : cells}
     {notes}
@@ -624,7 +624,7 @@ export function TrackForm({
       </View> : null}
       {serverError ? <FormError message={serverError} palette={palette} /> : null}
       {grouped && tabs.length && !railTabs ? <View style={styles.sectionPicker}>
-        <RowGroup palette={palette}>
+        <RowGroup variant="inset" palette={palette}>
           <GroupedSelectRow label={labels.section || 'Section'} icon={actionIcons.list} palette={palette}
             filter popover renderPicker={renderSelectPicker} value={selectedTab}
             options={trackTabItems(tabs, labels)} onChange={event => selectTab(event.target.value)} />
