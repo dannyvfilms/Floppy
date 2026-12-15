@@ -22,6 +22,7 @@ from app.models import (
     Album,
     Artist,
     BoardGame,
+    Game,
     Book,
     BookListeningSession,
     Comic,
@@ -534,6 +535,71 @@ class StatisticsBoardGameDayTests(TestCase):
         key = MediaTypes.BOARDGAME.value
         self.assertEqual(stats["totals"]["minutes_by_type"][key], 80)
         self.assertEqual(stats["totals"]["plays_by_type"][key], 2)
+
+
+class StatisticsGameAllocationTests(TestCase):
+    """Every game figure for a day uses one allocation (headline, title, genre)."""
+
+    def setUp(self):
+        cache.clear()
+        self.user = get_user_model().objects.create_user(
+            username="stats-game-user", password="secret123",
+        )
+        self.end = timezone.make_aware(datetime(2025, 1, 15, 12))
+
+    def tearDown(self):
+        cache.clear()
+
+    def _game(self, key, progress, start, end):
+        item = Item.objects.create(
+            media_id=key, source=Sources.MANUAL.value,
+            media_type=MediaTypes.GAME.value, title=key, genres=["RPG"],
+        )
+        Game.objects.create(
+            item=item, user=self.user, status=Status.COMPLETED.value,
+            progress=progress, start_date=start, end_date=end,
+        )
+        return item
+
+    def _stats(self, day):
+        return statistics_cache.build_stats_for_day(self.user.id, day)
+
+    def _figures(self, stats, item):
+        key = MediaTypes.GAME.value
+        entry = stats["top_played"].get(key, {}).get(str(item.id), {})
+        genre = stats["genres"][key].get("Rpg", {}).get("minutes", 0)
+        return (
+            stats["totals"]["minutes_by_type"].get(key, 0),
+            stats["daily_minutes_by_type"].get(key, 0),
+            entry.get("minutes", 0),
+            genre,
+        )
+
+    def test_recorded_progress_lands_whole_on_completion_day(self):
+        item = self._game("g-recorded", 600, self.end - timedelta(days=40), self.end)
+
+        on_end = self._figures(self._stats(self.end.date()), item)
+        mid = self._figures(self._stats((self.end - timedelta(days=10)).date()), item)
+
+        self.assertEqual(on_end, (600, 600, 600, 600))
+        self.assertEqual(mid, (0, 0, 0, 0))
+
+    def test_recorded_progress_crossing_a_year_boundary_stays_in_end_year(self):
+        end = timezone.make_aware(datetime(2025, 1, 2, 12))
+        item = self._game("g-year", 300, end - timedelta(days=10), end)
+
+        december = self._figures(self._stats(date(2024, 12, 28)), item)
+
+        self.assertEqual(december, (0, 0, 0, 0))
+
+    def test_unrecorded_interval_is_clipped_to_each_day_everywhere(self):
+        item = self._game(
+            "g-interval", 0, self.end - timedelta(days=1), self.end + timedelta(days=1),
+        )
+
+        figures = self._figures(self._stats(self.end.date()), item)
+
+        self.assertEqual(figures, (1440, 1440, 1440, 1440))
 
 
 class StatisticsAudiobookDayTests(TestCase):
