@@ -183,6 +183,12 @@ TREND_CONFIG = {
     "temporal_binge_month_share": 0.60,
     "temporal_pattern_bonus": 0.25,
     "temporal_concentrated_penalty": 0.85,
+    # A period of one medium recorded with only a few titles, beside periods
+    # recorded far more fully, says little about habits: it stays eligible as
+    # a plain highlight but makes no dominance or preference-shift claim.
+    "sparse_max_titles": 3,
+    "sparse_fuller_period_ratio": 2.0,
+    "sparse_claim_penalty": 0.6,
     "weights": {
         "concentration": 0.20,
         "temporal_concentration": 0.20,
@@ -1728,6 +1734,8 @@ def _score_candidate(candidate, periods, series_amounts, shares, config=None):
         temporal_multiplier = 1.0 + float(config["temporal_pattern_bonus"])
     elif grouped and temporal.get("pattern") == "concentrated":
         temporal_multiplier = float(config["temporal_concentrated_penalty"])
+    if grouped and candidate.get("_sparse"):
+        temporal_multiplier *= float(config["sparse_claim_penalty"])
     weights_config = config["weights"]
     modifier_multiplier = 1.0 + sum(
         weights_config[name] * modifiers[name]
@@ -1949,6 +1957,36 @@ def _subject_specificity_table(subjects, config):
     return table
 
 
+def _sparse_kinds(period_buckets, config):
+    """Per period, the media kinds recorded too thinly to support a claim.
+
+    This reads only what was recorded: how many distinct titles each period
+    holds per kind, against the fullest period for the same kind. Import and
+    tracking provenance is not stored, so nothing here claims to know why a
+    period is thin.
+    """
+    counts = []
+    for bucket in period_buckets:
+        per_kind = Counter()
+        for activity in bucket["titles"].values():
+            per_kind[activity.get("kind")] += 1
+        counts.append(per_kind)
+    fullest = Counter()
+    for per_kind in counts:
+        for kind, number in per_kind.items():
+            fullest[kind] = max(fullest[kind], number)
+    ratio = float(config["sparse_fuller_period_ratio"])
+    limit = int(config["sparse_max_titles"])
+    return [
+        {
+            kind
+            for kind, number in per_kind.items()
+            if number <= limit and fullest[kind] >= ratio * number
+        }
+        for per_kind in counts
+    ]
+
+
 def _temporal_shape(candidate, period_buckets, index, relevant_kinds, relevant, config):
     """Name how a yearly candidate developed across the months of its year."""
     months = period_buckets[index].get("months")
@@ -1990,6 +2028,7 @@ def _build_candidates(
     if coverage_table is None:
         coverage_table = _dimension_coverage(period_buckets, enriched)
     specificity_table = _subject_specificity_table(subjects, config)
+    sparse_by_period = _sparse_kinds(period_buckets, config)
     candidates_by_period = [[] for _periods in periods]
 
     # Per-kind timed/count series for media-type deviation.
@@ -2145,6 +2184,11 @@ def _build_candidates(
             if dimension == "media_type":
                 candidate["primary_kind"] = scope_kind
                 candidate["_kind_series"] = kind_series(scope_kind, mode)
+            candidate["_sparse"] = (
+                dimension not in {"diversity", "focus"}
+                and bool(candidate["media_types"])
+                and set(candidate["media_types"]) <= sparse_by_period[index]
+            )
             candidate["_temporal"] = _temporal_shape(
                 candidate, period_buckets, index, relevant_kinds, relevant_series, config
             )
@@ -2991,8 +3035,11 @@ def _choose_templates(candidate, config=None):
     family = candidate.get("family")
     share = candidate.get("share")
     base_share = candidate.get("baseline_share")
-    takeover = share is not None and share >= config["takeover_share"]
-    shift = _is_preference_shift(candidate, config)
+    sparse = bool(candidate.get("_sparse"))
+    takeover = (
+        share is not None and share >= config["takeover_share"] and not sparse
+    )
+    shift = _is_preference_shift(candidate, config) and not sparse
     multiple = candidate.get("_multiple")
     surge = multiple is not None and multiple >= config["surge_multiple"]
     editorial = _editorial_label(candidate)
@@ -3015,6 +3062,8 @@ def _choose_templates(candidate, config=None):
         headline_template = "diversity"
     elif dimension == "focus":
         headline_template = "focus_subject"
+    elif dimension == "title" and sparse:
+        headline_template = "interest_subject"
     elif dimension == "title":
         if returning:
             headline_template = "title_returning"
@@ -3077,6 +3126,8 @@ def _choose_templates(candidate, config=None):
         subtitle_template = "diversity"
     elif dimension == "focus":
         subtitle_template = "focus_amount"
+    elif dimension == "title" and sparse:
+        subtitle_template = "title_recorded"
     elif dimension == "title":
         if returning and candidate.get("_inactive_days"):
             subtitle_template = "returning_phrase"
@@ -3280,6 +3331,7 @@ def _template_variables(candidate, period, periods, config=None):
         "preferenceExcessHours": candidate.get("preference_excess_hours"),
         "historicalPrevalence": candidate.get("historical_prevalence"),
         "subjectSpecificity": candidate.get("subject_specificity"),
+        "recordedSparse": bool(candidate.get("_sparse")),
         "temporalPattern": (candidate.get("_temporal") or {}).get("pattern"),
         "activeMonths": (candidate.get("_temporal") or {}).get("activeMonths"),
         "observedMonths": (candidate.get("_temporal") or {}).get("observedMonths"),
@@ -3658,6 +3710,7 @@ def format_observation_text(observation, duration_format="hours_minutes"):
             "%(sentenceSubject)s accounted for %(share)s%% of your %(scope)s, led by "
             "%(contributors)s."
         ),
+        "title_recorded": gettext("%(amount)s of recorded %(scope)s."),
         "temporal_emerging_led": gettext(
             "Your time with %(subjectPhrase)s grew through the %(periodUnit)s: "
             "%(amount)s in all, led by %(contributors)s."
@@ -4362,6 +4415,7 @@ def _diagnostic_candidate(candidate, config):
         "baselineAmount": candidate.get("baseline_amount"),
 "baselineContext": candidate.get("baseline_context"),
 "temporal": candidate.get("_temporal"),
+"recordedSparse": bool(candidate.get("_sparse")),
         "share": candidate.get("share"),
         "baselineShare": candidate.get("baseline_share"),
         "baseline": {

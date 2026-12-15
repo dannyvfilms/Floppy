@@ -1901,3 +1901,41 @@ class MediaStoryYearDevelopmentTests(MediaStoryCase):
         self.assertTrue(found)
         self.assertEqual(found[0]["temporal"]["pattern"], "emerging")
         self.assertGreaterEqual(found[0]["temporal"]["activeMonths"], 6)
+
+
+class MediaStoryRecordedHistoryTests(MediaStoryCase):
+    """A thinly recorded period is a plain highlight, never a dominance claim."""
+
+    def test_sparse_kinds_compares_titles_with_the_fullest_period(self):
+        from app.statistics_trends import _sparse_kinds
+
+        def bucket(count):
+            return {
+                "titles": {
+                    f"game:{i}": {"kind": "game"} for i in range(count)
+                }
+            }
+
+        sparse = _sparse_kinds([bucket(1), bucket(9), bucket(3), bucket(5)], TREND_CONFIG)
+
+        self.assertEqual([bool(kinds) for kinds in sparse], [True, False, True, False])
+
+    def test_single_game_in_a_thin_period_does_not_claim_all_gaming_time(self):
+        self.make_item(1, "Super Mario 64", "game", ["Platform"])
+        for item_id in range(2, 12):
+            self.make_item(item_id, f"Game {item_id}", "game", ["Platform"])
+        activity = {
+            date(2026, 1, 1): [{"kind": "game", "item_id": 1, "minutes": 720}],
+        }
+        for month in (2, 3, 4):
+            activity[date(2026, month, 1)] = [
+                {"kind": "game", "item_id": item_id, "minutes": 300}
+                for item_id in range(2, 12)
+            ]
+
+        story = self.story(date(2026, 1, 1), date(2026, 4, 30), activity)
+
+        first = self.obs(story, "2026-01")
+        self.assertNotIn("%", first["subtitle"])
+        self.assertNotIn("Takes Over", first["headline"])
+        self.assertIn("recorded", first["subtitle"])
