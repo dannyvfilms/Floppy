@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { Button } from './Button';
 import { BreakdownRow, GroupHeading, BreakdownCard, SWATCHES } from './GroupedRows';
-import { SelectField } from './SelectField';
+import { ToolbarMenu } from './StatisticsToolbar';
 import { RankedRows, TYPE_ICONS } from './StatisticsRankings';
 import {
   activityInsight,
@@ -286,7 +286,7 @@ function StreakOverview({ insight, palette, variant, onSelectHighlight, onPick }
   </>;
 }
 
-function StreakDrilldown({ type, palette, variant, onSelectHighlight, onBack }) {
+function StreakDrilldown({ type, palette, variant, onSelectHighlight, onBack, Menu }) {
   const [sort, setSort] = useState('longest');
   const [grouping, setGrouping] = useState(null);
   const [visible, setVisible] = useState(20);
@@ -297,16 +297,19 @@ function StreakDrilldown({ type, palette, variant, onSelectHighlight, onBack }) 
   const sorted = [...rows].sort(streakSortKey(sort));
   const maxValue = Math.max(0, ...sorted.map(row => sort === 'current' ? row.current : row.longest));
   const shown = sorted.slice(0, visible).map(row => streakMetricRow(row, sort, maxValue));
-  const selectProps = { labelHidden: true, palette };
-  const sortMenu = <SelectField {...selectProps} id="streak-sort" name="streak-sort"
-    label="Rank by" accessibilityLabel={`Rank by: ${sort === 'current' ? 'Current' : 'Longest'}`}
-    value={sort} options={[{ value: 'longest', label: 'Longest' }, { value: 'current', label: 'Current' }]}
-    onChange={({ target }) => { setSort(target.value); setVisible(20); }} />;
-  const groupingMenu = type.groupings.length > 1 ? <SelectField {...selectProps}
-    id="streak-grouping" name="streak-grouping" label="Group by"
-    accessibilityLabel={`Group by: ${groupingOption?.label || 'Group'}`}
-    value={activeGrouping} options={type.groupings.map(group => ({ value: group.id, label: group.label }))}
-    onChange={({ target }) => { setGrouping(target.value); setVisible(20); }} /> : null;
+  const sortLabel = sort === 'current' ? 'Current' : 'Longest';
+  const sortMenu = <Menu id="streak-sort" label={sortLabel} accessibilityLabel={`Rank by: ${sortLabel}`}
+    compact closeLabel="Close" palette={palette}
+    items={[['longest', 'Longest'], ['current', 'Current']].map(([value, label]) => ({
+      value, label, checked: value === sort, onPress: () => { setSort(value); setVisible(20); },
+    }))} />;
+  const groupingMenu = type.groupings.length > 1 ? <Menu id="streak-grouping"
+    label={groupingOption?.label || 'Group'} accessibilityLabel={`Group by: ${groupingOption?.label || 'Group'}`}
+    compact closeLabel="Close" palette={palette}
+    items={type.groupings.map(group => ({
+      value: group.id, label: group.label, checked: group.id === activeGrouping,
+      onPress: () => { setGrouping(group.id); setVisible(20); },
+    }))} /> : null;
   return <>
     <View style={styles.streakBack}>
       <Button label="All streaks" icon={actionIcons.chevronLeft} accessibilityLabel="Back to all streaks"
@@ -329,7 +332,7 @@ function StreakDrilldown({ type, palette, variant, onSelectHighlight, onBack }) 
   </>;
 }
 
-function Streak({ insights, selected, summary, palette, variant, onSelectHighlight }) {
+function Streak({ insights, selected, summary, palette, variant, onSelectHighlight, Menu }) {
   const insight = streakInsight(insights, selected, summary);
   const initial = selected.length === 1 && insight.types.some(type => type.kind === selected[0])
     ? selected[0] : null;
@@ -338,7 +341,7 @@ function Streak({ insights, selected, summary, palette, variant, onSelectHighlig
   const shared = { palette, variant };
   return <View testID="stats-insight-streak" style={styles.body}>
     {activeType ? <StreakDrilldown key={activeType.kind} type={activeType} palette={palette} variant={variant}
-      onSelectHighlight={onSelectHighlight} onBack={() => setKind(null)} />
+      onSelectHighlight={onSelectHighlight} onBack={() => setKind(null)} Menu={Menu} />
       : <StreakOverview insight={insight} palette={palette} variant={variant}
         onSelectHighlight={onSelectHighlight} onPick={setKind} />}
   </View>;
@@ -347,11 +350,11 @@ function Streak({ insights, selected, summary, palette, variant, onSelectHighlig
 const BODIES = { activity: Activity, rating: Rating, status: Status };
 
 // `value` is the card's own text, so the sheet can never disagree with the card.
-export function StatisticsInsightBody({ kind, value, caption, model, palette, variant, onSelectHighlight }) {
+export function StatisticsInsightBody({ kind, value, caption, model, palette, variant, onSelectHighlight, Menu = ToolbarMenu }) {
   if (kind === 'streak') {
     return <Streak insights={model.insights} selected={model.mediaTypes?.selected || []}
       summary={model.summary || {}} palette={palette} variant={variant}
-      onSelectHighlight={onSelectHighlight} />;
+      onSelectHighlight={onSelectHighlight} Menu={Menu} />;
   }
   const Body = BODIES[kind];
   return <View testID={`stats-insight-${kind}`} style={styles.body}>

@@ -246,7 +246,7 @@ export function StatisticsHighlights({ model, labels, palette, onSelectHighlight
   </View>;
 }
 
-export function StatisticsSummaryCards({ model, labels, palette, renderSheet, onSelectHighlight }) {
+export function StatisticsSummaryCards({ model, labels, palette, renderSheet, onSelectHighlight, Menu }) {
   const [insight, setInsight] = useState(null);
   const [insightOpen, setInsightOpen] = useState(false);
   const openInsight = kind => model.insights ? () => { setInsight(kind); setInsightOpen(true); } : undefined;
@@ -332,7 +332,7 @@ export function StatisticsSummaryCards({ model, labels, palette, renderSheet, on
     onClose: () => setInsightOpen(false),
     onDismissed: () => { if (!insightOpen) setInsight(null); },
     children: <StatisticsInsightBody kind={insight} value={headlines[0]} caption={headlines[1]}
-      model={model} palette={colors} onSelectHighlight={onSelectHighlight}
+      model={model} palette={colors} onSelectHighlight={onSelectHighlight} Menu={Menu}
       // The Expo sheet is the one that supplies its own presenter.
       variant={renderSheet ? 'native' : 'web'} />,
   };
@@ -361,7 +361,7 @@ export function StatisticsActivityOverview({ model, labels, palette, onSelectHig
       {toolbar ? <View style={styles.heroToolbarControls}>{toolbar}</View> : null}
     </View>
     <StatisticsSummaryCards model={model} labels={labels} palette={colors} renderSheet={renderRankingSheet}
-      onSelectHighlight={onSelectHighlight} />
+      onSelectHighlight={onSelectHighlight} Menu={Menu} />
     <StatisticsHighlights model={model} labels={labels} palette={colors} onSelectHighlight={onSelectHighlight} />
     <StatisticsRankings model={model} palette={colors} Menu={Menu} renderSheet={renderRankingSheet}
       onOpenItem={onSelectHighlight} />
