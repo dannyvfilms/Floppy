@@ -1132,6 +1132,30 @@ class AppTagsTests(TestCase):
             "Indigo League",
         )
 
+    def test_media_view_url_instance_type_wins_for_grouped_anime(self):
+        """A grouped anime TV row must not be addressed as a flat Anime row."""
+        live_metadata = {
+            "source": "tvdb",
+            "media_type": "anime",
+            "media_id": "74796",
+        }
+        grouped = SimpleNamespace(item=SimpleNamespace(media_type="tv"))
+
+        self.assertEqual(
+            app_tags.media_view_url("track_modal", live_metadata, grouped),
+            reverse(
+                "track_modal",
+                kwargs={"source": "tvdb", "media_type": "tv", "media_id": "74796"},
+            ),
+        )
+        self.assertEqual(
+            app_tags.media_view_url("track_modal", live_metadata),
+            reverse(
+                "track_modal",
+                kwargs={"source": "tvdb", "media_type": "anime", "media_id": "74796"},
+            ),
+        )
+
     def test_media_view_url(self):
         """Test the media_view_url tag."""
         # Test with object for TV
