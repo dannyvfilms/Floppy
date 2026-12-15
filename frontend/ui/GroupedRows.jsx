@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { actionIcons } from './actionIcons';
-import { cardTypography } from './cardTypography';
+import { denseItemSize, textRoles } from './textRoles';
 import { DropdownItem, DropdownMenu } from './DropdownMenu';
 import { IconButton } from './IconButton';
 import { Icon } from './Icon';
@@ -337,7 +337,7 @@ const styles = StyleSheet.create({
   groupRowMultiline: { paddingVertical: 8 },
   groupRowWrap: { flexWrap: 'wrap', rowGap: 4, paddingVertical: 8 },
   rowLabel: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
-  rowLabelText: { ...cardTypography.title, flexShrink: 1 },
+  rowLabelText: { fontSize: textRoles.cardTitle.fontSize, flexShrink: 1 },
   rowValue: { fontSize: 16 },
   rowDivider: { height: 1, opacity: 0.4 },
   rowStacked: { paddingVertical: 12, gap: 8 },
@@ -359,13 +359,13 @@ const styles = StyleSheet.create({
   collectionSurfacePadded: { padding: 16 },
   collectionSurfaceContent: { gap: 12 },
   contextHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  contextTitle: { ...cardTypography.title, flexShrink: 1 },
-  contextMeta: { ...cardTypography.secondary },
+  contextTitle: { fontSize: textRoles.cardTitle.fontSize, flexShrink: 1 },
+  contextMeta: { fontSize: textRoles.meta.fontSize },
   contextBar: { height: 8, borderRadius: 4, overflow: 'hidden', flexDirection: 'row' },
   contextBreakdown: { borderTopWidth: 1, paddingTop: 12, gap: 10 },
   contextRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   contextSwatch: { width: 8, height: 8, borderRadius: 2 },
-  contextRowLabel: { flex: 1, ...cardTypography.item },
+  contextRowLabel: { flex: 1, fontSize: denseItemSize },
   entryGroupWebContent: { padding: 16 },
   entryGroupFlushY: { paddingVertical: 0 },
 });
