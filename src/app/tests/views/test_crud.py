@@ -2044,6 +2044,22 @@ class DeleteMedia(TestCase):
         self.assertEqual(trigger["showToast"]["type"], "success")
         self.assertFalse(Episode.objects.filter(pk=self.episode.id).exists())
 
+    def test_unwatched_episode_keeps_icon_buttons(self):
+        """An unwatched, uncollected episode shows icon buttons, not text pills."""
+        response = self.client.post(
+            reverse("media_delete") + "?next=/details/tmdb/tv/1668/friends/season/1",
+            data={
+                "instance_id": self.episode.id,
+                "media_type": MediaTypes.EPISODE.value,
+            },
+            HTTP_HX_REQUEST="true",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, ">Unwatched<", html=False)
+        self.assertNotContains(response, "Unwatched\n", html=False)
+        self.assertNotContains(response, "Uncollected", html=False)
+
     @patch("app.signals._handle_media_cache_change")
     def test_unwatch_episode_removes_warm_history_cache_entry(
         self,
