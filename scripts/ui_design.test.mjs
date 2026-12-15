@@ -71,6 +71,18 @@ test('the index names real owners, every family and every layout', () => {
   }
 });
 
+test('every role in the F-TYPE table has per-platform values in textRoles', async () => {
+  const doc = read('docs/architecture/ui-design-components.md');
+  const table = doc.slice(doc.indexOf('### F-TYPE.2'), doc.indexOf('### F-TYPE.3'));
+  const roles = [...table.matchAll(/^\| `(\w+)` \|/gm)].map(match => match[1]);
+  assert.ok(roles.length >= 13, roles.join());
+  const { textRoleTable, rolesFor } = await import('../frontend/ui/textRoles.js');
+  for (const platform of ['web', 'ios', 'android']) {
+    for (const role of roles) assert.ok(textRoleTable[role]?.[platform]?.fontSize, `${platform} ${role}`);
+  }
+  assert.equal(rolesFor('android').titleSizes.sheet.fontWeight, '400');
+});
+
 test('the presentation searches return owners and acceptance, not a pointer', () => {
   for (const [query, owner, contract] of [
     ['typography', 'Title', 'F-TYPE'], ['toolbar', 'FilterToolbar', 'C-TOOLBAR'],
@@ -107,7 +119,7 @@ test('a contract identifier prints its own definition', () => {
   assert.doesNotMatch(part, /C-ROW\.4/);
   assert.match(find('F-PLAT.7'), /Web is a platform of origin/);
   assert.match(find('S-SHELF'), /Media shelves/);
-  assert.match(find('capabilities'), /1\. semantic-type-roles[\s\S]*2\. platform-defaults[\s\S]*3\. width-classes[\s\S]*4\. icon-slots/);
+  assert.match(find('capabilities'), /2\. platform-defaults[\s\S]*3\. width-classes[\s\S]*4\. icon-slots[\s\S]*semantic-type-roles/);
   const unknown = cli('C-NOPE');
   assert.equal(unknown.status, 1);
   assert.match(unknown.stderr, /C-ACTION/);

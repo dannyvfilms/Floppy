@@ -6,7 +6,7 @@ import { actionIcons } from './actionIcons';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { sectionSpacing } from './sectionSpacing';
-import { cardTypography } from './cardTypography';
+import { denseItemSize, textRoles } from './textRoles';
 import { CardRow } from './CardRow';
 import { DateTimePicker } from './DateTimePicker';
 import { FormError, FormHeader, FormSelect } from './MediaCardFormControls';
@@ -525,13 +525,13 @@ const styles = StyleSheet.create({
   rowError: { fontSize: 12, lineHeight: 17, paddingBottom: 8 },
   contextDisclosure: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   contextHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  contextMeta: { ...cardTypography.secondary },
+  contextMeta: { fontSize: textRoles.meta.fontSize },
   contextRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   contextSwatch: { width: 8, height: 8, borderRadius: 2 },
-  contextRowLabel: { flex: 1, ...cardTypography.item },
+  contextRowLabel: { flex: 1, fontSize: denseItemSize },
   contextItemRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  contextItemLabel: { flex: 1, ...cardTypography.item },
-  contextItemResolutions: { flexShrink: 1, textAlign: 'right', ...cardTypography.secondary },
+  contextItemLabel: { flex: 1, fontSize: denseItemSize },
+  contextItemResolutions: { flexShrink: 1, textAlign: 'right', fontSize: textRoles.meta.fontSize },
   contextMore: { fontSize: 14 },
   contextItems: { gap: 10 },
   contextDivider: { height: 1, opacity: 0.4, marginBottom: 2 },
@@ -539,9 +539,9 @@ const styles = StyleSheet.create({
   copyEpisodes: { marginHorizontal: 16, paddingTop: 12, paddingBottom: 16, borderTopWidth: StyleSheet.hairlineWidth, gap: 10 },
   copyEpisodesWeb: { marginHorizontal: 0, marginTop: 12 },
   copyTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  copyTitle: { ...cardTypography.rowTitle },
-  copyDetail: { ...cardTypography.rowDetail },
-  copyMeta: { ...cardTypography.rowMeta },
+  copyTitle: { fontSize: textRoles.cardTitle.fontSize, fontWeight: textRoles.cardTitle.fontWeight },
+  copyDetail: { fontSize: textRoles.meta.fontSize, lineHeight: textRoles.meta.lineHeight },
+  copyMeta: { fontSize: textRoles.caption.fontSize, lineHeight: textRoles.caption.lineHeight },
   copyActions: { flexDirection: 'row', gap: 2 },
   iconButton: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   iconText: { fontSize: 17 },

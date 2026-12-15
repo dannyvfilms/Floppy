@@ -160,7 +160,7 @@ the caller must remember**. A `variant` prop may still choose between real web l
 | Scrolling | The page scrolls, not a nested panel, unless the panel is a sidebar or dialog. Native scrollbars stay visible; no custom momentum or rubber-banding. Horizontal rails show arrow buttons on hover for mouse users. |
 | Forms | Labels above inputs; native `<input>`, `<select>`, `<input type="date">` where they preserve the design; submit with a real `<form>`; validation text under the field. |
 | Materials | `backdrop-filter` only on sticky chrome (header) with an opaque fallback, as `input.css` does. Cards are never frosted. |
-| Typography | System UI font stack, web ramp from F-TYPE (14 body, 12 meta). No 17 / 15 / 13 iOS sizes. |
+| Typography | System UI font stack, web ramp from F-TYPE (14 body, 12 meta). No iOS ramp sizes (17 body, 15 secondary). |
 | Feedback | Hover and pressed states change background, not opacity. No haptics language ("tap"): copy says "select" or "click" only where needed, preferably neutral verbs. |
 
 **iOS tells on web** (add to F-PLAT.5's web list): inset-grouped 24-radius containers;
@@ -208,7 +208,8 @@ Sizes: web px / line-height; iOS pt (HIG text style); Android sp / line-height (
 | `display` | The one hero sentence or number on a page (Statistics "You've spent…") | 36 / 40 | 34 (Large Title) | 36 / 44 (displaySmall) | 700 / 700 / 500 | text; emphasised numbers in accent |
 | `pageTitle` | Page or root-screen title | 28 / 34 | 28 (Title 1) in content; 34 when it is the system large title | 28 / 36 (headlineMedium) | 700 / 700 / 500 | text |
 | `sectionTitle` | A section inside a page ("Activity Rhythm", "Seasons") | 20 / 28 | 20 (Title 3) | 22 / 28 (titleLarge) | 600 / 600 / 500 | text |
-| `sheetTitle` | Sheet and dialog titles | 18 / 26 | 17 (Headline) in nav bar; 20 in content | 24 / 32 (headlineSmall) for dialogs; 22 / 28 for sheets | 600 / 600 / 400 | text |
+| `sheetTitle` | Sheet titles | 18 / 26 | 17 (Headline) in nav bar; 20 in content | 22 / 28 (titleLarge) | 600 / 600 / 400 | text |
+| `dialogTitle` | Dialog titles | 18 / 26 | 17 (Headline) | 24 / 32 (headlineSmall) | 600 / 600 / 400 | text |
 | `cardTitle` | Card, rail item, row primary text | 16 / 22 (14 / 20 in dense grids) | 17 (Headline / Body for rows) | 16 / 24 (titleMedium or bodyLarge in lists) | 600 / 600 / 500 | text |
 | `body` | Paragraphs, synopsis, descriptions | 14 / 20 (16 / 24 for long reading, e.g. notes, synopsis) | 17 (Body) | 16 / 24 (bodyLarge) | 400 | text |
 | `secondary` | Supporting line under a title; row secondary text | 13 / 18 | 15 (Subheadline) | 14 / 20 (bodyMedium) | 400 | textSecondary |
@@ -229,26 +230,23 @@ Notes:
 
 ### F-TYPE.3 Mapping existing roles
 
-| Existing | Becomes | Note |
-| --- | --- | --- |
-| `Title size="page"` (28/700) | `pageTitle` | Android weight 500 |
-| `Title size="heading"` (24/700) | `sectionTitle` at page level, or `pageTitle` on secondary pages | 24 is not a role; pick one of the two |
-| `Title size="bar"` (24/600) | `pageTitle` (FormSaveBar is a page-level bar) | |
-| `Title size="sheet"` (20/600) | `sheetTitle` | |
-| `Title size="dialog"` (18/600) | `sheetTitle` | |
-| `Title size="compact"` (16/600) | `cardTitle` used as a heading | |
-| `cardTypography.title` (17) | `cardTitle` | 17 is iOS-only; web 16, Android 16 |
-| `cardTypography.secondary` (13) | `meta` (iOS 13) / `secondary` elsewhere | it is used for both; split by meaning |
-| `cardTypography.item` (14) | `secondary` | |
-| `cardTypography.rowTitle` (16/600) | `cardTitle` | |
-| `cardTypography.rowDetail` (12/17) | `meta` | |
-| `cardTypography.rowMeta` (11/16) | `caption` | |
+The role values live in `textRoles` (`frontend/ui/textRoles.js`). `Title` keeps
+`role="heading"` and the level; its `size` resolves through that table. On web it keeps
+its established sizes, including 20, 24 and 24 bold, which are not roles.
 
-Recommendation for the implementation agent: keep `Title` as the heading component
-(it owns `role="heading"` and level) and make its `size` resolve through the role
-table. Replace `cardTypography` with a platform-resolved `textRoles` export in the same
-module family. Do not create a second `Text` wrapper component unless a consumer needs
-behaviour beyond style; a style object per role is enough.
+| `Title size` | Native role | Note |
+| --- | --- | --- |
+| `page` (web 28/700) | `pageTitle` | |
+| `heading` (web 24/700) | `pageTitle` | used by secondary pages |
+| `bar` (web 24/600) | `sectionTitle` | its consumers are sheet and section headings, not page bars |
+| `sheet` (web 20/600) | `sheetTitle` | |
+| `dialog` (web 18/600) | `dialogTitle` | |
+| `compact` (web 16/600) | `cardTitle` | |
+
+Card and grouped-row text that used the earlier shared card sizes now asks for
+`cardTitle`, `meta` and `caption`. Dense row labels use `denseItemSize` (web body,
+native secondary). Use a style object per role; do not add a second `Text` wrapper
+unless a consumer needs behaviour beyond style.
 
 ### F-TYPE.4 Hierarchy without decoration
 

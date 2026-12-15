@@ -995,7 +995,7 @@ Status: `Partial / coexisting` — shared React islands and native presentation 
 
 - `frontend/ui/calendarFilterState.js`: normalizes legacy per-media statuses and applies one status selection across applicable types for web and Expo. Browser: latest mobile layout inspected with an empty calendar. iOS and Android: latest layout not yet inspected.
 - `ReleaseCalendar` uses equal mobile gaps from the grid to its divider and from the divider to filter chips, matching weekday-to-grid spacing; web and `CalendarSlot` share this presentation. The web server grid remains the no-JavaScript fallback. Browser: synthetic before/after inspected and all three gaps measured at 12 pixels. iOS and Android: native bundles built; runtime verification of this spacing is pending.
-- `frontend/ui/cardTypography.js`: shared card title, secondary and item text sizes used by `ReleaseCalendar` and `CollectionCopies` on web and Expo. Browser: synthetic card comparisons inspected. iOS: earlier styling inspected on Duo; final inset unverified. Android: bundle built, runtime unverified. Existing Collection and calendar server fallbacks remain.
+- Text roles (`textRoles.js` holds the table, `.web`/`.ios`/`.android` pick a column): per-platform semantic sizes (F-TYPE) used by `Title`, `ReleaseCalendar`, `CollectionCopies` and `GroupedRows` on web and Expo. Replaces the former shared card sizes. Web, iOS and Android calendar and detail surfaces compared before and after. Existing Collection and calendar server fallbacks remain.
 - `frontend/ui/CardRow.jsx`: props-only shared row layout for calendar releases and Collection copies, including compact spacing, alignment and an optional first-row top inset. Calendar uses 2:3 artwork and a single metadata line; native calendar mapping limits page counts to books. Browser: synthetic before/after inspected for both cards. iOS: earlier row styling and page-label fix inspected on Duo; latest compact spacing and first-row inset need runtime verification. Android: bundle built, runtime not verified. Existing server fallbacks remain.
 - Month navigation retains the visible shared `ReleaseCalendar` while `mountReleaseCalendar` fetches server props or `CalendarScreen` fetches Expo data, then swaps the month; the compact agenda divider uses the surface-border theme token. Expo omits the page heading and reduces top spacing, while web keeps its heading. The server-rendered calendar remains the no-JavaScript fallback. Browser: light and dark month swaps inspected; iOS: isolated Expo preview inspected; Android: native bundle built, latest runtime unavailable.
 - Expo `CalendarScreen` presents an empty shared grid while its initial data loads, and `calendarTransportCore` overlaps event and status requests with calendar preferences. `accountDisplay` exposes the session-cached week start to avoid rearranging the grid when available. Web keeps its server-rendered first load. iOS: isolated loading and loaded previews inspected; Android: latest runtime unavailable.
@@ -1701,6 +1701,10 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/TrackDateRow.jsx`
 - `frontend/ui/TrackCalendar.jsx`
 - `frontend/ui/trackDatePanels.jsx`
+- `frontend/ui/textRoles.android.js`
+- `frontend/ui/textRoles.ios.js`
+- `frontend/ui/textRoles.js`
+- `frontend/ui/textRoles.web.js`
 - `frontend/ui/separatorColor.js`
 - `frontend/ui/separatorColor.web.js`
 - `frontend/ui/separatorColor.native.js`

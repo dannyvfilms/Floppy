@@ -27,7 +27,10 @@
       "terms": ["type", "text", "font", "title", "body", "label", "meta", "ramp", "truncation", "weight"],
       "owners": {
         "frontend/ui/Title.jsx": ["Title"],
-        "frontend/ui/cardTypography.js": ["cardTypography"]
+        "frontend/ui/textRoles.js": ["textRoles", "textRoleTable"],
+        "frontend/ui/textRoles.web.js": ["textRoles"],
+        "frontend/ui/textRoles.ios.js": ["textRoles"],
+        "frontend/ui/textRoles.android.js": ["textRoles"]
       }
     },
     "icon": {
@@ -260,11 +263,10 @@
   "capabilities": [
     {
       "id": "semantic-type-roles",
-      "status": "proposed",
-      "prerequisite": 1,
+      "status": "implemented",
       "contracts": ["F-TYPE"],
-      "note": "No platform-resolved textRoles export. Title sizes and cardTypography carry one set of values to every platform.",
-      "minimum": "One textRoles table resolved per platform, Title sizes mapped to it, cardTypography replaced."
+      "note": "textRoles (table in frontend/ui/textRoles.js, column picked by .web/.ios/.android.js) holds web, iOS and Android values per role; Title sizes resolve through it. Screens outside Title and card rows still set literal sizes.",
+      "evidence": { "file": "frontend/ui/textRoles.js", "text": "export const textRoles" }
     },
     {
       "id": "platform-defaults",

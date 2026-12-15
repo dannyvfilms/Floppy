@@ -5356,6 +5356,30 @@
         }
       }
     },
+    "frontend/ui/textRoles.js": {
+      "components": [
+        "textRoleTable",
+        "rolesFor",
+        "textRoles",
+        "denseItemSize",
+        "titleSizes"
+      ],
+      "register": "FORM-CONTROLS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Before and after in Chromium at 1440 and 390 wide: calendar, movie detail, list and statistics; only card and row text changed."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone 16 Pro simulator: calendar release row, Links sheet title and detail rows before and after."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on the API 35 emulator: calendar release row, Links sheet title and detail rows before and after."
+        }
+      }
+    },
     "frontend/ui/separatorColor.js": {
       "components": [
         "systemSeparatorColor",
@@ -5563,26 +5587,6 @@
         "android": {
           "status": "unverified",
           "evidence": "Pure JavaScript with no platform API; not run on an emulator or device."
-        }
-      }
-    },
-    "frontend/ui/cardTypography.js": {
-      "components": [
-        "cardTypography"
-      ],
-      "register": "RELEASE-CALENDAR",
-      "verification": {
-        "web": {
-          "status": "unverified",
-          "evidence": "Shared card typography; runtime verification pending."
-        },
-        "ios": {
-          "status": "unverified",
-          "evidence": "Shared card typography; runtime verification pending."
-        },
-        "android": {
-          "status": "unverified",
-          "evidence": "Shared card typography; runtime verification pending."
         }
       }
     },
@@ -7163,6 +7167,78 @@
         "android": {
           "status": "unverified",
           "evidence": "Not run."
+        }
+      }
+    },
+    "frontend/ui/textRoles.web.js": {
+      "kind": "adapter",
+      "components": [
+        "textRoles",
+        "denseItemSize",
+        "titleSizes"
+      ],
+      "register": "FORM-CONTROLS",
+      "purpose": "The web column of the semantic text role table (F-TYPE); platforms use different type ramps.",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Before and after in Chromium at 1440 and 390 wide: calendar, movie detail, list and statistics; only card and row text changed."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on ios."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on android."
+        }
+      }
+    },
+    "frontend/ui/textRoles.ios.js": {
+      "kind": "adapter",
+      "components": [
+        "textRoles",
+        "denseItemSize",
+        "titleSizes"
+      ],
+      "register": "FORM-CONTROLS",
+      "purpose": "The ios column of the semantic text role table (F-TYPE); platforms use different type ramps.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "verified",
+          "evidence": "Expo Go on the iPhone 16 Pro simulator: calendar release row, Links sheet title and detail rows before and after."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not used on android."
+        }
+      }
+    },
+    "frontend/ui/textRoles.android.js": {
+      "kind": "adapter",
+      "components": [
+        "textRoles",
+        "denseItemSize",
+        "titleSizes"
+      ],
+      "register": "FORM-CONTROLS",
+      "purpose": "The android column of the semantic text role table (F-TYPE); platforms use different type ramps.",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Not used on web."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not used on ios."
+        },
+        "android": {
+          "status": "verified",
+          "evidence": "Expo Go on the API 35 emulator: calendar release row, Links sheet title and detail rows before and after."
         }
       }
     },
