@@ -1693,6 +1693,8 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/statisticsHighlightScope.js`
 - `frontend/ui/Spinner.jsx`
 - `frontend/ui/SpinnerTheme.web.jsx`
+- `frontend/ui/StatisticsActivity.jsx` (the activity row below Your Media Story on web and Expo: Activity Trends and Activity Overview, using the shared section heading and dropdown)
+- `frontend/ui/statisticsActivityData.js` (its data shaping: media-type combining, trend takeaways, daily-hour grouping, calendar captions)
 - `frontend/ui/StatisticsCharts.jsx`
   - Shared Statistics bar charts size their vertical axis to its labels and bound the number of scale ticks for large totals; bars narrow with their slot so neighbours never overlap. Web islands and Expo `StatisticsView` consume the same presentation; the web Chart.js fallback remains until the fallback retirement conditions in the component register are met.
 - `frontend/ui/StatisticsSections.jsx`
@@ -1771,7 +1773,6 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/mountReleaseCalendar.jsx`
 - `frontend/ui/mountSearchResults.jsx`
 - `frontend/ui/mountShell.jsx`
-- `frontend/ui/mountStatisticsCharts.jsx`
 - `frontend/ui/mountStatisticsSections.jsx`
 - `frontend/ui/mountStatisticsSummary.jsx`
 - `frontend/ui/mountStremioConfig.jsx`
