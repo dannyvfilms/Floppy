@@ -1214,15 +1214,7 @@ def season_details(
         ),
         **_build_detail_person_rows(season_metadata),
     }
-    logger.info(
-        "detail_render_complete path=%s phase=%s media_type=%s source=%s duration_ms=%.2f",
-        request.path,
-        "secondary" if render_secondary_only else "shell",
-        MediaTypes.SEASON.value,
-        source,
-        (time.perf_counter() - detail_view_started_at) * 1000,
-    )
-    return render(
+    response = render(
         request,
         (
             "app/components/detail_secondary_content.html"
@@ -1231,3 +1223,14 @@ def season_details(
         ),
         context,
     )
+    # Log after render(): template tags (the sidebar props) run inside it, so
+    # logging first reported a fast "complete" while the request still blocked.
+    logger.info(
+        "detail_render_complete path=%s phase=%s media_type=%s source=%s duration_ms=%.2f",
+        request.path,
+        "secondary" if render_secondary_only else "shell",
+        MediaTypes.SEASON.value,
+        source,
+        (time.perf_counter() - detail_view_started_at) * 1000,
+    )
+    return response
