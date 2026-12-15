@@ -4246,6 +4246,31 @@ def _diagnostic_candidates_for_period(period_candidates, limit):
     return sorted(chosen, key=lambda candidate: order[id(candidate)])
 
 
+def _reconciliation_failures(period_candidates, index):
+    """Candidates whose activity exceeds the total they are a share of.
+
+    A candidate is a subset of its relevant total, so this only happens when
+    two figures were allocated to time differently. It is reported, never
+    clamped away in the displayed share.
+    """
+    failures = []
+    for candidate in period_candidates:
+        relevant = candidate.get("_relevant_amounts") or []
+        if index >= len(relevant) or not relevant[index]:
+            continue
+        if candidate["amount"] > relevant[index] * 1.0001:
+            failures.append(
+                {
+                    "key": candidate.get("key"),
+                    "dimension": candidate.get("dimension"),
+                    "label": candidate.get("label"),
+                    "amount": candidate["amount"],
+                    "relevantAmount": relevant[index],
+                }
+            )
+    return failures
+
+
 def _diagnostics(
     candidates_by_period,
     by_scope,
@@ -4267,6 +4292,9 @@ def _diagnostics(
                 "periodIndex": index,
                 "periodId": periods[index]["id"] if index < len(periods) else None,
                 "candidateCount": len(period_candidates),
+                "reconciliationFailures": _reconciliation_failures(
+                    period_candidates, index
+                ),
                 "candidates": rows,
             }
         )

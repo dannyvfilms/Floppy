@@ -1837,3 +1837,13 @@ class AnnualScoreTermsTests(SimpleTestCase):
             _base_score_terms({"granularity": "month"}, config),
             (1.0, config["smoothing_hours"], config["surprise_cap"]),
         )
+
+
+class ReconciliationDiagnosticsTests(SimpleTestCase):
+    def test_subset_larger_than_its_total_is_reported(self):
+        from app.statistics_trends import _reconciliation_failures
+
+        ok = {"amount": 5, "_relevant_amounts": [10], "key": "a"}
+        bad = {"amount": 12, "_relevant_amounts": [10], "key": "b"}
+        found = _reconciliation_failures([ok, bad], 0)
+        self.assertEqual([row["key"] for row in found], ["b"])
