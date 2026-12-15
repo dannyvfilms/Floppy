@@ -56,7 +56,7 @@ function FoldedRow({ fact, palette, onOpenLink, onOpenPerson }) {
 }
 
 export function DetailMetadata({ facts = [], title = 'Details', emptyLabel = 'No details available',
-  palette, onOpenLink, onOpenPerson, promoted = false, variant = 'native', collectedPlatforms = [], platformCounts = {}, children }) {
+  palette, onOpenLink, onOpenPerson, promoted = false, variant, collectedPlatforms = [], platformCounts = {}, children }) {
   const rows = promoted ? facts.filter(fact => !fact.promoted) : facts;
   if (promoted && !rows.length && !children) return null;
   return <View style={styles.stack}>
@@ -77,7 +77,7 @@ export function DetailMetadata({ facts = [], title = 'Details', emptyLabel = 'No
   </View>;
 }
 
-export function DetailWatchProviders({ providers, region, title = 'Streaming', emptyLabel = 'No watch providers', palette, variant = 'native' }) {
+export function DetailWatchProviders({ providers, region, title = 'Streaming', emptyLabel = 'No watch providers', palette, variant }) {
   if (region === 'UNSET' || providers === null || providers === undefined) return null;
   return <RowGroup title={title} palette={palette} variant={variant}>
     <GroupedRow icon={actionIcons.play} label={providers.length ? '' : emptyLabel} palette={palette} multiline>
@@ -96,7 +96,7 @@ export function DetailWatchProviders({ providers, region, title = 'Streaming', e
 // Provider franchise/collection memberships, each row opening the shared
 // catalogue page for that entity; native apps intercept via `onOpenGameGroup`.
 export function DetailGameGroups({ franchises = [], collections = [], franchiseTitle = 'Franchises',
-  collectionTitle = 'Series', palette, onOpenLink, onOpenGameGroup, variant = 'native' }) {
+  collectionTitle = 'Series', palette, onOpenLink, onOpenGameGroup, variant }) {
   if (!franchises.length && !collections.length) return null;
   const group = (items, title, icon) => items.length ? <RowGroup key={title} title={title} palette={palette} variant={variant}>
     {items.map((entry, index) => <GroupedRow key={`${entry.kind}-${entry.id || index}`} icon={icon}
@@ -111,7 +111,7 @@ export function DetailGameGroups({ franchises = [], collections = [], franchiseT
 }
 
 // Native apps open a studio in their own screen (`onOpenStudio`); the browser follows the href.
-export function DetailStudios({ studios = [], title = 'Studios', palette, onOpenLink, onOpenStudio, variant = 'native' }) {
+export function DetailStudios({ studios = [], title = 'Studios', palette, onOpenLink, onOpenStudio, variant }) {
   if (!studios.length) return null;
   return <RowGroup title={title} palette={palette} variant={variant}>
     {studios.slice(0, 12).map((studio, index) => <GroupedRow key={studio.studio_id || index} icon={actionIcons.building}
@@ -132,13 +132,13 @@ export function DetailPromotedFacts({ facts = [], palette }) {
   </View>;
 }
 
-export function DetailMediumExtras({ gameLengths, youtubeWatch, playedLabel, labels, palette, onOpenLink, variant = 'native' }) {
+export function DetailMediumExtras({ gameLengths, youtubeWatch, playedLabel, labels, palette, onOpenLink, variant }) {
   return <MediumExtras gameLengths={gameLengths} youtubeWatch={youtubeWatch} playedLabel={playedLabel}
     labels={labels} palette={palette} onOpenSource={onOpenLink} variant={variant} />;
 }
 
 // Genre opens the Summary-style breakdown: each genre with how many of the viewer's other items carry it.
-export function DetailGenres({ genres = [], title = 'Genres', palette, variant = 'native' }) {
+export function DetailGenres({ genres = [], title = 'Genres', palette, variant }) {
   if (!genres.length) return null;
   return <RowGroup title={title} palette={palette} variant={variant}>
     <ExpandableRow key="genres" icon={actionIcons.tag} label="Genre" palette={palette}
@@ -147,7 +147,7 @@ export function DetailGenres({ genres = [], title = 'Genres', palette, variant =
 }
 
 export function DetailTrackingHistory({ entries = [], count = entries.length + 1, hasMore = false,
-  title = 'Your History', repeatsLabel = 'Show Repeats', palette, onEdit, onOpenHistory, variant = 'native' }) {
+  title = 'Your History', repeatsLabel = 'Show Repeats', palette, onEdit, onOpenHistory, variant }) {
   const [expanded, setExpanded] = React.useState(false);
   if (count < 2) return null;
   return <View style={styles.stack}>
@@ -174,7 +174,7 @@ export function DetailTrackingHistory({ entries = [], count = entries.length + 1
 
 /** Section slots keep requests, permissions and editable content in their adapters. */
 export function DetailSecondary({ model = {}, sections = {}, layout = model.layout,
-  palette, onOpenLink, onOpenPerson, onOpenStudio, onOpenGameGroup, promote = false, variant = 'native', collectedPlatforms = [] }) {
+  palette, onOpenLink, onOpenPerson, onOpenStudio, onOpenGameGroup, promote = false, variant, collectedPlatforms = [] }) {
   const { width } = useWindowDimensions();
   const wide = width >= 768;
   const promoted = promote && width >= 600 && model.promoted?.length > 0;

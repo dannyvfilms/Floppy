@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BulkActionDialog, BulkOptionRow } from './BulkActions';
 import { DropdownHeading, DropdownItem, DropdownMenu } from './DropdownMenu';
 import { GroupedRow, RowGroup } from './GroupedRows';
+import { groupedVariant } from './groupedVariant';
 import { Icon } from './Icon';
 import { RatingSheet } from './RatingSheet';
 import { Spinner } from './Spinner';
@@ -146,7 +147,7 @@ export function TagIndex({
   sort = 'name',
   query = '',
   palette,
-  variant = 'native',
+  variant: requested,
   showControls = true,
   emptyText = 'No tags yet. Add tags to items from their detail page to see them here.',
   searchPlaceholder = 'Search tags...',
@@ -155,6 +156,7 @@ export function TagIndex({
   onDelete,
   onOpenType,
 }) {
+  const variant = groupedVariant(requested);
   const colors = mergePalette(palette);
   return <View style={styles.stack}>
     {showControls ? <>
@@ -266,7 +268,7 @@ export function TagAssignmentDialog({
   target = 'item',
   tags = [],
   palette,
-  variant = 'native',
+  variant: requested,
   busy = false,
   error = '',
   onToggle,
@@ -274,6 +276,7 @@ export function TagAssignmentDialog({
   onDelete,
   onClose,
 }) {
+  const variant = groupedVariant(requested);
   const colors = mergePalette(palette);
   const [query, setQuery] = useState('');
   const [menuTag, setMenuTag] = useState(null);
@@ -334,7 +337,7 @@ export function TagAssignmentDialog({
     </View>;
   });
 
-  const panel = <View style={[styles.assign, variant === 'native' && (embedded || plain) && styles.assignNative]}>
+  const panel = <View style={[styles.assign, variant !== 'web' && (embedded || plain) && styles.assignNative]}>
     <TextField label="Search or create a tag" labelHidden value={query} maxLength={50}
       placeholder="Search or create a tag" accessibilityLabel="Search or create a tag"
       onChangeText={setQuery} onSubmitEditing={createTag} error={error} palette={colors} />

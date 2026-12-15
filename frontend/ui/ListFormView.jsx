@@ -371,7 +371,7 @@ export function ListForm({
   // The native host owns the close control. Keep one form body for both hosts:
   // the sheet scrolls it above the footer, the fallback Dialog scrolls it too.
   const body = <View style={styles.body}>
-    <RowGroup palette={colors}>
+    <RowGroup variant="inset" palette={colors}>
       <GroupedTextRow label={copy.name} required value={name} onChangeText={setName}
         error={errors.name} palette={colors} />
       <GroupedTextRow label={copy.description} value={description} multiline
@@ -385,7 +385,7 @@ export function ListForm({
     </RowGroup>
     <Text style={[styles.help, { color: colors.textMuted }]}>{visibilityHelp}</Text>
 
-    {isLinkVisible ? <RowGroup palette={colors}>
+    {isLinkVisible ? <RowGroup variant="inset" palette={colors}>
       <View style={styles.groupPad}>
         <GroupedTextRow label={copy.publicSlug} value={publicSlug} onChangeText={setPublicSlug}
           error={errors.publicSlug} palette={colors} />
@@ -396,18 +396,18 @@ export function ListForm({
       </View>
     </RowGroup> : null}
 
-    <RowGroup palette={colors}>
-      <GroupedSwitchRow label={copy.includeNotes} value={includeNotes} disabled={!isLinkVisible}
+    <RowGroup variant="inset" palette={colors}>
+      <GroupedSwitchRow variant="inset" label={copy.includeNotes} value={includeNotes} disabled={!isLinkVisible}
         help={[copy.includeNotesHelp, !isLinkVisible && copy.publicOnly].filter(Boolean).join(' ')}
         onValueChange={setIncludeNotes} palette={colors} />
-      <GroupedSwitchRow label={copy.allowRecommendations} value={allowRecommendations} disabled={!isPublic}
+      <GroupedSwitchRow variant="inset" label={copy.allowRecommendations} value={allowRecommendations} disabled={!isPublic}
         help={[copy.allowRecommendationsHelp, !isPublic && copy.publicOnly].filter(Boolean).join(' ')}
         onValueChange={setAllowRecommendations} palette={colors} />
-      <GroupedSwitchRow label={copy.smart} value={isSmart} help={copy.smartHelp}
+      <GroupedSwitchRow variant="inset" label={copy.smart} value={isSmart} help={copy.smartHelp}
         onValueChange={setIsSmart} palette={colors} />
     </RowGroup>
 
-    <RowGroup palette={colors}>
+    <RowGroup variant="inset" palette={colors}>
       <View style={styles.groupPad}>
         <GroupedTextRow label={copy.tags} value={tagText} onChangeText={setTagText} multiline
           error={errors.tags} palette={colors} />
@@ -426,9 +426,9 @@ export function ListForm({
     </RowGroup>
 
     <View style={styles.field}>
-      <GroupHeading title={copy.collaborators} palette={colors} />
+      <GroupHeading variant="inset" title={copy.collaborators} palette={colors} />
       <Text style={[styles.help, { color: colors.textMuted }]}>{copy.collaboratorsHelp}</Text>
-      <RowGroup palette={colors}>
+      <RowGroup variant="inset" palette={colors}>
         {members.filter(member => member.role !== 'viewer').map(member =>
           <MemberRow key={member.id} member={member} colors={colors} badges={badges} copy={copy}
             onRemove={removeMember} onChangeRole={changeRole} renderSelectPicker={renderSelectPicker} />)}
@@ -444,9 +444,9 @@ export function ListForm({
     </View>
 
     <View style={styles.field}>
-      <GroupHeading title={copy.viewers} palette={colors} />
+      <GroupHeading variant="inset" title={copy.viewers} palette={colors} />
       <Text style={[styles.help, { color: colors.textMuted }]}>{copy.viewersHelp}</Text>
-      <RowGroup palette={colors}>
+      <RowGroup variant="inset" palette={colors}>
         {members.filter(member => member.role === 'viewer').map(member =>
           <MemberRow key={member.id} member={member} colors={colors} badges={badges} copy={copy}
             onRemove={removeMember} onChangeRole={changeRole} renderSelectPicker={renderSelectPicker} />)}

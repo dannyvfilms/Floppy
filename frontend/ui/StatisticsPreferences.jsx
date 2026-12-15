@@ -31,7 +31,7 @@ export function StatisticsPreferencesButton({ palette, label = 'Statistics prefe
 }
 
 export function StatisticsPreferencesModal({ open, values, choices = {}, splitAvailable = false, saving = false,
-  error = '', palette, onSave, onClose, renderSheet, renderPicker, translate = identity, variant = 'native' }) {
+  error = '', palette, onSave, onClose, renderSheet, renderPicker, translate = identity, variant }) {
   const [draft, setDraft] = useState(values || {});
   useEffect(() => {
     if (open) setDraft(values || {});

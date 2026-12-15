@@ -107,21 +107,21 @@ function ManagerForm({ values, errors, labels, palette, onChange, renderMonthYea
     value={values[name]} onChangeText={value => onChange(name, value)} error={message(name)}
     palette={palette} {...options} />;
   return <>
-    <RowGroup palette={palette}>
+    <RowGroup variant="inset" palette={palette}>
       {row('title', 'titleField', { required: true })}
       {row('description', 'descriptionField', { multiline: true })}
     </RowGroup>
-    <RowGroup palette={palette}>
+    <RowGroup variant="inset" palette={palette}>
       {row('season_number', 'seasonNumberField', { keyboardType: 'number-pad' })}
       {row('episode_number', 'episodeNumberField', { keyboardType: 'number-pad' })}
     </RowGroup>
-    <RowGroup palette={palette}>
+    <RowGroup variant="inset" palette={palette}>
       <TrackDateRow label={text(labels, 'publishedField')} value={values.published} trackTime
         error={message('published')} mode={dateMode} onModeChange={setDateMode} palette={palette} labels={labels}
         onChange={value => onChange('published', value)} renderMonthYear={renderMonthYear} renderTime={renderTime} />
       {row('duration', 'durationField', { placeholder: text(labels, 'durationHelp') })}
     </RowGroup>
-    <RowGroup title={text(labels, 'linksGroup')} palette={palette}>
+    <RowGroup variant="inset" title={text(labels, 'linksGroup')} palette={palette}>
       {row('audio_url', 'audioField', { keyboardType: 'url' })}
       {row('website_url', 'websiteField', { keyboardType: 'url' })}
       {row('image', 'imageField', { keyboardType: 'url' })}
@@ -252,7 +252,7 @@ export function PodcastEpisodeManager({
     </View> : null}
     {status === 'ready' ? <EpisodeList {...listProps}>
       {episodes.length === 0 ? <Text style={[styles.empty, { color: palette.textSecondary }]}>{text(labels, 'empty')}</Text> : null}
-      {episodes.length ? <RowGroup palette={palette}>
+      {episodes.length ? <RowGroup variant="inset" palette={palette}>
         {episodes.map(episode => <ManagementRow key={episode.id} title={episode.title}
           detail={episodeMeta(episode, labels)} palette={palette} closeLabel={text(labels, 'close')}
           menuLabel={`${text(labels, 'title')}: ${episode.title}`}
@@ -261,7 +261,7 @@ export function PodcastEpisodeManager({
             onPress: () => { setPendingDelete(episode.id); setDeleteError(''); } }]} />)}
       </RowGroup> : null}
     </EpisodeList> : null}
-    {status === 'ready' ? <RowGroup palette={palette}>
+    {status === 'ready' ? <RowGroup variant="inset" palette={palette}>
       <GroupedRow label={text(labels, 'add')} tone="accent" palette={palette} onPress={() => startForm(null)} />
     </RowGroup> : null}
     {editor}

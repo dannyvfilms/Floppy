@@ -372,7 +372,7 @@ export function MediumExtras({
   onOpenSource,
   onOpenItem,
   playedLabel,
-  variant = 'native',
+  variant,
 }) {
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);

@@ -25,7 +25,8 @@ export default function SheetPreview() {
   return <PreviewFrame>
     <Screen chrome={false}>
       <Text style={{ color: 'white', fontSize: 26, fontWeight: '600', marginBottom: 20 }}>{selected || 'Sheet preview'}</Text>
-      <Button label="Open sheet" tone="surface" size="lg" onPress={() => setOpen(true)} />      {lists ? <DiscoverListPicker
+      <Button label="Open sheet" tone="surface" size="lg" onPress={() => setOpen(true)} />
+      {lists ? <DiscoverListPicker
         picker={open ? { title: 'Midnight Express', lists: destinations, savingId: null } : null}
         onChoose={list => { setSelected(list.name); setOpen(false); }}
         onClose={() => setOpen(false)} /> : <AdaptivePresentationSheet isPresented={open} onDismiss={() => setOpen(false)} onClose={() => setOpen(false)} title={process.env.EXPO_PUBLIC_SHEET_TITLE || (grouped ? 'Grouped controls' : 'Lists')} containerColor="#111111">
