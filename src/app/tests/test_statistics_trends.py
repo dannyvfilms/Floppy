@@ -1847,3 +1847,57 @@ class ReconciliationDiagnosticsTests(SimpleTestCase):
         bad = {"amount": 12, "_relevant_amounts": [10], "key": "b"}
         found = _reconciliation_failures([ok, bad], 0)
         self.assertEqual([row["key"] for row in found], ["b"])
+
+
+class MediaStoryYearDevelopmentTests(MediaStoryCase):
+    """A year's interest is named by how it built up, not only its total."""
+
+    def _years(self, first, last):
+        return [
+            {
+                "id": str(year),
+                "granularity": "year",
+                "start": date(year, 1, 1),
+                "end": date(year, 12, 31),
+                "elapsed_days": 365,
+                "index": year - first,
+            }
+            for year in range(first, last + 1)
+        ]
+
+    def _story(self, activity):
+        collector = TrendCollector(self._years(2021, 2024))
+        for day, entries in sorted(activity.items()):
+            collector.add_day(day, _day_stats(entries))
+        return build_media_story(self.user, collector, diagnostics=True)
+
+    def test_growing_genre_is_labelled_emerging_with_month_evidence(self):
+        for item_id in range(1, 3):
+            self.make_item(item_id, f"Drama {item_id}", "movie", ["Drama"])
+        heists = range(10, 12)
+        for item_id in heists:
+            self.make_item(item_id, f"Heist {item_id}", "movie", ["Heist"])
+        activity = {}
+        for year in (2021, 2022, 2023, 2024):
+            for month in range(1, 13):
+                activity[date(year, month, 1)] = [
+                    {"kind": "movie", "item_id": 1, "minutes": 1200},
+                    {"kind": "movie", "item_id": 2, "minutes": 1200},
+                ]
+        for number, month in enumerate(range(3, 13)):
+            day = date(2024, month, 5)
+            activity[day] = activity[date(2024, month, 1)] + [
+                {"kind": "movie", "item_id": item, "minutes": 30 + 10 * number}
+                for item in heists
+            ]
+
+        story = self._story(activity)
+
+        found = [
+            row
+            for row in story["diagnostics"]["periods"][3]["candidates"]
+            if row["dimension"] == "genre" and row["subject"] == "Heist"
+        ]
+        self.assertTrue(found)
+        self.assertEqual(found[0]["temporal"]["pattern"], "emerging")
+        self.assertGreaterEqual(found[0]["temporal"]["activeMonths"], 6)
