@@ -6,7 +6,6 @@
 {# djlint:off #}
 <div id="episode-track-button-{{ episode.item.id }}{{ target_suffix }}" data-episode-has-data="{% if visible.active or episode.collection_entry %}true{% else %}false{% endif %}"{% if track_button_oob %} hx-swap-oob="true"{% endif %}>
 {# djlint:on #}
-{# Icon button in every state; only an unreleased episode with nothing recorded shows its label (#2495). #}
 {% with item_release_date=episode.item.release_datetime %}
   {% with air_date=episode.air_date|default:item_release_date %}
   {% with unreleased=air_date|is_future_date %}
@@ -18,9 +17,9 @@
     hx-trigger="click"
     @click="trackOpen = true"
     title="{% translate "Track Episode" %}"
-    class="{% if unreleased and not visible.active and not episode.collection_entry %}rounded-full bg-[var(--color-surface-muted)] hover:bg-[var(--color-border)] px-3 py-1.5 text-xs font-medium text-[var(--color-text)]{% else %}p-2 {% if visible.watched %}bg-indigo-600 hover:bg-indigo-700{% elif visible.first %}bg-amber-600 hover:bg-amber-700{% else %}bg-gray-600 hover:bg-gray-500{% endif %} text-white rounded-full{% endif %} transition duration-300 cursor-pointer">
-    {% if unreleased and not visible.active and not episode.collection_entry %}
-      {% translate "Unreleased" %}
+    class="{% if not visible.active and not episode.collection_entry %}rounded-full bg-[var(--color-surface-muted)] hover:bg-[var(--color-border)] px-3 py-1.5 text-xs font-medium text-[var(--color-text)]{% else %}p-2 {% if visible.watched %}bg-indigo-600 hover:bg-indigo-700{% elif visible.first %}bg-amber-600 hover:bg-amber-700{% else %}bg-gray-600 hover:bg-gray-500{% endif %} text-white rounded-full{% endif %} transition duration-300 cursor-pointer">
+    {% if not visible.active and not episode.collection_entry %}
+      {% if unreleased %}{% translate "Unreleased" %}{% else %}{% translate "Unwatched" %}{% endif %}
     {% elif visible.active %}
       {% include "app/icons/eye.svg" with classes="w-4 h-4" %}
     {% else %}
