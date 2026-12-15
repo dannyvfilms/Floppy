@@ -136,6 +136,7 @@ export function TrackDialog({
   onTagCreate,
   onArtworkSave,
   onDiscoverToggle,
+  onShareLink,
   onSaveAsNew,
   onRewatch,
   onSecondaryAction,
@@ -251,6 +252,7 @@ export function TrackDialog({
     onTagCreate={onTagCreate}
     onArtworkSave={onArtworkSave}
     onDiscoverToggle={onDiscoverToggle}
+    onShareLink={onShareLink}
     secondaryActions={repeatActions}
     showHeader={showHeader === undefined ? !embedded : showHeader}
     embedded={embedded}

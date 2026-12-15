@@ -117,10 +117,16 @@ export function deleteHistoryEntry(identity, consumptionId) {
   });
 }
 
-export function saveEntryNotes(identity, consumptionId, notes) {
+export function saveEntryNotes(identity, consumptionId, notes, review) {
   return call(`${mediaPath(identity)}/history/${encodeURIComponent(consumptionId)}/`, {
     method: 'PATCH',
-    body: { notes },
+    body: {
+      notes,
+      ...(review ? {
+        review_visibility: review.review_visibility,
+        review_contains_spoilers: review.review_contains_spoilers,
+      } : {}),
+    },
   });
 }
 

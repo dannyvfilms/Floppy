@@ -173,7 +173,11 @@ export function DetailNotesBlock({ title, notes, editLabel, onEdit, palette }) {
   return <View style={styles.block}>
     <Text accessibilityRole="header" style={[styles.blockTitle, { color: palette.text }]}>{title}</Text>
     {notes.map(note => <View key={note.id} style={styles.noteGroup}>
-      <Text style={[styles.noteDate, { color: palette.textMuted }]}>{note.date}</Text>
+      <Text style={[styles.noteDate, { color: palette.textMuted }]}>{note.date}
+        {note.reviewVisibility && note.reviewVisibility !== 'private'
+          ? ` · ${note.reviewVisibility === 'public' ? 'Public' : 'Unlisted'}`
+          : ''}
+      </Text>
       <View style={[styles.note, { backgroundColor: palette.surface, borderColor: palette.border }]}>
         <View style={{ flex: 1 }}><MarkdownPreview markdown={note.text} palette={palette} /></View>
         {onEdit ? <Pressable accessibilityRole="button" accessibilityLabel={editLabel}

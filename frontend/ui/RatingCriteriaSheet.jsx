@@ -124,7 +124,7 @@ export function RatingCriteriaSheet({
     onRequestClose={requestClose} dismissGuarded={dirty} closeLabel={labels.close}
     title={labels.title} subtitle={subtitle || scale.name} primaryLabel={labels.done} onPrimary={done}
     cancelLabel={labels.cancel}>
-    <ConfirmDialog visible={discardOpen} title={labels.discardTitle}
+    <ConfirmDialog systemAlert visible={discardOpen} title={labels.discardTitle}
       message={labels.discardMessage} confirmLabel={labels.discardConfirm} cancelLabel={labels.keepEditing}
       palette={palette} onCancel={() => setDiscardOpen(false)}
       onConfirm={() => { setDiscardOpen(false); (onCancel || onClose)?.(); }} />

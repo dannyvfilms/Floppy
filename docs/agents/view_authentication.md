@@ -119,6 +119,8 @@ The following endpoints in Floppy are intentionally public:
 | `/list/<reference>/json` | Public list JSON export | `@login_not_required` on `list_json` in `lists/feeds.py` |
 | `/list/<reference>` | Public list detail page | `@login_not_required` on `list_detail` in `lists/views.py` |
 | `/list/<reference>/export` | Public list CSV export | `@login_not_required` on `list_export_csv` in `lists/views.py` |
+| `/reviews/<uuid>/` | Individual published review (public/unlisted notes); private reviews 404 to everyone but the owner, and spoiler bodies stay out of the page until revealed | `@login_not_required` on `review_detail` in `app/review_views.py`; visibility enforced by `app/services/reviews.py` |
+| `/user/<username>/reviews` | A profile's public reviews (the owner's own board includes their private/unlisted reviews) | `@login_not_required` on `user_reviews` in `app/review_views.py` |
 | `/api/schema/`, `/api/docs/` | OpenAPI schema and Swagger UI | `@login_not_required` on API contract views |
 | `/accounts/login/`, `/signup/` | Authentication workflows | Handled by `django-allauth` account views |
 
