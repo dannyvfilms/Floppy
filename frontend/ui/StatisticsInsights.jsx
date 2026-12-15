@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { actionIcons } from './actionIcons';
 import { Button } from './Button';
 import { BreakdownRow, GroupHeading, BreakdownCard, SWATCHES } from './GroupedRows';
 import { SelectField } from './SelectField';
@@ -226,9 +227,10 @@ function streakRangeLabel(row) {
 }
 
 function streakRowSubtitle(row, sort) {
+  // A finished streak has nothing to say for "Current", so leave it out.
   const other = sort === 'current'
     ? `Longest ${dayCount(row.longest)}`
-    : `Current ${dayCount(row.current)}`;
+    : row.current > 0 ? `Current ${dayCount(row.current)}` : '';
   return [row.detail, other, streakRangeLabel(row)].filter(Boolean).join(' · ');
 }
 
@@ -267,7 +269,7 @@ function StreakOverview({ insight, palette, variant, onSelectHighlight, onPick }
   const topRows = insight.topContent;
   const maxLongest = Math.max(0, ...topRows.map(row => row.longest));
   return <>
-    <StreakHeadline title="Overall Streaks" streak={insight.overall} palette={palette} />
+    <StreakHeadline streak={insight.overall} palette={palette} />
     {typeRows.length ? <Section title="By Media Type" {...shared}>
       <Card {...shared} label="media types" title={`${typeRows.length} ${typeRows.length === 1 ? 'media type' : 'media types'}`}
         segments={null} caption="Open a media type for its complete ranked list." defaultExpanded rows={typeRows} />
@@ -295,10 +297,7 @@ function StreakDrilldown({ type, palette, variant, onSelectHighlight, onBack }) 
   const sorted = [...rows].sort(streakSortKey(sort));
   const maxValue = Math.max(0, ...sorted.map(row => sort === 'current' ? row.current : row.longest));
   const shown = sorted.slice(0, visible).map(row => streakMetricRow(row, sort, maxValue));
-  const selectProps = {
-    labelHidden: true, palette, triggerStyle: styles.streakSelectTrigger,
-    triggerTextStyle: styles.streakSelectText,
-  };
+  const selectProps = { labelHidden: true, palette };
   const sortMenu = <SelectField {...selectProps} id="streak-sort" name="streak-sort"
     label="Rank by" accessibilityLabel={`Rank by: ${sort === 'current' ? 'Current' : 'Longest'}`}
     value={sort} options={[{ value: 'longest', label: 'Longest' }, { value: 'current', label: 'Current' }]}
@@ -309,9 +308,9 @@ function StreakDrilldown({ type, palette, variant, onSelectHighlight, onBack }) 
     value={activeGrouping} options={type.groupings.map(group => ({ value: group.id, label: group.label }))}
     onChange={({ target }) => { setGrouping(target.value); setVisible(20); }} /> : null;
   return <>
-    <View>
-      <Button label="Back to streaks" accessibilityLabel="Back to all streaks" size="sm"
-        tone="surface" palette={palette} onPress={onBack} />
+    <View style={styles.streakBack}>
+      <Button label="All streaks" icon={actionIcons.chevronLeft} accessibilityLabel="Back to all streaks"
+        size="sm" tone="surface" palette={palette} onPress={onBack} />
     </View>
     <StreakHeadline title={`${type.singularLabel} Streaks`} streak={type} palette={palette} />
     <View style={styles.streakControls}>
@@ -371,7 +370,6 @@ const styles = StyleSheet.create({
   streakHeadline: { gap: 2 },
   streakTitle: { fontSize: 17, lineHeight: 22, fontWeight: '700', marginBottom: 2 },
   streakLongest: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  streakBack: { alignSelf: 'flex-start' },
   streakControls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  streakSelectTrigger: { borderRadius: 17, minHeight: 34, paddingVertical: 6, paddingHorizontal: 11 },
-  streakSelectText: { fontSize: 12, fontWeight: '600' },
 });
