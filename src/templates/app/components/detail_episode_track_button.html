@@ -6,6 +6,7 @@
 {# djlint:off #}
 <div id="episode-track-button-{{ episode.item.id }}{{ target_suffix }}" data-episode-has-data="{% if visible.active or episode.collection_entry %}true{% else %}false{% endif %}"{% if track_button_oob %} hx-swap-oob="true"{% endif %}>
 {# djlint:on #}
+{# Icon button in every state; only an unreleased episode with nothing recorded shows its label (#2495). #}
 {% with item_release_date=episode.item.release_datetime %}
   {% with air_date=episode.air_date|default:item_release_date %}
   {% with unreleased=air_date|is_future_date %}
