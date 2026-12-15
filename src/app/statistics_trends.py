@@ -31,6 +31,7 @@ from datetime import date, datetime, timedelta
 from django.utils import dateformat, timezone
 from django.utils.translation import gettext, ngettext
 
+from app import media_concepts
 from app.history_artwork import attach_list_art
 from app.models import MediaTypes
 from app.statistics_baselines import (
@@ -375,6 +376,8 @@ _CHART_MAX_DAY_LABELS = 45
 _CHART_MAX_DAY_SPAN = 31
 _CHART_MAX_BARS = 36
 
+# Dimensions whose labels are folded into shared concepts (media_concepts).
+CONCEPT_DIMENSIONS = {"genre", "provider_keyword"}
 READING_KINDS = {"book", "comic", "manga"}
 COUNT_UNIT_BY_KIND = {
     "book": "pages",
@@ -992,6 +995,8 @@ def _generate_subjects(periods, period_buckets, enriched):
     memberships = _memberships()
     # subject_id -> per-period aggregates (list aligned with periods)
     subjects = {}
+    # Provider wordings behind each concept subject, kept as evidence.
+    concept_aliases = defaultdict(set)
 
     def record(
         subject_id, dimension, scope_kind, label, period_index, contributor, amounts
@@ -1060,15 +1065,31 @@ def _generate_subjects(periods, period_buckets, enriched):
             )
             for dimension, extract in memberships.items():
                 seen_labels = {}
+                seen_aliases = defaultdict(set)
                 for label in extract(row):
                     normalized = _subject_key(label)
                     if not normalized:
                         continue
                     canonical_key = _canonical_subject_key(row, dimension, normalized)
-                    seen_labels.setdefault(
-                        canonical_key, (normalized, str(label).strip())
+                    shown = str(label).strip()
+                    concept = (
+                        media_concepts.resolve(label)
+                        if dimension in CONCEPT_DIMENSIONS
+                        else None
                     )
+                    if concept:
+                        # Several labels of one concept on one piece of media
+                        # collapse here, so its activity counts once.
+                        canonical_key = f"concept:{concept[0]}"
+                        shown = concept[1]
+                        seen_aliases[canonical_key].add(str(label).strip())
+                    seen_labels.setdefault(canonical_key, (normalized, shown))
                 for canonical_key, (_normalized, label) in seen_labels.items():
+                    for scope in (activity["kind"], None):
+                        if canonical_key in seen_aliases:
+                            concept_aliases[(dimension, scope, canonical_key)].update(
+                                seen_aliases[canonical_key]
+                            )
                     record(
                         (dimension, activity["kind"], canonical_key),
                         dimension,
@@ -1190,6 +1211,9 @@ def _generate_subjects(periods, period_buckets, enriched):
                 top[3],
                 top[2],
             )
+    for subject_id, aliases in concept_aliases.items():
+        if subject_id in subjects:
+            subjects[subject_id]["aliases"] = sorted(aliases)
     return subjects
 
 
@@ -2177,6 +2201,14 @@ def _build_candidates(
                 "_series_amounts": series_amounts,
                 "_contributor_count_series": contributor_count_series,
                 "_shares": shares,
+                "concept": (
+                    {
+                        "version": media_concepts.CONCEPT_VERSION,
+                        "aliases": subject["aliases"][:10],
+                    }
+                    if subject.get("aliases")
+                    else None
+                ),
                 "_subject_specificity": specificity_table.get(
                     (dimension, subject_key_name), 0.0
                 ),
@@ -4415,6 +4447,7 @@ def _diagnostic_candidate(candidate, config):
         "baselineAmount": candidate.get("baseline_amount"),
 "baselineContext": candidate.get("baseline_context"),
 "temporal": candidate.get("_temporal"),
+"concept": candidate.get("concept"),
 "recordedSparse": bool(candidate.get("_sparse")),
         "share": candidate.get("share"),
         "baselineShare": candidate.get("baseline_share"),

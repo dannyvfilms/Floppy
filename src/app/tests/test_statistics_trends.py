@@ -1939,3 +1939,51 @@ class MediaStoryRecordedHistoryTests(MediaStoryCase):
         self.assertNotIn("%", first["subtitle"])
         self.assertNotIn("Takes Over", first["headline"])
         self.assertIn("recorded", first["subtitle"])
+
+
+class MediaStoryConceptTests(MediaStoryCase):
+    """Differently worded provider labels of one concept count once and together."""
+
+    def test_creators_with_different_wordings_form_one_subject_counted_once(self):
+        wordings = {
+            1: ["crypto", "Cryptocurrency"],
+            2: ["Cryptocurrencies"],
+            3: ["Digital currency", "crypto"],
+        }
+        for item_id, words in wordings.items():
+            self.make_item(item_id, f"Crypto video {item_id}", "video", [], keywords=words)
+        for item_id in range(10, 14):
+            self.make_item(item_id, f"Other video {item_id}", "video", [], keywords=["cats"])
+        activity = {}
+        for month in range(1, 5):
+            activity[date(2026, month, 1)] = [
+                {"kind": "video", "item_id": item_id, "minutes": 300}
+                for item_id in range(10, 14)
+            ]
+        activity[date(2026, 3, 1)] += [
+            {"kind": "video", "item_id": item_id, "minutes": 600} for item_id in (1, 2, 3)
+        ]
+
+        story = self.story(date(2026, 1, 1), date(2026, 4, 30), activity, diagnostics=True)
+
+        rows = [
+            row
+            for row in story["diagnostics"]["periods"][2]["candidates"]
+            if row["dimension"] == "provider_keyword"
+            and row["subject"] == "Cryptocurrency"
+        ]
+        self.assertTrue(rows)
+        cross = max(rows, key=lambda row: row["amount"]["amount"])
+        self.assertEqual(cross["amount"]["amount"], 1800)
+        self.assertEqual(len(cross["contributors"]), 3)
+        self.assertEqual(
+            cross["concept"]["aliases"],
+            ["Cryptocurrencies", "Cryptocurrency", "Digital currency", "crypto"],
+        )
+        # No unmerged spelling survives as a subject of its own.
+        subjects = {
+            row["subject"]
+            for row in story["diagnostics"]["periods"][2]["candidates"]
+            if row["dimension"] == "provider_keyword"
+        }
+        self.assertFalse(subjects & {"crypto", "cryptocurrencies", "digital currency"})
