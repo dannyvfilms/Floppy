@@ -1987,3 +1987,36 @@ class MediaStoryConceptTests(MediaStoryCase):
             if row["dimension"] == "provider_keyword"
         }
         self.assertFalse(subjects & {"crypto", "cryptocurrencies", "digital currency"})
+
+
+class MediaStoryFranchiseTests(MediaStoryCase):
+    """Titles of one franchise or series form a shared interest across titles."""
+
+    def test_franchise_titles_group_and_a_name_in_both_lists_counts_once(self):
+        for item_id in (1, 2, 3):
+            self.make_item(item_id, f"Zelda {item_id}", "game", ["Adventure"])
+            self.items[item_id]["provider_franchise_ids"] = [{"id": "1", "name": "Zelda"}]
+            self.items[item_id]["provider_collection_name"] = "zelda"
+        for item_id in range(10, 15):
+            self.make_item(item_id, f"Other {item_id}", "game", ["Adventure"])
+        activity = {
+            date(2026, month, 1): [
+                {"kind": "game", "item_id": item_id, "minutes": 300}
+                for item_id in range(10, 15)
+            ]
+            for month in range(1, 5)
+        }
+        activity[date(2026, 3, 1)] += [
+            {"kind": "game", "item_id": item_id, "minutes": 600} for item_id in (1, 2, 3)
+        ]
+
+        story = self.story(date(2026, 1, 1), date(2026, 4, 30), activity, diagnostics=True)
+
+        rows = [
+            row
+            for row in story["diagnostics"]["periods"][2]["candidates"]
+            if row["dimension"] == "franchise" and row["subject"] == "Zelda"
+        ]
+        self.assertTrue(rows)
+        self.assertEqual(max(r["amount"]["amount"] for r in rows), 1800)
+        self.assertEqual(len(rows[0]["contributors"]), 3)

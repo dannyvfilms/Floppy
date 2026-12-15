@@ -65,6 +65,9 @@ logger = logging.getLogger(__name__)
 DIMENSION_WEIGHTS = {
     "provider_keyword": 1.50,
     "game_theme": 1.50,
+    # A franchise or series ties titles together more specifically than a
+    # genre, but a one-game series says little, so it sits below keywords.
+    "franchise": 1.25,
     # Individual titles and bare media-type surges are slightly discounted:
     # they describe consumption without much information of their own, while
     # an exceptional title remains a strong candidate on its own evidence.
@@ -88,6 +91,7 @@ GROUPED_DIMENSIONS = (
     "genre",
     "provider_keyword",
     "game_theme",
+    "franchise",
     "tag",
     "studio",
     "decade",
@@ -106,7 +110,13 @@ RETURNING_DIMENSIONS = ("title", "artist", "author", "channel")
 # Dimensions whose repetition only mildly diminishes a retrospective:
 # different genres, keywords, or themes are different discoveries even when
 # they share a metadata source, unlike repeated catalog classifications.
-INFORMATIVE_DIMENSIONS = ("genre", "provider_keyword", "game_theme", "tag")
+INFORMATIVE_DIMENSIONS = (
+    "genre",
+    "provider_keyword",
+    "game_theme",
+    "franchise",
+    "tag",
+)
 # Grouped dimensions eligible for the independent-contribution multiplier.
 # Generic catalog classifications (decade, country, language, studio,
 # platform) are deliberately excluded so the multiplier cannot bypass the
@@ -115,6 +125,7 @@ INDEPENDENT_CONTRIBUTION_DIMENSIONS = (
     "genre",
     "provider_keyword",
     "game_theme",
+    "franchise",
     "tag",
     "artist",
     "album",
@@ -133,6 +144,7 @@ DISCOVERY_CLASSES = {
     "genre": "shared_interest",
     "provider_keyword": "shared_interest",
     "game_theme": "shared_interest",
+    "franchise": "shared_interest",
     "tag": "shared_interest",
     "channel": "creator_interest",
     "artist": "creator_interest",
@@ -769,6 +781,24 @@ def _name_list(value):
     return names
 
 
+def _franchise_names(item):
+    """Franchise and series names for an item, one per distinct name."""
+    names = []
+    seen = set()
+    for value in (
+        item.get("provider_franchise_ids"),
+        item.get("provider_franchise_name"),
+        item.get("provider_collection_ids"),
+        item.get("provider_collection_name"),
+    ):
+        for name in _name_list(value):
+            key = re.sub(r"\s+", " ", name.casefold())
+            if key not in seen:
+                seen.add(key)
+                names.append(name)
+    return names
+
+
 def _subject_key(label):
     return re.sub(r"\s+", " ", str(label).strip().casefold())
 
@@ -779,6 +809,7 @@ def _memberships():
         "genre": lambda act: act["genres"],
         "provider_keyword": lambda act: act["keywords"],
         "game_theme": lambda act: act["themes"] if act["kind"] == "game" else [],
+        "franchise": lambda act: act["franchises"],
         "tag": lambda act: act["tags"],
         "decade": lambda act: act["decades"],
         "studio": lambda act: act["studios"],
@@ -844,6 +875,7 @@ def _enrich_activities(user, period_buckets):
             "artItemId": activity.get("item_id"),
             "genres": [],
             "keywords": [],
+            "franchises": [],
             "themes": [],
             "tags": [],
             "studios": [],
@@ -912,6 +944,7 @@ def _enrich_activities(user, period_buckets):
                     authors.get(item["id"], []) if kind in READING_KINDS else []
                 )
                 row["keywords"] = _name_list(item.get("provider_keywords"))
+                row["franchises"] = _franchise_names(item)
                 row["themes"] = _name_list(item.get("themes"))
                 row["platforms"] = _name_list(item.get("platforms"))
                 if kind == "game" and len(row["platforms"]) != 1:
@@ -3114,7 +3147,7 @@ def _choose_templates(candidate, config=None):
             headline_template = "title_month"
     elif dimension == "media_type":
         headline_template = "media_type_surge" if surge else "month_for_phrase"
-    elif dimension in {"genre", "provider_keyword", "game_theme"}:
+    elif dimension in {"genre", "provider_keyword", "game_theme", "franchise"}:
         pattern = (candidate.get("_temporal") or {}).get("pattern")
         if editorial is None:
             headline_template = "neutral"
@@ -3128,7 +3161,7 @@ def _choose_templates(candidate, config=None):
             headline_template = "interest_new_high"
         elif cross_media or surge:
             headline_template = "interest_month"
-        elif dimension == "game_theme":
+        elif dimension in {"game_theme", "franchise"}:
             headline_template = "interest_phrase_subject"
         elif dimension == "provider_keyword":
             headline_template = "interest_subject"
@@ -3252,6 +3285,7 @@ def _choose_templates(candidate, config=None):
         "title": "subject",
         "provider_keyword": "subject",
         "game_theme": "subject_phrase",
+        "franchise": "subject",
         "genre": "subject_phrase",
         "media_type": "subject_phrase",
         "decade": "the_subject",
@@ -3424,6 +3458,11 @@ def _subject_phrase(variables):
         return gettext("Titles featuring %(subject)s") % {"subject": subject}
     if dimension == "game_theme":
         return gettext("%(subject)s games") % {"subject": subject}
+    if dimension == "franchise":
+        return gettext("%(media)s in the %(subject)s franchise") % {
+            "media": _media_group_noun(variables),
+            "subject": subject,
+        }
     if dimension == "genre":
         if len(kinds) == 1:
             kind = kinds[0]
@@ -4714,6 +4753,7 @@ def _snapshot_enriched(enriched):
             "artItemId": row.get("artItemId"),
             "genres": list(row.get("genres") or []),
             "keywords": list(row.get("keywords") or []),
+            "franchises": list(row.get("franchises") or []),
             "themes": list(row.get("themes") or []),
             "tags": list(row.get("tags") or []),
             "studios": list(row.get("studios") or []),
@@ -4887,6 +4927,7 @@ def snapshot_inputs(snapshot):
             **row,
             "genres": list(row.get("genres") or []),
             "keywords": list(row.get("keywords") or []),
+            "franchises": list(row.get("franchises") or []),
             "themes": list(row.get("themes") or []),
             "tags": list(row.get("tags") or []),
             "studios": list(row.get("studios") or []),

@@ -67,6 +67,10 @@ def _read_metadata(user, item_ids):
             # Your Media Story subjects (statistics_trends) read these from
             # the same batched metadata pass instead of a second query.
             "provider_keywords",
+            "provider_franchise_name",
+            "provider_franchise_ids",
+            "provider_collection_name",
+            "provider_collection_ids",
             "themes",
             "platforms",
         )
