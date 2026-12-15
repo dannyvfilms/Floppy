@@ -146,6 +146,12 @@ TREND_CONFIG = {
     # Hybrid interestingness model (see _score_candidate).
     "smoothing_hours": 2.0,
     "surprise_cap": 3.0,
+    # Annual buckets hold so many hours that raw excess drowns preference
+    # change, so a year scores sqrt(excess) with a wider smoothing floor.
+    # Experimental starting points, to be calibrated by production replay.
+    "annual_excess_exponent": 0.50,
+    "annual_smoothing_hours": 5.0,
+    "annual_surprise_cap": 3.0,
     "weights": {
         "concentration": 0.20,
         "temporal_concentration": 0.20,
@@ -1232,6 +1238,21 @@ def _scoring_mode(dimension, config):
     return "preference"
 
 
+def _base_score_terms(period, config):
+    """Return (excess exponent, smoothing hours, surprise cap) for a period."""
+    if period.get("granularity") == "year":
+        # Snapshots exported before these keys existed carry an older config.
+        return tuple(
+            config.get(key, TREND_CONFIG[key])
+            for key in (
+                "annual_excess_exponent",
+                "annual_smoothing_hours",
+                "annual_surprise_cap",
+            )
+        )
+    return 1.0, config["smoothing_hours"], config["surprise_cap"]
+
+
 def _score_candidate(candidate, periods, series_amounts, shares, config=None):
     config = TREND_CONFIG if config is None else config
     index = candidate["period_index"]
@@ -1249,18 +1270,16 @@ def _score_candidate(candidate, periods, series_amounts, shares, config=None):
     baseline_amount = median_rate * elapsed
     hours = _to_equiv_hours(amount, mode, unit, config)
     baseline_hours = _to_equiv_hours(baseline_amount, mode, unit, config)
+    exponent, smoothing, surprise_cap = _base_score_terms(periods[index], config)
     excess = max(0.0, hours - baseline_hours)
     surprise = max(
         0.0,
         min(
-            config["surprise_cap"],
-            math.log2(
-                (hours + config["smoothing_hours"])
-                / (baseline_hours + config["smoothing_hours"])
-            ),
+            surprise_cap,
+            math.log2((hours + smoothing) / (baseline_hours + smoothing)),
         ),
     )
-    base_score = excess * surprise
+    base_score = (excess**exponent) * surprise
 
     share = shares[index]
     other_shares = [shares[i] for i in others if shares[i] is not None]
@@ -1282,14 +1301,11 @@ def _score_candidate(candidate, periods, series_amounts, shares, config=None):
         preference_surprise = max(
             0.0,
             min(
-                config["surprise_cap"],
-                math.log2(
-                    (hours + config["smoothing_hours"])
-                    / (expected_hours + config["smoothing_hours"])
-                ),
+                surprise_cap,
+                math.log2((hours + smoothing) / (expected_hours + smoothing)),
             ),
         )
-        preference_score = preference_excess * preference_surprise
+        preference_score = (preference_excess**exponent) * preference_surprise
     if share is not None and baseline_share is not None and share > baseline_share:
         share_deviation = _clamp01(
             (share - baseline_share) / max(1.0 - baseline_share, 0.05)

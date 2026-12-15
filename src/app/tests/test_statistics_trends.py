@@ -11,6 +11,7 @@ from django.test import SimpleTestCase
 from app.statistics_trends import (
     TREND_CONFIG,
     TrendCollector,
+    _base_score_terms,
     build_media_story,
     build_periods,
     export_media_story_snapshot,
@@ -1824,3 +1825,15 @@ class MediaStoryDiscoveryQualityTests(MediaStoryCase):
             "You spent 2h 30min on 127 videos from Surge Channel.",
         )
         self.assertEqual(creator["cardSubtitle"], "127 videos · 2h 30min")
+
+class AnnualScoreTermsTests(SimpleTestCase):
+    def test_year_uses_compressed_terms_and_other_buckets_do_not(self):
+        config = TREND_CONFIG
+        self.assertEqual(
+            _base_score_terms({"granularity": "year"}, config),
+            (0.5, 5.0, 3.0),
+        )
+        self.assertEqual(
+            _base_score_terms({"granularity": "month"}, config),
+            (1.0, config["smoothing_hours"], config["surprise_cap"]),
+        )
