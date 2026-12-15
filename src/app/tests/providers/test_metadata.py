@@ -1872,6 +1872,7 @@ class Metadata(TestCase):
                     "name": "CD Projekt Red",
                     "logo": "https://images.igdb.com/igdb/image/upload/t_logo_med/logo123.png",
                     "sort_order": 0,
+                    "role": "",
                 },
             ],
         )

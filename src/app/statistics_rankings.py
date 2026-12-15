@@ -141,12 +141,20 @@ def _decade(year):
     return f"{year // 10 * 10}s"
 
 
+INCIDENTAL_STUDIO_ROLES = ("porting", "supporting")
+
+
 def _read_studios(item_ids):
-    """Studio names per item in credit order, one batched query."""
+    """Studio names per item in credit order, one batched query.
+
+    A porting or supporting company is incidental, not a creative interest,
+    so it is left out. An unknown role (older rows, other providers) stays.
+    """
     studios = defaultdict(list)
     for batch in _batches(item_ids):
         rows = (
             ItemStudioCredit.objects.filter(item_id__in=batch)
+            .exclude(role__in=INCIDENTAL_STUDIO_ROLES)
             .order_by(
                 "item_id",
                 F("sort_order").asc(nulls_last=True),
