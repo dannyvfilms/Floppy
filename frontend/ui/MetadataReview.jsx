@@ -563,7 +563,7 @@ function EpisodeHeader({ model, labels, palette, onOpenItem }) {
   </View>;
 }
 
-export function FloppyIdentityControls({ model, palette, onCopy, onAction, onSaveField, linkProps, onOpen, heading, variant = 'native' }) {
+export function FloppyIdentityControls({ model, palette, onCopy, onAction, onSaveField, linkProps, onOpen, heading, variant }) {
   const colors = mergePalette(palette);
   const buttons = buttonPalette(colors);
   const [open, setOpen] = useState(false);

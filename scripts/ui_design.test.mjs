@@ -83,6 +83,14 @@ test('every role in the F-TYPE table has per-platform values in textRoles', asyn
   assert.equal(rolesFor('android').titleSizes.sheet.fontWeight, '400');
 });
 
+test('grouped rows take their look from the platform, not the caller', async () => {
+  const { groupedVariantFor } = await import('../frontend/ui/groupedVariant.js');
+  const resolve = platform => [undefined, 'web', 'inset'].map(groupedVariantFor(platform));
+  assert.deepEqual(resolve('web'), ['web', 'web', 'inset']);
+  assert.deepEqual(resolve('ios'), ['inset', 'inset', 'inset']);
+  assert.deepEqual(resolve('android'), ['android', 'android', 'android']);
+});
+
 test('the presentation searches return owners and acceptance, not a pointer', () => {
   for (const [query, owner, contract] of [
     ['typography', 'Title', 'F-TYPE'], ['toolbar', 'FilterToolbar', 'C-TOOLBAR'],
@@ -119,7 +127,7 @@ test('a contract identifier prints its own definition', () => {
   assert.doesNotMatch(part, /C-ROW\.4/);
   assert.match(find('F-PLAT.7'), /Web is a platform of origin/);
   assert.match(find('S-SHELF'), /Media shelves/);
-  assert.match(find('capabilities'), /2\. platform-defaults[\s\S]*3\. width-classes[\s\S]*4\. icon-slots[\s\S]*semantic-type-roles/);
+  assert.match(find('capabilities'), /3\. width-classes[\s\S]*4\. icon-slots[\s\S]*semantic-type-roles[\s\S]*platform-defaults/);
   const unknown = cli('C-NOPE');
   assert.equal(unknown.status, 1);
   assert.match(unknown.stderr, /C-ACTION/);

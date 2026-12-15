@@ -538,7 +538,7 @@ export function DetailChildren({
 export function DetailHistoryDialog({ open = false, title, rows = [], labels, palette, onClose, renderSheet }) {
   const copy = { ...DEFAULT_LABELS, ...(labels || {}) };
   const colors = mergePalette(palette);
-  const body = rows.length ? <RowGroup palette={colors}>
+  const body = rows.length ? <RowGroup variant="inset" palette={colors}>
     {rows.map((row, index) => <View key={row.key || index} style={styles.historyRow}>
       <View style={styles.historyHeading}>
         <Text style={[styles.historyAction, { color: colors.text }]}>{row.actionLabel}</Text>

@@ -4,6 +4,7 @@ import { SettingsCard } from '../settings/SettingsCard';
 import { Badge } from './Badge';
 import { Button } from './Button';
 import { ExpandableRow, RowGroup, GroupedRow } from './GroupedRows';
+import { groupedVariant } from './groupedVariant';
 
 const FALLBACK_PALETTE = {
   background: '#18181b',
@@ -313,7 +314,7 @@ export function ArrLibraryPanels({
   seerrUrl = '',
   labels,
   palette,
-  variant = 'native',
+  variant: requested,
   onSearch,
   onCopy,
   onOpenRequest,
@@ -321,6 +322,7 @@ export function ArrLibraryPanels({
   onOpenUrl,
   emptyLabel,
 }) {
+  const variant = groupedVariant(requested);
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
   const showRequests = seerrRequests !== undefined || Boolean(seerrError);
@@ -340,9 +342,10 @@ export function ArrLibraryPanels({
 }
 
 export function SeerrRequestsCard({
-  requests = [], error = '', seerrUrl = '', labels, palette, variant = 'native', first = true,
+  requests = [], error = '', seerrUrl = '', labels, palette, variant: requested, first = true,
   onOpenRequest, linkProps, onOpenUrl,
 }) {
+  const variant = groupedVariant(requested);
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
   const link = <OpenLink url={seerrUrl} app="Seerr" colors={colors} copy={copy}
@@ -423,7 +426,8 @@ function Busy({ colors, label }) {
  * request(seasons) }`, each resolving to the API payload; leave one out when it
  * is not available.
  */
-export function RequestPanel({ plex, seerr, refreshKey = 0, labels, palette, variant = 'native', linkProps, onOpenUrl }) {
+export function RequestPanel({ plex, seerr, refreshKey = 0, labels, palette, variant: requested, linkProps, onOpenUrl }) {
+  const variant = groupedVariant(requested);
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
   const [watch, runPlex] = useRequestSource(plex, refreshKey);

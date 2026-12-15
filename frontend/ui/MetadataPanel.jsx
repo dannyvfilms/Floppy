@@ -10,7 +10,7 @@ import { DateTimePicker } from './DateTimePicker';
 // values, the saving and whatever fills the search results.
 export function MetadataSection({
   model, values = {}, onChange, onSubmit, busy = false, query = '', onQuery, onSearchFocus,
-  results, linkProps, palette, variant = 'native',
+  results, linkProps, palette, variant,
 }) {
   const muted = { color: palette.textMuted };
 
