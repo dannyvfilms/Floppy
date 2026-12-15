@@ -268,7 +268,8 @@ class StatisticsPreferencesTests(FloppyApiTestCase):
             "patch",
             "api_statistics_preferences",
             payload={
-                "activity_history_view": "stacked",
+                "statistics_activity_view": "media_types",
+                "statistics_activity_trend": "weekday",
                 "duration_format": "long_units",
                 "week_start_day": "sunday",
                 "rating_scale": "5",
@@ -278,6 +279,9 @@ class StatisticsPreferencesTests(FloppyApiTestCase):
         )
         self.assertEqual(response.status_code, HTTP.OK, response.content)
         read = response.json()
+        self.assertEqual(read["statistics_activity_view"], "media_types")
+        self.assertEqual(read["statistics_activity_trend"], "weekday")
+        # Older app builds still read the retired name.
         self.assertEqual(read["activity_history_view"], "stacked")
         self.assertEqual(read["week_start_day"], "sunday")
         self.assertTrue(read["stats_split_tv_anime"])

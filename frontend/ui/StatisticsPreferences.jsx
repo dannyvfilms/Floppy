@@ -11,9 +11,6 @@ import { actionIcons } from './actionIcons';
 // as props-only presentation. The owner loads and saves through
 // /api/v1/statistics/preferences/; `values` and `choices` use that payload.
 const FIELDS = [
-  { key: 'activity_history_view', label: 'Activity History View', icon: 'pulse',
-    options: { heatmap: 'Activity Heatmap', stacked: 'Stacked Bar Chart' },
-    short: { heatmap: 'Heatmap', stacked: 'Stacked bars' } },
   { key: 'duration_format', label: 'Duration Format', icon: 'historyClock',
     options: { hours_minutes: 'Hours and minutes (500h 30min)', long_units: 'Days and hours (20d 20h 30min)' },
     short: { hours_minutes: 'Hours, minutes', long_units: 'Days, hours' } },

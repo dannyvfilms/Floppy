@@ -196,7 +196,7 @@ export function RatingScaleEditor({
         busy={deleting} palette={palette} onCancel={() => setConfirmDelete(false)}
         onConfirm={() => { if (!pendingAction) onDelete?.(); }} />
     </View> : null}>
-    <ConfirmDialog visible={discardOpen} title={labels.discardTitle}
+    <ConfirmDialog systemAlert visible={discardOpen} title={labels.discardTitle}
       message={labels.discardMessage} confirmLabel={labels.discardConfirm} cancelLabel={labels.keepEditing}
       palette={palette} onCancel={() => setDiscardOpen(false)}
       onConfirm={() => { setDiscardOpen(false); onClose?.(); }} />

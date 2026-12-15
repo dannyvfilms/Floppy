@@ -2294,6 +2294,19 @@ def media_details(
         "detail_carousel_fragment_url": detail_carousel_fragment_url,
         **_build_detail_person_rows(media_metadata, item=detail_item),
     }
+    if media_type == MediaTypes.COMIC_ISSUE.value:
+        template = "app/comic_issue_details.html"
+    elif render_secondary_only:
+        template = "app/components/detail_secondary_content.html"
+    else:
+        template = "app/media_details.html"
+    response = render(
+        request,
+        template,
+        context,
+    )
+    # Log after render(): template tags (the sidebar props) run inside it, so
+    # logging first reported a fast "complete" while the request still blocked.
     logger.info(
         "detail_render_complete path=%s phase=%s media_type=%s source=%s duration_ms=%.2f",
         request.path,
@@ -2302,14 +2315,4 @@ def media_details(
         source,
         (time.perf_counter() - detail_view_started_at) * 1000,
     )
-    if media_type == MediaTypes.COMIC_ISSUE.value:
-        template = "app/comic_issue_details.html"
-    elif render_secondary_only:
-        template = "app/components/detail_secondary_content.html"
-    else:
-        template = "app/media_details.html"
-    return render(
-        request,
-        template,
-        context,
-    )
+    return response

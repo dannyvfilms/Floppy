@@ -10,6 +10,7 @@ from app import (
     history_views,
     media_details_views,
     progress_views,
+    review_views,
     views,
 )
 from app.discover import feeds as discover_feeds
@@ -21,6 +22,8 @@ register_converter(converters.SourceChecker, "source")
 urlpatterns = [
     path("floppy/<str:kind>/<uuid:public_id>/", floppy_identity_views.detail, name="floppy_identity_detail"),
     path("floppy/<str:kind>/<uuid:public_id>/action/", floppy_identity_views.action, name="floppy_identity_action"),
+    path("reviews/<uuid:review_uuid>/", review_views.review_detail, name="review_detail"),
+    path("user/<str:username>/reviews", review_views.user_reviews, name="user_reviews"),
     path("youtube-player", media_details_views.youtube_player, name="youtube_player"),
     path("progress/", progress_views.progress_page, name="progress"),
     path("progress/cancel-rewatch/", progress_views.cancel_progress_rewatch, name="cancel_progress_rewatch"),

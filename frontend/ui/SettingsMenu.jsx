@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Button } from './Button';
 import { DropdownHeading, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
@@ -16,12 +17,14 @@ const FALLBACK_PALETTE = {
 };
 
 /**
- * The gear button and its menu, on the app's standard dropdown (`DropdownMenu`, the same popover the
- * Search media type and the sidebar options use). Rows are `{ label, icon, onSelect, detail?, disabled? }`,
+ * A square icon button and its menu, on the app's standard dropdown (`DropdownMenu`, the same popover the
+ * Search media type and the sidebar options use): the settings gear, or with `icon` another trigger such as
+ * "more". Rows are `{ label, icon, onSelect, detail?, disabled?, danger?, role?, checked?, selectionGutter? }`,
  * `{ heading }` or `{ separator: true }`. `items` may be a function, read each time the menu opens, so
  * a page that owns the state (the web's Alpine scope) always shows the current labels.
  */
-export function SettingsMenu({ label = 'View settings', items, palette, closeLabel = 'Close menu', testID }) {
+export function SettingsMenu({ label = 'View settings', items, palette, closeLabel = 'Close menu', testID,
+  icon = actionIcons.settings }) {
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState(null);
   const trigger = useRef(null);
@@ -35,18 +38,19 @@ export function SettingsMenu({ label = 'View settings', items, palette, closeLab
   }
 
   return <View testID={testID}>
-    <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }}
-      onPress={show}
-      style={({ pressed }) => [styles.trigger, { backgroundColor: colors.surfaceStrong, borderColor: colors.border },
-        pressed && { backgroundColor: colors.surfaceMuted }]}>
-      <Icon spec={actionIcons.settings} size={20} color={colors.textSecondary} />
-    </Pressable>
+    <View ref={trigger} collapsable={false}>
+      <Button tone="surface" iconOnly accessibilityLabel={label} expanded={open} onPress={show}
+        palette={{ ...colors, radius: 6 }}>
+        <Icon spec={icon} size={20} color={colors.textSecondary} />
+      </Button>
+    </View>
     <DropdownMenu open={open} anchor={anchor} palette={colors} closeLabel={closeLabel}
       estimatedHeight={rows.length * 40 + 8} onClose={() => setOpen(false)}>
       {rows.map((row, index) => {
         if (row.separator) return <DropdownSeparator key={`separator-${index}`} palette={colors} />;
         if (row.heading) return <DropdownHeading key={`heading-${row.heading}`} palette={colors}>{row.heading}</DropdownHeading>;
         return <DropdownItem key={row.key || row.label} label={row.label} detail={row.detail} disabled={row.disabled}
+          accessibilityRole={row.role} checked={row.checked} danger={row.danger} selectionGutter={row.selectionGutter}
           onPress={() => { setOpen(false); row.onSelect?.(); }}
           palette={colors}
           icon={row.icon ? <Icon spec={row.icon} size={16} color={colors.textSecondary} /> : null} />;
@@ -54,7 +58,3 @@ export function SettingsMenu({ label = 'View settings', items, palette, closeLab
     </DropdownMenu>
   </View>;
 }
-
-const styles = StyleSheet.create({
-  trigger: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 6 },
-});

@@ -53,7 +53,8 @@ function RowArtwork({ entry, title, palette }) {
   </>;
 }
 
-export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabel, width, ranking }) {
+// `linkProps` makes the row a real link where the platform has one (web: `href`).
+export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabel, width, ranking, linkProps }) {
   const { width: viewportWidth } = useWindowDimensions();
   if (ranking) return <RowBody testID={entry.testID} style={[styles.rankingRow, ranking.style]}
     onPress={onOpen ? () => onOpen(entry) : undefined} palette={palette}>
@@ -82,7 +83,7 @@ export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabe
   const NativeCardMenu = getCardMenu();
   const menu = NativeCardMenu ? buildCardMenu({ title }, { actions }) : [];
 
-  const row = ({ onLongPress } = {}) => <RowBody onLongPress={onLongPress} width={width}
+  const row = ({ onLongPress } = {}) => <RowBody onLongPress={onLongPress} width={width} linkProps={linkProps}
     accessibilityLabel={[title, detail, dateLabel].filter(Boolean).join(', ')}
     actions={actions?.items} onAction={onAction}
     onPress={onOpen ? () => onOpen(entry) : undefined} palette={palette}>
@@ -118,11 +119,12 @@ function MenuTarget({ render, onLongPress }) {
   return render({ onLongPress });
 }
 
-function RowBody({ children, onPress, onLongPress, accessibilityLabel, actions = [], onAction, palette, width, style, testID }) {
-  if (!onPress && !onLongPress && !actions.length) {
+function RowBody({ children, onPress, onLongPress, accessibilityLabel, actions = [], onAction, palette, width, style, testID, linkProps }) {
+  if (!onPress && !onLongPress && !actions.length && !linkProps) {
     return <View testID={testID} style={[styles.row, { borderBottomColor: palette.border }, style]}>{children}</View>;
   }
-  return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel}
+  return <Pressable testID={testID} accessibilityRole={linkProps ? 'link' : 'button'} {...linkProps}
+    accessibilityLabel={accessibilityLabel}
     accessibilityActions={actions.map(action => ({ name: action.key, label: action.title }))}
     onAccessibilityAction={event => {
       const action = actions.find(item => item.key === event.nativeEvent.actionName);
