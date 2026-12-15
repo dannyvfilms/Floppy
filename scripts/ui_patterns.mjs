@@ -1,4 +1,5 @@
 import { referenceReader } from './ui_review.mjs';
+import { composePlan, design, familyDesign, findContract, layoutPlan, matchRecords, recordText, taskDesign } from './ui_design.mjs';
 import { dirname, join } from 'node:path';
 import { parse, parseExpression } from '@babel/parser';
 import { createHash } from 'node:crypto';
@@ -680,12 +681,49 @@ export function planInteraction(task, patterns, source = file => existsSync(file
   return lines.join('\n');
 }
 
+// Intent (the task) and arrangement (layout or section) are separate axes.
+export function runPlan(args, patterns) {
+  const rest = [...args];
+  const option = flag => {
+    const at = rest.indexOf(flag);
+    return at < 0 ? undefined : rest.splice(at, 2)[1] ?? '';
+  };
+  const layout = option('--layout');
+  const section = option('--compose');
+  const [task, ...extra] = rest;
+  const loaded = design();
+  const choices = 'Tasks: ' + Object.keys(tasks).join(' | ') +
+    '\nLayouts (--layout): ' + Object.keys(loaded.index.layouts).join(' | ') +
+    '\nSections (--compose): ' + Object.keys(loaded.index.sections).join(' | ');
+  if (extra.length || task?.startsWith('--')) return { error: 'Unknown argument. ' + choices };
+  if (section !== undefined) {
+    if (task || layout !== undefined) return { error: '--compose plans one section; do not combine it with a task or --layout.' };
+    const output = composePlan(section, loaded);
+    return output ? { output } : { error: 'Unknown section. ' + choices };
+  }
+  const parts = [];
+  if (task) {
+    const plan = planInteraction(task, patterns);
+    if (!plan) return { error: 'Choose a task: npm run ui:plan -- ' + Object.keys(tasks).join(' | ') };
+    parts.push(plan);
+  }
+  if (layout !== undefined) {
+    const plan = layoutPlan(layout, loaded);
+    if (!plan) return { error: 'Unknown layout. ' + choices };
+    parts.push(plan);
+  } else if (task) {
+    parts.push(taskDesign(task, tasks[task].families, loaded));
+  }
+  return { output: parts.join('\n') || choices };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { patterns } = parseRegistry(read('docs/ui/architecture-registry.json'));
   if (process.argv[2] === '--plan') {
-    const plan = planInteraction(process.argv[3], patterns);
-    console.log(plan || 'Choose a task: npm run ui:plan -- ' + Object.keys(tasks).join(' | '));
-    process.exitCode = plan || !process.argv[3] ? 0 : 1;
+    const { output, error } = runPlan(process.argv.slice(3), patterns);
+    if (error) console.error(error);
+    else console.log(output);
+    process.exitCode = error ? 1 : 0;
   } else if (process.argv[2] === '--audit') {
     if (process.argv.length !== 5) throw new Error('Usage: npm run ui:audit -- <base> <head>');
     const issues = auditRange(process.argv[3], process.argv[4], patterns);
@@ -711,19 +749,33 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const references = Object.fromEntries(Object.entries(patterns).map(([id, p]) => [id, reference(id, p).status]));
     process.stdout.write(JSON.stringify({ patterns, files: result, policy, references }));
   } else {
-    const reference = referenceReader();
     const query = process.argv.slice(2).join(' ').trim().toLowerCase();
+    const loaded = design();
+    const contract = findContract(query, loaded);
+    if (contract) {
+      if (contract.error) console.error(contract.error);
+      else console.log(contract.text);
+      process.exit(contract.error ? 1 : 0);
+    }
+    const reference = referenceReader();
+    const records = matchRecords(query, loaded);
     const hits = Object.hasOwn(patterns, query) ? [[query, patterns[query]]] :
       Object.entries(patterns).filter(([id, p]) => {
         const terms = [id, ...Object.keys(p.owners), ...Object.values(p.owners).flat(),
           p.use, p.platforms, p.avoid, ...(p.search || [])].join(' ').toLowerCase();
         return query.split(/\s+/).every(t => terms.includes(t));
       });
-    if (!hits.length) {
+    // A family name asks for that family; a record name asks for its guidance first.
+    const shown = Object.hasOwn(patterns, query) ? [] : records.hits;
+    if (!hits.length && !shown.length) {
       console.error('No match. Run npm run ui:plan -- novel and compare these families:', Object.keys(patterns).join(', '));
+      console.error('Presentation records:', Object.keys(loaded.index.records).join(', '));
       process.exitCode = 1;
     }
+    for (const id of shown) console.log(recordText(id, loaded));
     for (const [id, p] of hits) {
+      // Beside an exact record the other families are only pointers.
+      if (records.exact && shown.length && id !== query) continue;
       console.log(`\n${id} — ${p.use}`);
       for (const [file, names] of Object.entries(p.owners)) console.log(' ', file, names.join(', '));
       const { status, digest } = reference(id, p);
@@ -736,6 +788,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         console.log('  Dashboard: python3 scripts/expo_dashboard.py --worktree');
         console.log('  Expo (from expo/): EXPO_PUBLIC_INTERACTION_PREVIEW=' + p.gallery + ' npx expo start');
       }
+      console.log(familyDesign(id, loaded, hits.length === 1));
     }
+    if (records.exact && shown.length && hits.length) {
+      console.log('\nRelated families: ' + hits.map(([id]) => 'npm run ui:find -- ' + id).join(' · '));
+    }
+    if (Object.hasOwn(loaded.index.layouts, query)) console.log('\nPage layout: npm run ui:plan -- --layout ' + query);
+    if (hits.length || shown.length) console.log('\n' + loaded.index.platform_reminder);
   }
 }

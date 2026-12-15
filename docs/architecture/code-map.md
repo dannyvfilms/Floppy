@@ -18,6 +18,10 @@ technical lint. The patterns in
 `scripts/check_ui_architecture.mjs`. Django fallback starts are parsed by
 `scripts/ui_template_controls.py`. `scripts/expo_dashboard.py` joins scan results
 to page reach and source-map IDs for `npm run ui:inventory`. See `docs/architecture/ui-modernization.md`.
+Design contracts are defined once in `docs/architecture/ui-design-components.md`
+and `docs/architecture/ui-design-layouts.md`; `docs/ui/design-index.json` maps them
+to families, owners, layouts and proposed capabilities, and
+`scripts/ui_design.mjs` prints them for `ui:find` and `ui:plan`.
 
 `frontend/pages/MusicView.jsx` owns music tabs, page state and the two web
 grid entry points. `expo/app/screens/MusicScreen.jsx` composes detail pages

@@ -23,6 +23,29 @@ component or old screenshot alone is insufficient precedent.
    `UI_ARCH_BASE=origin/latest npm run check:ui-architecture` (use the parent branch
    for a stack), then run the existing parity, asset and test gates.
 
+### Visual and layout contracts
+
+This contract says which interaction and which owner. Two companions say how it
+looks and how it is arranged: [component contracts](ui-design-components.md)
+(`F-…`, `C-…`) and [layout contracts](ui-design-layouts.md) (`L-…`, `S-…`, `A-…`).
+Each identifier is defined once, there. [design-index.json](../ui/design-index.json)
+connects them to families, owners and layouts, and records which described
+capabilities are implemented and which are only proposed.
+
+Before a UI edit, identify the applicable IDs:
+
+- `npm run ui:find -- <family, term or ID>` for components and foundations.
+- `npm run ui:plan -- <task> --layout <archetype>` for a page. Intent and layout
+  are separate choices.
+- `npm run ui:plan -- --compose <S-id>` for one section of an existing page.
+- `npm run ui:review -- origin/latest` for the contracts the changed files reach.
+
+Name the IDs in the plan and in a `Design contracts:` line in the PR. `Must`
+lines are obligations for the changed code, `Default` lines need a stated reason
+to depart, and `Review` lines (printed as "Look for") are reviewer judgment. No
+static check enforces them, and they grant no design acceptance. The contracts and
+the index are protected: changing them follows [design authority](#design-authority).
+
 ### Find existing debt and verify selection
 
 **Opportunistic modernization.** Before editing a file, run
