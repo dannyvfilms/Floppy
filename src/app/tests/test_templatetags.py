@@ -177,7 +177,18 @@ class AppTagsTests(TestCase):
         self.assertEqual(app_tags.slug("//"), "2f2f")
         self.assertEqual(app_tags.slug("."), "2e")
         self.assertEqual(app_tags.slug(".."), "2e2e")
-        self.assertEqual(app_tags.slug("..."), "...")
+        self.assertEqual(app_tags.slug("..."), "2e2e2e")
+        self.assertEqual(app_tags.slug("~"), "7e")
+
+    def test_music_album_url_for_punctuation_titles(self):
+        """An album titled "..." still gets a URL, so search results render (#2454)."""
+        url = app_tags.music_album_url(
+            {"id": 50358, "title": "...", "artist_id": 7979, "artist_name": "Substance"},
+        )
+        self.assertEqual(
+            url,
+            "/details/music/artist/7979/substance/album/50358/2e2e2e/",
+        )
 
     def test_media_url_episode_titled_slash(self):
         """An episode titled "/" links to its page instead of raising (#1322)."""
