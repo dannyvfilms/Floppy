@@ -9,6 +9,9 @@ from app.models.video import Video
 class VideoGameTag(models.Model):
     """What a lookup of a video's watch page found. One row per shared video item.
 
+    Besides the game tag it keeps the stable category and channel ids and the
+    publication date, which a watch page states for the video.
+
     The title and id are YouTube's own words. Matching them to a Floppy game is a
     separate step, so nothing here touches a game's playtime or status.
     """
@@ -31,6 +34,14 @@ class VideoGameTag(models.Model):
     # Null predates runtime collection. Zero means YouTube supplied no runtime.
     runtime_seconds = models.PositiveIntegerField(null=True, blank=True)
     content_format = models.CharField(max_length=16, blank=True, default="")
+    # What the same watch page states about the video itself (see
+    # app.services.youtube_metadata). Blank means the page did not say.
+    category_id = models.CharField(max_length=8, blank=True, default="")
+    channel_id = models.CharField(max_length=32, blank=True, default="")
+    published_on = models.DateField(null=True, blank=True)
+    # Null until a lookup read the player response; a page that states none of
+    # these still counts as read, so it is not asked again and again.
+    metadata_checked_at = models.DateTimeField(null=True, blank=True)
     checked_at = models.DateTimeField()
     failures = models.PositiveSmallIntegerField(default=0)
 

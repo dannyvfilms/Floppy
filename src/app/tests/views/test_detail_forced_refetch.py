@@ -54,6 +54,7 @@ class DetailForcedRefetchTests(TestCase):
             "related": {},
             "cast": [],
             "crew": [],
+            "provider_keywords": [],
         }
         key = _tv_cache_key(show.media_id, settings.TMDB_LANG)
         cache.set(key, payload)
