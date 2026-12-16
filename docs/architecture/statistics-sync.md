@@ -544,3 +544,20 @@ The [YouTube duration sweep](../integrations/youtube-history.md#watch-time-and-e
 updates per-play watch estimates on the default worker. It dirties the days
 whose estimates changed, so Statistics, goals and top content use the same
 duration even when a filter hides the surrounding evidence.
+
+## Game time allocation
+
+A game entry's time lands on days one way, and every figure reads that one
+allocation: the period total and chart, the per-title ranking, the daily
+activity count, and the genre and decade splits.
+
+- **No recorded progress, both dates set:** the elapsed interval, clipped to
+  each calendar day it covers. This is exact to the interval, not to sessions.
+- **Recorded progress:** the cumulative minutes land whole on the completion
+  date. The record is not a session log, so spreading it across start and end
+  would invent history.
+
+Lifetime totals do not change. A year can differ from earlier builds when an
+entry with recorded progress started in one year and ended in another. Media
+Story diagnostics list any candidate larger than the total it is a share of
+(`reconciliationFailures` per period); the displayed share is never clamped.
