@@ -11,6 +11,7 @@ from django.test import SimpleTestCase
 from app.statistics_trends import (
     TREND_CONFIG,
     TrendCollector,
+    _base_score_terms,
     build_media_story,
     build_periods,
     export_media_story_snapshot,
@@ -1824,3 +1825,165 @@ class MediaStoryDiscoveryQualityTests(MediaStoryCase):
             "You spent 2h 30min on 127 videos from Surge Channel.",
         )
         self.assertEqual(creator["cardSubtitle"], "127 videos · 2h 30min")
+
+class AnnualScoreTermsTests(SimpleTestCase):
+    def test_year_uses_compressed_terms_and_other_buckets_do_not(self):
+        config = TREND_CONFIG
+        self.assertEqual(
+            _base_score_terms({"granularity": "year"}, config),
+            (0.5, 5.0, 3.0),
+        )
+        self.assertEqual(
+            _base_score_terms({"granularity": "month"}, config),
+            (1.0, config["smoothing_hours"], config["surprise_cap"]),
+        )
+
+
+class ReconciliationDiagnosticsTests(SimpleTestCase):
+    def test_subset_larger_than_its_total_is_reported(self):
+        from app.statistics_trends import _reconciliation_failures
+
+        ok = {"amount": 5, "_relevant_amounts": [10], "key": "a"}
+        bad = {"amount": 12, "_relevant_amounts": [10], "key": "b"}
+        found = _reconciliation_failures([ok, bad], 0)
+        self.assertEqual([row["key"] for row in found], ["b"])
+
+
+class MediaStoryYearDevelopmentTests(MediaStoryCase):
+    """A year's interest is named by how it built up, not only its total."""
+
+    def _years(self, first, last):
+        return [
+            {
+                "id": str(year),
+                "granularity": "year",
+                "start": date(year, 1, 1),
+                "end": date(year, 12, 31),
+                "elapsed_days": 365,
+                "index": year - first,
+            }
+            for year in range(first, last + 1)
+        ]
+
+    def _story(self, activity):
+        collector = TrendCollector(self._years(2021, 2024))
+        for day, entries in sorted(activity.items()):
+            collector.add_day(day, _day_stats(entries))
+        return build_media_story(self.user, collector, diagnostics=True)
+
+    def test_growing_genre_is_labelled_emerging_with_month_evidence(self):
+        for item_id in range(1, 3):
+            self.make_item(item_id, f"Drama {item_id}", "movie", ["Drama"])
+        heists = range(10, 12)
+        for item_id in heists:
+            self.make_item(item_id, f"Heist {item_id}", "movie", ["Heist"])
+        activity = {}
+        for year in (2021, 2022, 2023, 2024):
+            for month in range(1, 13):
+                activity[date(year, month, 1)] = [
+                    {"kind": "movie", "item_id": 1, "minutes": 1200},
+                    {"kind": "movie", "item_id": 2, "minutes": 1200},
+                ]
+        for number, month in enumerate(range(3, 13)):
+            day = date(2024, month, 5)
+            activity[day] = activity[date(2024, month, 1)] + [
+                {"kind": "movie", "item_id": item, "minutes": 30 + 10 * number}
+                for item in heists
+            ]
+
+        story = self._story(activity)
+
+        found = [
+            row
+            for row in story["diagnostics"]["periods"][3]["candidates"]
+            if row["dimension"] == "genre" and row["subject"] == "Heist"
+        ]
+        self.assertTrue(found)
+        self.assertEqual(found[0]["temporal"]["pattern"], "emerging")
+        self.assertGreaterEqual(found[0]["temporal"]["activeMonths"], 6)
+
+
+class MediaStoryRecordedHistoryTests(MediaStoryCase):
+    """A thinly recorded period is a plain highlight, never a dominance claim."""
+
+    def test_sparse_kinds_compares_titles_with_the_fullest_period(self):
+        from app.statistics_trends import _sparse_kinds
+
+        def bucket(count):
+            return {
+                "titles": {
+                    f"game:{i}": {"kind": "game"} for i in range(count)
+                }
+            }
+
+        sparse = _sparse_kinds([bucket(1), bucket(9), bucket(3), bucket(5)], TREND_CONFIG)
+
+        self.assertEqual([bool(kinds) for kinds in sparse], [True, False, True, False])
+
+    def test_single_game_in_a_thin_period_does_not_claim_all_gaming_time(self):
+        self.make_item(1, "Super Mario 64", "game", ["Platform"])
+        for item_id in range(2, 12):
+            self.make_item(item_id, f"Game {item_id}", "game", ["Platform"])
+        activity = {
+            date(2026, 1, 1): [{"kind": "game", "item_id": 1, "minutes": 720}],
+        }
+        for month in (2, 3, 4):
+            activity[date(2026, month, 1)] = [
+                {"kind": "game", "item_id": item_id, "minutes": 300}
+                for item_id in range(2, 12)
+            ]
+
+        story = self.story(date(2026, 1, 1), date(2026, 4, 30), activity)
+
+        first = self.obs(story, "2026-01")
+        self.assertNotIn("%", first["subtitle"])
+        self.assertNotIn("Takes Over", first["headline"])
+        self.assertIn("recorded", first["subtitle"])
+
+
+class MediaStoryConceptTests(MediaStoryCase):
+    """Differently worded provider labels of one concept count once and together."""
+
+    def test_creators_with_different_wordings_form_one_subject_counted_once(self):
+        wordings = {
+            1: ["crypto", "Cryptocurrency"],
+            2: ["Cryptocurrencies"],
+            3: ["Digital currency", "crypto"],
+        }
+        for item_id, words in wordings.items():
+            self.make_item(item_id, f"Crypto video {item_id}", "video", [], keywords=words)
+        for item_id in range(10, 14):
+            self.make_item(item_id, f"Other video {item_id}", "video", [], keywords=["cats"])
+        activity = {}
+        for month in range(1, 5):
+            activity[date(2026, month, 1)] = [
+                {"kind": "video", "item_id": item_id, "minutes": 300}
+                for item_id in range(10, 14)
+            ]
+        activity[date(2026, 3, 1)] += [
+            {"kind": "video", "item_id": item_id, "minutes": 600} for item_id in (1, 2, 3)
+        ]
+
+        story = self.story(date(2026, 1, 1), date(2026, 4, 30), activity, diagnostics=True)
+
+        rows = [
+            row
+            for row in story["diagnostics"]["periods"][2]["candidates"]
+            if row["dimension"] == "provider_keyword"
+            and row["subject"] == "Cryptocurrency"
+        ]
+        self.assertTrue(rows)
+        cross = max(rows, key=lambda row: row["amount"]["amount"])
+        self.assertEqual(cross["amount"]["amount"], 1800)
+        self.assertEqual(len(cross["contributors"]), 3)
+        self.assertEqual(
+            cross["concept"]["aliases"],
+            ["Cryptocurrencies", "Cryptocurrency", "Digital currency", "crypto"],
+        )
+        # No unmerged spelling survives as a subject of its own.
+        subjects = {
+            row["subject"]
+            for row in story["diagnostics"]["periods"][2]["candidates"]
+            if row["dimension"] == "provider_keyword"
+        }
+        self.assertFalse(subjects & {"crypto", "cryptocurrencies", "digital currency"})
