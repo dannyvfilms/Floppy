@@ -21,6 +21,7 @@ from django.utils import timezone
 from app.cache_safety import ON_ERROR_PROCEED, acquire_lock, cache_add, release_lock
 from app.models import Item, MediaTypes, Sources, VideoGameLink, VideoGameTag, VideoPlay
 from app.services import video_format as video_format_service
+from app.services import youtube_metadata
 from app.services.youtube_duration import MAX_SESSION_GAP
 
 logger = logging.getLogger(__name__)
@@ -143,7 +144,12 @@ def fetch_watch_page(video_id):
     except ValueError as exc:
         raise WatchPageUnavailableError(UNPARSEABLE) from exc
     player = _player_response(html, video_id)
-    return data, _runtime_seconds(html, video_id, player=player), _content_format(player)
+    return (
+        data,
+        _runtime_seconds(html, video_id, player=player),
+        _content_format(player),
+        youtube_metadata.extract_metadata(player),
+    )
 
 
 def _player_response(html, video_id):
@@ -226,6 +232,7 @@ def refresh_game_tag(item_id):
         # Looking for the runtime can return a page variant without the game panel.
         game = {"title": existing.game_title, "game_id": existing.game_id, "year": existing.release_year}
     stored = existing.runtime_seconds if existing else None
+    metadata = formats[1] if len(formats) > 1 else {}
     # No answer and nothing stored: leave the length unknown so the backfill
     # asks again after a short wait, a bounded number of times.
     unanswered = runtime is None and not stored
@@ -242,8 +249,18 @@ def refresh_game_tag(item_id):
             "runtime_seconds": None if unanswered else runtime or stored or 0,
             "checked_at": timezone.now(),
             "failures": min(failures + 1, MAX_FAILURES) if unanswered else 0,
+            **youtube_metadata.tag_defaults(metadata),
+            **({"metadata_checked_at": timezone.now()} if formats and formats[0] else {}),
         },
     )
+    if youtube_metadata.apply_to_item(
+        item,
+        metadata,
+        previous_label=youtube_metadata.CATEGORY_LABELS.get(
+            existing.category_id if existing else "", ""
+        ),
+    ):
+        _mark_watched_days(item, "youtube_metadata")
     # The player response belongs to this video (fetch_watch_page checks its
     # id); record its class on the shared item. An empty answer records
     # nothing, so an incomplete page never erases a known format.
@@ -262,6 +279,19 @@ def refresh_game_tag(item_id):
         for user_id, days in days_by_user.items():
             statistics_sync.mark_days(user_id, days, reason="youtube_runtime")
     return VideoGameTag.Status.FOUND if game else VideoGameTag.Status.NOT_FOUND
+
+
+def _mark_watched_days(item, reason):
+    """Ask Statistics to rebuild every day this video was watched."""
+    from app import history_cache, statistics_sync
+
+    days_by_user = defaultdict(set)
+    for user_id, watched_at in VideoPlay.objects.filter(video__item=item).values_list(
+        "video__user_id", "end_date"
+    ).iterator(chunk_size=1000):
+        days_by_user[user_id].add(history_cache.history_day_key(watched_at))
+    for user_id, days in days_by_user.items():
+        statistics_sync.mark_days(user_id, days, reason=reason)
 
 
 def lookup_due(item):
@@ -404,6 +434,19 @@ def backfill_due_items(limit=20):
         )
         ids += list(
             base.filter(due).exclude(pk__in=ids).values_list("pk", flat=True)[: limit - len(ids)]
+        )
+    if len(ids) < limit:
+        # Videos looked up before category and keywords were read: ask once
+        # more, newest first, so Statistics gains them without a burst.
+        ids += list(
+            base.filter(
+                video_game_tag__metadata_checked_at__isnull=True,
+                video_game_tag__failures__lt=MAX_FAILURES,
+                video_game_tag__checked_at__lte=now - UNAVAILABLE_BACKOFF,
+            )
+            .exclude(pk__in=ids)
+            .order_by("-pk")
+            .values_list("pk", flat=True)[: limit - len(ids)]
         )
     for index, pk in enumerate(ids):
         if refresh_due_item(pk) == RATE_LIMITED:

@@ -31,8 +31,14 @@ from datetime import date, datetime, timedelta
 from django.utils import dateformat, timezone
 from django.utils.translation import gettext, ngettext
 
+from app import media_concepts
 from app.history_artwork import attach_list_art
 from app.models import MediaTypes
+from app.statistics_baselines import (
+    baseline_sets,
+    combine_scores,
+    comparable_indices,
+)
 from app.statistics_goal_cards import _music_track_href, _podcast_href
 from app.statistics_rankings import (
     _batches,
@@ -44,6 +50,7 @@ from app.statistics_rankings import (
     _read_metadata,
     _read_studios,
 )
+from app.statistics_temporal import classify_year
 from app.stats_utils import (
     MEDIA_TYPE_HOURS_ORDER,
     _coerce_genre_list,
@@ -146,6 +153,43 @@ TREND_CONFIG = {
     # Hybrid interestingness model (see _score_candidate).
     "smoothing_hours": 2.0,
     "surprise_cap": 3.0,
+    # Annual buckets hold so many hours that raw excess drowns preference
+    # change, so a year scores sqrt(excess) with a wider smoothing floor.
+    # Experimental starting points, to be calibrated by production replay.
+    "annual_excess_exponent": 0.50,
+    "annual_smoothing_hours": 5.0,
+    "annual_surprise_cap": 3.0,
+    # A year is judged against its neighbours (local), every comparable year
+    # (historical) and the years before it (transition); see
+    # statistics_baselines.py. Experimental starting points.
+    "annual_local_neighbor_count": 4,
+    "annual_local_min_comparable_periods": 2,
+    "annual_min_comparable_fraction": 0.10,
+    "annual_local_weight": 0.65,
+    "annual_historical_weight": 0.20,
+    "annual_transition_weight": 0.15,
+    # A subject that stays above its usual share across neighbouring years
+    # keeps a share of its historical score even when neighbours match it.
+    "annual_sustained_min_neighbors": 2,
+    "annual_sustained_credit": 0.50,
+    # Temporal families inside a year (see statistics_temporal.py).
+    # Experimental starting points, to be calibrated by production replay.
+    "annual_subdivision": "month",
+    "temporal_min_active_subdivisions": 3,
+    "temporal_min_comparable_subdivisions": 3,
+    "temporal_active_min_minutes": 60,
+    "sustained_interest_min_fraction": 0.50,
+    "transition_min_share_delta": 0.15,
+    "transition_min_relative_change": 1.50,
+    "temporal_binge_month_share": 0.60,
+    "temporal_pattern_bonus": 0.25,
+    "temporal_concentrated_penalty": 0.85,
+    # A period of one medium recorded with only a few titles, beside periods
+    # recorded far more fully, says little about habits: it stays eligible as
+    # a plain highlight but makes no dominance or preference-shift claim.
+    "sparse_max_titles": 3,
+    "sparse_fuller_period_ratio": 2.0,
+    "sparse_claim_penalty": 0.6,
     "weights": {
         "concentration": 0.20,
         "temporal_concentration": 0.20,
@@ -332,6 +376,8 @@ _CHART_MAX_DAY_LABELS = 45
 _CHART_MAX_DAY_SPAN = 31
 _CHART_MAX_BARS = 36
 
+# Dimensions whose labels are folded into shared concepts (media_concepts).
+CONCEPT_DIMENSIONS = {"genre", "provider_keyword"}
 READING_KINDS = {"book", "comic", "manga"}
 COUNT_UNIT_BY_KIND = {
     "book": "pages",
@@ -530,13 +576,32 @@ class TrendCollector:
                 "minutes_by_type": Counter(),
                 "plays_by_type": Counter(),
                 "units_by_type": Counter(),
+                # Years keep a bounded monthly breakdown (see _note_month) so
+                # the discovery engine can tell a build-up from a binge
+                # without a second walk of the days.
+                **({"months": {}} if period["granularity"] == "year" else {}),
             }
-            for _periods in periods
+            for period in periods
         ]
 
     def _bucket_for(self, day):
         index = self._index_by_day.get(day)
         return self.buckets[index] if index is not None else None
+
+    @staticmethod
+    def _note_month(month, activity, minutes, plays, episodes):
+        """Add one day's title activity to its month of a yearly bucket.
+
+        Per title and month this keeps three numbers in a list, keyed by the
+        title key the bucket already holds, so a year costs at most twelve
+        small rows per title instead of its daily payloads.
+        """
+        if month is None:
+            return
+        row = month["titles"].setdefault(activity["key"], [0.0, 0.0, 0.0])
+        row[0] += minutes
+        row[1] += plays
+        row[2] += episodes
 
     def add_day(self, day, day_stats):
         """Add one day payload's title activity to its period bucket."""
@@ -544,10 +609,17 @@ class TrendCollector:
         bucket = self._bucket_for(day) if day else None
         if bucket is None or not isinstance(day_stats, dict):
             return
+        month = None
+        if "months" in bucket:
+            month = bucket["months"].setdefault(
+                day.month, {"minutes_by_type": Counter(), "titles": {}}
+            )
         totals = day_stats.get("totals") or {}
         for kind, minutes in (totals.get("minutes_by_type") or {}).items():
             if minutes:
                 bucket["minutes_by_type"][kind] += float(minutes)
+                if month is not None:
+                    month["minutes_by_type"][kind] += float(minutes)
         for kind, plays in (totals.get("plays_by_type") or {}).items():
             if plays:
                 bucket["plays_by_type"][kind] += float(plays)
@@ -593,6 +665,13 @@ class TrendCollector:
                     activity["channel"] = entry["channel"]
                 if entry.get("media_id"):
                     activity["media_id"] = entry["media_id"]
+                self._note_month(
+                    month,
+                    activity,
+                    float(entry.get("minutes") or 0),
+                    float(entry.get("plays") or 0),
+                    float(entry.get("episode_count") or 0),
+                )
 
         for track_key, payload in (
             (day_stats.get("music") or {}).get("tracks") or {}
@@ -621,6 +700,13 @@ class TrendCollector:
             activity["minutes"] += float(payload.get("minutes") or 0)
             activity["plays"] += float(payload.get("plays") or 0)
             activity["track"] = dict(payload)
+            self._note_month(
+                month,
+                activity,
+                float(payload.get("minutes") or 0),
+                float(payload.get("plays") or 0),
+                0.0,
+            )
 
         for show_key, payload in (
             (day_stats.get("podcast") or {}).get("shows") or {}
@@ -649,6 +735,13 @@ class TrendCollector:
             activity["minutes"] += float(payload.get("minutes") or 0)
             activity["plays"] += float(payload.get("plays") or 0)
             activity["show"] = dict(payload)
+            self._note_month(
+                month,
+                activity,
+                float(payload.get("minutes") or 0),
+                float(payload.get("plays") or 0),
+                0.0,
+            )
 
 
 def _safe_int(value):
@@ -902,6 +995,8 @@ def _generate_subjects(periods, period_buckets, enriched):
     memberships = _memberships()
     # subject_id -> per-period aggregates (list aligned with periods)
     subjects = {}
+    # Provider wordings behind each concept subject, kept as evidence.
+    concept_aliases = defaultdict(set)
 
     def record(
         subject_id, dimension, scope_kind, label, period_index, contributor, amounts
@@ -970,15 +1065,31 @@ def _generate_subjects(periods, period_buckets, enriched):
             )
             for dimension, extract in memberships.items():
                 seen_labels = {}
+                seen_aliases = defaultdict(set)
                 for label in extract(row):
                     normalized = _subject_key(label)
                     if not normalized:
                         continue
                     canonical_key = _canonical_subject_key(row, dimension, normalized)
-                    seen_labels.setdefault(
-                        canonical_key, (normalized, str(label).strip())
+                    shown = str(label).strip()
+                    concept = (
+                        media_concepts.resolve(label)
+                        if dimension in CONCEPT_DIMENSIONS
+                        else None
                     )
+                    if concept:
+                        # Several labels of one concept on one piece of media
+                        # collapse here, so its activity counts once.
+                        canonical_key = f"concept:{concept[0]}"
+                        shown = concept[1]
+                        seen_aliases[canonical_key].add(str(label).strip())
+                    seen_labels.setdefault(canonical_key, (normalized, shown))
                 for canonical_key, (_normalized, label) in seen_labels.items():
+                    for scope in (activity["kind"], None):
+                        if canonical_key in seen_aliases:
+                            concept_aliases[(dimension, scope, canonical_key)].update(
+                                seen_aliases[canonical_key]
+                            )
                     record(
                         (dimension, activity["kind"], canonical_key),
                         dimension,
@@ -1100,6 +1211,9 @@ def _generate_subjects(periods, period_buckets, enriched):
                 top[3],
                 top[2],
             )
+    for subject_id, aliases in concept_aliases.items():
+        if subject_id in subjects:
+            subjects[subject_id]["aliases"] = sorted(aliases)
     return subjects
 
 
@@ -1232,6 +1346,21 @@ def _scoring_mode(dimension, config):
     return "preference"
 
 
+def _base_score_terms(period, config):
+    """Return (excess exponent, smoothing hours, surprise cap) for a period."""
+    if period.get("granularity") == "year":
+        # Snapshots exported before these keys existed carry an older config.
+        return tuple(
+            config.get(key, TREND_CONFIG[key])
+            for key in (
+                "annual_excess_exponent",
+                "annual_smoothing_hours",
+                "annual_surprise_cap",
+            )
+        )
+    return 1.0, config["smoothing_hours"], config["surprise_cap"]
+
+
 def _score_candidate(candidate, periods, series_amounts, shares, config=None):
     config = TREND_CONFIG if config is None else config
     index = candidate["period_index"]
@@ -1240,56 +1369,144 @@ def _score_candidate(candidate, periods, series_amounts, shares, config=None):
     mode = candidate["mode"]
     unit = candidate["unit"]
     others = [i for i in range(len(periods)) if i != index]
-    other_rates = [
-        series_amounts[i] / periods[i]["elapsed_days"]
-        for i in others
-        if periods[i]["elapsed_days"]
-    ]
-    median_rate = _median(other_rates) or 0.0
-    baseline_amount = median_rate * elapsed
     hours = _to_equiv_hours(amount, mode, unit, config)
-    baseline_hours = _to_equiv_hours(baseline_amount, mode, unit, config)
-    excess = max(0.0, hours - baseline_hours)
-    surprise = max(
-        0.0,
-        min(
-            config["surprise_cap"],
-            math.log2(
-                (hours + config["smoothing_hours"])
-                / (baseline_hours + config["smoothing_hours"])
-            ),
-        ),
-    )
-    base_score = excess * surprise
-
+    exponent, smoothing, surprise_cap = _base_score_terms(periods[index], config)
     share = shares[index]
-    other_shares = [shares[i] for i in others if shares[i] is not None]
-    baseline_share = _median(other_shares)
-    preference_available = share is not None and baseline_share is not None
-    expected_amount = None
-    expected_hours = None
-    preference_excess = 0.0
-    preference_surprise = 0.0
-    preference_score = 0.0
-    if preference_available:
-        relevant_amount = series_amounts[index]
-        _relevant_amounts = candidate.get("_relevant_amounts") or []
-        if index < len(_relevant_amounts):
-            relevant_amount = _relevant_amounts[index]
-        expected_amount = float(relevant_amount) * baseline_share
-        expected_hours = _to_equiv_hours(expected_amount, mode, unit, config)
-        preference_excess = max(0.0, hours - expected_hours)
-        preference_surprise = max(
+    relevant_amounts = candidate.get("_relevant_amounts") or []
+    relevant_now = (
+        relevant_amounts[index]
+        if index < len(relevant_amounts)
+        else series_amounts[index]
+    )
+
+    def _against(indices):
+        """Score this candidate against the periods in ``indices``."""
+        rates = [
+            series_amounts[i] / periods[i]["elapsed_days"]
+            for i in indices
+            if periods[i]["elapsed_days"]
+        ]
+        baseline_amount = (_median(rates) or 0.0) * elapsed
+        baseline_hours = _to_equiv_hours(baseline_amount, mode, unit, config)
+        excess = max(0.0, hours - baseline_hours)
+        surprise = max(
             0.0,
             min(
-                config["surprise_cap"],
-                math.log2(
-                    (hours + config["smoothing_hours"])
-                    / (expected_hours + config["smoothing_hours"])
-                ),
+                surprise_cap,
+                math.log2((hours + smoothing) / (baseline_hours + smoothing)),
             ),
         )
-        preference_score = preference_excess * preference_surprise
+        result = {
+            "baseline_amount": baseline_amount,
+            "baseline_hours": baseline_hours,
+            "excess": excess,
+            "surprise": surprise,
+            "base": (excess**exponent) * surprise,
+            "baseline_share": _median(
+                [shares[i] for i in indices if shares[i] is not None]
+            ),
+            "expected_amount": None,
+            "expected_hours": None,
+            "preference_excess": 0.0,
+            "preference_surprise": 0.0,
+            "preference": None,
+        }
+        if share is not None and result["baseline_share"] is not None:
+            expected_amount = float(relevant_now) * result["baseline_share"]
+            expected_hours = _to_equiv_hours(expected_amount, mode, unit, config)
+            preference_excess = max(0.0, hours - expected_hours)
+            preference_surprise = max(
+                0.0,
+                min(
+                    surprise_cap,
+                    math.log2((hours + smoothing) / (expected_hours + smoothing)),
+                ),
+            )
+            result.update(
+                expected_amount=expected_amount,
+                expected_hours=expected_hours,
+                preference_excess=preference_excess,
+                preference_surprise=preference_surprise,
+                preference=(preference_excess**exponent) * preference_surprise,
+            )
+        return result
+
+    # Every period compared with every other (the original behaviour), unless
+    # the period is a year with enough comparable years to judge it locally,
+    # historically and against what came before.
+    primary = _against(others)
+    base_score = primary["base"]
+    preference_score = primary["preference"] or 0.0
+    preference_available = primary["preference"] is not None
+    baseline_context = {"mode": "all_periods"}
+    if periods[index].get("granularity") == "year":
+        comparable = comparable_indices(
+            index,
+            periods,
+            relevant_amounts or series_amounts,
+            config,
+            candidate["dimension"],
+            candidate.get("subject_key"),
+        )
+        sets = baseline_sets(index, comparable, config)
+        results = {name: _against(indices) for name, indices in sets.items()}
+        if results:
+            primary = (
+                results.get("local")
+                or results.get("historical")
+                or next(iter(results.values()))
+            )
+            base_score = combine_scores(
+                {name: result["base"] for name, result in results.items()}, config
+            )
+            preferences = {
+                name: result["preference"]
+                for name, result in results.items()
+                if result["preference"] is not None
+            }
+            preference_available = bool(preferences)
+            preference_score = combine_scores(preferences, config) if preferences else 0.0
+            sustained = False
+            history = results.get("historical")
+            local = sets.get("local") or []
+            if history and history["baseline_share"] is not None:
+                carried = sum(
+                    1
+                    for other in local
+                    if shares[other] is not None
+                    and series_amounts[other] > 0
+                    and shares[other] >= history["baseline_share"]
+                )
+                if carried >= int(config["annual_sustained_min_neighbors"]):
+                    credit = float(config["annual_sustained_credit"])
+                    held_base = credit * history["base"]
+                    held_preference = credit * (history["preference"] or 0.0)
+                    sustained = held_base > base_score or (
+                        preference_available and held_preference > preference_score
+                    )
+                    base_score = max(base_score, held_base)
+                    if preference_available:
+                        preference_score = max(preference_score, held_preference)
+            baseline_context = {
+                "mode": "annual",
+                "periods": {name: [periods[i]["id"] for i in idx] for name, idx in sets.items()},
+                "scores": {
+                    name: round(result["base"], 4) for name, result in results.items()
+                },
+                "sustained": sustained,
+            }
+        else:
+            baseline_context = {"mode": "all_periods", "insufficientComparable": True}
+
+    baseline_amount = primary["baseline_amount"]
+    baseline_hours = primary["baseline_hours"]
+    excess = primary["excess"]
+    surprise = primary["surprise"]
+    baseline_share = primary["baseline_share"]
+    expected_amount = primary["expected_amount"]
+    expected_hours = primary["expected_hours"]
+    preference_excess = primary["preference_excess"]
+    preference_surprise = primary["preference_surprise"]
     if share is not None and baseline_share is not None and share > baseline_share:
         share_deviation = _clamp01(
             (share - baseline_share) / max(1.0 - baseline_share, 0.05)
@@ -1535,6 +1752,14 @@ def _score_candidate(candidate, periods, series_amounts, shares, config=None):
     specificity_multiplier = config["specificity_multiplier_min"] + (
         config["specificity_multiplier_span"] * subject_specificity
     )
+    temporal = candidate.get("_temporal") or {}
+    temporal_multiplier = 1.0
+    if grouped and temporal.get("pattern") in {"transition", "emerging", "sustained"}:
+        temporal_multiplier = 1.0 + float(config["temporal_pattern_bonus"])
+    elif grouped and temporal.get("pattern") == "concentrated":
+        temporal_multiplier = float(config["temporal_concentrated_penalty"])
+    if grouped and candidate.get("_sparse"):
+        temporal_multiplier *= float(config["sparse_claim_penalty"])
     weights_config = config["weights"]
     modifier_multiplier = 1.0 + sum(
         weights_config[name] * modifiers[name]
@@ -1551,6 +1776,7 @@ def _score_candidate(candidate, periods, series_amounts, shares, config=None):
         * independence_multiplier
         * media_relative_multiplier
         * activity_count_multiplier
+        * temporal_multiplier
     )
 
     candidate.update(
@@ -1582,6 +1808,8 @@ def _score_candidate(candidate, periods, series_amounts, shares, config=None):
             "activity_count_multiplier": round(activity_count_multiplier, 4),
             "activity_count_baseline": activity_count_baseline,
             "baseline_amount": baseline_amount,
+            "baseline_context": baseline_context,
+            "temporal_multiplier": temporal_multiplier,
             "baseline_share": baseline_share,
             "share": share,
             "excess_equiv_hours": excess,
@@ -1753,6 +1981,64 @@ def _subject_specificity_table(subjects, config):
     return table
 
 
+def _sparse_kinds(period_buckets, config):
+    """Per period, the media kinds recorded too thinly to support a claim.
+
+    This reads only what was recorded: how many distinct titles each period
+    holds per kind, against the fullest period for the same kind. Import and
+    tracking provenance is not stored, so nothing here claims to know why a
+    period is thin.
+    """
+    counts = []
+    for bucket in period_buckets:
+        per_kind = Counter()
+        for activity in bucket["titles"].values():
+            per_kind[activity.get("kind")] += 1
+        counts.append(per_kind)
+    fullest = Counter()
+    for per_kind in counts:
+        for kind, number in per_kind.items():
+            fullest[kind] = max(fullest[kind], number)
+    ratio = float(config["sparse_fuller_period_ratio"])
+    limit = int(config["sparse_max_titles"])
+    return [
+        {
+            kind
+            for kind, number in per_kind.items()
+            if number <= limit and fullest[kind] >= ratio * number
+        }
+        for per_kind in counts
+    ]
+
+
+def _temporal_shape(candidate, period_buckets, index, relevant_kinds, relevant, config):
+    """Name how a yearly candidate developed across the months of its year."""
+    months = period_buckets[index].get("months")
+    if (
+        not months
+        or candidate["mode"] != "timed"
+        or candidate["dimension"] in {"diversity", "focus", "media_type"}
+    ):
+        return None
+    keys = [contrib["key"] for contrib in candidate["contributors"]]
+    kinds = [kind for kind in relevant_kinds if kind]
+    own = {}
+    scope = {}
+    for number, month in months.items():
+        titles = month["titles"]
+        own[number] = sum(titles[key][0] for key in keys if key in titles)
+        by_type = month["minutes_by_type"]
+        scope[number] = float(
+            sum(by_type.get(kind, 0.0) for kind in (kinds or by_type))
+        )
+    return classify_year(
+        own,
+        scope,
+        config,
+        prior_observed=any(amount > 0 for amount in relevant[:index]),
+    )
+
+
 def _build_candidates(
     periods,
     period_buckets,
@@ -1766,6 +2052,7 @@ def _build_candidates(
     if coverage_table is None:
         coverage_table = _dimension_coverage(period_buckets, enriched)
     specificity_table = _subject_specificity_table(subjects, config)
+    sparse_by_period = _sparse_kinds(period_buckets, config)
     candidates_by_period = [[] for _periods in periods]
 
     # Per-kind timed/count series for media-type deviation.
@@ -1914,6 +2201,14 @@ def _build_candidates(
                 "_series_amounts": series_amounts,
                 "_contributor_count_series": contributor_count_series,
                 "_shares": shares,
+                "concept": (
+                    {
+                        "version": media_concepts.CONCEPT_VERSION,
+                        "aliases": subject["aliases"][:10],
+                    }
+                    if subject.get("aliases")
+                    else None
+                ),
                 "_subject_specificity": specificity_table.get(
                     (dimension, subject_key_name), 0.0
                 ),
@@ -1921,6 +2216,14 @@ def _build_candidates(
             if dimension == "media_type":
                 candidate["primary_kind"] = scope_kind
                 candidate["_kind_series"] = kind_series(scope_kind, mode)
+            candidate["_sparse"] = (
+                dimension not in {"diversity", "focus"}
+                and bool(candidate["media_types"])
+                and set(candidate["media_types"]) <= sparse_by_period[index]
+            )
+            candidate["_temporal"] = _temporal_shape(
+                candidate, period_buckets, index, relevant_kinds, relevant_series, config
+            )
             candidates_by_period[index].append(candidate)
 
     scored = []
@@ -2764,8 +3067,11 @@ def _choose_templates(candidate, config=None):
     family = candidate.get("family")
     share = candidate.get("share")
     base_share = candidate.get("baseline_share")
-    takeover = share is not None and share >= config["takeover_share"]
-    shift = _is_preference_shift(candidate, config)
+    sparse = bool(candidate.get("_sparse"))
+    takeover = (
+        share is not None and share >= config["takeover_share"] and not sparse
+    )
+    shift = _is_preference_shift(candidate, config) and not sparse
     multiple = candidate.get("_multiple")
     surge = multiple is not None and multiple >= config["surge_multiple"]
     editorial = _editorial_label(candidate)
@@ -2788,6 +3094,8 @@ def _choose_templates(candidate, config=None):
         headline_template = "diversity"
     elif dimension == "focus":
         headline_template = "focus_subject"
+    elif dimension == "title" and sparse:
+        headline_template = "interest_subject"
     elif dimension == "title":
         if returning:
             headline_template = "title_returning"
@@ -2807,9 +3115,14 @@ def _choose_templates(candidate, config=None):
     elif dimension == "media_type":
         headline_template = "media_type_surge" if surge else "month_for_phrase"
     elif dimension in {"genre", "provider_keyword", "game_theme"}:
+        pattern = (candidate.get("_temporal") or {}).get("pattern")
         if editorial is None:
             headline_template = "neutral"
-        elif shift:
+        elif pattern == "emerging":
+            headline_template = "interest_emerging"
+        elif pattern == "sustained":
+            headline_template = "interest_sustained"
+        elif shift or pattern == "transition":
             headline_template = "interest_shift"
         elif family == "personal_record":
             headline_template = "interest_new_high"
@@ -2845,6 +3158,8 @@ def _choose_templates(candidate, config=None):
         subtitle_template = "diversity"
     elif dimension == "focus":
         subtitle_template = "focus_amount"
+    elif dimension == "title" and sparse:
+        subtitle_template = "title_recorded"
     elif dimension == "title":
         if returning and candidate.get("_inactive_days"):
             subtitle_template = "returning_phrase"
@@ -2879,7 +3194,10 @@ def _choose_templates(candidate, config=None):
                 else "returning_phrase"
             )
         elif meaningful_count >= 2 and candidate.get("contributors"):  # noqa: PLR2004
-            if takeover and share is not None:
+            temporal_pattern = (candidate.get("_temporal") or {}).get("pattern")
+            if temporal_pattern in {"emerging", "sustained"}:
+                subtitle_template = f"temporal_{temporal_pattern}_led"
+            elif takeover and share is not None:
                 subtitle_template = "share_led"
             elif dimension in {"provider_keyword", "game_theme"}:
                 if (
@@ -3045,6 +3363,10 @@ def _template_variables(candidate, period, periods, config=None):
         "preferenceExcessHours": candidate.get("preference_excess_hours"),
         "historicalPrevalence": candidate.get("historical_prevalence"),
         "subjectSpecificity": candidate.get("subject_specificity"),
+        "recordedSparse": bool(candidate.get("_sparse")),
+        "temporalPattern": (candidate.get("_temporal") or {}).get("pattern"),
+        "activeMonths": (candidate.get("_temporal") or {}).get("activeMonths"),
+        "observedMonths": (candidate.get("_temporal") or {}).get("observedMonths"),
     }
 
 
@@ -3351,6 +3673,8 @@ def format_observation_text(observation, duration_format="hours_minutes"):
         "title_month": gettext("%(period)s: A %(unit_title)s for %(subject)s"),
         "media_type_surge": gettext("%(period)s: More %(subjectPhrase)s Than Usual"),
         "interest_shift": gettext("%(period)s: A Shift Toward %(subject)s"),
+        "interest_emerging": gettext("%(period)s: A Growing Interest in %(subject)s"),
+        "interest_sustained": gettext("%(period)s: A Steady Interest in %(subject)s"),
         "interest_new_high": gettext(
             "%(period)s: A New High for %(subject)s in This Range"
         ),
@@ -3416,6 +3740,16 @@ def format_observation_text(observation, duration_format="hours_minutes"):
         ),
         "share_led": gettext(
             "%(sentenceSubject)s accounted for %(share)s%% of your %(scope)s, led by "
+            "%(contributors)s."
+        ),
+        "title_recorded": gettext("%(amount)s of recorded %(scope)s."),
+        "temporal_emerging_led": gettext(
+            "Your time with %(subjectPhrase)s grew through the %(periodUnit)s: "
+            "%(amount)s in all, led by %(contributors)s."
+        ),
+        "temporal_sustained_led": gettext(
+            "You spent time with %(subjectPhrase)s in %(activeMonths)s of "
+            "%(observedMonths)s recorded months, %(amount)s in all, led by "
             "%(contributors)s."
         ),
         "preference_shift_led": gettext(
@@ -3495,6 +3829,8 @@ def format_observation_text(observation, duration_format="hours_minutes"):
         "distinctTitlesPhrase": distinct_titles_phrase,
         "titleCount": title_count,
         "inactive": inactive,
+        "activeMonths": variables.get("activeMonths") or 0,
+        "observedMonths": variables.get("observedMonths") or 0,
         "media_count": media_type_count,
         "titles": titles_phrase,
     }
@@ -4109,6 +4445,10 @@ def _diagnostic_candidate(candidate, config):
             ),
         },
         "baselineAmount": candidate.get("baseline_amount"),
+"baselineContext": candidate.get("baseline_context"),
+"temporal": candidate.get("_temporal"),
+"concept": candidate.get("concept"),
+"recordedSparse": bool(candidate.get("_sparse")),
         "share": candidate.get("share"),
         "baselineShare": candidate.get("baseline_share"),
         "baseline": {
@@ -4230,6 +4570,31 @@ def _diagnostic_candidates_for_period(period_candidates, limit):
     return sorted(chosen, key=lambda candidate: order[id(candidate)])
 
 
+def _reconciliation_failures(period_candidates, index):
+    """Candidates whose activity exceeds the total they are a share of.
+
+    A candidate is a subset of its relevant total, so this only happens when
+    two figures were allocated to time differently. It is reported, never
+    clamped away in the displayed share.
+    """
+    failures = []
+    for candidate in period_candidates:
+        relevant = candidate.get("_relevant_amounts") or []
+        if index >= len(relevant) or not relevant[index]:
+            continue
+        if candidate["amount"] > relevant[index] * 1.0001:
+            failures.append(
+                {
+                    "key": candidate.get("key"),
+                    "dimension": candidate.get("dimension"),
+                    "label": candidate.get("label"),
+                    "amount": candidate["amount"],
+                    "relevantAmount": relevant[index],
+                }
+            )
+    return failures
+
+
 def _diagnostics(
     candidates_by_period,
     by_scope,
@@ -4251,6 +4616,9 @@ def _diagnostics(
                 "periodIndex": index,
                 "periodId": periods[index]["id"] if index < len(periods) else None,
                 "candidateCount": len(period_candidates),
+                "reconciliationFailures": _reconciliation_failures(
+                    period_candidates, index
+                ),
                 "candidates": rows,
             }
         )
@@ -4298,9 +4666,20 @@ def _snapshot_buckets(period_buckets):
                 "channel": activity.get("channel") or "",
                 "image": activity.get("image") or "",
             }
+        months = {
+            str(number): {
+                "minutes_by_type": {
+                    str(kind): float(value)
+                    for kind, value in month["minutes_by_type"].items()
+                },
+                "titles": {key: list(row) for key, row in month["titles"].items()},
+            }
+            for number, month in (bucket.get("months") or {}).items()
+        }
         rows.append(
             {
                 "titles": titles,
+                **({"months": months} if "months" in bucket else {}),
                 "minutes_by_type": {
                     str(kind): float(value)
                     for kind, value in (bucket.get("minutes_by_type") or {}).items()
@@ -4464,9 +4843,22 @@ def snapshot_inputs(snapshot):
                 "episode_count": float(activity.get("episode_count") or 0),
                 "duration_minutes": float(activity.get("duration_minutes") or 0),
             }
+        months = {
+            int(number): {
+                "minutes_by_type": defaultdict(
+                    float, month.get("minutes_by_type") or {}
+                ),
+                "titles": {
+                    key: [float(value) for value in row]
+                    for key, row in (month.get("titles") or {}).items()
+                },
+            }
+            for number, month in (raw.get("months") or {}).items()
+        }
         buckets.append(
             {
                 "titles": titles,
+                **({"months": months} if "months" in raw else {}),
                 "minutes_by_type": defaultdict(
                     float,
                     {
