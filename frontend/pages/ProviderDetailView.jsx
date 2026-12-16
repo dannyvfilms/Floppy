@@ -65,7 +65,7 @@ function FormCard({ formKey, form, copy, onSaveForm, preferences, palette, butto
   }
   return <View style={styles.stack}>
     <ProviderSettingsFormView form={form} title={plain ? undefined : FORM_TITLES[formKey] || form.title}
-      preferences={preferences} palette={{ ...palette, background: palette.surface ?? palette.background }}
+      preferences={preferences} palette={palette}
       buttonPalette={buttonPalette} onSubmit={save}
       onSubmitError={reason => setStatus({ message: reason?.message || copy.formFailed, ok: false })} />
     {status.message ? <Text accessibilityLiveRegion="polite"
@@ -165,7 +165,7 @@ function FileImportCard({ model, copy, preferences, onImportFile, onSaveForm, on
       preferences={preferences} pickFiles={pickFiles} onSubmit={submit}
       onOpenHref={(url, source) => (source.native?.type === 'tab' ? onTab?.(source.native.tab) : onOpenUrl?.(url))}
       onOpenUrl={onOpenUrl} onPickError={fail} onSubmitError={fail}
-      palette={{ ...palette, background: palette.surface ?? palette.background }} buttonPalette={buttonPalette} />
+      palette={palette} buttonPalette={buttonPalette} />
     {status.message ? <Text accessibilityLiveRegion="polite"
       style={[styles.copy, { color: status.ok ? (status.done ? palette.success : palette.textMuted) : palette.danger }]}>{status.message}</Text> : null}
     {status.done && onOpenActivity ? <View style={styles.row}>
@@ -197,7 +197,7 @@ function TestCard({ copy, onTest, palette, buttonPalette }) {
       setState({ busy: false, message: reason?.message || 'The check failed. Try again.', ok: false });
     }
   }
-  return <SettingsCard title={copy.testTitle} palette={{ ...palette, background: palette.surface ?? palette.background }}>
+  return <SettingsCard title={copy.testTitle} palette={palette}>
     <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.testCopy}</Text>
     <View style={styles.row}>
       <Button label={state.busy ? copy.testing : copy.testAction} busy={state.busy} disabled={state.busy}
@@ -281,15 +281,15 @@ export function ProviderDetailView({
     model={accountSettingsModel(connection.account, page.labels)} onDisconnect={onDisconnect}
     formContent={<FormStack tab="connection" {...formProps} plain />}
     palette={palette} buttonPalette={buttonPalette} /> : browserAccount;
-  const seerrForm = slug === 'seerr' ? <SettingsCard title="Seerr Integration"
-    palette={{ ...palette, background: palette.surfaceStrong }}>
+  // A heading for the forms, not a card around them: each form is its own card.
+  const seerrForm = slug === 'seerr' ? <SettingsCard title="Seerr Integration" framed={false} palette={palette}>
     <Text style={[styles.copy, { color: palette.textMuted }]}>Use a Seerr webhook to automatically add requested/approved media into Floppy.</Text>
-    <FormStack tab={tab} {...formProps} palette={{ ...palette, surface: palette.surfaceDim || palette.surface }} />
+    <FormStack tab={tab} {...formProps} />
   </SettingsCard> : null;
   const slots = {
     connection: <View style={styles.stack}>
       {readOnly ? <Text style={[styles.copy, { color: palette.warning }]}>{copy.readOnly}</Text> : null}
-      {connection.mode === 'browser' && !linkable ? <SettingsCard title={copy.browserTitle} palette={{ ...palette, background: palette.surface ?? palette.background }}>
+      {connection.mode === 'browser' && !linkable ? <SettingsCard title={copy.browserTitle} palette={palette}>
         <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.browserCopy}</Text>
         <View style={styles.row}>
           <Button label={copy.browserAction} onPress={() => onOpenUrl?.(connection.browserUrl)} palette={buttonPalette} />
@@ -339,12 +339,10 @@ export function ProviderDetailView({
       </React.Fragment>)}
     </View>,
     activity: <ProviderActivityList activity={activity} schedules={schedules} palette={palette} />,
-    // The native page card is `surface`, so grouped rows need the next step up to read as groups;
-    // the web rows carry their own border.
     sync: page.send ? <ProviderSendView send={page.send} request={onSendStep}
-      palette={{ ...palette, surface: palette.surfaceStrong }} buttonPalette={buttonPalette} /> : connectionFormKeys('sync', detail.forms).length
+      palette={palette} buttonPalette={buttonPalette} /> : connectionFormKeys('sync', detail.forms).length
       ? <View style={styles.stack}><FormStack tab="sync" {...formProps} /></View>
-      : <SettingsCard title={copy.syncTitle} palette={{ ...palette, background: palette.surface ?? palette.background }}>
+      : <SettingsCard title={copy.syncTitle} palette={palette}>
         <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.syncCopy}</Text>
         <View style={styles.row}>
           <Button label={copy.syncAction} tone="surface" onPress={onOpenConnections} palette={buttonPalette} />

@@ -783,6 +783,19 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         expect(self.page.locator("[data-provider-credentials-root][data-react-mounted=true]")).to_have_count(1)
         self.assertEqual(self.errors, [])
 
+    def test_provider_tabs_sit_on_the_page_and_show_the_current_one(self):
+        """No card wraps the page, and a phone scrolls the current tab into view."""
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.page.goto(f"{self.live_server_url}/settings/providers/plex?tab=activity")
+        page = self.page.get_by_test_id("provider-page")
+        expect(page).to_have_css("background-color", "rgba(0, 0, 0, 0)")
+        expect(page).to_have_css("padding-left", "0px")
+        current = page.get_by_role("tab", name="Activity")
+        expect(current).to_have_attribute("aria-selected", "true")
+        # Sub-pixel rounding can leave a fraction of a pixel outside the row.
+        expect(current).to_be_in_viewport(ratio=0.95)
+        self.assertEqual(self.errors, [])
+
     def test_overview_and_directory_share_column_breakpoints(self):
         """Both native catalog surfaces honor the same measured-width breakpoints."""
         for width in (390, 1135, 1280, 1440):

@@ -16,6 +16,7 @@ import {
 const palette = {
   background: 'var(--color-surface)',
   surface: 'var(--color-surface)',
+  page: 'var(--color-page-bg)',
   surfaceStrong: 'var(--color-surface-strong)',
   surfaceMuted: 'var(--color-surface-muted)',
   border: 'var(--color-surface-border)',
@@ -158,7 +159,9 @@ export function mountProvider(host, model) {
       />,
       sync: model.send ? ({ palette: slotPalette, buttonPalette }) => <ProviderSendView
         send={model.send}
-        request={(step, values) => formRequest({ url: model.send.urls[step], csrf, values })}
+        // A crashed server answers with a web page; say the standard line, not the parser error.
+        request={(step, values) => formRequest({ url: model.send.urls[step], csrf, values })
+          .catch(() => { throw new Error(model.send.labels.failed); })}
         palette={slotPalette}
         buttonPalette={buttonPalette}
       /> : null,

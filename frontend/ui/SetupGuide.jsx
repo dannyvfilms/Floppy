@@ -48,7 +48,7 @@ function badgePalette(colors, tone) {
   if (tone === 'warning') return { ...colors, badgeBorder: colors.warning, badgeBackground: 'rgba(245, 158, 11, 0.15)', badgeText: toneText(colors, 'warning') };
   if (tone === 'success') return { ...colors, badgeBorder: colors.success, badgeBackground: 'rgba(16, 185, 129, 0.15)', badgeText: toneText(colors, 'success') };
   if (tone === 'info') return { ...colors, badgeBorder: colors.accent, badgeBackground: 'rgba(99, 102, 241, 0.15)', badgeText: toneText(colors, 'info') };
-  return { ...colors, badgeBackground: colors.surface };
+  return { ...colors, badgeBackground: colors.surfaceStrong };
 }
 
 function copyLabel(labels, state) {
@@ -194,8 +194,7 @@ export function SetupGuide({
   const colors = { ...defaultPalette, ...palette, isLight: light };
   const buttons = { ...defaultButtonPalette, ...buttonPalette };
   const text = { ...defaultLabels, ...labels };
-  const cards = { ...colors, background: colors.surfaceStrong };
-  const badge = guide.badge ? { ...badgePalette(colors, guide.badge.tone), background: colors.surfaceStrong } : cards;
+  const badge = guide.badge ? badgePalette(colors, guide.badge.tone) : colors;
   // Code and value boxes sit one shade below the card they are drawn on.
   const inner = { ...colors, surface: colors.surfaceDim || colors.surface };
 

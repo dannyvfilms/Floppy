@@ -150,10 +150,9 @@ export function ImportPreferencesCard({
   const fixed = model.fixed;
   const tone = fixed || !editable ? 'warning' : 'info';
   const badge = fixed || !editable ? labels.readOnly : labels.editable;
-  const cards = { ...colors, background: colors.surfaceStrong };
 
   return <SettingsCard title={model.title || labels.preferences} badge={badge}
-    palette={statusPalette(cards, tone)}>
+    palette={statusPalette(colors, tone)}>
     {fixed ? <View style={styles.fields}>
       <Select id="import-mode" label={labels.mode} value="fixed" options={[{ value: 'fixed', label: fixed.mode }]}
         disabled colors={colors} onChange={() => {}} />

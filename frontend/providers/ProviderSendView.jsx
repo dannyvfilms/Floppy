@@ -18,7 +18,6 @@ const writable = plan => new Set(plan.writes.filter(write => !write.warning).map
 
 export function ProviderSendView({ send, request, palette, buttonPalette }) {
   const labels = send.labels;
-  const rows = { ...palette, surface: palette.surface ?? palette.background };
   const [stage, setStage] = useState('loading');
   const [targets, setTargets] = useState({ users: [], servers: [] });
   const [form, setForm] = useState({ user: '', server: '', pin: '' });
@@ -158,14 +157,14 @@ export function ProviderSendView({ send, request, palette, buttonPalette }) {
       {failure || note(labels.noTargets)}
       {quiet(labels.retry, restart)}
     </> : <>
-      <RowGroup title={labels.title} palette={rows}>
-        <GroupedSelectRow key="user" label={labels.user} palette={rows} value={form.user}
+      <RowGroup title={labels.title} palette={palette}>
+        <GroupedSelectRow key="user" label={labels.user} palette={palette} value={form.user}
           options={targets.users.map(item => ({ value: item.value, label: item.owner ? `${item.label} (${labels.you})` : item.label }))}
           onChange={event => setForm({ ...form, user: event.target.value, pin: '' })} />
-        <GroupedSelectRow key="server" label={labels.server} palette={rows} value={form.server}
+        <GroupedSelectRow key="server" label={labels.server} palette={palette} value={form.server}
           options={targets.servers}
           onChange={event => setForm({ ...form, server: event.target.value })} />
-        {user?.pinRequired ? <GroupedTextRow key="pin" label={labels.pin} palette={rows} value={form.pin}
+        {user?.pinRequired ? <GroupedTextRow key="pin" label={labels.pin} palette={palette} value={form.pin}
           keyboardType="number-pad" maxLength={4} onChangeText={pin => setForm({ ...form, pin })} /> : null}
       </RowGroup>
       {user?.pinRequired ? note(labels.pinHelp) : null}
@@ -176,21 +175,21 @@ export function ProviderSendView({ send, request, palette, buttonPalette }) {
   } else if (stage === 'review') {
     const count = ticked.size;
     body = <>
-      <RowGroup title={`${plan.target.title} · ${plan.server.name}`} palette={rows}>
-        <GroupedRow key="mark" label={labels.toMark} value={String(plan.writes.length)} palette={rows} />
-        <GroupedRow key="already" label={labels.already} value={String(plan.alreadyWatched)} palette={rows} />
-        {plan.ignored ? <GroupedRow key="ignored" label={labels.ignored} value={String(plan.ignored)} palette={rows} /> : null}
+      <RowGroup title={`${plan.target.title} · ${plan.server.name}`} palette={palette}>
+        <GroupedRow key="mark" label={labels.toMark} value={String(plan.writes.length)} palette={palette} />
+        <GroupedRow key="already" label={labels.already} value={String(plan.alreadyWatched)} palette={palette} />
+        {plan.ignored ? <GroupedRow key="ignored" label={labels.ignored} value={String(plan.ignored)} palette={palette} /> : null}
         {plan.failedLibraries.length ? <GroupedRow key="unread" multiline tone="danger" label={labels.unread}
-          value={plan.failedLibraries.join(', ')} palette={rows} /> : null}
+          value={plan.failedLibraries.join(', ')} palette={palette} /> : null}
       </RowGroup>
       {plan.writes.length ? <>
-        <RowGroup title={labels.items} palette={rows}>
+        <RowGroup title={labels.items} palette={palette}>
           <View key="bulk" style={styles.bulk}>
             {quiet(labels.selectAll, () => setTicked(new Set(plan.writes.map(write => write.id))))}
             {quiet(labels.selectNone, () => setTicked(new Set()))}
           </View>
           {plan.writes.slice(0, shown).map(write => <View key={write.id} style={styles.item}>
-            <ToggleChip checkbox label={write.title} palette={rows} value={ticked.has(write.id)}
+            <ToggleChip checkbox label={write.title} palette={palette} value={ticked.has(write.id)}
               help={write.warning ? `${write.warning}. ${labels.floppyTitle}: ${write.floppyTitle}` : write.library}
               onChange={on => setTicked(current => {
                 const next = new Set(current);
@@ -199,11 +198,11 @@ export function ProviderSendView({ send, request, palette, buttonPalette }) {
               })} />
           </View>)}
           {plan.writes.length > shown ? <GroupedRow key="more" label={labels.showMore} tone="accent"
-            value={String(plan.writes.length - shown)} palette={rows} onPress={() => setShown(shown + PAGE)} /> : null}
+            value={String(plan.writes.length - shown)} palette={palette} onPress={() => setShown(shown + PAGE)} /> : null}
         </RowGroup>
         {note(labels.watchDate)}
       </> : note(labels.nothing)}
-      <Disclosure label={labels.leftAlone} items={plan.notMatched} palette={rows} />
+      <Disclosure label={labels.leftAlone} items={plan.notMatched} palette={palette} />
       {failure}
       {plan.writes.length ? action({
         label: fill(labels.send, { count }), busy, disabled: !count, onPress: () => setConfirming(true),
@@ -212,7 +211,7 @@ export function ProviderSendView({ send, request, palette, buttonPalette }) {
       <ConfirmDialog visible={confirming} systemAlert title={labels.confirmTitle}
         message={fill(labels.confirm, { count, user: plan.target.title })}
         confirmLabel={labels.confirmAction} cancelLabel={labels.cancel}
-        palette={rows} buttonPalette={buttonPalette}
+        palette={palette} buttonPalette={buttonPalette}
         onCancel={() => setConfirming(false)} onConfirm={start} />
     </>;
   } else if (stage === 'sending') {
@@ -227,12 +226,12 @@ export function ProviderSendView({ send, request, palette, buttonPalette }) {
       {result?.stopped ? <Text accessibilityRole="alert" style={[styles.note, { color: palette.danger }]}>{result.stopped}</Text> : null}
       {result ? <>
         <Disclosure title={status.user_title} label={labels.marked} showEmpty
-          items={result.sent.map(title => ({ title }))} palette={rows} />
-        <Disclosure label={labels.notSent} items={result.skipped} palette={rows} />
-        {result.stale || result.failedLibraries.length ? <RowGroup palette={rows}>
-          {result.stale ? <GroupedRow key="stale" label={labels.stale} value={String(result.stale)} palette={rows} /> : null}
+          items={result.sent.map(title => ({ title }))} palette={palette} />
+        <Disclosure label={labels.notSent} items={result.skipped} palette={palette} />
+        {result.stale || result.failedLibraries.length ? <RowGroup palette={palette}>
+          {result.stale ? <GroupedRow key="stale" label={labels.stale} value={String(result.stale)} palette={palette} /> : null}
           {result.failedLibraries.length ? <GroupedRow key="unread" multiline tone="danger" label={labels.unread}
-            value={result.failedLibraries.join(', ')} palette={rows} /> : null}
+            value={result.failedLibraries.join(', ')} palette={palette} /> : null}
         </RowGroup> : null}
       </> : null}
       {action({ label: labels.again, onPress: restart })}

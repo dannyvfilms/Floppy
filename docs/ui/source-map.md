@@ -1949,3 +1949,4 @@ Status: `Partial / coexisting`
 - `frontend/ui/systemConfirm.web.js`
 - `src/app/review_views.py`
 - `src/app/services/reviews.py`
+- PR #1725 provider surfaces: `frontend/providers/ProviderPageView.jsx` and `frontend/providers/provider-page.css` are layout only; section components under `frontend/providers/` and `frontend/ui/SetupGuide.jsx` own their surfaces; `frontend/ui/controls/Navigation.jsx` centres the current tab by index. Page colour for edge fades comes from `frontend/providers/mount.jsx` and `expo/app/screens/integrationPalette.js`.
