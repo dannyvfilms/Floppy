@@ -2900,6 +2900,123 @@ class PlexWebhookTests(TestCase):
         movie = Movie.objects.get(item__media_id="603", user=self.user)
         self.assertEqual(movie.score, 5)
 
+    def _post_movie_rating(self, rating, tmdb_id="603"):
+        payload = {
+            "event": "media.rate",
+            "Account": {"title": "testuser"},
+            "Metadata": {
+                "type": "movie",
+                "title": "The Matrix",
+                "userRating": rating,
+                "Guid": [{"id": f"tmdb://{tmdb_id}"}],
+            },
+        }
+        return self.client.post(
+            self.url,
+            data={"payload": json.dumps(payload)},
+            format="multipart",
+        )
+
+    def _movie_item(self, tmdb_id="603"):
+        return Item.objects.create(
+            media_id=tmdb_id,
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="The Matrix",
+            image="",
+        )
+
+    def _movie_play(self, item, status=Status.COMPLETED.value, **extra):
+        return Movie.objects.create(
+            item=item,
+            user=self.user,
+            status=status,
+            progress=1 if status == Status.COMPLETED.value else 0,
+            **extra,
+        )
+
+    def _scores(self, item):
+        return {
+            movie.pk: movie.score
+            for movie in Movie.objects.filter(item=item, user=self.user)
+        }
+
+    def test_movie_rating_webhook_does_not_fail_on_a_rewatched_movie(self):
+        """A movie with several plays keeps one Movie row per watch (#2464)."""
+        item = self._movie_item()
+        older = self._movie_play(item)
+        newer = self._movie_play(item)
+
+        response = self._post_movie_rating(8)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Movie.objects.filter(item=item, user=self.user).count(), 2)
+        # Like the web UI and Jellyfin, rate the one preferred play: the newest
+        # when all are completed.
+        self.assertEqual(self._scores(item), {older.pk: None, newer.pk: 8})
+
+    def test_movie_rating_webhook_prefers_an_unfinished_play(self):
+        """An unfinished older play is rated before a newer completed one."""
+        item = self._movie_item()
+        unfinished = self._movie_play(item, status=Status.IN_PROGRESS.value)
+        completed = self._movie_play(item)
+
+        response = self._post_movie_rating(6)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self._scores(item), {unfinished.pk: 6, completed.pk: None})
+
+    def test_movie_rating_webhook_redelivery_adds_no_history_for_many_plays(self):
+        """A redelivered rating must not add a history row to any play."""
+        item = self._movie_item()
+        plays = [self._movie_play(item) for _ in range(2)]
+
+        self.assertEqual(self._post_movie_rating(8).status_code, 200)
+        history_counts = [play.history.count() for play in plays]
+        self.assertEqual(self._post_movie_rating(8).status_code, 200)
+
+        self.assertEqual([play.history.count() for play in plays], history_counts)
+
+    def test_movie_rating_removal_clears_the_rated_play(self):
+        """Removing a rating leaves no score on any play of a rewatched movie."""
+        item = self._movie_item()
+        self._movie_play(item, status=Status.IN_PROGRESS.value)
+        self._movie_play(item)
+
+        self.assertEqual(self._post_movie_rating(8).status_code, 200)
+        self.assertIn(8, self._scores(item).values())
+        self.assertEqual(self._post_movie_rating(-1).status_code, 200)
+
+        self.assertEqual(set(self._scores(item).values()), {None})
+
+    def test_movie_rating_webhook_updates_a_single_play(self):
+        """A movie with one play is still rated in place."""
+        item = self._movie_item()
+        play = Movie.objects.create(
+            item=item,
+            user=self.user,
+            status=Status.COMPLETED.value,
+            progress=1,
+            score=3,
+        )
+
+        response = self._post_movie_rating(9)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Movie.objects.filter(item=item, user=self.user).count(), 1)
+        play.refresh_from_db()
+        self.assertEqual(play.score, 9)
+
+    def test_movie_rating_webhook_creates_one_play_when_none_exists(self):
+        """A rating for an untracked movie creates a single completed play."""
+        response = self._post_movie_rating(7)
+
+        self.assertEqual(response.status_code, 200)
+        movie = Movie.objects.get(item__media_id="603", user=self.user)
+        self.assertEqual(movie.score, 7)
+        self.assertEqual(movie.status, Status.COMPLETED.value)
+        self.assertEqual(movie.progress, 1)
+
     @patch("app.services.grouped_anime.classify_tv_metadata", return_value=None)
     def test_existing_tv_tracking_wins_over_flat_anime_mapping(
         self,
