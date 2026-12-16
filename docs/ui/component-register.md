@@ -197,7 +197,9 @@ Native screen adapters omit empty headers and read heading/section colors at ren
   selection semantics for custom fields, sort order and filters. `GroupedSwitchRow`
   accepts compact labels and accessibility hints in `ToggleChip`. The measured
   `Button` trigger preserves the selection anchor, checked state and keyboard focus.
-- `TextField` owns the combobox and the device, phrase and colour inputs.
+- `TextField` owns list search in the home screen editor, the global search
+  field and the device, phrase and colour inputs. The editor cancels any
+  pending close before scheduling a new one when focus moves through a menu.
   `DropdownItem` carries the search option id and shortcut. The web adapter
   `mountSettingsField` uses `TextField` and `SelectField` for token/device names,
   token lifetime and sync direction. The server fallback keeps ordinary form

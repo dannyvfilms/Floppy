@@ -551,7 +551,7 @@ def _statistics_summary_model(media_type, row, comparison, period_label):
         ),
         "hasScore": bool(row.get("has_score")),
         "mostActiveDay": row.get("most_active_day") or "",
-        "mostActiveDayLabel": row.get("most_active_day") or "",
+        "mostActiveDayLabel": gettext(row["most_active_day"]) if row.get("most_active_day") else "",
         "mostActiveDayPercentage": round(
             float(row.get("most_active_day_percentage") or 0)
         ),

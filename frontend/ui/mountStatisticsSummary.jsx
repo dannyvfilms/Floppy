@@ -1,4 +1,4 @@
-import { uiText } from './uiText';
+import { uiCount, uiText } from './uiText';
 import React, { useEffect, useMemo, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { StatisticsView } from '../pages/StatisticsView';
@@ -167,6 +167,18 @@ function PreferencesAdapter({ host }) {
   </>;
 }
 
+// Single-type summaries are translated by Django. A combined selection has
+// its own count, so choose the plural again after adding up the selected rows.
+function mergedSummary(rows) {
+  const summary = mergeSummary(rows);
+  return {
+    ...summary,
+    typeLabel: uiCount('title', 'titles', summary.total ?? 0),
+    typeFlavor: uiText('stories, ideas, and worlds'),
+    mostActiveDayLabel: summary.mostActiveDay ? uiText(summary.mostActiveDay) : '',
+  };
+}
+
 function Adapter({ props }) {
   const palette = useStatisticsPalette();
   const highlightCardWidth = useShelfCardWidth();
@@ -190,7 +202,7 @@ function Adapter({ props }) {
     const summary = single
       ? props.types?.[single] || props.all
       : selectedTypes.length > 1
-        ? mergeSummary(selectedTypes.map(type => props.types?.[type]).filter(Boolean))
+        ? mergedSummary(selectedTypes.map(type => props.types?.[type]).filter(Boolean))
         : props.all;
     return {
       summary: summary || {},

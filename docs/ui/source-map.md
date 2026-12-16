@@ -199,6 +199,10 @@ Portable Button presentation also supports opt-in palette sizing for native prov
 - `frontend/ui/Button.native.jsx`
 - `frontend/ui/Button.web.jsx`
 
+- `frontend/settings/HomeScreenEditor.jsx` uses `TextField` for list search.
+  The editor owns the query, focus changes and suggestion selection.
+- `frontend/ui/mountStatisticsSummary.jsx` localizes combined counts and weekdays
+  after `statisticsSummaryMerge.mjs` calculates the selected totals.
 - `frontend/ui/mountSettingsField.jsx` and `src/templates/users/components/settings_field.html`
   (settings and provider form controls, with form values owned by Django)
 - `src/users/templatetags/ui_tags.py` (Django button, settings field and credential fallbacks)

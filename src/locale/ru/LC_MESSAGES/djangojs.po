@@ -14455,3 +14455,10 @@ msgstr "10.0"
 #: ../frontend/ui/StatisticsSummary.jsx:80
 msgid "--"
 msgstr "--"
+
+#: ../frontend/ui/mountStatisticsSummary.jsx
+msgid "title"
+msgid_plural "titles"
+msgstr[0] "запись"
+msgstr[1] "записи"
+msgstr[2] "записей"
