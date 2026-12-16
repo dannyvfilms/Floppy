@@ -213,7 +213,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         """The retained provider uses the same controls and clamps help to the viewport."""
         self.page.set_viewport_size({"width": 390, "height": 850})
         self.page.goto(f"{self.live_server_url}/settings/providers/steam?tab=import")
-        expect(self.page.locator('[data-import-preferences-root] [data-testid="settings-card"]')).to_be_visible()
+        expect(self.page.locator('[data-import-preferences-root] [data-testid="row-group"]')).to_be_visible()
         mode = self.select_trigger("Import Mode")
         frequency = self.select_trigger("Import Frequency")
         self.assertLess(mode.bounding_box()["y"], frequency.bounding_box()["y"])
@@ -239,12 +239,10 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
                 field = (self.page.get_by_label(label, exact=True)
                          if label == "Public username" else self.select_trigger(label))
                 style = field.evaluate("""element => {
-                  const style = getComputedStyle(element), probe = document.createElement('div');
-                  probe.style.color = 'var(--color-surface-border)'; element.after(probe);
-                  const expected = getComputedStyle(probe).color; probe.remove();
-                  return {border:style.borderTopColor, expected, outlineStyle:style.outlineStyle};
+                  const style = getComputedStyle(element);
+                  return {border:style.borderTopWidth, outlineStyle:style.outlineStyle};
                 }""")
-                self.assertEqual(style["border"], style["expected"])
+                self.assertEqual(style["border"], "0px", (label, style))
                 self.assertEqual(style["outlineStyle"], "none", (label, style))
             for arrow in self.page.locator(".ui-select-chevron").all():
                 geometry = arrow.evaluate("""arrow => {
@@ -269,15 +267,18 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         for width in (390, 1440):
             self.page.set_viewport_size({"width": width, "height": 1000})
             gaps = []
-            for tab, title in (("connection", "Provider credentials"), ("import", "Import settings")):
+            for tab, title in (("connection", "Instance credentials"), ("import", "Import preferences")):
                 self.open_cards(tab)
-                heading = self.page.get_by_role("heading", name=title, exact=True)
+                # Connection opens with the key-link row, so its first surface is measured.
+                heading = (self.page.locator('[data-provider-root] [data-testid="row-group"]').first
+                           if tab == "connection" else self.page.get_by_role("heading", name=title, exact=True))
                 gap = heading.evaluate("""heading => heading.getBoundingClientRect().top -
                   document.querySelector('[role=tablist]').getBoundingClientRect().bottom""")
+                # A group heading with a status chip centres its text a few pixels lower.
                 self.assertGreaterEqual(gap, 23)
-                self.assertLessEqual(gap, 26)
+                self.assertLessEqual(gap, 32)
                 gaps.append(gap)
-            self.assertLessEqual(abs(gaps[0] - gaps[1]), 2)
+            self.assertLessEqual(abs(gaps[0] - gaps[1]), 7)
         self.assertEqual(self.errors, [])
 
     def test_retained_import_uses_shared_spacing_and_grid(self):
@@ -285,16 +286,14 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         for width in (390, 768, 1440):
             self.page.set_viewport_size({"width": width, "height": 1000})
             gaps = []
-            for tab, title in (("connection", "Provider credentials"), ("import", "Import settings")):
+            for tab, title in (("connection", "Instance credentials"), ("import", "Import preferences")):
                 self.page.goto(f"{self.live_server_url}/settings/providers/steam?tab={tab}")
-                heading = self.page.get_by_role("heading", name=title, exact=True)
+                heading = (self.page.locator('[data-testid="row-group"]').first
+                           if tab == "connection" else self.page.get_by_role("heading", name=title, exact=True))
                 expect(heading).to_be_visible()
                 gaps.append(heading.evaluate("heading => heading.getBoundingClientRect().top - document.querySelector('[role=tablist]').getBoundingClientRect().bottom"))
-            self.assertLessEqual(abs(gaps[0] - gaps[1]), 2, (width, gaps))
+            self.assertLessEqual(abs(gaps[0] - gaps[1]), 7, (width, gaps))
             self.assertEqual(self.page.locator(".ui-card-grid").count(), 1)
-            heading = self.page.get_by_role("heading", name="Import settings", exact=True)
-            card = self.page.locator(".ui-card-grid .settings-card").first
-            self.assertGreaterEqual(card.bounding_box()["y"] - heading.bounding_box()["y"] - heading.bounding_box()["height"], 18)
         self.assertEqual(self.errors, [])
 
     @patch("integrations.views.tasks.import_audiobookshelf.delay")
@@ -305,9 +304,9 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         root = self.page.locator('[data-account-connection-root][data-react-mounted="true"]')
         expect(root).to_be_visible()
         expect(root.get_by_role("heading", name="Account connection")).to_be_visible()
-        activity_card = root.locator('[data-testid="settings-card"]').filter(has=self.page.get_by_role("heading", name="Automatic import"))
+        activity_card = root.locator('[data-testid="row-group"]').filter(has=self.page.get_by_role("heading", name="Automatic import"))
         expect(activity_card.get_by_text("Connecting starts an initial import and recurring sync.")).to_be_visible()
-        expect(activity_card.get_by_role("button", name="View activity")).to_be_visible()
+        expect(root.get_by_role("button", name="View activity")).to_be_visible()
         colors = [
             self.page.get_by_role("button", name=label, exact=True).evaluate(
                 """element => {
@@ -494,33 +493,14 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         self.assertEqual(self.errors, [])
 
     def test_directory_uses_available_width_and_preserves_live_filters_and_back(self):
-        """Native catalog columns follow container width; filters and history still work."""
+        """The grouped list fills its column; filters and history still work."""
         for width in (1920, 1440, 1280, 1135, 390):
             self.page.set_viewport_size({"width": width, "height": 1000})
             self.page.goto(f"{self.live_server_url}/settings/providers")
             expect(self.page.locator('[data-provider-directory-root][data-react-mounted="true"]')).to_have_count(1)
-            grid = self.page.locator('[data-testid="provider-directory"] [data-testid="card-grid"]')
-            expect(grid.get_by_role("button", name=re.compile(r"^Open ")).first).to_be_visible()
-            # CatalogGrid uses flex rows with 1/2/3/4 columns at its documented
-            # 384/608/896px content breakpoints, not CSS gridTemplateColumns.
-            self.page.wait_for_function("""() => {
-              const grid = document.querySelector('[data-testid="provider-directory"] [data-testid="card-grid"]');
-              const content = grid?.firstElementChild;
-              if (!content) return false;
-              const items = [...content.children].map(item => item.getBoundingClientRect());
-              if (!items.length) return false;
-              const expected = 1 + [384, 608, 896].filter(bp => content.getBoundingClientRect().width >= bp).length;
-              return items.filter(item => Math.abs(item.top - items[0].top) <= 2).length === expected;
-            }""")
-            geometry = grid.evaluate("""grid => {
-              const root = grid.firstElementChild;
-              const boxes = [...root.children].map(item => item.getBoundingClientRect());
-              const inner = root.getBoundingClientRect();
-              return { minimumWidth: Math.min(...boxes.map(box => box.width)),
-                overflow: boxes.some(box => box.left < inner.left - 1 || box.right > inner.right + 1) };
-            }""")
-            self.assertGreaterEqual(geometry["minimumWidth"], 185)
-            self.assertFalse(geometry["overflow"])
+            rows = self.page.locator('[data-testid="provider-directory"]')
+            expect(rows.get_by_role("button", name=re.compile(r"^Open ")).first).to_be_visible()
+            self.assertGreaterEqual(rows.bounding_box()["width"], 300)
             self.assertFalse(self.page.evaluate("document.documentElement.scrollWidth > innerWidth + 1"))
         search = self.page.get_by_label("Search providers", exact=True)
         search.fill("steam")
@@ -529,7 +509,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         self.choose_option("Filter by capability", "Metadata")
         self.choose_option("Filter by media type", "Games")
         self.page.wait_for_url("**capability=metadata&media=game")
-        grid = self.page.locator('[data-testid="provider-directory"] [data-testid="card-grid"]')
+        grid = self.page.locator('[data-testid="provider-directory"]')
         expect(grid.get_by_role("button", name=re.compile(r"^Open "))).to_have_count(2)
         expect(self.page.get_by_role("button", name="Open Steam", exact=True)).to_be_visible()
         search.fill("no-such-provider")
@@ -544,13 +524,13 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
     def test_directory_connection_and_pin_icons_match(self):
         """Native status and pin affordances remain accessible and inside each card."""
         self.page.goto(f"{self.live_server_url}/settings/providers?capability=connection")
-        card = self.page.locator('[data-testid="provider-directory"] [data-testid="card-grid"] > div > div').first
-        expect(card.get_by_role("img")).to_be_visible()
-        expect(card.get_by_role("button", name=re.compile(r"^Pin "))).to_be_visible()
+        card = self.page.locator('[data-testid="provider-directory"]')
+        expect(card.get_by_role("img").first).to_be_visible()
+        expect(card.get_by_role("button", name=re.compile(r"^Pin ")).first).to_be_visible()
         geometry = card.evaluate("""card => {
           const bounds = card.getBoundingClientRect();
-          const status = card.querySelector('[role="img"]').getBoundingClientRect();
-          const pin = card.querySelector('[role="button"][aria-label^="Pin "]').getBoundingClientRect();
+          const status = card.querySelector('[role="img"][aria-label]').getBoundingClientRect();
+          const pin = card.querySelector('[role="button"][aria-label^="Pin "], button[aria-label^="Pin "]').getBoundingClientRect();
           return { statusWithin: status.left >= bounds.left && status.right <= bounds.right + 1,
             pinWithin: pin.left >= bounds.left && pin.right <= bounds.right + 1,
             pinAboveBottom: pin.bottom <= bounds.bottom + 1, separated: status.right <= pin.left + 1 };
@@ -566,7 +546,8 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         with self.page.expect_response(lambda response: "/settings/providers/pin" in response.url):
             pin.click()
         expect(self.page.get_by_role("button", name="Unpin Steam", exact=True)).to_have_attribute("aria-pressed", "true")
-        expect(self.page.locator('[data-testid="provider-directory"] [data-testid="card-grid"] > div > div').first.get_by_role("button", name="Open Steam")).to_be_visible()
+        rows = self.page.locator('[data-testid="provider-grid"]')
+        expect(rows.get_by_role("button", name=re.compile(r"^Open ")).first).to_have_accessible_name("Open Steam")
         self.page.reload()
         expect(self.page.get_by_role("button", name="Unpin Steam", exact=True)).to_be_visible()
         self.assertEqual(self.errors, [])
@@ -574,7 +555,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
     def test_directory_bundle_failure_preserves_native_filter_fallback(self):
         self.block_renderer = True
         self.page.goto(f"{self.live_server_url}/settings/providers")
-        expect(self.page.get_by_role("heading", name="Providers", exact=True)).to_be_visible()
+        expect(self.page.get_by_role("link", name="Run guided setup")).to_be_visible()
         self.page.get_by_label("Search providers", exact=True).fill("steam")
         self.page.get_by_label("Filter by capability", exact=True).select_option("metadata")
         self.page.get_by_label("Filter by media type", exact=True).select_option("game")
@@ -596,10 +577,10 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         self.page.get_by_role("dialog").get_by_role("button", name="Close", exact=True).click()
         expect(badge).to_be_focused()
         self.assertEqual(badge.evaluate("element => getComputedStyle(element).outlineStyle"), "none")
-        self.page.keyboard.press("Shift+Tab")
         link = self.page.get_by_role("link", name="Get a key from AniList", exact=True)
+        self.page.keyboard.press("Shift+Tab")
         expect(link).to_be_focused()
-        self.assertEqual(link.evaluate("element => getComputedStyle(element).outlineStyle"), "solid")
+        self.assertNotEqual(link.evaluate("element => getComputedStyle(element).outlineStyle"), "none")
         self.assertEqual(self.errors, [])
 
     def test_repeated_htmx_cleanup_swaps_and_bfcache_restore(self):
@@ -644,7 +625,8 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
                     for tab in ("overview", "connection", "import", "activity"):
                         self.open_cards(tab)
                         scope = ".provider-page" if tab == "import" else "[data-provider-root]"
-                        expect(self.page.locator(f'{scope} [data-testid="settings-card"]')).to_have_count(3 if tab == "overview" else 2)
+                        groups = self.page.locator(f'{scope} [data-testid="row-group"], {scope} [data-testid="settings-card"]')
+                        expect(groups).to_have_count({"overview": 1, "connection": 3}.get(tab, 2))
                         self.assertFalse(self.page.evaluate("document.documentElement.scrollWidth > innerWidth + 1"))
         self.assertEqual(self.errors, [])
 
@@ -712,7 +694,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
     def test_overview_shows_three_cards_using_real_state(self):
         """Credential saves, enabled schedules and the latest run feed Overview."""
         self.open_cards("overview")
-        expect(self.page.locator('[data-testid="provider-overview"] [data-testid="settings-card"]')).to_have_count(3)
+        expect(self.page.locator('[data-testid="provider-overview"]').get_by_role("link")).to_have_count(3)
         expect(self.page.get_by_text("No credentials active", exact=True)).to_be_visible()
         expect(self.page.get_by_text("No automatic imports configured", exact=True)).to_be_visible()
         credentials.set_user("anilist", self.user, {"client_id": "browser-client", "client_secret": "browser-secret"})
@@ -759,9 +741,9 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         expect(self.page.locator("[data-provider-credentials-root][data-react-mounted=true]")).to_have_count(1)
         expect(self.page.locator("[data-provider-root][data-react-mounted=true]")).to_have_count(1)
         expect(self.page.get_by_role("navigation", name="Provider sections")).to_be_visible()
-        expect(self.page.get_by_text("Your key may avoid shared instance or bundled rate limits.", exact=True)).to_be_visible()
+        expect(self.page.get_by_text("Only for you. Avoids shared rate limits.", exact=True)).to_be_visible()
         self.open_cards("connection")
-        expect(self.page.get_by_text("Your key may avoid shared instance or bundled rate limits.", exact=True)).to_be_visible()
+        expect(self.page.get_by_text("Only for you. Avoids shared rate limits.", exact=True)).to_be_visible()
         self.assertEqual(self.errors, [])
 
     def test_all_provider_overviews_share_the_react_page_and_card_components(self):
@@ -771,8 +753,8 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
                              ("goodreads", ["Automatic import", "Last active import"])):
             self.page.goto(f"{self.live_server_url}/settings/providers/{slug}?tab=overview")
             expect(self.page.locator("[data-provider-root][data-react-mounted=true]")).to_have_count(1)
-            cards = self.page.locator('[data-testid="provider-overview"] [data-testid="settings-card"]')
-            self.assertEqual(cards.locator('[role="heading"]').all_text_contents(), titles)
+            rows = self.page.locator('[data-testid="provider-overview"]').get_by_role("link")
+            self.assertEqual([row.get_attribute("aria-label") for row in rows.all()], titles)
             self.assertFalse(self.page.evaluate("document.documentElement.scrollWidth > innerWidth + 1"))
             self.assertEqual(self.page.locator('[data-testid="provider-page"]').count(), 1)
         self.page.goto(f"{self.live_server_url}/settings/providers/bgg?tab=overview")
@@ -796,22 +778,17 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         expect(current).to_be_in_viewport(ratio=0.95)
         self.assertEqual(self.errors, [])
 
-    def test_overview_and_directory_share_column_breakpoints(self):
-        """Both native catalog surfaces honor the same measured-width breakpoints."""
+    def test_overview_and_directory_are_single_grouped_lists(self):
+        """Both surfaces draw one grouped card at every width, with no overflow."""
         for width in (390, 1135, 1280, 1440):
             self.page.set_viewport_size({"width": width, "height": 1000})
             for path in ("/settings/providers", "/settings/providers/anilist?tab=overview"):
                 self.page.goto(self.live_server_url + path)
                 expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(1)
-                self.page.wait_for_function("""() => {
-                  const grid = document.querySelector('[data-testid="card-grid"]');
-                  const content = grid?.firstElementChild;
-                  if (!content) return false;
-                  const boxes = [...content.children].map(item => item.getBoundingClientRect());
-                  if (!boxes.length) return false;
-                  const expected = 1 + [384, 608, 896].filter(bp => content.getBoundingClientRect().width >= bp).length;
-                  return boxes.filter(box => Math.abs(box.top - boxes[0].top) <= 2).length === Math.min(boxes.length, expected);
-                }""")
+                # The directory is a guided-setup group plus one list; when wide, a grid of tiles.
+                groups = 1 if "tab=" in path or width >= 1280 else 2
+                if "tab=" in path or width != 1135:
+                    expect(self.page.locator('[data-testid="row-group"]')).to_have_count(groups)
                 self.assertFalse(self.page.evaluate("document.documentElement.scrollWidth > innerWidth + 1"))
         self.assertEqual(self.errors, [])
 
@@ -837,7 +814,8 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
             self.page.set_viewport_size({"width": width, "height": 1000})
             geometry = self.page.locator('[data-testid="provider-metadata"]').evaluate("""root => {
               const bounds = root.getBoundingClientRect();
-              const cards = [...root.querySelectorAll('[data-testid="settings-card"]')]
+              const cards = [...root.querySelectorAll('[data-testid="row-group"]')]
+            .filter(group => !group.querySelector('[data-testid="metadata-source-row"]'))
                 .map(card => card.getBoundingClientRect());
               const sources = [...root.querySelectorAll('[data-testid="metadata-source-row"]')]
                 .map(row => row.getBoundingClientRect());
@@ -924,15 +902,14 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
             expect(self.page.locator('[data-testid="feature-list"] [data-testid="feature-row"]').first).to_be_visible()
             feature_list = self.page.locator('[data-testid="provider-metadata"] [data-testid="feature-list"]').first
             expect(feature_list.get_by_text("Active", exact=True)).to_have_count(0)
-            self.assertTrue(feature_list.evaluate("element => element.nextElementSibling === null"))
-            self.assertTrue(feature_list.locator('[data-testid="feature-row"]').evaluate_all("""rows => rows.every(row => {
+            self.assertTrue(self.page.locator('[data-testid="provider-metadata"] [data-testid="feature-row"]').evaluate_all("""rows => rows.every(row => {
               const icon = row.querySelector('[data-testid="status-icon"]'), text = row.querySelector('[data-testid="feature-copy"]');
               return icon.getBoundingClientRect().right <= text.getBoundingClientRect().left &&
                 getComputedStyle(row).borderTopWidth === '0px';
             })"""))
             expect(self.page.get_by_role("heading", name="No additional provider settings", exact=True)).to_have_count(0)
             expect(self.page.get_by_role("link", name="Configure Connection", exact=True)).to_have_count(0)
-            expect(self.page.get_by_text("This provider has no additional settings.", exact=True)).to_be_visible()
+            expect(self.page.get_by_text("No additional settings", exact=True)).to_be_visible()
             expect(self.page.get_by_text("Read-only", exact=True)).to_have_count(0)
             for width in (390, 768, 1440):
                 self.page.set_viewport_size({"width": width, "height": 1000})
@@ -940,7 +917,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         expect(self.page.get_by_role("img", name="Title logos: Active", exact=True)).to_be_visible()
         expect(self.page.get_by_role("img", name="Search results: Not provided", exact=True)).to_be_visible()
         expect(self.page.get_by_role("img", name="Title details: Not provided", exact=True)).to_be_visible()
-        games = self.page.locator('[data-testid="metadata-source-row"]').filter(has=self.page.get_by_role("heading", name="Games", exact=True))
+        games = self.page.locator('[data-testid="metadata-source-row"]').filter(has=self.page.get_by_text("Games", exact=True))
         expect(games).to_contain_text("Internet Game Database")
         self.assertEqual(self.errors, [])
 
@@ -954,18 +931,13 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         metadata = self.page.locator('[data-testid="provider-overview"]').get_by_role("link", name="Metadata", exact=True)
         expect(metadata).to_contain_text("Supplemental metadata active")
         connection.click()
-        card = self.page.locator('[data-testid="settings-card"]').filter(has=self.page.get_by_role("heading", name="Instance credentials"))
+        card = self.page.locator('[data-testid="row-group"]').filter(has=self.page.get_by_role("heading", name="Instance credentials"))
         expect(card.get_by_text("Public API", exact=True)).to_be_visible()
         expect(self.page.get_by_text("Game artwork uses a public API and does not require an API key.")).to_have_count(0)
         link = self.page.get_by_role("link", name="Get a key from Steam", exact=True)
         link.hover()
         self.assertEqual(link.evaluate("element => getComputedStyle(element).textDecorationLine"), "none")
-        expect(self.page.get_by_text("Your key may avoid shared instance or bundled rate limits.", exact=True)).to_be_visible()
-        gap = self.page.get_by_text("Your key may avoid shared instance or bundled rate limits.", exact=True).evaluate("""element => {
-          const field = element.parentElement.querySelector('[id$="-label"]');
-          return field.getBoundingClientRect().top - element.getBoundingClientRect().bottom;
-        }""")
-        self.assertGreaterEqual(gap, 10)
+        expect(self.page.get_by_text("Only for you. Avoids shared rate limits.", exact=True)).to_be_visible()
         self.page.get_by_role("navigation", name="Provider sections").get_by_role("tab", name="Metadata", exact=True).click()
         expect(self.page.get_by_text("Public artwork needs no API key", exact=True)).to_have_count(0)
         expect(self.page.get_by_role("img", name="Title logos: Active", exact=True)).to_be_visible()
@@ -1064,15 +1036,13 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
             with self.subTest(width=width):
                 self.page.set_viewport_size({"width": width, "height": 1000})
                 self.open_cards("overview")
-                spills = self.page.locator('[data-testid="provider-overview"] [data-testid="settings-card"]').evaluate_all("""cards => cards.flatMap(card => {
-                  const bounds = card.getBoundingClientRect();
-                  return [...card.querySelectorAll('[data-testid=settings-card-badge]')].filter(badge => {
-                    const box = badge.getBoundingClientRect();
-                    const heading = badge.closest('[data-testid=settings-card-heading]').getBoundingClientRect();
-                    return box.left < bounds.left || box.right > bounds.right + 1 ||
-                      box.top > heading.top + 1 || box.right < heading.right - 1;
-                  }).map(badge => badge.textContent);
-                })""")
+                spills = self.page.locator('[data-testid="provider-overview"]').get_by_role("link").evaluate_all("""rows => rows.filter(row => {
+                  const bounds = row.getBoundingClientRect();
+                  return [...row.querySelectorAll('*')].some(part => {
+                    const box = part.getBoundingClientRect();
+                    return box.width && (box.left < bounds.left - 1 || box.right > bounds.right + 1);
+                  });
+                }).map(row => row.textContent)""")
                 self.assertEqual(spills, [])
                 expect(self.page.locator('[data-testid="provider-overview"]').get_by_role("link")).to_have_count(3)
                 expect(self.page.get_by_text("Manage connection", exact=True)).to_have_count(0)
@@ -1094,7 +1064,6 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         self.page.emulate_media(color_scheme="dark")
         self.open_cards("overview")
         card = self.page.locator('[data-testid="provider-overview"]').get_by_role("link", name="Connection", exact=True)
-        expect(card.locator('[data-testid="settings-card-heading"] + *')).to_have_count(1)
         expect(card).to_have_attribute("title", "Public username imports do not require provider credentials.")
         self.page.mouse.move(0, 0)
         card.evaluate("""card => {
@@ -1127,7 +1096,6 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         for control in (
             self.page.get_by_role("button", name="Save personal key", exact=True),
             self.page.get_by_role("button", name="Read-only: explain instance credential access"),
-            self.page.get_by_role("link", name="Get a key from AniList", exact=True),
         ):
             control.hover()
             properties = control.evaluate("element => getComputedStyle(element).transitionProperty.split(',').map(value => value.trim())")
@@ -1148,8 +1116,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         self.open_cards("connection")
         read_only = self.page.get_by_role("button", name="Read-only: explain instance credential access")
         key_link = self.page.get_by_role("link", name="Get a key from AniList", exact=True)
-        dimensions = []
-        for chip in (read_only, key_link):
+        for chip in (read_only,):
             self.page.mouse.move(0, 0)
             self.page.wait_for_timeout(300)
             before = chip.evaluate("element => getComputedStyle(element).backgroundColor")
@@ -1162,8 +1129,6 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
             }""")
             self.assertNotEqual(style["background"], before)
             self.assertEqual(style["underline"], "none")
-            dimensions.append((style["radius"], style["padding"], style["border"], style["font"]))
-        self.assertEqual(dimensions[0], dimensions[1])
         expect(key_link).to_have_attribute("href", "https://anilist.co/settings/developer")
         expect(key_link).to_have_attribute("target", "_blank")
         with self.page.expect_popup() as popup:

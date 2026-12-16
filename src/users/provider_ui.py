@@ -493,7 +493,7 @@ def directory_page(context, request):
             "openLabel": _("Open %(name)s") % {"name": item["label"]},
         } for item in context["providers"]],
         "labels": {text: _(text) for text in (
-            "Providers", "Run guided setup", "Find services and their available settings.",
+            "Run guided setup", "Capabilities", "Media types",
             "Search providers", "Search providers...", "Filter by capability", "Filter by media type",
             "No providers match these filters.", "Could not load providers. Try again.", "Retry",
             "Could not update the pinned provider. Try again.",
@@ -831,9 +831,9 @@ def anilist_activity(user, page=1, *, all_sources=False, activity=None):
 
 CREDENTIAL_LABELS = (
     "Provider credentials", "Get a key from {name}", "Get a key", "Instance credentials", "Public API", "Editable", "Read-only",
-    "Read-only: explain instance credential access", "These credentials are shared across the instance.", "(optional)",
+    "Read-only: explain instance credential access", "Shared by everyone. Blank keeps the fallback.", "(optional)",
     "Environment", "Bundled default", "Stored", "Not set", "Leave a field blank to keep the current fallback.", "Save",
-    "Remove stored credentials", "Personal credentials", "Your key may avoid shared instance or bundled rate limits.", "Your",
+    "Remove stored credentials", "Personal credentials", "Only for you. Avoids shared rate limits.", "Your",
     "Save personal key", "Make this the default provider for", "Close", "Instance credential access",
 )
 CREDENTIAL_ACCESS_LABELS = (
@@ -989,7 +989,7 @@ def provider_page(request, provider, tab, credential_context=None):
             "The default cannot be changed. Imported titles keep their original source.",
             "This provider supplies metadata for its imported items; library defaults apply to new searches.",
             "This provider adds metadata alongside the primary source; it does not replace it.",
-            "This provider has no additional settings.", "Inactive",
+            "No additional settings", "Inactive",
             "Existing entries on another provider or format", "Moving preserves history when supported; entries that cannot be moved safely are left unchanged.",
             "Converting rebuilds entries. Moving to MyAnimeList drops per-episode history; unsafe conversions are left unchanged.",
             "Move existing shows", "Convert existing anime", "Route TMDB requests through an HTTP or SOCKS5 proxy. Leave blank and save to remove it.",
@@ -1029,7 +1029,7 @@ def _labels():
         "Read-only: explain instance credential access": _("Read-only: explain instance credential access"),
         "Instance credential access": _("Instance credential access"),
         "Close": _("Close"),
-        "These credentials are shared across the instance.": _("These credentials are shared across the instance."),
+        "Shared by everyone. Blank keeps the fallback.": _("Shared by everyone. Blank keeps the fallback."),
         "Environment": _("Environment"),
         "Stored": _("Stored"),
         "Not set": _("Not set"),
@@ -1037,7 +1037,7 @@ def _labels():
         "Remove stored credentials": _("Remove stored credentials"),
         "Your": _("Your"),
         "Save personal key": _("Save personal key"),
-        "Your key may avoid shared instance or bundled rate limits.": _("Your key may avoid shared instance or bundled rate limits."),
+        "Only for you. Avoids shared rate limits.": _("Only for you. Avoids shared rate limits."),
         "Leave a field blank to keep the current fallback.": _("Leave a field blank to keep the current fallback."),
         "Saved: enter a new value to replace": _("Saved: enter a new value to replace"),
         "Only superusers can change instance-wide credentials. Values set in the environment are read-only here and take precedence over stored credentials.": _("Only superusers can change instance-wide credentials. Values set in the environment are read-only here and take precedence over stored credentials."),
