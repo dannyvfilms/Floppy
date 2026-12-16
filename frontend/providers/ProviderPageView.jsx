@@ -158,11 +158,9 @@ function ProviderPageBody({ model, draft, slots, colors }) {
     if (url) onNavigate?.(url, item);
   }
 
-  return <View testID="provider-page" style={[serverOwned ? styles.content : styles.page, !serverOwned && {
-    backgroundColor: colors.background,
-    borderRadius: colors.radius,
-    padding: 24,
-  }]}>
+  // No surface here (L-SURFACE): each section below paints its own, and the
+  // tabs sit on the page, outside the content they switch (L-NAV).
+  return <View testID="provider-page" style={serverOwned ? styles.content : styles.page}>
     <View style={styles.identity}>
       <View style={styles.titleRow}>
         <View style={styles.name}>
@@ -182,7 +180,7 @@ function ProviderPageBody({ model, draft, slots, colors }) {
 
     <View role="navigation" accessibilityLabel={t('Provider sections')}>
       <Tabs items={tabs} selected={model.tab} label={t('Provider sections')}
-        palette={{ ...colors, accent: colors.link || colors.accent }}
+        palette={{ ...colors, accent: colors.link || colors.accent }} hintColor={colors.page}
         onSelect={onNavigate ? selectTab : undefined} />
     </View>
 

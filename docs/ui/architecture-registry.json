@@ -3297,6 +3297,26 @@
         }
       }
     },
+    "frontend/providers/ProviderSendView.jsx": {
+      "components": [
+        "ProviderSendView"
+      ],
+      "register": "SET-PROVIDERS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Chromium, 1280 and 390 px, dark: setup, review, confirm and result against a fake Plex; no console errors or sideways scroll."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "iPhone 16 simulator, Expo Go, light: setup, review, system confirm alert and result against a fake Plex."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not verified."
+        }
+      }
+    },
     "frontend/providers/ProviderPageView.jsx": {
       "components": [
         "ProviderPageView"

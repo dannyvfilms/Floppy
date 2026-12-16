@@ -118,6 +118,7 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
       onSaveProxy={write(proxyUrl => transport.metadataAction(slug, { action: 'proxy', proxyUrl }))}
       onTest={write(() => transport.test(slug))}
       onSync={write(() => transport.sync(slug))}
+      onSendStep={(step, values) => transport.sendStep(slug, step, values)}
       onImport={write(form => transport.importNow(slug, form))}
       onDeleteSchedule={write(taskName => transport.deleteSchedule(slug, taskName))} />
   </SettingsSurface>;

@@ -4,17 +4,19 @@ import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
 
+from app.migration_operations import CreateModelIfNotExists
+
 
 class Migration(migrations.Migration):
 
     dependencies = [
         ("app", "0015_customlist_listitem_squashed_0021_alter_item_media_type"),
-        ("integrations", "0074_importrun_status_source_index"),
+        ("integrations", "0075_plex_watched_push"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
-        migrations.CreateModel(
+        CreateModelIfNotExists(
             name="NetflixPendingRow",
             fields=[
                 (
