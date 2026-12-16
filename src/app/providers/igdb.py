@@ -490,7 +490,7 @@ def game(media_id):
             "Non-numeric IDs cannot be looked up directly on IGDB."
         )
         raise ValueError(message)
-    cache_key = f"{Sources.IGDB.value}_{MediaTypes.GAME.value}_v5_{media_id}"
+    cache_key = f"{Sources.IGDB.value}_{MediaTypes.GAME.value}_v6_{media_id}"
     data = cache.get(cache_key)
     if data is None:
         access_token = get_access_token()
@@ -499,11 +499,13 @@ def game(media_id):
             "fields name,cover.image_id,artworks.image_id,screenshots.image_id,"
             "url,summary,game_type,first_release_date,"
             "rating,rating_count,aggregated_rating,aggregated_rating_count,"
-            "genres.name,themes.name,platforms.name,"
+            "genres.name,themes.name,platforms.name,keywords.name,"
             "franchise.id,franchise.name,franchises.id,franchises.name,"
             "collection.id,collection.name,collections.id,collections.name,"
             "involved_companies.company.id,involved_companies.company.name,"
             "involved_companies.company.logo.image_id,"
+            "involved_companies.developer,involved_companies.publisher,"
+            "involved_companies.porting,involved_companies.supporting,"
             "parent_game.name,parent_game.cover.image_id,"
             "remasters.name,remasters.cover.image_id,"
             "remakes.name,remakes.cover.image_id,"
@@ -561,6 +563,9 @@ def game(media_id):
             "image": get_image_url(response),
             "synopsis": response.get("summary", "No synopsis available."),
             "genres": get_list(response, "genres"),
+            # IGDB keywords are community-supplied tags, kept apart from a
+            # person's own Tags like every provider keyword.
+            "provider_keywords": get_keywords(response),
             "score": get_score(response),
             "score_count": response.get("aggregated_rating_count"),
             "igdb_user_rating": get_user_rating(response),
@@ -1068,6 +1073,33 @@ def get_list(response, field):
         return None
 
 
+MAX_KEYWORDS = 50
+
+
+def get_keywords(response):
+    """Return IGDB's community keywords, trimmed and without repeats."""
+    seen = set()
+    keywords = []
+    for name in get_list(response, "keywords") or []:
+        text = " ".join(str(name).split())
+        if text and text.casefold() not in seen:
+            seen.add(text.casefold())
+            keywords.append(text)
+    return keywords[:MAX_KEYWORDS]
+
+
+def get_company_role(company_entry):
+    """Return the one role a credit plays: developer, publisher, porting or supporting.
+
+    A company that both develops and publishes is a developer. An entry that
+    states no flag has an empty role, meaning IGDB did not say.
+    """
+    for role in ("developer", "publisher", "porting", "supporting"):
+        if company_entry.get(role) is True:
+            return role
+    return ""
+
+
 def get_company_logo_url(logo):
     """Return a normalized company logo URL for IGDB company rows."""
     if not isinstance(logo, dict):
@@ -1108,6 +1140,7 @@ def get_companies_full(response):
                 "name": company_name,
                 "logo": get_company_logo_url(company.get("logo")),
                 "sort_order": index,
+                "role": get_company_role(company_entry),
             },
         )
 

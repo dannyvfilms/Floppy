@@ -16,6 +16,7 @@ from app.statistics_trends import (
     build_periods,
     export_media_story_snapshot,
     format_observation_text,
+    playback_confirmed_share,
     refresh_media_story,
     replay_media_story_snapshot,
 )
@@ -154,6 +155,14 @@ class MediaStoryCase(SimpleTestCase):
                 },
             ),
             patch("app.statistics_trends._read_authors", return_value=({}, {})),
+            patch(
+                "app.statistics_trends.youtube_game_inference.associated_game_franchises",
+                return_value={},
+            ),
+            patch("app.statistics_trends._read_video_playback", return_value={}),
+            patch("app.statistics_trends._read_video_topics", return_value={}),
+            patch("app.statistics_trends._read_podcast_shows", return_value={}),
+            patch("app.statistics_trends._read_album_soundtracks", return_value=set()),
             patch("app.statistics_trends._read_album_years", return_value={}),
             patch("app.statistics_trends._read_artist_countries", return_value={}),
             patch("app.statistics_trends.attach_list_art", lambda days: None),
@@ -1903,6 +1912,90 @@ class MediaStoryYearDevelopmentTests(MediaStoryCase):
         self.assertGreaterEqual(found[0]["temporal"]["activeMonths"], 6)
 
 
+class MediaStoryRecurrenceTests(MediaStoryCase):
+    """Seasonal and returning interests, from several years of months."""
+
+    _years = MediaStoryYearDevelopmentTests._years
+    _story = MediaStoryYearDevelopmentTests._story
+
+    def _candidate(self, story, period, subject):
+        found = [
+            row
+            for row in story["diagnostics"]["periods"][period]["candidates"]
+            if row["dimension"] == "genre" and row["subject"] == subject
+        ]
+        self.assertTrue(found)
+        return found[0]
+
+    def test_a_genre_that_returns_each_winter_is_seasonal(self):
+        self.make_item(1, "Drama", "movie", ["Drama"])
+        self.make_item(10, "Holiday", "movie", ["Holiday"])
+        activity = {}
+        for year in (2021, 2022, 2023, 2024):
+            for month in range(1, 13):
+                activity[date(year, month, 1)] = [
+                    {"kind": "movie", "item_id": 1, "minutes": 1200}
+                ]
+            for month in (12, 1, 2):
+                activity[date(year, month, 10)] = [
+                    {"kind": "movie", "item_id": 10, "minutes": 500}
+                ]
+
+        story = self._story(activity)
+
+        self.assertEqual(
+            self._candidate(story, 3, "Holiday")["temporal"]["pattern"], "seasonal"
+        )
+
+    def test_a_genre_back_after_unrecorded_years_is_not_returning(self):
+        from app.statistics_trends import _classify_family
+
+        candidate = {
+            "period_index": 3,
+            "dimension": "genre",
+            "subject_key": "drama",
+            "media_types": ["movie"],
+            "_relevant_series": [100.0, 0.0, 0.0, 100.0],
+        }
+        periods = [{"elapsed_days": 365}] * 4
+
+        _classify_family(candidate, periods, [50.0, 0.0, 0.0, 60.0])
+
+        self.assertFalse(candidate["_returning"])
+
+    def test_a_genre_back_after_recorded_quiet_years_is_returning(self):
+        from app.statistics_trends import _classify_family
+
+        candidate = {
+            "period_index": 3,
+            "dimension": "genre",
+            "subject_key": "drama",
+            "media_types": ["movie"],
+            "_relevant_series": [100.0, 100.0, 100.0, 100.0],
+        }
+        periods = [{"elapsed_days": 365}] * 4
+
+        _classify_family(candidate, periods, [50.0, 0.0, 0.0, 60.0])
+
+        self.assertTrue(candidate["_returning"])
+
+    def test_a_tiny_earlier_blip_is_not_a_meaningful_return(self):
+        from app.statistics_trends import _classify_family
+
+        candidate = {
+            "period_index": 3,
+            "dimension": "genre",
+            "subject_key": "drama",
+            "media_types": ["movie"],
+            "_relevant_series": [100.0, 100.0, 100.0, 100.0],
+        }
+        periods = [{"elapsed_days": 365}] * 4
+
+        _classify_family(candidate, periods, [1.0, 0.0, 0.0, 600.0])
+
+        self.assertFalse(candidate["_returning"])
+
+
 class MediaStoryRecordedHistoryTests(MediaStoryCase):
     """A thinly recorded period is a plain highlight, never a dominance claim."""
 
@@ -1987,3 +2080,55 @@ class MediaStoryConceptTests(MediaStoryCase):
             if row["dimension"] == "provider_keyword"
         }
         self.assertFalse(subjects & {"crypto", "cryptocurrencies", "digital currency"})
+
+
+class MediaStoryFranchiseTests(MediaStoryCase):
+    """Titles of one franchise or series form a shared interest across titles."""
+
+    def test_franchise_titles_group_and_a_name_in_both_lists_counts_once(self):
+        for item_id in (1, 2, 3):
+            self.make_item(item_id, f"Zelda {item_id}", "game", ["Adventure"])
+            self.items[item_id]["provider_franchise_ids"] = [{"id": "1", "name": "Zelda"}]
+            self.items[item_id]["provider_collection_name"] = "zelda"
+        for item_id in range(10, 15):
+            self.make_item(item_id, f"Other {item_id}", "game", ["Adventure"])
+        activity = {
+            date(2026, month, 1): [
+                {"kind": "game", "item_id": item_id, "minutes": 300}
+                for item_id in range(10, 15)
+            ]
+            for month in range(1, 5)
+        }
+        activity[date(2026, 3, 1)] += [
+            {"kind": "game", "item_id": item_id, "minutes": 600} for item_id in (1, 2, 3)
+        ]
+
+        story = self.story(date(2026, 1, 1), date(2026, 4, 30), activity, diagnostics=True)
+
+        rows = [
+            row
+            for row in story["diagnostics"]["periods"][2]["candidates"]
+            if row["dimension"] == "franchise" and row["subject"] == "Zelda"
+        ]
+        self.assertTrue(rows)
+        self.assertEqual(max(r["amount"]["amount"] for r in rows), 1800)
+        self.assertEqual(len(rows[0]["contributors"]), 3)
+
+
+class PlaybackConfirmedShareTests(SimpleTestCase):
+    def test_share_weights_each_video_by_its_minutes_and_how_it_was_timed(self):
+        enriched = {
+            "a": {"playback": {"observed": 1, "reported": 1, "estimated": 0}},
+            "b": {"playback": {"observed": 0, "reported": 0, "estimated": 2}},
+            "c": {},
+        }
+
+        share = playback_confirmed_share(
+            [("a", 60.0), ("b", 60.0), ("c", 600.0)], enriched
+        )
+
+        self.assertEqual(share, 0.5)
+
+    def test_no_video_plays_means_no_claim(self):
+        self.assertIsNone(playback_confirmed_share([("c", 30.0)], {"c": {}}))
+

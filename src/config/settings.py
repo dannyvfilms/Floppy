@@ -1477,6 +1477,14 @@ GOOGLE_BOOKS_API_KEY = config(
     default=secret("GOOGLE_BOOKS_API_KEY_FILE", ""),
 )
 
+# Optional YouTube Data API key. Without one, Floppy reads a video's category
+# and keywords from the watch page as before; with one it also asks the
+# official API for video topics and languages, 50 videos per request.
+YOUTUBE_API_KEY = config(
+    "YOUTUBE_API_KEY",
+    default=secret("YOUTUBE_API_KEY_FILE", ""),
+)
+
 # RapidAPI key for OpenCritic game scores. No default: the free plan's daily
 # quota belongs to one account, so every install brings its own key.
 OPENCRITIC_API_KEY = config(
@@ -2337,6 +2345,16 @@ CELERY_BEAT_SCHEDULE = {
     "backfill_youtube_game_tags": {
         "task": "Backfill YouTube game tags",
         "schedule": 60 * 30,  # 20 videos per run keeps requests to YouTube slow
+    },
+    "backfill_podcast_categories": {
+        "task": "Backfill podcast categories",
+        "schedule": 60 * 30,  # 10 feeds per run keeps requests to podcast hosts slow
+    },
+    "refresh_youtube_api_metadata": {
+        "task": "Refresh YouTube API metadata",
+        # Rows refresh at 20 days and are deleted at 30, so every 6 hours is
+        # plenty and keeps each run to a few quota units.
+        "schedule": 60 * 60 * 6,
     },
     "backfill_youtube_video_runtimes": {
         "task": "Backfill YouTube video runtimes",
