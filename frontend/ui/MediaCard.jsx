@@ -446,8 +446,11 @@ const MediaCardBody = React.memo(function MediaCardBody({
   return <View ref={cardRef} style={[styles.card, {
     width,
     backgroundColor: colors.card,
-    borderColor: model.highlighted ? (colors.accent || colors.link) : colors.border,
-    borderWidth: model.highlighted ? 2 : 1,
+    // Border width is constant: widening it for the highlight would shrink
+    // the content box (and the poster with it) by a frame on every move of
+    // the highlight, which the web card avoids with an overlay ring.
+    borderColor: colors.border,
+    borderWidth: 1,
   }, style]}
     onPointerEnter={event => {
       if (event?.nativeEvent?.pointerType === 'mouse' && (shownActions || model.hoverMetadata) && !activeSelection?.active) setReveal(true);
@@ -487,6 +490,10 @@ const MediaCardBody = React.memo(function MediaCardBody({
           ? { top: 0, height: width / (Number(model.aspectRatio) || ASPECT[model.shape] || ASPECT.poster) }
           : { top: 0, aspectRatio: Number(model.aspectRatio) || ASPECT[model.shape] || ASPECT.poster }} /> : null}
     </View>
+    {/* Highlight ring, drawn over the card like the web card's: an outline
+        on the card itself would resize the artwork when it moves. */}
+    {model.highlighted ? <View pointerEvents="none" accessible={false}
+      style={[styles.highlightRing, { borderColor: colors.accent || colors.link }]} /> : null}
   </View>;
 });
 
@@ -528,6 +535,10 @@ export const MediaCard = React.memo(function MediaCard(props) {
 
 const styles = StyleSheet.create({
   card: { position: 'relative', borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
+  highlightRing: {
+    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+    borderWidth: 2, borderRadius: 8, zIndex: 30,
+  },
   artworkWrap: { position: 'relative' },
   artworkStage: { position: 'relative' },
   chipLayer: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 12 },
