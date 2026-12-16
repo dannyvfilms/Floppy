@@ -31,6 +31,10 @@ class VideoGameTag(models.Model):
     # YouTube's own game id (a channel-style `UC...` browse id), stable across videos.
     game_id = models.CharField(max_length=64, blank=True, default="", db_index=True)
     release_year = models.CharField(max_length=8, blank=True, default="")
+    # Every game the video's own panel listed (title, id, year), in page order.
+    # game_title above is the first of them; more than one is a conflict that
+    # automatic association must not resolve by guessing.
+    game_signals = models.JSONField(default=list, blank=True)
     # Null predates runtime collection. Zero means YouTube supplied no runtime.
     runtime_seconds = models.PositiveIntegerField(null=True, blank=True)
     content_format = models.CharField(max_length=16, blank=True, default="")
@@ -73,6 +77,19 @@ class VideoGameLink(models.Model):
     game_item = models.ForeignKey(
         Item, null=True, blank=True, on_delete=models.CASCADE, related_name="+"
     )
+    class Source(models.TextChoices):
+        """Who chose the game."""
+
+        MANUAL = "manual", "Manual"
+        INFERRED = "inferred", "Inferred from the series"
+
+    # An inferred link is a suggestion the viewer can replace or unlink. It is
+    # never evidence for another inference.
+    source = models.CharField(
+        max_length=16, choices=Source.choices, default=Source.MANUAL
+    )
+    # How many distinct explicitly tagged videos of the series agreed.
+    evidence_count = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

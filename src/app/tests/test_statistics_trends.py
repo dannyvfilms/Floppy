@@ -154,6 +154,10 @@ class MediaStoryCase(SimpleTestCase):
                 },
             ),
             patch("app.statistics_trends._read_authors", return_value=({}, {})),
+            patch(
+                "app.statistics_trends.youtube_game_inference.associated_game_franchises",
+                return_value={},
+            ),
             patch("app.statistics_trends._read_album_years", return_value={}),
             patch("app.statistics_trends._read_artist_countries", return_value={}),
             patch("app.statistics_trends.attach_list_art", lambda days: None),

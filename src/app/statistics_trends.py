@@ -34,6 +34,7 @@ from django.utils.translation import gettext, ngettext
 from app import media_concepts
 from app.history_artwork import attach_list_art
 from app.models import MediaTypes
+from app.services import youtube_game_inference
 from app.statistics_baselines import (
     baseline_sets,
     combine_scores,
@@ -220,6 +221,7 @@ TREND_CONFIG = {
     "cross_media_combined_dimensions": (
         "provider_keyword",
         "game_theme",
+        "franchise",
         "genre",
         "tag",
         "artist",
@@ -840,6 +842,16 @@ def _enrich_activities(user, period_buckets):
         else ({}, defaultdict(list))
     )
     studios = _read_studios(list(item_ids)) if item_ids and user is not None else {}
+    video_ids = [
+        activity["item_id"]
+        for activity in identities.values()
+        if activity.get("item_id") and activity["kind"] == "video"
+    ]
+    video_games = (
+        youtube_game_inference.associated_game_franchises(user.pk, video_ids)
+        if video_ids and user is not None
+        else {}
+    )
     reading_ids = list(
         {
             activity["item_id"]
@@ -944,7 +956,9 @@ def _enrich_activities(user, period_buckets):
                     authors.get(item["id"], []) if kind in READING_KINDS else []
                 )
                 row["keywords"] = _name_list(item.get("provider_keywords"))
-                row["franchises"] = _franchise_names(item)
+                row["franchises"] = _franchise_names(item) or video_games.get(
+                    item["id"], []
+                )
                 row["themes"] = _name_list(item.get("themes"))
                 row["platforms"] = _name_list(item.get("platforms"))
                 if kind == "game" and len(row["platforms"]) != 1:
