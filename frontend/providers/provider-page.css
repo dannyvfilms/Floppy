@@ -23,6 +23,16 @@
 .provider-page :where(a) {
   transition-property: background-color, border-color, color, box-shadow;
 }
+.provider-overview-list { padding: 0 1rem; border: 1px solid var(--color-surface-border); border-radius: .5rem; background: var(--color-surface); }
+.provider-page a.provider-overview-row { display: flex; align-items: center; gap: .75rem; min-height: 50px; padding: .5rem 0; color: var(--color-text); text-decoration: none; }
+.provider-overview-row + .provider-overview-row { border-top: 1px solid var(--color-surface-border); }
+.provider-overview-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin-right: auto; }
+.provider-overview-text > span { font-size: 1rem; }
+.provider-overview-text > small { font-size: 14px; color: var(--color-text-muted); }
+.provider-overview-badge { border: 1px solid var(--color-surface-border); border-radius: 9999px; padding: 2px 8px; font-size: 12px; color: var(--color-text-secondary); }
+.provider-overview-text > .provider-overview-state { color: var(--color-text-secondary); }
+.provider-overview-row.is-warning .provider-overview-text > .provider-overview-state { color: var(--color-warning-text); }
+.provider-overview-chevron { color: var(--color-text-muted); }
 .provider-name { display: flex; align-items: center; gap: .75rem; }
 .provider-name img { width: 2rem; height: 2rem; object-fit: contain; }
 .provider-identity { min-width: 0; }
