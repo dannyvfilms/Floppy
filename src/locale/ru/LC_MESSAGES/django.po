@@ -24605,3 +24605,242 @@ msgstr[2] "видео"
 #, python-format
 msgid "Reorder %(name)s"
 msgstr "Изменить положение раздела «%(name)s»"
+
+#: integrations/plex_push_views.py:54 integrations/plex_push_views.py:81
+#: integrations/plex_push_views.py:162 integrations/tasks/_plex_push.py:47
+msgid "Connect Plex first."
+msgstr "Сначала подключите Plex."
+
+#: integrations/plex_push_views.py:58 integrations/plex_push_views.py:170
+msgid "A check or send is already running. Wait for it to finish."
+msgstr "Уже идёт проверка или отправка. Дождитесь её завершения."
+
+#: integrations/plex_push_views.py:85
+msgid "Plex rejected the saved token. Reconnect Plex."
+msgstr "Plex отклонил сохранённый токен. Подключите Plex заново."
+
+#: integrations/plex_push_views.py:88 integrations/plex_watched_push.py:80
+msgid "Plex could not be reached. Try again."
+msgstr "Не удалось подключиться к Plex. Попробуйте ещё раз."
+
+#: integrations/plex_push_views.py:159
+msgid "Tick at least one item."
+msgstr "Выберите хотя бы одну запись."
+
+#: integrations/plex_push_views.py:213
+msgid "The send could not be started. Try again."
+msgstr "Не удалось начать отправку. Попробуйте ещё раз."
+
+#: integrations/plex_push_views.py:235
+msgid "The send stopped without finishing. Check again to see what is left."
+msgstr ""
+"Отправка прервалась. Повторите проверку, чтобы узнать, что осталось "
+"отправить."
+
+#: integrations/plex_watched_push.py:79
+msgid "Plex refused access. Check the PIN, or reconnect Plex."
+msgstr "Plex отказал в доступе. Проверьте ПИН-код или подключите Plex заново."
+
+#: integrations/plex_watched_push.py:149
+msgid "That Plex user is not part of this account's Plex Home"
+msgstr "Этот пользователь не входит в группу Plex Home вашей учётной записи."
+
+#: integrations/plex_watched_push.py:156
+msgid "That Plex server is not owned by this account"
+msgstr "Этот сервер Plex принадлежит другой учётной записи."
+
+#: integrations/plex_watched_push.py:162
+#, python-format
+msgid "%(name)s needs their Plex PIN"
+msgstr "Введите ПИН-код Plex для пользователя «%(name)s»."
+
+#: integrations/plex_watched_push.py:177
+#, python-format
+msgid "%(name)s has no access to %(server)s"
+msgstr "У пользователя «%(name)s» нет доступа к серверу «%(server)s»."
+
+#: integrations/plex_watched_push.py:185
+msgid "Refresh your Plex libraries in Floppy first"
+msgstr "Сначала обновите библиотеки Plex в Floppy."
+
+#: integrations/plex_watched_push.py:266
+msgid "No longer found in Plex"
+msgstr "Запись больше не найдена в Plex"
+
+#: integrations/plex_watched_push.py:272
+msgid "Already watched in Plex"
+msgstr "Уже отмечено как просмотренное в Plex"
+
+#: integrations/plex_watched_push.py:300
+msgid "Sent, but not read back: the send ran out of time"
+msgstr "Отправлено, но время ожидания истекло до проверки результата"
+
+#: integrations/plex_watched_push.py:308
+msgid "Sent, but Plex does not show it as watched"
+msgstr "Отправлено, но в Plex нет отметки о просмотре"
+
+#: integrations/plex_watched_push.py:322
+msgid "Plex refused access. Nothing after this item was sent."
+msgstr "Plex отказал в доступе. Отправка остановлена на этой записи."
+
+#: integrations/plex_watched_push.py:326
+msgid "Plex stopped responding. Nothing after this item was sent."
+msgstr "Plex перестал отвечать. Отправка остановлена на этой записи."
+
+#: integrations/plex_watched_push.py:330 integrations/plex_watched_push.py:341
+#: integrations/tasks/_plex_push.py:86
+msgid "The send ran out of time. Check again to send the rest."
+msgstr ""
+"Время отправки истекло. Повторите проверку, чтобы отправить остальные "
+"записи."
+
+#: integrations/plex_watched_push.py:347
+msgid "Not checked again: the send stopped"
+msgstr "Повторная проверка не выполнена — отправка прервалась"
+
+#: integrations/plex_watched_push.py:599
+msgid "Anime or custom episode order: numbering may differ"
+msgstr ""
+"В аниме и сериалах с нестандартным порядком серий нумерация может отличаться"
+
+#: integrations/plex_watched_push.py:635
+msgid "Episode titles differ between Floppy and Plex"
+msgstr "Название серии в Floppy и Plex различается"
+
+#: integrations/tasks/_plex_push.py:91
+msgid "The send failed. Check again to see what is left."
+msgstr ""
+"При отправке произошла ошибка. Повторите проверку, чтобы узнать, что "
+"осталось отправить."
+
+#: templates/users/providers/content_legacy.html:20
+msgid "Reload the page to send watched history."
+msgstr "Обновите страницу, чтобы отправить историю просмотров."
+
+#: users/provider_ui.py:900
+#, python-format
+msgid "Send watched to %(name)s"
+msgstr "Отправить историю просмотров в %(name)s"
+
+#: users/provider_ui.py:902
+#, python-format
+msgid ""
+"Marks what you watched in Floppy as watched in %(name)s. Nothing is ever "
+"marked unwatched."
+msgstr ""
+"Отметки о просмотре из Floppy появятся в %(name)s. Все имеющиеся отметки "
+"сохранятся."
+
+#: users/provider_ui.py:905
+#, python-format
+msgid "Contacting %(name)s"
+msgstr "Подключение к %(name)s…"
+
+#: users/provider_ui.py:907
+msgid "Server"
+msgstr "Сервер"
+
+#: users/provider_ui.py:908
+msgid "PIN"
+msgstr "ПИН-код"
+
+#: users/provider_ui.py:909
+msgid "Needed for a Home user who has one."
+msgstr "ПИН-код нужен, если он задан для этого пользователя Plex Home."
+
+#: users/provider_ui.py:912
+#, python-format
+msgid "Reading %(name)s. A large library can take a minute."
+msgstr ""
+"Получаем данные из %(name)s. Для большой библиотеки это может занять около "
+"минуты."
+
+#: users/provider_ui.py:913
+msgid "No users or servers owned by this account were found."
+msgstr ""
+"У этой учётной записи не найдено пользователей или собственных серверов."
+
+#: users/provider_ui.py:914
+msgid "To mark watched"
+msgstr "Будут отмечены как просмотренные"
+
+#: users/provider_ui.py:915
+msgid "Already watched"
+msgstr "Уже просмотрено"
+
+#: users/provider_ui.py:916
+msgid "Ignored by you"
+msgstr "Вы пропустили"
+
+#: users/provider_ui.py:919
+msgid "Select none"
+msgstr "Снять выделение"
+
+#: users/provider_ui.py:921
+msgid "In Floppy"
+msgstr "В Floppy"
+
+#: users/provider_ui.py:922
+#, python-format
+msgid "%(name)s records today as the watch date."
+msgstr "В %(name)s датой просмотра станет сегодняшний день."
+
+#: users/provider_ui.py:923
+msgid "Could not read"
+msgstr "Не удалось прочитать"
+
+#: users/provider_ui.py:924
+msgid "Left alone"
+msgstr "Без изменений"
+
+#: users/provider_ui.py:925
+#, python-format
+msgid "%(name)s already agrees with Floppy."
+msgstr "История просмотров в %(name)s и Floppy уже совпадает."
+
+#: users/provider_ui.py:926
+#, python-brace-format
+msgid "Mark {count} as watched"
+msgstr "Отметить как просмотренное ({count})"
+
+#: users/provider_ui.py:927
+msgid "Mark as watched?"
+msgstr "Отметить как просмотренное?"
+
+#: users/provider_ui.py:929
+#, python-format, python-brace-format
+msgid ""
+"Mark {count} items as watched in %(name)s for {user}. Floppy cannot undo "
+"this."
+msgstr ""
+"В %(name)s у пользователя «{user}» появятся отметки о просмотре выбранных "
+"записей ({count}). Отменить это действие в Floppy нельзя."
+
+#: users/provider_ui.py:934
+msgid "Change user or server"
+msgstr "Сменить пользователя или сервер"
+
+#: users/provider_ui.py:935
+#, python-brace-format
+msgid "Sending {current} of {total}"
+msgstr "Отправка — {current} из {total}"
+
+#: users/provider_ui.py:936
+msgid "You can leave this page. The send carries on."
+msgstr "Можно закрыть страницу. Отправка продолжится в фоне."
+
+#: users/provider_ui.py:937
+msgid "Marked watched"
+msgstr "Отметки о просмотре добавлены"
+
+#: users/provider_ui.py:938
+msgid "Not sent"
+msgstr "Не отправлено"
+
+#: users/provider_ui.py:939
+msgid "Changed since the check"
+msgstr "Изменилось после проверки"
+
+#: users/provider_ui.py:940
+msgid "Check again"
+msgstr "Проверить ещё раз"
