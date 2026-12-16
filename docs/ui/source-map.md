@@ -199,12 +199,6 @@ Portable Button presentation also supports opt-in palette sizing for native prov
 - `frontend/ui/Button.native.jsx`
 - `frontend/ui/Button.web.jsx`
 
-- `frontend/ui/BulkActionBar.web.jsx` and `frontend/ui/BulkActionBar.native.jsx`
-  use `uiCount` for the item selection message.
-- `frontend/settings/HomeScreenEditor.jsx` uses `TextField` for list search.
-  The editor owns the query, focus changes and suggestion selection.
-- `frontend/ui/mountStatisticsSummary.jsx` localizes combined counts and weekdays
-  after `statisticsSummaryMerge.mjs` calculates the selected totals.
 - `frontend/ui/mountSettingsField.jsx` and `src/templates/users/components/settings_field.html`
   (settings and provider form controls, with form values owned by Django)
 - `src/users/templatetags/ui_tags.py` (Django button, settings field and credential fallbacks)
@@ -1148,6 +1142,7 @@ Status: `Partial / coexisting`
 Status: `Web Migrated`
 
 - `frontend/settings/HomeScreenEditor.jsx` (web and Expo): one flat, globally ordered row list (#2356) — no media-type sections. Add Row / Add List are page-level; creation chooses the media type (then row kind) in the menu. Each row shows its media-type label; label colours live in a "Label colors" block. `homeScreenModel.savePayload(rows)` emits the flat list, and `newRow` stamps the chosen `media_type`.
+  List search uses `TextField`. The editor owns the query, focus changes and suggestion selection.
 - `frontend/settings/homeScreenModel.js`
 - `frontend/settings/HomeReorderList.jsx`, `frontend/settings/HomeReorderList.web.jsx`, `frontend/settings/HomeReorderList.native.jsx`
 - `frontend/settings/HomeColorInput.jsx`, `frontend/settings/HomeColorInput.web.jsx`, `frontend/settings/HomeColorInput.native.jsx`
@@ -1586,8 +1581,8 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/ArtworkImage.web.jsx`
 - `frontend/ui/Badge.jsx`
 - `frontend/ui/BadgeTheme.web.jsx`
-- `frontend/ui/BulkActionBar.native.jsx`
-- `frontend/ui/BulkActionBar.web.jsx`
+- `frontend/ui/BulkActionBar.native.jsx` uses `uiCount` for the item selection message.
+- `frontend/ui/BulkActionBar.web.jsx` uses `uiCount` for the item selection message.
 - `frontend/ui/BulkEpisodeForm.jsx`
 - `frontend/ui/BulkJobDock.native.jsx`
 - `frontend/ui/BulkJobDock.web.jsx`
@@ -1784,7 +1779,8 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/mountSearchResults.jsx`
 - `frontend/ui/mountShell.jsx`
 - `frontend/ui/mountStatisticsSections.jsx`
-- `frontend/ui/mountStatisticsSummary.jsx`
+- `frontend/ui/mountStatisticsSummary.jsx` localizes combined counts and weekdays
+  after `statisticsSummaryMerge.mjs` calculates the selected totals.
 - `frontend/ui/mountStremioConfig.jsx`
 - `frontend/ui/mountTags.jsx`
 - `frontend/ui/mountTrackForm.jsx`
