@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
-import { TextField } from '../ui/TextField';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
-import { SettingsCard } from '../settings/SettingsCard';
+import { GroupNote, GroupedRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 
 const USERNAME_LABELS = {
   mal: 'MyAnimeList Username',
@@ -87,50 +86,35 @@ export function ProviderImportPanel({
     }
   }
 
-  const sections = [];
-  if (connection.canSync) {
-    sections.push(<SettingsCard key="sync" title={copy.syncTitle} palette={palette}>
-      <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.syncCopy}</Text>
-      <View style={styles.row}>
-        <Button label={pending === 'sync' ? copy.syncing : copy.syncAction} busy={pending === 'sync'}
-          disabled={!!pending} onPress={() => run('sync', () => onSync?.())} palette={buttonPalette} />
-      </View>
-    </SettingsCard>);
-  }
-  if (connection.canSchedule) {
-    sections.push(<SettingsCard key="import" title={copy.importTitle} palette={palette}>
-      <TextField id="import-username" name="user" label={USERNAME_LABELS[slug] || 'Username'}
-        value={username} onChangeText={setUsername} palette={palette} />
-      <View style={styles.row}>
-        <Button label={pending === 'import' ? copy.starting : copy.start} busy={pending === 'import'}
-          disabled={!!pending || !form.username.trim()} onPress={() => run('import', () => onImport?.(form))}
-          palette={buttonPalette} />
-      </View>
-    </SettingsCard>);
-  }
-  if (!sections.length) {
-    if (!hasFileImport) sections.push(<Text key="none" style={[styles.copy, { color: palette.textMuted }]}>{copy.unavailable}</Text>);
-  }
+  const unavailable = !connection.canSync && !connection.canSchedule && !hasFileImport;
 
   return <View testID="provider-import-panel" style={styles.stack}>
-    {sections}
-    {notice ? <Text accessibilityLiveRegion="polite" style={[styles.copy, { color: palette.success }]}>{notice}</Text> : null}
-    {error ? <Text accessibilityRole="alert" style={[styles.copy, { color: palette.danger }]}>{error}</Text> : null}
-    {connection.canSchedule || schedules.length ? <SettingsCard title={copy.scheduleTitle} palette={palette}>
-      {schedules.length ? schedules.map(row => <View key={row.task_name} style={styles.schedule}>
-        <View style={styles.scheduleCopy}>
-          <Text style={[styles.title, { color: palette.text }]} numberOfLines={2}>
-            {[row.source, row.username].filter(Boolean).join(' · ') || row.task_name}
-          </Text>
-          <Text style={[styles.copy, { color: palette.textMuted }]}>
-            {[row.frequency, row.next_run ? `${copy.nextRun}: ${formatWhen(row.next_run)}` : '',
-              row.last_run ? `${copy.lastRun}: ${formatWhen(row.last_run)}` : ''].filter(Boolean).join(' · ')}
-          </Text>
-        </View>
-        <Button label={copy.deleteSchedule} tone="danger-solid" disabled={!!pending}
-          onPress={() => setDeleteTarget(row)} palette={buttonPalette} />
-      </View>) : <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.noSchedules}</Text>}
-    </SettingsCard> : null}
+    {connection.canSync ? <View style={styles.section}>
+      <RowGroup title={copy.syncTitle} palette={palette} note={copy.syncCopy} />
+      <Button label={pending === 'sync' ? copy.syncing : copy.syncAction} busy={pending === 'sync'} width="full"
+        disabled={!!pending} onPress={() => run('sync', () => onSync?.())} palette={buttonPalette} />
+    </View> : null}
+    {connection.canSchedule ? <View style={styles.section}>
+      <RowGroup title={copy.importTitle} palette={palette}>
+        <GroupedTextRow id="import-username" label={USERNAME_LABELS[slug] || 'Username'} autoComplete="off"
+          autoCapitalize="none" value={username} onChangeText={setUsername} palette={palette} />
+      </RowGroup>
+      <Button label={pending === 'import' ? copy.starting : copy.start} busy={pending === 'import'} width="full"
+        disabled={!!pending || !form.username.trim()} onPress={() => run('import', () => onImport?.(form))}
+        palette={buttonPalette} />
+    </View> : null}
+    {unavailable ? <GroupNote palette={palette}>{copy.unavailable}</GroupNote> : null}
+    {notice ? <GroupNote tone="success" palette={palette}>{notice}</GroupNote> : null}
+    {error ? <GroupNote tone="danger" palette={palette}>{error}</GroupNote> : null}
+    {connection.canSchedule || schedules.length ? <RowGroup title={copy.scheduleTitle} palette={palette}>
+      {schedules.length ? schedules.map(row => <GroupedRow key={row.task_name} multiline palette={palette}
+        label={[row.source, row.username].filter(Boolean).join(' · ') || row.task_name}
+        detail={[row.frequency, row.next_run ? `${copy.nextRun}: ${formatWhen(row.next_run)}` : '',
+          row.last_run ? `${copy.lastRun}: ${formatWhen(row.last_run)}` : ''].filter(Boolean).join(' · ')}
+        accessory={<Button label={copy.deleteSchedule} tone="danger-solid" size="sm" disabled={!!pending}
+          onPress={() => setDeleteTarget(row)} palette={buttonPalette} />} />)
+        : <GroupedRow key="none" label={copy.noSchedules} multiline palette={palette} />}
+    </RowGroup> : null}
     <ConfirmDialog visible={!!deleteTarget} title={copy.deleteTitle} message={copy.deleteMessage}
       confirmLabel={copy.deleteSchedule} cancelLabel={copy.keep} busy={pending === 'delete'}
       palette={palette} buttonPalette={buttonPalette}
@@ -147,27 +131,20 @@ export function ProviderImportPanel({
 export function ProviderActivityList({ activity = [], schedules = [], labels, palette = {} }) {
   const copy = { ...DEFAULT_LABELS, ...(labels || {}) };
   return <View testID="provider-activity-list" style={styles.stack}>
-    <SettingsCard title={copy.activityTitle} palette={palette}>
-      {activity.length ? activity.map((row, index) => <View key={`${row.date}-${index}`} style={styles.activity}>
-        <Text style={[styles.title, { color: palette.text }]}>{row.status}</Text>
-        <Text style={[styles.copy, { color: palette.textMuted }]}>{formatWhen(row.date)}</Text>
-        {row.summary ? <Text style={[styles.copy, { color: palette.textSecondary }]}>{row.summary}</Text> : null}
-      </View>) : <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.noActivity}</Text>}
-    </SettingsCard>
-    {schedules.length ? <SettingsCard title={copy.scheduleTitle} palette={palette}>
-      {schedules.map(row => <Text key={row.task_name} style={[styles.copy, { color: palette.textSecondary }]}>
-        {[row.username, row.frequency, row.next_run ? formatWhen(row.next_run) : ''].filter(Boolean).join(' · ')}
-      </Text>)}
-    </SettingsCard> : null}
+    <RowGroup title={copy.activityTitle} palette={palette}>
+      {activity.length ? activity.map((row, index) => <GroupedRow key={`${row.date}-${index}`} multiline palette={palette}
+        label={row.status} detail={[formatWhen(row.date), row.summary].filter(Boolean).join(' · ')} />)
+        : <GroupedRow key="none" label={copy.noActivity} multiline palette={palette} />}
+    </RowGroup>
+    {schedules.length ? <RowGroup title={copy.scheduleTitle} palette={palette}>
+      {schedules.map(row => <GroupedRow key={row.task_name} multiline palette={palette}
+        label={[row.username, row.frequency].filter(Boolean).join(' · ') || row.task_name}
+        detail={row.next_run ? formatWhen(row.next_run) : undefined} />)}
+    </RowGroup> : null}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: 12 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  copy: { fontSize: 13, lineHeight: 19 },
-  title: { fontSize: 14, fontWeight: '600', lineHeight: 20 },
-  schedule: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  scheduleCopy: { flexShrink: 1, flexGrow: 1, minWidth: 160, gap: 2 },
-  activity: { gap: 2, paddingVertical: 4 },
+  stack: { gap: 16, minWidth: 0 },
+  section: { gap: 10 },
 });

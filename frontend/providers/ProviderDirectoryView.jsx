@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Button } from '../ui/Button';
 import { Icon, SearchIcon } from '../ui/Icon';
-import { CatalogCard, CatalogGrid } from '../ui/controls/Catalog';
+import { GroupedRow, RowGroup } from '../ui/GroupedRows';
+import { StatusMark } from '../ui/controls/Catalog';
+import { IconButton } from '../ui/IconButton';
 import { FilterDropdown } from '../ui/controls/Menu';
 
 const DEFAULT_PALETTE = {
@@ -211,7 +213,8 @@ export function ProviderDirectoryView({
     if (item.url) onNavigate?.(item.url, item);
   }
 
-  return <View testID="provider-directory" style={[styles.container, { backgroundColor: colors.surface, borderRadius: colors.radius }]}>
+  // No surface here (L-SURFACE): the list paints its own.
+  return <View testID="provider-directory" style={styles.container}>
     <View style={styles.header}>
       <View style={styles.titleRow}>
         <View style={styles.titleGroup}>
@@ -276,25 +279,30 @@ export function ProviderDirectoryView({
     </Text> : null}
 
     <View accessibilityState={{ busy: loading }}>
-      <CatalogGrid>
-        {items.map(item => <CatalogCard key={item.slug} title={item.title} description={item.description}
-          logo={item.logo} label={item.openLabel} attention={item.attention} status={item.status}
-          pinned={Boolean(item.pinned)}
-          pinLabel={item.pinned ? (item.unpinLabel || copy.unpin) : (item.pinLabel || copy.pin)}
-          pinDisabled={Boolean(pinPending)}
-          onPin={canPin ? () => togglePin(item) : undefined}
-          onPress={typeof onOpenProvider === 'function' || typeof onNavigate === 'function'
-            ? () => openItem(item) : undefined}
-          palette={colors} />)}
-        {!items.length ? <Text accessibilityLiveRegion="polite"
-          style={[styles.empty, { color: colors.textMuted }]}>{copy.empty}</Text> : null}
-      </CatalogGrid>
+      {items.length ? <RowGroup palette={colors}>
+        {items.map(item => {
+          const open = typeof onOpenProvider === 'function' || typeof onNavigate === 'function'
+            ? () => openItem(item) : undefined;
+          return <GroupedRow key={item.slug} image={item.logo} label={item.title} detail={item.description}
+            multiline palette={colors} accessibilityLabel={item.openLabel || item.title}
+            onPress={open}
+            accessory={canPin ? <IconButton glyph={item.pinned ? '★' : '☆'} toggled={Boolean(item.pinned)}
+              label={item.pinned ? (item.unpinLabel || copy.unpin) : (item.pinLabel || copy.pin)}
+              disabled={Boolean(pinPending)} dimmed={Boolean(pinPending)} onPress={() => togglePin(item)}
+              palette={{ surface: 'transparent', surfaceHover: colors.cardHovered,
+                text: item.pinned ? colors.pinActive : colors.pin }} /> : null}>
+            {/* A child, not `after`: status marks line up at the row's end. */}
+            {item.attention || item.status ? <StatusMark status={item.status} attention={item.attention} palette={colors} /> : null}
+          </GroupedRow>;
+        })}
+      </RowGroup> : <Text accessibilityLiveRegion="polite"
+        style={[styles.empty, { color: colors.textMuted }]}>{copy.empty}</Text>}
     </View>
   </View>;
 }
 
 const styles = StyleSheet.create({
-  container: { gap: 24, padding: 24, minWidth: 0 },
+  container: { gap: 24, minWidth: 0 },
   titleGroup: { flexDirection: 'row', alignItems: 'center', gap: 12, minWidth: 0, flexShrink: 1 },
   titleIcon: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   titleGlyph: { fontSize: 24, lineHeight: 24 },

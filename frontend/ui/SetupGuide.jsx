@@ -4,6 +4,8 @@ import { Button } from './Button';
 import { Tooltip } from './controls/Tooltip';
 import { SelectField } from './SelectField';
 import { SettingsCard } from '../settings/SettingsCard';
+import { Chip } from '../settings/Chip';
+import { GroupBody, RowGroup } from './GroupedRows';
 import { isLightTheme, toneText } from '../settings/statusTones';
 
 const defaultPalette = {
@@ -186,6 +188,7 @@ export function SetupGuide({
   labels,
   palette = {},
   buttonPalette = {},
+  grouped = false,
 }) {
   const [open, setOpen] = useState(false);
   const [method, setMethod] = useState(0);
@@ -261,6 +264,10 @@ export function SetupGuide({
   </View>;
 
   if (guide.bare) return body;
+  if (grouped) return <RowGroup title={guide.title} palette={colors}
+    accessory={guide.badge?.label ? <Chip label={guide.badge.label} palette={badge} /> : null}>
+    <GroupBody key="guide">{body}</GroupBody>
+  </RowGroup>;
   return <SettingsCard title={guide.title} badge={guide.badge?.label} palette={badge}>{body}</SettingsCard>;
 }
 

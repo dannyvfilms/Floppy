@@ -305,7 +305,7 @@ export function ProviderSettingsView({
     }
     if (section === 'guides') {
       if (model.guidesSessionRequired) rendered.push(<Text key="guide-session-required" style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>Sign in with your username and password to manage this.</Text>);
-      guides.forEach((guide, index) => rendered.push(<SetupGuide key={`guide-${index}`}
+      guides.forEach((guide, index) => rendered.push(<SetupGuide key={`guide-${index}`} grouped
         {...setupGuideProps(guide, copy, pageLabels)} onCopy={onCopy} onOpenLink={onOpenLink}
         palette={palette} buttonPalette={buttonPalette} />));
     }
