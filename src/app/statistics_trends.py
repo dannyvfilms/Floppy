@@ -51,7 +51,7 @@ from app.statistics_rankings import (
     _read_metadata,
     _read_studios,
 )
-from app.statistics_temporal import classify_year
+from app.statistics_temporal import classify_year, seasonal_check
 from app.stats_utils import (
     MEDIA_TYPE_HOURS_ORDER,
     _coerce_genre_list,
@@ -196,6 +196,23 @@ TREND_CONFIG = {
     "transition_min_relative_change": 1.50,
     "temporal_binge_month_share": 0.60,
     "temporal_pattern_bonus": 0.25,
+    # A subject whose activity gathers in the same 3-month window in at least
+    # this many comparable years (and most active years) is seasonal. Nothing
+    # here names a holiday or a person's habit; it only reads the recurrence.
+    "seasonal_min_years": 3,
+    "seasonal_window_share": 0.60,
+    "seasonal_min_agreement": 0.60,
+    # Grouped interests return only after a gap this long, in periods the
+    # scope was actually recorded; the interest must have been meaningful
+    # before (its best earlier period at least this share of the current one).
+    "returning_grouped_dimensions": (
+        "genre",
+        "provider_keyword",
+        "game_theme",
+        "franchise",
+    ),
+    "returning_grouped_min_gap_periods": 2,
+    "returning_prior_fraction": 0.25,
     "temporal_concentrated_penalty": 0.85,
     # A period of one medium recorded with only a few titles, beside periods
     # recorded far more fully, says little about habits: it stays eligible as
@@ -1801,7 +1818,12 @@ def _score_candidate(candidate, periods, series_amounts, shares, config=None):
     )
     temporal = candidate.get("_temporal") or {}
     temporal_multiplier = 1.0
-    if grouped and temporal.get("pattern") in {"transition", "emerging", "sustained"}:
+    if grouped and temporal.get("pattern") in {
+        "transition",
+        "emerging",
+        "sustained",
+        "seasonal",
+    }:
         temporal_multiplier = 1.0 + float(config["temporal_pattern_bonus"])
     elif grouped and temporal.get("pattern") == "concentrated":
         temporal_multiplier = float(config["temporal_concentrated_penalty"])
@@ -2069,21 +2091,43 @@ def _temporal_shape(candidate, period_buckets, index, relevant_kinds, relevant, 
         return None
     keys = [contrib["key"] for contrib in candidate["contributors"]]
     kinds = [kind for kind in relevant_kinds if kind]
-    own = {}
-    scope = {}
-    for number, month in months.items():
-        titles = month["titles"]
-        own[number] = sum(titles[key][0] for key in keys if key in titles)
-        by_type = month["minutes_by_type"]
-        scope[number] = float(
-            sum(by_type.get(kind, 0.0) for kind in (kinds or by_type))
-        )
-    return classify_year(
+
+    def year_series(year_months):
+        own = {}
+        scope = {}
+        for number, month in year_months.items():
+            titles = month["titles"]
+            own[number] = sum(titles[key][0] for key in keys if key in titles)
+            by_type = month["minutes_by_type"]
+            scope[number] = float(
+                sum(by_type.get(kind, 0.0) for kind in (kinds or by_type))
+            )
+        return own, scope
+
+    own, scope = year_series(months)
+    result = classify_year(
         own,
         scope,
         config,
         prior_observed=any(amount > 0 for amount in relevant[:index]),
     )
+    if result is None or result["pattern"] not in {None, "concentrated", "sustained"}:
+        return result
+    # A recurring season outranks a one-year binge and a flat year, but never
+    # a shape that already says how this year changed.
+    per_year = [
+        year_series(bucket["months"]) if bucket.get("months") else (None, None)
+        for bucket in period_buckets
+    ]
+    recurrence = seasonal_check(
+        [own_year for own_year, _scope in per_year],
+        [scope_year for _own, scope_year in per_year],
+        index,
+        config,
+    )
+    if recurrence is not None:
+        result = {**result, "pattern": "seasonal", **recurrence}
+    return result
 
 
 def _build_candidates(
@@ -2268,6 +2312,7 @@ def _build_candidates(
                 and bool(candidate["media_types"])
                 and set(candidate["media_types"]) <= sparse_by_period[index]
             )
+            candidate["_relevant_series"] = relevant_series
             candidate["_temporal"] = _temporal_shape(
                 candidate, period_buckets, index, relevant_kinds, relevant_series, config
             )
@@ -2662,7 +2707,36 @@ def _classify_family(candidate, periods, series_amounts, config=None):
     has_prior = any(amount > 0 for amount in previous)
     candidate["_has_prior"] = has_prior
     candidate["_first_in_range"] = not has_prior and index > 0
-    candidate["_returning"] = has_prior and gap >= 1
+    dimension = candidate["dimension"]
+    grouped_return = dimension in config.get(
+        "returning_grouped_dimensions", TREND_CONFIG["returning_grouped_dimensions"]
+    )
+    min_gap = (
+        int(
+            config.get(
+                "returning_grouped_min_gap_periods",
+                TREND_CONFIG["returning_grouped_min_gap_periods"],
+            )
+        )
+        if grouped_return
+        else 1
+    )
+    # A quiet stretch is only inactivity when the scope was recorded during
+    # it; unobserved periods say nothing about the person.
+    relevant = candidate.get("_relevant_series")
+    supported = relevant is None or all(
+        relevant[i] > 0 for i in range(index - gap, index) if i < len(relevant)
+    )
+    prior_fraction = float(
+        config.get("returning_prior_fraction", TREND_CONFIG["returning_prior_fraction"])
+    )
+    meaningful_before = (
+        not grouped_return
+        or max(previous or [0.0]) >= prior_fraction * series_amounts[index]
+    )
+    candidate["_returning"] = (
+        has_prior and gap >= min_gap and supported and meaningful_before
+    )
     candidate["_inactive_days"] = (
         sum(periods[i]["elapsed_days"] for i in range(index - gap, index)) if gap else 0
     )
@@ -2678,8 +2752,7 @@ def _classify_family(candidate, periods, series_amounts, config=None):
         and all(rates[index] >= rate for i, rate in enumerate(rates) if i != index)
         and any(rate < rates[index] for i, rate in enumerate(rates) if i != index)
     )
-    dimension = candidate["dimension"]
-    returning_eligible = dimension in config["returning_dimensions"]
+    returning_eligible = dimension in config["returning_dimensions"] or grouped_return
     if dimension == "diversity":
         family = "diversity"
     elif dimension == "focus":
@@ -3165,6 +3238,10 @@ def _choose_templates(candidate, config=None):
         pattern = (candidate.get("_temporal") or {}).get("pattern")
         if editorial is None:
             headline_template = "neutral"
+        elif returning and candidate.get("_inactive_days"):
+            headline_template = "returning_phrase"
+        elif pattern == "seasonal":
+            headline_template = "interest_seasonal"
         elif pattern == "emerging":
             headline_template = "interest_emerging"
         elif pattern == "sustained":
@@ -3242,7 +3319,7 @@ def _choose_templates(candidate, config=None):
             )
         elif meaningful_count >= 2 and candidate.get("contributors"):  # noqa: PLR2004
             temporal_pattern = (candidate.get("_temporal") or {}).get("pattern")
-            if temporal_pattern in {"emerging", "sustained"}:
+            if temporal_pattern in {"emerging", "sustained", "seasonal"}:
                 subtitle_template = f"temporal_{temporal_pattern}_led"
             elif takeover and share is not None:
                 subtitle_template = "share_led"
@@ -3414,6 +3491,7 @@ def _template_variables(candidate, period, periods, config=None):
         "recordedSparse": bool(candidate.get("_sparse")),
         "temporalPattern": (candidate.get("_temporal") or {}).get("pattern"),
         "activeMonths": (candidate.get("_temporal") or {}).get("activeMonths"),
+        "seasonalYears": (candidate.get("_temporal") or {}).get("seasonalYears"),
         "observedMonths": (candidate.get("_temporal") or {}).get("observedMonths"),
     }
 
@@ -3727,6 +3805,7 @@ def format_observation_text(observation, duration_format="hours_minutes"):
         "media_type_surge": gettext("%(period)s: More %(subjectPhrase)s Than Usual"),
         "interest_shift": gettext("%(period)s: A Shift Toward %(subject)s"),
         "interest_emerging": gettext("%(period)s: A Growing Interest in %(subject)s"),
+    "interest_seasonal": gettext("%(period)s: A Seasonal Interest in %(subject)s"),
         "interest_sustained": gettext("%(period)s: A Steady Interest in %(subject)s"),
         "interest_new_high": gettext(
             "%(period)s: A New High for %(subject)s in This Range"
@@ -3799,6 +3878,11 @@ def format_observation_text(observation, duration_format="hours_minutes"):
         "temporal_emerging_led": gettext(
             "Your time with %(subjectPhrase)s grew through the %(periodUnit)s: "
             "%(amount)s in all, led by %(contributors)s."
+        ),
+        "temporal_seasonal_led": gettext(
+            "%(subjectPhrase)s came back around the same time of year in "
+            "%(seasonalYears)s years, %(amount)s this %(periodUnit)s, led by "
+            "%(contributors)s."
         ),
         "temporal_sustained_led": gettext(
             "You spent time with %(subjectPhrase)s in %(activeMonths)s of "
@@ -3883,6 +3967,7 @@ def format_observation_text(observation, duration_format="hours_minutes"):
         "titleCount": title_count,
         "inactive": inactive,
         "activeMonths": variables.get("activeMonths") or 0,
+        "seasonalYears": variables.get("seasonalYears") or 0,
         "observedMonths": variables.get("observedMonths") or 0,
         "media_count": media_type_count,
         "titles": titles_phrase,

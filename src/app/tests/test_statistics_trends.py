@@ -1907,6 +1907,90 @@ class MediaStoryYearDevelopmentTests(MediaStoryCase):
         self.assertGreaterEqual(found[0]["temporal"]["activeMonths"], 6)
 
 
+class MediaStoryRecurrenceTests(MediaStoryCase):
+    """Seasonal and returning interests, from several years of months."""
+
+    _years = MediaStoryYearDevelopmentTests._years
+    _story = MediaStoryYearDevelopmentTests._story
+
+    def _candidate(self, story, period, subject):
+        found = [
+            row
+            for row in story["diagnostics"]["periods"][period]["candidates"]
+            if row["dimension"] == "genre" and row["subject"] == subject
+        ]
+        self.assertTrue(found)
+        return found[0]
+
+    def test_a_genre_that_returns_each_winter_is_seasonal(self):
+        self.make_item(1, "Drama", "movie", ["Drama"])
+        self.make_item(10, "Holiday", "movie", ["Holiday"])
+        activity = {}
+        for year in (2021, 2022, 2023, 2024):
+            for month in range(1, 13):
+                activity[date(year, month, 1)] = [
+                    {"kind": "movie", "item_id": 1, "minutes": 1200}
+                ]
+            for month in (12, 1, 2):
+                activity[date(year, month, 10)] = [
+                    {"kind": "movie", "item_id": 10, "minutes": 500}
+                ]
+
+        story = self._story(activity)
+
+        self.assertEqual(
+            self._candidate(story, 3, "Holiday")["temporal"]["pattern"], "seasonal"
+        )
+
+    def test_a_genre_back_after_unrecorded_years_is_not_returning(self):
+        from app.statistics_trends import _classify_family
+
+        candidate = {
+            "period_index": 3,
+            "dimension": "genre",
+            "subject_key": "drama",
+            "media_types": ["movie"],
+            "_relevant_series": [100.0, 0.0, 0.0, 100.0],
+        }
+        periods = [{"elapsed_days": 365}] * 4
+
+        _classify_family(candidate, periods, [50.0, 0.0, 0.0, 60.0])
+
+        self.assertFalse(candidate["_returning"])
+
+    def test_a_genre_back_after_recorded_quiet_years_is_returning(self):
+        from app.statistics_trends import _classify_family
+
+        candidate = {
+            "period_index": 3,
+            "dimension": "genre",
+            "subject_key": "drama",
+            "media_types": ["movie"],
+            "_relevant_series": [100.0, 100.0, 100.0, 100.0],
+        }
+        periods = [{"elapsed_days": 365}] * 4
+
+        _classify_family(candidate, periods, [50.0, 0.0, 0.0, 60.0])
+
+        self.assertTrue(candidate["_returning"])
+
+    def test_a_tiny_earlier_blip_is_not_a_meaningful_return(self):
+        from app.statistics_trends import _classify_family
+
+        candidate = {
+            "period_index": 3,
+            "dimension": "genre",
+            "subject_key": "drama",
+            "media_types": ["movie"],
+            "_relevant_series": [100.0, 100.0, 100.0, 100.0],
+        }
+        periods = [{"elapsed_days": 365}] * 4
+
+        _classify_family(candidate, periods, [1.0, 0.0, 0.0, 600.0])
+
+        self.assertFalse(candidate["_returning"])
+
+
 class MediaStoryRecordedHistoryTests(MediaStoryCase):
     """A thinly recorded period is a plain highlight, never a dominance claim."""
 
