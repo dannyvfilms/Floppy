@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Button } from './Button';
@@ -23,7 +24,7 @@ const FALLBACK_PALETTE = {
  * `{ heading }` or `{ separator: true }`. `items` may be a function, read each time the menu opens, so
  * a page that owns the state (the web's Alpine scope) always shows the current labels.
  */
-export function SettingsMenu({ label = 'View settings', items, palette, closeLabel = 'Close menu', testID,
+export function SettingsMenu({ label = uiText('View settings'), items, palette, closeLabel = uiText('Close menu'), testID,
   icon = actionIcons.settings }) {
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState(null);

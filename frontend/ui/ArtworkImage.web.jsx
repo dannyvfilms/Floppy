@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 
@@ -9,11 +10,11 @@ const DEFAULT_PALETTE = {
   staleText: '#fde68a',
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   loading: 'Loading artwork',
   unavailable: 'Artwork unavailable',
   stale: 'Artwork may be out of date',
-};
+});
 
 const VIDEO_FALLBACK_WIDTH = 120;
 

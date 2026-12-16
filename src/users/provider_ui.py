@@ -819,7 +819,7 @@ def anilist_activity(user, page=1, *, all_sources=False, activity=None):
         "cleanup": [{
             "source": row["source"], "sourceLabel": SOURCES_CONFIG.get(row["source"], {}).get("name", row["source"]),
             "sourceLogo": SOURCES_CONFIG.get(row["source"], {}).get("logo", ""),
-            "confirm": (_("Permanently delete all %(media)s items imported from this source?") % {"media": row["media_type"]}
+            "confirm": (_("Permanently delete all %(media)s items imported from this source?") % {"media": str(media_type_readable(row["media_type"]))}
                 + (" " + _("Artists and albums left with no tracks are removed from your library too.") if row["media_type"] == "music" else "")
                 + " " + _("This cannot be undone.")) if all_sources else "",
             "mediaType": row["media_type"], "mediaLabel": str(media_type_readable(row["media_type"])), "count": row["count"],

@@ -2,10 +2,11 @@
 
 from uuid import uuid4
 
-from django import template
+from django import forms, template
 from django.template.base import token_kwargs
 from django.template.loader import render_to_string
 from django.urls import reverse
+from django.utils.translation import gettext, gettext_noop
 
 register = template.Library()
 
@@ -543,8 +544,19 @@ def progress_changer(context, media, csrf_token="", library_card=False):
     })
 
 
+# The server renders the same icon and accessible name before the web adapter mounts.
+_ICON_ACTIONS = {
+    "grip": (
+        "app/icons/drag-handle.svg",
+        "sidebar-drag-handle cursor-grab touch-none mr-2 text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]",
+    ),
+    "eye": ("app/icons/eye.svg", "p-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full transition duration-300 cursor-pointer"),
+    "eyeClosed": ("app/icons/eye-closed.svg", "p-2 bg-gray-600 hover:bg-gray-500 text-white rounded-full transition duration-300 cursor-pointer"),
+}
+
+
 @register.simple_tag
-def button(label, tone="primary", size="sm", width="auto", *, submit=False, disabled=False, **attrs):
+def button(label, tone="primary", size="sm", width="auto", *, submit=False, disabled=False, icon=None, **attrs):
     """Render the shared React button; the server markup is the fallback.
 
     `label` is text only. `attrs` take id, name, value, form, formaction, title and
@@ -557,7 +569,15 @@ def button(label, tone="primary", size="sm", width="auto", *, submit=False, disa
     classes = "ui-button ui-button-flat"
     classes += "" if tone == "primary" else f" ui-button-tone-{tone}"
     classes += (" ui-button-small" if small else "") + (" ui-button-auto" if auto else "")
+    presentation = {}
+    icon_template = None
+    if icon in _ICON_ACTIONS:
+        icon_template, classes = _ICON_ACTIONS[icon]
+        attrs["aria_label"] = label
+        attrs.setdefault("title", label)
+        presentation = {"iconKey": icon}
     return render_to_string("users/components/button.html", {
+        "icon_template": icon_template,
         "props": {
             "label": str(label),
             "tone": None if tone == "primary" else tone,
@@ -566,10 +586,58 @@ def button(label, tone="primary", size="sm", width="auto", *, submit=False, disa
             "type": "submit" if submit else "button",
             "disabled": bool(disabled),
             "attrs": _button_attrs(attrs),
+            **presentation,
         },
         "classes": classes,
         "props_id": f"button-{uuid4().hex}",
     })
+
+
+_TOKEN_LIFETIMES = (
+    ("", gettext_noop("Never")),
+    ("30", gettext_noop("30 days")),
+    ("90", gettext_noop("90 days")),
+    ("365", gettext_noop("1 year")),
+)
+
+
+@register.simple_tag
+def settings_field(name, label, *, field_id="", placeholder="", choices=None, value="", compact=False):
+    """Render a form-compatible fallback for shared TextField or SelectField."""
+    uid = field_id or f"setting-{uuid4().hex}"
+    if name == "expires_in_days":
+        choices = _TOKEN_LIFETIMES
+    if choices is not None:
+        options = [(str(key), gettext(str(text))) for key, text in choices]
+        widget = forms.RadioSelect(choices=options, attrs={"id": uid, "aria-label": label})
+    else:
+        classes = (
+            "w-full px-3 py-2 bg-[var(--color-panel)] border border-gray-600 rounded-md "
+            "text-[var(--color-text-secondary)] text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        )
+        widget = forms.TextInput(attrs={
+            "id": uid, "aria-label": label, "placeholder": placeholder, "class": classes,
+            "required": True, "maxlength": 255,
+        })
+    return render_to_string("users/components/settings_field.html", {
+        "props_id": f"setting-props-{uuid4().hex}",
+        "props": {"label": str(label), "compact": compact},
+        "widget": widget.render(name, value),
+        "compact": compact,
+    })
+
+
+@register.simple_tag
+def credential_input(uid, label, value):
+    """Keep the one-time value solely in the server input that CopyField moves."""
+    widget = forms.TextInput(attrs={
+        "id": uid, "readonly": True, "aria-label": label,
+        "class": (
+            "flex-1 py-2 pr-2 pl-3 bg-[var(--color-panel)] rounded-md "
+            "text-[var(--color-text-secondary)] text-sm border-0 focus:ring-0 outline-none font-mono"
+        ),
+    })
+    return widget.render("", value)
 
 
 def _extra_value(extra, name):

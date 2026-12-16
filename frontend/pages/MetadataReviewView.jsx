@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SettingsCard } from '../settings/SettingsCard';
@@ -7,8 +8,8 @@ import { SelectField } from '../ui/SelectField';
 import { TextField } from '../ui/TextField';
 
 export const metadataReviewCopy = {
-  title: 'Matching review',
-  copy: 'These provider identities were not safe to match automatically.',
+  title: uiText('Matching review'),
+  copy: uiText('These provider identities were not safe to match automatically.'),
   savedTitle: 'Saved match decisions',
   savedCopy: 'These decisions are applied to future Plex and Trakt imports.',
   empty: 'Nothing needs a match decision.',
@@ -84,7 +85,7 @@ function FixFlow({ item, copy, palette, buttonPalette, onSearch, onPreview, onAp
     if (busy) return;
     setBusy(kind);
     setError('');
-    try { await action(); } catch (reason) { setError(reason?.message || 'The request failed. Try again.'); } finally { setBusy(''); }
+    try { await action(); } catch (reason) { setError(reason?.message || uiText('The request failed. Try again.')); } finally { setBusy(''); }
   }
 
   const search = () => guard('search', async () => {
@@ -131,7 +132,7 @@ function FixFlow({ item, copy, palette, buttonPalette, onSearch, onPreview, onAp
       {preview.rows.length ? <SettingsCard title={copy.numbering} palette={card}>
         <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.numberingCopy}</Text>
         {Object.entries(bySeason).map(([season, rows]) => <View key={season} style={styles.stack}>
-          <Text style={[styles.title, { color: palette.text }]}>Season {season}</Text>
+          <Text style={[styles.title, { color: palette.text }]}>{uiText("Season")} {season}</Text>
           {rows.map(row => <SelectField key={row.id} id={`map-${row.id}`} name={row.id}
             label={`${row.code} · ${row.title}`}
             value={mapping[row.id] || ''} placeholder={copy.chooseEpisode} palette={palette}
@@ -211,7 +212,7 @@ export function MetadataReviewView({
     setBusy(true);
     setActionError('');
     setNotice('');
-    try { await onReference(row, action); onChanged?.(); } catch (reason) { setActionError(reason?.message || 'The request failed. Try again.'); } finally { setBusy(false); }
+    try { await onReference(row, action); onChanged?.(); } catch (reason) { setActionError(reason?.message || uiText('The request failed. Try again.')); } finally { setBusy(false); }
   }
   const { needsReview = [], saved = [] } = queue || {};
   const card = { ...palette, background: palette.surface ?? palette.background };

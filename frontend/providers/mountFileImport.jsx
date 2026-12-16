@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { ProviderFileImportView } from './ProviderFileImportView';
@@ -35,8 +36,8 @@ function FileImportHost({ host, model }) {
     onOpenUrl={url => { if (url) window.open(url, '_blank', 'noopener'); }}
     onOpenHref={url => { if (url) window.location.assign(url); }}
     onConfirm={confirmAction}
-    onPickError={error => window.alert(error?.message || 'Could not read the selected file.')}
-    onSubmitError={error => window.alert(error?.message || 'Could not start the import.')}
+    onPickError={error => window.alert(error?.message || uiText('Could not read the selected file.'))}
+    onSubmitError={error => window.alert(error?.message || uiText('Could not start the import.'))}
   />;
 }
 

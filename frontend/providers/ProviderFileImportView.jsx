@@ -1,3 +1,4 @@
+import { uiLabels } from '../ui/uiText';
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
@@ -33,11 +34,11 @@ const defaultButtonPalette = {
   radius: 6,
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   submit: 'Import',
   select: 'Select File',
   blocked: 'This import mode is not supported by this provider.',
-};
+});
 
 const BLOCKED_MODES = ['update_collection', 'watchlist'];
 

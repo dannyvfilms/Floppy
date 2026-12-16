@@ -1,3 +1,4 @@
+import { uiLabels, uiMessage, uiText } from './uiText';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -49,7 +50,7 @@ const DEFAULT_PALETTE = {
   streak: '#fb7185',
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   spent: "You've spent",
   hours: 'hours',
   with: 'with',
@@ -77,7 +78,7 @@ const DEFAULT_LABELS = {
   highlightsTitle: 'Your Highlights',
   highlightsCopy: 'Standouts from your library this period.',
   notAvailable: '--',
-};
+});
 
 function mergeLabels(labels) {
   return { ...DEFAULT_LABELS, ...(labels || {}) };
@@ -319,9 +320,9 @@ export function StatisticsSummaryCards({ model, labels, palette, renderSheet }) 
       value={streakValue} textWidth={textWidth} palette={colors} layout={layout} />,
   ];
   const headlines = insight && {
-    activity: [`${averageDaily ?? copy.notAvailable} ${copy.hoursShort}`, 'Average per day, including days with nothing tracked.'],
-    rating: [`${ratingValue} / ${scaleMax}`, 'Average of every rated title.'],
-    status: [completion, `${formatNumber(summary.completed)} of ${formatNumber(summary.total)} titles completed.`],
+    activity: [`${averageDaily ?? copy.notAvailable} ${copy.hoursShort}`, uiText('Average per day, including days with nothing tracked.')],
+    rating: [`${ratingValue} / ${scaleMax}`, uiText('Average of every rated title.')],
+    status: [completion, uiMessage("%(value_1)s of %(value_2)s titles completed.", formatNumber(summary.completed), formatNumber(summary.total))],
   }[insight];
   const sheet = insight && {
     open: insightOpen,

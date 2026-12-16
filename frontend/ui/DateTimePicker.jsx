@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import { Modal, ModalCloseButton } from './Modal';
 import { Icon } from './Icon';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -34,7 +35,7 @@ import {
   yearPage,
 } from './dateTime';
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   field: '',
   notSet: 'Not set',
   openPicker: 'Open date picker',
@@ -72,7 +73,7 @@ const DEFAULT_LABELS = {
   dots: 'dots',
   minutes: 'minutes',
   entries: 'entries',
-};
+});
 
 const DEFAULT_PALETTE = {
   text: '#fafafa',

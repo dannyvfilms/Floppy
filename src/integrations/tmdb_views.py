@@ -14,6 +14,7 @@ from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_POST
 
 from integrations import pending_auth
@@ -90,7 +91,7 @@ def tmdb_connect(request):
         except ValueError:
             expires = None
         if not isinstance(token, str) or not token or expires is None:
-            messages.error(request, "TMDb returned an invalid authorization token.")
+            messages.error(request, gettext("TMDb returned an invalid authorization token."))
             return redirect(f"{reverse('provider_detail', args=['tmdb'])}?tab=connection")
         if timezone.is_naive(expires):
             expires = timezone.make_aware(
@@ -98,7 +99,7 @@ def tmdb_connect(request):
             )
         if expires <= timezone.now():
             messages.error(
-                request, "TMDb returned an expired authorization token. Try again."
+                request, gettext("TMDb returned an expired authorization token. Try again.")
             )
             return redirect(f"{reverse('provider_detail', args=['tmdb'])}?tab=connection")
         pending_auth.put("tmdb_auth", request.user.pk, {
@@ -142,7 +143,7 @@ def tmdb_callback(request):
     ):
         messages.error(
             request,
-            "TMDb authorization was denied, expired or did not match this session.",
+            gettext("TMDb authorization was denied, expired or did not match this session."),
         )
         return _back(expected)
     client = TMDbClient(request.user)
@@ -152,12 +153,12 @@ def tmdb_callback(request):
         )
         session_id = result.get("session_id")
         if not isinstance(session_id, str) or not session_id:
-            messages.error(request, "TMDb returned an invalid session.")
+            messages.error(request, gettext("TMDb returned an invalid session."))
             return _back(expected)
         client.session_id = session_id
         account = client.request("GET", "account")
         if not isinstance(account.get("id"), int) or account["id"] <= 0:
-            messages.error(request, "TMDb could not verify the account identity.")
+            messages.error(request, gettext("TMDb could not verify the account identity."))
             return _back(expected)
     except AdapterError as error:
         messages.error(request, str(error))
@@ -187,7 +188,7 @@ def tmdb_callback(request):
         binding.kill_switch = False
         binding.save(update_fields=["kill_switch", "updated_at"])
     messages.success(
-        request, "TMDb connected. Enable rating sync to send future rating edits."
+        request, gettext("TMDb connected. Enable rating sync to send future rating edits.")
     )
     return _back(expected)
 
@@ -200,7 +201,7 @@ def tmdb_settings(request):
         get_user_model().objects.select_for_update().get(pk=request.user.pk)
         account = TMDbAccount.objects.filter(user=request.user).first()
         if account is None:
-            messages.error(request, "Connect your TMDb account first.")
+            messages.error(request, gettext("Connect your TMDb account first."))
             return redirect(f"{reverse('provider_detail', args=['tmdb'])}?tab=sync")
         binding = SyncBinding.objects.select_for_update().get(
             user=request.user,
@@ -216,7 +217,7 @@ def tmdb_settings(request):
             )
         else:
             _stop_bindings(request.user)
-    messages.success(request, "Updated TMDb rating sync.")
+    messages.success(request, gettext("Updated TMDb rating sync."))
     return redirect(f"{reverse('provider_detail', args=['tmdb'])}?tab=sync")
 
 
@@ -245,9 +246,9 @@ def tmdb_disconnect(request):
         except (AdapterError, InvalidToken):
             messages.warning(
                 request,
-                "Disconnected locally. TMDb session revocation could not be confirmed.",
+                gettext("Disconnected locally. TMDb session revocation could not be confirmed."),
             )
-    messages.success(request, "TMDb disconnected.")
+    messages.success(request, gettext("TMDb disconnected."))
     return redirect(f"{reverse('provider_detail', args=['tmdb'])}?tab=connection")
 
 
@@ -263,10 +264,10 @@ def tmdb_export_ratings(request):
         status=SyncBindingStatus.ACTIVE.value,
         kill_switch=False,
     ).exists():
-        messages.error(request, "Enable TMDb rating sync before exporting.")
+        messages.error(request, gettext("Enable TMDb rating sync before exporting."))
         return redirect(f"{reverse('provider_detail', args=['tmdb'])}?tab=sync")
     export_tmdb_ratings.delay(request.user.pk)
     messages.success(
-        request, "Export queued. Delivery results will appear in TMDb ratings."
+        request, gettext("Export queued. Delivery results will appear in TMDb ratings.")
     )
     return redirect(f"{reverse('provider_detail', args=['tmdb'])}?tab=sync")

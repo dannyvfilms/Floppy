@@ -1,5 +1,7 @@
+import { uiMessage, uiText } from './uiText';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Button } from './Button.web';
 import { Icon } from './Icon';
 import { openModal } from './ModalHost';
 import { toggleListPin, useListPinned } from './sidebarPins.web';
@@ -708,17 +710,17 @@ export const MediaCard = React.memo(function MediaCard({
       {quickAvailable && <div className="media-quick-status"
         onMouseEnter={() => setQuickActive(true)} onMouseLeave={() => setQuickActive(false)}
         onFocus={() => setQuickActive(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setQuickActive(false); }}>
-        <button type="button" className="media-quick-status-button" disabled={quickBusy}
-          aria-label={`Change status: ${quick.status || 'Not tracked'}`} aria-expanded={quickOpen}
+        <Button presentation="status" disabled={quickBusy}
+          accessibilityLabel={uiMessage("Change status: %(value_1)s", uiText(quick.status || 'Not tracked'))} expanded={quickOpen}
           onClick={event => { event.preventDefault(); event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect();
             setQuickAnchor({ x: rect.left, y: rect.top, width: rect.width, height: rect.height }); setQuickOpen(true); }}>
           <span className={`media-quick-status-icon ${quickStatusColors[quick.status] || ''}`} aria-hidden="true">{quick.status && statusIcons[quick.status]
             ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{statusIcons[quick.status]}</svg> : '+'}</span>
-          <span className="media-quick-status-label">{quick.status || 'Add to tracker'}</span>
-        </button>
+          <span className="media-quick-status-label">{uiText(quick.status || 'Add to tracker')}</span>
+        </Button>
         <DropdownMenu open={quickOpen} onClose={() => setQuickOpen(false)} anchor={quickAnchor} align="start"
-          closeLabel="Close status menu" palette={quickPalette} estimatedHeight={208}>
-          {quickStatuses.map(status => <DropdownItem key={status} label={status} palette={quickPalette}
+          closeLabel={uiText("Close status menu")} palette={quickPalette} estimatedHeight={208}>
+          {quickStatuses.map(status => <DropdownItem key={status} label={uiText(status)} palette={quickPalette}
             selected={quick.status === status} onPress={() => chooseStatus(status)} />)}
         </DropdownMenu>
       </div>}

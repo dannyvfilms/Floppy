@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { StatisticsSummary, StatisticsState } from '../ui/StatisticsSummary';
@@ -15,11 +16,11 @@ import {
 // supply server models, permissions and transport.
 
 export const statisticsLabels = {
-  title: 'Statistics',
-  subtitle: 'Your viewing and reading over time',
-  loading: 'Loading statistics…',
-  retry: 'Try again',
-  error: 'Statistics could not be loaded.',
+  title: uiText('Statistics'),
+  subtitle: uiText('Your viewing and reading over time'),
+  loading: uiText('Loading statistics…'),
+  retry: uiText('Try again'),
+  error: uiText('Statistics could not be loaded.'),
 };
 
 export function StatisticsView({

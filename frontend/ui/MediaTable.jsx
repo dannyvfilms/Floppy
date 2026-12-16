@@ -1,3 +1,5 @@
+import { uiLabels, uiText } from './uiText';
+import { Button } from './Button';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Image,
@@ -25,13 +27,13 @@ const FALLBACK_PALETTE = {
   danger: '#ef4444',
 };
 
-const FALLBACK_LABELS = {
+const FALLBACK_LABELS = uiLabels({
   empty: 'No items match these filters.',
   showMore: 'Show more rows',
   showingBounded: 'Showing the first {count} rows',
   selectItem: 'Select',
   columns: 'Columns',
-};
+});
 
 function mergePalette(palette) {
   return { ...FALLBACK_PALETTE, ...(palette || {}) };
@@ -341,21 +343,15 @@ export function MediaTable({
       contentContainerStyle={{ minWidth: tableWidth }}>
       {table}
     </ScrollView>}
-    {bounded ? <Pressable accessibilityRole="button" accessibilityLabel={copy.showMore}
-      onPress={() => setLimit(current => current + rowLimit)}
-      style={[styles.showMore, { backgroundColor: colors.surfaceStrong }]}>
-      <Text style={[styles.showMoreText, { color: colors.link }]}>
-        {copy.showMore} ({rows.length - shown.length})
-      </Text>
-    </Pressable> : null}
-    {hasMore && onLoadMore ? <Pressable accessibilityRole="button"
-      accessibilityLabel={loadingMore ? 'Loading more rows' : copy.showMore}
-      disabled={loadingMore} onPress={onLoadMore}
-      style={[styles.showMore, { backgroundColor: colors.surfaceStrong }]}>
-      <Text style={[styles.showMoreText, { color: loadingMore ? colors.textMuted : colors.link }]}>
-        {loadingMore ? 'Loading…' : copy.showMore}
-      </Text>
-    </Pressable> : null}
+    {bounded ? <View style={styles.showMore}>
+      <Button tone="surface" label={`${copy.showMore} (${rows.length - shown.length})`} accessibilityLabel={copy.showMore}
+        palette={colors} onPress={() => setLimit(current => current + rowLimit)} />
+    </View> : null}
+    {hasMore && onLoadMore ? <View style={styles.showMore}>
+      <Button tone="surface" label={copy.showMore} pendingLabel={uiText('Loading…')}
+        accessibilityLabel={loadingMore ? uiText('Loading more rows') : copy.showMore}
+        palette={colors} busy={loadingMore} onPress={onLoadMore} />
+    </View> : null}
     {rows.length >= rowLimit ? <Text style={[styles.limitNote, { color: colors.textMuted }]}>
       {copy.showingBounded.replace('{count}', String(shown.length))}
     </Text> : null}
@@ -397,7 +393,6 @@ const styles = StyleSheet.create({
   checkText: { fontSize: 16, fontWeight: '700' },
   empty: { borderRadius: 8, padding: 32, alignItems: 'center' },
   emptyText: { fontSize: 13 },
-  showMore: { alignSelf: 'center', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
-  showMoreText: { fontSize: 12, fontWeight: '600' },
+  showMore: { alignSelf: 'center' },
   limitNote: { fontSize: 11, textAlign: 'center' },
 });

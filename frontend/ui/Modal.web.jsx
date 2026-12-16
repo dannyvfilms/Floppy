@@ -8,6 +8,7 @@
 // behaviour is the plain React Native Web Modal, as before.
 import React, { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Modal as NativeModal, Pressable, StyleSheet, View } from 'react-native';
+import { DialogHost as SharedDialogHost } from './Modal.jsx';
 
 const RailModalContext = createContext(null);
 const RailModalActiveContext = createContext(null);
@@ -70,6 +71,10 @@ export function Modal({ visible, onRequestClose, singleEscape = false, children,
   if (!visible && !everVisible.current) return null;
   return <NativeModal visible={visible} onRequestClose={singleEscape ? undefined : onRequestClose} onShow={onShow} {...props}>{children}</NativeModal>;
 }
+export function DialogHost(props) {
+  return <SharedDialogHost {...props} presentation={Modal} singleEscape />;
+}
+
 export function ModalCloseButton(props) {
   const rail = useContext(RailModalContext);
   return rail?.enabled ? null : <Pressable {...props} />;

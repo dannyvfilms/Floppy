@@ -1,9 +1,10 @@
+import { uiLabels, uiText } from '../ui/uiText';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { TagIndex } from '../ui/TagManagement';
 import { PageHeading, PageState } from './PageChrome';
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   name: 'Name',
   mostUsed: 'Most used',
   empty: 'No tags yet. Add tags to items from their detail page to see them here.',
@@ -11,7 +12,7 @@ const defaultLabels = {
   errorTitle: 'Tags could not load',
   errorBody: 'Please try again.',
   retry: 'Try again',
-};
+});
 
 // One Tags page composition for web and native: heading, sort control, and the
 // shared tag index with its per-media counts, delete action and empty state.
@@ -19,7 +20,7 @@ const defaultLabels = {
 // and copy cannot drift.
 export function TagsPageView({
   title = 'Tags',
-  subtitle = "All tags you've created, with how many items and people use each one",
+  subtitle = uiText("All tags you've created, with how many items and people use each one"),
   tags = [],
   sort = 'name',
   labels = {},

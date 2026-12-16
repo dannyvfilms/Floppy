@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from '../ui/uiText';
 import React from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button } from '../ui/Button';
@@ -26,26 +27,26 @@ import {
 // their adapters.
 
 export const detailSectionPlan = [
-  { id: 'genres', title: 'Genres' },
-  { id: 'providers', title: 'Where to watch' },
-  { id: 'score', title: 'Your score' },
-  { id: 'progress', title: 'Your progress' },
-  { id: 'check-in', title: 'Check-in' },
-  { id: 'tracking', title: 'Tracking' },
-  { id: 'notes', title: 'Your notes' },
-  { id: 'artwork', title: 'Artwork and editions' },
-  { id: 'children', title: 'Seasons, episodes and issues' },
-  { id: 'related', title: 'Related media' },
-  { id: 'activity', title: 'Your activity' },
-  { id: 'collection', title: 'Collection' },
-  { id: 'history', title: 'Recent history' },
-  { id: 'notes', title: 'Your notes' },
+  { id: 'genres', title: uiText('Genres') },
+  { id: 'providers', title: uiText('Where to watch') },
+  { id: 'score', title: uiText('Your score') },
+  { id: 'progress', title: uiText('Your progress') },
+  { id: 'check-in', title: uiText('Check-in') },
+  { id: 'tracking', title: uiText('Tracking') },
+  { id: 'notes', title: uiText('Your notes') },
+  { id: 'artwork', title: uiText('Artwork and editions') },
+  { id: 'children', title: uiText('Seasons, episodes and issues') },
+  { id: 'related', title: uiText('Related media') },
+  { id: 'activity', title: uiText('Your activity') },
+  { id: 'collection', title: uiText('Collection') },
+  { id: 'history', title: uiText('Recent history') },
+  { id: 'notes', title: uiText('Your notes') },
 ];
 
 export const detailLabels = {
-  loading: 'Loading detail…',
-  retry: 'Try again',
-  error: 'The detail could not be loaded.',
+  loading: uiText('Loading detail…'),
+  retry: uiText('Try again'),
+  error: uiText('The detail could not be loaded.'),
 };
 
 function PeopleSection({ title, people = [], palette, onOpen, cardWidth, RailComponent = Rail }) {
@@ -66,13 +67,13 @@ function DetailLinks({ groups = [], palette, onOpen }) {
   const rows = groups.flatMap(group => group.entries || []);
   if (!rows.length) return null;
   return <View style={styles.contentSection}>
-    <Text accessibilityRole="header" style={[styles.contentTitle, { color: palette.text }]}>Links</Text>
+    <Text accessibilityRole="header" style={[styles.contentTitle, { color: palette.text }]}>{uiText("Links")}</Text>
     <View style={styles.linkGrid}>
       {rows.map((entry, index) => <Pressable key={`${entry.url}-${index}`} accessibilityRole="link"
         accessibilityLabel={entry.label} onPress={() => onOpen?.(entry.url)}
         style={[styles.linkChip, { borderColor: palette.border, backgroundColor: palette.surface }]}>
         {entry.logo_src ? <Image source={{ uri: entry.logo_src }} resizeMode="contain" style={styles.linkLogo}
-          accessibilityLabel={`${entry.label} logo`} /> : null}
+          accessibilityLabel={uiMessage("%(value_1)s logo", entry.label)} /> : null}
         <Text style={{ color: palette.text }}>{entry.label}</Text>
       </Pressable>)}
     </View>
@@ -163,8 +164,8 @@ export function DetailView({
     ...sectionSlots,
     ...childSlots,
     ...(childContent && !childSlots?.[childSection] ? { [childSection]: childContent } : {}),
-    cast: model.people?.cast?.length ? <PeopleSection title="Cast" people={model.people.cast} palette={palette} onOpen={onOpenPerson} cardWidth={shelfCardWidth} RailComponent={RailComponent} /> : null,
-    crew: model.people?.crew?.length ? <PeopleSection title="Crew" people={model.people.crew} palette={palette} onOpen={onOpenPerson} cardWidth={shelfCardWidth} RailComponent={RailComponent} /> : null,
+    cast: model.people?.cast?.length ? <PeopleSection title={uiText("Cast")} people={model.people.cast} palette={palette} onOpen={onOpenPerson} cardWidth={shelfCardWidth} RailComponent={RailComponent} /> : null,
+    crew: model.people?.crew?.length ? <PeopleSection title={uiText("Crew")} people={model.people.crew} palette={palette} onOpen={onOpenPerson} cardWidth={shelfCardWidth} RailComponent={RailComponent} /> : null,
     related: related.length || model.steamDlcs?.length ? <DetailRelated
       model={{ sections: related, steamDlcs: model.steamDlcs || [] }} labels={model.relatedLabels || labels}
       palette={palette.mediaCard || palette} onOpen={onOpenItem} onOpenLink={onOpenExternal}
@@ -188,9 +189,9 @@ export function DetailView({
       ? renderSynopsis({ model, labels, palette })
       : <DetailSynopsis model={model} labels={labels} palette={palette} />}
     {!ratingInScoreRow && model.viewerRating?.editable ? <View style={[styles.contentSection, styles.viewerRating, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-      <Text accessibilityRole="header" style={[styles.contentTitle, { color: palette.text }]}>Your rating</Text>
+      <Text accessibilityRole="header" style={[styles.contentTitle, { color: palette.text }]}>{uiText("Your rating")}</Text>
       <RatingStars scaleMax={model.viewerRating.scaleMax || 10} value={model.viewerRating.value}
-        label="Your rating" palette={{ lit: '#facc15', unlit: palette.surfaceStrong, muted: palette.textMuted, focusStyle: {} }}
+        label={uiText("Your rating")} palette={{ lit: '#facc15', unlit: palette.surfaceStrong, muted: palette.textMuted, focusStyle: {} }}
         renderStar={lit => <Text style={{ color: lit ? '#facc15' : palette.surfaceStrong, fontSize: 22 }}>★</Text>}
         onSelect={onRateMain} />
     </View> : null}

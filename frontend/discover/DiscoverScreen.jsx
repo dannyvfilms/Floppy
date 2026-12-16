@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from '../ui/uiText';
 import React, { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { actionIcons } from '../ui/actionIcons';
@@ -23,7 +24,7 @@ const defaultPalette = {
   radius: 8,
 };
 
-export const defaultLabels = {
+export const defaultLabels = uiLabels({
   mediaType: 'Media type',
   showMore: 'Show More Rows',
   showFewer: 'Show Fewer Rows',
@@ -52,7 +53,7 @@ export const defaultLabels = {
   altTitle: 'Show alternative title',
   nextEpisode: 'Jump to next episode',
   noStatus: 'No Status',
-};
+});
 
 function resolvePalette(palette) {
   return { ...defaultPalette, ...(palette || {}) };
@@ -349,7 +350,7 @@ export function DiscoverPreview({
   return <View nativeID="rss-preview-row">
     <Rail title={row?.title} summary={row?.why} items={row?.items || []} itemWidth={168}
       emptyLabel={copy.previewEmpty}
-      scrollLeftLabel="Scroll left" scrollRightLabel="Scroll right"
+      scrollLeftLabel={uiText("Scroll left")} scrollRightLabel={uiText("Scroll right")}
       palette={palette}
       renderItem={item => <DiscoverCard model={item} width={168} labels={copy} palette={palette}
         onOpenCard={onOpenCard} onOpenLink={onOpenLink} onAction={onAction} onRate={onRate}

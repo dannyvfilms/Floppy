@@ -1162,7 +1162,9 @@
     },
     "frontend/ui/SelectField.jsx": {
       "components": [
-        "SelectField"
+        "SelectField",
+        "CheckboxField",
+        "ChoiceSegments"
       ],
       "register": "SET-PREFERENCES",
       "verification": {
@@ -4172,7 +4174,8 @@
         "Modal",
         "ModalCloseButton",
         "RailModalProvider",
-        "RailModalHost"
+        "RailModalHost",
+        "DialogHost"
       ],
       "register": "FORM-CONTROLS",
       "verification": {
@@ -4757,6 +4760,29 @@
   },
   "legacy": {},
   "logic": {
+    "frontend/ui/uiText.js": {
+      "components": [
+        "uiText",
+        "uiLabels",
+        "uiMessage",
+        "uiCount"
+      ],
+      "register": "FORM-CONTROLS",
+      "verification": {
+        "web": {
+          "status": "verified",
+          "evidence": "Chromium checked the Russian library filters, account recovery, statistics and settings on desktop and at 390 px."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "English fallback retained. No native device run."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "English fallback retained. No native device run."
+        }
+      }
+    },
     "frontend/ui/systemConfirm.js": {
       "components": [
         "hasSystemConfirm",
@@ -7401,7 +7427,8 @@
         "Modal",
         "ModalCloseButton",
         "RailModalProvider",
-        "RailModalHost"
+        "RailModalHost",
+        "DialogHost"
       ],
       "register": "FORM-CONTROLS",
       "purpose": "Platform modal presentation and close affordance, with a canvas host for the Duo system rail and standard modal behavior elsewhere.",
@@ -7426,7 +7453,8 @@
         "Modal",
         "ModalCloseButton",
         "RailModalProvider",
-        "RailModalHost"
+        "RailModalHost",
+        "DialogHost"
       ],
       "register": "FORM-CONTROLS",
       "purpose": "Platform modal presentation and close affordance, with a canvas host for the Duo system rail and standard modal behavior elsewhere.",
@@ -7666,6 +7694,15 @@
     "frontend/ui/mountSpinner.jsx": {
       "register": "SPINNER",
       "purpose": "Django/browser integration for the registered surface."
+    },
+    "frontend/ui/mountSettingsField.jsx": {
+      "register": "FORM-CONTROLS",
+      "purpose": "Connect the shared TextField and SelectField to Django form names and validation on Access, provider credentials and sync direction. The browser owns form reset and the server-rendered fallback.",
+      "design": {
+        "families": ["selection"],
+        "kind": "composition",
+        "reuse": "SelectField displays translated choices while keeping the original provider and expiration values. TextField edits names without replacing form validation."
+      }
     },
     "frontend/ui/mountButton.jsx": {
       "register": "BUTTON",

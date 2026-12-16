@@ -1,11 +1,12 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { View } from 'react-native';
 import { HomeScreenEditor } from '../settings/HomeScreenEditor';
 import { SettingsPage } from './SettingsView';
 
 export const settingsHomeCopy = {
-  title: 'Home Screen',
-  copy: 'These are the rows on the home screen, in order. Drag to reorder, click to edit.',
+  title: uiText('Home Screen'),
+  copy: uiText('These are the rows on the home screen, in order. Drag to reorder, click to edit.'),
 };
 
 // Page framing for the shared Home row editor. The browser keeps the Django

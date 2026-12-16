@@ -8,7 +8,7 @@ from django.test import tag
 from django.urls import reverse
 from playwright.sync_api import expect, sync_playwright
 
-from app.models import Item, MediaTypes
+from app.models import Item, MediaTypes, Sources
 from app.tests.live_server import SerialStaticLiveServerTestCase
 from lists.models import CustomList, CustomListItem
 
@@ -375,3 +375,30 @@ class IntegrationTest(SerialStaticLiveServerTestCase):
         expect(checkbox).to_be_checked()
         expect(self.page.get_by_text("1 item selected")).to_be_visible()
         self.assertEqual(self.page.url, list_url)
+
+    def test_russian_selection_count_follows_the_checked_cards(self):
+        """Show the singular, few and many forms as the selection changes."""
+        custom_list = CustomList.objects.create(name="Selection", owner=self.user)
+        for index in range(5):
+            item = Item.objects.create(
+                media_id=f"movie-{index}",
+                source=Sources.MANUAL.value,
+                media_type=MediaTypes.MOVIE.value,
+                title=f"Movie {index}",
+            )
+            CustomListItem.objects.create(custom_list=custom_list, item=item)
+        self.login()
+        self.user.ui_language = "ru"
+        self.user.save(update_fields=["ui_language"])
+        path = reverse("list_detail", args=[custom_list.public_reference])
+        self.page.goto(f"{self.live_server_url}{path}")
+        self.page.get_by_role("button", name="Выбрать записи").click()
+        cards = self.page.locator("#items-view input[type=checkbox]")
+        counter = self.page.locator(".ui-bulk-count")
+        cards.nth(0).click()
+        expect(counter).to_have_text("Выбрана 1 запись")
+        cards.nth(1).click()
+        expect(counter).to_have_text("Выбраны 2 записи")
+        for index in range(2, 5):
+            cards.nth(index).click()
+        expect(counter).to_have_text("Выбрано 5 записей")

@@ -1,11 +1,12 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { View } from 'react-native';
 import { AccountSecurityView } from './AuthView';
 import { SettingsPage } from './SettingsView';
 
 export const settingsAccountCopy = {
-  title: 'Account',
-  copy: 'Manage your profile, password, recovery and connected accounts.',
+  title: uiText('Account'),
+  copy: uiText('Manage your profile, password, recovery and connected accounts.'),
 };
 
 // Settings > Account. The card stack is the same account-security composition

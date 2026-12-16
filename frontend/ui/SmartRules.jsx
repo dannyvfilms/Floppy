@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from './uiText';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Badge } from './Badge';
@@ -21,7 +22,7 @@ const DEFAULT_PALETTE = {
   link: '#818cf8',
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   title: 'Smart Rules',
   types: 'Types',
   allTypes: 'All Types',
@@ -87,37 +88,37 @@ const DEFAULT_LABELS = {
   dateOrder: 'The start date must be on or before the end date.',
   windowInvalid: 'Use a whole number from 1 to 999.',
   tierRule: 'Rules only shape this list; the server still evaluates membership.',
-};
+});
 
 const RATING_OPTIONS = [
-  { value: 'all', label: 'Any' },
-  { value: 'rated', label: 'Rated' },
-  { value: 'not_rated', label: 'Not Rated' },
+  { value: 'all', label: uiText('Any') },
+  { value: 'rated', label: uiText('Rated') },
+  { value: 'not_rated', label: uiText('Not Rated') },
 ];
 
 const COLLECTION_OPTIONS = [
-  { value: 'all', label: 'Any' },
-  { value: 'collected', label: 'Collected' },
-  { value: 'not_collected', label: 'Not Collected' },
+  { value: 'all', label: uiText('Any') },
+  { value: 'collected', label: uiText('Collected') },
+  { value: 'not_collected', label: uiText('Not Collected') },
 ];
 
 const RELEASE_OPTIONS = [
-  { value: 'all', label: 'Any' },
-  { value: 'released', label: 'Released' },
-  { value: 'not_released', label: 'Not Released' },
+  { value: 'all', label: uiText('Any') },
+  { value: 'released', label: uiText('Released') },
+  { value: 'not_released', label: uiText('Not Released') },
 ];
 
 const TAG_MODE_OPTIONS = [
-  { value: 'or', label: 'Any tag' },
-  { value: 'and', label: 'All tags' },
-  { value: 'not', label: 'No tag' },
+  { value: 'or', label: uiText('Any tag') },
+  { value: 'and', label: uiText('All tags') },
+  { value: 'not', label: uiText('No tag') },
 ];
 
 const DATE_OPTIONS = [
-  { value: 'days', label: 'Days' },
-  { value: 'weeks', label: 'Weeks' },
-  { value: 'months', label: 'Months' },
-  { value: 'years', label: 'Years' },
+  { value: 'days', label: uiText('Days') },
+  { value: 'weeks', label: uiText('Weeks') },
+  { value: 'months', label: uiText('Months') },
+  { value: 'years', label: uiText('Years') },
 ];
 
 const TEXT_KEYS = [
@@ -134,9 +135,9 @@ const TEXT_KEYS = [
 ];
 
 const DATE_GROUPS = [
-  { key: 'release_date', label: 'Release date' },
-  { key: 'date_added', label: 'Date added' },
-  { key: 'completed_date', label: 'Completed date' },
+  { key: 'release_date', label: uiText('Release date') },
+  { key: 'date_added', label: uiText('Date added') },
+  { key: 'completed_date', label: uiText('Completed date') },
 ];
 
 function mergePalette(palette) {

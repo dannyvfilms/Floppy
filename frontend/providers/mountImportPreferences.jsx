@@ -1,21 +1,22 @@
+import { uiText } from '../ui/uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { ImportPreferencesCard } from './ImportSettings';
 import { readThemePalette, saveConnectionChoice, savePreferenceValues } from './transport.web';
 
 const modeOptions = [
-  { value: 'history', label: 'History' },
-  { value: 'watchlist', label: 'Watchlist' },
-  { value: 'update_collection', label: 'Collection' },
+  { value: 'history', label: uiText('History') },
+  { value: 'watchlist', label: uiText('Watchlist') },
+  { value: 'update_collection', label: uiText('Collection') },
 ];
 const overrideOptions = [
-  { value: 'new', label: 'New Items Only' },
-  { value: 'overwrite', label: 'Overwrite Existing' },
+  { value: 'new', label: uiText('New Items Only') },
+  { value: 'overwrite', label: uiText('Overwrite Existing') },
 ];
 const frequencyOptions = [
-  { value: 'once', label: 'One Time Import' },
-  { value: 'daily', label: 'Every Day' },
-  { value: '2days', label: 'Every 2 Days' },
+  { value: 'once', label: uiText('One Time Import') },
+  { value: 'daily', label: uiText('Every Day') },
+  { value: '2days', label: uiText('Every 2 Days') },
 ];
 
 function translatedOptions(options, t) {

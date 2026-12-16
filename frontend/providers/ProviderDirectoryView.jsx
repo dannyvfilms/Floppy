@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from '../ui/uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Button } from '../ui/Button';
@@ -40,7 +41,7 @@ const DEFAULT_BUTTON_PALETTE = {
   radius: 6,
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   providers: 'Providers',
   setup: 'Run guided setup',
   description: 'Find services and their available settings.',
@@ -55,7 +56,7 @@ const DEFAULT_LABELS = {
   loading: 'Loading providers…',
   pin: 'Pin',
   unpin: 'Unpin',
-};
+});
 
 const DEFAULT_FILTERS = { q: '', capability: '', media: '' };
 const FILTER_KEYS = ['q', 'capability', 'media'];
@@ -152,7 +153,7 @@ export function ProviderDirectoryView({
         const result = await loader({ filters: { ...filters }, signal: controller.signal });
         if (controller.signal.aborted) return;
         const nextItems = Array.isArray(result) ? result : result?.items;
-        if (!Array.isArray(nextItems)) throw new Error('Directory response missing items');
+        if (!Array.isArray(nextItems)) throw new Error(uiText('Directory response missing items'));
         setItems(sortPinned(nextItems.map(item => ({ ...item,
           pinned: pinOverrides.current.has(item.slug) ? pinOverrides.current.get(item.slug) : item.pinned,
         }))));
@@ -191,7 +192,7 @@ export function ProviderDirectoryView({
     setPinPending(item.slug);
     setPinError(false);
     try {
-      if (typeof onPin !== 'function') throw new Error('Pin adapter missing');
+      if (typeof onPin !== 'function') throw new Error(uiText('Pin adapter missing'));
       const result = await onPin(item, { pinned: !item.pinned });
       const pinned = typeof result === 'boolean' ? result : Boolean(result?.pinned ?? !item.pinned);
       pinOverrides.current.set(item.slug, pinned);

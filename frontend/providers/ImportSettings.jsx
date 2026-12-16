@@ -1,3 +1,4 @@
+import { uiLabels, uiMessage, uiText } from '../ui/uiText';
 import React, { useRef, useState } from 'react';
 import { StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { Button } from '../ui/Button';
@@ -36,7 +37,7 @@ const defaultButtonPalette = {
   radius: 6,
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   preferences: 'Import preferences',
   editable: 'Editable',
   readOnly: 'Read-only',
@@ -52,7 +53,7 @@ const defaultLabels = {
   wishlistItems: 'Wishlist items',
   wishlistTag: 'Tag for wishlist items',
   wishlistTagPlaceholder: 'Optional tag name',
-  createTag: name => `Create tag "${name}"`,
+  createTag: name => uiMessage("Create tag \"%(value_1)s\"", name),
   frequency: 'Import Frequency',
   time: 'Import Time',
   watchlistStatus: 'Watchlist status',
@@ -62,23 +63,23 @@ const defaultLabels = {
   saveError: 'Could not save preferences. Try again.',
   retry: 'Retry',
   oneTime: 'One Time Import',
-};
+});
 
 const modeOptions = [
-  { value: 'history', label: 'History' },
-  { value: 'watchlist', label: 'Watchlist' },
-  { value: 'update_collection', label: 'Collection' },
+  { value: 'history', label: uiText('History') },
+  { value: 'watchlist', label: uiText('Watchlist') },
+  { value: 'update_collection', label: uiText('Collection') },
 ];
 
 const frequencyOptions = [
-  { value: 'once', label: 'One Time Import' },
-  { value: 'daily', label: 'Every Day' },
-  { value: '2days', label: 'Every 2 Days' },
+  { value: 'once', label: uiText('One Time Import') },
+  { value: 'daily', label: uiText('Every Day') },
+  { value: '2days', label: uiText('Every 2 Days') },
 ];
 
 const overrideOptions = [
-  { value: 'new', label: 'New Items Only' },
-  { value: 'overwrite', label: 'Overwrite Existing' },
+  { value: 'new', label: uiText('New Items Only') },
+  { value: 'overwrite', label: uiText('Overwrite Existing') },
 ];
 
 function statusPalette(colors, tone) {

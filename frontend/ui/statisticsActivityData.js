@@ -1,3 +1,5 @@
+import { uiCount, uiMessage, uiText } from './uiText.js';
+
 // Data shaping for the Statistics activity row. Pure functions, shared by the
 // web and Expo, over the server's own chart values.
 
@@ -12,9 +14,15 @@ const HEAT_THRESHOLDS = [0, 3, 6, 9];
 const number = value => Number(value) || 0;
 export const sum = values => values.reduce((total, value) => total + number(value), 0);
 
-export const hourName = hour => `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`;
+// The catalog supplies a BCP 47 locale so dates follow the selected UI language.
+const dateLocale = () => uiText('en-US');
+const hourFormat = new Intl.DateTimeFormat(dateLocale(), { hour: 'numeric', minute: '2-digit' });
+export const hourName = hour => dateLocale() === 'en-US'
+  ? `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`
+  : hourFormat.format(new Date(2000, 0, 1, hour));
 
-export const plural = (count, one, many = `${one}s`) => `${Math.round(count).toLocaleString()} ${Math.round(count) === 1 ? one : many}`;
+export const plural = (count, one, many = `${one}s`) =>
+  uiCount(`%(count)s ${one}`, `%(count)s ${many}`, Math.round(count));
 
 export function hoursText(hours) {
   const value = number(hours);
@@ -78,20 +86,27 @@ export function trendModel(kind, series) {
   const labels = series?.labels || [];
   const values = labels.map((_, index) => number(series?.data?.[index]));
   const bars = labels.map((label, index) => {
-    if (kind === 'month') return { name: MONTHS[index] || label, short: (MONTHS[index] || label).slice(0, 3) };
-    if (kind === 'weekday') return { name: WEEKDAYS[label] || label, short: label };
+    if (kind === 'month') {
+      const name = MONTHS[index] ? uiText(MONTHS[index]) : label;
+      return { name, short: name.slice(0, 3) };
+    }
+    if (kind === 'weekday') return { name: WEEKDAYS[label] ? uiText(WEEKDAYS[label]) : label, short: uiText(label) };
     return { name: hourName(index), short: index % 6 === 0 ? hourName(index) : '' };
   }).map((bar, index) => ({ ...bar, value: values[index] }));
   const peak = Math.max(0, ...values);
   const leader = peak > 0 ? values.indexOf(peak) : -1;
   if (leader === -1) return { bars, peak, leader, headline: '', sentence: '' };
-  const subject = kind === 'month' ? 'month' : kind === 'weekday' ? 'day of the week' : 'hour of the day';
+  const summary = {
+    month: 'Your most active month with %(value_1)s.',
+    weekday: 'Your most active day of the week with %(value_1)s.',
+    time: 'Your most active hour of the day with %(value_1)s.',
+  };
   return {
     bars,
     peak,
     leader,
     headline: bars[leader].name,
-    sentence: `Your most active ${subject} with ${hoursText(peak)}.`,
+    sentence: uiMessage(summary[kind], hoursText(peak)),
   };
 }
 
@@ -108,7 +123,7 @@ const parseDay = key => {
   return new Date(year, (month || 1) - 1, day || 1);
 };
 const isoDay = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
-export const shortDate = (key, options = { month: 'short', day: 'numeric' }) => parseDay(key).toLocaleDateString('en-US', options);
+export const shortDate = (key, options = { month: 'short', day: 'numeric' }) => parseDay(key).toLocaleDateString(dateLocale(), options);
 
 // Hours per media type, grouped so a long range stays readable: days up to 45,
 // then weeks, months or years, whichever first fits in 36 bars.
@@ -148,7 +163,7 @@ export function bucketDailyHours(daily, selectedTypes = []) {
         : shortDate(key);
     const name = unit === 'year' ? key
       : unit === 'month' ? shortDate(`${key}-01`, { month: 'long', year: 'numeric' })
-        : unit === 'week' ? `Week of ${shortDate(key, { month: 'short', day: 'numeric', ...year })}`
+        : unit === 'week' ? uiMessage('Week of %(value_1)s', shortDate(key, { month: 'short', day: 'numeric', ...year }))
           : shortDate(key, { weekday: 'short', month: 'short', day: 'numeric', ...year });
     return { key, short, name, values, total: sum(values) };
   });

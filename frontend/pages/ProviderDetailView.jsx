@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ProviderActivityList, ProviderImportPanel } from '../providers/ProviderImportPanel';
@@ -90,11 +91,11 @@ function importPreferencesModel(initial) {
     tagNames: initial.tagNames || [],
     hideTime: initial.hideTime,
     note: initial.note,
-    modeOptions: initial.modeOptions || options([{ value: 'history', label: 'History' }, { value: 'watchlist', label: 'Watchlist' },
-      { value: 'update_collection', label: 'Collection' }]),
-    overrideOptions: initial.overrideOptions || options([{ value: 'new', label: 'New Items Only' }, { value: 'overwrite', label: 'Overwrite Existing' }]),
-    frequencyOptions: initial.frequencyOptions || options([{ value: 'once', label: 'One Time Import' }, { value: 'daily', label: 'Every Day' },
-      { value: '2days', label: 'Every 2 Days' }]),
+    modeOptions: initial.modeOptions || options([{ value: 'history', label: uiText('History') }, { value: 'watchlist', label: uiText('Watchlist') },
+      { value: 'update_collection', label: uiText('Collection') }]),
+    overrideOptions: initial.overrideOptions || options([{ value: 'new', label: uiText('New Items Only') }, { value: 'overwrite', label: uiText('Overwrite Existing') }]),
+    frequencyOptions: initial.frequencyOptions || options([{ value: 'once', label: uiText('One Time Import') }, { value: 'daily', label: uiText('Every Day') },
+      { value: '2days', label: uiText('Every 2 Days') }]),
     labels: initial.labels || {},
   };
 }
@@ -161,7 +162,7 @@ function FileImportCard({ model, copy, preferences, onImportFile, onSaveForm, on
   const fail = reason => setStatus({ message: reason?.message || copy.importFailed, ok: false, busy: false, done: false });
   return <View style={styles.stack}>
     <ProviderFileImportView model={model.title ? model : { ...model, description: '' }}
-      title={model.cardTitle || model.title || (model.sources ? copy.importOptions || 'Import options' : model.description)}
+      title={model.cardTitle || model.title || (model.sources ? copy.importOptions || uiText('Import options') : model.description)}
       preferences={preferences} pickFiles={pickFiles} onSubmit={submit}
       onOpenHref={(url, source) => (source.native?.type === 'tab' ? onTab?.(source.native.tab) : onOpenUrl?.(url))}
       onOpenUrl={onOpenUrl} onPickError={fail} onSubmitError={fail}
@@ -194,7 +195,7 @@ function TestCard({ copy, onTest, palette, buttonPalette }) {
       const result = await onTest?.();
       setState({ busy: false, message: result?.message || '', ok: result?.ok !== false });
     } catch (reason) {
-      setState({ busy: false, message: reason?.message || 'The check failed. Try again.', ok: false });
+      setState({ busy: false, message: reason?.message || uiText('The check failed. Try again.'), ok: false });
     }
   }
   return <SettingsCard title={copy.testTitle} palette={palette}>
@@ -282,8 +283,8 @@ export function ProviderDetailView({
     formContent={<FormStack tab="connection" {...formProps} plain />}
     palette={palette} buttonPalette={buttonPalette} /> : browserAccount;
   // A heading for the forms, not a card around them: each form is its own card.
-  const seerrForm = slug === 'seerr' ? <SettingsCard title="Seerr Integration" framed={false} palette={palette}>
-    <Text style={[styles.copy, { color: palette.textMuted }]}>Use a Seerr webhook to automatically add requested/approved media into Floppy.</Text>
+  const seerrForm = slug === 'seerr' ? <SettingsCard title={uiText("Seerr Integration")} framed={false} palette={palette}>
+    <Text style={[styles.copy, { color: palette.textMuted }]}>{uiText("Use a Seerr webhook to automatically add requested/approved media into Floppy.")}</Text>
     <FormStack tab={tab} {...formProps} />
   </SettingsCard> : null;
   const slots = {
@@ -304,7 +305,7 @@ export function ProviderDetailView({
       {!connection.account ? browserAccount : null}
     </View>,
     tracking: <View style={styles.stack}>
-      {settingsModel.guidesSessionRequired ? <Text style={[styles.copy, { color: palette.textMuted }]}>Sign in with your username and password to manage this.</Text> : guideList.length ? guideList : (detail.forms && FORMS_BY_TAB.tracking.some(key => detail.forms[key]) ? null
+      {settingsModel.guidesSessionRequired ? <Text style={[styles.copy, { color: palette.textMuted }]}>{uiText("Sign in with your username and password to manage this.")}</Text> : guideList.length ? guideList : (detail.forms && FORMS_BY_TAB.tracking.some(key => detail.forms[key]) ? null
         : <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.noTracking}</Text>)}
       {slug === 'seerr' ? seerrForm : <FormStack tab="tracking" {...formProps} />}
       {slug === 'stremio' ? stremioInstallContent : null}

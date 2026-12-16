@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GroupedRow, separatorStyle } from './GroupedRows';
@@ -49,7 +50,7 @@ export function NumberStepper({ value, min, max, step, label, onChange, palette 
 
 export function NumberPickerRow({
   label, icon, value, min, max, step = 1, open = false, onOpenChange, onChange, onClear,
-  placeholder = 'Not set', error, palette, renderWheel, startAt, inline = false, decimal = false, display,
+  placeholder = uiText('Not set'), error, palette, renderWheel, startAt, inline = false, decimal = false, display,
 }) {
   const filled = isFilled(value);
   const shown = display ?? (filled ? formatScore(value) : '');

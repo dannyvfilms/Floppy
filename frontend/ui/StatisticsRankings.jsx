@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from './uiText';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from './actionIcons';
@@ -24,15 +25,15 @@ const TYPE_ICONS = {
   podcast: 'audioLines', music: 'disc', book: 'book', manga: 'book', comic: 'book',
 };
 const INTEREST_LABELS = {
-  genres: 'Genre', tags: 'Tag', studios: 'Studio', authors: 'Author', years: 'Release Year', decades: 'Decade', countries: 'Country',
-  languages: 'Language', platforms: 'Platform', artists: 'Artist', albums: 'Album',
+  genres: uiText('Genre'), tags: uiText('Tag'), studios: uiText('Studio'), authors: uiText('Author'), years: uiText('Release Year'), decades: uiText('Decade'), countries: uiText('Country'),
+  languages: uiText('Language'), platforms: uiText('Platform'), artists: uiText('Artist'), albums: uiText('Album'),
 };
 const INTEREST_UNITS = { platforms: 'game', artists: 'track', albums: 'track' };
 const duration = minutes => {
   const total = Math.round(minutes || 0);
   const hours = Math.floor(total / 60);
   const rest = total % 60;
-  return hours ? `${hours}h ${String(rest).padStart(2, '0')}min` : `${rest}min`;
+  return hours ? uiMessage("%(value_1)sh %(value_2)smin", hours, String(rest).padStart(2, '0')) : uiMessage("%(value_1)smin", rest);
 };
 const platformFamily = title => {
   if (/playstation|\bps[1-5pv]\b/i.test(title)) return 'PlayStation';
@@ -90,7 +91,7 @@ function Metric({ row, denominator, color, palette }) {
   if (row.scoreLabel == null && share == null) return null;
   const percent = share == null ? null : Math.round(share * 100);
   return <View style={styles.metric}>
-    <Text accessibilityLabel={percent == null ? undefined : `${percent === 0 ? 'Less than one' : percent} percent of tracked time`}
+    <Text accessibilityLabel={percent == null ? undefined : uiMessage("%(value_1)s percent of tracked time", percent === 0 ? uiText('Less than one') : percent)}
       style={[styles.metricValue, { color: palette.text }]}>
       {row.scoreLabel ?? (percent === 0 ? '<1%' : `${percent}%`)}
     </Text>
@@ -164,10 +165,10 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
   const modeMenu = (id, title, modes, keys, active, change) => <Menu id={id}
     label={modes[active]} accessibilityLabel={`${title}: ${modes[active]}`} compact align="end"
     items={keys.map(value => ({ value, label: modes[value], checked: value === active, onPress: () => change(value) }))}
-    closeLabel="Close" palette={palette} />;
+    closeLabel={uiText("Close")} palette={palette} />;
   const rangeLabel = model.rankingRange || model.range?.label;
-  const contentTitle = 'Top Content';
-  const interestsTitle = 'Top Interests';
+  const contentTitle = uiText('Top Content');
+  const interestsTitle = uiText('Top Interests');
   if (!activeContent && !activeInterest) return null;
 
   const sheet = detail && {
@@ -180,11 +181,11 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
       {detail.summary ? <Text style={[styles.detailTotal, { color: palette.link }]}>{detail.summary}</Text> : null}
       {detail.person && onOpenItem ? <Pressable testID="stats-author-profile" accessibilityRole="link"
         onPress={() => { setDetailOpen(false); onOpenItem({ person: detail.person, href: detail.person.href }); }}>
-        <Text style={[styles.profileLink, { color: palette.link }]}>View author {'\u2192'}</Text>
+        <Text style={[styles.profileLink, { color: palette.link }]}>{uiText("View author")} {'\u2192'}</Text>
       </Pressable> : null}
       {detail.studios?.length > 1 ? <>
         <Text accessibilityRole="header"
-          style={[styles.headingTitle, { color: palette.text }]}>Studios</Text>
+          style={[styles.headingTitle, { color: palette.text }]}>{uiText("Studios")}</Text>
         <Text style={{ color: palette.textSecondary }}>{detail.studios.join(' · ')}</Text>
       </> : null}
       {detail.rows.length ? <Text accessibilityRole="header"
@@ -192,7 +193,7 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
       <RankedRows rows={detail.rows} palette={palette} narrow testID="stats-ranking-detail" limit={false}
         denominator={detail.denominator} onSelect={onOpenItem && (row => { setDetailOpen(false); onOpenItem(row); })} />
       {detail.count > detail.rows.length ? <Text style={{ color: palette.textMuted }}>
-        {detail.count.toLocaleString()} contributing {detail.count === 1 ? 'title' : 'titles'}
+        {uiMessage('Titles counted: %(value_1)s', detail.count.toLocaleString())}
       </Text> : null}
     </>,
   };
@@ -204,7 +205,7 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
   return <View testID="stats-rankings" onLayout={event => setWidth(event.nativeEvent.layout.width)}
     style={[styles.sections, width >= 840 && styles.sideBySide]}>
     {activeContent ? <View style={column}>
-      <StatisticsSectionHeading title={contentTitle} subtitle="Leaders for this period." singleLine
+      <StatisticsSectionHeading title={contentTitle} subtitle={uiText("Leaders for this period.")} singleLine
         icon="trophy" tint={palette.ratingStar} palette={palette}
         menu={modeMenu('top-content', contentTitle, CONTENT_MODES, contentKeys, activeContent, setContentMode)} />
       <RankedRows rows={content[activeContent]} palette={palette} narrow={narrow} testID="stats-top-content"
@@ -224,12 +225,12 @@ export function StatisticsRankings({ model, palette, Menu = ToolbarMenu, onOpenI
         })} />
     </View> : null}
     {activeInterest ? <View style={column}>
-      <StatisticsSectionHeading title={interestsTitle} subtitle="What held your attention this period."
+      <StatisticsSectionHeading title={interestsTitle} subtitle={uiText("What held your attention this period.")}
         icon="pulse" tint={palette.link} palette={palette}
         menu={modeMenu('top-interests', interestsTitle, data.interestModes, interestKeys, activeInterest, setInterestMode)} />
       <RankedRows rows={interests.map(row => ({
         ...row,
-        typeLabel: activeInterest === 'studios' && row.studioCount > 1 ? `${row.studioCount} Studios`
+        typeLabel: activeInterest === 'studios' && row.studioCount > 1 ? uiMessage("%(value_1)s Studios", row.studioCount)
           : activeInterest === 'genres' ? (row.artworkTypeLabel || INTEREST_LABELS.genres)
           : activeInterest === 'platforms' ? platformFamily(row.title) : INTEREST_LABELS[activeInterest],
         unit: (INTEREST_UNITS[activeInterest] || 'title') + (row.count === 1 ? '' : 's'),

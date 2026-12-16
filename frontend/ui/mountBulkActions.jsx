@@ -1,11 +1,13 @@
+import { uiCount, uiLabels, uiMessage, uiText } from './uiText';
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { mountRoot } from '../settings/root';
 import { Button } from './Button';
 import { Dialog } from './controls/Dialog';
+import { EditorActions } from './MediaCardFormControls';
 import { SelectField } from './SelectField';
 import { TextField } from './TextField';
 import { ConfirmDialog } from '../settings/ConfirmDialog';
-import { BulkActionDialog, BulkActionRow, BulkFieldRow, BulkGameDialog, BulkJobCard, BulkJobMessage, BulkJobProblems, BulkJobProgress, BulkJobSummary, BulkNote } from './BulkActions';
+import { BulkActionDialog, BulkFieldRow, BulkGameDialog, BulkJobCard, BulkJobMessage, BulkJobProblems, BulkJobProgress, BulkJobSummary, BulkNote } from './BulkActions';
 import { BulkJobDock } from './BulkJobDock';
 import { TagBulkDialog } from './TagManagement';
 import { rootStyle } from './rootStyle.web';
@@ -15,29 +17,29 @@ import { rootStyle } from './rootStyle.web';
 // docked card, so the page stays usable. Add Plays jobs are remembered in
 // localStorage and pick up again after a reload or a visit to another page.
 const SCOPES = [
-  { value: 'aired', label: 'All aired episodes' },
-  { value: 'watched', label: 'Episodes my status says I watched' },
-  { value: 'seasons', label: 'A range of seasons' },
+  { value: 'aired', label: uiText('All aired episodes') },
+  { value: 'watched', label: uiText('Episodes my status says I watched') },
+  { value: 'seasons', label: uiText('A range of seasons') },
 ];
 const EXISTING = [
-  { value: 'skip', label: 'Skip episodes that already have a play' },
-  { value: 'add', label: 'Add another play anyway' },
+  { value: 'skip', label: uiText('Skip episodes that already have a play') },
+  { value: 'add', label: uiText('Add another play anyway') },
 ];
 const DATES = [
-  { value: 'air_date', label: 'Episode air dates (estimate)' },
-  { value: 'one_date', label: 'One date for every play' },
-  { value: 'range', label: 'Spread across a date range' },
+  { value: 'air_date', label: uiText('Episode air dates (estimate)') },
+  { value: 'one_date', label: uiText('One date for every play') },
+  { value: 'range', label: uiText('Spread across a date range') },
 ];
-const SCOPE_HELP = {
+const SCOPE_HELP = uiLabels({
   aired: 'Every episode that has aired. Specials are left out.',
   watched: 'Completed shows get every aired episode. Other shows get only their completed seasons.',
   seasons: 'Aired episodes in these seasons. Season 0 is specials.',
-};
-const DATE_HELP = {
+});
+const DATE_HELP = uiLabels({
   air_date: 'Each play is dated when the episode first aired. This is an estimate of when you watched, not a real watch time.',
   one_date: 'Every play lands on one day. Many plays on one day can distort activity, streaks and Statistics.',
   range: 'Plays are spread evenly in order across the dates. Still an estimate.',
-};
+});
 const STORE = 'floppy-bulk-jobs';
 
 function readPalette() {
@@ -67,7 +69,9 @@ function readPalette() {
   };
 }
 
-const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+const playCount = count => uiCount('%(count)s play', '%(count)s plays', count);
+const itemCount = count => uiCount('%(count)s item', '%(count)s items', count);
+const episodeCount = count => uiCount('%(count)s episode', '%(count)s episodes', count);
 const notify = (message, type = 'success') => {
   if (message && typeof window.showTrackToast === 'function') window.showTrackToast({ message, type });
 };
@@ -90,7 +94,7 @@ const useJobs = () => useSyncExternalStore(
 async function post(url, csrf, body) {
   const response = await fetch(url, { method: 'POST', headers: { 'X-CSRFToken': csrf }, body });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok || data.success === false) throw new Error(data.error || 'Something went wrong.');
+  if (!response.ok || data.success === false) throw new Error(data.error || uiText('Something went wrong.'));
   return data;
 }
 
@@ -115,8 +119,8 @@ async function runStatus(config, job) {
     const body = new URLSearchParams({ status: job.status });
     body.set('item_ids', job.itemIds.join(','));
     const data = await post(config.statusUrl, config.csrfToken, body);
-    patchJob(job.id, { phase: 'done', message: data.message || 'Status updated.' });
-    notify(data.message || 'Status updated.');
+    patchJob(job.id, { phase: 'done', message: data.message || uiText('Status updated.') });
+    notify(data.message || uiText('Status updated.'));
     finished();
   } catch (error) {
     patchJob(job.id, { phase: 'error', error: error.message });
@@ -125,9 +129,9 @@ async function runStatus(config, job) {
 
 function resultNotes(totals) {
   return [
-    totals.existing && `${plural(totals.existing, 'episode')} skipped (already have a play)`,
-    totals.unaired && `${plural(totals.unaired, 'episode')} skipped (not aired yet)`,
-    totals.no_date && `${plural(totals.no_date, 'episode')} skipped (no air date)`,
+    totals.existing && uiMessage("%(value_1)s skipped (already have a play)", episodeCount(totals.existing)),
+    totals.unaired && uiMessage("%(value_1)s skipped (not aired yet)", episodeCount(totals.unaired)),
+    totals.no_date && uiMessage("%(value_1)s skipped (no air date)", episodeCount(totals.no_date)),
   ].filter(Boolean);
 }
 
@@ -144,12 +148,12 @@ function JobCard({ config, job, palette }) {
         const response = await fetch(url);
         const data = await response.json();
         if (stopped) return;
-        if (!response.ok) throw new Error(data.error || 'Progress is unavailable.');
+        if (!response.ok) throw new Error(data.error || uiText('Progress is unavailable.'));
         if (data.state === 'running') { patchJob(job.id, { progress: data }); timer = setTimeout(tick, 1500); return; }
-        if (data.state === 'error') { patchJob(job.id, { phase: 'error', error: 'The job stopped unexpectedly.' }); return; }
+        if (data.state === 'error') { patchJob(job.id, { phase: 'error', error: uiText('The job stopped unexpectedly.') }); return; }
         if (job.phase === 'previewing') { patchJob(job.id, { phase: 'review', result: data, progress: null }); return; }
         patchJob(job.id, { phase: 'done', result: data, progress: null });
-        notify(`${plural(data.totals.plays, 'play')} added.`);
+        notify(uiMessage("%(value_1)s added.", playCount(data.totals.plays)));
         finished();
       } catch (error) {
         if (!stopped) patchJob(job.id, { phase: 'error', error: error.message });
@@ -159,26 +163,30 @@ function JobCard({ config, job, palette }) {
     return () => { stopped = true; clearTimeout(timer); };
   }, [polling, job.operation, job.phase]);
 
-  const title = job.kind === 'status' ? 'Update Status' : 'Add Plays to History';
+  const title = job.kind === 'status' ? uiText('Update Status') : uiText('Add Plays to History');
   const result = job.result;
   const progress = job.progress || { done: 0, total: job.itemIds.length };
   const review = job.phase === 'review' && result;
-  return <BulkJobCard title={title} palette={palette} onHide={() => dropJob(job.id)} footer={review ? <>
-    {result.totals.plays > 0 && <Button type="button" onClick={() => { patchJob(job.id, { phase: 'starting' }); startPlays(config, job, false); }}>Add {plural(result.totals.plays, 'play')}</Button>}
-    <Button type="button" secondary onClick={() => dropJob(job.id)}>Discard</Button></> : null}>
-    {job.phase === 'working' && <BulkJobProgress label={`Setting ${plural(job.itemIds.length, 'item')} to ${job.statusLabel}`} palette={palette} />}
-    {job.phase === 'starting' && <BulkJobProgress label="Starting" palette={palette} />}
-    {job.phase === 'previewing' && <BulkJobProgress done={progress.done} total={progress.total} label="Checking" palette={palette} />}
-    {job.phase === 'running' && <BulkJobProgress done={progress.done} total={progress.total} label="Adding plays" palette={palette} />}
+  const discard = () => dropJob(job.id);
+  const footer = review && (result.totals.plays > 0
+    ? <EditorActions label={uiMessage("Add %(value_1)s", playCount(result.totals.plays))} cancelLabel={uiText("Discard")}
+        onSubmit={() => { patchJob(job.id, { phase: 'starting' }); startPlays(config, job, false); }}
+        onCancel={discard} palette={palette} />
+    : <Button label={uiText("Discard")} tone="surface" onPress={discard} palette={palette} />);
+  return <BulkJobCard title={title} palette={palette} onHide={discard} footer={footer}>
+    {job.phase === 'working' && <BulkJobProgress label={uiMessage("Setting status to %(value_2)s for %(value_1)s", itemCount(job.itemIds.length), job.statusLabel)} palette={palette} />}
+    {job.phase === 'starting' && <BulkJobProgress label={uiText("Starting")} palette={palette} />}
+    {job.phase === 'previewing' && <BulkJobProgress done={progress.done} total={progress.total} label={uiText("Checking")} palette={palette} />}
+    {job.phase === 'running' && <BulkJobProgress done={progress.done} total={progress.total} label={uiText("Adding plays")} palette={palette} />}
     {review && <>
       <BulkJobSummary totals={result.totals} samples={result.samples} notes={resultNotes(result.totals)} palette={palette} />
       <BulkJobProblems count={result.problem_count} problems={result.problems} palette={palette} />
-      {result.totals.plays === 0 && <BulkJobMessage palette={palette}>Nothing to add with these choices.</BulkJobMessage>}
+      {result.totals.plays === 0 && <BulkJobMessage palette={palette}>{uiText("Nothing to add with these choices.")}</BulkJobMessage>}
     </>}
     {job.phase === 'done' && job.kind === 'status' && <BulkJobMessage palette={palette}>{job.message}</BulkJobMessage>}
     {job.phase === 'done' && job.kind === 'plays' && result && <>
       <BulkJobMessage palette={palette}>
-        {plural(result.totals.plays, 'play')} added across {plural(result.totals.shows, 'show')}.
+        {uiMessage("Plays added: %(value_1)s. Shows: %(value_2)s.", result.totals.plays, result.totals.shows)}
       </BulkJobMessage>
       <BulkJobProblems count={result.problem_count} problems={result.problems} palette={palette} />
     </>}
@@ -190,12 +198,12 @@ function JobCard({ config, job, palette }) {
 function StatusDialog({ request, close, start, palette }) {
   const count = request.itemIds.length;
   const description = request.status === 'no_status'
-    ? `Clear the status for ${plural(count, 'item')}? They become Not set, leave the normal library view, and can be found again with the No Status filter. Nothing is removed from History or Statistics.`
-    : `Set ${plural(count, 'item')} to ${request.statusLabel}? ${request.status === 'Completed'
-      ? 'Completed also adds a play for every episode not yet played, dated today. To choose the dates, use Add Plays to History first.'
-      : 'This changes status only. Nothing is added to History, Statistics or streaks. To record viewing activity, use Add Plays to History.'}`;
-  return <BulkActionDialog open title="Update Status" description={description}
-    confirmLabel="Update status" cancelLabel="Cancel" palette={palette}
+    ? uiMessage("Clear the status for %(value_1)s? They become Not set, leave the normal library view, and can be found again with the No Status filter. Nothing is removed from History or Statistics.", itemCount(count))
+    : [uiMessage("Set %(value_1)s to %(value_2)s?", itemCount(count), request.statusLabel), request.status === 'Completed'
+      ? uiText('Completed also adds a play for every episode not yet played, dated today. To choose the dates, use Add Plays to History first.')
+      : uiText('This changes status only. Nothing is added to History, Statistics or streaks. To record viewing activity, use Add Plays to History.')].join(' ');
+  return <BulkActionDialog open title={uiText("Update Status")} description={description}
+    confirmLabel={uiText("Update status")} cancelLabel={uiText("Cancel")} palette={palette}
     onConfirm={start} onClose={close} />;
 }
 
@@ -204,23 +212,24 @@ function PlaysDialog({ request, close, start, palette }) {
     date_mode: 'air_date', date: '', start_date: '', end_date: '' });
   const today = new Date().toISOString().slice(0, 10);
   const set = event => setForm(prev => ({ ...prev, [event.target.name]: event.target.value }));
-  return <Dialog open title="Add Plays to History" closeLabel="Close" onClose={close} palette={palette}>
-    <BulkNote>Adds viewing records for {plural(request.itemIds.length, 'selected item')}. They show in History and count in activity, Statistics and streaks.</BulkNote>
-    <SelectField id="bulk-plays-scope" name="scope" label="Which episodes" value={form.scope} options={SCOPES} onChange={set} palette={palette} />
+  return <Dialog open title={uiText("Add Plays to History")} closeLabel={uiText("Close")} onClose={close} palette={palette}>
+    <BulkNote>{uiMessage("Adds viewing records for %(value_1)s. They show in History and count in activity, Statistics and streaks.",
+      uiCount('%(count)s selected item', '%(count)s selected items', request.itemIds.length))}</BulkNote>
+    <SelectField id="bulk-plays-scope" name="scope" label={uiText("Which episodes")} value={form.scope} options={SCOPES} onChange={set} palette={palette} />
     <BulkNote>{SCOPE_HELP[form.scope]}</BulkNote>
     {form.scope === 'seasons' && <BulkFieldRow>
-      <TextField id="bulk-plays-from" name="season_from" type="number" min="0" label="First season" value={form.season_from} onChange={set} palette={palette} />
-      <TextField id="bulk-plays-to" name="season_to" type="number" min="0" label="Last season" value={form.season_to} onChange={set} palette={palette} /></BulkFieldRow>}
-    <SelectField id="bulk-plays-existing" name="existing" label="Episodes already played" value={form.existing} options={EXISTING} onChange={set} palette={palette} />
-    <SelectField id="bulk-plays-dates" name="date_mode" label="Play dates" value={form.date_mode} options={DATES} onChange={set} palette={palette} />
+      <TextField id="bulk-plays-from" name="season_from" type="number" min="0" label={uiText("First season")} value={form.season_from} onChange={set} palette={palette} />
+      <TextField id="bulk-plays-to" name="season_to" type="number" min="0" label={uiText("Last season")} value={form.season_to} onChange={set} palette={palette} /></BulkFieldRow>}
+    <SelectField id="bulk-plays-existing" name="existing" label={uiText("Episodes already played")} value={form.existing} options={EXISTING} onChange={set} palette={palette} />
+    <SelectField id="bulk-plays-dates" name="date_mode" label={uiText("Play dates")} value={form.date_mode} options={DATES} onChange={set} palette={palette} />
     <BulkNote>{DATE_HELP[form.date_mode]}</BulkNote>
-    {form.date_mode === 'one_date' && <TextField id="bulk-plays-date" name="date" type="date" max={today} label="Date" value={form.date} onChange={set} palette={palette} />}
+    {form.date_mode === 'one_date' && <TextField id="bulk-plays-date" name="date" type="date" max={today} label={uiText("Date")} value={form.date} onChange={set} palette={palette} />}
     {form.date_mode === 'range' && <BulkFieldRow>
-      <TextField id="bulk-plays-start" name="start_date" type="date" max={today} label="From" value={form.start_date} onChange={set} palette={palette} />
-      <TextField id="bulk-plays-end" name="end_date" type="date" max={today} label="To" value={form.end_date} onChange={set} palette={palette} /></BulkFieldRow>}
-    <BulkNote>Review checks every show in the background and shows the counts. Nothing is added until you confirm, and you can keep browsing meanwhile.</BulkNote>
-    <BulkActionRow><Button type="button" onClick={() => start(form)}>Review</Button>
-      <Button type="button" secondary onClick={close}>Cancel</Button></BulkActionRow>
+      <TextField id="bulk-plays-start" name="start_date" type="date" max={today} label={uiText("From")} value={form.start_date} onChange={set} palette={palette} />
+      <TextField id="bulk-plays-end" name="end_date" type="date" max={today} label={uiText("To")} value={form.end_date} onChange={set} palette={palette} /></BulkFieldRow>}
+    <BulkNote>{uiText("Review checks every show in the background and shows the counts. Nothing is added until you confirm, and you can keep browsing meanwhile.")}</BulkNote>
+    <EditorActions label={uiText("Review")} cancelLabel={uiText("Cancel")}
+      onSubmit={() => start(form)} onCancel={close} palette={palette} />
   </Dialog>;
 }
 
@@ -238,11 +247,13 @@ function TagDialog({ request, close, palette }) {
       const data = new URLSearchParams({ tag_name: selectedTag, action });
       data.set('item_ids', request.itemIds.join(','));
       await post(request.tagUrl, request.csrfToken, data);
-      notify(`Tag "${selectedTag}" ${action === 'add' ? 'added to' : 'removed from'} ${plural(request.itemIds.length, 'item')}.`);
+      notify(action === 'add'
+        ? uiMessage('Added tag "%(value_1)s" to %(value_2)s.', selectedTag, itemCount(request.itemIds.length))
+        : uiMessage('Removed tag "%(value_1)s" from %(value_2)s.', selectedTag, itemCount(request.itemIds.length)));
       finished();
       close();
     } catch (failure) {
-      setError(failure.message || 'The bulk tag action failed.');
+      setError(failure.message || uiText('The bulk tag action failed.'));
     } finally {
       setBusy(false);
     }
@@ -276,13 +287,13 @@ function DeleteDialog({ request, close, palette }) {
       // One field keeps select-all sizes above Django's field-count limit postable.
       body.set('item_ids', request.itemIds.join(','));
       const data = await post(request.deleteUrl, request.csrfToken, body);
-      notify(data.message || 'Items deleted.');
+      notify(data.message || uiText('Items deleted.'));
       close();
       // The page listens for this to leave select mode and refresh in place,
       // keeping the active filters.
       window.dispatchEvent(new CustomEvent('bulk-actions-done'));
     } catch (failure) {
-      setError(failure.message || 'The selected items could not be deleted.');
+      setError(failure.message || uiText('The selected items could not be deleted.'));
     } finally {
       setBusy(false);
     }
@@ -290,10 +301,10 @@ function DeleteDialog({ request, close, palette }) {
 
   return <ConfirmDialog
     visible
-    title="Delete selected items"
-    message={`Delete ${plural(request.itemIds.length, 'item')} from your library? Their tracking, ratings, notes and play history will be permanently removed. This cannot be undone.`}
-    confirmLabel="Delete selected"
-    cancelLabel="Cancel"
+    title={uiText("Delete selected items")}
+    message={uiMessage("Delete %(value_1)s from your library? Their tracking, ratings, notes and play history will be permanently removed. This cannot be undone.", itemCount(request.itemIds.length))}
+    confirmLabel={uiText("Delete selected")}
+    cancelLabel={uiText("Cancel")}
     busy={busy}
     error={error || undefined}
     palette={palette}
@@ -308,7 +319,7 @@ function Adapter({ config }) {
   const seq = useRef(0);
   const searchForGame = useCallback(async query => {
     const response = await fetch(`${request.url}?q=${encodeURIComponent(query)}`);
-    if (!response.ok) throw new Error('Could not search for games.');
+    if (!response.ok) throw new Error(uiText('Could not search for games.'));
     return response.json();
   }, [request]);
   async function assignGame(gameId) {
@@ -318,8 +329,8 @@ function Adapter({ config }) {
       body: JSON.stringify({ item_ids: request.itemIds.map(Number), game_id: gameId }),
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.detail || data.item_ids?.[0] || 'Could not assign the game.');
-    notify(`Game assigned to ${plural(data.updated, 'video')}.`);
+    if (!response.ok) throw new Error(data.detail || data.item_ids?.[0] || uiText('Could not assign the game.'));
+    notify(uiMessage("Videos assigned to this game: %(value_1)s.", data.updated));
     setRequest(null);
     window.dispatchEvent(new CustomEvent('bulk-actions-done'));
     finished();
@@ -355,7 +366,7 @@ function Adapter({ config }) {
       close={() => setRequest(null)} />}
     {request?.kind === 'game' && <BulkGameDialog count={request.itemIds.length} palette={palette}
       onSearch={searchForGame} onAssign={assignGame} onClose={() => setRequest(null)} />}
-    {all.length > 0 && <BulkJobDock label="Bulk jobs">{all.map(job => <JobCard key={job.id} config={config} job={job} palette={palette} />)}</BulkJobDock>}
+    {all.length > 0 && <BulkJobDock label={uiText("Bulk jobs")}>{all.map(job => <JobCard key={job.id} config={config} job={job} palette={palette} />)}</BulkJobDock>}
   </>;
 }
 

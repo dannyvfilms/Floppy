@@ -1,5 +1,7 @@
+import { uiText } from '../uiText';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Button } from '../Button';
 import { ProviderLogo } from '../ProviderLogo';
 
 const DEFAULT_PALETTE = {
@@ -143,27 +145,21 @@ export function CatalogCard({
       {description ? <Text numberOfLines={2}
         style={[styles.description, { color: colors.textMuted }]}>{description}</Text> : null}
     </Pressable>
-    {hasPin ? <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={pinLabel || (pinned ? 'Unpin' : 'Pin')}
-      accessibilityState={{ disabled: pinDisabled, selected: Boolean(pinned) }}
-      aria-pressed={Boolean(pinned)}
-      disabled={pinDisabled}
-      onPress={event => {
-        event?.stopPropagation?.();
-        if (!pinDisabled) onPin();
-      }}
-      style={({ pressed, hovered, focused }) => [
-        styles.pin,
-        { opacity: pinDisabled ? 0.6 : pressed ? 0.7 : 1 },
-        focused && { borderColor: colors.focus },
-        hovered && !pinDisabled && { backgroundColor: colors.cardHovered },
-      ]}
-    >
-      <Text style={[styles.pinGlyph, { color: pinned ? colors.pinActive : colors.pin }]}>
-        {pinned ? '★' : '☆'}
-      </Text>
-    </Pressable> : null}
+    {hasPin ? <View style={styles.pin}>
+      <Button iconOnly tone="ghost" selected={Boolean(pinned)}
+        accessibilityLabel={pinLabel || (pinned ? uiText('Unpin') : uiText('Pin'))}
+        disabled={pinDisabled} palette={{ ...colors, radius: 4, ghost: {
+          background: 'transparent', border: 'transparent', pressed: colors.cardPressed, hovered: colors.cardHovered,
+        } }}
+        onPress={event => {
+          event?.stopPropagation?.();
+          onPin();
+        }}>
+        <Text style={[styles.pinGlyph, { color: pinned ? colors.pinActive : colors.pin }]}>
+          {pinned ? '★' : '☆'}
+        </Text>
+      </Button>
+    </View> : null}
   </View>;
 }
 
@@ -185,17 +181,6 @@ const styles = StyleSheet.create({
   title: { flexShrink: 1, fontSize: 16, lineHeight: 24, fontWeight: '500' },
   description: { fontSize: 12, lineHeight: 16 },
   status: { flexShrink: 0, fontSize: 16, lineHeight: 20, fontWeight: '700' },
-  pin: {
-    position: 'absolute',
-    right: 12,
-    top: 14,
-    width: 24,
-    height: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'transparent',
-    borderRadius: 4,
-  },
+  pin: { position: 'absolute', right: 4, top: 6 },
   pinGlyph: { fontSize: 16, lineHeight: 20 },
 });

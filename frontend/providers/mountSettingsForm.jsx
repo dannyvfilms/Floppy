@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { ProviderSettingsFormView } from './ProviderSettingsFormView';
@@ -24,7 +25,7 @@ function SettingsFormHost({ host, form }) {
     palette={readThemePalette()}
     onSubmit={submitNativeForm}
     onConfirm={confirmAction}
-    onSubmitError={error => window.alert(error?.message || 'Could not save these settings.')}
+    onSubmitError={error => window.alert(error?.message || uiText('Could not save these settings.'))}
   />;
 }
 

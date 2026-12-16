@@ -89,7 +89,7 @@
           </div>
           <h3 class="text-xl font-semibold mb-2">{% blocktranslate trimmed with value_1=media_type|media_type_readable_plural %}No {{ value_1 }} Tracked Yet{% endblocktranslate %}</h3>
           <p class="text-[var(--color-text-muted)] mb-6">
-            {% blocktranslate trimmed with value_1=media_type_plural value_2=media_type|media_past_verb %}Start tracking your {{ value_1 }} to keep a record of what you've {{ value_2 }}.{% endblocktranslate %}
+            {% blocktranslate trimmed with value_1=media_type|media_type_readable_plural value_2=media_type|media_past_verb %}Start tracking your {{ value_1 }} to keep a record of what you've {{ value_2 }}.{% endblocktranslate %}
           </p>
           <a href="{{ media_type|browse_url }}"
              class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors">

@@ -1,10 +1,11 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { View } from 'react-native';
 import { UsersManagement } from '../users/UsersManagement';
 import { SettingsPage } from './SettingsView';
 
 export const settingsUsersCopy = {
-  title: 'Users',
+  title: uiText('Users'),
   copy: '',
 };
 

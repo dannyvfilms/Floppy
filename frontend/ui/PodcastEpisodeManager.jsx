@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
@@ -9,7 +10,7 @@ import { RatingSheet } from './RatingSheet';
 import { TrackDateRow } from './TrackDateRow';
 import { renderTimeSteppers } from './trackDatePanels';
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   trigger: 'Manage episodes',
   title: 'Manage episodes',
   add: 'Add episode',
@@ -42,7 +43,7 @@ const DEFAULT_LABELS = {
   imageField: 'Artwork URL',
   saveFailed: 'Could not save the episode.',
   deleteFailed: 'Could not delete the episode.',
-};
+});
 
 const DEFAULT_PALETTE = {
   surface: '#27272a',

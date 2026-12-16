@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import { Modal, ModalCloseButton } from './Modal';
 import React, { useState } from 'react';
 import {
@@ -47,7 +48,7 @@ const DEFAULT_PALETTE = {
   radiusSmall: 6,
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   showMore: 'Show more',
   showLess: 'Show less',
   viewReads: 'View Reads in History',
@@ -102,7 +103,7 @@ const DEFAULT_LABELS = {
   noBibliography: 'No bibliography available.',
   noWatched: 'No watched titles yet.',
   noRead: 'No read titles yet.',
-};
+});
 
 export function mergePalette(palette) {
   return { ...DEFAULT_PALETTE, ...(palette || {}) };

@@ -1,6 +1,8 @@
+import { uiLabels, uiMessage, uiText } from './uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { RowGroup, GroupedRow, GroupedTextRow, separatorStyle } from './GroupedRows';
+import { Button } from './Button';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 import { NumberInput, NumberStepper } from './NumberPickerRow';
@@ -14,7 +16,7 @@ import {
   removeCriterion, updateCriterion, validateDraft,
 } from './ratingScaleModel';
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   newTitle: 'Create Rating Scale',
   editTitle: 'Edit Rating Scale',
   subtitle: 'Each criterion has its own range. Higher weights count more.',
@@ -41,7 +43,7 @@ const DEFAULT_LABELS = {
   discardMessage: 'Your changes have not been saved.',
   discardConfirm: 'Discard Changes',
   keepEditing: 'Keep Editing',
-};
+});
 
 // Creates or edits a named rating scale. Criteria sit in weight tiers (Weight 1, Weight 2, ...): the tier a
 // criterion is in is its weight, so there is no weight field. Drag a handle to reorder inside a tier, or use the
@@ -111,15 +113,19 @@ export function RatingScaleEditor({
     onSave(draft);
   }
 
+  const boundLabel = (criterion, which) =>
+    `${criterion.name || labels.criterionName} ${which === 'min' ? uiText('minimum') : uiText('maximum')}`;
   const pill = (criterion, which) => {
     const active = picker && picker.id === criterion.id && picker.which === which;
-    return <Pressable accessibilityRole="button" accessibilityState={{ expanded: Boolean(active) }}
-      accessibilityLabel={`${criterion.name || labels.criterionName} ${which === 'min' ? 'minimum' : 'maximum'}: ${formatScore(criterion[which])}`}
-      onPress={() => setPicker(active ? null : { id: criterion.id, which })}
-      style={({ pressed }) => [styles.pill, { backgroundColor: fill, opacity: pressed ? 0.72 : 1,
-        borderColor: active ? palette.accent : 'transparent' }]}>
-      <Text style={[styles.pillText, { color: palette.text }]}>{formatScore(criterion[which])}</Text>
-    </Pressable>;
+    const score = formatScore(criterion[which]);
+    return <View style={styles.pill}>
+      <Button tone="surface" width="full" expanded={Boolean(active)}
+        accessibilityLabel={`${boundLabel(criterion, which)}: ${score}`}
+        palette={{ ...palette, radius: 17, surfaceStrong: fill, border: active ? palette.accent : 'transparent' }}
+        onPress={() => setPicker(active ? null : { id: criterion.id, which })}>
+        <Text style={[styles.pillText, { color: palette.text }]}>{score}</Text>
+      </Button>
+    </View>;
   };
 
   const arrow = (criterion, direction, label) => {
@@ -155,10 +161,10 @@ export function RatingScaleEditor({
         {handle}
         {nameInput}
         {inline ? <>
-          <NumberInput value={criterion.min} min={-1000} max={1000} label={`${criterion.name || labels.criterionName} minimum`}
+          <NumberInput value={criterion.min} min={-1000} max={1000} label={uiMessage("%(value_1)s minimum", criterion.name || labels.criterionName)}
             palette={palette} width={64} onChange={next => edit(criterion.id, { min: next === '' ? '' : Number(next) })} />
           <Text style={[styles.rangeLabel, { color: palette.textMuted }]}>{labels.to}</Text>
-          <NumberInput value={criterion.max} min={-1000} max={1000} label={`${criterion.name || labels.criterionName} maximum`}
+          <NumberInput value={criterion.max} min={-1000} max={1000} label={uiMessage("%(value_1)s maximum", criterion.name || labels.criterionName)}
             palette={palette} width={64} onChange={next => edit(criterion.id, { max: next === '' ? '' : Number(next) })} />
           {actions(criterion)}
         </> : <>
@@ -170,10 +176,10 @@ export function RatingScaleEditor({
       </View>
       {!inline && active ? <View style={styles.panel}>
         {renderWheel ? renderWheel({
-          value: Number(criterion[active]), min: -1000, max: 1000, step: 1, label: `${criterion.name} ${active}`, palette,
+          value: Number(criterion[active]), min: -1000, max: 1000, step: 1, label: boundLabel(criterion, active), palette,
           onChange: next => edit(criterion.id, { [active]: Number(next) }),
         }) : <NumberStepper value={criterion[active]} min={-1000} max={1000} step={1}
-          label={`${criterion.name || labels.criterionName} ${active === 'min' ? 'minimum' : 'maximum'}`} palette={palette}
+          label={boundLabel(criterion, active)} palette={palette}
           onChange={next => edit(criterion.id, { [active]: next === '' ? '' : Number(next) })} />}
       </View> : null}
       {message ? <Text accessibilityLiveRegion="polite" style={[styles.error, { color: palette.danger }]}>{message}</Text> : null}
@@ -232,7 +238,7 @@ const styles = StyleSheet.create({
   nameInput: { flex: 1, width: 0, minWidth: 40, fontSize: 17, paddingVertical: 8 },
   iconButton: { width: 24, height: 28, alignItems: 'center', justifyContent: 'center' },
   rangeLabel: { fontSize: 14 },
-  pill: { borderRadius: 17, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 5, minWidth: 48, alignItems: 'center' },
+  pill: { minWidth: 48 },
   pillText: { fontSize: 16 },
   panel: { alignItems: 'center', paddingBottom: 14 },
   error: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingBottom: 10 },

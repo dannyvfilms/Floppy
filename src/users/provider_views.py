@@ -298,7 +298,7 @@ def provider_detail(request, slug):
             attention=any(row.last_error_message for row in instances),
             fields=[{"name": "name", "label": _("Label (optional)"), "type": "text", "placeholder": _("Label (optional)"), "required": False},
                     {"name": "base_url", "label": _("Server URL"), "type": "url", "placeholder": url_hint},
-                    {"name": "api_key", "label": key_label, "type": "password", "placeholder": key_label}],
+                    {"name": "api_key", "label": _(key_label), "type": "password", "placeholder": _(key_label)}],
             messages={"disconnected": _(first) % {"name": label}, "connected": _(another) % {"name": label},
                       "attention": _(another) % {"name": label}},
             follow_up=None, connect_url=reverse(f"{slug}_connect"), disconnect_url=reverse(f"{slug}_disconnect"),

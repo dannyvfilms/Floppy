@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from '../ui/Button';
@@ -27,25 +28,25 @@ import { DetailView } from './DetailView';
 // Demo profile selection and the lightbox overlay stay in the native adapter.
 
 export const peopleLabels = {
-  loading: 'Loading profile…',
-  retry: 'Try again',
-  error: 'The profile could not be loaded.',
-  watchedContent: 'Watched Content',
-  readContent: 'Read Content',
-  filmography: 'Filmography',
-  bibliography: 'Bibliography',
-  cast: 'Cast',
-  crew: 'Crew',
-  trailers: 'Trailers and photos',
-  mediumExtras: 'Medium extras',
-  noWatched: 'No watched titles yet.',
-  noRead: 'No read titles yet.',
-  noFilmography: 'No filmography available.',
-  noBibliography: 'No bibliography available.',
-  noCast: 'No cast available.',
-  noCrew: 'No crew available.',
-  noTitles: 'No titles available.',
-  showMore: 'Show more',
+  loading: uiText('Loading profile…'),
+  retry: uiText('Try again'),
+  error: uiText('The profile could not be loaded.'),
+  watchedContent: uiText('Watched Content'),
+  readContent: uiText('Read Content'),
+  filmography: uiText('Filmography'),
+  bibliography: uiText('Bibliography'),
+  cast: uiText('Cast'),
+  crew: uiText('Crew'),
+  trailers: uiText('Trailers and photos'),
+  mediumExtras: uiText('Medium extras'),
+  noWatched: uiText('No watched titles yet.'),
+  noRead: uiText('No read titles yet.'),
+  noFilmography: uiText('No filmography available.'),
+  noBibliography: uiText('No bibliography available.'),
+  noCast: uiText('No cast available.'),
+  noCrew: uiText('No crew available.'),
+  noTitles: uiText('No titles available.'),
+  showMore: uiText('Show more'),
 };
 
 

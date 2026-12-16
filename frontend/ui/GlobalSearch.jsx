@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Image,
@@ -5,10 +6,10 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
+import { TextField } from './TextField';
 import { DROPDOWN } from './dropdownMetrics';
 import { DropdownItem } from './DropdownMenu';
 import { Spinner } from './Spinner';
@@ -210,8 +211,8 @@ export function GlobalSearch({
       id: 'global-search-suggestion-online',
       kind: 'footer',
       label: type.value === 'all'
-        ? fill(label(labels.suggestionsSeeAll, 'See all library results for “%(query)s”'), { query: trimmed })
-        : fill(label(labels.suggestionsSearchOnline, 'Search online for “%(query)s”'), { query: trimmed }),
+        ? fill(label(labels.suggestionsSeeAll, uiText('See all library results for “%(query)s”')), { query: trimmed })
+        : fill(label(labels.suggestionsSearchOnline, uiText('Search online for “%(query)s”')), { query: trimmed }),
     }
     : null;
   const suggestionOptions = panel.status === 'ready'
@@ -237,10 +238,10 @@ export function GlobalSearch({
   }, [activeIndex, activeOption, visibleRows]);
 
   function placeholder() {
-    if (type.value === 'all') return label(labels.placeholderAll, 'Search your whole library...');
+    if (type.value === 'all') return label(labels.placeholderAll, uiText('Search your whole library...'));
     const template = compact
       ? label(labels.placeholderShort, 'Search %(media)s...')
-      : label(labels.placeholderLong, 'Search %(media)s in your library or online...');
+      : label(labels.placeholderLong, uiText('Search %(media)s in your library or online...'));
     return fill(template, { media: type.display });
   }
 
@@ -316,13 +317,13 @@ export function GlobalSearch({
         setQuery(result.isbn);
         submit(result.isbn);
       } else if (result.status === 'unavailable') {
-        setBarcodeError(label(labels.barcodeUnavailable, 'Barcode scanning is not available on this device. Enter an ISBN instead.'));
+        setBarcodeError(label(labels.barcodeUnavailable, uiText('Barcode scanning is not available on this device. Enter an ISBN instead.')));
       } else {
-        setBarcodeError(label(labels.barcodeUnreadable, 'Could not read barcode from image. Please try again or enter ISBN manually.'));
+        setBarcodeError(label(labels.barcodeUnreadable, uiText('Could not read barcode from image. Please try again or enter ISBN manually.')));
       }
     } catch (error) {
-      setBarcodeError(label(labels.barcodeFailed, 'Error scanning barcode: ')
-        + (error?.message || label(labels.tryAgain, 'Please try again.')));
+      setBarcodeError(label(labels.barcodeFailed, uiText('Error scanning barcode: '))
+        + (error?.message || label(labels.tryAgain, uiText('Please try again.'))));
     } finally {
       setBarcodeBusy(false);
     }
@@ -345,31 +346,26 @@ export function GlobalSearch({
           }]}>
           <SearchGlyph color={palette.textMuted} size={palette.iconSize} />
         </Pressable>
-        <TextInput
-          nativeID="global-search"
-          accessibilityLabel={label(labels.inputLabel, 'Search your library or online')}
-          value={query}
-          onChangeText={value => { setUserTyped(true); setQuery(value); }}
-          placeholder={placeholder()}
-          placeholderTextColor={palette.textMuted}
-          autoComplete="off"
-          autoCorrect={false}
-          autoCapitalize="none"
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded={options.length > 0}
-          aria-controls="global-search-suggestions"
-          aria-activedescendant={activeOption?.id}
-          returnKeyType="search"
-          onFocus={() => { clearTimeout(blurTimer.current); setFocused(true); }}
-          onBlur={() => {
-            setFocused(false);
-            // Leaving the field closes the suggestions, after a beat so a tap on one still lands.
-            blurTimer.current = setTimeout(clearPanel, BLUR_CLOSE_MS);
+        <TextField id="global-search" labelHidden palette={palette}
+          label={label(labels.inputLabel, uiText('Search your library or online'))}
+          value={query} onChangeText={value => { setUserTyped(true); setQuery(value); }}
+          placeholder={placeholder()} onSubmitEditing={handleSubmitEditing}
+          inputProps={{
+            role: 'combobox',
+            'aria-autocomplete': 'list',
+            'aria-expanded': options.length > 0,
+            'aria-controls': 'global-search-suggestions',
+            'aria-activedescendant': activeOption?.id,
+            returnKeyType: 'search',
+            onFocus: () => { clearTimeout(blurTimer.current); setFocused(true); },
+            onBlur: () => {
+              setFocused(false);
+              // Leave time for a tap on a suggestion to land.
+              blurTimer.current = setTimeout(clearPanel, BLUR_CLOSE_MS);
+            },
+            onKeyPress: handleKeyPress,
           }}
-          onKeyPress={handleKeyPress}
-          onSubmitEditing={handleSubmitEditing}
-          style={[
+          inputStyle={[
             styles.input,
             {
               color: palette.textSecondary,
@@ -387,7 +383,7 @@ export function GlobalSearch({
           ]}
         />
         {isBarcodeType ? <Pressable accessibilityRole="button"
-          accessibilityLabel={label(labels.scan, 'Scan barcode')}
+          accessibilityLabel={label(labels.scan, uiText('Scan barcode'))}
           accessibilityState={{ disabled: barcodeBusy }}
           disabled={barcodeBusy}
           onPress={requestBarcode}
@@ -397,7 +393,7 @@ export function GlobalSearch({
             : <CameraGlyph color={palette.textMuted} size={palette.iconSize} />}
         </Pressable> : null}
         {showPanel ? <View nativeID="global-search-suggestions" role="listbox"
-          accessibilityLabel={label(labels.suggestions, 'Search suggestions')}
+          accessibilityLabel={label(labels.suggestions, uiText('Search suggestions'))}
           style={{
             position: 'absolute',
             top: palette.inputHeight,
@@ -422,19 +418,19 @@ export function GlobalSearch({
             {panel.status === 'loading' ? <View style={styles.stateRow}>
               <Spinner size={16} color={palette.textMuted} />
               <Text accessibilityLiveRegion="polite" style={[styles.stateText, { color: palette.textMuted }]}>
-                {label(labels.suggestionsLoading, 'Loading suggestions…')}
+                {label(labels.suggestionsLoading, uiText('Loading suggestions…'))}
               </Text>
             </View> : null}
             {panel.status === 'error' ? <View style={styles.stateRow}>
               <Text accessibilityLiveRegion="polite" style={[styles.stateText, { color: palette.textMuted }]}>
-                {label(labels.suggestionsError, 'Suggestions could not load. Keep typing or press Enter.')}
+                {label(labels.suggestionsError, uiText('Suggestions could not load. Keep typing or press Enter.'))}
               </Text>
             </View> : null}
             {panel.status === 'empty' ? <View style={styles.stateRow}>
               <Text accessibilityLiveRegion="polite" style={[styles.stateText, { color: palette.textMuted }]}>
                 {type.value === 'all'
-                  ? fill(label(labels.suggestionsEmptyAll, 'Nothing in your library matches “%(query)s”. Pick a media type to search online.'), { query: trimmed })
-                  : fill(label(labels.suggestionsEmptyType, 'Nothing saved matches “%(query)s”. Keep typing and press Enter to search online.'), { query: trimmed })}
+                  ? fill(label(labels.suggestionsEmptyAll, uiText('Nothing in your library matches “%(query)s”. Pick a media type to search online.')), { query: trimmed })
+                  : fill(label(labels.suggestionsEmptyType, uiText('Nothing saved matches “%(query)s”. Keep typing and press Enter to search online.')), { query: trimmed })}
               </Text>
             </View> : null}
             {options.map((option, index) => {
@@ -462,18 +458,10 @@ export function GlobalSearch({
               </Pressable>;
             })}
           </ScrollView>
-          {footerOption ? <Pressable nativeID={footerOption.id}
-            role="option" aria-selected={activeIndex === options.length - 1}
-            accessibilityRole="button"
-            accessibilityLabel={footerOption.label}
-            onPress={() => choose(footerOption)}
-            style={({ hovered }) => [styles.footerRow,
-              { borderTopColor: palette.border },
-              (hovered || activeIndex === options.length - 1) && { backgroundColor: palette.surfaceMuted }]}>
-            <SearchGlyph color={palette.textMuted} size={14} />
-            <Text numberOfLines={1} style={[styles.footerText, { color: palette.textMuted }]}>{footerOption.label}</Text>
-            <Text style={[styles.keycap, { color: palette.textMuted, borderColor: palette.border }]}>Enter</Text>
-          </Pressable> : null}
+          {footerOption ? <DropdownItem optionId={footerOption.id} label={footerOption.label}
+            accessibilityRole="button" selected={activeIndex === options.length - 1} palette={palette}
+            numberOfLines={1} onPress={() => choose(footerOption)} shortcut={uiText('Enter')}
+            icon={<SearchGlyph color={palette.textMuted} size={14} />} /> : null}
         </View> : null}
       </View>
       <Pressable testID="search-media-type-menu" accessibilityRole="button" accessibilityLabel={type.display}
@@ -512,7 +500,7 @@ export function GlobalSearch({
     }]}>
       <Text accessibilityLiveRegion="polite" role="alert"
         style={[styles.toastText, { color: palette.textSecondary }]}>{barcodeError}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={label(labels.dismiss, 'Dismiss error')}
+      <Pressable accessibilityRole="button" accessibilityLabel={label(labels.dismiss, uiText('Dismiss error'))}
         onPress={dismissBarcodeError} style={styles.toastDismiss}>
         <Text aria-hidden style={[styles.toastClose, { color: palette.textMuted }]}>×</Text>
       </Pressable>
@@ -525,7 +513,7 @@ const styles = StyleSheet.create({
   expanded: { width: '100%', maxWidth: undefined },
   row: { flexDirection: 'row', alignItems: 'stretch', position: 'relative' },
   inputWrap: { flex: 1, minWidth: 0, position: 'relative' },
-  input: { minHeight: 36, paddingTop: 8, paddingBottom: 8, paddingLeft: 40, fontSize: 14 },
+  input: { borderWidth: 0, minHeight: 36, paddingTop: 8, paddingBottom: 8, paddingLeft: 40, fontSize: 14 },
   searchButton: { position: 'absolute', left: 8, top: 0, bottom: 0, zIndex: 2, justifyContent: 'center' },
   barcodeButton: { position: 'absolute', right: 8, top: 0, bottom: 0, zIndex: 2, justifyContent: 'center' },
   disabled: { opacity: 0.5 },
@@ -538,9 +526,6 @@ const styles = StyleSheet.create({
   optionSubtitle: { fontSize: 12, marginTop: 1 },
   thumb: { width: 32, height: THUMB_HEIGHT, borderRadius: 4, flexShrink: 0 },
   thumbFallback: { alignItems: 'center', justifyContent: 'center' },
-  footerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: DROPDOWN.itemPaddingHorizontal, paddingVertical: DROPDOWN.itemPaddingVertical, borderTopWidth: 1 },
-  footerText: { flex: 1, minWidth: 0, fontSize: 12 },
-  keycap: { fontSize: 11, borderWidth: 1, borderRadius: 3, paddingHorizontal: 6, paddingVertical: 1 },
   stateRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 12 },
   stateText: { flex: 1, fontSize: 14, lineHeight: 20 },
   toast: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8, marginTop: 8, maxWidth: 672, elevation: 6, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },

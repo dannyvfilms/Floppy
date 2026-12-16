@@ -1,5 +1,6 @@
-import { Modal, ModalCloseButton } from '../Modal';
+import { DialogHost, ModalCloseButton } from '../Modal';
 import { Title } from '../Title';
+import { uiText } from '../uiText';
 import React, { useEffect, useRef } from 'react';
 import {
   Pressable,
@@ -34,6 +35,8 @@ const fallbackPalette = {
  * Presentation only: the caller owns the form, loading state and submit
  * handlers. `actions` is an optional footer slot (usually shared Button
  * elements); when it is an array each entry is rendered in the same row.
+ * Full-screen content owns its close control and scrolling. In that case
+ * the title names the dialog for assistive technology only.
  *
  * Platform behaviour: `onRequestClose` covers Escape on web and the Android
  * back button on native. React Native Web's Modal already traps focus and
@@ -44,8 +47,11 @@ const fallbackPalette = {
 export function Dialog({
   open,
   title,
-  closeLabel = 'Close',
+  closeLabel = uiText('Close'),
   onClose,
+  busy = false,
+  fullScreen = false,
+  maxWidth = 512,
   children,
   palette,
   actions,
@@ -53,8 +59,8 @@ export function Dialog({
   const closeRef = useRef(null);
   const { height } = useWindowDimensions();
   const colors = { ...fallbackPalette, ...palette };
-  const background = colors.surfaceStrong || colors.surface;
-  const borderColor = colors.surfaceBorder || colors.border;
+  const background = palette?.surfaceStrong || palette?.surface || fallbackPalette.surfaceStrong;
+  const borderColor = palette?.surfaceBorder || palette?.border || fallbackPalette.surfaceBorder;
   const backdrop = palette?.overlay || palette?.backdrop || fallbackPalette.backdrop;
   const radius = colors.radius ?? fallbackPalette.radius;
 
@@ -64,17 +70,13 @@ export function Dialog({
     closeRef.current?.focus?.();
   }, [open]);
 
-  const close = () => onClose?.();
-
-  return <Modal
-    visible={Boolean(open)}
-    transparent
-    animationType="fade"
-    accessibilityViewIsModal
-    onRequestClose={close}>
-    <View style={styles.root}>
+  return <DialogHost open={open} busy={busy} onClose={onClose}>
+    {close => fullScreen ? <View accessibilityViewIsModal role="dialog" accessibilityLabel={title} style={styles.fullScreen}>
+      {children}
+    </View> : <View style={styles.root}>
       <Pressable
         accessible={false}
+        disabled={busy}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         onPress={close}
@@ -86,6 +88,7 @@ export function Dialog({
         style={[
           styles.dialog,
           {
+            maxWidth,
             maxHeight: Math.max(240, height - 32),
             backgroundColor: background,
             borderColor,
@@ -98,6 +101,8 @@ export function Dialog({
             ref={closeRef}
             accessibilityRole="button"
             accessibilityLabel={closeLabel}
+            accessibilityState={{ disabled: busy }}
+            disabled={busy}
             onPress={close}
             style={({ pressed, hovered, focused }) => [
               styles.close,
@@ -112,21 +117,23 @@ export function Dialog({
           </ModalCloseButton>
         </View>
         {children ? <ScrollView
+          keyboardShouldPersistTaps="handled"
           style={styles.bodyWrap}
           contentContainerStyle={styles.body}>
           {children}
         </ScrollView> : null}
         {actions ? <View style={styles.actions}>{actions}</View> : null}
       </View>
-    </View>
-  </Modal>;
+    </View>}
+  </DialogHost>;
 }
 
 const styles = StyleSheet.create({
+  fullScreen: { flex: 1 },
   root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
   dialog: {
     width: '100%',
-    maxWidth: 512,
+    flexShrink: 1,
     padding: 20,
     borderWidth: 1,
     overflow: 'hidden',

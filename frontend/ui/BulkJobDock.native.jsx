@@ -1,7 +1,8 @@
+import { uiText } from './uiText';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
-export function BulkJobDock({ children, label = 'Bulk jobs', palette = {} }) {
+export function BulkJobDock({ children, label = uiText('Bulk jobs'), palette = {} }) {
   return <View accessibilityRole="list" accessibilityLiveRegion="polite" accessibilityLabel={label}
     style={[styles.dock, {
       backgroundColor: palette.background || '#18181b',

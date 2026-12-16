@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React from 'react';
 import { Text, View } from 'react-native';
 import { DropdownItem } from './DropdownMenu';
@@ -10,9 +11,9 @@ import { actionIcons } from './actionIcons';
 // (favoriteAction); both take the same state, the same icons and the same labels, and the colour comes from
 // the theme's `favorite` token rather than a literal.
 export const favoriteLabels = {
-  favorite: 'Add to favorites',
-  unfavorite: 'Remove from favorites',
-  favoriteRow: 'Favorite',
+  favorite: uiText('Add to favorites'),
+  unfavorite: uiText('Remove from favorites'),
+  favoriteRow: uiText('Favorite'),
 };
 
 export function favoriteLabel(favorited, labels) {

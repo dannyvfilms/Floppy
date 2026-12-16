@@ -13,6 +13,7 @@ const root = resolve(import.meta.dirname, '..');
 
 const nativeStub = `
   import React from 'react';
+  export { AccessibilityInfo, Animated, Easing } from ${JSON.stringify(join(root, 'scripts/test-support/reactNativeStub.mjs'))};
   const flat = style => Array.isArray(style) ? Object.assign({}, ...style.map(flat)) : style || {};
   const host = name => React.forwardRef(function Host({ children, style, testID, role }, ref) {
     const resolved = typeof style === 'function' ? style({ pressed: false, focused: false }) : style;

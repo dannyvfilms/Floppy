@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { createPortal } from 'react-dom';
@@ -198,7 +199,7 @@ function Adapter({ host, props }) {
       if (!response.ok) throw new Error(`History day failed: ${response.status}`);
       const payload = await response.json();
       const next = payload.day;
-      if (!next) throw new Error('History day response is missing its day.');
+      if (!next) throw new Error(uiText('History day response is missing its day.'));
       if (version !== feedVersion.current) return;
       updateDay(day, current => (append ? {
         ...current,
@@ -351,7 +352,7 @@ function Adapter({ host, props }) {
       if (!response.ok) throw new Error(`History refresh failed: ${response.status}`);
       const { model: next } = await response.json();
       if (controller.signal.aborted) return;
-      if (!next) throw new Error('History refresh response is missing its feed.');
+      if (!next) throw new Error(uiText('History refresh response is missing its feed.'));
       if (updateUrl) {
         window.history.replaceState(window.history.state, '', target);
         document.cookie = `floppy_history_layout=${next.layout}; Path=${props.baseUrl}; SameSite=Lax; Max-Age=31536000`;
@@ -428,8 +429,8 @@ function Adapter({ host, props }) {
       headers: { 'X-CSRFToken': props.csrfToken || '' },
       body,
     }).then(response => {
-      if (!response.ok) throw new Error('History saved view failed');
-    }).catch(() => setSaveError(props.labels?.saveViewError || 'The view could not be saved.'));
+      if (!response.ok) throw new Error(uiText('History saved view failed'));
+    }).catch(() => setSaveError(props.labels?.saveViewError || uiText('The view could not be saved.')));
   }
 
   function openListPicker(entry) {

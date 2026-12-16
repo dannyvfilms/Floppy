@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
@@ -11,21 +12,21 @@ import { actionIcons } from './actionIcons';
 // as props-only presentation. The owner loads and saves through
 // /api/v1/statistics/preferences/; `values` and `choices` use that payload.
 const FIELDS = [
-  { key: 'duration_format', label: 'Duration Format', icon: 'historyClock',
+  { key: 'duration_format', label: uiText('Duration Format'), icon: 'historyClock',
     options: { hours_minutes: 'Hours and minutes (500h 30min)', long_units: 'Days and hours (20d 20h 30min)' },
     short: { hours_minutes: 'Hours, minutes', long_units: 'Days, hours' } },
-  { key: 'week_start_day', label: 'Week Start Day', icon: 'calendar',
+  { key: 'week_start_day', label: uiText('Week Start Day'), icon: 'calendar',
     options: { monday: 'Monday', sunday: 'Sunday' } },
-  { key: 'rating_scale', label: 'Rating Scale', icon: 'star',
+  { key: 'rating_scale', label: uiText('Rating Scale'), icon: 'star',
     options: { 10: '1-10 stars', 5: '1-5 stars', 0: 'Disabled' } },
 ];
 
-const ANIME_FIELD = { key: 'stats_split_tv_anime', label: 'Anime Statistics', icon: 'monitor',
+const ANIME_FIELD = { key: 'stats_split_tv_anime', label: uiText('Anime Statistics'), icon: 'monitor',
   options: { false: 'Display in TV Shows', true: 'Display as Anime' }, short: { false: 'TV Shows', true: 'Anime' } };
 
 const identity = message => message;
 
-export function StatisticsPreferencesButton({ palette, label = 'Statistics preferences', onPress, glass = false }) {
+export function StatisticsPreferencesButton({ palette, label = uiText('Statistics preferences'), onPress, glass = false }) {
   return <FloatingActionButton palette={palette} icon={actionIcons.verticalSliders} label={label}
     onPress={onPress} testID="stats-preferences-trigger" glass={glass} />;
 }
@@ -89,9 +90,9 @@ export function StatisticsBanner({ building = false, refreshing = false, palette
     style={[styles.banner, { backgroundColor: palette.surface, borderColor: palette.border }]}>
     <Icon spec={actionIcons.info} size={16} color={palette.accent} />
     <Text style={[styles.bannerText, { color: palette.text }]}>
-      {building ? 'Building your statistics for the first time...' : 'Refreshing statistics in background...'}
+      {building ? uiText('Building your statistics for the first time...') : uiText('Refreshing statistics in background...')}
     </Text>
-    <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" onPress={onDismiss}>
+    <Pressable accessibilityRole="button" accessibilityLabel={uiText("Dismiss")} onPress={onDismiss}>
       <Icon spec={actionIcons.x} size={16} color={palette.textMuted} />
     </Pressable>
   </View>;

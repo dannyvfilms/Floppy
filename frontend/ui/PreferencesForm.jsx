@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Icon } from './Icon';
@@ -31,7 +32,7 @@ const defaultButtonPalette = {
   radius: 6,
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   save: 'Save Preferences',
   saving: 'Saving…',
   savedTitle: 'All changes saved',
@@ -51,7 +52,7 @@ const defaultLabels = {
   allLibraries: 'All Libraries',
   library: 'Library',
   closeOptions: 'Close options',
-};
+});
 
 function sameValues(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);

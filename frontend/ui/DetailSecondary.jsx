@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MarkdownPreview } from './MarkdownPreview';
@@ -34,14 +35,17 @@ function factIcon(key) {
 }
 
 // The server labels some facts in capitals (RUNTIME); rows read better in title case.
-const factLabel = label => (label && label === label.toUpperCase()
-  ? label.toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase()) : label);
+function factLabel(label) {
+  if (!label || label !== label.toUpperCase()) return label;
+  if (/[А-ЯЁ]/.test(label)) return label[0] + label.slice(1).toLowerCase();
+  return label.toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase());
+}
 
 // Platform opens the Summary-style breakdown: each platform with how many of the viewer's other
 // games are collected on it. The collected platform for this game leads the list.
 function PlatformsRow({ names, collected, counts, palette }) {
   const all = [...new Set([...collected, ...names])];
-  return <ExpandableRow icon={actionIcons.monitor} label="Platform" palette={palette}
+  return <ExpandableRow icon={actionIcons.monitor} label={uiText("Platform")} palette={palette}
     items={all.map(name => ({ key: name, label: name, count: counts[name] }))} />;
 }
 
@@ -55,7 +59,7 @@ function FoldedRow({ fact, palette, onOpenLink, onOpenPerson }) {
   return <ExpandableRow icon={FOLDED_FACTS[fact.key]} label={factLabel(fact.label)} palette={palette} items={items} />;
 }
 
-export function DetailMetadata({ facts = [], title = 'Details', emptyLabel = 'No details available',
+export function DetailMetadata({ facts = [], title = uiText('Details'), emptyLabel = uiText('No details available'),
   palette, onOpenLink, onOpenPerson, promoted = false, variant, collectedPlatforms = [], platformCounts = {}, children }) {
   const rows = promoted ? facts.filter(fact => !fact.promoted) : facts;
   if (promoted && !rows.length && !children) return null;
@@ -77,7 +81,7 @@ export function DetailMetadata({ facts = [], title = 'Details', emptyLabel = 'No
   </View>;
 }
 
-export function DetailWatchProviders({ providers, region, title = 'Streaming', emptyLabel = 'No watch providers', palette, variant }) {
+export function DetailWatchProviders({ providers, region, title = 'Streaming', emptyLabel = uiText('No watch providers'), palette, variant }) {
   if (region === 'UNSET' || providers === null || providers === undefined) return null;
   return <RowGroup title={title} palette={palette} variant={variant}>
     <GroupedRow icon={actionIcons.play} label={providers.length ? '' : emptyLabel} palette={palette} multiline>
@@ -115,7 +119,7 @@ export function DetailStudios({ studios = [], title = 'Studios', palette, onOpen
   if (!studios.length) return null;
   return <RowGroup title={title} palette={palette} variant={variant}>
     {studios.slice(0, 12).map((studio, index) => <GroupedRow key={studio.studio_id || index} icon={actionIcons.building}
-      image={studio.logo || undefined} label={studio.name || 'Unknown Studio'} palette={palette}
+      image={studio.logo || undefined} label={studio.name || uiText('Unknown Studio')} palette={palette}
       onPress={onOpenStudio ? () => onOpenStudio(studio) : studio.href && onOpenLink ? () => onOpenLink(studio.href, studio) : undefined}
       chevron={!!(onOpenStudio || (studio.href && onOpenLink))} />)}
   </RowGroup>;
@@ -141,13 +145,13 @@ export function DetailMediumExtras({ gameLengths, youtubeWatch, playedLabel, lab
 export function DetailGenres({ genres = [], title = 'Genres', palette, variant }) {
   if (!genres.length) return null;
   return <RowGroup title={title} palette={palette} variant={variant}>
-    <ExpandableRow key="genres" icon={actionIcons.tag} label="Genre" palette={palette}
+    <ExpandableRow key="genres" icon={actionIcons.tag} label={uiText("Genre")} palette={palette}
       items={genres.map((genre, index) => ({ key: `${genre.label}-${index}`, label: genre.label, count: genre.count }))} />
   </RowGroup>;
 }
 
 export function DetailTrackingHistory({ entries = [], count = entries.length + 1, hasMore = false,
-  title = 'Your History', repeatsLabel = 'Show Repeats', palette, onEdit, onOpenHistory, variant }) {
+  title = uiText('Your History'), repeatsLabel = uiText('Show Repeats'), palette, onEdit, onOpenHistory, variant }) {
   const [expanded, setExpanded] = React.useState(false);
   if (count < 2) return null;
   return <View style={styles.stack}>
@@ -160,15 +164,15 @@ export function DetailTrackingHistory({ entries = [], count = entries.length + 1
       </GroupedRow>
     </RowGroup>
     {expanded ? entries.map(entry => <RowGroup key={entry.id} palette={palette} variant={variant}>
-      <GroupedRow icon={actionIcons.star} label={entry.scoreLabel || 'Not rated'} palette={palette}
+      <GroupedRow icon={actionIcons.star} label={entry.scoreLabel || uiText('Not rated')} palette={palette}
         onPress={entry.editable && onEdit ? () => onEdit(entry) : undefined} chevron={!!(entry.editable && onEdit)}
-        accessibilityLabel={entry.editable && onEdit ? 'Edit tracking entry' : undefined} />
+        accessibilityLabel={entry.editable && onEdit ? uiText('Edit tracking entry') : undefined} />
       {[[entry.statusLabel, actionIcons.pulse], [entry.progressLabel, actionIcons.list],
         [entry.startedLabel, actionIcons.calendar], [entry.finishedLabel, actionIcons.circleCheck]]
         .filter(([line]) => line).map(([line, icon]) => <GroupedRow key={line} icon={icon} label={line} palette={palette} />)}
       {entry.notes ? <View key="notes" style={styles.historyNotes}><MarkdownPreview markdown={entry.notes} palette={palette} /></View> : null}
     </RowGroup>) : null}
-    {expanded && hasMore && onOpenHistory ? <Button label="View all history" tone="surface" palette={palette} onPress={onOpenHistory} /> : null}
+    {expanded && hasMore && onOpenHistory ? <Button label={uiText("View all history")} tone="surface" palette={palette} onPress={onOpenHistory} /> : null}
   </View>;
 }
 

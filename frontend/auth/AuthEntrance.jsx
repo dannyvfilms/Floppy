@@ -1,8 +1,11 @@
+import { uiLabels, uiMessage, uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Chip } from '../settings/Chip';
 import { Button } from '../ui/Button';
 import { TextField } from '../ui/TextField';
+import { IconButton } from '../ui/IconButton';
+import { actionIcons } from '../ui/actionIcons';
 import { SearchIcon } from '../ui/Icon';
 
 const defaultPalette = {
@@ -35,7 +38,7 @@ const defaultButtonPalette = {
   focusStyle: {},
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   loginTitle: 'Sign in to your account',
   firstRunLoginTitle: 'Welcome to Floppy: set up your account to get started',
   signupTitle: 'Create your account',
@@ -98,7 +101,7 @@ const defaultLabels = {
   discoveryEmpty: 'Couldn’t find an advertised Floppy server on this network. Enable the server’s discovery advertiser, or enter its address manually.',
   discoveredServers: 'Floppy servers found',
   clearServerAddress: 'Clear server address',
-};
+});
 
 // The same mark the web login button renders (account/login.html).
 const loginIcon = {
@@ -144,17 +147,17 @@ export function SocialProviders({
     <View style={styles.providerList}>
       {providers.map(provider => <Button
         key={provider.id}
-        label={busyProvider === provider.id ? `Connecting to ${provider.label}…` : `Continue with ${provider.label}`}
+        label={busyProvider === provider.id ? uiMessage("Connecting to %(value_1)s…", provider.label) : uiMessage("Continue with %(value_1)s", provider.label)}
         tone="surface"
         width="full"
         busy={busyProvider === provider.id}
         disabled={Boolean(busyProvider)}
-        accessibilityLabel={provider.accessibilityLabel || `Continue with ${provider.label}`}
+        accessibilityLabel={provider.accessibilityLabel || uiMessage("Continue with %(value_1)s", provider.label)}
         onPress={() => onProvider?.(provider)}
         palette={buttons}
       />)}
     </View>
-    <Text style={[styles.help, { color: colors.textMuted }]}>Provider sign-in opens the secure browser session. Floppy never receives the provider password.</Text>
+    <Text style={[styles.help, { color: colors.textMuted }]}>{uiText("Provider sign-in opens the secure browser session. Floppy never receives the provider password.")}</Text>
   </View>;
 }
 
@@ -265,17 +268,14 @@ export function AuthEntrance({
       <View style={styles.serverLabelRow}>
         <View style={styles.serverLabelGroup}>
           <Text style={[styles.serverLabel, { color: colors.textMuted }]}>{copy.serverAddress}</Text>
-          {serverMode === 'remote' ? <Pressable accessibilityRole="button" accessibilityLabel="Remote server information"
-            accessibilityState={{ expanded: serverHelpVisible }} onPress={onToggleServerHelp}
-            style={({ pressed, focused }) => [styles.serverInfoButton, pressed && { backgroundColor: colors.surfaceMuted },
-              focused && colors.focusStyle]}>
-            <Text aria-hidden style={[styles.serverInfoGlyph, { color: colors.textSecondary, borderColor: colors.border }]}>i</Text>
-          </Pressable> : null}
+          {serverMode === 'remote' ? <IconButton icon={actionIcons.info} size={24}
+            label={uiText("Remote server information")} expanded={serverHelpVisible} onPress={onToggleServerHelp}
+            palette={{ text: colors.textSecondary, surface: 'transparent', surfaceHover: colors.surfaceMuted, focusStyle: colors.focusStyle }} /> : null}
         </View>
         <View style={styles.serverModeRow}>
           <Chip label={serverMode === 'local' ? copy.local : copy.remote} palette={colors}
             accessibilityLabel={serverMode === 'local' ? copy.localServerMode : copy.remoteServerMode}
-            accessibilityHint="Switch server address mode" pressed={serverMode === 'local'}
+            accessibilityHint={uiText("Switch server address mode")} pressed={serverMode === 'local'}
             onPress={() => onServerModeChange?.(serverMode === 'local' ? 'remote' : 'local')} />
         </View>
       </View>
@@ -338,10 +338,10 @@ export function AuthEntrance({
 
     {!socialOnly && mode === 'login' ? <View style={styles.fields}>
       <TextField size="lg" id="auth-login" name="login" label={copy.login} value={values.login}
-        placeholder="Enter your username" autoComplete="username" required disabled={busy}
+        placeholder={uiText("Enter your username")} autoComplete="username" required disabled={busy}
         error={errors.login} palette={colors} onChangeText={value => update('login', value)} />
       <TextField size="lg" id="auth-password" name="password" label={copy.password} type="password"
-        value={values.password} placeholder="Enter your password" autoComplete="current-password"
+        value={values.password} placeholder={uiText("Enter your password")} autoComplete="current-password"
         required disabled={busy} error={errors.password} palette={colors}
         onChangeText={value => update('password', value)}
         onSubmitEditing={() => { if (!busy) submit(); }} />
@@ -363,14 +363,14 @@ export function AuthEntrance({
 
     {!socialOnly && mode === 'signup' ? <View style={styles.fields}>
       <TextField size="lg" id="auth-username" name="username" label={copy.username} value={values.username}
-        placeholder="Choose a username" autoComplete="username" required disabled={busy}
+        placeholder={uiText("Choose a username")} autoComplete="username" required disabled={busy}
         error={errors.username} palette={colors} onChangeText={value => update('username', value)} />
       <TextField size="lg" id="auth-password1" name="password1" label={copy.password} type="password"
-        value={values.password1} placeholder="Choose a password" autoComplete="new-password"
+        value={values.password1} placeholder={uiText("Choose a password")} autoComplete="new-password"
         required disabled={busy} error={errors.password1} palette={colors}
         onChangeText={value => update('password1', value)} />
       <TextField size="lg" id="auth-password2" name="password2" label={copy.confirmPassword} type="password"
-        value={values.password2} placeholder="Confirm your password" autoComplete="new-password"
+        value={values.password2} placeholder={uiText("Confirm your password")} autoComplete="new-password"
         required disabled={busy} error={errors.password2} palette={colors}
         onChangeText={value => update('password2', value)} />
       <View style={styles.actions}>
@@ -387,14 +387,14 @@ export function AuthEntrance({
 
     {!socialOnly && mode === 'recovery' ? <View style={styles.fields}>
       <TextField size="lg" id="recover-username" name="username" label={copy.username} value={values.username}
-        placeholder="Your username" autoComplete="username" required disabled={busy}
+        placeholder={uiText("Your username")} autoComplete="username" required disabled={busy}
         error={errors.username} palette={colors} onChangeText={value => update('username', value)} />
       {useRecoveryCode
         ? <TextField size="lg" id="recover-recovery-code" name="recoveryCode" label={copy.recoveryCode}
-          value={values.recoveryCode} placeholder="Enter a recovery code" required disabled={busy}
+          value={values.recoveryCode} placeholder={uiText("Enter a recovery code")} required disabled={busy}
           error={errors.recoveryCode} palette={colors} onChangeText={value => update('recoveryCode', value)} />
         : <TextField size="lg" id="recover-authenticator-code" name="authenticatorCode" label={copy.authenticatorCode}
-          value={values.authenticatorCode} placeholder="6-digit code" maxLength={6}
+          value={values.authenticatorCode} placeholder={uiText("6-digit code")} maxLength={6}
           required disabled={busy} error={errors.authenticatorCode} palette={colors}
           onChangeText={value => update('authenticatorCode', value)} />}
       <View style={styles.methodRow}>
@@ -402,11 +402,11 @@ export function AuthEntrance({
           palette={colors} onPress={() => setUseRecoveryCode(current => !current)} />
       </View>
       <TextField size="lg" id="recover-new-password1" name="newPassword1" label={copy.newPassword} type="password"
-        value={values.newPassword1} placeholder="Choose a new password" autoComplete="new-password"
+        value={values.newPassword1} placeholder={uiText("Choose a new password")} autoComplete="new-password"
         required disabled={busy} error={errors.newPassword1} palette={colors}
         onChangeText={value => update('newPassword1', value)} />
       <TextField size="lg" id="recover-new-password2" name="newPassword2" label={copy.confirmNewPassword} type="password"
-        value={values.newPassword2} placeholder="Confirm the new password" autoComplete="new-password"
+        value={values.newPassword2} placeholder={uiText("Confirm the new password")} autoComplete="new-password"
         required disabled={busy} error={errors.newPassword2} palette={colors}
         onChangeText={value => update('newPassword2', value)} />
       {useRecoveryCode ? <Text style={[styles.help, { color: colors.textMuted }]}>{copy.recoveryHelp}</Text> : null}
@@ -452,9 +452,6 @@ const styles = StyleSheet.create({
   serverLabelGroup: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   serverLabel: { fontSize: 14, fontWeight: '500', lineHeight: 20 },
   serverModeRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  serverInfoButton: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
-  serverInfoGlyph: { width: 16, height: 16, borderWidth: 1, borderRadius: 8,
-    textAlign: 'center', fontSize: 11, fontWeight: '700', lineHeight: 14, overflow: 'hidden' },
   serverMessage: { fontSize: 12, lineHeight: 17 },
   discoveredServers: { gap: 6 },
   serverListTitle: { fontSize: 12, fontWeight: '600' },

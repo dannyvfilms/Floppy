@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from './uiText';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { BreakdownRow, GroupHeading, BreakdownCard, SWATCHES } from './GroupedRows';
@@ -45,20 +46,20 @@ function Activity({ insights, selected, summary, rangeDays, palette, variant }) 
   const finished = model.reading.filter(row => row.finished);
   const years = model.years;
   return <>
-    {monthly ? <Section title="Consumption Rates" {...shared}>
-      <Card {...shared} label="rates and media types"
+    {monthly ? <Section title={uiText("Consumption Rates")} {...shared}>
+      <Card {...shared} label={uiText("rates and media types")}
         title={`${typed(monthly.values, model.columns)[0]} ${monthly.label.replace('Per', 'a')}`}
         meta={typed(monthly.values, model.columns)[1]}
         segments={model.mix.map(type => ({ key: type.kind, value: type.minutes, color: type.color }))}
-        caption={`${model.total} tracked`}
+        caption={uiMessage("%(value_1)s tracked", model.total)}
         rows={[
           ...model.rows.map(row => ({ key: row.key, label: row.label, value: typed(row.values, model.columns).join(' · ') })),
           { key: 'media-types', divider: true },
           ...model.mix.map(type => ({ key: type.kind, label: type.label, value: type.time, swatch: type.color })),
         ]} />
     </Section> : null}
-    {years ? <Section title="By Year" {...shared}>
-      <Card {...shared} label="years"
+    {years ? <Section title={uiText("By Year")} {...shared}>
+      <Card {...shared} label={uiText("years")}
         title={`${years.rows[0].values[0]} ${years.columns[0].toLowerCase()} in ${years.rows[0].label}`}
         segments={[...years.rows].reverse().map((row, index) => ({ key: row.key,
           value: Number(String(row.values[0]).replace(/\D/g, '')) || 0, color: SWATCHES[index % SWATCHES.length] }))}
@@ -67,24 +68,24 @@ function Activity({ insights, selected, summary, rangeDays, palette, variant }) 
           swatch: SWATCHES[(years.rows.length - 1 - index) % SWATCHES.length],
           value: row.values.map((entry, column) => `${entry} ${years.columns[column].toLowerCase()}`).join(' · ') }))} />
     </Section> : null}
-    {model.habits.length ? <Section title="Activity Habits" {...shared}>
-      <Card {...shared} label="habits"
-        title={model.activeDays ? count(model.activeDays, 'active day', 'active days') : model.habits[0].value}
+    {model.habits.length ? <Section title={uiText("Activity Habits")} {...shared}>
+      <Card {...shared} label={uiText("habits")}
+        title={model.activeDays ? count(model.activeDays, uiText('active day'), uiText('active days')) : model.habits[0].value}
         meta={model.activeShare === null ? null : `${model.activeShare}%`}
         segments={model.activeShare === null ? null : [{ key: 'active', value: 1, color: SWATCHES[2] }]}
         fill={model.activeShare ?? 0}
-        caption={model.activeDay ? `${model.activeDay} on an active day` : model.habits[0].label}
+        caption={model.activeDay ? uiMessage("%(value_1)s on an active day", model.activeDay) : model.habits[0].label}
         rows={model.habits} />
     </Section> : null}
-    {model.reading.length ? <Section title="Reading" {...shared}>
-      <Card {...shared} label="reading"
-        title={finished.length ? `${sum(finished.map(row => row.finished)).toLocaleString()} finished` : model.reading[0].value}
+    {model.reading.length ? <Section title={uiText("Reading")} {...shared}>
+      <Card {...shared} label={uiText("reading")}
+        title={finished.length ? uiMessage("%(value_1)s finished", sum(finished.map(row => row.finished)).toLocaleString()) : model.reading[0].value}
         segments={finished.length ? finished.map(row => ({ key: row.key, value: row.finished, color: row.color })) : null}
         caption={finished.length ? null : model.reading[0].label}
         rows={model.reading.map(row => ({ key: row.key, label: row.label, value: row.value, swatch: row.color }))} />
     </Section> : null}
-    {model.longest.length ? <Section title="Longest Podcast Episodes" {...shared}>
-      <Card {...shared} label="episodes" title={model.longest[0].duration} caption={model.longest[0].title}
+    {model.longest.length ? <Section title={uiText("Longest Podcast Episodes")} {...shared}>
+      <Card {...shared} label={uiText("episodes")} title={model.longest[0].duration} caption={model.longest[0].title}
         segments={null}
         rows={model.longest.map((row, index) => ({ key: `${index}:${row.title}`,
           label: [row.title, row.show].filter(Boolean).join(' · '), value: row.duration }))} />
@@ -107,16 +108,16 @@ function Rating({ insights, selected, palette, variant }) {
   const titles = model.scored + model.unrated;
   const rated = titles ? Math.round(model.scored / titles * 100) : 0;
   return <>
-    <Section title="Distribution" {...shared}>
-      <Card {...shared} label="scores" title={count(model.scored, 'rated title', 'rated titles')} meta={`${rated}%`}
+    <Section title={uiText("Distribution")} {...shared}>
+      <Card {...shared} label={uiText("scores")} title={count(model.scored, uiText('rated title'), uiText('rated titles'))} meta={`${rated}%`}
         fill={rated} segments={bar(all)} rows={all}
-        caption={model.unrated ? `${count(model.unrated, 'title has', 'titles have')} no rating.` : 'Every title is rated.'} />
+        caption={model.unrated ? `${count(model.unrated, uiText('title has'), uiText('titles have'))} ${uiText('no rating.')}` : uiText('Every title is rated.')} />
     </Section>
-    {model.types.length ? <Section title="By Media Type" {...shared}>
+    {model.types.length ? <Section title={uiText("By Media Type")} {...shared}>
       {model.types.map(type => {
         const rows = scores(type.distribution, type.count);
-        return <Card key={type.kind} {...shared} label="scores" title={type.label} meta={`${type.average} / ${model.scaleMax}`}
-          segments={bar(rows)} rows={rows} caption={count(type.count, 'rated title', 'rated titles')} />;
+        return <Card key={type.kind} {...shared} label={uiText("scores")} title={type.label} meta={`${type.average} / ${model.scaleMax}`}
+          segments={bar(rows)} rows={rows} caption={count(type.count, uiText('rated title'), uiText('rated titles'))} />;
       })}
     </Section> : null}
   </>;
@@ -132,15 +133,15 @@ function Status({ insights, selected, palette, variant }) {
   }));
   const bar = statuses => statuses.map(status => ({ key: status.label, value: status.count, color: status.color }));
   return <>
-    <Section title="Status" {...shared}>
-      <Card {...shared} label="statuses" title={count(total, 'title', 'titles')}
+    <Section title={uiText("Status")} {...shared}>
+      <Card {...shared} label={uiText("statuses")} title={count(total, 'title', 'titles')}
         segments={bar(model.statuses)} rows={rows(model.statuses)}
         caption={model.statuses.map(status => `${status.count.toLocaleString()} ${status.label.toLowerCase()}`).join(' · ')} />
     </Section>
-    {model.types.length > 1 ? <Section title="By Media Type" {...shared}>
-      {model.types.map(type => <Card key={type.kind} {...shared} label="statuses" title={type.label} meta={`${type.percent}%`}
+    {model.types.length > 1 ? <Section title={uiText("By Media Type")} {...shared}>
+      {model.types.map(type => <Card key={type.kind} {...shared} label={uiText("statuses")} title={type.label} meta={`${type.percent}%`}
         segments={bar(type.statuses)} rows={rows(type.statuses)}
-        caption={`${type.completed.toLocaleString()} of ${type.total.toLocaleString()} completed`} />)}
+        caption={uiMessage("%(value_1)s of %(value_2)s completed", type.completed.toLocaleString(), type.total.toLocaleString())} />)}
     </Section> : null}
   </>;
 }

@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { GroupedRow, separatorStyle } from './GroupedRows';
@@ -55,7 +56,7 @@ export function TrackDateRow({
           style={({ pressed }) => [styles.clearButton, { backgroundColor: systemFillColor() || palette.surfaceStrong, opacity: pressed ? 0.72 : 1 }]}>
           <Icon spec={actionIcons.x} size={14} color={palette.textMuted} />
         </Pressable> : null}
-        {pill('date', parts ? formatDisplayText(parts, false, false) : (labels.notSet || 'Not set'), !parts)}
+        {pill('date', parts ? formatDisplayText(parts, false, false) : (labels.notSet || uiText('Not set')), !parts)}
         {parts && trackTime ? pill('time', timeText(parts)) : null}
       </View>
     </GroupedRow>

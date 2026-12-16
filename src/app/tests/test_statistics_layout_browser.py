@@ -100,6 +100,9 @@ class StatisticsLayoutTests(SerialStaticLiveServerTestCase):
         expect(page.locator('[data-testid="stats-hero-count"]')).to_contain_text(
             f"{titles} titles"
         )
+        # The theme-reveal transform can move the row between two measurements.
+        # Wait for the page to settle before comparing exact card coordinates.
+        expect(page.locator("main > .container")).to_have_css("transform", "none")
         return page
 
     def test_summary_cards_keep_their_text_inside(self):

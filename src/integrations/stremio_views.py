@@ -77,7 +77,7 @@ def stremio_connect(request):
 
     if not auth_key and not (email and password):
         messages.error(
-            request, "Enter your Stremio email and password, or an auth key."
+            request, gettext("Enter your Stremio email and password, or an auth key.")
         )
         return _integration_redirect(request)
 
@@ -91,14 +91,12 @@ def stremio_connect(request):
         logger.exception("Stremio login failed")
         messages.error(
             request,
-            "Could not connect to Stremio. Check your credentials; for accounts created "
-            "via Facebook login, paste an auth key instead or set a password first. "
-            f"({error})",
+            gettext("Could not connect to Stremio. Check your credentials; for accounts created via Facebook login, paste an auth key instead or set a password first. (%(value_1)s)") % {"value_1": error},
         )
         return _integration_redirect(request)
     except Exception as error:
         logger.exception("Failed to connect to Stremio")
-        messages.error(request, f"Failed to connect to Stremio: {error}")
+        messages.error(request, gettext("Failed to connect to Stremio: %(value_1)s") % {"value_1": error})
         return _integration_redirect(request)
 
     def _connect():
@@ -119,7 +117,7 @@ def stremio_connect(request):
     ) is not False:
         messages.success(
             request,
-            "Connected to Stremio. Initial import queued; your library will sync every 2 hours.",
+            gettext("Connected to Stremio. Initial import queued; your library will sync every 2 hours."),
         )
     return _integration_redirect(request, connected_slug="stremio")
 
@@ -137,7 +135,7 @@ def stremio_disconnect(request):
         StremioAccount.objects.filter(user=request.user).delete()
 
     _run_with_lock_retry("disconnect Stremio", _disconnect)
-    messages.info(request, "Disconnected Stremio.")
+    messages.info(request, gettext("Disconnected Stremio."))
     return redirect("import_data")
 
 
@@ -146,13 +144,13 @@ def import_stremio(request):
     """Queue a Stremio import and ensure the recurring schedule exists."""
     account = getattr(request.user, "stremio_account", None)
     if not account:
-        messages.error(request, "Connect Stremio before importing.")
+        messages.error(request, gettext("Connect Stremio before importing."))
         return redirect("import_data")
 
     queued = _queue_task_or_message(request, tasks.import_stremio, user_id=request.user.id, mode="new")
     _ensure_stremio_schedule(request.user)
     if queued is not False:
-        messages.info(request, "Stremio import queued.")
+        messages.info(request, gettext("Stremio import queued."))
     return redirect("import_data")
 
 

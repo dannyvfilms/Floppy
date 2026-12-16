@@ -9,6 +9,7 @@ from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.text import slugify
+from django.utils.translation import gettext
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
@@ -101,9 +102,7 @@ def list_detail(request, list_reference):
 
                 messages.error(
                     request,
-                    f"List ID {reference} not found. This may indicate a data inconsistency. "
-                    "The list may have been deleted or re-imported with a new ID. "
-                    "Please refresh the lists page to see current lists.",
+                    gettext("List ID %(value_1)s not found. This may indicate a data inconsistency. The list may have been deleted or re-imported with a new ID. Please refresh the lists page to see current lists.") % {"value_1": reference},
                 )
                 return redirect("lists")
         # For anonymous users, just show 404

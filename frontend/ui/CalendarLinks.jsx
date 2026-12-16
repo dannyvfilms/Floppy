@@ -1,3 +1,4 @@
+import { uiLabels, uiMessage, uiText } from './uiText';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
@@ -27,7 +28,7 @@ const FALLBACK_PALETTE = {
   link: '#818cf8',
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   title: 'Calendar links',
   releasesHelp: 'Add this link to any calendar app to see upcoming releases there.',
   historyHelp: 'Add this link to any calendar app to see what you watched, read and played, on the day you logged it.',
@@ -46,7 +47,7 @@ const DEFAULT_LABELS = {
   copied: 'Copied',
   download: 'Download calendar',
   unavailable: 'No calendar link is available.',
-};
+});
 
 function mergePalette(palette) {
   return { ...FALLBACK_PALETTE, ...(palette || {}) };
@@ -195,8 +196,8 @@ export function CalendarLinks({
     { value: 'history', label: copy.historyTab },
   ];
   const pickerOptions = [
-    { value: 'releases', label: 'Upcoming Releases', displayLabel: 'Upcoming' },
-    { value: 'history', label: 'Watch History', displayLabel: 'History' },
+    { value: 'releases', label: uiText('Upcoming Releases'), displayLabel: 'Upcoming' },
+    { value: 'history', label: uiText('Watch History'), displayLabel: 'History' },
   ];
   const selectedPicker = pickerOptions.find(option => option.value === feed);
   const mediaOptions = feed === 'history' ? historyMediaTypes : releaseMediaTypes;
@@ -211,7 +212,7 @@ export function CalendarLinks({
 
   if (sessionRequired) return <View style={styles.card}>
     <Text style={styles.title}>{copy.title}</Text>
-    <Text style={styles.help}>Sign in with your username and password to manage this.</Text>
+    <Text style={styles.help}>{uiText("Sign in with your username and password to manage this.")}</Text>
   </View>;
 
   // Expo and mobile web share the grouped-card layout (Collection sheet pattern);
@@ -238,24 +239,24 @@ export function CalendarLinks({
 
   if (grouped) {
     const actions = [
-      onCopyLink && exportUrl ? <GroupedRow key="copy" label="Copy Calendar" value={copied ? 'Copied' : 'Copy'}
+      onCopyLink && exportUrl ? <GroupedRow key="copy" label={uiText("Copy Calendar")} value={copied ? 'Copied' : 'Copy'}
         icon={actionIcons.link} palette={shared} onPress={copyLink} /> : null,
-      onDownload && exportUrl ? <GroupedRow key="download" label="Download Calendar" value="Download"
+      onDownload && exportUrl ? <GroupedRow key="download" label={uiText("Download Calendar")} value="Download"
         icon={actionIcons.download} palette={shared} onPress={() => onDownload(exportUrl)} /> : null,
     ];
     return <View style={styles.linksStack}>
-      <RowGroup title="Calendar Links" palette={shared} variant={variant}>
-        <GroupedRow label="Calendar Type" icon={actionIcons.calendar} palette={shared}>
-          {renderFeedPicker ? renderFeedPicker({ value: feed, options: pickerOptions, onChange: changeFeed, palette: colors }) : <SelectField label="Calendar Type" labelHidden value={feed} options={pickerOptions} displayValue={selectedPicker.displayLabel} palette={shared}
-            accessibilityLabel={`Calendar Type: ${selectedPicker.label}`}
+      <RowGroup title={uiText("Calendar Links")} palette={shared} variant={variant}>
+        <GroupedRow label={uiText("Calendar Type")} icon={actionIcons.calendar} palette={shared}>
+          {renderFeedPicker ? renderFeedPicker({ value: feed, options: pickerOptions, onChange: changeFeed, palette: colors }) : <SelectField label={uiText("Calendar Type")} labelHidden value={feed} options={pickerOptions} displayValue={selectedPicker.displayLabel} palette={shared}
+            accessibilityLabel={uiMessage("Calendar Type: %(value_1)s", selectedPicker.label)}
             onChange={event => changeFeed(event.target.value)} popover
             triggerStyle={styles.pickerTrigger} triggerTextStyle={styles.pickerValue}
             indicator={<Text style={styles.pickerIndicator}>⌃{'\n'}⌄</Text>} />}
         </GroupedRow>
       </RowGroup>
-      <RowGroup title="Media Types" palette={shared} variant={variant}>{switchRows(mediaOptions, mediaKey)}</RowGroup>
-      {feed === 'releases' && statuses.length ? <RowGroup title="Status" palette={shared} variant={variant}>{switchRows(statuses, 'statuses')}</RowGroup> : null}
-      {feed === 'releases' && releaseTypes.length ? <RowGroup title="Release Dates" palette={shared} variant={variant}>{switchRows(releaseTypes, 'releaseTypes')}</RowGroup> : null}
+      <RowGroup title={uiText("Media Types")} palette={shared} variant={variant}>{switchRows(mediaOptions, mediaKey)}</RowGroup>
+      {feed === 'releases' && statuses.length ? <RowGroup title={uiText("Status")} palette={shared} variant={variant}>{switchRows(statuses, 'statuses')}</RowGroup> : null}
+      {feed === 'releases' && releaseTypes.length ? <RowGroup title={uiText("Release Dates")} palette={shared} variant={variant}>{switchRows(releaseTypes, 'releaseTypes')}</RowGroup> : null}
       {actions.some(Boolean) ? <RowGroup title={copy.ics} palette={shared} variant={variant}>{actions}</RowGroup> : null}
     </View>;
   }

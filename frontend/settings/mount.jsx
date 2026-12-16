@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { SettingsCard } from './SettingsCard';
 import { webPalette } from './webPalette';
@@ -52,7 +53,7 @@ function managedUserRequest(url, body, csrfToken) {
     body: JSON.stringify(body || {}),
   }).then(async response => {
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'Request failed');
+    if (!response.ok) throw new Error(data.error || uiText('Request failed'));
     return data;
   });
 }

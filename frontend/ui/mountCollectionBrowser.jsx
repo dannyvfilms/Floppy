@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import { useMobileGridLayout } from './shelfWidth.web';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -263,7 +264,7 @@ function Adapter({ host, props }) {
     };
   }, [model.nextUrl, model.items.length]);
 
-  const detailsLabel = props.labels?.openDetails || props.labels?.openMediaDetails || 'Open media details';
+  const detailsLabel = props.labels?.openDetails || props.labels?.openMediaDetails || uiText('Open media details');
   const closeLabel = props.labels?.close || 'Close';
 
   return <>
@@ -325,11 +326,11 @@ function Adapter({ host, props }) {
         {copyDialog.status === 'loading' ? <Text style={{
           padding: 32, textAlign: 'center', fontSize: 14, color: palette.textMuted,
         }}>
-          {props.labels?.loadingCollection || 'Loading collection…'}
+          {props.labels?.loadingCollection || uiText('Loading collection…')}
         </Text> : null}
         {copyDialog.status === 'error' ? <View style={{ padding: 32, alignItems: 'center' }}>
           <Text style={{ fontSize: 14, color: palette.text }}>
-            {props.labels?.collectionUnavailable || 'The collection could not be loaded.'}
+            {props.labels?.collectionUnavailable || uiText('The collection could not be loaded.')}
           </Text>
           <Pressable accessibilityRole="link" onPress={() => assign(copyDialog.item.href)} style={{ marginTop: 8 }}>
             <Text style={{ color: palette.link, fontSize: 14 }}>{detailsLabel}</Text>

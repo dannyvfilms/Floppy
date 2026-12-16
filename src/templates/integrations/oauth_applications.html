@@ -1,15 +1,16 @@
 {% extends "users/base.html" %}
+{% load i18n %}
 
 {% block title %}
-  Connected Applications - Floppy
+  {% translate "Connected Applications - Floppy" %}
 {% endblock title %}
 
 {% block settings_content %}
   <div class="space-y-6">
     <div class="bg-[var(--color-surface)] rounded-lg p-6">
-      <h2 class="text-xl font-semibold">Connected Applications</h2>
+      <h2 class="text-xl font-semibold">{% translate "Connected Applications" %}</h2>
       <p class="text-[var(--color-text-muted)] mt-2 text-sm">
-        Review applications authorised through Floppy's OAuth device flow and revoke access when it is no longer needed.
+        {% translate "Review applications authorised through Floppy's OAuth device flow and revoke access when it is no longer needed." %}
       </p>
     </div>
 
@@ -20,17 +21,17 @@
             <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
               <div>
                 <div class="flex flex-wrap items-center gap-2">
-                  <h3 class="text-lg font-semibold">{{ application.client.name }}</h3>
+                  <h3 class="text-lg font-semibold">{% if application.client.is_first_party %}{% translate application.client.name %}{% else %}{{ application.client.name }}{% endif %}</h3>
                   {% if not application.client.is_active %}
-                    <span class="text-xs rounded-full px-2 py-1 bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]">Client revoked</span>
+                    <span class="text-xs rounded-full px-2 py-1 bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]">{% translate "Client revoked" %}</span>
                   {% endif %}
                 </div>
                 <p class="text-xs text-[var(--color-text-muted)] font-mono mt-1">{{ application.client.client_id }}</p>
                 {% if application.connected_at %}
-                  <p class="text-xs text-[var(--color-text-muted)] mt-2">Connected {{ application.connected_at|date:"j M Y, H:i" }}</p>
+                  <p class="text-xs text-[var(--color-text-muted)] mt-2">{% blocktranslate with when=application.connected_at|date:"j M Y, H:i" %}Connected {{ when }}{% endblocktranslate %}</p>
                 {% endif %}
                 {% if application.last_used_at %}
-                  <p class="text-xs text-[var(--color-text-muted)] mt-1">Last used {{ application.last_used_at|date:"j M Y, H:i" }}</p>
+                  <p class="text-xs text-[var(--color-text-muted)] mt-1">{% blocktranslate with when=application.last_used_at|date:"j M Y, H:i" %}Last used {{ when }}{% endblocktranslate %}</p>
                 {% endif %}
               </div>
 
@@ -38,18 +39,18 @@
                 {% csrf_token %}
                 <button type="submit"
                         class="px-3 py-2 text-sm rounded-md border border-red-500/40 text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer">
-                  Revoke access
+                  {% translate "Revoke access" %}
                 </button>
               </form>
             </div>
 
             <div>
-              <p class="text-sm font-medium mb-2">Permissions</p>
+              <p class="text-sm font-medium mb-2">{% translate "Permissions" %}</p>
               <div class="flex flex-wrap gap-2">
                 {% for item in application.scope_details %}
                   <span class="text-xs rounded-full px-2.5 py-1 bg-[var(--color-surface-strong)] border border-[var(--color-border)]"
-                        title="{{ item.description }}">
-                    {{ item.label }}
+                        title="{% translate item.description %}">
+                    {% translate item.label %}
                   </span>
                 {% endfor %}
               </div>
@@ -59,7 +60,7 @@
       </div>
     {% else %}
       <div class="bg-[var(--color-surface)] rounded-lg p-6 text-sm text-[var(--color-text-muted)]">
-        No applications currently have OAuth access to your Floppy account.
+        {% translate "No applications currently have OAuth access to your Floppy account." %}
       </div>
     {% endif %}
   </div>

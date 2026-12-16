@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { ParentPicker as SharedParentPicker } from './ParentPicker.jsx';
 import { rootStyle } from './rootStyle.web';
@@ -63,7 +64,7 @@ function requestRows(url, query) {
   return new Promise((resolve, reject) => {
     const htmx = window.htmx;
     if (!htmx?.ajax) {
-      reject(new Error('htmx is unavailable'));
+      reject(new Error(uiText('htmx is unavailable')));
       return;
     }
     const endpoint = `${url}?q=${encodeURIComponent(query)}&format=json`;

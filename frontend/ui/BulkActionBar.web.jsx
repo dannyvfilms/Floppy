@@ -1,3 +1,4 @@
+import { uiCount, uiText } from './uiText';
 import React from 'react';
 import { Button } from './Button';
 import { ActionMenu } from './controls/Menu';
@@ -39,10 +40,10 @@ const glyphs = {
 
 export function BulkActionBar({ count, actions = [], disabled = false, deselectDisabled = false, onDeselect,
   onSelectAll, selectAllDisabled = false, selecting = false }) {
-  return <div className="ui-bulk-bar" role="toolbar" aria-label="Bulk actions">
+  return <div className="ui-bulk-bar" role="toolbar" aria-label={uiText("Bulk actions")}>
     <div className="ui-bulk-count">
       {glyphs.check}
-      <span><strong>{count.toLocaleString()}</strong> {count === 1 ? 'item' : 'items'} selected</span>
+      <span>{uiCount('%(count)s item selected', '%(count)s items selected', count)}</span>
     </div>
     <div className="ui-bulk-buttons" style={actions.some(action => action.showLabel) ? { flexWrap: 'wrap' } : undefined}>
       {actions.map(action => action.items
@@ -54,12 +55,11 @@ export function BulkActionBar({ count, actions = [], disabled = false, deselectD
           {glyphs[action.icon]}{action.showLabel ? <span>{action.label}</span> : null}
         </Button>)}
     </div>
-    {onSelectAll ? <button type="button" className="ui-bulk-deselect"
-      disabled={selectAllDisabled || selecting} onClick={onSelectAll}>
-      {selecting ? 'Selecting…' : 'Select all matching'}
-    </button> : null}
-    <button type="button" className="ui-bulk-deselect" disabled={deselectDisabled} onClick={onDeselect}>
-      {glyphs.close} Deselect All
-    </button>
+    {onSelectAll ? <Button presentation="toolbarLink" tone="surface"
+      disabled={selectAllDisabled || selecting} onPress={onSelectAll}
+      label={selecting ? uiText('Selecting…') : uiText('Select all matching')} /> : null}
+    <Button presentation="toolbarLink" tone="surface" disabled={deselectDisabled} onPress={onDeselect}>
+      {glyphs.close} {uiText('Deselect All')}
+    </Button>
   </div>;
 }

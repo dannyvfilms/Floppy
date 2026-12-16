@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import { Modal } from './Modal';
 import React from 'react';
 import {
@@ -30,14 +31,14 @@ const defaultPalette = {
   radius: 6,
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   menu: 'Toggle navigation menu',
   closeMenu: 'Close navigation menu',
   navigation: 'Navigation',
   toggleTheme: 'Toggle theme',
   signIn: 'Sign In',
   logo: 'Floppy',
-};
+});
 
 function Bars({ color }) {
   return <View aria-hidden style={styles.bars}>

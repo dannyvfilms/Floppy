@@ -1,3 +1,4 @@
+import { uiLabels, uiMessage, uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
@@ -41,7 +42,7 @@ const defaultButtonPalette = {
   focusStyle: {},
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   accountTokenTitle: 'API Token',
   accountTokenBadge: 'Full access',
   accountTokenDescription: 'This token authenticates webhook requests from your media servers. It has full access to your account, so for apps and API clients create an app token below instead, those can be limited and revoked one at a time.',
@@ -87,13 +88,13 @@ const defaultLabels = {
   oauthRevoke: 'Revoke access',
   oauthRevokeTitle: 'Revoke application access?',
   oauthRevokeCopy: 'Every OAuth token issued to this application for your account is revoked immediately.',
-};
+});
 
 const expiryOptions = [
-  { value: '', label: 'Never' },
-  { value: '30', label: '30 days' },
-  { value: '90', label: '90 days' },
-  { value: '365', label: '1 year' },
+  { value: '', label: uiText('Never') },
+  { value: '30', label: uiText('30 days') },
+  { value: '90', label: uiText('90 days') },
+  { value: '365', label: uiText('1 year') },
 ];
 
 function StatusLine({ busy, error, success, palette }) {
@@ -141,18 +142,18 @@ export function AccessTokenCard({
       await onRegenerate?.();
       setConfirming(false);
     } catch (failure) {
-      setConfirmError(failure?.message || 'Could not regenerate the token.');
+      setConfirmError(failure?.message || uiText('Could not regenerate the token.'));
     }
   }
 
   return <SettingsCard title={labels.accountTokenTitle} icon={icon} badge={colors.pageCards ? undefined : labels.accountTokenBadge} palette={colors}>
     <Text style={[styles.copy, { color: colors.textMuted }, colors.pageCards && { fontSize: 14, lineHeight: 20 }]}>{labels.accountTokenDescription}</Text>
-    {sessionRequired ? <Text style={[styles.copy, { color: colors.textMuted }]}>Sign in with your username and password to manage this.</Text> : <>
+    {sessionRequired ? <Text style={[styles.copy, { color: colors.textMuted }]}>{uiText("Sign in with your username and password to manage this.")}</Text> : <>
     <View style={[styles.secretRow, { backgroundColor: colors.surfaceDim || colors.surfaceStrong, borderColor: colors.border }, colors.pageCards && { borderWidth: 0, padding: 12 }]}>
       {tokenSlot || <Text style={[styles.secret, { color: colors.textSecondary }]}>{maskedToken}</Text>}
       <Button label={labels.copy} tone="surface" onPress={onCopy} palette={buttons} />
     </View>
-    <Text style={[styles.warning, { color: colors.warning }]}>{colors.pageCards ? 'Regenerating will invalidate the previous token' : 'Regenerating invalidates the previous token and every feed link that uses it.'}</Text>
+    <Text style={[styles.warning, { color: colors.warning }]}>{colors.pageCards ? uiText('Regenerating will invalidate the previous token') : uiText('Regenerating invalidates the previous token and every feed link that uses it.')}</Text>
     <StatusLine busy={busy} error={error} success={success} palette={colors} />
     <Button label={labels.regenerate} tone={colors.pageCards ? 'primary' : 'danger-solid'} busy={busy} disabled={busy}
       onPress={() => { setConfirmError(''); setConfirming(true); }} palette={buttons} />
@@ -199,11 +200,11 @@ export function AppTokensCard({
   async function create() {
     setFormError('');
     if (!name.trim()) {
-      setFormError('Give the token a name.');
+      setFormError(uiText('Give the token a name.'));
       return;
     }
     if (!selectedScopes.length) {
-      setFormError('Choose at least one permission.');
+      setFormError(uiText('Choose at least one permission.'));
       return;
     }
     setCreating(true);
@@ -213,7 +214,7 @@ export function AppTokensCard({
       setExpiresInDays('');
       setFormOpen(false);
     } catch (failure) {
-      setFormError(failure?.message || 'Could not create the token.');
+      setFormError(failure?.message || uiText('Could not create the token.'));
     } finally {
       setCreating(false);
     }
@@ -225,7 +226,7 @@ export function AppTokensCard({
       await onRevoke?.(pending);
       setPending(null);
     } catch (failure) {
-      setConfirmError(failure?.message || 'Could not revoke the token.');
+      setConfirmError(failure?.message || uiText('Could not revoke the token.'));
     }
   }
 
@@ -258,12 +259,12 @@ export function AppTokensCard({
     </View>) : <View style={[styles.empty, { borderColor: colors.border }, colors.pageCards && { borderWidth: 0, padding: 0, alignItems: 'flex-start' }]}>
       <Text style={[styles.copy, { color: colors.textMuted }, colors.pageCards && { fontSize: 14, lineHeight: 20 }]}>{labels.noAppTokens}</Text>
     </View>}
-    {model.sessionRequired ? <Text style={[styles.copy, { color: colors.textMuted }]}>Sign in with your username and password to manage this.</Text> :
+    {model.sessionRequired ? <Text style={[styles.copy, { color: colors.textMuted }]}>{uiText("Sign in with your username and password to manage this.")}</Text> :
     <View style={[styles.form, { backgroundColor: colors.surfaceDim || colors.surfaceStrong, borderColor: colors.border }, colors.pageCards && { borderWidth: 0, padding: 16 }]}>
-      {model.collapsible ? <Pressable accessibilityRole="button" accessibilityLabel="Create an app token" aria-expanded={formOpen}
+      {model.collapsible ? <Pressable accessibilityRole="button" accessibilityLabel={uiText("Create an app token")} aria-expanded={formOpen}
         onPress={() => setFormOpen(value => !value)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <View style={formOpen ? { transform: [{ rotate: '90deg' }] } : undefined}><Icon spec={actionIcons.chevronRight} color={colors.textMuted} size={12} /></View>
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>Create an app token</Text>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>{uiText("Create an app token")}</Text>
       </Pressable> : <Text style={[styles.sectionTitle, { color: colors.text }]}>{labels.createToken}</Text>}
       {!model.collapsible || formOpen ? <View style={{ gap: 10 }}>
       <TextField label={labels.name} name="name" value={name} placeholder={labels.namePlaceholder}
@@ -275,7 +276,7 @@ export function AppTokensCard({
       <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.presetHint}</Text>
       <View style={styles.toggleList}>{scopes.map(scope => <View key={scope.value} style={styles.scopeRow}>
         <ToggleChip label={scope.value} help={scope.description} value={selectedScopes.includes(scope.value)}
-          checkbox={Boolean(colors.pageCards)} offLabel="Off" onLabel="On" palette={{ ...colors, fontFamily: colors.pageCards ? 'monospace' : colors.fontFamily }}
+          checkbox={Boolean(colors.pageCards)} offLabel={uiText('Off')} onLabel={uiText('On')} palette={{ ...colors, fontFamily: colors.pageCards ? 'monospace' : colors.fontFamily }}
           onChange={active => toggleScope(scope.value, active)} />
       </View>)}</View>
       {formError ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{formError}</Text> : null}
@@ -284,7 +285,7 @@ export function AppTokensCard({
       </View> : null}
     </View>}
     <ConfirmDialog visible={Boolean(pending)} title={labels.revokeTitle} message={labels.revokeCopy}
-      warning={pending ? `${pending.name} stops working immediately.` : undefined}
+      warning={pending ? uiMessage("%(value_1)s stops working immediately.", pending.name) : undefined}
       confirmLabel={labels.revoke} busy={Boolean(busy)} error={confirmError}
       palette={colors} buttonPalette={buttons}
       onCancel={() => setPending(null)} onConfirm={revoke} />
@@ -318,7 +319,7 @@ export function CatalogGrantsCard({
   async function create() {
     setFormError('');
     if (!name.trim()) {
-      setFormError('Give the install a name.');
+      setFormError(uiText('Give the install a name.'));
       return;
     }
     setCreating(true);
@@ -327,7 +328,7 @@ export function CatalogGrantsCard({
       setName('');
       setAllowPlaybackStart(true);
     } catch (failure) {
-      setFormError(failure?.message || 'Could not create the install credential.');
+      setFormError(failure?.message || uiText('Could not create the install credential.'));
     } finally {
       setCreating(false);
     }
@@ -339,15 +340,15 @@ export function CatalogGrantsCard({
       await onRevoke?.(pending);
       setPending(null);
     } catch (failure) {
-      setConfirmError(failure?.message || 'Could not revoke the install credential.');
+      setConfirmError(failure?.message || uiText('Could not revoke the install credential.'));
     }
   }
 
   return <SettingsCard title={labels.catalogTitle} palette={colors}>
     <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.catalogDescription}</Text>
     {oneTimeSecret ? <View style={[styles.oneTime, { backgroundColor: colors.surfaceDim || colors.surfaceStrong, borderColor: colors.accent }]}>
-      <Text style={[styles.rowTitle, { color: colors.text }]}>Install credential created: {oneTimeSecret.name}</Text>
-      <Text style={[styles.copy, { color: colors.textMuted }]}>Copy this credential before leaving this page.</Text>
+      <Text style={[styles.rowTitle, { color: colors.text }]}>{uiText("Install credential created:")} {oneTimeSecret.name}</Text>
+      <Text style={[styles.copy, { color: colors.textMuted }]}>{uiText("Copy this credential before leaving this page.")}</Text>
       <View style={styles.secretRow}>
         {secretSlot}
         <Button label={labels.copySecret} tone="surface" onPress={onCopySecret} palette={buttons} />
@@ -358,7 +359,7 @@ export function CatalogGrantsCard({
       <View style={styles.rowHeading}>
         <View style={styles.rowBody}>
           <Text style={[styles.rowTitle, { color: colors.text }]}>{grant.name}</Text>
-          <Text style={[styles.meta, { color: colors.textMuted }]}>{labels.created} {grant.createdAt} · {grant.lastUsedAt ? `${labels.lastUsed} ${grant.lastUsedAt}` : labels.neverUsed} · {grant.allowPlaybackStart ? 'Playback allowed' : labels.catalogsOnly}</Text>
+          <Text style={[styles.meta, { color: colors.textMuted }]}>{labels.created} {grant.createdAt} · {grant.lastUsedAt ? `${labels.lastUsed} ${grant.lastUsedAt}` : labels.neverUsed} · {grant.allowPlaybackStart ? uiText('Playback allowed') : labels.catalogsOnly}</Text>
         </View>
         <Button label={labels.revoke} tone="ghost-danger" disabled={busy}
           onPress={() => { setConfirmError(''); setPending(grant); }} palette={buttons} />
@@ -366,18 +367,18 @@ export function CatalogGrantsCard({
     </View>) : <View style={[styles.empty, { borderColor: colors.border }]}>
       <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.noGrants}</Text>
     </View>}
-    {sessionRequired ? <Text style={[styles.copy, { color: colors.textMuted }]}>Sign in with your username and password to manage this.</Text> :
+    {sessionRequired ? <Text style={[styles.copy, { color: colors.textMuted }]}>{uiText("Sign in with your username and password to manage this.")}</Text> :
     <View style={[styles.form, { backgroundColor: colors.surfaceStrong, borderColor: colors.border }]}>
       <TextField label={labels.installName} name="grant_name" value={name} placeholder={labels.installPlaceholder}
         maxLength={255} palette={colors} onChangeText={setName} />
-      <ToggleChip label={labels.allowPlayback} value={allowPlaybackStart} offLabel="Catalogs only"
-        onLabel="Playback allowed" palette={colors} onChange={setAllowPlaybackStart} />
+      <ToggleChip label={labels.allowPlayback} value={allowPlaybackStart} offLabel={uiText('Catalogs only')}
+        onLabel={uiText('Playback allowed')} palette={colors} onChange={setAllowPlaybackStart} />
       {formError ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{formError}</Text> : null}
       <Button label={creating ? labels.creatingInstall : labels.createInstall} busy={creating}
         disabled={creating || Boolean(busy)} onPress={create} palette={buttons} />
     </View>}
     <ConfirmDialog visible={Boolean(pending)} title={labels.revokeTitle} message={labels.revokeCopy}
-      warning={pending ? `${pending.name} stops working immediately.` : undefined}
+      warning={pending ? uiMessage("%(value_1)s stops working immediately.", pending.name) : undefined}
       confirmLabel={labels.revoke} busy={Boolean(busy)} error={confirmError}
       palette={colors} buttonPalette={buttons}
       onCancel={() => setPending(null)} onConfirm={revoke} />
@@ -407,7 +408,7 @@ export function AuthorizedApplicationsCard({
       await onRevoke?.(pending);
       setPending(null);
     } catch (failure) {
-      setConfirmError(failure?.message || 'Could not revoke access.');
+      setConfirmError(failure?.message || uiText('Could not revoke access.'));
     }
   }
 
@@ -436,7 +437,7 @@ export function AuthorizedApplicationsCard({
       <Text style={[styles.copy, { color: colors.textMuted }, separateHeader && { fontSize: 14, lineHeight: 20 }]}>{labels.noApplications}</Text>
     </View>}
     <ConfirmDialog visible={Boolean(pending)} title={labels.oauthRevokeTitle} message={labels.oauthRevokeCopy}
-      warning={pending ? `${pending.name} loses access immediately.` : undefined}
+      warning={pending ? uiMessage("%(value_1)s loses access immediately.", pending.name) : undefined}
       confirmLabel={labels.oauthRevoke} busy={busy} error={confirmError}
       palette={colors} buttonPalette={buttons}
       onCancel={() => setPending(null)} onConfirm={revoke} />

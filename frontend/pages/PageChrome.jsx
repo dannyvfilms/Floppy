@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
@@ -90,12 +91,12 @@ export function PageState({
     const copy = error || {};
     return <View style={[styles.stateBox, { backgroundColor: colors.surface, borderColor: colors.danger }]}>
       <Text role="heading" aria-level={2} style={[styles.stateTitle, { color: colors.text }]}>
-        {copy.title || labels.errorTitle || 'This page could not load'}
+        {copy.title || labels.errorTitle || uiText('This page could not load')}
       </Text>
       <Text style={[styles.stateText, { color: colors.textMuted }]}>
-        {copy.body || labels.errorBody || 'Please try again.'}
+        {copy.body || labels.errorBody || uiText('Please try again.')}
       </Text>
-      {onRetry ? <Button label={copy.retryLabel || labels.retry || 'Try again'} tone="surface"
+      {onRetry ? <Button label={copy.retryLabel || labels.retry || uiText('Try again')} tone="surface"
         palette={colors} onPress={onRetry} /> : null}
     </View>;
   }
@@ -103,7 +104,7 @@ export function PageState({
     const copy = empty || {};
     return <View style={[styles.empty, { backgroundColor: colors.surface }]}>
       <Text role="heading" aria-level={2} style={[styles.emptyTitle, { color: colors.text }]}>
-        {copy.title || labels.emptyTitle || 'Nothing here yet'}
+        {copy.title || labels.emptyTitle || uiText('Nothing here yet')}
       </Text>
       {copy.body ? <Text style={[styles.stateText, { color: colors.textMuted }]}>{copy.body}</Text> : null}
       {onEmptyAction && (copy.actionLabel || labels.emptyAction) ? <Pressable

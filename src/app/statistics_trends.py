@@ -29,7 +29,7 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 
 from django.utils import dateformat, timezone
-from django.utils.translation import gettext, ngettext
+from django.utils.translation import gettext, ngettext, npgettext, pgettext
 
 from app import media_concepts
 from app.history_artwork import attach_list_art
@@ -2994,6 +2994,10 @@ def _format_count_phrase(count, unit, kind=None):
         }
     if unit == "issues":
         return ngettext("%(count)s issue", "%(count)s issues", count) % {"count": count}
+    if kind == "boardgame" and unit == "plays":
+        return npgettext("board game", "%(count)s play", "%(count)s plays", count) % {
+            "count": count
+        }
     if unit == "plays":
         return ngettext("%(count)s play", "%(count)s plays", count) % {"count": count}
     if unit == "titles":
@@ -3556,9 +3560,9 @@ def _activity_verb(variables):
 def _activity_past_verb(variables):
     kind = variables.get("primaryKind") or ((variables.get("mediaTypes") or [None])[0])
     if kind in {"book", "comic", "manga"}:
-        return gettext("read")
+        return pgettext("statistics outcome", "read")
     if kind in {"boardgame", "game"}:
-        return gettext("played")
+        return pgettext("statistics outcome", "played")
     return gettext("logged")
 
 
@@ -3568,21 +3572,20 @@ def _titles_phrase(variables):
     if len(kinds) == 1:
         kind = kinds[0]
         mapping = {
-            "movie": ("%(count)s movie", "%(count)s movies"),
-            "tv": ("%(count)s show", "%(count)s shows"),
-            "anime": ("%(count)s anime", "%(count)s anime"),
-            "game": ("%(count)s game", "%(count)s games"),
-            "boardgame": ("%(count)s board game", "%(count)s board games"),
-            "music": ("%(count)s track", "%(count)s tracks"),
-            "podcast": ("%(count)s show", "%(count)s shows"),
-            "video": ("%(count)s video", "%(count)s videos"),
-            "book": ("%(count)s book", "%(count)s books"),
-            "comic": ("%(count)s comic", "%(count)s comics"),
-            "manga": ("%(count)s manga", "%(count)s manga"),
+            "movie": lambda: ngettext("%(count)s movie", "%(count)s movies", count),
+            "tv": lambda: ngettext("%(count)s show", "%(count)s shows", count),
+            "anime": lambda: ngettext("%(count)s anime", "%(count)s anime", count),
+            "game": lambda: ngettext("%(count)s game", "%(count)s games", count),
+            "boardgame": lambda: ngettext("%(count)s board game", "%(count)s board games", count),
+            "music": lambda: ngettext("%(count)s track", "%(count)s tracks", count),
+            "podcast": lambda: npgettext("podcast", "%(count)s show", "%(count)s shows", count),
+            "video": lambda: ngettext("%(count)s video", "%(count)s videos", count),
+            "book": lambda: ngettext("%(count)s book", "%(count)s books", count),
+            "comic": lambda: ngettext("%(count)s comic", "%(count)s comics", count),
+            "manga": lambda: ngettext("%(count)s manga", "%(count)s manga", count),
         }.get(kind)
         if mapping:
-            singular, plural = mapping
-            return ngettext(singular, plural, count) % {"count": count}
+            return mapping() % {"count": count}
     return ngettext("%(count)s title", "%(count)s titles", count) % {"count": count}
 
 

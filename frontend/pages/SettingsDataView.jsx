@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import {
@@ -13,7 +14,7 @@ import {
 import { SettingsPage } from './SettingsView';
 
 export const settingsDataCopy = {
-  title: 'Data Management',
+  title: uiText('Data Management'),
   copy: '',
 };
 
@@ -46,10 +47,10 @@ export function SettingsDataView({
     <RestoreBackupCard {...restore} palette={palette} buttonPalette={buttonPalette} />
     {importSettings ? <ImportSettingsCard {...importSettings} palette={palette} /> : null}
     {onOpenRss ? <Pressable accessibilityRole="link" onPress={onOpenRss}>
-      <Text style={{ color: palette.link, fontSize: 16, lineHeight: 24, textDecorationLine: 'underline' }}>RSS feeds</Text>
+      <Text style={{ color: palette.link, fontSize: 16, lineHeight: 24, textDecorationLine: 'underline' }}>{uiText("RSS feeds")}</Text>
     </Pressable> : <RssFeedCard {...rss} palette={palette} buttonPalette={buttonPalette} />}
     {onDownloadTemplate ? <Pressable accessibilityRole="link" onPress={onDownloadTemplate}>
-      <Text style={{ color: palette.link, fontSize: 16, lineHeight: 24, textDecorationLine: 'underline' }}>Download an import template</Text>
+      <Text style={{ color: palette.link, fontSize: 16, lineHeight: 24, textDecorationLine: 'underline' }}>{uiText("Download an import template")}</Text>
     </Pressable> : null}
     {maintenance ? <LibraryMaintenanceCard {...maintenance} palette={palette} buttonPalette={buttonPalette} /> : null}
     </>}

@@ -22,9 +22,13 @@ export function Button({
   pendingLabel,
   onPress,
   accessibilityLabel,
+  accessibilityHint,
+  buttonRef,
   palette = {},
   icon,
   expanded,
+  selected,
+  selectTrigger,
   iconOnly = false,
 }) {
   // Busy is a pending command, even when the caller has no other validation.
@@ -51,13 +55,29 @@ export function Button({
   const shown = busy && typeof pendingLabel === 'string' ? pendingLabel : text;
   const large = size === 'lg';
   return <Pressable
+    ref={buttonRef}
     accessibilityRole="button"
     accessibilityLabel={accessibilityLabel || text || undefined}
-    accessibilityState={{ disabled, busy, ...(expanded === undefined ? null : { expanded }) }}
+    accessibilityHint={accessibilityHint}
+    accessibilityState={{ disabled, busy, ...(expanded === undefined ? null : { expanded }),
+      ...(selected === undefined ? null : { selected }) }}
+    aria-expanded={expanded}
+    aria-pressed={selected}
     aria-busy={busy || undefined}
     disabled={disabled}
     onPress={disabled ? undefined : onPress}
-    style={({ pressed, hovered, focused }) => [
+    style={({ pressed, hovered, focused }) => selectTrigger ? [
+      styles.selectTrigger,
+      selectTrigger.filter && styles.filterTrigger,
+      {
+        backgroundColor: selectTrigger.filter ? palette.surfaceStrong : palette.surface,
+        borderColor: selectTrigger.invalid ? palette.danger : palette.fieldBorder || palette.border,
+        opacity: disabled ? 0.5 : 1,
+      },
+      (pressed || hovered) && !disabled && { backgroundColor: selectTrigger.filter ? palette.surfaceMuted : palette.surfaceStrong },
+      selectTrigger.triggerStyle,
+      focused && palette.focusStyle,
+    ] : [
       styles.button,
       {
         backgroundColor: pressed ? colors.pressed : hovered ? colors.hovered : colors.background,
@@ -74,17 +94,22 @@ export function Button({
       iconOnly && styles.iconOnly,
       focused && palette.focusStyle,
     ]}>
-    <View style={styles.content}>
+    {selectTrigger ? content : <View style={styles.content}>
       {busy ? <Spinner size={large ? 16 : size === 'sm' ? 12 : 14} color={colors.text} />
         : icon ? <View style={[styles.icon, { color: colors.text, fontSize: size === 'sm' ? 14 : 16 }]}>
           <Icon spec={icon} color={colors.text} />
         </View> : null}
       {text === null ? content : <Text style={[styles.label, { color: colors.text, fontSize: large ? 16 : size === 'sm' ? 13 : 14, lineHeight: large ? 24 : undefined }]}>{shown}</Text>}
-    </View>
+    </View>}
   </Pressable>;
 }
 
 const styles = StyleSheet.create({
+  selectTrigger: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+    borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9,
+  },
+  filterTrigger: { minHeight: 40, paddingLeft: 16, paddingRight: 40, borderRadius: 6 },
   button: { borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   iconOnly: { width: 40, height: 40, paddingVertical: 0, paddingHorizontal: 0 },
   content: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },

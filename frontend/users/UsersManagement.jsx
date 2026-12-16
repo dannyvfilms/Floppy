@@ -1,3 +1,4 @@
+import { uiLabels } from '../ui/uiText';
 import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Chip } from '../settings/Chip';
@@ -36,7 +37,7 @@ const buttonPalette = {
   focusStyle: {},
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   accounts: 'Accounts',
   overviewTitle: 'User accounts',
   overviewCopy: 'Manage the accounts on this Floppy instance.',
@@ -85,7 +86,7 @@ const defaultLabels = {
   error: 'Something went wrong. Try again.',
   close: 'Close',
   sessionRequired: 'Sign in with your username and password to manage this.',
-};
+});
 
 function fill(template, values) {
   return String(template || '').replace(/\{(\w+)\}/g, (match, key) => (

@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { RatingScaleEditor } from './RatingScaleEditor';
@@ -20,7 +21,7 @@ async function call(props, method, path, body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || props.labels?.saveError || 'The rating scale could not be saved.');
+  if (!response.ok) throw new Error(data.detail || props.labels?.saveError || uiText('The rating scale could not be saved.'));
   return data;
 }
 

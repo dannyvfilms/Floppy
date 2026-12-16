@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { mountRoot } from '../settings/root';
@@ -66,7 +67,7 @@ function CollectionContextAdapter({ props }) {
   useEffect(() => {
     const controller = new AbortController();
     fetch(props.url, { credentials: 'same-origin', signal: controller.signal })
-      .then(response => { if (!response.ok) throw new Error('Collection unavailable'); return response.json(); })
+      .then(response => { if (!response.ok) throw new Error(uiText('Collection unavailable')); return response.json(); })
       .then(payload => setContext({ stats: payload.stats, copies: payload.context_copies || [], resolutionCounts: payload.resolution_counts }))
       .catch(error => { if (error.name !== 'AbortError') setContext({ error: true }); });
     return () => controller.abort();
@@ -108,7 +109,7 @@ function EntryGroupAdapter({ nodes, props }) {
     const controller = new AbortController();
     const dispose = [];
     fetch(props.url, { credentials: 'same-origin', signal: controller.signal })
-      .then(response => { if (!response.ok) throw new Error('Collection unavailable'); return response.json(); })
+      .then(response => { if (!response.ok) throw new Error(uiText('Collection unavailable')); return response.json(); })
       .then(payload => placeholders.forEach(host => {
         const season = Number(host.dataset.collectionSeasonDisclosure);
         const row = (payload.audit_entries || []).find(entry => entry.season_number === season);
@@ -116,7 +117,7 @@ function EntryGroupAdapter({ nodes, props }) {
         const toggleHost = host.parentElement?.querySelector('[data-collection-season-toggle]');
         dispose.push(mountRoot(host, <WebSeasonDisclosure episodes={episodes} toggleHost={toggleHost} />));
       }))
-      .catch(error => { if (error.name !== 'AbortError') console.error('Collection episode details could not load', error); });
+      .catch(error => { if (error.name !== 'AbortError') console.error(uiText('Collection episode details could not load'), error); });
     return () => { controller.abort(); dispose.forEach(unmount => unmount()); };
   }, [props.url]);
   return <GroupSurface palette={palette} variant="web" contentRef={slot}
