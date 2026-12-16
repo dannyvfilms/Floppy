@@ -330,6 +330,7 @@ Theme states are in [theming.md](theming.md). No new token architecture: this as
 - Use: cards, groups, controls, menus, sheets, dialogs.
 - Must: four layers only (page, resting card or group, control on a card, floating).
 - Must: no card inside a card; metric and artwork tiles inside a statistics section are the one layer-2 case.
+- Must: which component paints each surface follows L-SURFACE.
 - Must: shadows mean floating; Android has no blur and uses the opaque layer colour.
 - Default: selection is a tint plus an indicator, not a thicker border.
 

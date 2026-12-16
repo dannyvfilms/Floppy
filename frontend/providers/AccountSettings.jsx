@@ -183,9 +183,8 @@ export function AccountSettings({
     }
   }
 
-  const cards = { ...colors, background: colors.surfaceStrong };
   return <><SettingsCard title={model.title || 'Account connection'} badge={status}
-    palette={statusPalette(cards, tone)}>
+    palette={statusPalette(colors, tone)}>
     {model.description ? <Text style={[styles.copy, { color: colors.textSecondary }]}>{model.description}</Text> : null}
     {model.badges?.length ? <View style={styles.badges}>{model.badges.map(badge =>
       <Chip key={badge.label} label={badge.label} palette={statusPalette(colors, badge.tone)} />)}</View> : null}

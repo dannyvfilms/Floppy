@@ -97,6 +97,10 @@ export function createRemoteProvidersActions(request, serverUrl = '') {
     }),
     saveForm: (slug, key, values, tab) => send('POST', slugPath(slug, `forms/${encodeURIComponent(key)}/`), { tab, values }),
     test: (slug, instanceId) => send('POST', slugPath(slug, 'test/'), instanceId ? { instance_id: instanceId } : {}),
+    // Targets and status read; preview and send post their values.
+    sendStep: (slug, step, values) => (values
+      ? send('POST', slugPath(slug, `send/${step}/`), values)
+      : request(slugPath(slug, `send/${step}/`))),
     sync: (slug, instanceId) => send('POST', slugPath(slug, 'sync/'), instanceId ? { instance_id: instanceId } : {}),
     importNow: (slug, form) => send('POST', slugPath(slug, 'import/'), importBody(form)),
     deleteSchedule: (slug, taskName) => send('DELETE', slugPath(slug, 'schedules/'), { task_name: taskName }),
@@ -119,6 +123,7 @@ export function createLocalProvidersActions(reason) {
     startLink: local,
     pollLink: local,
     cancelLink: local,
+    sendStep: local,
     saveCredentials: local,
     clearCredentials: local,
     saveForm: local,
