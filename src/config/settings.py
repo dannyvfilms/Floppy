@@ -2345,6 +2345,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "Backfill YouTube game tags",
         "schedule": 60 * 30,  # 20 videos per run keeps requests to YouTube slow
     },
+    "backfill_podcast_categories": {
+        "task": "Backfill podcast categories",
+        "schedule": 60 * 30,  # 10 feeds per run keeps requests to podcast hosts slow
+    },
     "refresh_youtube_api_metadata": {
         "task": "Refresh YouTube API metadata",
         # Rows refresh at 20 days and are deleted at 30, so every 6 hours is

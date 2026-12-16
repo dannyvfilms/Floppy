@@ -29,11 +29,11 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 
 from django.utils import dateformat, timezone
-from django.utils.translation import gettext, ngettext
+from django.utils.translation import get_language_info, gettext, ngettext
 
 from app import media_concepts
 from app.history_artwork import attach_list_art
-from app.models import MediaTypes, VideoPlay
+from app.models import Album, MediaTypes, PodcastShow, VideoPlay
 from app.services import youtube_api, youtube_game_inference
 from app.statistics_baselines import (
     baseline_sets,
@@ -800,6 +800,43 @@ def _name_list(value):
     return names
 
 
+def _language_name(code):
+    """Return a language's name for a code like "en-us", or the text as given."""
+    text = (code or "").strip()
+    if not text:
+        return ""
+    try:
+        return get_language_info(text.split("-")[0].split("_")[0].lower())["name"]
+    except KeyError:
+        return text
+
+
+def _read_podcast_shows(show_ids):
+    """Return ``{show id: {"genres": [...], "language": name}}`` for tracked shows."""
+    shows = {}
+    for batch in _batches(show_ids):
+        for show_id, genres, language in PodcastShow.objects.filter(
+            pk__in=batch
+        ).values_list("pk", "genres", "language"):
+            shows[show_id] = {
+                "genres": _name_list(genres),
+                "language": _language_name(language),
+            }
+    return shows
+
+
+def _read_album_soundtracks(album_ids):
+    """Return the ids of albums MusicBrainz types as a soundtrack."""
+    soundtracks = set()
+    for batch in _batches(list(album_ids)):
+        soundtracks.update(
+            Album.objects.filter(
+                pk__in=batch, release_type__icontains="soundtrack"
+            ).values_list("pk", flat=True)
+        )
+    return soundtracks
+
+
 def _read_video_topics(item_ids):
     """Return ``{item id: [topic labels]}`` from YouTube API data still in date."""
     return youtube_api.fresh_topics(list(item_ids))
@@ -947,6 +984,23 @@ def _enrich_activities(user, period_buckets):
         if music_activities and user is not None
         else {}
     )
+    soundtrack_albums = (
+        _read_album_soundtracks(
+            {hint["album_id"] for hint in track_hints if hint.get("album_id")}
+        )
+        if music_activities and user is not None
+        else set()
+    )
+    podcast_show_ids = {
+        (act.get("show") or {}).get("show_id")
+        for act in identities.values()
+        if act["kind"] == "podcast"
+    } - {None}
+    podcast_shows = (
+        _read_podcast_shows(podcast_show_ids)
+        if podcast_show_ids and user is not None
+        else {}
+    )
 
     enriched = {}
     for key, activity in identities.items():
@@ -983,6 +1037,11 @@ def _enrich_activities(user, period_buckets):
             row["href"] = _music_track_href(track)
             row["artItemId"] = None
             row["genres"] = _name_list(track.get("genres"))
+            if track.get("album_id") in soundtrack_albums and not any(
+                name.casefold() == "soundtrack" for name in row["genres"]
+            ):
+                # MusicBrainz's own release type; no film or game is implied.
+                row["genres"].append("Soundtrack")
             row["artists"] = [track["artist"]] if track.get("artist") else []
             row["albums"] = [track["album"]] if track.get("album") else []
             if row["artists"] and track.get("album_artist_id"):
@@ -1005,6 +1064,9 @@ def _enrich_activities(user, period_buckets):
             row["image"] = show.get("image") or row["image"]
             row["href"] = _podcast_href(show)
             row["artItemId"] = None
+            stored = podcast_shows.get(show.get("show_id")) or {}
+            row["genres"] = stored.get("genres", [])
+            row["languages"] = [stored["language"]] if stored.get("language") else []
         else:
             item = items.get(activity.get("item_id")) or {}
             if item:
