@@ -776,8 +776,11 @@ export const MediaCard = React.memo(function MediaCard({
   ].filter(Boolean).join(' ');
   return <div ref={cardRef} className={rootClass}
     style={grid ? { '--card-title-rest-lines': '1', '--card-title-hover-lines': '3',
-      ...(model.aspectRatio ? { aspectRatio: Number(model.aspectRatio) } : null),
-      ...(model.highlighted ? { outline: '2px solid var(--color-link)', outlineOffset: '-2px' } : null) } : undefined}>
+      ...(model.aspectRatio ? { aspectRatio: Number(model.aspectRatio) } : null) } : undefined}>
     <div data-media-card-root="">{card}</div>
+    {/* Drawn over the poster: an outline on the card itself is painted underneath it. */}
+    {grid && model.highlighted && <div aria-hidden="true" data-media-card-highlight=""
+      style={{ position: 'absolute', inset: 0, zIndex: 30, pointerEvents: 'none',
+        border: '2px solid var(--color-link)', borderRadius: 'inherit' }} />}
   </div>;
 });

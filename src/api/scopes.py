@@ -90,7 +90,16 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_search.SearchMusicCreateView": {"POST": "music:write"},
     "api.fork_views_people.PersonView": {"GET": "catalog:read"},
     "api.fork_views_people.StudioView": {"GET": "catalog:read"},
+    "api.fork_views_game_groups.FranchiseView": {"GET": "catalog:read"},
+    "api.fork_views_game_groups.FranchiseGamesView": {"GET": "catalog:read"},
+    "api.fork_views_game_groups.CollectionView": {"GET": "catalog:read"},
+    "api.fork_views_game_groups.CollectionGamesView": {"GET": "catalog:read"},
     "api.fork_views_people.PersonListsView": {"GET": "lists:read"},
+    # A person's favorite and tags are the viewer's tag membership, so they use
+    # the same scopes as media tags (_R/_W below).
+    "api.fork_views_people.PersonFavoriteView": {"GET": _R, "POST": _W},
+    "api.fork_views_people.PersonTagsView": {"GET": _R},
+    "api.fork_views_people.PersonTagDetailView": {"PUT": _W, "DELETE": _W},
     "api.fork_views_people.PersonListDetailView": {
         "PUT": "lists:write",
         "DELETE": "lists:write",
@@ -115,6 +124,11 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     },
     "api.fork_views_lists.ListSmartRuleOptionsView": {"GET": "lists:read"},
     "api.fork_views_lists.ListSmartSyncView": {"POST": "lists:write"},
+    "api.fork_views_lists.ListSortDefaultView": {
+        "GET": "lists:read",
+        "PUT": "lists:write",
+        "DELETE": "lists:write",
+    },
     "api.fork_views_lists.ListCollaboratorsView": {
         "GET": "lists:read",
         "PUT": "lists:write",
@@ -265,9 +279,12 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_library.LibraryBulkStatusView": {"POST": _W},
     "api.fork_views_library.LibraryBulkVideoGameView": {"GET": _R, "POST": _W},
     "api.fork_views_library.LibraryBulkTagView": {"POST": _W},
+    "api.fork_views_library.LibraryBulkDeleteView": {"POST": _W},
     "api.fork_views_tracking.TagsView": {"GET": _R, "POST": _W},
     "api.fork_views_tracking.TagDetailView": {"PATCH": _W, "DELETE": _W},
+    "api.fork_views_tracking.TagPeopleView": {"GET": _R},
     "api.fork_views_tracking.MediaTagsView": {"GET": _R, "PUT": _W},
+    "api.fork_views_tracking.ItemFavoriteView": {"GET": _R, "POST": _W},
     "api.fork_views_tracking.HistoryView": {"GET": _R},
     "api.fork_views_tracking.MediaStateView": {"GET": _R},
     "api.fork_views_tracking.MediaSeasonStateView": {"GET": _R},

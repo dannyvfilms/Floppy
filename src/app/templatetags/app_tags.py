@@ -554,8 +554,11 @@ def slug(arg1):
             if cleaned == "":
                 cleaned = template.defaultfilters.urlencode(arg1, "")
 
-    if cleaned in {".", ".."}:
-        cleaned = cleaned.replace(".", "2e")
+    # Percent-encoding leaves "." and "~" as is, but Django's <slug:> URL
+    # converter only accepts letters, digits, "-" and "_". Hex-encode them so
+    # titles such as "...", "~" or "..." never make reverse() raise (#2454).
+    if "." in cleaned or "~" in cleaned:
+        cleaned = cleaned.replace(".", "2e").replace("~", "7e")
 
     return cleaned
 
@@ -1318,14 +1321,29 @@ def _saved_views_by_type(user):
     return grouped
 
 
-@register.simple_tag
-def get_history_saved_views(user):
+def _mark_current_saved_views(request, views):
+    """Flag the first view matching this request as current (legacy sidebar)."""
+    full_path = request.get_full_path() if request else ""
+    claimed = False
+    for view in views:
+        view.sidebar_current = bool(
+            not claimed and full_path and view.matches_full_path(full_path)
+        )
+        claimed = claimed or view.sidebar_current
+    return views
+
+
+@register.simple_tag(takes_context=True)
+def get_history_saved_views(context, user):
     """Return the user's saved History views for the sidebar."""
-    return _saved_views_by_type(user).get(HISTORY_VIEW_TYPE, [])
+    return _mark_current_saved_views(
+        context.get("request"),
+        _saved_views_by_type(user).get(HISTORY_VIEW_TYPE, []),
+    )
 
 
-@register.simple_tag
-def get_sidebar_media_types(user):
+@register.simple_tag(takes_context=True)
+def get_sidebar_media_types(context, user):
     """Return available media types for sidebar navigation based on user preferences."""
     # Handle anonymous users by returning all media types
     if not user or not user.is_authenticated:
@@ -1344,7 +1362,10 @@ def get_sidebar_media_types(user):
         {
             "media_type": media_type,
             "display_name": media_type_readable_plural(media_type),
-            "saved_views": saved_views_by_type.get(media_type, []),
+            "saved_views": _mark_current_saved_views(
+                context.get("request"),
+                saved_views_by_type.get(media_type, []),
+            ),
         }
         for media_type in enabled_types
     ]
@@ -3306,7 +3327,7 @@ def collection_copy_form_props(form, collection_fields=None):
         values[name] = "" if value is None else value
         if form.is_bound and form.errors.get(name):
             errors[name] = " ".join(str(message) for message in form.errors.get(name))
-        fields.append({
+        field_props = {
             "name": name,
             "label": str(field.label),
             "type": field_type,
@@ -3314,5 +3335,13 @@ def collection_copy_form_props(form, collection_fields=None):
             "required": bool(field.required),
             "help": str(field.help_text or ""),
             "placeholder": str(field.widget.attrs.get("placeholder") or ""),
-        })
+        }
+        platform_options = getattr(form, "game_platform_options", None)
+        if name == "resolution" and field_type == "select" and platform_options:
+            field_props["customOptions"] = [
+                {"value": value, "label": value} for value in platform_options
+            ]
+            field_props["customLabel"] = "Other Platforms…"
+            field_props["searchPlaceholder"] = "Search platforms"
+        fields.append(field_props)
     return {"fields": fields, "values": values, "errors": errors}

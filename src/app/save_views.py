@@ -585,13 +585,9 @@ def media_save(request):
                 return _render_track_action_oob(request, tv, media_url(tv.item))
 
             def _notes_section_fragment():
-                if media_type not in (
-                    MediaTypes.MOVIE.value,
-                    MediaTypes.TV.value,
-                    MediaTypes.SEASON.value,
-                    MediaTypes.ANIME.value,
-                ):
-                    return None
+                # Every generic media detail page renders this section (see
+                # media_details_views), so every saved type refreshes it;
+                # a page without the target simply drops the swap.
                 return _render_notes_section_oob(
                     request,
                     media.__class__.objects.filter(

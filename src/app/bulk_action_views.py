@@ -112,6 +112,23 @@ def bulk_collection_quick_add(request):
 
 @login_required
 @require_POST
+def bulk_delete(request):
+    """Delete the selected user's item-backed media trackers."""
+    item_ids = bulk_actions.posted_item_ids(request.POST)
+    if not item_ids:
+        return _missing_item_ids_response()
+
+    result = bulk_actions.apply_bulk_delete(request.user, item_ids)
+    result["success"] = True
+    result["message"] = (
+        f"Deleted {result['deleted']} item(s)."
+        + (f" {result['skipped']} skipped." if result["skipped"] else "")
+    )
+    return JsonResponse(result)
+
+
+@login_required
+@require_POST
 def bulk_show_plays_start(request):
     """Start a preview (``dry_run``) or a real run of Add Plays to History."""
     item_ids = bulk_actions.posted_item_ids(request.POST)

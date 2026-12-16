@@ -1,5 +1,6 @@
 import contextlib
 import logging
+import uuid
 from datetime import UTC, datetime
 
 from django.conf import settings
@@ -19,7 +20,13 @@ from simple_history.utils import bulk_create_with_history, bulk_update_with_hist
 
 import events
 from app import cache_utils, providers
-from app.models.choices import USER_HELD_STATUSES, MediaTypes, Sources, Status
+from app.models.choices import (
+    USER_HELD_STATUSES,
+    MediaTypes,
+    ReviewVisibility,
+    Sources,
+    Status,
+)
 from app.models.item import Item
 from app.models.manager import MediaManager
 from app.models.media import Media, ScoreMonitorField
@@ -1667,15 +1674,25 @@ class Season(Media):
             return Status.PLANNING.value
         return self.status
 
-    def promote_to_completed_if_fully_watched(self, max_progress=None):
-        """Persist a completed season when local episode history proves it."""
+    def promote_to_completed_if_fully_watched(
+        self,
+        max_progress=None,
+        *,
+        allow_in_progress=False,
+    ):
+        """Persist a completed season when local episode history proves it.
+
+        ``allow_in_progress`` lets a provider's lowered episode count finish a
+        season the old count left In progress. A play does that too when its
+        count is reached; this is the path for a count that moved without one.
+        """
         desired_status = self.derived_status_from_episode_progress(
             max_progress=max_progress,
         )
-        if desired_status != Status.COMPLETED.value or self.status in {
-            Status.COMPLETED.value,
-            Status.IN_PROGRESS.value,
-        }:
+        blocked = {Status.COMPLETED.value}
+        if not allow_in_progress:
+            blocked.add(Status.IN_PROGRESS.value)
+        if desired_status != Status.COMPLETED.value or self.status in blocked:
             return False
 
         self.status = Status.COMPLETED.value
@@ -1688,6 +1705,31 @@ class Season(Media):
         _announce_status_write(self.user_id, MediaTypes.SEASON.value, "season_completed")
         self.related_tv._handle_completed_season(self.item.season_number)
         return True
+
+    @classmethod
+    def reconcile_lowered_episode_counts(cls, item_ids):
+        """Complete seasons a lowered provider count now covers entirely.
+
+        Runs in the background after a season payload lowers its stored count.
+        Paused and Dropped seasons keep the user's choice, and an open rewatch
+        window still follows its own pass rules.
+        """
+        if not item_ids:
+            return 0
+        seasons = (
+            cls.objects.filter(item_id__in=item_ids)
+            .exclude(status__in=[Status.PAUSED.value, Status.DROPPED.value])
+            .select_related("item", "related_tv")
+        )
+        changed = 0
+        for season in seasons:
+            max_progress = season.item.provider_episode_count
+            if max_progress and season.promote_to_completed_if_fully_watched(
+                max_progress=max_progress,
+                allow_in_progress=True,
+            ):
+                changed += 1
+        return changed
 
     @property
     def is_rewatching(self):
@@ -2660,6 +2702,9 @@ class Episode(models.Model):
             # progress, and the history modal must tell it apart from a finish
             # without a date (issues #377, #1278).
             "notes",
+            "review_visibility",
+            "review_contains_spoilers",
+            "review_uuid",
             "entry_source",
         ],
     )
@@ -2682,6 +2727,16 @@ class Episode(models.Model):
         default=Status.COMPLETED.value,
     )
     notes = models.TextField(blank=True, default="")
+    # Review publication for this play's note (issue #2449); see Media.
+    review_visibility = models.CharField(
+        max_length=10,
+        choices=ReviewVisibility.choices,
+        default=ReviewVisibility.PRIVATE,
+    )
+    review_contains_spoilers = models.BooleanField(default=False)
+    review_uuid = models.UUIDField(
+        null=True, blank=True, default=uuid.uuid4, editable=False, db_index=True
+    )
     entry_source = models.CharField(max_length=50, blank=True, default="")
     dropped = models.BooleanField(default=False)
     # A rating for an episode nobody has watched. It is not a play, so the

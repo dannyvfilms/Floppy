@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
 import { HistoryActivityCalendar } from '../../../frontend/ui/HistoryFeed';
 import { MediaCard } from '../../../frontend/ui/MediaCard';
@@ -14,7 +14,7 @@ import { brightAccent } from './brightAccent';
 import { renderMonthYearWheels, renderNumberWheel, renderTimeWheels } from './TrackDatePanels';
 import { ListsForm } from '../../../frontend/ui/ListsFormView';
 import { getActiveAuthSession } from '../data/authSession';
-import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
+import { AdaptivePresentationSheet, renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { TrackPresentation } from './TrackPresentation';
 import { withIdentityFooter } from './TrackIdentityFooter';
 import { RatingStarIcon } from '../../../frontend/ui/RatingStarIcon.native';
@@ -22,6 +22,11 @@ import { RatingChip } from '../../../frontend/ui/RatingChip';
 import { RatingCriteriaSheet } from '../../../frontend/ui/RatingCriteriaSheet';
 import { criteriaBody, overallSummary, ratingFormValues } from '../../../frontend/ui/ratingScaleModel';
 import { RatingStars } from '../../../frontend/ui/RatingStars';
+import { MarkdownNotes } from '../../../frontend/ui/MarkdownNotes';
+import { ConfirmDialog } from '../../../frontend/settings/ConfirmDialog';
+import { ReviewShareFields } from '../../../frontend/ui/ReviewShareFields';
+import { shareLink } from '../../../frontend/ui/shareLink';
+import { reviewLink } from './mediaCardTransport';
 import { TagAssignmentDialog } from '../../../frontend/ui/TagManagement';
 import { TrackDialog } from '../../../frontend/ui/TrackDialog';
 import { RequestPanel } from '../../../frontend/ui/IntegrationPanels';
@@ -32,6 +37,7 @@ import {
   normalizeListsModel,
   normalizeTrackForm,
 } from '../../../frontend/ui/mediaCardForms';
+import { favoriteAction, favoriteColor } from '../../../frontend/ui/FavoriteButton';
 import {
   DetailActionBar,
   DetailBlock,
@@ -65,6 +71,7 @@ import {
   copyValuesFromCopy,
   createCollectionTransport,
   emptyCopyValues,
+  gamePlatformOptionsFromPayload,
 } from '../data/collectionTransport';
 import {
   cancelRewatch,
@@ -102,6 +109,7 @@ import {
   loadTrackTabs,
   saveArtwork,
   saveCriteria,
+  saveFavorite,
   saveScore,
   saveTrack,
   setDiscoverHidden,
@@ -116,6 +124,7 @@ import {
   applyEpisodeScore,
   applyEpisodeWatched,
   applyTrackingStatus,
+  applyViewerFavorite,
   applyViewerRating,
   createLatestGate,
   storedScore,
@@ -215,19 +224,41 @@ function MediaCardActionHost({ open, action, palette: colors, onClose, children 
   </AdaptivePresentationSheet>;
 }
 
+// An editor sheet: Cancel and Save live in the sheet toolbar, and leaving with
+// unsaved changes asks first.
 function NotesDialog({ open, note, busy, error, onSave, onClose }) {
   const [draft, setDraft] = useState('');
-  useEffect(() => { if (open) setDraft(note?.text || ''); }, [open, note]);
-  return <MediaCardActionHost open={open} action={{ title: 'Notes' }} palette={palette} onClose={onClose}>
-    <TextInput accessibilityLabel="Notes" multiline value={draft} onChangeText={setDraft}
-      placeholderTextColor={palette.textMuted} style={styles.notesInput} textAlignVertical="top" />
-    {error ? <Text style={[styles.dialogText, { color: palette.danger }]}>{error}</Text> : null}
-    <View style={styles.dialogActions}>
-      <Button label="Cancel" tone="surface" palette={palette.button} onPress={onClose} />
-      <Button label="Save" tone="primary" disabled={busy} busy={busy} palette={palette.button}
-        onPress={() => onSave(draft)} />
-    </View>
-  </MediaCardActionHost>;
+  const [visibility, setVisibility] = useState('private');
+  const [spoilers, setSpoilers] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    setDraft(note?.text || '');
+    setVisibility(note?.reviewVisibility || 'private');
+    setSpoilers(Boolean(note?.reviewContainsSpoilers));
+    setConfirming(false);
+  }, [open, note]);
+  const dirty = draft !== (note?.text || '') || visibility !== (note?.reviewVisibility || 'private')
+    || spoilers !== Boolean(note?.reviewContainsSpoilers);
+  const url = reviewLink(note?.reviewUrl);
+  return <AdaptivePresentationSheet isPresented={!!open} onDismiss={onClose} onClose={onClose}
+    onRequestClose={() => { if (dirty) setConfirming(true); else onClose(); }} dismissGuarded={dirty}
+    title="Notes" titleColor={formPalette.text} containerColor={themePalette.sidebar} cancelLabel="Cancel"
+    primaryAction={{ label: 'Save', busy, disabled: busy, onPress: () => onSave(draft, {
+      review_visibility: draft.trim() ? visibility : 'private',
+      review_contains_spoilers: spoilers,
+    }) }}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 12 }}>
+      <MarkdownNotes labelHidden grouped label="Notes" value={draft} onChangeText={setDraft} palette={formPalette} />
+      <ReviewShareFields visibility={visibility} spoilers={spoilers} hasText={Boolean(draft.trim())}
+        onVisibilityChange={setVisibility} onSpoilersChange={setSpoilers} disabled={busy}
+        onShare={url ? () => shareLink(url).catch(() => {}) : undefined}
+        renderPicker={renderSelectRowPicker} palette={formPalette} />
+      {error ? <Text accessibilityRole="alert" style={[styles.dialogText, { color: palette.danger }]}>{error}</Text> : null}
+    </ScrollView>
+    <ConfirmDialog systemAlert visible={confirming} title="Discard changes?" confirmLabel="Discard" cancelLabel="Keep editing"
+      palette={formPalette} onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); onClose(); }} />
+  </AdaptivePresentationSheet>;
 }
 
 function PlaysDialog({ open, identity, entries, onRemove, onClose }) {
@@ -804,16 +835,19 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   const openNotes = useCallback(note => {
     const target = note || ('noteTarget' in tracking ? tracking.noteTarget : tracking.tracking && {
       id: String(tracking.tracking.id), text: tracking.tracking.notes,
+      reviewVisibility: tracking.tracking.reviewVisibility,
+      reviewContainsSpoilers: tracking.tracking.reviewContainsSpoilers,
+      reviewUrl: tracking.tracking.reviewUrl,
     });
     // Notes belong to an entry: an untracked item opens the track dialog instead.
     if (!target || target.id === 'null') { openTrack(); return; }
     setDialog({ kind: 'notes', busy: false, error: '', data: target });
   }, [tracking, openTrack]);
 
-  const saveNotes = useCallback(async text => {
+  const saveNotes = useCallback(async (text, review) => {
     setDialog(current => ({ ...current, busy: true, error: '' }));
     try {
-      await saveEntryNotes(dialog.data.identity || identity, dialog.data.id, text);
+      await saveEntryNotes(dialog.data.identity || identity, dialog.data.id, text, review);
       closeDialog();
       reload();
     } catch (cause) {
@@ -854,12 +888,21 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   }, [patchEpisodes, runOptimistic]);
 
   function openCopyDialog(target = identity, itemTitle = title) {
-    setCopy({ open: true, target, title: itemTitle, context: null, values: emptyCopyValues(copyFieldsFor(target.mediaType)), errors: {}, busy: false });
+    setCopy({ open: true, target, title: itemTitle, context: null, values: emptyCopyValues(copyFieldsFor(target.mediaType)), errors: {}, busy: false, gamePlatforms: [] });
     loadCollectionEntries(target).then(loaded => {
       setCopy(current => current.open && current.target === target ? { ...current, context: loaded.context } : current);
     }).catch(() => {
       setCopy(current => current.open && current.target === target ? { ...current, context: { error: true } } : current);
     });
+    // Loaded once when the editor opens; the Custom search only filters it.
+    if (target.mediaType === 'game') {
+      createCollectionTransport().loadFields()
+        .then(payload => {
+          const platforms = gamePlatformOptionsFromPayload(payload);
+          setCopy(current => current.open && current.target === target ? { ...current, gamePlatforms: platforms } : current);
+        })
+        .catch(() => {});
+    }
   }
 
   async function saveCopy() {
@@ -1000,7 +1043,23 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   } : null;
   const canSeerr = Boolean(model?.seerrConfigured ?? seerrFound);
   const canPlex = Boolean(model?.plexWatchlist);
+  const viewerRating = model?.viewerRating;
+  const saveFavoriteState = next => {
+    const previous = Boolean(viewerRating?.favorite);
+    const token = optimistic?.apply(current => applyViewerFavorite(current, next));
+    return runOptimistic({
+      write: () => saveFavorite(viewerRating.favoriteItemId, next),
+      revert: () => optimistic?.revert(token, current => applyViewerFavorite(current, previous)),
+      scopes: RELOAD_SCOPES.rate,
+      onError: cause => setNotice(cause?.message || 'The favorite could not be saved.'),
+    });
+  };
+  // Favoriting is independent of the score, so it sits with the other quick actions: it works for an
+  // unrated item and on a custom scale, where the rating control opens a form instead of the popup.
+  const favoriteQuick = viewerRating?.favoriteEnabled && viewerRating.favoriteItemId != null && !tracking.unavailable
+    ? favoriteAction({ favorited: Boolean(viewerRating.favorite), onToggle: () => saveFavoriteState(!viewerRating.favorite) }) : null;
   const quickItems = [
+    favoriteQuick,
     canSeerr || canPlex ? { key: 'request', label: 'Save for later', icon: 'bookmark', onPress: openKind('request') } : null,
     sourceItem,
     { key: 'tags', label: 'Tags', icon: 'tag', onPress: () => openTags() },
@@ -1054,7 +1113,6 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
   const visibleGraphs = Object.fromEntries(Object.entries(scores.graphs || {}).filter(
     ([key]) => chips.some(chip => chip.graph === key),
   ));
-  const viewerRating = model?.viewerRating;
   const saveCriteriaForm = () => {
     const summary = overallSummary(customScale, criteriaForm);
     const body = criteriaBody(customScale, criteriaForm);
@@ -1080,6 +1138,9 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     renderStar={RatingStarIcon}
     open={ratingOpen}
     onOpenChange={setRatingOpen}
+    favorited={Boolean(viewerRating.favorite)}
+    onFavoriteToggle={viewerRating.favoriteEnabled && viewerRating.favoriteItemId != null && !tracking.unavailable
+      ? saveFavoriteState : undefined}
     onSelect={score => {
       // The rating shows at once; a failed save puts the previous one back.
       const previous = viewerRating.value ?? null;
@@ -1096,7 +1157,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     }} /> : null;
   const ratingSlot = chip && customScale ? <>
     {chip}
-    <RatingCriteriaSheet open={criteriaSheet} scale={customScale} values={criteriaForm} palette={palette}
+    <RatingCriteriaSheet renderSheet={renderBrowseSheet} open={criteriaSheet} scale={customScale} values={criteriaForm} palette={palette}
       onChange={(name, value) => setCriteriaForm(current => ({ ...current, [name]: value }))}
       onClose={() => { setCriteriaSheet(false); saveCriteriaForm(); }}
       onCancel={() => { setCriteriaForm(criteriaSnapshot.current || {}); setCriteriaSheet(false); }} renderWheel={renderNumberWheel}
@@ -1255,11 +1316,13 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       titleColor={formPalette.text} containerColor={themePalette.sidebar}>
       {({ railTabs }) => <View style={{ flex: 1 }}>
     <TrackDialog
+      onShareLink={url => shareLink(url).catch(() => {})}
       grouped
       renderSelectPicker={renderSelectRowPicker}
       renderMonthYearWheels={renderMonthYearWheels}
       renderTimeWheels={renderTimeWheels}
       renderNumberWheel={renderNumberWheel}
+      renderSheet={renderBrowseSheet}
       open={track.open}
       embedded
       // The web offers "Save as new entry" on a tracked entry where it offers a new entry at all.
@@ -1345,7 +1408,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
         onClose={closeDialog}
         onToggle={toggleListMembership} /> : null}
     </AdaptivePresentationSheet>
-    {progress.data ? <ProgressDialog
+    {progress.data ? <ProgressDialog renderSheet={renderBrowseSheet}
       visible={progress.open}
       title={title}
       model={progress.data.model}
@@ -1373,7 +1436,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
       editingId={copy.editingId}
       onEdit={editCollectionCopy}
       onRemove={removeCollectionCopy}
-      fields={copyFieldsFor(copy.target?.mediaType).filter(field => copy.editingKind !== 'season' || !['purchasePrice', 'purchaseLocation', 'collectedAt'].includes(field.name))}
+      fields={copyFieldsFor(copy.target?.mediaType, copy.gamePlatforms).filter(field => copy.editingKind !== 'season' || !['purchasePrice', 'purchaseLocation', 'collectedAt'].includes(field.name))}
       values={copy.values}
       errors={copy.errors}
       palette={palette}
@@ -1417,7 +1480,7 @@ export function useDetailFeatures({ model, ready, dataReady, refresh, optimistic
     headerReady: headerReadyKey === identityKey,
     pageType: isSeason ? 'tv' : isEpisode ? null : identity.mediaType,
     headerSlot,
-    actionsSlot: <DetailActionBar primary={actions.primary} edit={actions.edit} quick={actions.quick} palette={palette} inlineAt={isEpisode ? 640 : 768} />,
+    actionsSlot: <DetailActionBar primary={actions.primary} edit={actions.edit} quick={actions.quick} palette={palette} quickPalette={{ ...palette, accent: favoriteColor(palette) }} inlineAt={isEpisode ? 640 : 768} />,
     ratingInScoreRow: Boolean(ratingSlot),
     scoreSlot: chips.length || progressSlot || ratingSlot
       ? <DetailScoreRow chips={chips} graphs={visibleGraphs} onOpenLink={onOpenExternal}
@@ -1444,16 +1507,6 @@ const styles = StyleSheet.create({
   dialogText: { color: palette.textSecondary, fontSize: 14, lineHeight: 20 },
   dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
   dialogScroll: { maxHeight: 360 },
-  notesInput: {
-    minHeight: 140,
-    borderWidth: 1,
-    borderRadius: 8,
-    borderColor: palette.border,
-    backgroundColor: palette.surfaceStrong,
-    color: palette.text,
-    padding: spacing.md,
-    fontSize: 15,
-  },
   dayGroup: { gap: spacing.sm, marginBottom: spacing.md },
   dayHeading: { fontWeight: '700', fontSize: 16 },
   dayEntry: { borderRadius: 8, padding: spacing.sm, gap: 2 },

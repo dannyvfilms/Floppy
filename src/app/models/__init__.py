@@ -6,6 +6,7 @@ from app.models.choices import (
     USER_HELD_STATUSES,
     MediaTypes,
     ProviderMetadataStatus,
+    ReviewVisibility,
     Sources,
     Status,
 )
@@ -41,6 +42,7 @@ from app.models.discovery import (
     DiscoverRowCache,
     DiscoverTasteProfile,
     ItemTag,
+    PersonTag,
     Tag,
 )
 from app.models.episode_evidence import EpisodeEvidence, EpisodeEvidenceManifest
@@ -196,6 +198,7 @@ __all__ = [
     "MusicReleasePreference",
     "Person",
     "PersonGender",
+    "PersonTag",
     "PlaybackProgress",
     "Podcast",
     "PodcastEpisode",
@@ -205,6 +208,7 @@ __all__ = [
     "ProgressChange",
     "ProgressChangeKind",
     "ProviderMetadataStatus",
+    "ReviewVisibility",
     "RewatchAlreadyCompleteError",
     "RewatchCancellation",
     "Season",

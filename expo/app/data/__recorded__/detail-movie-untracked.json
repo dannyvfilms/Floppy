@@ -103,6 +103,11 @@
       "value": "2010-01-01"
     }
   ],
+  "favorite": {
+    "enabled": true,
+    "item_id": 8,
+    "value": false
+  },
   "field_selection": {
     "backdrop": {
       "language": null,
@@ -251,6 +256,7 @@
     ],
     "authors_linked": [],
     "book_formats_replaces": "",
+    "collections_linked": [],
     "details": {
       "format": "Movie",
       "release_date": "2010-01-01"
@@ -259,19 +265,23 @@
       "format": "Movie",
       "release_date": "Jan. 1, 2010"
     },
-    "genre_counts": {
-      "Drama": 0
-    },
+    "franchises_linked": [],
+    "genre_counts": {},
     "labels": {
       "airDates": "AIR DATES",
       "anime": "Anime",
       "author": "AUTHOR",
       "authors": "AUTHORs",
+      "collection": "COLLECTION",
+      "collections": "Series",
       "details": "Details",
       "format": "Format",
+      "franchise": "FRANCHISE",
+      "franchises": "Franchises",
       "noDetails": "No details available",
       "noWatchProviders": "No watch providers",
       "runtime": "RUNTIME",
+      "series": "Series",
       "streaming": "STREAMING",
       "unknown": "Unknown"
     },

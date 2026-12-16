@@ -128,7 +128,6 @@ from users.media_type_chips import (
 )
 from users.models import (
     HISTORY_VIEW_TYPE,
-    ActivityHistoryViewChoices,
     DateFormatChoices,
     DurationFormatChoices,
     GameLoggingStyleChoices,
@@ -1801,7 +1800,6 @@ def preferences(request):
         ui_language = request.POST.get("ui_language")
         logo_style = request.POST.get("logo_style")
         time_format = request.POST.get("time_format")
-        activity_history_view = request.POST.get("activity_history_view")
         game_logging_style = request.POST.get("game_logging_style")
         mobile_grid_layout = request.POST.get("mobile_grid_layout")
         title_display_preference = request.POST.get("title_display_preference")
@@ -1901,15 +1899,6 @@ def preferences(request):
             request.user.week_start_day = week_start_day
             fields_to_update.append("week_start_day")
             week_start_day_changed = True
-
-        if (
-            activity_history_view
-            and activity_history_view
-            in [choice[0] for choice in ActivityHistoryViewChoices.choices]
-            and request.user.activity_history_view != activity_history_view
-        ):
-            request.user.activity_history_view = activity_history_view
-            fields_to_update.append("activity_history_view")
 
         if (
             duration_format and duration_format in DurationFormatChoices.values
@@ -5167,7 +5156,7 @@ def update_tmdb_proxy(request):
 
 # Form fields that describe the save request itself, not the media list view.
 _SAVED_VIEW_SKIP_PARAMS = frozenset(
-    {"csrfmiddlewaretoken", "edit_smart_rules", "media_type", "name", "page"},
+    {"csrfmiddlewaretoken", "edit_smart_rules", "media_type", "name", "page", "saved_view"},
 )
 
 

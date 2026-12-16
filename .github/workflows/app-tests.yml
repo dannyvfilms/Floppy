@@ -413,7 +413,7 @@ jobs:
     needs: docs_scope
     if: ${{ !cancelled() && needs.docs_scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       SECRET: ci-tests-only-not-a-production-secret
       FLOPPY_TEST_FAST_DB: "0"

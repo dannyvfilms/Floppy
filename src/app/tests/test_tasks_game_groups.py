@@ -86,12 +86,41 @@ class GameGroupBackfillTests(TestCase):
         self.assertEqual(result["updated"], 1)
         self.assertEqual(count_game_group_backfill_items(), 0)
 
+    @patch("app.tasks_game_groups.services.get_media_metadata")
+    def test_backfill_populates_every_membership(self, mock_metadata):
+        item = self._game()
+        mock_metadata.return_value = {
+            "provider_franchise_id": "10",
+            "provider_franchise_name": "Mario",
+            "provider_franchise_ids": [
+                {"id": 10, "name": "Mario"},
+                {"id": 30, "name": "Super Mario"},
+            ],
+            "provider_collection_id": "20",
+            "provider_collection_name": "Super Mario",
+            "provider_collection_ids": [{"id": "20", "name": "Super Mario"}],
+        }
+
+        result = populate_game_group_data_for_items([item.id])
+
+        item.refresh_from_db()
+        self.assertEqual(result["updated"], 1)
+        self.assertEqual(
+            item.provider_franchise_ids,
+            [{"id": "10", "name": "Mario"}, {"id": "30", "name": "Super Mario"}],
+        )
+        self.assertEqual(
+            item.provider_collection_ids, [{"id": "20", "name": "Super Mario"}]
+        )
+
     @patch("app.tasks_game_groups.enqueue_game_group_backfill_items", return_value=1)
     def test_reconcile_selects_games_missing_group_data(self, mock_enqueue):
         self._game(
             media_id="1",
             provider_franchise_name="Mario",
             provider_collection_name="Super Mario",
+            provider_franchise_ids=[{"id": "10", "name": "Mario"}],
+            provider_collection_ids=[{"id": "20", "name": "Super Mario"}],
         )
         missing = self._game(media_id="2")
 
@@ -99,6 +128,31 @@ class GameGroupBackfillTests(TestCase):
 
         self.assertEqual(result["selected"], 1)
         self.assertEqual(mock_enqueue.call_args.args[0], [missing.id])
+
+    @patch("app.tasks_game_groups.enqueue_game_group_backfill_items", return_value=1)
+    def test_reconcile_reselects_v1_backfill_without_membership_lists(
+        self, mock_enqueue
+    ):
+        """Strategy v1 stored only the primary group; v2 needs the full lists."""
+        from django.utils import timezone
+
+        item = self._game(
+            media_id="1",
+            provider_franchise_name="Mario",
+            provider_collection_name="Super Mario",
+        )
+        MetadataBackfillState.objects.create(
+            item=item,
+            field=MetadataBackfillField.GAME_GROUPS,
+            strategy_version=1,
+            fail_count=0,
+            last_success_at=timezone.now(),
+        )
+
+        result = reconcile_game_groups_backfill()
+
+        self.assertEqual(result["selected"], 1)
+        self.assertEqual(mock_enqueue.call_args.args[0], [item.id])
 
 
     @patch("app.tasks_game_groups.services.get_media_metadata")

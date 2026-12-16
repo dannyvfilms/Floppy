@@ -29,10 +29,11 @@ from app.statistics_talent import (
 from app.stats_utils import MEDIA_TYPE_HOURS_ORDER
 from app.templatetags import app_tags
 from users.models import (
-    ActivityHistoryViewChoices,
     DateFormatChoices,
     DurationFormatChoices,
     RatingScaleChoices,
+    StatisticsActivityTrendChoices,
+    StatisticsActivityViewChoices,
     StatisticsCompareChoices,
     TopTalentSortChoices,
     WeekStartDayChoices,
@@ -718,24 +719,6 @@ def _build_statistics_react_props(user, context, statistics_data):
             "hoursByTimeOfDay": hours("by_time_of_day", media_type),
         }
 
-    def group(keys, media_type):
-        model = chart_model(media_type)
-        return {key: model[key] for key in keys}
-
-    groups = {
-        "overview": ("rhythm",),
-        "heatmap": ("heatmap",),
-        "hours": ("hoursByMonth", "hoursByWeekday", "hoursByTimeOfDay"),
-    }
-    charts = {
-        name: {
-            "group": name,
-            "all": group(keys, None),
-            "types": {media_type: group(keys, media_type) for media_type in types},
-        }
-        for name, keys in groups.items()
-    }
-
     built_at = context.get("statistics_built_at")
     goals = {"all": [], "byType": {}}
     if not context.get("database_error"):
@@ -753,6 +736,7 @@ def _build_statistics_react_props(user, context, statistics_data):
             "selectedMediaTypes": selected_types,
             "highlightGoals": goals,
             "rankings": statistics_data.get("rankings") or {},
+            "mediaStory": statistics_data.get("media_story") or {},
             "rankingRange": context.get("selected_range_dates_label") or "",
             "initialHighlightGoals": [*initial_goals, *initial_memories],
             "highlights": {
@@ -765,8 +749,16 @@ def _build_statistics_react_props(user, context, statistics_data):
             "updatedLabel": f"{timesince(built_at)} ago" if built_at else "",
             "scaleMax": user.rating_scale_max,
             "insights": build_insights(statistics_data, user),
+            "activity": {
+                "all": chart_model(None),
+                "types": {media_type: chart_model(media_type) for media_type in types},
+                "dailyHours": statistics_data.get("daily_hours_by_media_type") or {},
+                "selected": {
+                    "trend": user.statistics_activity_trend,
+                    "view": user.statistics_activity_view,
+                },
+            },
         },
-        "charts": charts,
         "sections": {
             "comparison": _statistics_comparison_section(
                 user, context, statistics_data,
@@ -1904,13 +1896,15 @@ def update_statistics_preferences(request):
     fields_to_update = []
     invalidate_cache = False
 
-    activity_history_view = request.POST.get("activity_history_view")
-    if (
-        activity_history_view
-        and activity_history_view in ActivityHistoryViewChoices.values
-    ) and request.user.activity_history_view != activity_history_view:
-        request.user.activity_history_view = activity_history_view
-        fields_to_update.append("activity_history_view")
+    # The activity cards save their dropdown choice here; no rebuild needed.
+    for field, choices in (
+        ("statistics_activity_trend", StatisticsActivityTrendChoices),
+        ("statistics_activity_view", StatisticsActivityViewChoices),
+    ):
+        value = request.POST.get(field)
+        if value in choices.values and getattr(request.user, field) != value:
+            setattr(request.user, field, value)
+            fields_to_update.append(field)
 
     duration_format = request.POST.get("duration_format")
     if (

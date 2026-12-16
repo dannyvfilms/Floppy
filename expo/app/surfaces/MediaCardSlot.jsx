@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { shareLink } from '../../../frontend/ui/shareLink';
 import { AccessibilityInfo, FlatList, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button } from '../../../frontend/ui/Button';
 import { createListTransport } from '../data/listTransport';
@@ -22,7 +23,7 @@ import { mediaCardPalette, palette, spacing } from '../theme';
 import { renderSelectRowPicker } from './SelectRowPicker';
 import { brightAccent } from './brightAccent';
 import { renderMonthYearWheels, renderNumberWheel, renderTimeWheels } from './TrackDatePanels';
-import { AdaptivePresentationSheet } from '../components/AdaptivePresentationSheet';
+import { AdaptivePresentationSheet, renderBrowseSheet } from '../components/AdaptivePresentationSheet';
 import { trackRailItems } from './TrackPresentation';
 import { withIdentityFooter } from './TrackIdentityFooter';
 import HomeProgress from './HomeProgress';
@@ -374,6 +375,7 @@ function TrackAction({ action, onClose, railTabs = false, activeTab, onTabChange
   }
 
   return <TrackDialog
+    onShareLink={url => shareLink(url).catch(() => {})}
     open
     embedded
     grouped
@@ -381,6 +383,7 @@ function TrackAction({ action, onClose, railTabs = false, activeTab, onTabChange
       renderMonthYearWheels={renderMonthYearWheels}
       renderTimeWheels={renderTimeWheels}
       renderNumberWheel={renderNumberWheel}
+      renderSheet={renderBrowseSheet}
     railTabs={railTabs}
     activeTab={activeTab}
     onTabChange={onTabChange}
@@ -449,7 +452,7 @@ function DiscoverAction({ action, onClose }) {
         onPress={() => setAttempt(current => current + 1)} />
     </View>;
   }
-  return <Text accessibilityRole="status" accessibilityLiveRegion="polite" style={styles.hostBody}>
+  return <Text role="status" accessibilityLiveRegion="polite" style={styles.hostBody}>
     {planning ? `Adding "${vals.title || action.title}" to Planning…` : `Hiding "${vals.title || action.title}" from Discover…`}
   </Text>;
 }
@@ -624,7 +627,14 @@ export default function MediaCardSlot({
   const layouts = useRef({});
   const columns = width >= 760 ? 4 : width >= 560 ? 3 : 2;
   // The library page sizes cards like the web grid: three compact columns on a phone.
-  const library = gridLayout === 'library' ? libraryGridLayout(width, mobileGridLayout) : null;
+  // The scroll view may extend under a rail. Size the cards and the
+  // FlatList's column count from the same usable width after Screen padding.
+  const content = StyleSheet.flatten(scrollProps?.contentContainerStyle) || {};
+  const side = key => content[key] ?? content.paddingHorizontal ?? content.padding ?? 0;
+  const available = virtualized
+    ? (listWidth || width) - side('paddingLeft') - side('paddingRight')
+    : listWidth || undefined;
+  const library = gridLayout === 'library' ? libraryGridLayout(width, mobileGridLayout, available) : null;
   const cardWidth = cardWidthProp || (library
     ? library.width
     : Math.min(180, Math.max(120, (width - 32 - (columns - 1) * spacing.md) / columns)));
@@ -859,9 +869,6 @@ export default function MediaCardSlot({
     // anchors keep working, and its images already load lazily).
     // The column count matches the wrapping grid at this width, so the layout
     // is unchanged.
-    const content = StyleSheet.flatten(scrollProps?.contentContainerStyle) || {};
-    const side = key => content[key] ?? content.paddingHorizontal ?? content.padding ?? 0;
-    const available = (listWidth || width) - side('paddingLeft') - side('paddingRight');
     const columns = Math.max(1, Math.floor((available + gridGap + 0.5) / (cardWidth + gridGap)));
     return <>
       <FlatList
@@ -890,7 +897,8 @@ export default function MediaCardSlot({
   }
 
   return <>
-    <View style={[styles.grid, { gap: gridGap }]}>
+    <View style={[styles.grid, { gap: gridGap }]}
+      onLayout={library ? event => setListWidth(event.nativeEvent.layout.width) : undefined}>
       {orderedItems.map((item, index) => renderCard(item, index))}
     </View>
     {errorText}

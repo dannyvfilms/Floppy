@@ -879,6 +879,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             "authors",
             "source",
             "status",
+            "runtime_minutes",
         ]
         # watch_providers holds TMDB's availability for every region it knows
         # -- around 139 of them, and roughly 146 KiB per item. The filter menu

@@ -7,6 +7,7 @@ import { TrackDialog } from './TrackDialog';
 import { renderTimeSteppers } from './trackDatePanels';
 import { initialTrackValues, normalizeTrackForm } from './mediaCardForms';
 import { rootStyle } from './rootStyle.web';
+import { shareLink } from './shareLink.web';
 
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -173,6 +174,7 @@ function TagsTab({ tab, itemTitle, palette, labels, onChange }) {
     open
     embedded
     plain
+    variant="web"
     showClose={false}
     item={{ id: tab.itemId, title: itemTitle }}
     tags={tab.tags}
@@ -360,6 +362,7 @@ function Adapter({ host, props }) {
   if (!popupOpen) return null;
 
   return <TrackDialog
+    onShareLink={shareLink}
     open
     maxWidth={model.variant === 'song' ? 400 : 1152}
     showHeader

@@ -96,6 +96,29 @@ test('server-formatted detail values are not formatted a second time', () => {
   assert.deepEqual(model.facts.map(fact => fact.values[0].text), ['Jan 01, 2020', 'English', 'Jan 01, 2020 – Ongoing']);
 });
 
+test('franchise and collection refs keep kind, id and href for the browse link', () => {
+  const model = detailSecondaryModel({ secondary: {
+    franchises_linked: [
+      { kind: 'franchise', source: 'igdb', id: 1021, name: 'Grand Theft Auto', href: '/franchise/igdb/1021/grand-theft-auto' },
+      { kind: 'franchise', source: 'igdb', id: '777', name: '', href: '/franchise/igdb/777/777' },
+    ],
+    collections_linked: [
+      { kind: 'collection', source: 'igdb', id: '888', name: 'Grand Theft Auto Series', href: '/collection/igdb/888/grand-theft-auto-series' },
+    ],
+  } });
+  assert.deepEqual(model.franchises, [
+    { kind: 'franchise', source: 'igdb', id: '1021', name: 'Grand Theft Auto', label: 'Grand Theft Auto', href: '/franchise/igdb/1021/grand-theft-auto' },
+    { kind: 'franchise', source: 'igdb', id: '777', name: '', label: 'Unknown', href: '/franchise/igdb/777/777' },
+  ]);
+  assert.deepEqual(model.collections, [
+    { kind: 'collection', source: 'igdb', id: '888', name: 'Grand Theft Auto Series', label: 'Grand Theft Auto Series', href: '/collection/igdb/888/grand-theft-auto-series' },
+  ]);
+  assert.deepEqual(detailSecondaryOrder(undefined, ['game_groups', 'studios', 'collection'], 'sidebar'),
+    ['studios', 'game_groups', 'collection']);
+  assert.deepEqual(detailSecondaryModel({}).franchises, []);
+  assert.deepEqual(detailSecondaryModel({}).collections, []);
+});
+
 test('a VNDB game has no Time to Beat row; its one estimate is a Details fact', () => {
   assert.equal(detailSecondaryModel({ identity: { media_type: 'game', source: 'vndb' } }).gameLengths, null);
   assert.ok(detailSecondaryModel({ identity: { media_type: 'game', source: 'igdb' } }).gameLengths);

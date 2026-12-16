@@ -68,7 +68,7 @@ FORK_EXTRA_SOURCES = {
 
 _MODIFIABLE_FIELDS = {
     "score", "status", "progress", "start_date", "end_date", "notes",
-    "entry_source",
+    "entry_source", "review_visibility", "review_contains_spoilers",
 }
 
 
