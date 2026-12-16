@@ -4,11 +4,13 @@ import { ProviderPageView } from './ProviderPageView';
 import { ProviderSettingsView } from './ProviderSettingsView';
 import { ProviderActivityView } from './ProviderActivityView';
 import { ProviderMetadataView } from './ProviderMetadataView';
+import { ProviderSendView } from './ProviderSendView';
 import {
   confirmAction,
   linkRequest,
   copyText,
   submitNativeForm,
+  formRequest,
 } from './transport.web';
 
 const palette = {
@@ -154,6 +156,12 @@ export function mountProvider(host, model) {
         onSubmit={submitNativeForm}
         t={t}
       />,
+      sync: model.send ? ({ palette: slotPalette, buttonPalette }) => <ProviderSendView
+        send={model.send}
+        request={(step, values) => formRequest({ url: model.send.urls[step], csrf, values })}
+        palette={slotPalette}
+        buttonPalette={buttonPalette}
+      /> : null,
       metadata: ({ palette: slotPalette, buttonPalette }) => <ProviderMetadataView
         model={model}
         palette={slotPalette}

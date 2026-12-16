@@ -482,25 +482,25 @@ class PlexPushViewTests(TestCase):
             warning=warning,
         )
 
-    def test_integrations_card_follows_the_plex_connection(self):
-        url = reverse("provider_detail", args=["plex"]) + "?tab=sync"
-        page = self.client.get(url)
-        self.assertContains(page, "Send Watched to Plex")
-        self.assertNotContains(page, reverse("plex_push_targets"))
-
-        self._connect()
+    def test_only_the_sync_tab_describes_the_flow(self):
+        url = reverse("provider_detail", args=["plex"])
         with patch("integrations.plex.list_home_users") as users:
-            page = self.client.get(url)
-        # Opening the page never calls plex.tv; users load on request.
+            page = self.client.get(url + "?tab=sync")
+        # Opening the page never calls plex.tv; the page asks for users itself.
         users.assert_not_called()
-        self.assertContains(page, reverse("plex_push_targets"))
-        import_tab = self.client.get(
-            reverse("provider_detail", args=["plex"]) + "?tab=import",
-        )
-        self.assertNotContains(import_tab, "Send Watched to Plex")
-        self.assertNotContains(
-            self.client.get(reverse("mal_export"), follow=True), "plex_push",
-        )
+        model = page.context["provider_page"]
+        self.assertEqual(model["contentOwner"], "react")
+        self.assertEqual(model["send"]["urls"]["targets"], reverse("plex_push_targets"))
+        other = self.client.get(url + "?tab=import")
+        self.assertNotIn("send", other.context["provider_page"])
+
+    def test_the_api_serves_the_same_flow_to_the_app(self):
+        url = reverse("api_provider_send_step", args=["plex", "targets"])
+        self.assertEqual(self.client.get(url).json(), {"error": "Connect Plex first."})
+        wrong = reverse("api_provider_send_step", args=["plex", "send"])
+        self.assertEqual(self.client.get(wrong).status_code, 404)
+        other = reverse("api_provider_send_step", args=["jellyfin", "targets"])
+        self.assertEqual(self.client.get(other).status_code, 404)
 
     @patch(
         "integrations.plex_watched_push.list_targets",
@@ -514,9 +514,15 @@ class PlexPushViewTests(TestCase):
 
         response = self.client.get(reverse("plex_push_targets"))
 
-        self.assertContains(response, 'value="kid"')
-        self.assertContains(response, 'value="srv"')
-        self.assertContains(response, reverse("plex_push_preview"))
+        self.assertEqual(
+            response.json(),
+            {
+                "users": [
+                    {"value": "kid", "label": "Kid", "owner": False, "pinRequired": True},
+                ],
+                "servers": [{"value": "srv", "label": "Home"}],
+            },
+        )
 
     def test_targets_without_plex_asks_to_connect(self):
         self.assertContains(self.client.get(reverse("plex_push_targets")), "Connect Plex first.")
@@ -539,19 +545,18 @@ class PlexPushViewTests(TestCase):
                 {"user_uuid": "kid", "machine_identifier": "srv", "pin": "1234"},
             )
 
-        content = response.content.decode()
-        self.assertIn('value="m1:1" class="mt-1 shrink-0" checked', content)
-        self.assertIn('value="m2:1" class="mt-1 shrink-0">', content)
-        self.assertIn("Titles differ", content)
-        self.assertIn("4 already watched in Plex", content)
-        self.assertIn("Could not read: Kids", content)
-        self.assertIn("Anime S01E01", content)
-        self.assertIn(reverse("plex_push_send"), content)
-        self.assertIn('name="user_uuid" value="kid"', content)
-        self.assertIn('name="machine_identifier" value="srv"', content)
-        self.assertIn("for Kid?", content)
-        # The PIN is re-read from its field at send time, never echoed.
-        self.assertNotIn("1234", content)
+        payload = response.json()
+        self.assertEqual(
+            [(row["id"], row["warning"]) for row in payload["writes"]],
+            [("m1:1", ""), ("m2:1", "Titles differ")],
+        )
+        self.assertEqual(payload["alreadyWatched"], 4)
+        self.assertEqual(payload["failedLibraries"], ["Kids"])
+        self.assertEqual(payload["notMatched"][0]["title"], "Anime S01E01")
+        self.assertEqual(payload["target"], {"uuid": "kid", "title": "Kid"})
+        self.assertEqual(payload["server"]["id"], "srv")
+        # The PIN is posted again at send time, never echoed.
+        self.assertNotIn("1234", response.content.decode())
         mark.assert_not_called()
 
     def test_preview_reports_a_missing_pin(self):
@@ -829,7 +834,8 @@ class SendViewTests(TestCase):
         self.assertEqual(open_session.call_args_list[-1].args[3], "1234")
         self.assertIsNone(cache.get(plex_watched_push.pin_key(self.user.pk)))
         self.assertIsNone(cache.get(plex_watched_push.lock_key(self.user.pk)))
-        self.assertContains(response, "1 item marked watched in Plex for Kid.")
+        self.assertEqual(response.json()["user_title"], "Kid")
+        self.assertEqual(response.json()["result"]["sent"], ["A"])
 
     def test_status_shows_progress_while_running(self):
         cache.set(plex_watched_push.lock_key(self.user.pk), "token")
@@ -840,8 +846,7 @@ class SendViewTests(TestCase):
 
         response = self.client.get(reverse("plex_push_status"))
 
-        self.assertContains(response, "3 of 10 done")
-        self.assertContains(response, 'hx-trigger="every 2s"')
+        self.assertEqual(response.json(), {"done": False, "current": 3, "total": 10})
 
     def test_status_stops_polling_once_the_send_lost_its_lock(self):
         # Killed, or still queued when the lock lapsed; a preview may hold it now.
@@ -854,7 +859,7 @@ class SendViewTests(TestCase):
         response = self.client.get(reverse("plex_push_status"))
 
         self.assertContains(response, "The send stopped without finishing")
-        self.assertNotContains(response, "every 2s")
+        self.assertNotIn("done", response.json())
 
     def test_a_send_that_outwaited_its_lock_does_nothing(self):
         cache.set(plex_watched_push.lock_key(self.user.pk), "newer")
@@ -950,9 +955,10 @@ class SendViewTests(TestCase):
             )
 
         self.assertEqual(send.call_args.args[3], {("m1", 5), ("m:2", 7)})
-        self.assertContains(response, "1 item marked watched in Plex for Kid.")
-        self.assertContains(response, "1 ticked item changed since the check")
-        self.assertNotContains(response, "Could not read")
+        self.assertEqual(response.json()["user_title"], "Kid")
+        self.assertEqual(response.json()["result"]["sent"], ["A"])
+        self.assertEqual(response.json()["result"]["stale"], 1)
+        self.assertEqual(response.json()["result"]["failedLibraries"], [])
 
     def test_ticked_items_in_an_unreadable_library_are_explained(self):
         session = plex_watched_push.PushSession(
@@ -971,8 +977,8 @@ class SendViewTests(TestCase):
                 {"user_uuid": "kid", "machine_identifier": "srv", "writes": "m1:5,m2:6"},
             )
 
-        self.assertContains(response, "or are in a library that could not be read")
-        self.assertContains(response, "Could not read: Movies")
+        self.assertEqual(response.json()["result"]["stale"], 2)
+        self.assertEqual(response.json()["result"]["failedLibraries"], ["Movies"])
 
     def test_demo_account_cannot_send(self):
         self.user.is_demo = True

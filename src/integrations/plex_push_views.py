@@ -1,15 +1,18 @@
-"""The Send Watched to Plex modal: choose a Plex user, preview, then send.
+"""Send watched to Plex: choose a Plex user, preview, then send.
 
-The Home user token lives for one request; the preview is rendered straight
+Every reply is JSON for the shared provider Sync tab (web and native); a
+refusal is ``{"error": ...}`` so both show it where the person is.
+
+The Home user token lives for one request; the preview is built straight
 from the plan and nothing about it is stored. Only the send writes, in a
-background task the popup polls.
+background task the page polls.
 """
 
 from uuid import uuid4
 
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
-from django.shortcuts import render
+from django.http import JsonResponse
 from django.views.decorators.http import require_GET, require_POST
 from kombu.exceptions import OperationalError as BrokerOperationalError
 
@@ -18,9 +21,6 @@ from integrations import plex_watched_push
 from integrations.models import PlexAccount
 from integrations.safe_fetch import UnsafeUrlError
 
-TARGETS_TEMPLATE = "users/components/plex_push_targets.html"
-PREVIEW_TEMPLATE = "users/components/plex_push_preview.html"
-RESULT_TEMPLATE = "users/components/plex_push_result.html"
 # Long enough to cover a request that hits the web worker's timeout.
 PREVIEW_LOCK_SECONDS = 300
 
@@ -38,20 +38,24 @@ def _account(user):
     return account if account and account.plex_token else None
 
 
-def _with_session(request, template, action):
-    """Open a Plex session for the posted user and render ``action``'s context.
+def _error(message):
+    return JsonResponse({"error": str(message)})
+
+
+def _with_session(request, action):
+    """Open a Plex session for the posted user and reply with ``action``'s result.
 
     One preview or send runs at a time per user, so a double click cannot
     send twice.
     """
     account = _account(request.user)
     if account is None:
-        return render(request, template, {"error": "Connect Plex first."})
+        return _error("Connect Plex first.")
 
     lock = plex_watched_push.lock_key(request.user.pk)
     if not cache.add(lock, 1, timeout=PREVIEW_LOCK_SECONDS):
         error = "A check or send is already running. Wait for it to finish."
-        return render(request, template, {"error": error})
+        return _error(error)
     try:
         session = plex_watched_push.open_session(
             account,
@@ -59,43 +63,85 @@ def _with_session(request, template, action):
             request.POST.get("machine_identifier", ""),
             request.POST.get("pin") or None,
         )
-        context = action(account, session)
+        payload = action(account, session)
     except _SESSION_ERRORS as error:
-        return render(request, template, {"error": plex_watched_push.describe_error(error)})
+        return _error(plex_watched_push.describe_error(error))
     finally:
         cache.delete(lock)
-    return render(request, template, {"session": session, **context})
+    return JsonResponse(payload)
 
 
 @login_required
 @require_GET
 def plex_push_targets(request):
-    """Render the Plex user and server pickers."""
+    """Return the Plex users and servers that can be chosen."""
     account = _account(request.user)
     if account is None:
-        return render(request, TARGETS_TEMPLATE, {"error": "Connect Plex first."})
+        return _error("Connect Plex first.")
     try:
         users, servers = plex_watched_push.list_targets(account)
     except plex_api.PlexAuthError:
         error = "Plex rejected the saved token. Reconnect Plex."
-        return render(request, TARGETS_TEMPLATE, {"error": error})
+        return _error(error)
     except plex_api.PlexClientError:
         error = "Plex could not be reached. Try again."
-        return render(request, TARGETS_TEMPLATE, {"error": error})
-    return render(request, TARGETS_TEMPLATE, {"users": users, "servers": servers})
+        return _error(error)
+    return JsonResponse(
+        {
+            "users": [
+                {
+                    "value": target.uuid,
+                    "label": target.title,
+                    "owner": target.is_owner,
+                    "pinRequired": target.protected and not target.is_owner,
+                }
+                for target in users
+            ],
+            "servers": [
+                {"value": server.machine_identifier, "label": server.name}
+                for server in servers
+            ],
+        },
+    )
 
 
 @login_required
 @require_POST
 def plex_push_preview(request):
-    """Render what a push would change for the chosen Plex user. Writes nothing."""
+    """Return what a push would change for the chosen Plex user. Writes nothing."""
     return _with_session(
         request,
-        PREVIEW_TEMPLATE,
-        lambda account, session: {
-            "plan": plex_watched_push.build_plan(request.user, account, session),
-        },
+        lambda account, session: _plan_payload(
+            session,
+            plex_watched_push.build_plan(request.user, account, session),
+        ),
     )
+
+
+def _plan_payload(session, plan):
+    return {
+        "target": {"uuid": session.target.uuid, "title": session.target.title},
+        "server": {
+            "id": session.server.machine_identifier,
+            "name": session.server.name,
+        },
+        "writes": [
+            {
+                "id": f"{write.rating_key}:{write.item_id}",
+                "title": write.plex_title,
+                "library": write.library,
+                "warning": write.warning or "",
+                "floppyTitle": write.floppy_title,
+            }
+            for write in plan.writes
+        ],
+        "alreadyWatched": plan.already_watched,
+        "ignored": plan.ignored,
+        "notMatched": [
+            {"title": title, "reason": reason} for title, reason in plan.not_matched
+        ],
+        "failedLibraries": plan.failed_libraries,
+    }
 
 
 @login_required
@@ -108,10 +154,10 @@ def plex_push_send(request):
         if rating_key and item_id.isdigit():
             selected.add((rating_key, int(item_id)))
     if not selected:
-        return render(request, RESULT_TEMPLATE, {"error": "Tick at least one item."})
+        return _error("Tick at least one item.")
     account = _account(request.user)
     if account is None:
-        return render(request, RESULT_TEMPLATE, {"error": "Connect Plex first."})
+        return _error("Connect Plex first.")
 
     user_id = request.user.pk
     lock = plex_watched_push.lock_key(user_id)
@@ -120,7 +166,7 @@ def plex_push_send(request):
     lock_token = uuid4().hex
     if not cache.add(lock, lock_token, timeout=plex_watched_push.LOCK_SECONDS):
         error = "A check or send is already running. Wait for it to finish."
-        return render(request, RESULT_TEMPLATE, {"error": error})
+        return _error(error)
     from integrations.tasks._plex_push import send_plex_watched_push
 
     pin = request.POST.get("pin") or None
@@ -134,11 +180,7 @@ def plex_push_send(request):
         )
     except _SESSION_ERRORS as error:
         cache.delete(lock)
-        return render(
-            request,
-            RESULT_TEMPLATE,
-            {"error": plex_watched_push.describe_error(error)},
-        )
+        return _error(plex_watched_push.describe_error(error))
 
     cache.set(
         plex_watched_push.status_key(user_id),
@@ -167,14 +209,14 @@ def plex_push_send(request):
             )
     if not queued:
         error = "The send could not be started. Try again."
-        return render(request, RESULT_TEMPLATE, {"error": error})
+        return _error(error)
     return _render_status(request)
 
 
 @login_required
 @require_GET
 def plex_push_status(request):
-    """Render the progress or the result of the user's latest send."""
+    """Return the progress or the result of the user's latest send."""
     return _render_status(request)
 
 
@@ -182,11 +224,26 @@ def _render_status(request):
     user_id = request.user.pk
     status = cache.get(plex_watched_push.status_key(user_id))
     if status is None:
-        return render(request, RESULT_TEMPLATE, {"error": "No send is running."})
+        return JsonResponse({"idle": True})
     lock = cache.get(plex_watched_push.lock_key(user_id))
     if not status.get("done") and lock != status.get("lock_token"):
         # A running send keeps its lock and writes its result before releasing
         # it; without it this send was killed or never left the queue.
         error = "The send stopped without finishing. Check again to see what is left."
-        return render(request, RESULT_TEMPLATE, {"error": error})
-    return render(request, RESULT_TEMPLATE, status)
+        return _error(error)
+    payload = {key: value for key, value in status.items() if key != "lock_token"}
+    if payload.get("result") is not None:
+        payload["result"] = _result_payload(payload["result"])
+    return JsonResponse(payload)
+
+
+def _result_payload(result):
+    return {
+        "sent": result.sent,
+        "skipped": [
+            {"title": title, "reason": reason} for title, reason in result.skipped
+        ],
+        "stale": result.stale,
+        "stopped": result.stopped,
+        "failedLibraries": result.failed_libraries,
+    }

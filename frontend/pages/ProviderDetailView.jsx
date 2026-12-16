@@ -7,6 +7,7 @@ import { ProviderMetadataView } from '../providers/ProviderMetadataView';
 import { ImportPreferencesCard } from '../providers/ImportSettings';
 import { ProviderFileImportView } from '../providers/ProviderFileImportView';
 import { ProviderPageView } from '../providers/ProviderPageView';
+import { ProviderSendView } from '../providers/ProviderSendView';
 import { ProviderSettingsFormView } from '../providers/ProviderSettingsFormView';
 import { ProviderSettingsView, accountSettingsModel, setupGuideProps } from '../providers/ProviderSettingsView';
 import { SettingsCard } from '../settings/SettingsCard';
@@ -245,6 +246,7 @@ export function ProviderDetailView({
   onMove,
   onSaveProxy,
   stremioInstallContent,
+  onSendStep,
 }) {
   const copy = { ...providerDetailCopy, ...(labels || {}) };
   const { page, connection, settingsModel, schedules, activity, readOnly, slug } = detail;
@@ -337,7 +339,8 @@ export function ProviderDetailView({
       </React.Fragment>)}
     </View>,
     activity: <ProviderActivityList activity={activity} schedules={schedules} palette={palette} />,
-    sync: connectionFormKeys('sync', detail.forms).length
+    sync: page.send ? <ProviderSendView send={page.send} request={onSendStep}
+      palette={palette} buttonPalette={buttonPalette} /> : connectionFormKeys('sync', detail.forms).length
       ? <View style={styles.stack}><FormStack tab="sync" {...formProps} /></View>
       : <SettingsCard title={copy.syncTitle} palette={{ ...palette, background: palette.surface ?? palette.background }}>
         <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.syncCopy}</Text>

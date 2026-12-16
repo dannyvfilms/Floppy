@@ -3285,6 +3285,26 @@
         }
       }
     },
+    "frontend/providers/ProviderSendView.jsx": {
+      "components": [
+        "ProviderSendView"
+      ],
+      "register": "SET-PROVIDERS",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Pending runtime check."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Not verified."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Not verified."
+        }
+      }
+    },
     "frontend/providers/ProviderPageView.jsx": {
       "components": [
         "ProviderPageView"

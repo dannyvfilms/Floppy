@@ -317,6 +317,12 @@ CARD_DESCRIPTIONS = {
 }
 
 
+# Providers Floppy can send watched history to. The shared provider page draws
+# the same review-then-send flow on each one's Sync tab; a row names the URL
+# prefix of its targets, preview, send and status routes.
+SEND_WATCHED = {"plex": "plex_push"}
+
+
 def catalog():
     """Return declared capabilities without inferring them from credentials."""
     from app.config import MEDIA_TYPE_CONFIG
@@ -369,7 +375,9 @@ def catalog():
                     {"game"} if "games" in spec.media_tags else set()
                 )
     result["jellyfin"]["import"] = True
-    for slug in ("jellyfin", "emby", "kodi", "plex"):
+    for slug in ("jellyfin", "emby", "kodi"):
+        result[slug]["sync"] = True
+    for slug in SEND_WATCHED:
         result[slug]["sync"] = True
     for slug in ("mal", "tmdb", "wetrakr", "simkl"):
         result[slug]["sync"] = True
