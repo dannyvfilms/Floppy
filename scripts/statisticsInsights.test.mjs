@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activeDays, activityInsight, formatMinutes, ratingInsight, statusInsight, streakInsight } from '../frontend/ui/statisticsInsights.mjs';
+import { activeDays, activityInsight, formatMinutes, ratingInsight, statusInsight, streakInsight, initialStreakKind, streakDrilldown } from '../frontend/ui/statisticsInsights.mjs';
 import { mergeSummary, streaksFromRuns } from '../frontend/ui/statisticsSummaryMerge.mjs';
 
 const rate = (unit, total) => ({ unit, total, per_year: total, per_month: total / 12, per_day: total / 365 });
@@ -101,6 +101,16 @@ test('streak insight leads with the summary streak and keeps both metrics', () =
   assert.deepEqual(model.topContent.map(row => row.kind), ['book', 'tv']);
   assert.equal(model.types[0].rankings.show[0].longest, 3);
   assert.equal(streakInsight({ streaks: streakPayload }, ['tv'], { currentStreak: 2 }).types.length, 1);
+
+  // C-SHEET-NAV: the presenter's title and Back come from this state, not from the body.
+  const open = selected => ({ insights: { streaks: streakPayload }, mediaTypes: { selected }, summary: {} });
+  assert.equal(initialStreakKind(open([])), null, 'all media opens at the root');
+  assert.equal(initialStreakKind(open(['tv', 'book'])), null, 'two types open at the root');
+  assert.equal(initialStreakKind(open(['tv'])), 'tv', 'one selected type opens drilled in');
+  assert.equal(initialStreakKind(open(['movie'])), null, 'a type with no streak data stays at the root');
+  assert.equal(streakDrilldown(open([]), null), null);
+  assert.equal(streakDrilldown(open([]), 'tv').title, 'TV Show Streaks');
+  assert.equal(streakDrilldown(open([]), 'nope'), null);
 });
 
 test('merged summary keeps a live streak through yesterday but historical needs its end day', () => {

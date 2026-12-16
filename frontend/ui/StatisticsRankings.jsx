@@ -42,18 +42,28 @@ const platformFamily = title => {
   return 'Platform';
 };
 
-export function StatisticsSectionHeading({ title, subtitle, icon, tint, palette, menu, testID, singleLine }) {
-  return <View testID={testID} style={styles.heading}>
-    <View style={[styles.badge, { backgroundColor: palette.surface }]}>
-      {icon ? <Icon spec={actionIcons[icon]} size={15} color={tint} />
-        : <Text style={{ color: palette.link, fontSize: 13 }}>{'\u2726'}</Text>}
+// S-HEAD-SELECT: the heading line is [badge] title + subtitle, with the section's one primary
+// selector in the trailing slot (`menu`). A section that needs a second selector passes it as
+// `secondaryMenu` with the `secondaryLabel` that names it: it sits on its own line under the
+// heading, trailing-aligned, so no page lays out a second control beside the first on its own.
+export function StatisticsSectionHeading({ title, subtitle, icon, tint, palette, menu, secondaryMenu, secondaryLabel, testID, singleLine }) {
+  return <View testID={testID} style={styles.headingBlock}>
+    <View style={styles.heading}>
+      <View style={[styles.badge, { backgroundColor: palette.surface }]}>
+        {icon ? <Icon spec={actionIcons[icon]} size={15} color={tint} />
+          : <Text style={{ color: palette.link, fontSize: 13 }}>{'\u2726'}</Text>}
+      </View>
+      <View style={styles.headingCopy}>
+        <Text accessibilityRole="header" style={[styles.headingTitle, { color: palette.text }]}>{title}</Text>
+        {subtitle ? <Text numberOfLines={singleLine ? 1 : undefined}
+          style={[styles.headingSubtitle, { color: palette.textMuted }]}>{subtitle}</Text> : null}
+      </View>
+      {menu}
     </View>
-    <View style={styles.headingCopy}>
-      <Text accessibilityRole="header" style={[styles.headingTitle, { color: palette.text }]}>{title}</Text>
-      <Text numberOfLines={singleLine ? 1 : undefined}
-        style={[styles.headingSubtitle, { color: palette.textMuted }]}>{subtitle}</Text>
-    </View>
-    {menu}
+    {secondaryMenu ? <View testID={testID ? `${testID}-secondary` : undefined} style={styles.headingSecondary}>
+      {secondaryLabel ? <Text style={[styles.headingSubtitle, { color: palette.textMuted }]}>{secondaryLabel}</Text> : null}
+      {secondaryMenu}
+    </View> : null}
   </View>;
 }
 
@@ -259,7 +269,9 @@ const styles = StyleSheet.create({
   sideBySide: { flexDirection: 'row' },
   section: { minWidth: 0 },
   column: { minWidth: 0, flexGrow: 0, flexShrink: 0 },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  headingBlock: { marginBottom: 12, gap: 8 },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headingSecondary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
   badge: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   headingCopy: { flex: 1, minWidth: 0 },
   headingTitle: { fontSize: 15, lineHeight: 19, fontWeight: '700' },

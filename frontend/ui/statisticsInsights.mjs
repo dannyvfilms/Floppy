@@ -292,3 +292,19 @@ export function statusInsight(insights, selected) {
     }).sort((a, b) => b.total - a.total),
   };
 }
+
+// Navigation state for the streak sheet (C-SHEET-NAV): a single selected media type opens drilled in,
+// and the presenter's title follows the drilled-into type.
+export function initialStreakKind(model) {
+  const selected = model.mediaTypes?.selected || [];
+  if (selected.length !== 1) return null;
+  const { types } = streakInsight(model.insights, selected, model.summary || {});
+  return types.some(type => type.kind === selected[0]) ? selected[0] : null;
+}
+
+export function streakDrilldown(model, kind) {
+  if (!kind) return null;
+  const { types } = streakInsight(model.insights, model.mediaTypes?.selected || [], model.summary || {});
+  const type = types.find(item => item.kind === kind);
+  return type ? { type, title: `${type.singularLabel} Streaks` } : null;
+}

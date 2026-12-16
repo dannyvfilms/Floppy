@@ -14,7 +14,7 @@ import { Icon } from './Icon';
 import { InsightFrame } from './InsightFrame';
 import { COMPACT_CARD_WIDTH } from './mediaCardSizing';
 import { RatingSheet } from './RatingSheet';
-import { INSIGHT_TITLES, StatisticsInsightBody } from './StatisticsInsights';
+import { INSIGHT_TITLES, StatisticsInsightBody, initialStreakKind, streakDrilldown } from './StatisticsInsights';
 import { MediaCard } from './MediaCard';
 import { Rail } from './Rail';
 import { statisticsHighlightScope } from './statisticsHighlightScope';
@@ -22,7 +22,7 @@ import { Tooltip } from './controls/Tooltip';
 import { StatisticsActivity } from './StatisticsActivity';
 import { CARD_GAP, HighlightCard, StatisticsMediaStory, statisticsCardWidth } from './StatisticsMediaStory';
 import { StatisticsRankings, StatisticsSectionHeading } from './StatisticsRankings';
-import { statisticsButtonPalette, StatisticsToolbar } from './StatisticsToolbar';
+import { statisticsButtonPalette, StatisticsToolbar, ToolbarMenu } from './StatisticsToolbar';
 
 const DEFAULT_PALETTE = {
   background: '#18181b',
@@ -247,10 +247,17 @@ export function StatisticsHighlights({ model, labels, palette, onSelectHighlight
   </View>;
 }
 
-export function StatisticsSummaryCards({ model, labels, palette, renderSheet, onSelectHighlight }) {
+export function StatisticsSummaryCards({ model, labels, palette, renderSheet, onSelectHighlight, Menu = ToolbarMenu }) {
   const [insight, setInsight] = useState(null);
   const [insightOpen, setInsightOpen] = useState(false);
-  const openInsight = kind => model.insights ? () => { setInsight(kind); setInsightOpen(true); } : undefined;
+  // The streak sheet is navigable (C-SHEET-NAV): which media type it has drilled into lives here,
+  // beside the presenter that draws the header, so the title and Back always match the body.
+  const [streakKind, setStreakKind] = useState(null);
+  const openInsight = kind => model.insights ? () => {
+    setInsight(kind);
+    setStreakKind(kind === 'streak' ? initialStreakKind(model) : null);
+    setInsightOpen(true);
+  } : undefined;
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);
   const summary = model.summary || {};
@@ -326,19 +333,22 @@ export function StatisticsSummaryCards({ model, labels, palette, renderSheet, on
     status: [completion, `${formatNumber(summary.completed)} of ${formatNumber(summary.total)} titles completed.`],
     streak: [`${currentStreak} ${plural(currentStreak, copy.day, copy.daysLabel)}`, 'Current streak.'],
   }[insight];
+  const drilled = insight === 'streak' ? streakDrilldown(model, streakKind) : null;
   const sheet = insight && {
     open: insightOpen,
-    title: INSIGHT_TITLES[insight],
+    title: drilled ? drilled.title : INSIGHT_TITLES[insight],
     subtitle: model.rankingRange || model.range?.label,
+    back: drilled ? { label: INSIGHT_TITLES.streak, onPress: () => setStreakKind(null) } : undefined,
     onClose: () => setInsightOpen(false),
     onDismissed: () => { if (!insightOpen) setInsight(null); },
     children: <StatisticsInsightBody kind={insight} value={headlines[0]} caption={headlines[1]}
-      model={model} palette={colors} onSelectHighlight={onSelectHighlight}
+      model={model} palette={colors} onSelectHighlight={onSelectHighlight} Menu={Menu}
+      streakKind={streakKind} onStreakKind={setStreakKind}
       // The Expo sheet is the one that supplies its own presenter.
       variant={renderSheet ? 'native' : 'web'} />,
   };
   const overlay = sheet ? (renderSheet ? renderSheet(sheet) : <RatingSheet open={sheet.open} title={sheet.title}
-    subtitle={sheet.subtitle} onClose={sheet.onClose} palette={colors} fitContent>{sheet.children}</RatingSheet>) : null;
+    subtitle={sheet.subtitle} back={sheet.back} onClose={sheet.onClose} palette={colors} fitContent>{sheet.children}</RatingSheet>) : null;
 
   // The row scrolls when five cards do not fit, like the rails below it.
   return <>
@@ -362,7 +372,7 @@ export function StatisticsActivityOverview({ model, labels, palette, onSelectHig
       {toolbar ? <View style={styles.heroToolbarControls}>{toolbar}</View> : null}
     </View>
     <StatisticsSummaryCards model={model} labels={labels} palette={colors} renderSheet={renderRankingSheet}
-      onSelectHighlight={onSelectHighlight} />
+      onSelectHighlight={onSelectHighlight} Menu={Menu} />
     <StatisticsHighlights model={model} labels={labels} palette={colors} onSelectHighlight={onSelectHighlight} />
     <StatisticsRankings model={model} palette={colors} Menu={Menu} renderSheet={renderRankingSheet}
       onOpenItem={onSelectHighlight} />

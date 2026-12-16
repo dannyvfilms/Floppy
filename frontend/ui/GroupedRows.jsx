@@ -382,7 +382,8 @@ const styles = StyleSheet.create({
   contextBreakdown: { borderTopWidth: 1, paddingTop: 12, gap: 10 },
   contextRow: { flexDirection: 'row', alignItems: 'center', gap: 8, width: '100%' },
   contextSwatch: { width: 8, height: 8, borderRadius: 2 },
-  contextRowLabel: { flex: 1, minWidth: 0, fontSize: denseItemSize },
+  // minWidth keeps the label readable at large text sizes, where a long trailing value would otherwise take the whole row.
+contextRowLabel: { flex: 1, minWidth: '35%', fontSize: denseItemSize },
   entryGroupWebContent: { padding: 16 },
   entryGroupFlushY: { paddingVertical: 0 },
 });

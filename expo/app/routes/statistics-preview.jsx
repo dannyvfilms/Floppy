@@ -4,6 +4,7 @@ import { AdaptivePresentationSheet } from '../components/AdaptivePresentationShe
 import { PreviewFrame } from '../components/PreviewFrame';
 import { Screen } from '../components/Screen';
 import { SheetBodyScrollView } from '../components/SheetHost';
+import StatisticsMenu from '../surfaces/StatisticsMenu';
 import { statisticsPalette } from '../theme';
 
 // Review-only route (EXPO_PUBLIC_STATISTICS_PREVIEW=1): the shared Statistics
@@ -74,7 +75,7 @@ const byType = {
     rankings: { title: bookRows }, content_count: bookRows.length,
   },
   music: {
-    kind: 'music', label: 'Music', singular_label: 'Track', color: '#fb7185',
+    kind: 'music', label: 'Music', singular_label: 'Music', color: '#fb7185',
     streak: streak(2, 6, '2026-12-13', '2026-12-06'),
     grouping: 'track',
     groupings: [
@@ -116,10 +117,10 @@ const model = {
 };
 
 export default function StatisticsPreview() {
-  const sheet = ({ open, title, subtitle, onClose, onDismissed, children }) => (
+  const sheet = ({ open, title, subtitle, onClose, onDismissed, back, children }) => (
     <AdaptivePresentationSheet
       isPresented={open} onDismiss={onClose} onClose={onClose} onDismissed={onDismissed}
-      title={title} subtitle={subtitle}
+      title={title} subtitle={subtitle} back={back}
       containerColor={statisticsPalette.background} titleColor={statisticsPalette.text}
       subtitleColor={statisticsPalette.textMuted}>
       <SheetBodyScrollView testID="stats-ranking-scroll"
@@ -132,6 +133,7 @@ export default function StatisticsPreview() {
     <Screen chrome={false}>
       <StatisticsView
         model={model}
+        ToolbarMenu={StatisticsMenu}
         palette={statisticsPalette}
         labels={{ title: 'Statistics', subtitle: 'Streak insight preview' }}
         sections={['summary']}

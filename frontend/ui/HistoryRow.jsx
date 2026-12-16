@@ -66,12 +66,14 @@ export function HistoryRow({ entry, actions, palette, onOpen, onAction, dateLabe
         : <Icon spec={actionIcons[entry.typeIcon] || actionIcons.image} size={22} color={entry.typeColor} />}
     </View>
     <View style={styles.rankingCopy}>
-      <View style={styles.rankingTypeRow}>
+      {entry.typeLabel ? <View style={styles.rankingTypeRow}>
         {entry.typeIcon ? <Icon spec={actionIcons[entry.typeIcon]} size={13} color={entry.typeColor} /> : null}
         <Text numberOfLines={1} style={[styles.rankingType, { color: entry.typeColor }]}>{entry.typeLabel}</Text>
-      </View>
+      </View> : null}
       <Text numberOfLines={1} style={[styles.rankingTitle, { color: palette.text }]}>{entry.title}</Text>
-      {entry.subtitle ? <Text numberOfLines={1} style={[styles.rankingType, { color: palette.textMuted }]}>
+      {/* A subtitle written as separate lines keeps them: dates, then the other figure. */}
+      {entry.subtitle ? <Text numberOfLines={String(entry.subtitle).includes('\n') ? 2 : 1}
+        style={[styles.rankingType, { color: palette.textMuted }]}>
         {entry.subtitle}
       </Text> : null}
     </View>
