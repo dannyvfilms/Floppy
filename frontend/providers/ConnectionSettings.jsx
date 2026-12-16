@@ -141,8 +141,7 @@ export function ConnectionSettings({
   const [error, setError] = useState(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const editable = model.editable !== false;
-  const cards = { ...colors, background: colors.surfaceStrong };
-  const badge = statusPalette(cards, model.statusTone || (model.publicAccess ? 'success' : editable ? 'info' : 'warning'));
+  const badge = statusPalette(colors, model.statusTone || (model.publicAccess ? 'success' : editable ? 'info' : 'warning'));
   const tone = model.statusTone || (model.publicAccess ? 'success' : editable ? 'info' : 'warning');
   const status = model.statusLabel || (model.publicAccess ? labels.publicApi : editable ? labels.editable : labels.readOnly);
 
@@ -228,7 +227,7 @@ export function ConnectionSettings({
       {notice?.kind === 'instance' ? <Text accessibilityLiveRegion="polite" style={[styles.copy, { color: colors.success }]}>{notice.text}</Text> : null}
       {error?.kind === 'instance' ? <Text accessibilityRole="alert" style={[styles.copy, { color: colors.danger }]}>{error.text}</Text> : null}
     </SettingsCard></View>
-    {model.personalFields?.length ? <View style={styles.cardColumn}><SettingsCard title={model.personalTitle || uiText('Personal credentials')} palette={cards}>
+    {model.personalFields?.length ? <View style={styles.cardColumn}><SettingsCard title={model.personalTitle || uiText('Personal credentials')} palette={colors}>
       <Text style={[styles.copy, { color: colors.textSecondary }]}>{labels.personalHelp}</Text>
       <View style={styles.fields}>
         {model.personalFields.map(field => <FieldControl key={field.name}

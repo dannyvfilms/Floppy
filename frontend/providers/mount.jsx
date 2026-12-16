@@ -5,16 +5,19 @@ import { ProviderPageView } from './ProviderPageView';
 import { ProviderSettingsView } from './ProviderSettingsView';
 import { ProviderActivityView } from './ProviderActivityView';
 import { ProviderMetadataView } from './ProviderMetadataView';
+import { ProviderSendView } from './ProviderSendView';
 import {
   confirmAction,
   linkRequest,
   copyText,
   submitNativeForm,
+  formRequest,
 } from './transport.web';
 
 const palette = {
   background: 'var(--color-surface)',
   surface: 'var(--color-surface)',
+  page: 'var(--color-page-bg)',
   surfaceStrong: 'var(--color-surface-strong)',
   surfaceMuted: 'var(--color-surface-muted)',
   border: 'var(--color-surface-border)',
@@ -155,6 +158,14 @@ export function mountProvider(host, model) {
         onSubmit={submitNativeForm}
         t={t}
       />,
+      sync: model.send ? ({ palette: slotPalette, buttonPalette }) => <ProviderSendView
+        send={model.send}
+        // A crashed server answers with a web page; say the standard line, not the parser error.
+        request={(step, values) => formRequest({ url: model.send.urls[step], csrf, values })
+          .catch(() => { throw new Error(model.send.labels.failed); })}
+        palette={slotPalette}
+        buttonPalette={buttonPalette}
+      /> : null,
       metadata: ({ palette: slotPalette, buttonPalette }) => <ProviderMetadataView
         model={model}
         palette={slotPalette}

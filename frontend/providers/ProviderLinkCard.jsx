@@ -102,7 +102,6 @@ export function ProviderLinkCard({
     setDevice(null);
   }
 
-  const card = { ...palette, background: palette.surface ?? palette.background };
   if (phase === 'device' && device) {
     return <DeviceConnectCard code={device.userCode} state={wait.state} error={wait.error}
       title={label ? uiMessage("Connect %(value_1)s", label) : copy.title} description={copy.deviceCopy}
@@ -110,14 +109,14 @@ export function ProviderLinkCard({
       onCancel={cancel} onRetry={start} />;
   }
   if (phase === 'redirect') {
-    return <SettingsCard title={copy.title} palette={card}>
+    return <SettingsCard title={copy.title} palette={palette}>
       <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.redirectWaiting}</Text>
       <EditorActions label={copy.redirectDone} cancelLabel={uiText("Cancel")}
         onSubmit={() => onConnected?.()} onCancel={() => setPhase('idle')} palette={{ ...palette, ...buttonPalette }} />
     </SettingsCard>;
   }
   if (renderIdle) return renderIdle({ onConnect: start, busy: phase === 'starting', error });
-  return <SettingsCard title={copy.title} palette={card}>
+  return <SettingsCard title={copy.title} palette={palette}>
     <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.copy}</Text>
     {needsServerUrl ? <TextField id="link-server-url" name="server_url" label={copy.serverUrl} type="url"
       value={serverUrl} onChangeText={setServerUrl} palette={palette} /> : null}
