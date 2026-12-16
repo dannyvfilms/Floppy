@@ -2,6 +2,7 @@ import React from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MarkdownPreview } from './MarkdownPreview';
 import { Icon } from './Icon';
+import { IconButton } from './IconButton';
 import { MediaCard } from './MediaCard';
 import { relatedCardModel } from './cardModels';
 import { ProviderLogo } from './ProviderLogo';
@@ -294,8 +295,12 @@ function EpisodeCard({ episode, palette, labels, renderRating, onOpen, onAction,
         {nativeAnime ? <Pressable accessibilityRole="button" accessibilityLabel="Track Episode" onPress={() => onAction?.('track', episode)} style={pill}>
           <DetailActivitySubtitle text={watchedLabel} style={styles.linkText} color={palette.text} />
         </Pressable> : <View style={pill}><DetailActivitySubtitle text={watchedLabel} style={styles.linkText} color={palette.text} /></View>}
-        {collection ? <Pressable accessibilityRole="button" accessibilityLabel={collection.label} onPress={() => onAction?.('collection', episode)}
-          style={pill}><Text style={[styles.linkText, { color: palette.text }]}>{episode.collected ? 'Collected' : 'Uncollected'}</Text></Pressable> : null}
+        {/* The cube button, as on the web rows: accent once collected, quiet until then. */}
+        {collection ? <IconButton icon={actionIcons.cube} label={collection.label} size={32} disabled={collection.disabled}
+          palette={{ ...palette, surface: episode.collected ? palette.accent : palette.surfaceStrong,
+            surfaceHover: episode.collected ? palette.accent : palette.surfaceStrong,
+            text: episode.collected ? palette.accentContrast : palette.text }}
+          onPress={() => onAction?.('collection', episode)} /> : null}
         {circle('lists', palette.success)}
         {circle('history', palette.warning)}
         {!nativeAnime && episode.canRate ? <Pressable accessibilityRole="button" accessibilityLabel={labels.rate}
