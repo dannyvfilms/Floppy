@@ -5,6 +5,8 @@
 
 <div class="space-y-6">
   {% if match_item and media_type == MediaTypes.MOVIE.value or match_item and media_type == MediaTypes.TV.value or media_type == MediaTypes.TV.value and current_instance or tv_provider_switch_target %}
+    {% if metadata_sections.match %}{{ metadata_sections.match|json_script:metadata_sections.match.propsId }}{% endif %}
+    <div {% if metadata_sections.match %}data-metadata-section-root data-props-id="{{ metadata_sections.match.propsId }}"{% endif %}>
     <section class="space-y-3">
       <div>
         <h3 class="text-xl font-semibold text-[var(--color-text)]">{% translate "Match & Ordering" %}</h3>
@@ -38,9 +40,12 @@
         {% endif %}
       </div>
     </section>
+    </div>
   {% endif %}
 
   {% if can_update_metadata_provider and metadata_provider_options and metadata_item %}
+    {% if metadata_sections.provider %}{{ metadata_sections.provider|json_script:metadata_sections.provider.propsId }}{% endif %}
+    <div {% if metadata_sections.provider %}data-metadata-section-root data-props-id="{{ metadata_sections.provider.propsId }}"{% endif %}>
     <section class="space-y-3">
       <div>
         <h3 class="text-xl font-semibold text-[var(--color-text)]">{% translate "Metadata Provider" %}</h3>
@@ -137,9 +142,12 @@
         </div>
       {% endif %}
     </section>
+    </div>
   {% endif %}
 
   {% if can_update_metadata_language and metadata_language_options and metadata_item %}
+    {% if metadata_sections.language %}{{ metadata_sections.language|json_script:metadata_sections.language.propsId }}{% endif %}
+    <div {% if metadata_sections.language %}data-metadata-section-root data-props-id="{{ metadata_sections.language.propsId }}"{% endif %}>
     <section class="space-y-3">
       <div>
         <h3 class="text-xl font-semibold text-[var(--color-text)]">{% translate "Metadata Language" %}</h3>
@@ -200,9 +208,12 @@
         </div>
       </form>
     </section>
+    </div>
   {% endif %}
 
   {% if can_move_library_item and metadata_item and library_move_context %}
+    {% if metadata_sections.move %}{{ metadata_sections.move|json_script:metadata_sections.move.propsId }}{% endif %}
+    <div {% if metadata_sections.move %}data-metadata-section-root data-props-id="{{ metadata_sections.move.propsId }}"{% endif %}>
     <section class="space-y-3">
       <div>
         <h3 class="text-xl font-semibold text-[var(--color-text)]">{% blocktranslate trimmed with value_1=library_move_context.target_label %}Move to {{ value_1 }}{% endblocktranslate %}</h3>
@@ -231,6 +242,7 @@
       </div>
       <div id="library-move-results"></div>
     </section>
+    </div>
   {% endif %}
 
   {% if can_manage_hardcover_edition %}
@@ -248,6 +260,8 @@
   {% endif %}
 
   {% if manual_metadata_form %}
+    {% if metadata_sections.custom %}{{ metadata_sections.custom|json_script:metadata_sections.custom.propsId }}{% endif %}
+    <div {% if metadata_sections.custom %}data-metadata-section-root data-props-id="{{ metadata_sections.custom.propsId }}"{% endif %}>
     <section class="space-y-4">
       <div>
         <h3 class="text-xl font-semibold text-[var(--color-text)]">{% translate "Custom Metadata" %}</h3>
@@ -309,9 +323,12 @@
         </div>
       </form>
     </section>
+    </div>
   {% endif %}
 
   {% if image_field and not manual_metadata_form and not can_change_cover %}
+    {% if metadata_sections.image %}{{ metadata_sections.image|json_script:metadata_sections.image.propsId }}{% endif %}
+    <div {% if metadata_sections.image %}data-metadata-section-root data-props-id="{{ metadata_sections.image.propsId }}"{% endif %}>
     <section class="space-y-3"
              x-data="{ imageUrl: '{{ image_field.value|default_if_none:''|escapejs }}' }">
       <label class="block text-sm font-medium text-[var(--color-text-secondary)]"
@@ -348,9 +365,12 @@
         </p>
       {% endif %}
     </section>
+    </div>
   {% endif %}
 
   {% if can_migrate_grouped_anime and grouped_preview and metadata_item %}
+    {% if metadata_sections.grouped %}{{ metadata_sections.grouped|json_script:metadata_sections.grouped.propsId }}{% endif %}
+    <div {% if metadata_sections.grouped %}data-metadata-section-root data-props-id="{{ metadata_sections.grouped.propsId }}"{% endif %}>
     <section class="space-y-3">
       <div>
         <h3 class="text-xl font-semibold text-[var(--color-text)]">{% translate "Convert to Grouped Series" %}</h3>
@@ -442,5 +462,22 @@
         </div>
       </div>
     </section>
+    </div>
+  {% endif %}
+
+  {% if floppy_record %}
+    <div x-data
+         data-record="{{ floppy_record }}"
+         x-init="
+           const source = document.querySelector(`template[data-floppy-record='${$el.dataset.record}']`);
+           if (source && !$el.childElementCount) {
+             const copy = source.content.cloneNode(true);
+             {# Each copy needs its own props id: two Track windows can be in the page at once. #}
+             const id = `floppy-identity-${Math.random().toString(36).slice(2)}`;
+             copy.querySelector('script').id = id;
+             copy.querySelector('[data-floppy-identity-root]').dataset.propsId = id;
+             $el.append(copy);
+           }
+         "></div>
   {% endif %}
 </div>

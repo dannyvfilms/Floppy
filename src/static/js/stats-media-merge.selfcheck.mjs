@@ -92,28 +92,6 @@ assert.equal(noEnd.longest_streak, 2);
 assert.equal(M.mergeSummary(byType, ['tv', 'music']).total, 5);
 assert.deepEqual(M.mergeSummary(byType, ['music', 'book']), {});
 
-// --- Per year / month / day tiles --------------------------------------------
-const metric = (unit, n, extra = {}) => ({
-  unit, icon: 'clock', total: n, per_year: n, per_month: n / 12, per_day: n / 365, ...extra,
-});
-const consumption = {
-  all: { has_data: true, marker: 'all' },
-  tv: { has_data: true, primary: metric('Hours', 120), secondary: metric('Episodes', 60), bonuses: [] },
-  movie: { has_data: true, primary: metric('Hours', 60), secondary: metric('Movies', 30), bonuses: [] },
-  anime: { has_data: true, primary: metric('Hours', 24), secondary: metric('Episodes', 12), bonuses: [] },
-  book: { has_data: true, primary: metric('Pages', 900), secondary: null, bonuses: [{ kind: 'length' }] },
-  music: { has_data: false, primary: null },
-};
-assert.equal(M.mergeConsumption(consumption, []).marker, 'all');
-const hours = M.mergeConsumption(consumption, ['tv', 'movie']);
-assert.equal(hours.primary.per_year, 180);
-assert.equal(hours.secondary, null, 'Episodes + Movies are different units, so no caption');
-assert.deepEqual(hours.bonuses, []);
-const episodes = M.mergeConsumption(consumption, ['tv', 'anime']);
-assert.equal(episodes.secondary.per_year, 72, 'same secondary unit is summed');
-assert.deepEqual(M.mergeConsumption(consumption, ['movie', 'book']), {}, 'hours + pages is not a sum');
-assert.equal(M.mergeConsumption(consumption, ['tv', 'music']).primary.per_year, 120, 'no-data types are skipped');
-
 // --- Activity rhythm ---------------------------------------------------------
 const grid = (value) => Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => value));
 const rhythm = { all: grid(9), tv: grid(1), movie: grid(2) };

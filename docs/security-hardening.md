@@ -72,7 +72,8 @@ re-run the supported job if its result is still needed. On rollback, stop new
 publishers/workers first; old workers accept JSON, but do not resume accepting
 pickle on an untrusted broker.
 
-If a worker logs a rejected pickle message whose method is `ping`, it is a
+Floppy logs a refused pickle message as one WARNING an hour, not a CRITICAL
+traceback. If a worker reports one, or logs a rejected pickle `ping`, it is a
 Celery control command, not evidence of a failed Xbox sync or a queued task.
 Floppy's health-check ping uses the JSON-configured Celery app. Check for old
 Floppy processes, other Celery applications, monitoring tools, and custom
@@ -87,6 +88,22 @@ JSON removes executable broker-message deserialization, not the need to protect
 Redis: anyone able to publish can invoke registered tasks with forged arguments.
 The Django Redis cache also retains its Python object serializer. Keep Redis on
 a trusted network; use authenticated/TLS Redis URLs for a remote service.
+
+## Redis ACL users on a shared server
+
+With `REDIS_PREFIX=track`, Floppy's keys start with `track`. A user limited to
+that prefix also needs channel rules. Redis matches a pattern subscription only
+against the identical rule, so the two worker channels must be listed exactly
+(`0` is the broker's database number):
+
+```text
+~track* &track* &track/0.celery.pidbox &track/0.celeryev/worker.*
+```
+
+Grant the commands Floppy needs separately. With a prefix set, task results
+written by an earlier version used unprefixed keys and are no longer read after
+an upgrade; they expire after seven days. Restart the web, worker and beat
+processes together, and let running imports finish first.
 
 ## HTTPS and deployment settings
 

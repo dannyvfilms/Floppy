@@ -22,6 +22,7 @@ from app.models import (
     Sources,
     Status,
 )
+from app.tests.card_props import card_models
 from users.models import MediaStatusChoices
 
 
@@ -197,6 +198,20 @@ class MediaListEntryGroupingTests(TestCase):
         separate_response = self.client.get(list_url)
         self.assertEqual(separate_response.context["media_list"].paginator.count, 2)
 
+    def test_separate_movie_cards_link_directly_to_the_permanent_record(self):
+        self.user.update_preference("movie_show_each_play", True)
+        address = reverse(
+            "floppy_identity_detail", args=["movie", self.movie_item.floppy_identity.pk],
+        )
+        for fetch in ("cold", "warm"):
+            with self.subTest(fetch=fetch):
+                response = self.client.get(self.movie_url, {"layout": "grid"})
+                cards = [
+                    card for card in card_models(response.content)
+                    if card["title"] == self.movie_item.title
+                ]
+                self.assertEqual([card["href"] for card in cards], [address, address])
+
     def test_tv_backed_anime_uses_the_same_separate_entry_mode(self):
         anime_item = Item.objects.create(
             media_id="grouped-entry-anime",
@@ -229,7 +244,7 @@ class MediaListEntryGroupingTests(TestCase):
         ) as separate_media_list:
             response = self.client.get(
                 reverse("medialist", args=[MediaTypes.ANIME.value])
-                + "?search=Grouped+Entry+Anime&sort=title",
+                + "?search=Grouped+Entry+Anime&sort=title&layout=grid",
             )
 
         called_media_types = {
@@ -238,6 +253,8 @@ class MediaListEntryGroupingTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["media_list"].paginator.count, 1)
+        address = reverse("floppy_identity_detail", args=["show", anime_item.floppy_identity.pk])
+        self.assertIn(address, [card["href"] for card in card_models(response.content)])
         self.assertIn(MediaTypes.ANIME.value, called_media_types)
         self.assertIn(MediaTypes.TV.value, called_media_types)
 

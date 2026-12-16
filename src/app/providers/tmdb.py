@@ -15,6 +15,7 @@ from app.helpers import coerce_int as _coerce_int
 from app.log_safety import exception_summary
 from app.models import MediaTypes, Sources
 from app.providers import credentials, services
+from app.services import episode_evidence, metadata_observations
 
 logger = logging.getLogger(__name__)
 
@@ -43,11 +44,13 @@ _ABSENT_SEASON = {"_tmdb_absent_season": True}
 WATCH_PROVIDER_CATALOG_FAILURE_CACHE_TIMEOUT = 60 * 5
 TMDB_APPEND_TO_RESPONSE_MAX_REMOTE_CALLS = 20
 TV_DETAIL_APPEND_RESPONSES = (
-    "recommendations,external_ids,aggregate_credits,alternative_titles,watch/providers"
+    "recommendations,external_ids,aggregate_credits,alternative_titles,"
+    "watch/providers,keywords"
 )
 TV_DETAIL_SEASON_APPEND_RESPONSES = (
     "season/{season}",
     "season/{season}/credits",
+    "season/{season}/external_ids",
     "season/{season}/watch/providers",
 )
 # v5 can hold confirmed-absence markers; older workers must not read that shape.
@@ -81,9 +84,19 @@ def _language_suffix(language=None):
     return f"_lang{language}"
 
 
-def _tv_detail_max_seasons_per_request():
+def _detail_params(appends, language):
+    params = base_params(language)
+    if metadata_observations.collecting():
+        appends += ",translations,images"
+        params["include_image_language"] = f"{params['language'].split('-')[0]},null"
+    return {**params, "append_to_response": appends}
+
+
+def _tv_detail_max_seasons_per_request(*, first_batch=True):
     """Return the largest season batch that fits within TMDB's append limit."""
-    base_append_count = len(TV_DETAIL_APPEND_RESPONSES.split(","))
+    base_append_count = len(TV_DETAIL_APPEND_RESPONSES.split(",")) if first_batch else 0
+    if first_batch and metadata_observations.collecting():
+        base_append_count += 2
     return max(
         (TMDB_APPEND_TO_RESPONSE_MAX_REMOTE_CALLS - base_append_count)
         // len(TV_DETAIL_SEASON_APPEND_RESPONSES),
@@ -97,6 +110,10 @@ def _season_cache_key(media_id, season_number, language=None):
         f"{Sources.TMDB.value}_{MediaTypes.SEASON.value}_v{TMDB_SEASON_CACHE_VERSION}_"
         f"{media_id}_{season_number}{_language_suffix(language)}"
     )
+
+
+def _missing_tmdb_specials_key(media_id, language=None):
+    return f"{_season_cache_key(media_id, 0, language)}:tmdb_absent"
 
 
 def _tv_cache_key(media_id, language=None):
@@ -136,6 +153,8 @@ def metadata_cache_keys(
         keys.append(_tv_cache_key(media_id, language))
     elif media_type == MediaTypes.SEASON.value and season_number is not None:
         keys.append(_season_cache_key(media_id, season_number, language))
+        if str(season_number) == "0":
+            keys.append(_missing_tmdb_specials_key(media_id, language))
     elif (
         media_type == MediaTypes.EPISODE.value
         and season_number is not None
@@ -178,6 +197,9 @@ def get_external_links(external_ids, tmdb_id=None):
 
     if external_ids.get("imdb_id"):
         links["IMDb"] = f"https://www.imdb.com/title/{external_ids['imdb_id']}/"
+        links["IMDb Parent's Guide"] = (
+            f"https://www.imdb.com/title/{external_ids['imdb_id']}/parentalguide/"
+        )
 
     if external_ids.get("tvdb_id"):
         links["TVDB"] = (
@@ -194,7 +216,7 @@ def get_external_links(external_ids, tmdb_id=None):
         # https://letterboxd.com/about/film-data/
         # Letterboxd will redirect to the correct movie
         # as they source their data from TMDB
-        links["Letterboxd"] = f"https://www.letterboxd.com/tmdb/{tmdb_id}"
+        links["Letterboxd"] = f"https://letterboxd.com/tmdb/{tmdb_id}"
 
     return links
 
@@ -401,6 +423,28 @@ def resolve_tvdb_id_for_tmdb_show(media_id, tv_data=None):
     return _discover_tmdb_tvdb_id_from_search(media_id, tv_data=tv_data)
 
 
+def verified_tvdb_series_id(media_id):
+    """Read the TVDB series ID TMDB explicitly assigns to this series."""
+    series_id = episode_evidence.native_id(str(media_id))
+    if not series_id:
+        return None
+    response = services.api_request(
+        Sources.TMDB.value, "GET", f"{base_url}/tv/{series_id}/external_ids",
+        params=base_params(),
+    )
+    if not isinstance(response, dict):
+        return None
+    parent_id = response.get("id")
+    tvdb_id = response.get("tvdb_id")
+    if (
+        type(parent_id) is int
+        and episode_evidence.native_id(parent_id) == series_id
+        and type(tvdb_id) is int
+    ):
+        return episode_evidence.native_id(tvdb_id)
+    return None
+
+
 def _normalize_season_numbers(season_numbers):
     """Normalize season numbers from route and form inputs before TMDB lookups."""
     normalized_seasons = []
@@ -456,6 +500,7 @@ def search(media_type, query, page, language=None):
                 "localized_title": get_localized_title(media),
                 "image": get_image_url(media["poster_path"]),
                 "year": get_year(media),
+                "origin_country": media.get("origin_country") or [],
             }
             for media in response["results"]
         ]
@@ -509,7 +554,7 @@ def find(external_id, external_source, language=None):
 def movie(media_id, language=None):
     """Return the metadata for the selected movie from The Movie Database."""
     cache_key = _movie_cache_key(media_id, language)
-    data = cache.get(cache_key)
+    data = None if metadata_observations.needs_fresh_observation() else cache.get(cache_key)
 
     if data is None:
         url = f"{base_url}/movie/{media_id}"
@@ -522,10 +567,7 @@ def movie(media_id, language=None):
             "keywords",
             "release_dates",
         ]
-        params = {
-            **base_params(language),
-            "append_to_response": ",".join(appends),
-        }
+        params = _detail_params(",".join(appends), language)
 
         try:
             response = services.api_request(
@@ -555,6 +597,7 @@ def movie(media_id, language=None):
         except requests.exceptions.HTTPError as error:
             handle_error(error)
 
+        metadata_observations.tmdb_record("movie", media_id, response, language)
         backdrops.remember_tmdb_backdrop(
             MediaTypes.MOVIE.value, media_id, response.get("backdrop_path")
         )
@@ -645,7 +688,11 @@ def get_cached_seasons(media_id, season_numbers, language=None, *, missing_seaso
         _season_cache_key(media_id, season_number, language): season_number
         for season_number in season_numbers
     }
-    found = cache.get_many(list(keys)) or {}
+    lookup_keys = list(keys)
+    missing_specials_key = _missing_tmdb_specials_key(media_id, language)
+    if 0 in season_numbers:
+        lookup_keys.append(missing_specials_key)
+    found = cache.get_many(lookup_keys) or {}
 
     cached_data = {}
     uncached_seasons = []
@@ -656,7 +703,7 @@ def get_cached_seasons(media_id, season_numbers, language=None, *, missing_seaso
                 missing_seasons.add(season_number)
         elif season_data:
             cached_data[f"season/{season_number}"] = season_data
-        else:
+        elif season_number != 0 or not found.get(missing_specials_key):
             uncached_seasons.append(season_number)
 
     return cached_data, uncached_seasons
@@ -999,16 +1046,111 @@ def _store_fetched_episode_counts(media_id, tv_data, seasons):
         )
 
 
-def fetch_and_cache_seasons(media_id, season_numbers, tv_data, language=None, *, missing_seasons=None):
+def _record_season_identity(media_id, number, response, started_at):
+    key = f"season/{number}"
+    season = response.get(key)
+    season = season if isinstance(season, dict) else {}
+    catalogue = response.get("seasons")
+    catalogue = catalogue if isinstance(catalogue, list) else []
+    members = [
+        row
+        for row in catalogue
+        if isinstance(row, dict)
+        and episode_evidence.coordinate(row.get("season_number")) == number
+    ]
+    # Appended season data can omit its own ID. Its scoped key and season
+    # number must identify exactly one native season in the same series response.
+    root_id = (
+        episode_evidence.native_id(members[0].get("id")) if len(members) == 1 else None
+    )
+    native = episode_evidence.native_id(season["id"]) if "id" in season else root_id
+    aliases, valid_claims = episode_evidence.tmdb_external_ids(
+        response.get(f"{key}/external_ids"), native
+    )
+    rows = season.get("episodes")
+    valid = (
+        response.get("success") is not False
+        and season.get("success") is not False
+        and episode_evidence.native_id(response.get("id")) == str(media_id)
+        and native
+        and len(members) == 1
+        and root_id == native
+        and all(
+            isinstance(row, dict)
+            and episode_evidence.native_id(row.get("id"))
+            and episode_evidence.coordinate(row.get("season_number")) is not None
+            for row in catalogue
+        )
+        and sum(
+            isinstance(row, dict)
+            and episode_evidence.native_id(row.get("id")) == native
+            for row in catalogue
+        )
+        == 1
+        and all(
+            "show_id" not in slot
+            or episode_evidence.native_id(slot["show_id"]) == str(media_id)
+            for slot in (season, members[0])
+        )
+        and episode_evidence.coordinate(season.get("season_number")) == number
+        and isinstance(rows, list)
+        and valid_claims
+        and (
+            "episode_count" not in members[0]
+            or episode_evidence.coordinate(members[0]["episode_count"]) == len(rows)
+        )
+    )
+    observations = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            valid = False
+            continue
+        observations.append(
+            (
+                episode_evidence.native_id(row.get("id")),
+                episode_evidence.coordinate(row.get("episode_number")),
+                episode_evidence.coordinate(row.get("season_number")) == number
+                and (
+                    "show_id" not in row
+                    or episode_evidence.native_id(row["show_id"]) == str(media_id)
+                ),
+            )
+        )
+    return episode_evidence.record_listing(
+        "tmdb",
+        media_id,
+        number,
+        native,
+        aliases,
+        observations,
+        valid=valid,
+        started_at=started_at,
+    )
+
+
+def fetch_and_cache_seasons(
+    media_id,
+    season_numbers,
+    tv_data,
+    language=None,
+    *,
+    missing_seasons=None,
+    refresh_evidence=False,
+    retry_tvdb_specials=False,
+):
     """Fetch uncached seasons from API and cache them."""
     url = f"{base_url}/tv/{media_id}"
-    max_seasons_per_request = _tv_detail_max_seasons_per_request()
     fetched_tv_data = tv_data
     result_data = {}
 
-    for i in range(0, len(season_numbers), max_seasons_per_request):
+    i = 0
+    while i < len(season_numbers):
         is_first_batch = i == 0
+        max_seasons_per_request = _tv_detail_max_seasons_per_request(
+            first_batch=is_first_batch
+        )
         season_subset = season_numbers[i : i + max_seasons_per_request]
+        i += len(season_subset)
         append_text = ",".join(
             template.format(season=season)
             for season in season_subset
@@ -1022,16 +1164,14 @@ def fetch_and_cache_seasons(media_id, season_numbers, tv_data, language=None, *,
         # later batches reuse fetched_tv_data from that first response
         # instead of paying for it again (#512).
         if is_first_batch:
-            params = {
-                **base_params(language),
-                "append_to_response": f"{TV_DETAIL_APPEND_RESPONSES},{append_text}",
-            }
+            params = _detail_params(f"{TV_DETAIL_APPEND_RESPONSES},{append_text}", language)
         else:
             params = {
                 **base_params(language),
                 "append_to_response": append_text,
             }
 
+        started_at = timezone.now()
         try:
             response = services.api_request(
                 Sources.TMDB.value,
@@ -1042,7 +1182,13 @@ def fetch_and_cache_seasons(media_id, season_numbers, tv_data, language=None, *,
         except requests.exceptions.HTTPError as error:
             handle_error(error)
 
+        raw = response if isinstance(response, dict) else {}
+        season_identities = {
+            number: _record_season_identity(media_id, number, raw, started_at)
+            for number in season_subset
+        }
         if is_first_batch:
+            metadata_observations.tmdb_record("tv", media_id, response, language)
             # tv() records the backdrop it already fetched; do the same here so
             # a season/episode page doesn't pay a second /tv request for it.
             backdrops.remember_tmdb_backdrop(
@@ -1071,15 +1217,23 @@ def fetch_and_cache_seasons(media_id, season_numbers, tv_data, language=None, *,
         # Process and cache each season
         for season_number in season_subset:
             season_key = f"season/{season_number}"
+            season_ids = season_identities[season_number]
             if season_key not in response:
                 # Missing append data alone is not proof of absence. Require a
                 # complete, valid root catalogue excluding this coordinate.
                 # Specials retain their existing independent TVDB fallback.
                 catalogue = response.get("seasons")
                 count = response.get("number_of_seasons")
+                same_show = episode_evidence.native_id(response.get("id")) == str(
+                    media_id
+                )
                 if (
                     type(season_number) is int
-                    and season_number > 0
+                    and season_number >= 0
+                    and (
+                        season_number > 0
+                        or (same_show and response.get("success") is not False)
+                    )
                     and isinstance(catalogue, list)
                     and type(count) is int
                     and count >= 0
@@ -1096,16 +1250,16 @@ def fetch_and_cache_seasons(media_id, season_numbers, tv_data, language=None, *,
                         and len({number for number in listed if number > 0}) == count
                         and season_number not in listed
                     ):
-                        if missing_seasons is not None:
-                            missing_seasons.add(season_number)
-                        # The import-local memo still needs confirmed absence
-                        # when Redis is unavailable. This write is best effort.
+                        if season_number == 0:
+                            key = _missing_tmdb_specials_key(media_id, language)
+                            marker = True
+                        else:
+                            key = _season_cache_key(media_id, season_number, language)
+                            marker = _ABSENT_SEASON
+                            if missing_seasons is not None:
+                                missing_seasons.add(season_number)
                         with contextlib.suppress(redis.RedisError):
-                            cache.set(
-                                _season_cache_key(media_id, season_number, language),
-                                _ABSENT_SEASON,
-                                ABSENT_SEASON_CACHE_TIMEOUT,
-                            )
+                            cache.set(key, marker, ABSENT_SEASON_CACHE_TIMEOUT)
                 logger.warning(
                     "Season %s not found in %s response; skipping cache update",
                     season_number,
@@ -1119,6 +1273,23 @@ def fetch_and_cache_seasons(media_id, season_numbers, tv_data, language=None, *,
                 response.get(f"{season_key}/watch/providers", {}),
                 season_credits,
             )
+            if season_ids and metadata_observations.collecting():
+                raw_season = {"id": season_ids["tmdb"], **response[season_key]}
+                metadata_observations.tmdb_record(
+                    "season", media_id, raw_season, language, season=season_number
+                )
+                for row in raw_season["episodes"]:
+                    metadata_observations.tmdb_record(
+                        "episode", media_id, row, language, season=season_number,
+                        episode=episode_evidence.coordinate(row.get("episode_number")),
+                    )
+            if season_ids:
+                season_data["season_ids"] = season_ids
+                season_data["provider_season_id"] = season_ids["tmdb"]
+                season_data["episodes"] = [
+                    {**row, "provider_episode_id": str(row["id"])}
+                    for row in season_data["episodes"]
+                ]
             season_data = enrich_season_with_tv_data(
                 season_data,
                 fetched_tv_data,
@@ -1132,7 +1303,11 @@ def fetch_and_cache_seasons(media_id, season_numbers, tv_data, language=None, *,
             )
             result_data[season_key] = season_data
 
-    if 0 in season_numbers and "season/0" not in result_data and fetched_tv_data:
+    if (
+        (retry_tvdb_specials or 0 in season_numbers)
+        and "season/0" not in result_data
+        and fetched_tv_data
+    ):
         specials_season = _build_specials_season_from_tvdb(
             media_id,
             fetched_tv_data,
@@ -1150,11 +1325,19 @@ def fetch_and_cache_seasons(media_id, season_numbers, tv_data, language=None, *,
                 fetched_tv_data,
             )
 
-    _store_fetched_episode_counts(media_id, fetched_tv_data, result_data)
+    if not refresh_evidence and (season_numbers or result_data):
+        _store_fetched_episode_counts(media_id, fetched_tv_data, result_data)
     return result_data, fetched_tv_data
 
 
-def tv_with_seasons(media_id, season_numbers, language=None, *, missing_seasons=None):
+def tv_with_seasons(
+    media_id,
+    season_numbers,
+    language=None,
+    *,
+    missing_seasons=None,
+    refresh_evidence=False,
+):
     """Return the metadata for the tv show with seasons appended to the response."""
     if not season_numbers:
         return tv(media_id, language)
@@ -1167,23 +1350,33 @@ def tv_with_seasons(media_id, season_numbers, language=None, *, missing_seasons=
         if changed:
             cache.set(tv_cache_key, tv_data)
 
-    cached_seasons, uncached_seasons = get_cached_seasons(
-        media_id,
-        season_numbers,
-        language,
-        missing_seasons=missing_seasons,
-    )
+    if refresh_evidence or metadata_observations.needs_fresh_observation():
+        cached_seasons, uncached_seasons = {}, season_numbers
+    else:
+        cached_seasons, uncached_seasons = get_cached_seasons(
+            media_id,
+            season_numbers,
+            language,
+            missing_seasons=missing_seasons,
+        )
 
     if tv_data is None and not uncached_seasons:
         tv_data = tv(media_id, language)
 
-    if uncached_seasons:
+    retry_tvdb_specials = (
+        0 in season_numbers
+        and 0 not in uncached_seasons
+        and "season/0" not in cached_seasons
+    )
+    if uncached_seasons or retry_tvdb_specials:
         fetched_seasons, fetched_tv_data = fetch_and_cache_seasons(
             media_id,
             uncached_seasons,
             tv_data,
             language,
             missing_seasons=missing_seasons,
+            refresh_evidence=refresh_evidence,
+            retry_tvdb_specials=retry_tvdb_specials,
         )
 
         if fetched_tv_data is not None:
@@ -1197,7 +1390,7 @@ def tv_with_seasons(media_id, season_numbers, language=None, *, missing_seasons=
 def tv(media_id, language=None):
     """Return the metadata for the selected tv show from The Movie Database."""
     cache_key = _tv_cache_key(media_id, language)
-    data = cache.get(cache_key)
+    data = None if metadata_observations.needs_fresh_observation() else cache.get(cache_key)
 
     # Invalidate stale cache entries that predate the season score field being added
     # to get_related(). A missing "score" key on the first season signals old format.
@@ -1205,16 +1398,13 @@ def tv(media_id, language=None):
         first_season = next(
             iter((data.get("related") or {}).get("seasons") or []), None
         )
-        if first_season is not None and "score" not in first_season:
+        if (first_season is not None and "score" not in first_season) or "provider_keywords" not in data:
             cache.delete(cache_key)
             data = None
 
     if data is None:
         url = f"{base_url}/tv/{media_id}"
-        params = {
-            **base_params(language),
-            "append_to_response": TV_DETAIL_APPEND_RESPONSES,
-        }
+        params = _detail_params(TV_DETAIL_APPEND_RESPONSES, language)
 
         try:
             response = services.api_request(
@@ -1226,6 +1416,7 @@ def tv(media_id, language=None):
         except requests.exceptions.HTTPError as error:
             handle_error(error)
 
+        metadata_observations.tmdb_record("tv", media_id, response, language)
         backdrops.remember_tmdb_backdrop(
             MediaTypes.TV.value, media_id, response.get("backdrop_path")
         )
@@ -1408,6 +1599,9 @@ def process_tv(response, media_id=None):
         "image": get_image_url(response["poster_path"]),
         "synopsis": get_synopsis(response["overview"]),
         "genres": get_genres(response["genres"]),
+        # TMDB returns a show's keywords under "results" (a movie's under
+        # "keywords"); get_keyword_names reads either.
+        "provider_keywords": get_keyword_names(response.get("keywords", {})),
         "score": get_score(response["vote_average"]),
         "score_count": response["vote_count"],
         "details": {
@@ -2559,23 +2753,27 @@ def _raise_cached_episode_error(status_code):
     )
 
 
-def episode(media_id, season_number, episode_number, language=None):
+def episode(
+    media_id, season_number, episode_number, language=None, *, refresh_evidence=False, require_runtime=False
+):
     """Return the metadata for the selected episode from The Movie Database."""
     cache_key = _episode_cache_key(media_id, season_number, episode_number, language)
-    data = cache.get(cache_key)
+    data = None if refresh_evidence or metadata_observations.needs_fresh_observation() else cache.get(cache_key)
 
     if isinstance(data, dict) and EPISODE_ERROR_CACHE_KEY in data:
         _raise_cached_episode_error(data[EPISODE_ERROR_CACHE_KEY])
+
+    # Older cached episode payloads discarded the provider's runtime entirely.
+    if require_runtime and isinstance(data, dict) and "runtime_minutes" not in data:
+        data = None
 
     if data is None:
         url = (
             f"{base_url}/tv/{media_id}/season/{season_number}/episode/{episode_number}"
         )
-        params = {
-            **base_params(language),
-            "append_to_response": "credits",
-        }
+        params = _detail_params("credits,external_ids", language)
 
+        started_at = timezone.now()
         try:
             response = services.api_request(
                 Sources.TMDB.value,
@@ -2602,8 +2800,37 @@ def episode(media_id, season_number, episode_number, language=None):
                 )
             handle_error(error)
 
+        response = response if isinstance(response, dict) else {}
         tv_metadata = tv_with_seasons(media_id, [season_number], language)
         season_metadata = tv_metadata.get(f"season/{season_number}", {})
+        native = episode_evidence.native_id(response.get("id"))
+        aliases, valid = episode_evidence.tmdb_external_ids(
+            response.get("external_ids"), native
+        )
+        season = episode_evidence.coordinate(season_number)
+        number = episode_evidence.coordinate(episode_number)
+        typed_ids = episode_evidence.record_detail(
+            "tmdb",
+            media_id,
+            season,
+            number,
+            native,
+            [aliases],
+            valid=valid
+            and response.get("success") is not False
+            and episode_evidence.coordinate(response.get("season_number")) == season
+            and episode_evidence.coordinate(response.get("episode_number")) == number
+            and (
+                "show_id" not in response
+                or episode_evidence.native_id(response["show_id"]) == str(media_id)
+            ),
+            started_at=started_at,
+        )
+
+        if typed_ids:
+            metadata_observations.tmdb_record(
+                "episode", media_id, response, language, season=season, episode=number
+            )
 
         # TMDB episode payload exposes both regular cast and guest stars.
         # Prefer guest stars for episode-level crediting to avoid attributing
@@ -2632,6 +2859,7 @@ def episode(media_id, season_number, episode_number, language=None):
             "season_title": season_metadata.get("season_title")
             or f"Season {season_number}",
             "episode_title": response.get("name") or f"Episode {episode_number}",
+            "runtime_minutes": response.get("runtime"),
             "synopsis": get_synopsis(response.get("overview")),
             "score": round(vote_average, 1) if vote_average else None,
             "score_count": vote_count or None,
@@ -2650,6 +2878,8 @@ def episode(media_id, season_number, episode_number, language=None):
         )
 
         cache.set(cache_key, data)
+        if typed_ids:
+            return data | {"episode_ids": typed_ids}
 
     return data
 
@@ -2708,12 +2938,17 @@ def global_watch_provider_catalog():
             params = {**base_params()}
 
             try:
-                response = services.api_request(
-                    Sources.TMDB.value,
-                    "GET",
-                    url,
-                    params=params,
-                )
+                # This catalog is read while a media list renders, so cap the
+                # wait and let a failed provider trip the shared circuit
+                # breaker instead of holding the page for the background
+                # timeout budget (#2273).
+                with services.interactive_request_scope():
+                    response = services.api_request(
+                        Sources.TMDB.value,
+                        "GET",
+                        url,
+                        params=params,
+                    )
             except (requests.exceptions.RequestException, services.ProviderAPIError):
                 logger.warning(
                     "Skipping %s watch-provider catalog fetch due to TMDB API error",

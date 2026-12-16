@@ -95,6 +95,17 @@ export async function savePreferenceValues({ url, csrf, values }) {
   if (response.status !== 204 && !response.ok) throw new Error('Could not save preferences. Try again.');
 }
 
+// A connection's on/off schedule: the field is posted only when it is on.
+export async function saveConnectionChoice({ url, csrf, post, values }) {
+  if (!url) throw new Error('This action is not configured.');
+  const body = new URLSearchParams({ ...post.hidden, csrfmiddlewaretoken: csrf || '' });
+  if (values.frequency === post.onValue) body.set(post.field, 'on');
+  const response = await fetch(url, {
+    method: 'POST', credentials: 'same-origin', headers: { 'X-CSRFToken': csrf || '' }, body,
+  });
+  if (!response.ok) throw new Error('Could not save preferences. Try again.');
+}
+
 export async function copyText(text) {
   if (!text) return;
   if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
@@ -162,12 +173,13 @@ export function readThemePalette() {
 }
 
 /** Call the app's own JSON API with the signed-in session, as the device-code link flow does. */
-export async function linkRequest({ url, method = 'POST', csrf }) {
+export async function linkRequest({ url, method = 'POST', csrf, values }) {
+  if (new URL(url, window.location.href).origin !== window.location.origin) throw new Error('This action must use the same Floppy server.');
   const response = await fetch(url, {
     method,
     credentials: 'same-origin',
     headers: { 'X-CSRFToken': csrf || '', Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: method === 'GET' ? undefined : '{}',
+    body: method === 'GET' ? undefined : JSON.stringify(values || {}),
   });
   let body = {};
   try { body = await response.json(); } catch { /* an empty reply is handled below */ }

@@ -1,0 +1,637 @@
+"""Read a signed-in user's YouTube watch history.
+
+YouTube has no supported API for watch history, so this asks the same internal
+endpoint the website uses (``/youtubei/v1/browse`` with ``FEhistory``) with the
+cookies of a browser session the user signed in to themselves. Nothing here
+solves a challenge or works around a block: those become errors.
+
+Responses hold private account data. Never log them, the cookies or the headers.
+See docs/integrations/youtube-history.md.
+"""
+
+import datetime
+import hashlib
+import json
+import logging
+import re
+import shlex
+import time
+from dataclasses import dataclass, field
+from http import HTTPStatus
+from itertools import pairwise
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
+
+import requests
+
+from integrations.imports.helpers import ConnectionAuthError, MediaImportError
+
+logger = logging.getLogger(__name__)
+
+ORIGIN = "https://www.youtube.com"
+HISTORY_PAGE_URL = f"{ORIGIN}/feed/history?hl=en&gl=US"
+BROWSE_URL = f"{ORIGIN}/youtubei/v1/browse?prettyPrint=false"
+REQUEST_TIMEOUT = 20
+# YouTube serves a different, unusable page to clients it does not know.
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+)
+
+# Only what YouTube needs to recognise the session is kept. Anything else pasted
+# along with it is dropped before it is stored.
+COOKIE_NAMES = frozenset(
+    {
+        "APISID",
+        "HSID",
+        "LOGIN_INFO",
+        "PREF",
+        "SAPISID",
+        "SID",
+        "SIDCC",
+        "SOCS",
+        "SSID",
+        "VISITOR_INFO1_LIVE",
+        "YSC",
+        "__Secure-1PAPISID",
+        "__Secure-1PSID",
+        "__Secure-1PSIDCC",
+        "__Secure-1PSIDTS",
+        "__Secure-3PAPISID",
+        "__Secure-3PSID",
+        "__Secure-3PSIDCC",
+        "__Secure-3PSIDTS",
+    },
+)
+SID_SCHEMES = (
+    ("SAPISIDHASH", ("SAPISID", "__Secure-3PAPISID")),
+    ("SAPISID1PHASH", ("__Secure-1PAPISID",)),
+    ("SAPISID3PHASH", ("__Secure-3PAPISID",)),
+)
+VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+WEEKDAYS = (
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+)
+MONTHS = (
+    "jan",
+    "feb",
+    "mar",
+    "apr",
+    "may",
+    "jun",
+    "jul",
+    "aug",
+    "sep",
+    "oct",
+    "nov",
+    "dec",
+)
+PICK_REQUEST = (
+    "With the Network tab open, reload youtube.com/feed/history signed in. Copy "
+    "as cURL the Document request named history, or any XHR/Fetch request with "
+    "youtubei in its address."
+)
+DATE_LABEL = re.compile(r"^([A-Za-z]{3,9})\.? (\d{1,2})(?:, (\d{4}))?$")
+
+
+class YouTubeAuthError(ConnectionAuthError):
+    """YouTube no longer accepts the saved session."""
+
+
+class YouTubeRateLimitError(MediaImportError):
+    """YouTube is refusing requests for now."""
+
+
+class YouTubeNetworkError(MediaImportError):
+    """YouTube could not be reached."""
+
+
+class YouTubeFormatError(MediaImportError):
+    """YouTube answered with something this reader does not understand."""
+
+
+SIGNED_OUT = (
+    "YouTube signed this session out. Copy a new request as cURL from a private "
+    "window and connect again."
+)
+UNREADABLE = (
+    "YouTube returned a page Floppy can't read. It may have changed its history "
+    "page; check for a Floppy update."
+)
+
+
+@dataclass
+class HistoryEntry:
+    """One video in the history, as YouTube lists it."""
+
+    video_id: str
+    title: str
+    day_label: str
+    channel: str = ""
+    # 0 and None mean YouTube did not say, never zero.
+    length_seconds: int = 0
+    percent_watched: int | None = None
+    is_short: bool = False
+
+
+@dataclass
+class HistoryPage:
+    """One page of history, newest first."""
+
+    entries: list = field(default_factory=list)
+    continuation: str = ""
+    unreadable: int = 0
+
+
+def _curl_cookie(command):
+    """Return the cookie a "Copy as cURL" command sends, or None.
+
+    Split into words as a shell would, which stays quick on any paste.
+    """
+    # A one-line input drops newlines, leaving bare continuation backslashes.
+    command = command.replace("\\\r\n", " ").replace("\\\n", " ")
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return None
+    for flag, word in pairwise(words):
+        # ``$'...'`` quoting leaves its dollar sign on the word.
+        value = word.removeprefix("$")
+        if flag in ("-b", "--cookie"):
+            return value
+        if flag in ("-H", "--header") and value.lower().startswith("cookie:"):
+            return value[len("cookie:") :]
+    return None
+
+
+def _cookie_text(text):
+    """Find the cookie in whatever was copied from the browser."""
+    if '^"' in text:  # Windows "Copy as cURL (cmd)" escapes with carets.
+        text = re.sub(r"\^(.)", r"\1", text, flags=re.DOTALL)
+    if text.lower().startswith(("http://", "https://")):
+        msg = f"A link doesn't carry your sign-in. {PICK_REQUEST}"
+        raise MediaImportError(msg)
+    if text.lower().startswith("curl"):
+        found = _curl_cookie(text)
+        if found is None:
+            msg = f"That request carried no cookies. {PICK_REQUEST}"
+            raise MediaImportError(msg)
+        return found
+    for line in text.splitlines():
+        if line.strip().lower().startswith("cookie:"):
+            return line.strip()[len("cookie:") :]
+    return text
+
+
+def parse_cookie_header(raw):
+    """Return the session cookies in what the user copied.
+
+    @param raw - A "Copy as cURL" command, or a ``Cookie`` header with or
+        without the leading ``Cookie:``.
+    @returns Allowlisted cookies by name; everything else is discarded.
+    @raises MediaImportError when it is not a signed-in YouTube session.
+    """
+    cookies = {}
+    for part in _cookie_text(str(raw or "").strip()).split(";"):
+        name, separator, value = part.strip().partition("=")
+        if separator and name in COOKIE_NAMES and value:
+            cookies[name] = value
+    if not is_signed_in_cookie_set(cookies):
+        msg = f"No YouTube sign-in found in that. {PICK_REQUEST}"
+        raise MediaImportError(msg)
+    return cookies
+
+
+def is_signed_in_cookie_set(cookies):
+    """Whether the cookies can authenticate a request."""
+    return "LOGIN_INFO" in cookies and any(
+        name in cookies for _scheme, names in SID_SCHEMES for name in names
+    )
+
+
+def authorization_header(cookies, user_session_id="", timestamp=None):
+    """Build the ``SAPISIDHASH`` header the website sends with each request."""
+    stamp = str(int(timestamp if timestamp is not None else time.time()))
+    parts = []
+    for scheme, names in SID_SCHEMES:
+        sid = next((cookies[name] for name in names if cookies.get(name)), "")
+        if not sid:
+            continue
+        hashed = [stamp, sid, ORIGIN]
+        if user_session_id:
+            hashed.insert(0, user_session_id)
+        # SHA-1 is YouTube's request signature, not something Floppy relies on.
+        digest = hashlib.sha1(" ".join(hashed).encode()).hexdigest()  # noqa: S324
+        suffix = "_u" if user_session_id else ""
+        parts.append(f"{scheme} {stamp}_{digest}{suffix}")
+    return " ".join(parts)
+
+
+def _config_value(html, key):
+    match = re.search(rf'"{key}"\s*:\s*("(?:[^"\\]|\\.)*"|true|false|\d+)', html)
+    if not match:
+        return None
+    try:
+        return json.loads(match.group(1))
+    except ValueError:
+        return None
+
+
+class YouTubeHistoryClient:
+    """Fetch history pages with one saved session."""
+
+    def __init__(self, cookies, time_zone="UTC", session=None):
+        """Keep the cookies in a jar so YouTube's renewals are picked up."""
+        self.session = session or requests.Session()
+        for name, value in cookies.items():
+            self.session.cookies.set(name, value, domain=".youtube.com", secure=True)
+        self.time_zone = time_zone
+        self.account_key = ""
+        self._config = None
+
+    def cookies(self):
+        """Return the session cookies as they stand now."""
+        return {
+            cookie.name: cookie.value
+            for cookie in self.session.cookies
+            if cookie.name in COOKIE_NAMES
+            and cookie.value
+            # The dot keeps a lookalike such as notyoutube.com out.
+            and f".{cookie.domain.lstrip('.')}".endswith(".youtube.com")
+        }
+
+    def _send(self, method, url, **kwargs):
+        headers = {
+            "User-Agent": USER_AGENT,
+            "Accept-Language": "en-US,en;q=0.9",
+            **kwargs.pop("headers", {}),
+        }
+        try:
+            # Redirects are not followed: the cookies stay on youtube.com.
+            response = self.session.request(
+                method,
+                url,
+                headers=headers,
+                timeout=REQUEST_TIMEOUT,
+                allow_redirects=False,
+                **kwargs,
+            )
+        except requests.RequestException as error:
+            logger.warning(
+                "YouTube %s %s failed: %s",
+                method,
+                urlsplit(url).path,
+                type(error).__name__,
+            )
+            msg = "Couldn't reach YouTube. Floppy will try again."
+            raise YouTubeNetworkError(msg) from error
+        if response.status_code != HTTPStatus.OK:
+            # Path, status and redirect host only: nothing from the account.
+            logger.warning(
+                "YouTube %s %s answered %s %s",
+                method,
+                urlsplit(url).path,
+                response.status_code,
+                urlsplit(response.headers.get("Location", "")).hostname or "",
+            )
+        self._check(response)
+        return response
+
+    def _check(self, response):
+        status = response.status_code
+        if HTTPStatus.MULTIPLE_CHOICES <= status < HTTPStatus.BAD_REQUEST:
+            target = urlsplit(response.headers.get("Location", ""))
+            if target.hostname == "accounts.google.com":
+                raise YouTubeAuthError(SIGNED_OUT)
+            if "/sorry" in target.path:
+                msg = (
+                    "YouTube wants a human check, which Floppy does not answer. "
+                    "It will wait and try again."
+                )
+                raise YouTubeRateLimitError(msg)
+            if target.hostname == "consent.youtube.com":
+                msg = (
+                    "YouTube is asking for cookie consent. Accept it in the "
+                    "private window, then copy the request again."
+                )
+                raise YouTubeAuthError(msg)
+            raise YouTubeFormatError(UNREADABLE)
+        if status in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
+            raise YouTubeAuthError(SIGNED_OUT)
+        if status == HTTPStatus.TOO_MANY_REQUESTS:
+            msg = "YouTube is limiting requests. Floppy will wait and try again."
+            raise YouTubeRateLimitError(msg)
+        if status >= HTTPStatus.INTERNAL_SERVER_ERROR:
+            msg = "YouTube is having trouble. Floppy will try again."
+            raise YouTubeNetworkError(msg)
+        if status != HTTPStatus.OK:
+            raise YouTubeFormatError(UNREADABLE)
+
+    def _load_config(self):
+        """Read the client version and account ids the website itself uses."""
+        if self._config is not None:
+            return self._config
+        html = self._send("GET", HISTORY_PAGE_URL).text
+        if _config_value(html, "LOGGED_IN") is False:
+            logger.warning("YouTube history page says this session is signed out")
+            raise YouTubeAuthError(SIGNED_OUT)
+        version = _config_value(html, "INNERTUBE_CONTEXT_CLIENT_VERSION") or (
+            _config_value(html, "INNERTUBE_CLIENT_VERSION")
+        )
+        if not version:
+            logger.warning("YouTube history page had no client version")
+            raise YouTubeFormatError(UNREADABLE)
+        datasync = str(_config_value(html, "DATASYNC_ID") or "")
+        first, _separator, second = datasync.partition("||")
+        user_session = str(
+            _config_value(html, "USER_SESSION_ID") or second or first,
+        )
+        delegated = str(
+            _config_value(html, "DELEGATED_SESSION_ID") or (first if second else ""),
+        )
+        index = _config_value(html, "SESSION_INDEX")
+        identity = f"{user_session}|{delegated}"
+        # Only a digest is kept, to notice a reconnect with another account.
+        self.account_key = (
+            hashlib.sha256(identity.encode()).hexdigest()
+            if user_session or delegated
+            else ""
+        )
+        self._config = {
+            "version": str(version),
+            "user_session": user_session,
+            "delegated": delegated,
+            "index": "0" if index is None else str(index),
+        }
+        return self._config
+
+    def history_page(self, continuation=""):
+        """Return the newest page, or the one a continuation token points at."""
+        config = self._load_config()
+        now = datetime.datetime.now(ZoneInfo(self.time_zone))
+        # The day headings follow this time zone and language.
+        body = {
+            "context": {
+                "client": {
+                    "clientName": "WEB",
+                    "clientVersion": config["version"],
+                    "hl": "en",
+                    "gl": "US",
+                    "timeZone": self.time_zone,
+                    "utcOffsetMinutes": int(now.utcoffset().total_seconds() // 60),
+                },
+            },
+        }
+        if continuation:
+            body["continuation"] = continuation
+        else:
+            body["browseId"] = "FEhistory"
+        headers = {
+            "Authorization": authorization_header(
+                self.cookies(),
+                config["user_session"],
+            ),
+            "Content-Type": "application/json",
+            "Origin": ORIGIN,
+            "X-Origin": ORIGIN,
+            "X-Goog-AuthUser": config["index"],
+            "X-Youtube-Client-Name": "1",
+            "X-Youtube-Client-Version": config["version"],
+        }
+        if config["delegated"]:
+            headers["X-Goog-PageId"] = config["delegated"]
+        response = self._send("POST", BROWSE_URL, headers=headers, json=body)
+        try:
+            payload = response.json()
+        except ValueError as error:
+            raise YouTubeFormatError(UNREADABLE) from error
+        return parse_history_page(payload)
+
+
+def _text(value):
+    """Read YouTube's three ways of writing a string."""
+    if not isinstance(value, dict):
+        return ""
+    if isinstance(value.get("content"), str):
+        return value["content"].strip()
+    if isinstance(value.get("simpleText"), str):
+        return value["simpleText"].strip()
+    runs = value.get("runs")
+    if isinstance(runs, list):
+        return "".join(str(run.get("text", "")) for run in runs).strip()
+    return ""
+
+
+def _find_all(node, key):
+    """Yield every value stored under ``key``, in page order."""
+    if isinstance(node, dict):
+        for name, child in node.items():
+            if name == key:
+                yield child
+            else:
+                yield from _find_all(child, key)
+    elif isinstance(node, list):
+        for child in node:
+            yield from _find_all(child, key)
+
+
+def _find_first(node, key):
+    return next(_find_all(node, key), None)
+
+
+def clock_seconds(text):
+    """Turn a duration badge (``12:34``, ``1:02:03``) into seconds, else 0."""
+    parts = str(text or "").strip().split(":")
+    if len(parts) not in (2, 3) or not all(part.isdigit() for part in parts):
+        return 0
+    seconds = 0
+    for part in parts:
+        seconds = seconds * 60 + int(part)
+    return seconds
+
+
+def _percent(value):
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return int(value) if 0 <= value <= 100 else None  # noqa: PLR2004
+
+
+def _layout_names(node, found=None):
+    """Collect the renderer and view model names used in a response."""
+    found = set() if found is None else found
+    if isinstance(node, dict):
+        for name, child in node.items():
+            if name.endswith(("Renderer", "ViewModel")):
+                found.add(name)
+            _layout_names(child, found)
+    elif isinstance(node, list):
+        for child in node:
+            _layout_names(child, found)
+    return found
+
+
+def _opens_as_short(endpoint):
+    """Whether a row links to the Shorts player rather than the watch page."""
+    if _find_first(endpoint, "reelWatchEndpoint") is not None:
+        return True
+    return any(str(url).startswith("/shorts/") for url in _find_all(endpoint, "url"))
+
+
+def _from_video_renderer(renderer, day_label):
+    overlay = _find_first(renderer, "thumbnailOverlayResumePlaybackRenderer") or {}
+    return HistoryEntry(
+        video_id=str(renderer.get("videoId") or ""),
+        title=_text(renderer.get("title")),
+        channel=_text(renderer.get("shortBylineText"))
+        or _text(renderer.get("ownerText")),
+        length_seconds=clock_seconds(_text(renderer.get("lengthText"))),
+        percent_watched=_percent(overlay.get("percentDurationWatched")),
+        day_label=day_label,
+        is_short=_opens_as_short(renderer.get("navigationEndpoint")),
+    )
+
+
+def _from_lockup(lockup, day_label):
+    metadata = _find_first(lockup.get("metadata"), "lockupMetadataViewModel") or {}
+    rows = _find_first(metadata.get("metadata"), "metadataRows") or []
+    first = ""
+    if rows and isinstance(rows[0], dict):
+        parts = rows[0].get("metadataParts") or [{}]
+        first = _text(parts[0].get("text"))
+    # A row without a channel starts with the view count.
+    channel = "" if re.search(r"\b(views|watching)$", first) else first
+    image = lockup.get("contentImage")
+    length = 0
+    for badge in _find_all(image, "thumbnailBadgeViewModel"):
+        length = clock_seconds(badge.get("text")) or length
+    bar = _find_first(image, "thumbnailOverlayProgressBarViewModel") or {}
+    return HistoryEntry(
+        video_id=str(lockup.get("contentId") or ""),
+        title=_text(metadata.get("title")),
+        channel=channel,
+        length_seconds=length,
+        percent_watched=_percent(bar.get("startPercent")),
+        day_label=day_label,
+        is_short=_opens_as_short(lockup.get("rendererContext")),
+    )
+
+
+def _from_short(item, day_label):
+    """Read a Short, which carries only an id and a title."""
+    endpoint = _find_first(item.get("onTap"), "reelWatchEndpoint") or {}
+    overlay = item.get("overlayMetadata") or {}
+    return HistoryEntry(
+        video_id=str(item.get("videoId") or endpoint.get("videoId") or ""),
+        title=_text(item.get("headline")) or _text(overlay.get("primaryText")),
+        day_label=day_label,
+        is_short=True,
+    )
+
+
+def _read_items(node, day_label, page):
+    """Collect the videos under one day heading."""
+    if isinstance(node, list):
+        for child in node:
+            _read_items(child, day_label, page)
+        return
+    if not isinstance(node, dict):
+        return
+    for name, child in node.items():
+        entry = None
+        if name == "videoRenderer":
+            entry = _from_video_renderer(child, day_label)
+        elif name == "lockupViewModel":
+            if child.get("contentType") != "LOCKUP_CONTENT_TYPE_VIDEO":
+                continue
+            entry = _from_lockup(child, day_label)
+        elif name in ("shortsLockupViewModel", "reelItemRenderer"):
+            entry = _from_short(child, day_label)
+        else:
+            _read_items(child, day_label, page)
+            continue
+        if VIDEO_ID.match(entry.video_id) and entry.title:
+            page.entries.append(entry)
+        else:
+            page.unreadable += 1
+
+
+def parse_history_page(payload):
+    """Turn one browse response into videos with their day headings.
+
+    @param payload - Decoded JSON from ``/youtubei/v1/browse``.
+    @returns HistoryPage.
+    @raises YouTubeAuthError for a signed-out answer, YouTubeFormatError for
+        anything that is not recognisably a history page.
+    """
+    if not isinstance(payload, dict):
+        raise YouTubeFormatError(UNREADABLE)
+    context = payload.get("responseContext") or {}
+    if (context.get("mainAppWebResponseContext") or {}).get("loggedOut"):
+        logger.warning("YouTube history response says this session is signed out")
+        raise YouTubeAuthError(SIGNED_OUT)
+    page = HistoryPage()
+    sections = list(_find_all(payload, "itemSectionRenderer"))
+    for command in _find_all(payload, "continuationItemRenderer"):
+        token = _find_first(command, "token")
+        if isinstance(token, str):
+            page.continuation = token
+    for section in sections:
+        header = _find_first(section.get("header"), "itemSectionHeaderRenderer") or {}
+        _read_items(section.get("contents"), _text(header.get("title")), page)
+
+    # An empty or paused history says so in a message; silence is a new layout.
+    explained = _find_first(payload, "messageRenderer") is not None
+    empty = not page.entries and not explained
+    if empty and (page.unreadable or not page.continuation):
+        # Layout names only, never their contents, to see what changed.
+        logger.warning(
+            "YouTube history layout not understood: sections=%s unreadable=%s "
+            "layout=%s",
+            len(sections),
+            page.unreadable,
+            ",".join(sorted(_layout_names(payload)))[:1500],
+        )
+        raise YouTubeFormatError(UNREADABLE)
+    return page
+
+
+def parse_day_label(label, today):
+    """Return the date a history heading stands for, or None.
+
+    YouTube writes ``Today``, ``Yesterday``, a weekday for the past week, then
+    ``Mar 5`` or ``Mar 5, 2025``. An unknown heading is never guessed at.
+    """
+    text = " ".join(str(label or "").split())
+    lower = text.lower()
+    if lower == "today":
+        return today
+    if lower == "yesterday":
+        return today - datetime.timedelta(days=1)
+    if lower in WEEKDAYS:
+        back = (today.weekday() - WEEKDAYS.index(lower)) % 7 or 7
+        return today - datetime.timedelta(days=back)
+    match = DATE_LABEL.match(text)
+    if not match or match.group(1)[:3].lower() not in MONTHS:
+        return None
+    month = MONTHS.index(match.group(1)[:3].lower()) + 1
+    day = int(match.group(2))
+    if match.group(3):
+        try:
+            return datetime.date(int(match.group(3)), month, day)
+        except ValueError:
+            return None
+    # No year means the latest such date that has happened (leap days included).
+    for year in range(today.year, today.year - 8, -1):
+        try:
+            found = datetime.date(year, month, day)
+        except ValueError:
+            continue
+        if found <= today:
+            return found
+    return None

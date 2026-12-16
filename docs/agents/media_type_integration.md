@@ -50,7 +50,7 @@ This document explains how media types are defined and wired through the app so 
 - Notifications (`src/events/notifications.py`): filters by user-enabled media types and exclusions; formats bodies with unicode icons; Season header labeled “TV Shows,” others uppercase media type.
 
 ## Providers, search, sync
-- Routing in `src/app/providers/services.py`: tmdb(tv/movie/season/episode), mal/mangaupdates/mangabaka(anime/manga), igdb(game), hardcover/openlibrary/googlebooks(book), comicvine/gcd(comic; GCD needs a login, see `app.providers.gcd`), musicbrainz(music), manual fallback. Each returns a dict with `media_id/source/media_type/title/max_progress/image/synopsis/score/score_count/details/related` (+ runtime/episodes).
+- Routing in `src/app/providers/services.py`: tmdb(tv/movie/season/episode), mal/mangaupdates/mangabaka(anime/manga), igdb/vndb(game), hardcover/openlibrary/googlebooks(book), comicvine/gcd(comic; GCD needs a login, see `app.providers.gcd`), musicbrainz(music), manual fallback. Each returns a dict with `media_id/source/media_type/title/max_progress/image/synopsis/score/score_count/details/related` (+ runtime/episodes).
 - Search routing matches each media type to its provider service and configured sources.
 - Music search uses `search_combined()` which returns artists, albums, and tracks from MusicBrainz. Cover art is skipped during search (`skip_cover_art=True`) for performance; art loads when viewing artist/album pages.
 - `sync_metadata` view: clears cache key, refetches metadata, updates Item title/image (season also bulk-updates episode posters), and triggers `item.fetch_releases`; blocks manual sources.
@@ -80,7 +80,7 @@ This document explains how media types are defined and wired through the app so 
 3. Providers & search: add provider module or extend `providers/services.py` routing for metadata/search; ensure responses include `max_progress`, runtime, date fields referenced by `date_key`.
 4. UI wiring: update sidebar/search visibility rules if the type should appear; ensure templates that branch on media_type (tables, cards, spotlight sections) include the new type where desired.
 5. Calendar/notifications: implement release fetch logic if not covered by default date_key path; confirm `unicode_icon` exists; update notification grouping label if special casing is needed.
-6. Imports/exports: add import handler; confirm `exports` iteration works (units/progress formatting if non-numeric).
+6. Imports/exports: add import handler; confirm `exports` iteration works (units/progress formatting if non-numeric), and confirm `portable_export` lists the new type in `library.csv` with the right `progress_unit` (add a play-table reader only when the type records distinct plays separately).
 7. Webhooks/automation: extend webhook media_type mapping if applicable; add to auto-pause maps if desired.
 8. Testing: add a tracked item of the new type to `build_sample_library` (`src/app/tests/catalogue_fixtures.py`). `app.tests.test_every_page_opens` then opens its detail page, Track form, library list (every sort and layout), search, and the JSON the app reads, and fails naming any pair with neither a row nor an `EXEMPT` reason. Also add coverage for list/search/detail/statistics/calendar release generation and notifications for the new type; verify sync and manual create flows.
 

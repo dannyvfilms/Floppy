@@ -273,11 +273,21 @@ class TVShowFactsTests(TestCase):
             )
             self.assertEqual(
                 sorted(
-                    (season.season_number, season.status, season.progress)
+                    (
+                        season.season_number,
+                        season.status,
+                        season.progress,
+                        season.is_rewatching,
+                    )
                     for season in show.seasons
                 ),
                 sorted(
-                    (season.item.season_number, season.status, season.progress)
+                    (
+                        season.item.season_number,
+                        season.status,
+                        season.progress,
+                        season.is_rewatching,
+                    )
                     for season in tv.seasons.all()
                 ),
                 label,

@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
+
+from django.db import transaction
+
 from app import helpers
 from app.discover.feature_metadata import normalize_certification
 from app.models import Item, MediaTypes, Sources
 
 ANIME_SUPPLEMENT_GENRE = "Anime"
+_store_episode_counts = ContextVar("store_episode_counts", default=True)
 
 
 def provider_metadata_cache_keys(
@@ -239,6 +245,30 @@ def _coerce_episode_count(value):
     return count if count >= 0 else None
 
 
+def normalize_provider_group_refs(value) -> list[dict]:
+    """Return provider franchise/collection refs as ``[{"id", "name"}]``.
+
+    Accepts the provider payload shapes (dicts, bare ids); ids without a name
+    stay name-less so the browse link can still resolve them by id.
+    """
+    refs = []
+    seen = set()
+    for entry in value if isinstance(value, (list, tuple)) else []:
+        if isinstance(entry, dict):
+            group_id = str(entry.get("id") or "").strip()
+            name = str(entry.get("name") or "").strip()
+        elif entry not in (None, ""):
+            group_id = str(entry).strip()
+            name = ""
+        else:
+            continue
+        if not group_id or group_id in seen:
+            continue
+        seen.add(group_id)
+        refs.append({"id": group_id, "name": name})
+    return refs
+
+
 def extract_item_metadata_values(metadata: dict | None) -> dict[str, object]:
     """Return normalized metadata values used on the Item model."""
     payload = metadata if isinstance(metadata, dict) else {}
@@ -332,6 +362,21 @@ def apply_provider_episode_count(item, metadata: dict | None) -> list[str]:
     return ["provider_episode_count"]
 
 
+def provider_observations_writable():
+    """Whether this fetch may persist catalog observations and episode counts."""
+    return _store_episode_counts.get()
+
+
+@contextmanager
+def read_only_provider_counts():
+    """Fetch metadata for a switch preview without updating the library."""
+    token = _store_episode_counts.set(False)
+    try:
+        yield
+    finally:
+        _store_episode_counts.reset(token)
+
+
 def store_provider_episode_count(media_id, source, count, *, season_number=None):
     """Record a just-fetched provider episode count on the rows that hold it.
 
@@ -342,10 +387,15 @@ def store_provider_episode_count(media_id, source, count, *, season_number=None)
     payload lacked one.
 
     Reads first and writes only the rows that differ: an UPDATE that matches
-    nothing still takes SQLite's write lock, and this runs on page reads. The
-    queryset update sends no `post_save`, so no cache is cleared and no
-    backfill is queued. Returns the number of rows changed.
+    nothing still takes SQLite's write lock, and this runs on page reads. A
+    lowered season count queues the background status re-derive; the queryset
+    update sends no `post_save`, so no cache is cleared and no backfill is
+    queued. Returns the number of rows changed.
     """
+    from app.services.metadata_observations import targets_existing_item
+
+    if not _store_episode_counts.get() or targets_existing_item():
+        return 0
     count = _coerce_episode_count(count)
     if count is None:
         return 0
@@ -358,12 +408,30 @@ def store_provider_episode_count(media_id, source, count, *, season_number=None)
             media_type=MediaTypes.SEASON.value,
             season_number=season_number,
         )
-    stale_ids = list(
-        items.exclude(provider_episode_count=count).values_list("pk", flat=True),
+    stale = list(
+        items.exclude(provider_episode_count=count).values_list(
+            "pk",
+            "provider_episode_count",
+        ),
     )
-    if not stale_ids:
+    if not stale:
         return 0
-    return Item.objects.filter(pk__in=stale_ids).update(provider_episode_count=count)
+    lowered_ids = [
+        pk
+        for pk, previous in stale
+        if season_number is not None and previous is not None and previous > count
+    ]
+    changed = Item.objects.filter(pk__in=[pk for pk, _ in stale]).update(
+        provider_episode_count=count,
+    )
+    if lowered_ids:
+        from app.tasks_episode import reconcile_lowered_season_episode_counts
+
+        transaction.on_commit(
+            lambda: reconcile_lowered_season_episode_counts.delay(lowered_ids),
+            robust=True,
+        )
+    return changed
 
 
 def apply_item_metadata(
@@ -401,6 +469,17 @@ def apply_item_metadata(
         for field_name in PROVIDER_METADATA_FIELDS:
             if getattr(item, field_name) != values[field_name]:
                 setattr(item, field_name, values[field_name])
+                update_fields.append(field_name)
+        # Multi-membership lists apply only when the payload carries them, so
+        # a payload without game-group data (TMDB movies, other providers)
+        # cannot wipe IGDB memberships already stored.
+        payload = metadata if isinstance(metadata, dict) else {}
+        for field_name in ("provider_franchise_ids", "provider_collection_ids"):
+            if field_name not in payload:
+                continue
+            refs = normalize_provider_group_refs(payload.get(field_name))
+            if getattr(item, field_name, []) != refs:
+                setattr(item, field_name, refs)
                 update_fields.append(field_name)
         update_fields.extend(apply_provider_episode_count(item, metadata))
 

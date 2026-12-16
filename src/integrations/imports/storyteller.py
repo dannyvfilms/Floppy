@@ -22,6 +22,7 @@ from difflib import SequenceMatcher
 from typing import Any
 
 import requests
+from billiard.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.utils import timezone
 
@@ -33,9 +34,15 @@ from app.providers import services
 from app.services.synced_status import keep_held_status
 from integrations import connection_health, import_progress
 from integrations.imports.helpers import (
+    SELF_HOSTED_SYNC_TIMEOUT,
+    ConnectionUnreachableError,
     MediaImportError,
+    UnreachableLimit,
     decrypt_or_raise,
+    request_failure_class,
+    save_tracked_entry,
     stamp_entry_source,
+    status_failure_class,
 )
 from integrations.models import StorytellerAccount
 from integrations.safe_fetch import send_to_self_hosted
@@ -46,7 +53,6 @@ ENTRY_SOURCE = "storyteller"
 
 HTTP_BAD_REQUEST = 400
 AUTH_TIMEOUT = 15
-API_TIMEOUT = 20
 TITLE_MATCH_THRESHOLD = 0.72
 BOOK_METADATA_PROVIDER_ORDER = (
     Sources.HARDCOVER.value,
@@ -60,6 +66,10 @@ class StorytellerClientError(Exception):
 
 class StorytellerAuthError(StorytellerClientError):
     """Storyteller auth failure (invalid/expired token)."""
+
+
+class StorytellerUnreachableError(StorytellerClientError):
+    """Raised when the server does not answer."""
 
 
 class StorytellerClient:
@@ -85,16 +95,23 @@ class StorytellerClient:
                 requests.get,
                 self._url(path),
                 headers=self._headers(),
-                timeout=API_TIMEOUT,
+                timeout=SELF_HOSTED_SYNC_TIMEOUT,
             )
         except requests.RequestException as error:
             msg = f"Could not reach Storyteller: {error}"
-            raise StorytellerClientError(msg) from error
+            error_class = (
+                StorytellerUnreachableError
+                if request_failure_class(error) is ConnectionUnreachableError
+                else StorytellerClientError
+            )
+            raise error_class(msg) from error
         if response.status_code in (401, 403):
             msg = "Storyteller token is invalid or expired"
             raise StorytellerAuthError(msg)
         if response.status_code >= HTTP_BAD_REQUEST:
             msg = f"Storyteller request failed ({response.status_code}) for {path}"
+            if status_failure_class(response.status_code) is ConnectionUnreachableError:
+                raise StorytellerUnreachableError(msg)
             raise StorytellerClientError(msg)
         return response.json()
 
@@ -138,7 +155,7 @@ class StorytellerClient:
         """Return the current reading position for a book, or None."""
         try:
             return self._get(f"/api/v2/books/{book_uuid}/positions")
-        except StorytellerAuthError:
+        except (StorytellerAuthError, StorytellerUnreachableError):
             raise
         except StorytellerClientError:
             return None
@@ -191,6 +208,7 @@ class StorytellerImporter:
             raise MediaImportError(str(error)) from error
 
         total = len(books)
+        unreachable = UnreachableLimit()
         for i, book in enumerate(books, start=1):
             import_progress.report(i, total, "Storyteller")
             uuid = book.get("uuid") or book.get("id")
@@ -199,21 +217,42 @@ class StorytellerImporter:
 
             # The books list embeds the reading position; only fall back to the
             # per-book endpoint when it's absent.
-            if "position" in book:
-                position = book["position"]
-            else:
-                try:
-                    position = self.client.get_position(str(uuid))
-                except StorytellerAuthError as error:
-                    self._mark_failed(str(error), auth=True)
-                    raise MediaImportError(str(error)) from error
+            try:
+                if "position" in book:
+                    position = book["position"]
+                else:
+                    try:
+                        position = self.client.get_position(str(uuid))
+                    except StorytellerUnreachableError as error:
+                        try:
+                            unreachable.failed(error)
+                        except StorytellerUnreachableError:
+                            self._mark_failed(str(error), auth=False)
+                            raise ConnectionUnreachableError(str(error)) from error
+                        continue
+                    unreachable.succeeded()
 
-            progression = self._extract_progression(position)
-            if progression is None or progression <= 0:
-                # Not started yet; we only track books the user is reading.
-                continue
+                progression = self._extract_progression(position)
+                if progression is None or progression <= 0:
+                    # Not started yet; we only track books the user is reading.
+                    continue
 
-            media = self._upsert_book(book, str(uuid), progression, position)
+                media = self._upsert_book(book, str(uuid), progression, position)
+            except StorytellerAuthError as error:
+                self._mark_failed(str(error), auth=True)
+                raise MediaImportError(str(error)) from error
+            except SoftTimeLimitExceeded:
+                logger.warning(
+                    "Storyteller import for %s hit the time limit at entry %s/%s",
+                    self.user.username,
+                    i,
+                    total,
+                )
+                self.warnings.append(
+                    "Import stopped partway through because it was taking too "
+                    "long. Run the import again to pick up the remaining books.",
+                )
+                break
             if media:
                 imported_counts[MediaTypes.BOOK.value] += 1
 
@@ -322,10 +361,12 @@ class StorytellerImporter:
         # Preserve any notes the user already wrote on a pre-existing entry.
         notes = (existing.notes if existing else "") or "Synced from Storyteller"
 
-        media, _ = app.models.Book.objects.update_or_create(
-            user=self.user,
-            item=item,
-            defaults=keep_held_status(
+        media = save_tracked_entry(
+            app.models.Book,
+            self.user,
+            item,
+            existing,
+            keep_held_status(
                 existing,
                 {
                     "progress": progress_value,
@@ -571,6 +612,8 @@ class StorytellerImporter:
         """
         try:
             response = services.search(MediaTypes.BOOK.value, query, 1, provider_source)
+        except SoftTimeLimitExceeded:
+            raise
         except Exception as error:
             logger.debug(
                 "Storyteller metadata search failed provider=%s error=%s",
@@ -592,6 +635,8 @@ class StorytellerImporter:
                     str(media_id),
                     provider_source,
                 )
+            except SoftTimeLimitExceeded:
+                raise
             except Exception as error:
                 logger.debug(
                     "Storyteller metadata fetch failed provider=%s error=%s",

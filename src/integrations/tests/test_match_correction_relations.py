@@ -69,12 +69,15 @@ NOT_MOVED_BECAUSE = {
     "app.HardcoverEditionPreference.item": _NOT_A_CORRECTION_TYPE,
     "integrations.KomgaBookLink.item": _NOT_A_CORRECTION_TYPE,
     "integrations.KavitaLink.item": _NOT_A_CORRECTION_TYPE,
+    "integrations.BookOrbitBookLink.item": _NOT_A_CORRECTION_TYPE,
     "integrations.KoreaderDocumentLink.item": _NOT_A_CORRECTION_TYPE,
     "app.MetadataProviderPreference.item": (
         "Chooses whose metadata to show for that exact item; it does not "
         "describe the corrected title."
     ),
     "lists.ListActivity.item": "A log of past list edits: history, not state.",
+    "integrations.SourcePlaybackEvent.source_item": "The original source Item of a delivered play is immutable.",
+    "integrations.PlaybackReferenceDecision.target_item": "The destination chosen in a historical user decision is immutable.",
     "integrations.ExternalReference.matched_item": (
         "Evidence of what the import matched; the correction is recorded in "
         "corrected_item."

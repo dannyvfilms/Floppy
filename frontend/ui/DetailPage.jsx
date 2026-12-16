@@ -2,10 +2,15 @@ import React from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MarkdownPreview } from './MarkdownPreview';
 import { Icon } from './Icon';
+import { IconButton } from './IconButton';
+import { MediaCard } from './MediaCard';
+import { relatedCardModel } from './cardModels';
 import { ProviderLogo } from './ProviderLogo';
 import { Modal } from './Modal';
 import { actionIcons } from './actionIcons';
+import { RowGroup, GroupedRow, GroupHeading } from './GroupedRows';
 import { DetailTrackSplit } from './DetailTrackSplit';
+import { DetailActivitySubtitle } from './DetailActivitySubtitle';
 
 // Shared presentation for the detail page's own controls: the track action bar,
 // provider score chips and series graph, the collection and notes blocks, the
@@ -24,13 +29,22 @@ function QuickButton({ item, palette, inline }) {
   </Pressable>;
 }
 
-export function DetailActionBar({ primary, edit, quick = [], palette, inlineAt = 768 }) {
+/** The detail page's quick-action buttons on their own, for pages that have no track control (a person). */
+export function DetailQuickRow({ items = [], palette, inline = true }) {
+  if (!items.length) return null;
+  return <View style={styles.quickRow}>
+    {items.map(item => <QuickButton key={item.key} item={item} palette={palette} inline={inline} />)}
+  </View>;
+}
+
+// quickPalette recolours only the quick buttons (an active heart is rose, the track button stays accent).
+export function DetailActionBar({ primary, edit, quick = [], palette, quickPalette, inlineAt = 768 }) {
   const { width } = useWindowDimensions();
   const inline = width >= inlineAt;
   return <View style={[styles.actionBar, inline ? styles.actionBarInline : null]}>
     <DetailTrackSplit primary={primary} edit={edit} palette={palette} inline={inline} />
     {quick.length ? <View style={styles.quickRow}>
-      {quick.map(item => <QuickButton key={item.key} item={item} palette={palette} inline={inline} />)}
+      {quick.map(item => <QuickButton key={item.key} item={item} palette={quickPalette || palette} inline={inline} />)}
     </View> : null}
   </View>;
 }
@@ -57,6 +71,7 @@ function ScoreChip({ chip, palette, onPress, compact }) {
         : <Text style={[styles.scoreBrand, { color: palette.text }]}>{String(chip.label).slice(0, 4).toUpperCase()}</Text>}
     </View>
     <View style={styles.scoreText}>
+      {chip.visibleLabel ? <Text numberOfLines={1} style={[styles.scoreLabel, { color: palette.text }]}>{chip.visibleLabel}</Text> : null}
       <Text style={[styles.scoreValue, { color: palette.text }]}>{chip.value}</Text>
       {count ? <Text numberOfLines={1} style={[styles.scoreLabel, { color: palette.textSecondary }]}>{count}</Text> : null}
     </View>
@@ -126,10 +141,12 @@ const PHONE_HERO_MAX = 768;
 const SCORE_CARD_HEIGHT = 375 / 4;
 const SCORE_CARD_WIDTH = SCORE_CARD_HEIGHT * 16 / 9;
 
-export function DetailBlock({ title, action, palette, children }) {
+// `grouped` titles the block like the grouped cards (small muted heading) instead of the large one.
+export function DetailBlock({ title, action, palette, grouped = false, children }) {
   return <View style={styles.block}>
     <View style={styles.blockHeader}>
-      <Text accessibilityRole="header" style={[styles.blockTitle, { color: palette.text }]}>{title}</Text>
+      {grouped ? <View accessibilityRole="header"><GroupHeading title={title} palette={palette} /></View>
+        : <Text accessibilityRole="header" style={[styles.blockTitle, { color: palette.text }]}>{title}</Text>}
       {action ? <Pressable accessibilityRole="button" accessibilityLabel={action.label} onPress={action.onPress}
         style={({ pressed }) => [styles.roundButton, {
           backgroundColor: pressed ? palette.accent : palette.accentStrong,
@@ -157,7 +174,11 @@ export function DetailNotesBlock({ title, notes, editLabel, onEdit, palette }) {
   return <View style={styles.block}>
     <Text accessibilityRole="header" style={[styles.blockTitle, { color: palette.text }]}>{title}</Text>
     {notes.map(note => <View key={note.id} style={styles.noteGroup}>
-      <Text style={[styles.noteDate, { color: palette.textMuted }]}>{note.date}</Text>
+      <Text style={[styles.noteDate, { color: palette.textMuted }]}>{note.date}
+        {note.reviewVisibility && note.reviewVisibility !== 'private'
+          ? ` · ${note.reviewVisibility === 'public' ? 'Public' : 'Unlisted'}`
+          : ''}
+      </Text>
       <View style={[styles.note, { backgroundColor: palette.surface, borderColor: palette.border }]}>
         <View style={{ flex: 1 }}><MarkdownPreview markdown={note.text} palette={palette} /></View>
         {onEdit ? <Pressable accessibilityRole="button" accessibilityLabel={editLabel}
@@ -169,19 +190,18 @@ export function DetailNotesBlock({ title, notes, editLabel, onEdit, palette }) {
   </View>;
 }
 
-export function DetailCollectionBlock({ counts = [], entries, empty, palette }) {
-  return <View style={[styles.card, { backgroundColor: palette.surface }]}>
-    {counts.map(count => <View key={count.label} style={styles.infoCell}>
-      <Text style={[styles.infoLabel, { color: palette.textMuted }]}>{count.label}</Text>
-      <Text style={[styles.infoValue, { color: palette.textSecondary }]}>{count.value}</Text>
-    </View>)}
-    {entries.map(entry => <View key={entry.id} style={styles.infoCell}>
-      <Text style={[styles.infoLabel, { color: palette.textMuted }]}>{entry.title}</Text>
-      {entry.date ? <Text style={[styles.infoValue, { color: palette.textSecondary }]}>{entry.date}</Text> : null}
-    </View>)}
-    {!counts.length && !entries.length
-      ? <Text style={[styles.infoValue, { color: palette.textSecondary }]}>{empty}</Text> : null}
-  </View>;
+// `actionRow` (set by the iOS screen) adds the add action as the list's last row, in the accent colour
+// (the system action-row look), instead of the round + button web and Android keep in the heading.
+// With no collection data that row is all that shows.
+export function DetailCollectionBlock({ counts = [], entries, empty, palette, actionRow }) {
+  const rows = [
+    ...counts.map(count => <GroupedRow key={`count-${count.label}`} icon={actionIcons.cube} label={count.label} value={count.value} palette={palette} />),
+    ...entries.map(entry => <GroupedRow key={entry.id} icon={actionIcons.disc} label={entry.title} value={entry.date || undefined} palette={palette} />),
+  ];
+  if (actionRow) rows.push(<GroupedRow key="action" icon={actionIcons[actionRow.icon || 'plus']} tone="accent"
+    label={actionRow.label} palette={palette} onPress={actionRow.onPress} />);
+  else if (!rows.length) rows.push(<GroupedRow key="empty" icon={actionIcons.info} label={empty} palette={palette} />);
+  return <RowGroup palette={palette}>{rows}</RowGroup>;
 }
 
 const EPISODE_ACTION_ICONS = { watch: 'eyeClosed', unwatch: 'eye', collection: 'cube', lists: 'listAdd', history: 'history' };
@@ -192,6 +212,7 @@ function EpisodeCard({ episode, palette, labels, renderRating, onOpen, onAction,
   const actions = episode.actions || [];
   const byKey = key => actions.find(action => action.key === key);
   const toggle = byKey('watch') || byKey('unwatch');
+  const watchedLabel = episode.watched ? (episode.playsLabel || 'Watched') : 'Unwatched';
   const collection = byKey('collection');
   const pill = [styles.episodePill, { backgroundColor: palette.surfaceStrong }];
   const circle = (key, color) => {
@@ -210,7 +231,7 @@ function EpisodeCard({ episode, palette, labels, renderRating, onOpen, onAction,
       <Text numberOfLines={1} style={[styles.activity, { color: palette.textMuted }]}>{episode.subtitle}</Text>
     </Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel="Track Episode" onPress={() => onAction?.('track', episode)} style={pill}>
-      <Text style={[styles.linkText, { color: palette.text }]}>{episode.watched ? 'Watched' : 'Unwatched'}</Text>
+      <DetailActivitySubtitle text={watchedLabel} style={styles.linkText} color={palette.text} />
     </Pressable>
   </View>;
   return <View style={[styles.episodeCard, { backgroundColor: palette.surface }]}>
@@ -267,12 +288,19 @@ function EpisodeCard({ episode, palette, labels, renderRating, onOpen, onAction,
           <Text style={{ color: palette.accent, fontSize: 13, fontWeight: '600' }}>{expanded ? 'Show less' : 'Read more'}</Text>
         </Pressable> : null}
       </View> : <Text style={[styles.noteText, { color: palette.textSecondary }]}>{episode.overview}</Text>}
+      {episode.watched && episode.endedLabel ? <Text style={[styles.activity, { color: palette.textMuted }]}>
+        {episode.endedLabel}
+      </Text> : null}
       <View style={styles.episodeFooter}>
         {nativeAnime ? <Pressable accessibilityRole="button" accessibilityLabel="Track Episode" onPress={() => onAction?.('track', episode)} style={pill}>
-          <Text style={[styles.linkText, { color: palette.text }]}>{episode.watched ? 'Watched' : 'Unwatched'}</Text>
-        </Pressable> : <View style={pill}><Text style={[styles.linkText, { color: palette.text }]}>{episode.watched ? 'Watched' : 'Unwatched'}</Text></View>}
-        {collection ? <Pressable accessibilityRole="button" accessibilityLabel={collection.label} onPress={() => onAction?.('collection', episode)}
-          style={pill}><Text style={[styles.linkText, { color: palette.text }]}>{episode.collected ? 'Collected' : 'Uncollected'}</Text></Pressable> : null}
+          <DetailActivitySubtitle text={watchedLabel} style={styles.linkText} color={palette.text} />
+        </Pressable> : <View style={pill}><DetailActivitySubtitle text={watchedLabel} style={styles.linkText} color={palette.text} /></View>}
+        {/* The cube button, as on the web rows: accent once collected, quiet until then. */}
+        {collection ? <IconButton icon={actionIcons.cube} label={collection.label} size={32} disabled={collection.disabled}
+          palette={{ ...palette, surface: episode.collected ? palette.accent : palette.surfaceStrong,
+            surfaceHover: episode.collected ? palette.accent : palette.surfaceStrong,
+            text: episode.collected ? palette.accentContrast : palette.text }}
+          onPress={() => onAction?.('collection', episode)} /> : null}
         {circle('lists', palette.success)}
         {circle('history', palette.warning)}
         {!nativeAnime && episode.canRate ? <Pressable accessibilityRole="button" accessibilityLabel={labels.rate}
@@ -285,8 +313,27 @@ function EpisodeCard({ episode, palette, labels, renderRating, onOpen, onAction,
   </View>;
 }
 
+/** Server-declared child sort chips (issue #1958); tapping the active sort flips its direction. */
+export function DetailChildSortBar({ options, sort, direction, onChange, palette }) {
+  if (!options?.length || !onChange) return null;
+  return <View style={styles.sortRow}>
+    {options.map(option => {
+      const active = sort === option.value;
+      const nextDirection = active ? (direction === 'desc' ? 'asc' : 'desc') : (option.direction || 'asc');
+      return <Pressable key={option.value} accessibilityRole="button"
+        accessibilityLabel={option.label} accessibilityState={{ selected: active }}
+        onPress={() => onChange(option.value, nextDirection)}
+        style={[styles.sortChip, { backgroundColor: active ? palette.accentStrong : palette.surfaceStrong, borderColor: palette.border }]}>
+        <Text style={[styles.linkText, { color: active ? palette.accentContrast : palette.text }]}>
+          {option.label}{active ? (direction === 'desc' ? ' ↓' : ' ↑') : ''}
+        </Text>
+      </Pressable>;
+    })}
+  </View>;
+}
+
 /** The season page's episode cards, in the web's banner-over-details shape. */
-export function DetailEpisodeCards({ title, count, order, orderLabel, onOrderChange, episodes, labels, renderRating, palette, onOpen, onAction, onRate, nativeAnime = false, loadMore, onMore, loadingMore }) {
+export function DetailEpisodeCards({ title, count, order, orderLabel, onOrderChange, episodes, labels, renderRating, palette, onOpen, onAction, onRate, nativeAnime = false, loadMore, onMore, loadingMore, sortOptions, sort, direction, onSortChange }) {
   const [layout, setLayout] = React.useState('grid');
   const [collapsed, setCollapsed] = React.useState(false);
   return <View style={styles.block}>
@@ -302,13 +349,14 @@ export function DetailEpisodeCards({ title, count, order, orderLabel, onOrderCha
           onPress={() => setCollapsed(value => !value)} style={styles.railControl}>
           <View style={collapsed ? null : styles.flipped}><Icon spec={actionIcons.chevronDown} size={16} color={palette.textMuted} /></View>
         </Pressable>
-      </View> : onOrderChange ? <Pressable accessibilityRole="button" accessibilityLabel={orderLabel}
+      </View> : onOrderChange && !onSortChange ? <Pressable accessibilityRole="button" accessibilityLabel={orderLabel}
         accessibilityState={{ selected: order === 'desc' }} onPress={onOrderChange}
         style={[styles.roundButton, { backgroundColor: palette.surfaceStrong }]}>
         <Icon spec={actionIcons.arrowsUpDown} size={18} color={palette.text} />
       </Pressable> : null}
     </View>
     {collapsed ? null : <>
+      <DetailChildSortBar options={sortOptions} sort={sort} direction={direction} onChange={onSortChange} palette={palette} />
       {episodes.map(episode => <EpisodeCard key={episode.key} episode={episode} palette={palette} labels={labels}
         nativeAnime={nativeAnime} list={layout === 'list'}
         renderRating={renderRating} onOpen={onOpen} onAction={onAction} onRate={onRate} />)}
@@ -320,27 +368,6 @@ export function DetailEpisodeCards({ title, count, order, orderLabel, onOrderCha
   </View>;
 }
 
-function OverlayCard({ src, title, palette, width, height, accessibilityLabel, accessibilityRole, onPress, disabled, highlighted, fillWidth }) {
-  const [failed, setFailed] = React.useState(false);
-  const uri = failed ? '' : src;
-  const frame = [styles.overlayCard, fillWidth ? { flex: 1, aspectRatio: width / height } : { width, height }, {
-    backgroundColor: palette.placeholder,
-    borderColor: highlighted ? palette.accent : 'transparent',
-    borderWidth: highlighted ? 2 : 0,
-  }];
-  const body = <>
-    {uri ? <Image source={{ uri }} resizeMode="cover" style={StyleSheet.absoluteFill} accessible={false}
-      onError={() => setFailed(true)} /> : <View style={styles.overlayPlaceholder}>
-      <Icon spec={actionIcons.image} size={48} color={palette.textMuted} />
-    </View>}
-    {[56, 62, 68, 74, 80, 86, 92].map(top => [`${top}%`, 0.14]).map(([top, opacity]) => <View key={top} pointerEvents="none"
-      style={[styles.overlayShade, { backgroundColor: palette.background, top, opacity }]} />)}
-    <Text numberOfLines={1} style={[styles.overlayTitle, { color: palette.text }]}>{title}</Text>
-  </>;
-  if (disabled || !onPress) return <View accessible accessibilityLabel={accessibilityLabel} style={frame}>{body}</View>;
-  return <Pressable accessibilityRole={accessibilityRole || 'link'} accessibilityLabel={accessibilityLabel} onPress={onPress} style={frame}>{body}</Pressable>;
-}
-
 /** The web related-media grid (franchise collection, DLC): three cards a row, current title outlined. */
 export function DetailRelatedGrid({ title, items, palette, onOpen, current, moreLabel = 'Show more', lessLabel = 'Show less' }) {
   const [all, setAll] = React.useState(false);
@@ -350,9 +377,9 @@ export function DetailRelatedGrid({ title, items, palette, onOpen, current, more
     <Text accessibilityRole="header" style={[styles.blockTitle, { color: palette.text }]}>{title}</Text>
     <View style={styles.relatedGrid}>
       {shown.map(item => <View key={item.key} style={styles.relatedCell}>
-        <OverlayCard src={item.image} title={item.title} palette={palette} width={2} height={3} fillWidth
-          accessibilityLabel={item.title} highlighted={Boolean(current && String(item.identity?.mediaId) === String(current))}
-          onPress={() => onOpen?.(item)} />
+        <MediaCard variant="grid" width="100%" palette={{ ...palette, card: palette.surface }}
+          model={relatedCardModel(item, Boolean(current && String(item.identity?.mediaId) === String(current)))}
+          onOpen={onOpen ? () => onOpen(item) : undefined} />
       </View>)}
     </View>
     {items.length > 6 ? <Pressable accessibilityRole="button" onPress={() => setAll(value => !value)} style={styles.showMore}>
@@ -363,7 +390,7 @@ export function DetailRelatedGrid({ title, items, palette, onOpen, current, more
 
 
 /** The comic "Issues" cards: cover, title, issue number and date, with Track and Lists. */
-export function DetailIssueCards({ title = 'Issues', rows, total, loading, error, layout, onLayout, onOpen, onTrack, onLists, onMore, palette, labels = {} }) {
+export function DetailIssueCards({ title = 'Issues', rows, total, loading, error, layout, onLayout, onOpen, onTrack, onLists, onMore, palette, labels = {}, sortOptions, sort, direction, onSortChange }) {
   const [collapsed, setCollapsed] = React.useState(false);
   const toggle = (value, icon, label) => <Pressable accessibilityRole="button" accessibilityLabel={label}
     accessibilityState={{ selected: layout === value }} onPress={() => onLayout(value)}
@@ -383,6 +410,7 @@ export function DetailIssueCards({ title = 'Issues', rows, total, loading, error
       </View>
     </View>
     {collapsed ? null : <>
+      <DetailChildSortBar options={sortOptions} sort={sort} direction={direction} onChange={onSortChange} palette={palette} />
       {rows.map(issue => <View key={issue.key} style={[styles.issueCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
         <Pressable accessibilityRole="link" accessibilityLabel={issue.title} onPress={() => onOpen(issue)}
           style={layout === 'list' ? styles.issueRow : null}>
@@ -430,10 +458,12 @@ const styles = StyleSheet.create({
   actionBarInline: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
   quickRow: { flexDirection: 'row', gap: 8 },
   quick: { flex: 1, minHeight: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  quickInline: { flex: 0, width: 44 },
+  quickInline: { flexGrow: 0, flexShrink: 0, flexBasis: 44, width: 44 },
   quickGlyph: { fontSize: 18, fontWeight: '600' },
   linkRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   linkButton: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  sortRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sortChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, minHeight: 36, justifyContent: 'center' },
   linkText: { fontSize: 13, fontWeight: '500' },
   scoreScroll: { gap: 8, alignItems: 'center', paddingRight: 16 },
   scoreRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
@@ -504,7 +534,7 @@ const styles = StyleSheet.create({
   historyBody: { flex: 1, minWidth: 0, gap: 2 },
   episodeCard: { borderRadius: 12, overflow: 'hidden' },
   episodeBanner: { width: '100%', aspectRatio: 16 / 9, justifyContent: 'flex-end' },
-  episodeShade: { ...StyleSheet.absoluteFillObject, opacity: 0.2 },
+  episodeShade: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, opacity: 0.2 },
   episodeBannerText: { padding: 16, gap: 2 },
   episodeTitle: { fontSize: 22, lineHeight: 28, fontWeight: '700' },
   episodeSubtitle: { fontSize: 14 },
@@ -519,8 +549,8 @@ const styles = StyleSheet.create({
   railControls: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   railControl: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   overlayCard: { borderRadius: 12, overflow: 'hidden', justifyContent: 'flex-end' },
-  overlayPlaceholder: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
-  overlayShade: { ...StyleSheet.absoluteFillObject },
+  overlayPlaceholder: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
+  overlayShade: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   overlayTitle: { fontSize: 14, fontWeight: '700', paddingHorizontal: 10, paddingBottom: 8 },
   relatedGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   relatedCell: { width: '31.5%', flexGrow: 0 },

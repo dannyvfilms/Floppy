@@ -12,11 +12,24 @@ are left out.
 
 # ruff: noqa: T201
 import json
+from datetime import UTC, datetime, timedelta
 
 from django.contrib.auth import get_user_model
 from django.urls import NoReverseMatch, reverse
 from django.utils.text import slugify
 from shots_library import build_sample_library
+
+from app import statistics_cache
+from app.models import (
+    Item,
+    MediaTypes,
+    Movie,
+    MoviePlay,
+    PodcastEpisode,
+    PodcastShow,
+    Sources,
+    Status,
+)
 
 USERNAME = "shots"
 PASSWORD = "shots-pass-12345"  # noqa: S105 - throwaway local database
@@ -25,6 +38,11 @@ user, _ = get_user_model().objects.get_or_create(username=USERNAME)
 user.set_password(PASSWORD)
 user.save()
 library = build_sample_library(user)
+# #1601: the TV/Seasons library captures show the quick progress buttons when
+# the opt-in exists (older commits being captured simply lack the field).
+if hasattr(user, "show_library_progress_controls"):
+    user.show_library_progress_controls = True
+    user.save(update_fields=["show_library_progress_controls"])
 
 
 def resolve(name, **kwargs):
@@ -42,9 +60,99 @@ album_kwargs = {
     "album_id": album.id,
     "album_slug": slugify(album.title),
 }
+letterboxd_path = resolve("provider_detail", slug="letterboxd")
+
+# A manual podcast show with a long episode catalogue (#1958): the
+# detail page's sort form and oldest-first order are the screenshot
+# subject, and the manual source needs no provider call on any commit.
+podcast_show, _ = PodcastShow.objects.get_or_create(
+    podcast_uuid="shots-podcast-show",
+    defaults={
+        "title": "Screenshot Podcast",
+        "source": Sources.MANUAL.value,
+        "description": "A seeded show for detail-page screenshots.",
+    },
+)
+for number in range(1, 26):
+    PodcastEpisode.objects.get_or_create(
+        show=podcast_show,
+        episode_uuid=f"shots-episode-{number}",
+        defaults={
+            "title": f"Episode {number:02d}",
+            "published": datetime(2024, 1, 1, tzinfo=UTC) + timedelta(days=number),
+            "episode_number": number,
+            "duration": 1800 + number * 60,
+        },
+    )
+podcast_kwargs = {
+    "source": Sources.MANUAL.value,
+    "media_type": "podcast",
+    "media_id": podcast_show.podcast_uuid,
+    "title": slugify(podcast_show.title),
+}
+# A small, dated media library so Your Media Story has real observations and
+# separate card title/subtitle fields to compare in screenshots.
+today = datetime.now(UTC).date()
+
+
+def story_month_start(offset):
+    """Return the first day of the month ``offset`` months before today."""
+    month_start = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
+    for _ in range(offset - 1):
+        month_start = (month_start - timedelta(days=1)).replace(day=1)
+    return month_start
+
+
+def seed_story_movie(number, keywords, offsets):
+    """Create one manual movie and its dated plays for story screenshots."""
+    item, _ = Item.objects.get_or_create(
+        media_id=f"shots-story-movie-{number}",
+        source=Sources.MANUAL.value,
+        media_type=MediaTypes.MOVIE.value,
+        defaults={
+            "title": f"Story Movie {number}",
+            "image": f"https://image.tmdb.org/t/p/w500/poster-{number}.jpg",
+            "runtime_minutes": 120,
+            "genres": ["Family"],
+            "provider_keywords": keywords,
+            "release_datetime": datetime(2024, 1, 1, tzinfo=UTC),
+        },
+    )
+    movie = Movie.objects.filter(user=user, item=item).first()
+    if movie is None:
+        movie = Movie.objects.create(
+            user=user,
+            item=item,
+            status=Status.COMPLETED.value,
+            progress=1,
+            end_date=datetime.combine(today, datetime.min.time(), tzinfo=UTC),
+        )
+    if MoviePlay.objects.filter(movie=movie).exists():
+        return
+    for offset in offsets:
+        played_at = datetime.combine(
+            story_month_start(offset).replace(day=15),
+            datetime.min.time(),
+            tzinfo=UTC,
+        )
+        MoviePlay.objects.create(movie=movie, end_date=played_at)
+
+
+for number in (1, 2):
+    seed_story_movie(number, [], range(1, 7))
+for number in (3, 4, 5, 6):
+    seed_story_movie(number, ["talking animals"], (1,))
+
+statistics_cache.refresh_statistics_cache(user.id, "Last 12 Months")
+
 paths = {
+    "statistics": resolve("statistics"),
     "home": resolve("home"),
+    "providers": resolve("providers"),
+    "letterboxd-import": f"{letterboxd_path}?tab=import" if letterboxd_path else None,
     "library": resolve("medialist", media_type="movie"),
+    "tv-library": resolve("medialist", media_type="tv"),
+    "season-library": resolve("medialist", media_type="season"),
     "history": resolve("history"),
     "podcast-list": resolve("list_detail", list_reference=library.podcast_list.pk),
     "every-type-list": resolve("list_detail", list_reference=library.custom_list.pk),
@@ -58,6 +166,13 @@ paths = {
         **album_kwargs,
         track_id=first_track.id,
         track_slug=slugify(first_track.title),
+    ),
+    "podcast-detail": resolve("media_details", **podcast_kwargs),
+    "podcast-detail-oldest": (
+        resolve("media_details", **podcast_kwargs)
+        + "?episode_sort=release_date&episode_direction=asc"
+        if resolve("media_details", **podcast_kwargs)
+        else None
     ),
 }
 print("SHOTS_PATHS=" + json.dumps({k: v for k, v in paths.items() if v}))

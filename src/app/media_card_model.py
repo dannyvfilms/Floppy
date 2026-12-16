@@ -6,15 +6,20 @@ content so the template and the React card read one answer. Hover actions,
 modals and the rating button are added by later slices.
 """
 
+import re
+
 from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 
+import app.helpers
 from app.artwork_sizes import card_image_url
-from app.icon_specs import file_icon
+from app.icon_specs import file_icon, type_icon
 from app.models import MediaTypes, Status
 from app.templatetags import app_tags
 from users.templatetags import user_tags
+
+_EPISODE_PATH = re.compile(r"/season/(\d+)/episode/(\d+)")
 
 SQUARE_TYPES = {MediaTypes.PODCAST.value, MediaTypes.MUSIC.value}
 
@@ -26,6 +31,12 @@ def _safe(obj, attr):
     if isinstance(obj, dict):
         return obj.get(attr)
     return getattr(obj, attr, None)
+
+
+def _tracking_item(item, media):
+    if _safe(media, "list_display_item") is not None:
+        return _safe(media, "item") or item
+    return item
 
 
 def card_shape(media_type, video_landscape=False):
@@ -190,6 +201,11 @@ def _progress_text(ctx, media_type):
         return f"• {fmt_max_}{tail}"
     if _safe(media, "max_progress") and media_type != MediaTypes.MOVIE.value:
         value = aggregated if aggregated is not None else _safe(media, "progress")
+        if media_type == MediaTypes.TV.value and aggregated is None:
+            # TV.progress sums each season's furthest episode number, which
+            # overcounts shows numbered continuously across seasons. Count
+            # distinct watched episodes, like Season cards and the progress bar.
+            value = _safe(media, "completed_episode_count")
         if not (value or media_type == MediaTypes.SEASON.value):
             return ""
         count = app_tags.safe_count(_safe(media, "max_progress"))
@@ -246,7 +262,34 @@ def _subtitle_lines(ctx, media_type):
     return lines
 
 
+def _special_lines_dormant(ctx, media_type):
+    """Whether a line that replaces the saved subtitle lines stays visible at rest.
+
+    Episode codes, release dates, play times and the like take the place of the
+    user's lines, so they follow the user's choice for the first line (or the
+    type-level choice when no per-line choice exists) instead of always waiting
+    for hover.
+    """
+    from users.card_metadata import DISPLAY_ALWAYS, DISPLAY_DORMANT, resolve_profile
+
+    profile = resolve_profile(ctx.get("user"), media_type)
+    if ctx.get("card_use_lines"):
+        lines = profile.get("lines") or []
+        return bool(lines) and lines[0].get("display") == DISPLAY_DORMANT
+    return profile["display"] == DISPLAY_ALWAYS
+
+
 def _item_lines(ctx, media_type):
+    """Lines under the title, each marked dormant (visible at rest) or hover."""
+    lines = _item_lines_by_precedence(ctx, media_type)
+    dormant = _special_lines_dormant(ctx, media_type)
+    for line in lines:
+        # Lines the saved profile produced already carry their own flag.
+        line.setdefault("dormant", dormant)
+    return lines
+
+
+def _item_lines_by_precedence(ctx, media_type):
     """Lines under the title, in the same precedence the template used."""
     media, item, user = ctx.get("media"), ctx.get("item"), ctx.get("user")
     lines = []
@@ -389,12 +432,20 @@ def _corner_chips(ctx, media_type):
     ):
         href = app_tags.next_episode_url(item, media)
         if href:
-            chips.append({
+            chip = {
                 "kind": "next-episode",
                 "text": _("Next ep"),
                 "compactText": _("Next"),
                 "href": href,
-            })
+            }
+            # Desktop hover widens the chip to name the episode: the long wording when it
+            # fits, else the short chip text with the code.
+            match = _EPISODE_PATH.search(href)
+            if match:
+                code = f"S{int(match[1]):02d}E{int(match[2]):02d}"
+                chip["expandedText"] = _("Next episode: %(code)s") % {"code": code}
+                chip["expandedShortText"] = f"{chip['text']}: {code}"
+            chips.append(chip)
     return chips
 
 
@@ -408,18 +459,24 @@ def card_model(ctx):
         image = show.image
     video = media_type == MediaTypes.VIDEO.value
     actions = card_actions(ctx)
-    source = _safe(item, "source")
-    media_id = _safe(item, "media_id")
+    tracked_item = _tracking_item(item, ctx.get("media"))
+    tracking_type = (
+        _safe(tracked_item, "media_type")
+        if _safe(tracked_item, "id") != _safe(item, "id")
+        else media_type
+    )
+    source = _safe(tracked_item, "source")
+    media_id = _safe(tracked_item, "media_id")
     # These types use the generic consumption API. Episodes, videos and music
     # entities have different write semantics and must keep their own actions.
     quick_types = {"movie", "tv", "season", "anime", "manga", "book", "comic", "comicissue", "game", "boardgame"}
     quick_status = None
-    if (media_type in quick_types and source and media_id and actions
+    if (tracking_type in quick_types and source and media_id and actions
             and not (source == "manual" and not ctx.get("media"))
             and any(action.get("modal") == "track" for action in actions["items"])):
         quick_status = {
-            "identity": {"mediaType": media_type, "source": source, "mediaId": str(media_id),
-                         "seasonNumber": _safe(item, "season_number"), "instanceId": _safe(ctx.get("media"), "id")},
+            "identity": {"mediaType": tracking_type, "source": source, "mediaId": str(media_id),
+                         "seasonNumber": _safe(tracked_item, "season_number"), "instanceId": _safe(ctx.get("media"), "id")},
             "tracked": bool(ctx.get("media")),
             "status": _safe(ctx.get("media"), "aggregated_status") or _safe(ctx.get("media"), "status") or "",
         }
@@ -638,14 +695,17 @@ def row_card_model(item, media, title, matched_title, user, request=None):
     }
 
 
-def lists_modal_spec(item, target, return_url=""):
-    """Describe the Add-to-lists form for the shared popup host."""
-    return {
+def lists_modal_spec(item, target, return_url="", url=None, label_overrides=None):
+    """Describe the Add-to-lists form for the shared popup host.
+
+    ``url`` and ``label_overrides`` let a person page reuse the same form.
+    """
+    spec = {
         "kind": "modal",
         "modal": "lists",
         "tone": TONES["lists"],
         "title": _("Add to custom lists"),
-        "url": app_tags.media_view_url("lists_modal", item),
+        "url": url or app_tags.media_view_url("lists_modal", item),
         "vals": {"return_url": return_url},
         "target": target,
         "labels": {
@@ -665,8 +725,16 @@ def lists_modal_spec(item, target, return_url=""):
             "emptyTag": _("No lists with this tag."),
             "emptyLists": _("You haven't created any lists yet."),
             "toggleFailed": _("Couldn't update this list. Please try again."),
+            "create": _("Create list"),
+            "createName": _("Name"),
+            "createPlaceholder": _("Movie night"),
+            "createSubmit": _("Create"),
+            "createFailed": _("Couldn't create this list. Please try again."),
+            "cancel": _("Cancel"),
         },
     }
+    spec["labels"].update(label_overrides or {})
+    return spec
 
 
 TONES = {"track": "indigo", "lists": "emerald", "history": "amber", "plan": "indigo", "hide": "rose"}
@@ -705,6 +773,7 @@ def card_actions(ctx):
     if ctx.get("is_recommend_mode") or ctx.get("public_view") or mode == "none":
         return None
     item, media = ctx["item"], ctx.get("media")
+    tracked_item = _tracking_item(item, media)
     media_type = ctx.get("card_media_type") or _safe(item, "media_type")
     uid = ctx.get("card_uid")
     suffix = f"-{uid}" if uid else ""
@@ -785,7 +854,10 @@ def card_actions(ctx):
             )
         items.append(lists_button())
     elif _safe(item, "media_type") == MediaTypes.EPISODE.value:
-        vals = {"return_url": return_url, "episode_number": str(_safe(item, "episode_number"))}
+        vals = {
+            "return_url": return_url,
+            "episode_number": str(_safe(tracked_item, "episode_number")),
+        }
         vals.update({"instance_id": str(media_pk)} if media else {"is_create": "1"})
         items.append(
             track_button(
@@ -793,10 +865,10 @@ def card_actions(ctx):
                 reverse(
                     "track_modal",
                     kwargs={
-                        "source": _safe(item, "source"),
+                        "source": _safe(tracked_item, "source"),
                         "media_type": "episode",
-                        "media_id": _safe(item, "media_id"),
-                        "season_number": _safe(item, "season_number"),
+                        "media_id": _safe(tracked_item, "media_id"),
+                        "season_number": _safe(tracked_item, "season_number"),
                     },
                 ),
                 vals,
@@ -841,7 +913,7 @@ def card_actions(ctx):
             items.append(
                 track_button(
                     _("Add to tracker"),
-                    app_tags.media_view_url("track_modal", item),
+                    app_tags.media_view_url("track_modal", tracked_item),
                     vals,
                     f"#{track_id}",
                 ),
@@ -889,15 +961,19 @@ def history_actions(entry, history_mode, user, request):
     """Return the History card's hover buttons: edit tracking, lists, history."""
     from urllib.parse import quote
 
-    if history_mode == "release" or not (_safe(entry, "item") and _safe(_safe(entry, "item"), "media_type")):
+    item = _safe(entry, "item")
+    tracking_item = _safe(entry, "tracking_item") or item
+    if history_mode == "release" or not _safe(tracking_item, "media_type"):
         return None
-    item = entry["item"] if isinstance(entry, dict) else entry.item
     media_type = _safe(entry, "media_type")
     key = _safe(entry, "entry_key")
     return_url = request.get_full_path() if request else ""
     track_vals = {"return_url": return_url, "standard_modal": "1"}
     if _safe(entry, "instance_id"):
         track_vals["instance_id"] = str(entry["instance_id"] if isinstance(entry, dict) else entry.instance_id)
+    if _safe(entry, "record_type") == "movie_play":
+        track_vals["movie_play_id"] = track_vals["instance_id"]
+        track_vals["instance_id"] = str(_safe(entry, "tracker_id"))
     media_id = quote(str(_safe(item, "media_id") or ""), safe="")
     source = quote(str(_safe(item, "source") or ""), safe="")
     show = _safe(entry, "show")
@@ -914,9 +990,9 @@ def history_actions(entry, history_mode, user, request):
         query = f"media_type={media_type}&media_id={media_id}&source={source}"
     if media_type in {MediaTypes.GAME.value, MediaTypes.BOARDGAME.value}:
         query += "&logging_style=sessions"
-    track_id = app_tags.component_id("track", item, key)
-    lists_id = app_tags.component_id("lists", item, key)
-    return {
+    track_id = app_tags.component_id("track", tracking_item, key)
+    lists_id = app_tags.component_id("lists", item, key) if item else ""
+    actions = {
         "href": None,
         "items": [
             {
@@ -925,10 +1001,19 @@ def history_actions(entry, history_mode, user, request):
                 "tone": "indigo",
                 "title": _("Edit tracking"),
                 "icon": file_icon("edit"),
-                "url": app_tags.media_view_url("track_modal", item),
+                "url": app_tags.media_view_url("track_modal", tracking_item),
                 "vals": track_vals,
                 "target": f"#{track_id}",
             },
+        ],
+        "ordering": None,
+        "modals": {"track": track_id},
+        "csrfToken": "",
+        "clickable": bool(item and getattr(user, "clickable_media_cards", False)),
+    }
+    if item:
+        actions["modals"]["lists"] = lists_id
+        actions["items"].extend([
             {
                 **lists_modal_spec(item, f"#{lists_id}", return_url),
                 "icon": file_icon("list-add"),
@@ -940,12 +1025,8 @@ def history_actions(entry, history_mode, user, request):
                 "icon": file_icon("history"),
                 "href": f"{reverse('history')}?{query}",
             },
-        ],
-        "ordering": None,
-        "modals": {"track": track_id, "lists": lists_id},
-        "csrfToken": "",
-        "clickable": bool(getattr(user, "clickable_media_cards", False)),
-    }
+        ])
+    return actions
 
 
 def rating_label(user, media_type, value):
@@ -981,7 +1062,7 @@ def rating_model(ctx, media_type):
     if not rate_url and editable and _safe(media, "id"):
         rate_url = reverse(
             "update_media_score",
-            args=[_safe(item, "media_type"), _safe(media, "id")],
+            args=[_safe(_tracking_item(item, media), "media_type"), _safe(media, "id")],
         )
     if not rate_url and label is None:
         return None
@@ -998,7 +1079,7 @@ def rating_model(ctx, media_type):
     }
 
 
-def progress_changer_model(media, csrf_token=""):
+def progress_changer_model(media, csrf_token="", library_card=False):
     """Return the shared quick-progress control's props for one tracked row."""
     media_type = media.item.media_type
     percentage = bool(getattr(media, "progress_is_percentage", False))
@@ -1018,6 +1099,11 @@ def progress_changer_model(media, csrf_token=""):
         getattr(media, "progress", ""),
     )
     progress = getattr(media, "progress", 0) or 0
+    total = getattr(media, "aggregated_progress", None)
+    if media_type == MediaTypes.GAME.value and total is not None:
+        # A game tracked in several sessions shows its total playtime, not the
+        # latest session's; +/- still adjusts this entry.
+        value = app.helpers.minutes_to_hhmm(total)
     formatted_max = getattr(media, "formatted_max_progress", None) or str(max_progress)
     return {
         "value": str(value),
@@ -1030,10 +1116,288 @@ def progress_changer_model(media, csrf_token=""):
         "increaseLabel": str(_("Increase progress")),
         "url": reverse("progress_edit", args=[media_type, media.id]),
         "target": f"progress-{media_type}-{media.id}",
+        "status": str(
+            getattr(media, "aggregated_status", None) or getattr(media, "status", None) or ""
+        ),
+        "libraryCard": bool(library_card),
         "csrfToken": str(csrf_token or ""),
         "watchOperationId": (
             app_tags.watch_operation_id()
             if media_type in {MediaTypes.TV.value, MediaTypes.SEASON.value}
             else ""
         ),
+    }
+
+
+def list_card_model(custom_list, user, request=None, profile_username=None):
+    """Return a custom list as a card for the shared React card.
+
+    A list is not a media item, so the card is built from the list: its cover, a count line that
+    shows on hover like every card's subtitle, and, for the owner's own page, Pin to sidebar and Settings.
+    """
+    from django.middleware.csrf import get_token
+
+    href = reverse("list_detail", args=[custom_list.public_reference])
+    cached = getattr(custom_list, "cached_cover_url", None)
+    image = {"src": app_tags.image_url(cached) if cached else "", "fallback": "", "source": "primary"}
+    if not cached:
+        # A cold cover is found after the page renders; the card asks for it when it is on screen.
+        image["coverUrl"] = reverse("list_cover_image", args=[custom_list.id])
+    parts = []
+    count = custom_list.items_count
+    if count > 0:
+        text = ngettext("%(value_1)s item", "%(value_1)s items", count) % {"value_1": count}
+        percent = getattr(custom_list, "completion_percent", None)
+        if percent is not None:
+            text += " " + _("· %(value_1)s%% completed") % {"value_1": percent}
+        parts.append(text)
+    lines = [{"clamp": True, "dormant": False, "parts": [{"text": text}]} for text in parts]
+    if not profile_username:
+        role = getattr(custom_list, "role", None)
+        if role == "Viewer":
+            lines.append({"clamp": True, "dormant": False, "parts": [{"text": _("Shared with you · view only")}]})
+        elif role == "Collaborator":
+            lines.append({"clamp": True, "dormant": False, "parts": [{"text": _("Shared with you · can edit")}]})
+    chips = []
+    if custom_list.is_smart:
+        chips.append(
+            {
+                "kind": "text",
+                "position": "bottom-right",
+                "icon": file_icon("bolt"),
+                "title": _("Smart List"),
+                "color": "#facc15",
+            },
+        )
+    items = []
+    if not profile_username:
+        items.append(
+            {
+                "kind": "pin",
+                "tone": "indigo",
+                "title": _("Pin to sidebar"),
+                "titleActive": _("Unpin from sidebar"),
+                "icon": file_icon("pin"),
+                "pin": {
+                    "id": str(custom_list.pk),
+                    "name": custom_list.name,
+                    "url": href,
+                    "pinsUrl": reverse("sidebar_pins"),
+                },
+            },
+        )
+        if getattr(custom_list, "can_edit", False):
+            items.append(
+                {
+                    "kind": "modal",
+                    "modal": "list",
+                    "tone": "emerald",
+                    "title": _("Settings"),
+                    "icon": file_icon("ellipsis"),
+                    "url": reverse("list_edit_form", args=[custom_list.id]),
+                    "vals": {},
+                    "target": f"#list-edit-modal-{custom_list.id}",
+                },
+            )
+    return {
+        "mediaType": "list",
+        "shape": "landscape",
+        "aspectRatio": 1.5,
+        "video": False,
+        "publicView": False,
+        "recommend": False,
+        "bulkItemId": None,
+        "href": href,
+        "image": image,
+        "title": custom_list.name,
+        "altTitle": None,
+        "statusChip": None,
+        "cornerChips": chips,
+        "titleLinks": [],
+        "progressBar": None,
+        "lines": lines,
+        "actions": {
+            "href": href,
+            "items": items,
+            "ordering": None,
+            "modals": {},
+            "csrfToken": get_token(request) if request else "",
+            "clickable": bool(getattr(user, "clickable_media_cards", False)),
+        },
+        "quickStatus": None,
+        "cardKey": f"list-{custom_list.id}",
+    }
+
+
+def filmography_card_model(entry, user, source=None):
+    """Return a person's filmography entry (a plain dict) as a card for the shared React card.
+
+    The entry has no tracker row to act on, so the card links to the title and shows its
+    subtitle lines and the rating or watched-runtime chip; it has no hover actions.
+    """
+    from django.conf import settings
+
+    from users.card_metadata import card_lines
+
+    media_type = entry.get("media_type") or ""
+    tracked = entry.get("tracked_item")
+    if tracked:
+        href = app_tags.media_url(tracked)
+    else:
+        href = reverse(
+            "media_details",
+            kwargs={
+                "source": entry.get("source") or source,
+                "media_type": media_type,
+                "media_id": entry.get("media_id"),
+                "title": app_tags.slug(entry.get("title") or ""),
+            },
+        )
+    image = entry.get("image") or ""
+    if image == settings.IMG_NONE:
+        image = ""
+    corner = []
+    if entry.get("watched_person_runtime_display"):
+        corner.append({"kind": "runtime-top", "text": entry["watched_person_runtime_display"]})
+    elif entry.get("vote_average"):
+        corner.append({"kind": "runtime-top", "text": f"★ {entry['vote_average']:.1f}"})
+    lines = []
+    for lines_for in (card_lines(user, media_type, entry, entry), card_lines(user, "person", entry)):
+        lines.extend(
+            {
+                "clamp": True,
+                "dormant": bool(line.get("dormant")),
+                "parts": [
+                    {"text": part["text"], **({"score": True} if part.get("score") else {})}
+                    for part in line["parts"]
+                ],
+            }
+            for line in lines_for
+        )
+    return {
+        "mediaType": media_type,
+        "shape": "poster",
+        "video": False,
+        "publicView": False,
+        "recommend": False,
+        "bulkItemId": None,
+        "href": href,
+        "image": {"src": app_tags.image_url(image) if image else "", "fallback": "", "source": "primary"},
+        "title": entry.get("title") or "",
+        "altTitle": None,
+        "statusChip": None,
+        "cornerChips": corner,
+        "titleLinks": [],
+        "progressBar": None,
+        "lines": lines,
+        "actions": {"href": href, "items": [], "ordering": None, "modals": {}, "csrfToken": "",
+                    "clickable": bool(getattr(user, "clickable_media_cards", False))},
+        "quickStatus": None,
+        "cardKey": f"filmography-{media_type}-{entry.get('media_id')}",
+    }
+
+
+def music_tracker_card_model(kind, tracker, user, request=None):
+    """Return a library artist or album card for the shared React card.
+
+    Albums and artists have no ``Item`` row, so the card is built from the tracker and its
+    entity directly, in the same model shape ``card_model`` returns.
+    """
+    from django.conf import settings
+    from django.middleware.csrf import get_token
+
+    from users.card_metadata import card_lines
+
+    artist = kind == "artist"
+    entity = tracker.artist if artist else tracker.album
+    href = app_tags.music_artist_url(entity) if artist else app_tags.music_album_url(entity)
+    title = entity.name if artist else entity.title
+    image = entity.image if entity.image and entity.image != settings.IMG_NONE else ""
+    return_url = request.get_full_path() if request else ""
+    status = tracker.status
+    chip = {
+        "kind": "status-native",
+        "status": status,
+        "label": _("Status: %(value_1)s") % {"value_1": _(status)},
+        "colorClass": app_tags.status_color(status),
+    } if status else None
+    label = rating_label(user, MediaTypes.MUSIC.value, tracker.score)
+    try:
+        number = float(label) if label is not None else None
+    except ValueError:
+        number = None
+    rate_url = reverse("update_artist_score" if artist else "update_album_score", args=[entity.id])
+    items = [
+        {
+            "kind": "modal",
+            "modal": "track",
+            "tone": TONES["track"],
+            "title": _("Edit tracking"),
+            "icon": file_icon("edit"),
+            "url": reverse("artist_track_modal" if artist else "album_track_modal", args=[entity.id]),
+            "vals": {"return_url": return_url},
+            "target": f"#{kind}-track-modal-{entity.id}",
+        },
+        {
+            "kind": "link",
+            "tone": "emerald",
+            "title": _("View artist") if artist else _("View album"),
+            "icon": file_icon("person") if artist else type_icon("music"),
+            "href": href,
+        },
+        {
+            "kind": "link",
+            "tone": TONES["history"],
+            "title": _("View listening history"),
+            "icon": file_icon("history"),
+            "href": f"{reverse('history')}?{kind}={entity.id}",
+        },
+    ]
+    return {
+        "mediaType": MediaTypes.MUSIC.value,
+        "shape": "poster" if artist else "square",
+        "video": False,
+        "publicView": False,
+        "recommend": False,
+        "bulkItemId": None,
+        "href": href,
+        "image": {"src": app_tags.image_url(image) if image else "", "fallback": "", "source": "primary"},
+        "title": title,
+        "altTitle": None,
+        "statusChip": chip,
+        "cornerChips": [],
+        "titleLinks": [],
+        "progressBar": None,
+        "lines": [
+            {
+                "clamp": True,
+                "dormant": bool(line.get("dormant")),
+                "parts": [
+                    {"text": part["text"], **({"score": True} if part.get("score") else {})}
+                    for part in line["parts"]
+                ],
+            }
+            for line in card_lines(user, MediaTypes.MUSIC.value, entity, tracker)
+        ],
+        "actions": {
+            "href": href,
+            "items": items,
+            "ordering": None,
+            "modals": {},
+            "csrfToken": get_token(request) if request else "",
+            "clickable": bool(getattr(user, "clickable_media_cards", False)),
+        },
+        "quickStatus": None,
+        "cardKey": f"music-{kind}-{entity.id}",
+        "statusId": f"music-{kind}-status-{entity.id}",
+        "ratingId": f"music-{kind}-rating-{entity.id}",
+        "rating": {
+            "label": label,
+            "value": number,
+            "rateUrl": rate_url,
+            "scaleMax": app_tags.rating_scale_max(user),
+            "rateLabel": _("Rate"),
+        },
+        "ratingEditable": True,
+        "csrfToken": get_token(request) if request else "",
     }

@@ -120,7 +120,7 @@ def apply_fill(custom_list, user):
         .order_by("date_added", "id")
         .values_list("item_id", flat=True)[:TIER_BOARD_LIMIT],
     )
-    items = list(Item.objects.filter(id__in=unranked))
+    items = list(Item.objects.filter(id__in=unranked).select_related("floppy_identity"))
     _attach_media_with_aggregation(items, user)
 
     placements = []

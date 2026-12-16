@@ -45,7 +45,8 @@ class ListSharingTest(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Planning")
-        self.assertContains(response, "Shared with you · view only")
+        # The card reads this line from its JSON props, where the middle dot is escaped.
+        self.assertContains(response, "Shared with you \\u00b7 view only")
 
     def test_viewer_opens_the_list_without_edit_controls(self):
         """The detail page renders for a viewer without add or edit actions."""
@@ -56,7 +57,7 @@ class ListSharingTest(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Shared Movie")
-        self.assertNotContains(response, "Add New Item")
+        self.assertNotContains(response, "Add Item")
         self.assertNotContains(response, "Edit List")
 
     def test_viewer_cannot_change_list_membership(self):
@@ -138,7 +139,7 @@ class ListSharingTest(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Completed Smart Movie")
-        self.assertNotContains(response, "Add New Item")
+        self.assertNotContains(response, "Add Item")
 
 
 class UnlistedListTest(TestCase):

@@ -45,7 +45,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
-EXPO_DIR = ROOT / "native-proof"
+EXPO_DIR = ROOT / "expo"
 EXPO_EXPORT = ROOT / ".floppy" / "expo-search-preview"  # no-auth search preview route
 ISBN = "9780306406157"
 USER, PASSWORD = "review", "review-pass-12345"
@@ -120,20 +120,20 @@ def stop_floppy():
 
 
 def export_expo():
-    """Build the Expo search-preview web export (see native-proof/app/routes/search-preview.jsx)."""
+    """Build the Expo search-preview web export (see expo/app/routes/search-preview.jsx)."""
     subprocess.run(["npm", "run", "-s", "export:search-preview"], cwd=EXPO_DIR, check=True)
 
 
 def serve_proxy(floppy, port):
-    """Serve the Expo export at /static/native-proof/ and proxy the rest to Floppy."""
+    """Serve the Expo export at /static/expo/ and proxy the rest to Floppy."""
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
         def handle_any(self):
-            if self.path.startswith("/static/native-proof/"):
-                rel = self.path.split("?")[0].removeprefix("/static/native-proof/") or "index.html"
+            if self.path.startswith("/static/expo/"):
+                rel = self.path.split("?")[0].removeprefix("/static/expo/") or "index.html"
                 file = EXPO_EXPORT / rel
                 if file.is_file():
                     kind = {"html": "text/html", "js": "application/javascript",
@@ -255,7 +255,7 @@ def expo_cases(browser, proxy_base, out, results):
     page = context.new_page()
     for scope, want_camera in (("all", 1), ("book", 1), ("manga", 1), ("comic", 1),
                                ("comicissue", 1), ("movie", 0), ("game", 0)):
-        page.goto(f"{proxy_base}/static/native-proof/?type={scope}")
+        page.goto(f"{proxy_base}/static/expo/?type={scope}")
         page.wait_for_timeout(3500)
         state = search_state(page)
         shot = out / f"expo-web-{scope}-phone.png"
@@ -265,7 +265,7 @@ def expo_cases(browser, proxy_base, out, results):
             "state": state, "expected": {"camera": want_camera, "spinner": 0},
             "pass": state["camera"] == want_camera and state["spinner"] == 0,
         })
-    page.goto(f"{proxy_base}/static/native-proof/?type=all")
+    page.goto(f"{proxy_base}/static/expo/?type=all")
     page.wait_for_timeout(3000)
     page.get_by_label("Scan barcode").first.click()
     page.wait_for_timeout(1500)
@@ -329,12 +329,15 @@ def compare_existing(config_path):
         browser = playwright.chromium.launch()
         try:
             for size, viewport in config["viewports"].items():
-                context = browser.new_context(storage_state=config["storage_state"], viewport=viewport)
+                context = browser.new_context(storage_state=config.get("storage_state"), viewport=viewport)
                 for case in config["cases"]:
+                    if case.get("native_only"):
+                        continue
                     for side, base in config["bases"].items():
                         prior = next((r for r in previous if r["case"] == case["name"]
                                       and r["viewport"] == size and r["side"] == side), None)
                         if (prior and prior.get("file") and (out / prior["file"]).is_file()
+                                and prior.get("state", {}).get("controlsStyled") is True
                                 and prior.get("signed_in") and prior.get("status") == HTTPStatus.OK
                                 and case["id"] not in config.get("recapture", [])):
                             results.append(prior)
@@ -353,7 +356,7 @@ def compare_existing(config_path):
                                 page.locator(case["hover"]).first.hover(timeout=12000)
                             clicks = case.get("click", [])
                             if isinstance(clicks, dict):
-                                clicks = clicks.get(size, [])
+                                clicks = clicks.get(size, clicks.get(side, []))
                             if isinstance(clicks, str):
                                 clicks = [clicks]
                             for selector in clicks:
@@ -368,7 +371,9 @@ def compare_existing(config_path):
                             result["state"] = page.evaluate("""() => ({
                               title: document.title,
                               horizontalOverflow: document.documentElement.scrollWidth > innerWidth + 1,
-                              theme: document.documentElement.dataset.theme || null,
+                              controlsStyled: !document.querySelector('.ui-button') ||
+                                Boolean(getComputedStyle(document.querySelector('.ui-button')).getPropertyValue('--ui-action').trim()),
+                              theme: document.documentElement.dataset.theme || document.documentElement.className || null,
                               headings: [...document.querySelectorAll('h1,h2,h3')].filter(e => e.getBoundingClientRect().height).slice(0,15).map(e => e.textContent.trim()),
                               mountedIslands: document.querySelectorAll('[data-react-mounted="true"]').length
                             })""")
@@ -392,7 +397,7 @@ def compare_existing(config_path):
     sections = []
     for case in config["cases"]:
         rows = []
-        for size in config["viewports"]:
+        for size in (() if case.get("native_only") else config["viewports"]):
             panels = []
             for side in config["bases"]:
                 item = next(r for r in results if r["case"] == case["name"] and r["viewport"] == size and r["side"] == side)
@@ -405,20 +410,37 @@ def compare_existing(config_path):
                     flags.append(f'HTTP {item.get("status")}')
                 if item.get("state", {}).get("horizontalOverflow"):
                     flags.append("Horizontal overflow")
+                if item.get("state", {}).get("controlsStyled") is False:
+                    flags.append("Missing production button styles")
                 if item.get("errors"):
                     flags.append(f'{len(item["errors"])} browser errors')
                 panels.append(f'<figure><figcaption>{esc(config["labels"][side])} <small>{size}</small></figcaption>{picture}<p class="flags">{esc(" · ".join(flags))}</p></figure>')
             rows.append(f'<div class="pair" data-size="{size}">{"".join(panels)}</div>')
+        for device, frames in case.get("native_frames", {}).items():
+            panels = []
+            for side in config["bases"]:
+                frame = Path(config_path).parent / frames[side]
+                data = base64.b64encode(frame.read_bytes()).decode()
+                label = esc(f'{config["labels"][side]} · {device}')
+                panels.append(
+                    f'<figure><figcaption>{label}</figcaption>'
+                    f'<img loading="lazy" src="data:image/png;base64,{data}" alt="{label}"></figure>',
+                )
+            rows.append(f'<div class="pair">{"".join(panels)}</div>')
         choices = "".join(f'<option value="{v}" {"selected" if v == case.get("decision", "review") else ""}>{label}</option>' for v, label in [("review","Needs your decision"),("latest","Keep latest"),("branch","Keep branch"),("polish","Accept, polish later"),("neither","Neither / needs repair")])
         sections.append(f'<section id="{case["id"]}"><div class="section-head"><h2>{esc(case["name"])}</h2><select aria-label="Decision for {esc(case["name"])}" data-case="{case["id"]}">{choices}</select></div><p>{esc(case.get("note", ""))}</p><textarea aria-label="Notes for {esc(case["name"])}" data-notes="{case["id"]}" placeholder="Your notes"></textarea>{"".join(rows)}</section>')
     nav = "".join(f'<a href="#{case["id"]}">{esc(case["name"])}</a>' for case in config["cases"])
     summary = "".join(f"<li>{esc(line)}</li>" for line in config.get("summary", []))
-    (out / "report.html").write_text("""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PWA branch review</title>
+    (out / "report.html").write_text("""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Floppy UI comparison</title>
 <style>:root{color-scheme:dark}*{box-sizing:border-box}body{font:15px/1.5 system-ui;background:#111418;color:#e6eaf0;margin:0}header,main{max-width:1700px;margin:auto;padding:24px}header{border-bottom:1px solid #36404d}h1{margin:0;font-size:30px}h2{font-size:23px}p,li{max-width:1100px;color:#bac6d5}.toolbar{position:sticky;top:0;background:#1a2029;padding:12px 24px;display:flex;gap:12px;z-index:2;align-items:center;flex-wrap:wrap}button,select,textarea{font:inherit;color:inherit;background:#242e3b;border:1px solid #52647c;border-radius:7px;padding:8px}button{cursor:pointer}nav{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:20px}a{color:#8ac4ff}section{padding:24px 0;border-bottom:1px solid #36404d;scroll-margin-top:80px}.section-head{display:flex;gap:20px;align-items:center;justify-content:space-between}textarea{width:100%;height:55px;margin:0 0 14px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}.pair[data-size=phone]{max-width:850px;margin:0 auto}.pair[hidden]{display:none}figure{margin:0;min-width:0}figcaption{font-weight:600;margin:0 0 8px}small{color:#aab8c9;margin-left:12px}img{width:100%;height:auto;display:block;border:1px solid #465365}a:has(img){display:block}.flags{color:#ffbd80;font-size:13px}footer{padding:30px} @media(max-width:700px){header,main{padding:16px}.pair{grid-template-columns:1fr}.section-head{align-items:start;flex-direction:column;gap:0}}
-</style><header><h1>PWA: working latest vs Expo parity branch</h1><p>Visual decision review. Same signed-in account and database, matched viewport and route. Screenshots show the first viewport, not complete page or interaction coverage.</p><ul>""" + summary + "</ul><nav>" + nav + '</nav></header><div class="toolbar"><label>Viewport <select id="viewport"><option value="desktop">Desktop</option><option value="phone">Phone</option></select></label><button id="export">Download decisions</button><small>Choices stay in this browser. Screenshot links open full size.</small></div><main>' + "".join(sections) + """</main><footer>Browser runtime evidence only. These images do not verify native iOS or Android appearance or performance. See manifest.json for capture errors and states.</footer><script>
-const key='floppy-parity-review-v1:'+location.pathname;let state={};try{state=JSON.parse(localStorage.getItem(key)||'{}')}catch{};const controls=[...document.querySelectorAll('[data-case],[data-notes]')];for(const control of controls){const id=control.dataset.case||control.dataset.notes;const field=control.dataset.case?'decision':'notes';if(state[id]?.[field]!==undefined)control.value=state[id][field];control.addEventListener('input',()=>{state[id]??={};state[id][field]=control.value;try{localStorage.setItem(key,JSON.stringify(state))}catch{}})}function sizes(){document.querySelectorAll('.pair').forEach(e=>e.hidden=e.dataset.size!==document.getElementById('viewport').value)}document.getElementById('viewport').addEventListener('change',sizes);sizes();document.getElementById('export').onclick=()=>{const decisions={};for(const c of controls){const id=c.dataset.case||c.dataset.notes;decisions[id]??={};decisions[id][c.dataset.case?'decision':'notes']=c.value}const url=URL.createObjectURL(new Blob([JSON.stringify(decisions,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='pwa-review-decisions.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+</style><header><h1>Floppy UI comparison</h1><p>Select a browser viewport. Attached device frames stay visible for both sizes.</p><ul>""" + summary + "</ul><nav>" + nav + '</nav></header><div class="toolbar"><label>Viewport <select id="viewport"><option value="desktop">Desktop</option><option value="phone">Phone</option></select></label><button id="export">Download decisions</button><small>Choices stay in this browser. Screenshot links open full size.</small></div><main>' + "".join(sections) + """</main><footer>Browser captures document browser rendering only. Check device and pose labels for native evidence. See manifest.json for browser errors and states.</footer><script>
+const key='floppy-parity-review-v1:'+location.pathname;let state={};try{state=JSON.parse(localStorage.getItem(key)||'{}')}catch{};const controls=[...document.querySelectorAll('[data-case],[data-notes]')];for(const control of controls){const id=control.dataset.case||control.dataset.notes;const field=control.dataset.case?'decision':'notes';if(state[id]?.[field]!==undefined)control.value=state[id][field];control.addEventListener('input',()=>{state[id]??={};state[id][field]=control.value;try{localStorage.setItem(key,JSON.stringify(state))}catch{}})}function sizes(){document.querySelectorAll('.pair[data-size]').forEach(e=>e.hidden=e.dataset.size!==document.getElementById('viewport').value)}document.getElementById('viewport').addEventListener('change',sizes);sizes();document.getElementById('export').onclick=()=>{const decisions={};for(const c of controls){const id=c.dataset.case||c.dataset.notes;decisions[id]??={};decisions[id][c.dataset.case?'decision':'notes']=c.value}const url=URL.createObjectURL(new Blob([JSON.stringify(decisions,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='pwa-review-decisions.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 </script></html>""")
-    failed = [r for r in results if not r["file"] or r.get("status") != HTTPStatus.OK or not r.get("signed_in")]
+    failed = [
+        r for r in results
+        if not r["file"] or r.get("status") != HTTPStatus.OK or not r.get("signed_in")
+        or r.get("state", {}).get("controlsStyled") is False or r.get("errors")
+    ]
     print(f'{len(results)} captures, {len(failed)} failed -> {out / "report.html"}')
     return bool(failed)
 

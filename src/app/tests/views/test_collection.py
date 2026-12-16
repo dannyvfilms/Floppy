@@ -4,6 +4,7 @@ from django.test import Client, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from app.helpers import get_season_collection_stats
 from app.models import (
     TV,
     CollectionEntry,
@@ -19,6 +20,7 @@ from app.models import (
     Status,
     Video,
 )
+from app.services.floppy_identity import set_relationship
 from app.templatetags.app_tags import item_slot_id
 from app.tests.card_props import card_models
 from integrations.models import CollectionSourceState
@@ -91,6 +93,34 @@ class CollectionListViewTest(TestCase):
         self.assertEqual(item["card"]["statusChip"]["kind"], "status")
         self.assertEqual(item["card"]["rating"]["label"], "8.5")
         self.assertIn("actions", item["card"])
+
+    def test_browser_item_carries_its_collection_modal_url(self):
+        """Each browser item points at the media page's collection modal for its item."""
+        entry = CollectionEntry.objects.create(
+            user=self.user,
+            item=self.item,
+            media_type="Blu-ray",
+            resolution="1080p",
+        )
+        self.client.login(**self.credentials)
+
+        response = self.client.get(reverse("collection_list"))
+
+        item = response.context["collection_browser_props"]["items"][0]
+        self.assertEqual(item["id"], entry.id)
+        self.assertEqual(
+            item["modalUrl"],
+            reverse(
+                "collection_modal",
+                kwargs={
+                    "source": Sources.TMDB.value,
+                    "media_type": MediaTypes.MOVIE.value,
+                    "media_id": "1234",
+                },
+            ),
+        )
+        # The details href stays available as the secondary action.
+        self.assertTrue(item["href"])
 
     def test_table_layout_uses_the_shared_browser(self):
         """The shared browser owns the table and its paginated JSON pages."""
@@ -532,6 +562,48 @@ class CollectionAddViewTest(TestCase):
             title="Test Movie",
             image="http://example.com/image.jpg",
         )
+
+    def test_quick_add_and_status_reuse_the_viewers_linked_collection_copy(self):
+        peer = Item.objects.create(
+            source="tvdb", media_type="movie", media_id="1660", title="Alternate catalog",
+        )
+        copy = CollectionEntry.objects.create(user=self.user, item=self.item)
+        editor = get_user_model().objects.create_superuser("collection-catalog-editor")
+        set_relationship(editor, self.item.floppy_identity, peer.floppy_identity, "link", shared=True)
+
+        self.client.force_login(self.user)
+        status = reverse("collection_status_api", args=[peer.pk])
+        self.assertTrue(self.client.get(status).json()["has_collection_data"])
+        reply = self.client.post(
+            reverse("collection_quick_add", args=["tvdb", "movie", peer.media_id]),
+            headers={"HX-Request": "true"},
+        )
+        self.assertEqual(reply.json(), {"success": True, "created": False, "entry_id": copy.pk})
+        self.client.force_login(editor)
+        self.assertFalse(self.client.get(status).json()["has_collection_data"])
+
+    def test_collection_counts_linked_episode_across_provider_numbering(self):
+        season = Item.objects.create(
+            source="tmdb", media_id="555", media_type="season", season_number=1,
+        )
+        episode = Item.objects.create(
+            source="tmdb", media_id=season.media_id, media_type="episode",
+            season_number=1, episode_number=1,
+        )
+        peer = Item.objects.create(
+            source="tvdb", media_id="666", media_type="episode",
+            season_number=2, episode_number=3,
+        )
+        admin = get_user_model().objects.create_superuser("collection-episode-editor")
+        set_relationship(admin, episode.floppy_identity, peer.floppy_identity, "link", shared=True)
+        CollectionEntry.objects.create(user=self.user, item=peer, resolution="1080p")
+        CollectionEntry.objects.create(user=self.user, item=peer, resolution="2160p")
+
+        self.assertEqual(
+            get_season_collection_stats(self.user, season),
+            {"collected_episodes": 1, "total_episodes": 1},
+        )
+        self.assertEqual(get_season_collection_stats(admin, season)["collected_episodes"], 0)
 
     def test_collecting_a_video_lists_it_without_tracking_it(self):
         """A downloaded video can be collected; collecting never tracks it."""
@@ -1040,6 +1112,50 @@ class CollectionModalViewTest(TestCase):
         self.assertIsNone(response.context["entry"])
         self.assertEqual(response.context["existing_entries"].count(), 0)
 
+    def test_collection_modal_game_carries_custom_platform_options(self):
+        """A game's Platform picker gets the global known-platforms list."""
+        self.client.login(**self.credentials)
+        game = Item.objects.create(
+            media_id="game-7000",
+            source=Sources.IGDB.value,
+            media_type=MediaTypes.GAME.value,
+            title="Metal Slug 6",
+            image="http://example.com/game.jpg",
+            platforms=["PlayStation 5"],
+        )
+        Item.objects.create(
+            media_id="game-7001",
+            source=Sources.IGDB.value,
+            media_type=MediaTypes.GAME.value,
+            title="Another Game",
+            image="http://example.com/game2.jpg",
+            platforms=["Dreamcast"],
+        )
+        CollectionEntry.objects.create(
+            user=self.user, item=game, resolution="Dreamcast"
+        )
+
+        response = self.client.get(
+            reverse(
+                "collection_modal",
+                kwargs={
+                    "source": Sources.IGDB.value,
+                    "media_type": MediaTypes.GAME.value,
+                    "media_id": "game-7000",
+                },
+            ),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        options = response.context["form"].game_platform_options
+        self.assertIn("Dreamcast", options)
+        self.assertIn("PlayStation 5", options)
+        # First level keeps the title's own platforms; Custom carries the rest.
+        self.assertContains(response, '"customOptions"')
+        self.assertContains(response, "Dreamcast")
+        self.assertContains(response, "Search platforms")
+        self.assertContains(response, "Other Platforms")
+
     def test_collection_modal_existing_entry(self):
         """Test modal for existing entry list."""
         self.client.login(**self.credentials)
@@ -1066,6 +1182,67 @@ class CollectionModalViewTest(TestCase):
         self.assertEqual(response.context["entry"], entry)
         self.assertEqual(response.context["existing_entries"].count(), 1)
         self.assertFalse(response.context["form"].instance.pk)
+
+    def test_collection_modal_focuses_the_tapped_copy(self):
+        """entry_id marks that copy focused with its edit form open; others stay listed."""
+        self.client.login(**self.credentials)
+
+        first_entry = CollectionEntry.objects.create(
+            user=self.user,
+            item=self.item,
+            media_type="Blu-ray",
+            resolution="1080p",
+        )
+        second_entry = CollectionEntry.objects.create(
+            user=self.user,
+            item=self.item,
+            media_type="DVD",
+            resolution="480p",
+        )
+
+        response = self.client.get(
+            reverse(
+                "collection_modal",
+                kwargs={
+                    "source": Sources.TMDB.value,
+                    "media_type": MediaTypes.MOVIE.value,
+                    "media_id": "1234",
+                },
+            ),
+            {"entry_id": second_entry.id},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["focus_entry_id"], second_entry.id)
+        self.assertContains(response, 'data-collection-focused-entry="true"', count=1)
+        self.assertContains(
+            response,
+            f'data-collection-entry-id="{second_entry.id}"',
+        )
+        self.assertContains(response, "editing: true", count=1)
+        self.assertContains(response, f'id="collection-edit-form-{first_entry.id}"')
+
+    def test_collection_modal_embedded_omits_its_own_header(self):
+        """The Collection page hosts the dialog, so the fragment drops its title bar."""
+        self.client.login(**self.credentials)
+        url = reverse(
+            "collection_modal",
+            kwargs={
+                "source": Sources.TMDB.value,
+                "media_type": MediaTypes.MOVIE.value,
+                "media_id": "1234",
+            },
+        )
+
+        standalone = self.client.get(url)
+        embedded = self.client.get(url, {"embedded": "1"})
+
+        self.assertContains(standalone, 'class="bg-[var(--color-surface)] p-6 rounded-lg"')
+        self.assertContains(standalone, '@click="collectionOpen = false"')
+        self.assertNotContains(embedded, 'class="bg-[var(--color-surface)] p-6 rounded-lg"')
+        self.assertNotContains(embedded, '@click="collectionOpen = false"')
+        # The shared add/edit forms stay in both.
+        self.assertContains(embedded, 'id="collection-add-form"')
 
     def test_collection_modal_existing_entries_multiple(self):
         """Test modal renders all existing entries for the same item."""

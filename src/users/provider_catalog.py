@@ -14,6 +14,7 @@ IMPORTS = {
     "stremio": ("Stremio", "screen"),
     "audiobookshelf": ("Audiobookshelf", "books podcasts"),
     "kavita": ("Kavita", "reading"),
+    "bookorbit": ("BookOrbit", "reading"),
     "komga": ("Komga", "reading"),
     "storyteller": ("Storyteller", "reading"),
     "koreader": ("KOReader", "reading"),
@@ -23,6 +24,8 @@ IMPORTS = {
     "gpodder": ("GPodder", "podcasts"),
     "lastfm": ("Last.fm", "music"),
     "koito": ("Koito", "music"),
+    "listenbrainz": ("ListenBrainz", "music"),
+    "tautulli": ("Tautulli", "screen"),
     "trakt": ("Trakt", "screen"),
     "mdblist": ("MDBList", "screen"),
     "simkl": ("SIMKL", "screen anime_manga"),
@@ -42,6 +45,7 @@ IMPORTS = {
     "xbox": ("Xbox", "games"),
     "psn": ("PlayStation", "games"),
     "imdb": ("IMDb", "screen"),
+    "letterboxd": ("Letterboxd", "screen"),
     "tvtime": ("TV Time", "screen"),
     "wetrakr": ("WeTrakr", "screen"),
     "goodreads": ("Goodreads", "reading"),
@@ -51,6 +55,7 @@ IMPORTS = {
 }
 
 TRACKING = {
+    "tautulli": ("Tautulli", "screen"),
     "jellyfin": ("Jellyfin", "screen music"),
     "plex": ("Plex", "screen music"),
     "emby": ("Emby", "screen"),
@@ -65,9 +70,9 @@ TRACKING = {
 # These import actions require a user-supplied export and cannot recur.
 FILE_ONLY_IMPORTS = frozenset({
     "clz", "yamtrack_native", "hltb", "playnite", "grouvee", "imdb", "goodreads",
-    "storygraph", "youtube", "wetrakr", "tvtime",
+    "storygraph", "youtube", "tvtime", "listenbrainz", "letterboxd",
 })
-ONE_TIME_IMPORTS = FILE_ONLY_IMPORTS | {"mangabaka"}
+ONE_TIME_IMPORTS = FILE_ONLY_IMPORTS
 
 
 # Persisted setup is distinct from file input and from an enabled operation.
@@ -80,6 +85,7 @@ ACCOUNT_IMPORTS = frozenset(
         "audiobookshelf",
         "kavita",
         "komga",
+        "bookorbit",
         "storyteller",
         "koreader",
         "mylar",
@@ -89,9 +95,12 @@ ACCOUNT_IMPORTS = frozenset(
         "lastfm",
         "koito",
         "mdblist",
+        "tautulli",
         "mal",
+        "mangabaka",
         "xbox",
         "psn",
+        "youtube",
     }
 )
 TAB_ORDER = (
@@ -133,6 +142,7 @@ IMPORT_MEDIA = {
     "audiobookshelf": "book podcast",
     "kavita": "book comic manga",
     "komga": "book comic",
+    "bookorbit": "book comic",
     "storyteller": "book",
     "koreader": "book",
     "mylar": "comic",
@@ -141,6 +151,8 @@ IMPORT_MEDIA = {
     "gpodder": "podcast",
     "lastfm": "music",
     "koito": "music",
+    "listenbrainz": "music",
+    "tautulli": "movie tv",
     "trakt": "movie tv",
     "mdblist": "movie tv",
     "simkl": "movie tv anime",
@@ -156,6 +168,7 @@ IMPORT_MEDIA = {
     "xbox": "game",
     "psn": "game",
     "imdb": "movie tv",
+    "letterboxd": "movie",
     "tvtime": "movie tv",
     "wetrakr": "movie tv",
     "goodreads": "book",
@@ -165,6 +178,7 @@ IMPORT_MEDIA = {
     "yamtrack_native": "movie tv anime manga game boardgame book comic music podcast video",
 }
 TRACKING_MEDIA = {
+    "tautulli": "movie tv",
     "plex": "movie tv anime music book",
     "jellyfin": "movie tv anime music",
     "emby": "movie tv anime",
@@ -188,7 +202,9 @@ IMPORT_DESCRIPTIONS = {
     "gpodder": "Import podcast history from GPodder.",
     "lastfm": "Import listening history from Last.fm.",
     "koito": "Import listening history from a self-hosted Koito server.",
+    "listenbrainz": "Import listening history from a ListenBrainz export.",
     "trakt": "Import movies and TV shows from Trakt.",
+    "tautulli": "Import your Plex watch history from Tautulli.",
     "mdblist": "Import watch history and ratings from MDBList.",
     "simkl": "Import movies, TV shows and anime from Simkl.",
     "mal": "Import anime and manga from MyAnimeList.",
@@ -205,17 +221,20 @@ IMPORT_DESCRIPTIONS = {
     "xbox": "Sync played games and hours from Xbox.",
     "psn": "Sync played games and hours from PlayStation.",
     "imdb": "Import ratings from IMDB.",
+    "letterboxd": "Import watched films, diary entries, ratings, reviews, watchlist and lists from a Letterboxd data export.",
     "tvtime": "Import watch history from a TV Time data export.",
-    "wetrakr": "Import history, ratings, notes and lists from a WeTrakr data export.",
+    "wetrakr": "Import history, ratings, notes and lists from WeTrakr.",
     "goodreads": "Import a backup from Goodreads.",
     "hardcover": "Import an export from Hardcover.",
     "storygraph": "Import an export from StoryGraph.",
-    "youtube": "Import watch history from Google Takeout.",
+    "youtube": "Sync your watch history, or import it from Google Takeout.",
     "kavita": "Sync book, comic and manga reading progress from Kavita.",
     "komga": "Sync book and comic reading progress from Komga.",
+    "bookorbit": "Sync reading status, progress and ratings from BookOrbit.",
 }
 
 DESCRIPTIONS = {
+    "tautulli": "Import your Plex watch history from Tautulli and keep it up to date.",
     "playnite": "Import a Playnite library CSV backup.",
     "plex": "Import watch and listen history, receive playback events, and share webhook intake.",
     "jellyfin": "Import server history, receive playback events, and send watched state to your server.",
@@ -228,7 +247,7 @@ DESCRIPTIONS = {
     "musicbrainz": "Primary artist, album and track metadata for music.",
     "openlibrary": "Book search, editions and cover metadata.",
     "mangaupdates": "Manga catalog metadata from MangaUpdates.",
-    "youtube": "Video metadata and watch-history file imports.",
+    "youtube": "Video metadata, watch history sync and Takeout imports.",
 }
 
 # Short, action-oriented summaries for the provider directory cards.
@@ -249,12 +268,15 @@ CARD_DESCRIPTIONS = {
     "igdb": "Find game metadata and artwork.",
     "imdb": "Import your movie and TV ratings.",
     "jellyfin": "Import and track your plays.",
+    "letterboxd": "Import your film diary, ratings and lists.",
     "kapowarr": "Import comics from your collection.",
     "kavita": "Import your reading progress.",
     "kitsu": "Import anime and manga lists.",
     "kodi": "Track playback from your media player.",
     "koito": "Import music listening history.",
+    "listenbrainz": "Import listening history from a file.",
     "komga": "Import your reading progress.",
+    "bookorbit": "Import your reading progress.",
     "koreader": "Import your reading progress.",
     "lastfm": "Import listens and music data.",
     "libretro": "Find artwork for retro games.",
@@ -281,6 +303,7 @@ CARD_DESCRIPTIONS = {
     "steamgriddb": "Find game logos and backdrops.",
     "storygraph": "Import reading history from a file.",
     "storyteller": "Import your reading progress.",
+    "tautulli": "Import your Plex watch history.",
     "stremio": "Import and track watched titles.",
     "thegamesdb": "Find logos and artwork for games.",
     "tvdb": "Find TV and anime metadata.",
@@ -290,7 +313,7 @@ CARD_DESCRIPTIONS = {
     "wetrakr": "Import and sync your activity.",
     "xbox": "Import your games and played hours.",
     "yamtrack_native": "Import a library from CSV.",
-    "youtube": "Find videos and import history.",
+    "youtube": "Sync and import watch history.",
 }
 
 
@@ -348,7 +371,7 @@ def catalog():
     result["jellyfin"]["import"] = True
     for slug in ("jellyfin", "emby", "kodi", "plex"):
         result[slug]["sync"] = True
-    for slug in ("mal", "tmdb", "wetrakr"):
+    for slug in ("mal", "tmdb", "wetrakr", "simkl"):
         result[slug]["sync"] = True
     # Audiobookshelf supplies metadata for imported items, rather than acting as
     # the selectable search/default provider for books or podcasts.
@@ -402,6 +425,7 @@ def activity_sources(slug):
         "mal": {"myanimelist", "mal"},
         "jellyfin": {"jellyfin", "jellyfin_playback_reporting"},
         "yamtrack_native": {"yamtrack", "yamtrack_native"},
+        "youtube": {"youtube", "youtube_history", "youtube_takeout"},
     }.get(slug, {slug})
 
 
@@ -415,6 +439,7 @@ _ACCOUNT_PROVIDERS = frozenset(
         "audiobookshelf",
         "kavita",
         "komga",
+        "bookorbit",
         "storyteller",
         "koreader",
         "pocketcasts",
@@ -423,10 +448,13 @@ _ACCOUNT_PROVIDERS = frozenset(
         "koito",
         "mdblist",
         "mal",
+        "mangabaka",
+        "tautulli",
         "xbox",
         "psn",
         "tmdb",
         "wetrakr",
+        "youtube",
     }
 )
 _SERVER_PROVIDERS = frozenset({"radarr", "sonarr", "mylar", "kapowarr"})
@@ -444,13 +472,21 @@ def provider_state(provider, user):
         provider.get("credential") and credentials.is_configured(slug, user)
     )
     account = (
-        getattr(user, f"{slug}_account", None) if slug in _ACCOUNT_PROVIDERS else None
+        getattr(user, f"{slug}_account", None)
+        if slug in _ACCOUNT_PROVIDERS and slug != "jellyfin"
+        else None
     )
     servers = (
         list(getattr(user, f"{slug}_instances").all())
         if slug in _SERVER_PROVIDERS
         else []
     )
+    # Jellyfin may hold several connections (#2111). The first stands in where
+    # one account's options are summarized; push and pull options are per
+    # connection, and attention comes from any of them.
+    if slug == "jellyfin":
+        servers = list(user.jellyfin_accounts.all())
+        account = servers[0] if servers else None
     account_saved = bool(account or servers)
     attention = bool(
         getattr(account, "connection_broken", False)
@@ -509,7 +545,13 @@ def provider_state(provider, user):
             if account
             else "Needs setup"
         )
-    if slug in {"tmdb", "wetrakr"} and provider.get("sync"):
+    if slug in {"tmdb", "wetrakr", "simkl"} and provider.get("sync"):
+        sync_saved, sync_waiting = account_saved, awaiting_authorization
+        if slug == "simkl":
+            # SIMKL's import has no saved account; this is the sending login.
+            push_login = getattr(user, "simkl_account", None)
+            sync_saved = bool(push_login)
+            sync_waiting = bool(push_login and push_login.is_pending)
         bindings = user.sync_bindings.filter(
             client_kind=slug, status="active", kill_switch=False
         )
@@ -520,7 +562,7 @@ def provider_state(provider, user):
         )
         capabilities["sync"] = (
             ("Enabled" if enabled else "Not enabled")
-            if account_saved and not awaiting_authorization
+            if sync_saved and not sync_waiting
             else "Needs setup"
         )
     return {

@@ -38,6 +38,8 @@ import users
 from app.models.choices import MediaTypes, Sources, Status
 from app.models.discovery import ItemTag
 from app.models.item import Item
+from app.query_hints import off_index_int
+from app.title_sort import title_sort_expr
 from integrations.import_scope import ImportScopedQuerySet
 
 logger = logging.getLogger(__name__)
@@ -102,6 +104,23 @@ def _media_list_deferred_item_fields(*, needs_watch_providers):
     if needs_watch_providers:
         return _MEDIA_LIST_DEFERRED_ITEM_FIELDS
     return (*_MEDIA_LIST_DEFERRED_ITEM_FIELDS, "item__watch_providers")
+
+
+def _row_activity():
+    """Return SQL matching how _aggregate_item_data dates a duplicate entry."""
+    return Case(
+        When(end_date__isnull=False, then=F("end_date")),
+        # A dropped entry with no finish date happened when it started, not
+        # when it was typed in.
+        When(
+            status=Status.DROPPED.value,
+            start_date__isnull=False,
+            then=F("start_date"),
+        ),
+        When(progressed_at__isnull=False, then=F("progressed_at")),
+        default=F("created_at"),
+        output_field=models.DateTimeField(),
+    )
 
 
 # Exactly what _aggregate_item_data reads off a duplicate entry. "item" is the
@@ -172,6 +191,55 @@ def _filter_queryset_by_item_json_array_ci(
         return queryset
     return queryset.filter(
         item_id__in=item_ids_with_json_array_value_ci(item_json_field, normalized_target),
+    )
+
+
+TITLE_FILTER_LOOKUPS = {
+    "contains": "icontains",
+    "not_contains": "icontains",
+    "is": "iexact",
+    "is_not": "iexact",
+    "starts_with": "istartswith",
+    "ends_with": "iendswith",
+}
+
+
+def title_filter_q(title, mode, prefix=""):
+    """Apply a case-insensitive comparison to the item's title."""
+    if not title:
+        return Q()
+    match = Q(**{f"{prefix}title__{TITLE_FILTER_LOOKUPS.get(mode, 'icontains')}": title})
+    return ~match if mode in {"not_contains", "is_not"} else match
+
+
+def release_year_q(year, prefix=""):
+    """Return the condition for an item released in ``year`` (or "unknown").
+
+    A season stored without its own date reads as the year of its earliest
+    dated episode, as its card already does (``release_years.py``), so the
+    filter matches what the card shows. ``prefix`` is ``"item__"`` on tracker rows.
+    """
+    dated = Q(**{f"{prefix}release_datetime__isnull": False})
+    season = Q(**{f"{prefix}media_type": MediaTypes.SEASON.value})
+
+    def episodes(**lookups):
+        return Item.objects.filter(
+            media_type=MediaTypes.EPISODE.value,
+            media_id=OuterRef(f"{prefix}media_id"),
+            source=OuterRef(f"{prefix}source"),
+            season_number=OuterRef(f"{prefix}season_number"),
+            **lookups,
+        )
+
+    undated_season = season & ~dated
+    if year == "unknown":
+        return ~dated & ~(
+            undated_season & Exists(episodes(release_datetime__isnull=False))
+        )
+    return Q(**{f"{prefix}release_datetime__year": year}) | (
+        undated_season
+        & Exists(episodes(release_datetime__year=year))
+        & ~Exists(episodes(release_datetime__year__lt=year))
     )
 
 
@@ -459,7 +527,8 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         from app.library_query.alphabet import initial_condition
 
         queryset = queryset.filter(
-            initial_condition(filters.get("initial"), user, prefix="item__")
+            initial_condition(filters.get("initial"), user, prefix="item__"),
+            title_filter_q(filters.get("title"), filters.get("title_mode"), prefix="item__"),
         )
 
         genre = str(filters.get("genre") or "").strip()
@@ -481,10 +550,10 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         if year:
             normalized_year = _normalize_media_list_filter_value(year)
             if normalized_year == "unknown":
-                queryset = queryset.filter(item__release_datetime__isnull=True)
+                queryset = queryset.filter(release_year_q("unknown", "item__"))
             else:
                 with contextlib.suppress(TypeError, ValueError):
-                    queryset = queryset.filter(item__release_datetime__year=int(year))
+                    queryset = queryset.filter(release_year_q(int(year), "item__"))
 
         completed_date_from = _normalize_completed_date_filter(
             filters.get("completed_date_from"),
@@ -775,12 +844,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         # status is selected, it refers to the latest aggregated activity,
         # not merely to the existence of an older row in that status.
         if status_filters:
-            activity = Case(
-                When(end_date__isnull=False, then=F("end_date")),
-                When(progressed_at__isnull=False, then=F("progressed_at")),
-                default=F("created_at"),
-                output_field=models.DateTimeField(),
-            )
+            activity = _row_activity()
             latest_status = (
                 model.objects.filter(item_id=OuterRef("item_id"), user=user.id)
                 .annotate(_activity=activity)
@@ -811,9 +875,11 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             "languages",
             "platforms",
             "format",
+            "video_format",
             "authors",
             "source",
             "status",
+            "runtime_minutes",
         ]
         # watch_providers holds TMDB's availability for every region it knows
         # -- around 139 of them, and roughly 146 KiB per item. The filter menu
@@ -884,12 +950,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             inner = base.order_by().values("item_id").annotate(agg=expr)
             return Subquery(inner.values("agg")[:1])
         if sort_key == "score":
-            activity = Case(
-                When(end_date__isnull=False, then=F("end_date")),
-                When(progressed_at__isnull=False, then=F("progressed_at")),
-                default=F("created_at"),
-                output_field=models.DateTimeField(),
-            )
+            activity = _row_activity()
             inner = (
                 base.filter(score__isnull=False)
                 .annotate(activity=activity)
@@ -953,12 +1014,12 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                 .filter(row_count__gt=1)
                 .values_list("item_id", flat=True),
             )
+            columns = _aggregation_projection(model)
             all_media = (
                 model.objects.filter(
                     user=user.id,
                     item_id__in=duplicate_item_ids,
                 )
-                .only(*_aggregation_projection(model))
                 # Media's default ordering is ["user", "item", "-created_at"],
                 # which makes the database join users_user and app_item purely
                 # to sort a result set that is about to be grouped into a dict
@@ -970,6 +1031,17 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                 # identical grouping, without the joins or the sort.
                 .order_by("-created_at")
             )
+            if len(columns) == len(_AGGREGATION_FIELDS):
+                # Plain rows when every field is a column: building a model per
+                # entry (field tracker, deferred-field checks) was 8 of the 10
+                # CPU seconds of a "Last Watched" shelf over 35,000 plays.
+                all_media = all_media.values_list(
+                    *("item_id" if name == "item" else name for name in columns),
+                    named=True,
+                )
+            else:
+                # TV and Season derive progress and dates from episodes.
+                all_media = all_media.only(*columns)
 
             # Group media by item_id
             media_by_item = {}
@@ -1059,27 +1131,21 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         latest_rating_activity = None
 
         for entry in all_media_entries:
-            if entry.score is not None:
-                # Determine the most recent activity for this entry
-                entry_activity = None
-                if entry.end_date:
-                    entry_activity = entry.end_date
-                elif entry.progressed_at:
-                    entry_activity = entry.progressed_at
-                else:
-                    entry_activity = entry.created_at
+            # Mirrors _row_activity.
+            dropped_at = (
+                entry.start_date if entry.status == Status.DROPPED.value else None
+            )
+            entry_activity = (
+                entry.end_date or dropped_at or entry.progressed_at or entry.created_at
+            )
 
-                # If this entry has more recent activity, use its rating
-                if (
-                    latest_rating_activity is None
-                    or entry_activity > latest_rating_activity
-                ):
-                    latest_rating_activity = entry_activity
-                    latest_rating = entry.score
-            else:
-                entry_activity = (
-                    entry.end_date or entry.progressed_at or entry.created_at
-                )
+            # If this entry has more recent activity, use its rating
+            if entry.score is not None and (
+                latest_rating_activity is None
+                or entry_activity > latest_rating_activity
+            ):
+                latest_rating_activity = entry_activity
+                latest_rating = entry.score
 
             if entry_activity and (
                 latest_status_activity is None
@@ -1469,12 +1535,30 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                 for coordinate in eligible
                 if is_released_datetime(episodes[coordinate]["air_date"], now)
             ]
-            # Preserve the model's paused/planning-season policy when it found
-            # a tracked target; an earlier untracked season still takes priority.
+            # The latest eligible release, taken before the watch-order
+            # selection below narrows ``released`` to the next episode: a
+            # show several episodes behind still surfaces on its newest
+            # episode (activity_or_release).
+            latest_eligible_release_date = max(
+                (episodes[coordinate]["air_date"] for coordinate in released),
+                default=None,
+            )
+            # An explicitly started season takes priority over unstarted
+            # seasons. Otherwise preserve chronological continuation.
             if target:
-                coordinate = (target[0].item.season_number, target[1])
+                season, episode_number = target
+                coordinate = (season.item.season_number, episode_number)
                 if coordinate in released:
-                    released = [coordinate] + [c for c in released if c[0] not in seasons]
+                    if season.status != Status.PAUSED.value and (
+                        season.status == Status.IN_PROGRESS.value
+                        or season.progress > 0
+                        or season.is_rewatching
+                    ):
+                        released = [coordinate]
+                    else:
+                        released = [coordinate] + [
+                            c for c in released if c[0] not in seasons
+                        ]
             coordinate = min(released, default=None)
             if coordinate is None:
                 coordinate = min(
@@ -1491,6 +1575,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                 "released": bool(released),
                 "days_until": None,
                 "last_air_date": max(last_dates, default=None),
+                "latest_eligible_release_date": latest_eligible_release_date,
             }
             if coordinate:
                 record = episodes[coordinate]
@@ -1508,6 +1593,210 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                         timezone.localdate(record["air_date"]) - today
                     ).days
             media.next_episode_queue = projection
+
+    def _latest_released_season_values(self, medias, now):
+        """Return ``{id(media): latest eligible released episode date}`` for seasons.
+
+        Eligibility mirrors ``attach_episode_queue``: the season is not
+        dropped, the episode sits past the season's progress in its current
+        pass, its date (calendar merged with the catalogue, the earlier date
+        winning per episode) has been released, and the catalogue row belongs
+        to the show's active episode order.
+        """
+        from events.models import SentinelDatetime, is_released_datetime
+
+        values = {}
+        # One bulk read of each show's active episode order, by tracker id.
+        tv_ids = {media.related_tv_id for media in medias if getattr(media, "related_tv_id", None)}
+        active_order = {}
+        if tv_ids:
+            tv_model = apps.get_model("app", "tv")
+            active_order = dict(
+                tv_model.objects.filter(pk__in=tv_ids).values_list(
+                    "pk", "active_episode_order_id"
+                )
+            )
+
+        def key_for(media):
+            item = media.item
+            return (
+                item.media_id,
+                item.source,
+                active_order.get(getattr(media, "related_tv_id", None)),
+                item.season_number,
+            )
+
+        wanted = {key_for(media) for media in medias}
+        media_ids = sorted({key[0] for key in wanted})
+        season_numbers = sorted({key[3] for key in wanted if key[3]})
+        sources = {key[1] for key in wanted}
+        records = {key: {} for key in wanted}
+        for start in range(0, len(media_ids), 500):
+            chunk = media_ids[start : start + 500]
+            for content_number, when, media_id, source, season_number in (
+                events.models.Event.objects.filter(
+                    item__media_id__in=chunk,
+                    item__source__in=sources,
+                    item__media_type=MediaTypes.SEASON.value,
+                    item__season_number__in=season_numbers,
+                    content_number__isnull=False,
+                ).values_list(
+                    "content_number",
+                    "datetime",
+                    "item__media_id",
+                    "item__source",
+                    "item__season_number",
+                )
+            ):
+                if not when or not MIN_PLAUSIBLE_YEAR <= when.year < SentinelDatetime.YEAR:
+                    continue
+                for key in wanted:
+                    if key[:2] == (media_id, source) and key[3] == season_number:
+                        records[key][content_number] = when
+            for media_id, source, order_id, season_number, episode_number, date in (
+                Item.objects.filter(
+                    media_id__in=chunk,
+                    source__in=sources,
+                    media_type=MediaTypes.EPISODE.value,
+                    library_media_type=MediaTypes.EPISODE.value,
+                    season_number__in=season_numbers,
+                    episode_number__isnull=False,
+                ).values_list(
+                    "media_id",
+                    "source",
+                    "episode_order_id",
+                    "season_number",
+                    "episode_number",
+                    "release_datetime",
+                )
+            ):
+                key = (media_id, source, order_id, season_number)
+                if key not in records:
+                    continue
+                if date and MIN_PLAUSIBLE_YEAR <= date.year < SentinelDatetime.YEAR:
+                    current = records[key].get(episode_number)
+                    records[key][episode_number] = (
+                        min(filter(None, (current, date))) if current else date
+                    )
+                else:
+                    records[key].setdefault(episode_number, None)
+
+        for media in medias:
+            if getattr(media, "status", None) == Status.DROPPED.value:
+                values[id(media)] = None
+                continue
+            progress = getattr(media, "aggregated_progress", None)
+            if progress is None:
+                progress = getattr(media, "progress", 0) or 0
+            try:
+                progress = int(progress)
+            except (TypeError, ValueError):
+                progress = 0
+            dates = [
+                date
+                for number, date in records.get(key_for(media), {}).items()
+                if number > progress and is_released_datetime(date, now)
+            ]
+            values[id(media)] = max(dates, default=None)
+        return values
+
+    def activity_or_release_values(self, medias):
+        """Return each media's Activity & Releases value, in order.
+
+        The value is the most recent of the media's last activity (the Last
+        Watched definition: aggregated last watched, else its end date, else
+        its progress time unless completed) and its latest eligible release
+        that has already occurred. For a show that is the latest released
+        episode past its watch progress (``attach_episode_queue``'s eligible
+        set, dropped seasons excluded); for a season, the same within the
+        season; for anything else, the item's own release date. Future and
+        implausible dates never count, and generic metadata writes are not
+        activity. The result is ``None`` when neither side is known.
+        """
+        from app.helpers import progress_activity
+        from events.models import is_released_datetime
+
+        def as_datetime(value):
+            if isinstance(value, datetime.datetime):
+                return value
+            if isinstance(value, datetime.date):
+                return datetime.datetime(
+                    value.year, value.month, value.day, tzinfo=datetime.UTC
+                )
+            return None
+
+        medias = list(medias)
+        now = timezone.now()
+        shows = [
+            media
+            for media in medias
+            if media is not None
+            and hasattr(media, "seasons")
+            and hasattr(media, "active_episode_order_id")
+            and hasattr(media, "next_episode_target")
+        ]
+        show_ids = {id(media) for media in shows}
+        if shows:
+            self.attach_episode_queue(shows)
+        seasons = [
+            media
+            for media in medias
+            if media is not None
+            and getattr(getattr(media, "item", None), "media_type", None)
+            == MediaTypes.SEASON.value
+        ]
+        season_dates = self._latest_released_season_values(seasons, now) if seasons else {}
+
+        values = []
+        for media in medias:
+            if media is None:
+                values.append(None)
+                continue
+            activity = as_datetime(
+                getattr(media, "aggregated_last_watched", None)
+                or getattr(media, "end_date", None)
+                or progress_activity(media)
+            )
+            item = getattr(media, "item", None)
+            release = None
+            if id(media) in show_ids:
+                release = as_datetime(
+                    (media.next_episode_queue or {}).get("latest_eligible_release_date")
+                )
+            elif item is not None and item.media_type == MediaTypes.SEASON.value:
+                release = as_datetime(season_dates.get(id(media)))
+            elif item is not None:
+                candidate = as_datetime(getattr(item, "release_datetime", None))
+                if (
+                    candidate is not None
+                    and candidate.year >= MIN_PLAUSIBLE_YEAR
+                    and is_released_datetime(candidate, now)
+                ):
+                    release = candidate
+            values.append(max(filter(None, (activity, release)), default=None))
+        return values
+
+    def _sort_media_items_by_activity_or_release(self, media_items, direction):
+        """Sort media by ``activity_or_release_values``, missing dates last."""
+        media_items = list(media_items)
+        values = self.activity_or_release_values(media_items)
+        with_values = []
+        without_values = []
+        for media, value in zip(media_items, values, strict=True):
+            if value is not None:
+                with_values.append((media, value))
+            else:
+                without_values.append(media)
+
+        def title(media):
+            return (getattr(getattr(media, "item", None), "title", "") or "").lower()
+
+        with_values.sort(
+            key=lambda entry: (entry[1], title(entry[0])),
+            reverse=direction == "desc",
+        )
+        without_values.sort(key=title)
+        return [media for media, _value in with_values] + without_values
 
     def _next_episode_air_date_value(self, media):
         """Return the air datetime for the next episode in watch order."""
@@ -1848,6 +2137,11 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                 list(queryset), direction
             )
 
+        if sort_filter == "activity_or_release":
+            return self._sort_media_items_by_activity_or_release(
+                list(queryset), direction
+            )
+
         # Handle progress sorting specially to use aggregated progress
         if sort_filter in ("progress", "plays"):
             # Since we're now sorting after aggregation, we can use the aggregated_progress attribute
@@ -1919,7 +2213,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         if sort_filter in item_fields:
             if sort_filter == "title":
                 # Case-insensitive title sorting
-                expr = models.functions.Lower("item__title")
+                expr = title_sort_expr("item__title")
                 order = expr.asc() if direction == "asc" else expr.desc()
                 return queryset.order_by(order)
             # Default sorting for other Item fields
@@ -2756,12 +3050,16 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         def annotate_from_season_lookup(season):
             item = season.item
             try:
-                season_metadata = services.get_media_metadata(
-                    MediaTypes.SEASON.value,
-                    item.media_id,
-                    item.source,
-                    [item.season_number],
-                )
+                # Season lists render while the viewer waits. Cap the provider
+                # wait and let a timeout trip the circuit breaker so the rest
+                # of the list falls back to stored counts quickly (#2273).
+                with services.interactive_request_scope():
+                    season_metadata = services.get_media_metadata(
+                        MediaTypes.SEASON.value,
+                        item.media_id,
+                        item.source,
+                        [item.season_number],
+                    )
             except Exception:
                 fallback.append(season)
                 return
@@ -2785,12 +3083,13 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                 continue
             season_numbers = sorted({season.item.season_number for season in seasons})
             try:
-                bundle = services.get_media_metadata(
-                    "tv_with_seasons",
-                    media_id,
-                    source,
-                    season_numbers,
-                )
+                with services.interactive_request_scope():
+                    bundle = services.get_media_metadata(
+                        "tv_with_seasons",
+                        media_id,
+                        source,
+                        season_numbers,
+                    )
             except Exception:
                 cache.set(failed_key, True, SEASON_MAX_PROGRESS_RETRY_SECONDS)
                 fallback.extend(seasons)
@@ -3093,6 +3392,22 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
                 **other_params,
             )
 
+        # The other user-scoped types had the same planner mistake (50 MB read
+        # to find one game among 1,600). Adding 0 to user_id keeps SQLite off
+        # the user index, so the item subquery drives. One query, because list
+        # pages call this once per row. Episodes are scoped through their season.
+        if "user" in params:
+            item_queryset = apps.get_model("app", "Item").objects.filter(
+                **{
+                    key.removeprefix("item__"): value
+                    for key, value in params.items()
+                    if key.startswith("item__")
+                },
+            )
+            return model.objects.alias(
+                seek_user=off_index_int("user_id"),
+            ).filter(seek_user=user.id, item_id__in=item_queryset.values("id"))
+
         queryset = model.objects.filter(**params)
 
         # FORK: bucket-aware scoping, mirrors api.helpers.resolve_item_queryset —
@@ -3125,6 +3440,7 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
         episode_number=None,
         library_media_type=None,
         annotate_progress=True,
+        item_id=None,
     ):
         """Filter user media object with prefetch_related applied."""
         queryset = self.filter_media(
@@ -3136,6 +3452,8 @@ class MediaManager(models.Manager.from_queryset(ImportScopedQuerySet)):
             episode_number,
             library_media_type,
         )
+        if item_id is not None:
+            queryset = queryset.filter(item_id=item_id)
         queryset = self._apply_prefetch_related(queryset, media_type)
         queryset = queryset.select_related("item")
         if annotate_progress:

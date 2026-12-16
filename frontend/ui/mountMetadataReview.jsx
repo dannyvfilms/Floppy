@@ -1,59 +1,48 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { View } from 'react-native';
 import { mountRoot } from '../settings/root';
 import {
   EpisodeOrdering,
+  FloppyIdentityControls,
   MetadataMatchResults,
   TvProviderSwitch,
 } from './MetadataReview';
+import { MetadataSection } from './MetadataPanel';
 import { rootStyle } from './rootStyle.web';
+import { copyText } from './clipboard.web';
+import { metadataFieldRequest } from './floppyIdentity';
+import { linkRequest, readThemePalette, submitNativeForm } from '../providers/transport.web';
 
 function readPalette() {
   const css = rootStyle();
   const token = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
   return {
+    ...readThemePalette(),
     background: token('--color-page-bg', '#18181b'),
-    surface: token('--color-surface', '#27272a'),
-    surfaceStrong: token('--color-surface-strong', '#3f3f46'),
-    surfaceMuted: token('--color-surface-muted', '#52525b'),
-    border: token('--color-surface-border', '#3f3f46'),
-    text: token('--color-text', '#fafafa'),
-    textSecondary: token('--color-text-secondary', '#d4d4d8'),
-    textMuted: token('--color-text-muted', '#a1a1aa'),
-    accent: token('--color-accent', '#6366f1'),
-    accentStrong: token('--color-accent-strong', '#4f46e5'),
-    accentText: token('--color-accent-contrast', '#ffffff'),
-    success: token('--color-status-clean', '#34d399'),
     successSoft: 'rgba(52, 211, 153, 0.2)',
-    warning: token('--color-warning', '#fbbf24'),
     warningSoft: 'rgba(251, 191, 36, 0.2)',
     accentSoft: 'rgba(99, 102, 241, 0.2)',
-    danger: token('--color-danger', '#f87171'),
     dangerSoft: 'rgba(248, 113, 113, 0.2)',
     radius: 8,
-    focusStyle: {},
   };
 }
 
-function submitForm(action, csrf, fields) {
-  const form = document.createElement('form');
-  form.method = 'post';
-  form.action = action;
-  form.style.display = 'none';
-  const add = (name, value) => {
-    const input = document.createElement('input');
-    input.type = 'hidden';
-    input.name = name;
-    input.value = value;
-    form.append(input);
-  };
-  add('csrfmiddlewaretoken', csrf || '');
-  Object.entries(fields).forEach(([name, value]) => {
-    (Array.isArray(value) ? value : [value]).forEach(item => {
-      if (item !== undefined && item !== null) add(name, item);
+function useLivePalette() {
+  const [palette, setPalette] = useState(readPalette);
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return undefined;
+    const observer = new MutationObserver(() => setPalette(readPalette()));
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class', 'style', 'data-theme'],
     });
-  });
-  document.body.append(form);
-  form.submit();
+    return () => observer.disconnect();
+  }, []);
+  return palette;
+}
+
+function submitForm(action, csrf, fields) {
+  return submitNativeForm({ action, csrf, values: fields });
 }
 
 function navigate(url) {
@@ -61,7 +50,7 @@ function navigate(url) {
 }
 
 function EpisodeOrderingAdapter({ props }) {
-  const [palette] = useState(readPalette);
+  const palette = useLivePalette();
 
   function review(choice) {
     submitForm(props.actions.review, props.csrf, {
@@ -75,13 +64,10 @@ function EpisodeOrderingAdapter({ props }) {
   }
 
   function apply({ orderId, token, rows }) {
-    const fields = { action: 'apply', order_id: orderId, token };
-    rows.forEach(row => {
-      fields[`episodes_${row.id}`] = row.selected;
-      fields[`combine_${row.id}`] = row.combine;
-      if (row.archive) fields[`archive_${row.id}`] = 'on';
+    // One JSON field: per-viewing fields put a long series over Django's field limit.
+    submitForm(props.actions.apply, props.csrf, {
+      action: 'apply', order_id: orderId, token, rows: JSON.stringify(rows),
     });
-    submitForm(props.actions.apply, props.csrf, fields);
   }
 
   return <EpisodeOrdering
@@ -96,18 +82,20 @@ function EpisodeOrderingAdapter({ props }) {
 }
 
 function TvProviderSwitchAdapter({ props }) {
-  const [palette] = useState(readPalette);
+  const palette = useLivePalette();
   return <TvProviderSwitch
     model={props.model}
     labels={props.labels}
     palette={palette}
-    onMove={() => submitForm(props.actions.move, props.csrf, {})}
+    onMove={() => submitForm(props.actions.move, props.csrf, {
+      switch_revision: props.model.switchRevision,
+    })}
     onCancel={() => navigate(props.model?.cancelUrl)}
     onBack={() => navigate(props.model?.backUrl)} />;
 }
 
 function MetadataMatchResultsAdapter({ host, props }) {
-  const [palette] = useState(readPalette);
+  const palette = useLivePalette();
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
 
@@ -154,6 +142,25 @@ export function mountEpisodeOrdering(host, props) {
   return mountRoot(host, <EpisodeOrderingAdapter props={props} />);
 }
 
+function FloppyIdentityAdapter({ model, props }) {
+  const palette = useLivePalette();
+  return <FloppyIdentityControls model={model} palette={palette} variant="web" onCopy={copyText}
+    linkProps={url => ({ href: url })} onOpen={navigate}
+    onSaveField={async (field, value) => {
+      const req = metadataFieldRequest(model.metadata_field_url_template, field, value);
+      if (!req) throw new Error('Invalid metadata field action.');
+      await linkRequest({ url: req.path, method: req.method, csrf: props.csrf, values: req.body });
+      window.location.reload();
+    }}
+    onAction={(command, payload) => submitForm(props.action, props.csrf, { ...payload, action: command, intent: props.token })} />;
+}
+
+export function mountFloppyIdentity(host, props) {
+  const model = { ...props.model };
+  if (model.canonical_url) model.canonical_url = new URL(model.canonical_url, window.location.origin).href;
+  return mountRoot(host, <FloppyIdentityAdapter model={model} props={props} />);
+}
+
 export function mountTvProviderSwitch(host, props) {
   return mountRoot(host, <TvProviderSwitchAdapter props={props} />);
 }
@@ -162,3 +169,51 @@ export function mountMetadataMatchResults(host, props) {
   return mountRoot(host, <MetadataMatchResultsAdapter host={host} props={props} />);
 }
 
+function MetadataSectionAdapter({ host, props }) {
+  const palette = useLivePalette();
+  const { model } = props;
+  const [values, setValues] = useState(() => Object.fromEntries((model.rows || [])
+    .filter(row => row.name).map(row => [row.name, row.value ?? ''])));
+  const [query, setQuery] = useState('');
+  const [busy, setBusy] = useState(false);
+  const results = useRef(null);
+  const timer = useRef(null);
+
+  // With no Save button of its own, the value travels with the General tab's form.
+  useEffect(() => {
+    if (!model.formId) return undefined;
+    const inputs = Object.entries(values).map(([name, value]) => {
+      const input = Object.assign(document.createElement('input'), { type: 'hidden', name, value });
+      input.setAttribute('form', model.formId);
+      host.after(input);
+      return input;
+    });
+    return () => inputs.forEach(input => input.remove());
+  }, [host, model.formId, values]);
+
+  function search(text) {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      if (!results.current) return;
+      const url = new URL(model.search.url, window.location.origin);
+      url.searchParams.set('q', text);
+      window.htmx?.ajax('GET', url.pathname + url.search, { target: results.current, swap: 'innerHTML' });
+    }, 400);
+  }
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  return <MetadataSection model={model} palette={palette} variant="web" values={values} busy={busy}
+    onChange={(name, value) => setValues(current => ({ ...current, [name]: value }))}
+    onSubmit={() => {
+      setBusy(true);
+      submitForm(model.submit.action, props.csrf, { ...model.submit.values, ...values });
+    }}
+    linkProps={href => ({ href })} query={query}
+    onQuery={text => { setQuery(text); search(text); }}
+    onSearchFocus={model.search?.onFocus ? () => search(query) : undefined}
+    results={model.search ? <View ref={results} nativeID={model.search.resultsId} /> : null} />;
+}
+
+export function mountMetadataSection(host, props) {
+  return mountRoot(host, <MetadataSectionAdapter host={host} props={props} />);
+}

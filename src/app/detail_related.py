@@ -13,7 +13,14 @@ logger = logging.getLogger(__name__)
 
 
 def enrich_detail_seasons(
-    media_metadata, *, media_id, source, user, detail_item, render_secondary_only
+    media_metadata,
+    *,
+    media_id,
+    source,
+    user,
+    detail_item,
+    render_secondary_only,
+    language=None,
 ):
     """Enrich season metadata in place; defer provider card fetches to the fragment."""
     details = media_metadata.get("details")
@@ -38,9 +45,8 @@ def enrich_detail_seasons(
                 media_id,
                 source,
                 [0],
-                language=metadata_resolution.metadata_language_default(
-                    user, detail_item
-                ),
+                language=language
+                or metadata_resolution.metadata_language_default(user, detail_item),
             )
             if isinstance(specials_metadata, dict) and specials_metadata.get(
                 "season/0"
@@ -76,9 +82,8 @@ def enrich_detail_seasons(
                     media_id,
                     source,
                     season_numbers,
-                    language=metadata_resolution.metadata_language_default(
-                        user, detail_item
-                    ),
+                    language=language
+                    or metadata_resolution.metadata_language_default(user, detail_item),
                 )
             except services.ProviderAPIError:
                 grouped_season_metadata = None

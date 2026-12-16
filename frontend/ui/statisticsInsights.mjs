@@ -1,0 +1,207 @@
+// What the three Statistics insight sheets show, for whichever media types are
+// selected. `insights` is app/statistics_insights.py; nothing here recalculates
+// history, it only adds up the per-type figures the server already cached.
+
+const READING = ['book', 'comic', 'manga'];
+const GAMES = ['game', 'boardgame'];
+
+const number = value => Number(value) || 0;
+const sum = values => values.reduce((total, value) => total + number(value), 0);
+
+function selectedKinds(insights, selected = []) {
+  const all = Object.keys(insights?.types || {});
+  return selected.length ? all.filter(kind => selected.includes(kind)) : all;
+}
+
+export function formatMinutes(minutes, format = 'hours_minutes') {
+  const total = Math.round(number(minutes));
+  const rest = total % 60;
+  let hours = Math.floor(total / 60);
+  if (!hours) return `${rest}min`;
+  const days = format === 'long_units' ? Math.floor(hours / 24) : 0;
+  hours -= days * 24;
+  return [days ? `${days.toLocaleString()}d` : '', `${hours.toLocaleString()}h`, `${rest}min`]
+    .filter(Boolean).join(' ');
+}
+
+const amount = value => number(value).toLocaleString(undefined, {
+  maximumFractionDigits: number(value) < 10 ? 1 : 0,
+});
+
+// Distinct days with activity: the union of each type's [firstDay, length] runs.
+export function activeDays(kinds, types) {
+  const runs = kinds.flatMap(kind => types[kind]?.activeRuns || []).sort((a, b) => a[0] - b[0]);
+  let count = 0;
+  let end = -Infinity;
+  for (const [start, length] of runs) {
+    const stop = start + length;
+    if (stop > end) count += stop - Math.max(start, end);
+    end = Math.max(end, stop);
+  }
+  return count;
+}
+
+function mergedRate(rows) {
+  if (rows.some(row => !row) || new Set(rows.map(row => row.unit)).size !== 1) return null;
+  const merged = { unit: rows[0].unit };
+  for (const key of ['total', 'per_year', 'per_month', 'per_day']) merged[key] = sum(rows.map(row => row[key]));
+  return merged;
+}
+
+// The same selection rules as the old consumption tiles: one type reads its own
+// figures, several add up only when they count the same thing.
+function rates(insights, selected, kinds, minutes, rangeDays) {
+  const parts = selected.length ? kinds.map(kind => insights.types[kind].rates).filter(Boolean) : [];
+  const source = !selected.length ? insights.rates : parts.length === 1 ? parts[0] : parts.length ? {
+    primary: mergedRate(parts.map(part => part.primary)),
+    secondary: mergedRate(parts.map(part => part.secondary)),
+  } : null;
+  if (source?.primary) return source;
+  // Mixed units (hours with pages) only share time.
+  const hours = number(minutes) / 60;
+  const days = Math.max(1, number(rangeDays));
+  return { primary: {
+    unit: 'Hours', total: hours, per_year: hours / Math.max(days / 365.25, 1),
+    per_month: hours / Math.max(days / 30.4375, 1), per_day: hours / days,
+  }, secondary: null };
+}
+
+// Actual totals by calendar year and the reading and podcast figures that have
+// no ranking of their own.
+function history(kinds, types) {
+  const yearly = key => kinds.reduce((years, kind) => {
+    for (const [year, count] of Object.entries(types[kind]?.[key] || {})) years[year] = (years[year] || 0) + number(count);
+    return years;
+  }, {});
+  const plays = yearly('playsByYear');
+  const finished = yearly('finishedByYear');
+  const series = [['Plays', plays], ['Finished reads', finished]].filter(([, years]) => Object.keys(years).length);
+  const years = [...new Set(series.flatMap(([, values]) => Object.keys(values)))].sort((a, b) => b - a);
+  const reading = [];
+  for (const kind of kinds.filter(value => READING.includes(value))) {
+    const type = types[kind];
+    for (const [key, column] of [['units', type.rates?.primary], ['finished', type.rates?.secondary]]) {
+      if (!number(column?.total)) continue;
+      reading.push({ key: `${kind}-${key}`, label: key === 'units'
+        ? `${type.label}: ${column.unit.toLowerCase()} read` : `${type.label} finished`, value: amount(column.total),
+      ...(key === 'finished' ? { finished: number(column.total), color: type.color } : {}) });
+    }
+    if (type.listening) reading.push({ key: `${kind}-listening`, label: `${type.label}: audiobook listening`, value: type.listening });
+    for (const [bucket, count] of Object.entries(type.finishedByLength || {})) {
+      const unit = type.rates?.primary?.unit?.toLowerCase() || 'pages';
+      reading.push({ key: `${kind}-length-${bucket}`, label: `${type.label} finished at ${bucket} ${unit}`, value: amount(count) });
+    }
+  }
+  return {
+    years: years.length > 1 ? {
+      columns: series.map(([label]) => label),
+      rows: years.map(year => ({ key: year, label: year, values: series.map(([, values]) => amount(values[year] || 0)) })),
+    } : null,
+    reading,
+    longest: kinds.includes('podcast') ? types.podcast?.longest || [] : [],
+  };
+}
+
+export function activityInsight(insights, selected, { totalMinutes, rangeDays }) {
+  const types = insights?.types || {};
+  const kinds = selectedKinds(insights, selected);
+  const format = insights?.durationFormat;
+  const duration = minutes => formatMinutes(minutes, format);
+  const source = rates(insights, selected || [], kinds, totalMinutes, rangeDays);
+  const columns = [source.primary, source.secondary].filter(Boolean);
+  const value = (column, key) => column.unit === 'Hours' ? duration(number(column[key]) * 60) : amount(column[key]);
+  // A range shorter than a period has no honest average for it.
+  const periods = [['per_year', 'Per year', 365], ['per_month', 'Per month', 31], ['per_day', 'Per day', 1]]
+    .filter(([, , minimum]) => number(rangeDays) >= minimum);
+  const days = activeDays(kinds, types);
+  const habits = [];
+  const playKinds = kinds.filter(kind => !READING.includes(kind));
+  const plays = sum(playKinds.map(kind => types[kind].rates?.secondary?.total));
+  if (plays) habits.push({ key: 'plays', label: 'Total plays', value: amount(plays) });
+  const playedMinutes = sum(playKinds.map(kind => types[kind].minutes));
+  if (plays && playedMinutes) {
+    habits.push({ key: 'per-play', label: 'Average length of a play', value: duration(playedMinutes / plays) });
+  }
+  if (days) {
+    habits.push({ key: 'active-share', label: 'Days with activity', value: number(rangeDays)
+      ? `${days.toLocaleString()} of ${number(rangeDays).toLocaleString()} (${Math.round(days / rangeDays * 100)}%)`
+      : days.toLocaleString() });
+    habits.push({ key: 'active-day', label: 'Average on an active day', value: duration(number(totalMinutes) / days) });
+  }
+  const gameKinds = kinds.filter(kind => GAMES.includes(kind));
+  const gameDays = activeDays(gameKinds, types);
+  // With only games selected this is the active day figure above.
+  if (gameDays && gameKinds.length < kinds.length) {
+    habits.push({ key: 'gaming-day', label: 'Average on a day you played games',
+      value: duration(sum(gameKinds.map(kind => types[kind].minutes)) / gameDays) });
+  }
+  if (insights?.readingLength && kinds.some(kind => READING.includes(kind))) {
+    habits.push({ key: 'reading-length', label: 'Average length of a finished read',
+      value: `${amount(insights.readingLength)} pages` });
+  }
+  const mix = kinds.map(kind => ({
+    kind, label: types[kind].label, color: types[kind].color, minutes: number(types[kind].minutes),
+  })).filter(type => type.minutes > 0).sort((a, b) => b.minutes - a.minutes)
+    .map(type => ({ ...type, time: duration(type.minutes) }));
+  return {
+    ...history(kinds, types),
+    mix,
+    total: duration(totalMinutes),
+    activeDays: days,
+    activeShare: days && number(rangeDays) ? Math.round(days / rangeDays * 100) : null,
+    activeDay: days ? duration(number(totalMinutes) / days) : null,
+    columns: columns.map(column => column.unit),
+    rows: periods.map(([key, label]) => ({ key, label, values: columns.map(column => value(column, key)) })),
+    habits,
+  };
+}
+
+export function ratingInsight(insights, selected) {
+  const types = insights?.types || {};
+  const kinds = selectedKinds(insights, selected);
+  const labels = insights?.ratingLabels || [];
+  const distribution = rows => labels.map((_, index) => sum(rows.map(kind => types[kind].distribution?.[index])));
+  const rated = kinds.filter(kind => number(types[kind].scoreCount) > 0);
+  const scored = sum(rated.map(kind => types[kind].scoreCount));
+  return {
+    labels,
+    scaleMax: insights?.scaleMax || 10,
+    scored,
+    unrated: Math.max(0, sum(kinds.map(kind => types[kind].total)) - scored),
+    distribution: distribution(kinds),
+    types: kinds.length > 1 ? rated.map(kind => ({
+      kind,
+      label: types[kind].label,
+      color: types[kind].color,
+      count: types[kind].scoreCount,
+      average: (types[kind].scoreSum / types[kind].scoreCount).toFixed(1),
+      distribution: distribution([kind]),
+    })).sort((a, b) => b.average - a.average || b.count - a.count) : [],
+  };
+}
+
+export function statusInsight(insights, selected) {
+  const types = insights?.types || {};
+  const kinds = selectedKinds(insights, selected);
+  const statuses = insights?.statuses || [];
+  const breakdown = rows => statuses.map(status => ({
+    ...status, count: sum(rows.map(kind => types[kind].statuses?.[status.label])),
+  })).filter(status => status.count > 0);
+  const share = (count, total) => total ? Math.round(count / total * 100) : 0;
+  return {
+    statuses: breakdown(kinds),
+    types: kinds.filter(kind => number(types[kind].total) > 0).map(kind => {
+      const rows = breakdown([kind]);
+      const counted = sum(rows.map(row => row.count));
+      return {
+        kind,
+        label: types[kind].label,
+        color: types[kind].color,
+        total: types[kind].total,
+        completed: types[kind].completed,
+        percent: share(types[kind].completed, types[kind].total),
+        statuses: rows.map(row => ({ ...row, percent: share(row.count, counted) })),
+      };
+    }).sort((a, b) => b.total - a.total),
+  };
+}

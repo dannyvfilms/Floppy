@@ -7,7 +7,9 @@ from uuid import uuid4
 
 from django import template
 from django.conf import settings
+from django.middleware.csrf import get_token
 from django.templatetags.static import static
+from django.urls import get_script_prefix
 from django.urls import reverse as _django_reverse
 from django.utils import formats, timezone
 from django.utils.dateparse import parse_date
@@ -65,6 +67,16 @@ COUNTRY_CODE_LENGTH = 2
 COUNTRY_CODE_BY_NAME = {
     name.casefold(): code for code, name in COUNTRY_NAME_MAP.items()
 }
+
+
+@register.simple_tag
+def script_prefix():
+    """Mount path of the app ("" at the root, "/track" under BASE_URL).
+
+    Islands prepend it to root-absolute API paths, which Django's own URL
+    helpers cannot do for URLs built in JavaScript.
+    """
+    return get_script_prefix().rstrip("/")
 
 
 @register.simple_tag
@@ -542,8 +554,11 @@ def slug(arg1):
             if cleaned == "":
                 cleaned = template.defaultfilters.urlencode(arg1, "")
 
-    if cleaned in {".", ".."}:
-        cleaned = cleaned.replace(".", "2e")
+    # Percent-encoding leaves "." and "~" as is, but Django's <slug:> URL
+    # converter only accepts letters, digits, "-" and "_". Hex-encode them so
+    # titles such as "...", "~" or "..." never make reverse() raise (#2454).
+    if "." in cleaned or "~" in cleaned:
+        cleaned = cleaned.replace(".", "2e").replace("~", "7e")
 
     return cleaned
 
@@ -651,6 +666,48 @@ def watched_count(history):
     from app.models import Episode
 
     return sum(1 for entry in history if Episode.is_watch(entry))
+
+
+@register.filter
+def episode_lifetime_watches(episode):
+    """Count genuine lifetime watches in either a scoped or physical episode row."""
+    return (
+        episode["lifetime_watches"]
+        if "lifetime_watches" in episode
+        else watched_count(episode.get("all_history"))
+    )
+
+
+@register.simple_tag
+def episode_row_history(episode):
+    """Separate visible watch totals from the physical play edited by the track button."""
+    from app.models import Episode
+
+    get = (
+        episode.get
+        if isinstance(episode, dict)
+        else lambda key: getattr(episode, key, None)
+    )
+    history = get("history") or []
+    first = history[0] if history else None
+    summary = get("watch_summary")
+    if summary is None:
+        count = watched_count(history)
+        progress = get("watched_by_progress")
+    else:
+        count = summary["count"]
+        progress = False
+        if count:
+            first = summary
+        elif first and Episode.is_watch(first):
+            first = None
+    return {
+        "first": first,
+        "count": count,
+        "progress": progress,
+        "watched": bool(count or progress),
+        "active": bool(first or progress),
+    }
 
 
 @register.filter
@@ -847,6 +904,8 @@ def _normalize_title_value(value):
 def _resolve_title_pair(item, preference):
     """Resolve display/alternate titles for dicts and model-like objects."""
     if isinstance(item, dict):
+        if "selected_title" in item:
+            return item["selected_title"], None
         title = item.get("title")
         original_title = item.get("original_title")
         localized_title = item.get("localized_title")
@@ -1262,14 +1321,29 @@ def _saved_views_by_type(user):
     return grouped
 
 
-@register.simple_tag
-def get_history_saved_views(user):
+def _mark_current_saved_views(request, views):
+    """Flag the first view matching this request as current (legacy sidebar)."""
+    full_path = request.get_full_path() if request else ""
+    claimed = False
+    for view in views:
+        view.sidebar_current = bool(
+            not claimed and full_path and view.matches_full_path(full_path)
+        )
+        claimed = claimed or view.sidebar_current
+    return views
+
+
+@register.simple_tag(takes_context=True)
+def get_history_saved_views(context, user):
     """Return the user's saved History views for the sidebar."""
-    return _saved_views_by_type(user).get(HISTORY_VIEW_TYPE, [])
+    return _mark_current_saved_views(
+        context.get("request"),
+        _saved_views_by_type(user).get(HISTORY_VIEW_TYPE, []),
+    )
 
 
-@register.simple_tag
-def get_sidebar_media_types(user):
+@register.simple_tag(takes_context=True)
+def get_sidebar_media_types(context, user):
     """Return available media types for sidebar navigation based on user preferences."""
     # Handle anonymous users by returning all media types
     if not user or not user.is_authenticated:
@@ -1288,7 +1362,10 @@ def get_sidebar_media_types(user):
         {
             "media_type": media_type,
             "display_name": media_type_readable_plural(media_type),
-            "saved_views": saved_views_by_type.get(media_type, []),
+            "saved_views": _mark_current_saved_views(
+                context.get("request"),
+                saved_views_by_type.get(media_type, []),
+            ),
         }
         for media_type in enabled_types
     ]
@@ -1382,15 +1459,26 @@ def event_within_days(event, days):
 
 
 @register.filter
-def media_url(media):
+def media_url(media, prefer_permanent=True):
     """Return the media URL for both metadata and model object cases."""
     is_dict = isinstance(media, dict)
 
     if is_dict:
+        if prefer_permanent and media.get("floppy_id") and media.get("floppy_kind"):
+            return reverse(
+                "floppy_identity_detail",
+                kwargs={"kind": media["floppy_kind"], "public_id": media["floppy_id"]},
+            )
         actual_media_type = media.get("media_type")
         if not actual_media_type:
             return ""
     else:
+        state = getattr(media, "_state", None)
+        if prefer_permanent and state and (identity := state.fields_cache.get("floppy_identity")):
+            return reverse(
+                "floppy_identity_detail",
+                kwargs={"kind": identity.kind, "public_id": identity.pk},
+            )
         try:
             actual_media_type = media.media_type
         except (AttributeError, KeyError, TypeError):
@@ -1678,14 +1766,20 @@ def media_view_url(view_name, media):
 
     media_type = media["media_type"] if is_dict else media.media_type
 
+    # route_media_type picks the library a title's page lives in (anime). A
+    # season or episode modal still acts on the season or episode itself.
+    route_media_type = None
+    if media_type not in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value):
+        route_media_type = (
+            media.get("route_media_type")
+            if is_dict
+            else getattr(media, "route_media_type", None)
+        )
+
     # Build kwargs using either dict access or object attribute
     kwargs = {
         "source": media["source"] if is_dict else media.source,
-        "media_type": (
-            media.get("route_media_type") or media_type
-            if is_dict
-            else getattr(media, "route_media_type", None) or media_type
-        ),
+        "media_type": route_media_type or media_type,
         "media_id": str(media["media_id"] if is_dict else media.media_id),
     }
 
@@ -1758,6 +1852,23 @@ def lists_modal_click(media, return_url=""):
         f"#{component_id('lists', media)}",
         return_url,
     )
+    return format_html(
+        "onclick=\"window.dispatchEvent(new CustomEvent('floppy-open-modal', "
+        '{{detail: {}}}))"',
+        json.dumps(spec),
+    )
+
+
+@register.simple_tag(takes_context=True)
+def person_lists_click(context):
+    """Return the onclick attribute that opens Add-to-lists for the person page."""
+    import json
+
+    from users.templatetags.ui_tags import person_lists_modal_spec
+
+    spec = person_lists_modal_spec(context)
+    if spec is None:
+        return ""
     return format_html(
         "onclick=\"window.dispatchEvent(new CustomEvent('floppy-open-modal', "
         '{{detail: {}}}))"',
@@ -2419,6 +2530,72 @@ def history_card_react(context, entry, card_class, history_mode):
 
 
 @register.simple_tag(takes_context=True)
+def statistics_highlight_cards(context, highlights):
+    """Return the Statistics highlight tiles (first play, last play, today) for the first-paint shell."""
+    from app.statistics_views import _statistics_highlights_model
+
+    return _statistics_highlights_model(highlights, context.get("user"))
+
+
+@register.simple_tag(takes_context=True)
+def list_card_react(context, custom_list, profile_username=None):
+    """Return the shared React card's props for one custom list."""
+    from uuid import uuid4
+
+    from django.utils.translation import gettext as _
+
+    from app.media_card_model import list_card_model
+
+    return {
+        "id": f"media-card-{uuid4().hex[:8]}",
+        "props": {
+            "model": list_card_model(
+                custom_list, context.get("user"), context.get("request"), profile_username,
+            ),
+            "labels": {"altTitle": str(_("Show alternative title"))},
+        },
+    }
+
+
+@register.simple_tag(takes_context=True)
+def filmography_card_react(context, entry, source=None):
+    """Return the shared React card's props for one person-filmography entry."""
+    from uuid import uuid4
+
+    from django.utils.translation import gettext as _
+
+    from app.media_card_model import filmography_card_model
+
+    return {
+        "id": f"media-card-{uuid4().hex[:8]}",
+        "props": {
+            "model": filmography_card_model(entry, context.get("user"), source),
+            "labels": {"altTitle": str(_("Show alternative title"))},
+        },
+    }
+
+
+@register.simple_tag(takes_context=True)
+def music_tracker_card_react(context, kind, tracker):
+    """Return the shared React card's props for one library artist or album."""
+    from uuid import uuid4
+
+    from django.utils.translation import gettext as _
+
+    from app.media_card_model import music_tracker_card_model
+
+    return {
+        "id": f"media-card-{uuid4().hex[:8]}",
+        "props": {
+            "model": music_tracker_card_model(
+                kind, tracker, context.get("user"), context.get("request"),
+            ),
+            "labels": {"altTitle": str(_("Show alternative title"))},
+        },
+    }
+
+
+@register.simple_tag(takes_context=True)
 def media_row_react(context, item, media, title, matched_title):
     """Return the shared React card's props for one Search list-view row."""
     from uuid import uuid4
@@ -2872,8 +3049,8 @@ def detail_action_row(context, media, media_type):
     """Say which icons the detail action row shows, and which fold into More on phones.
 
     Icons that cannot do anything for the item are left out: manual items have no
-    provider to sync with, Seerr needs a configured server and a TMDB movie or
-    show, and podcast shows keep their notes in their own tracker form.
+    provider to sync with, and the Request button needs either a Seerr server
+    (TMDB movies and shows) or a connected Plex account (TMDB and MAL anime).
     """
     request = context.get("request")
     user = getattr(request, "user", None)
@@ -2882,19 +3059,23 @@ def detail_action_row(context, media, media_type):
         if isinstance(media, dict)
         else getattr(media, "source", None)
     )
+    # Imported here: the views import detail_builders, which imports this module.
+    from integrations.plex_watchlist_push_views import watchlist_available
+
+    plex = bool(user) and watchlist_available(user, source, media_type)
+    seerr = bool(
+        user
+        and getattr(user, "seerr_url", None)
+        and getattr(user, "seerr_api_key", None)
+        and getattr(user, "seerr_user_id", None)
+        and source == Sources.TMDB.value
+        and media_type in (MediaTypes.MOVIE.value, MediaTypes.TV.value)
+    )
     show = {
+        "request": plex or seerr,
         "link": bool(context.get("detail_link_sections")),
         "tags": True,
-        "notes": not context.get("podcast_show"),
         "lists": True,
-        "seerr": bool(
-            user
-            and user.seerr_url
-            and user.seerr_api_key
-            and user.seerr_user_id
-            and source == Sources.TMDB.value
-            and media_type in (MediaTypes.MOVIE.value, MediaTypes.TV.value),
-        ),
         "history": True,
         "sync": source != Sources.MANUAL.value,
     }
@@ -2903,7 +3084,22 @@ def detail_action_row(context, media, media_type):
     overflow = (
         shown[DETAIL_ROW_PHONE_CAP - 1 :] if len(shown) > DETAIL_ROW_PHONE_CAP else []
     )
-    return {**show, "overflow": overflow}
+    row = {**show, "overflow": overflow}
+    if show["request"]:
+        media_id = (
+            media.get("media_id")
+            if isinstance(media, dict)
+            else getattr(media, "media_id", None)
+        )
+        identity = [media_type, source, media_id]
+        row["request_props"] = {
+            "plexUrl": reverse("api_media_plex_watchlist", args=identity) if plex else "",
+            "seerrUrl": reverse("api_media_seerr_request", args=identity) if seerr else "",
+            "plexLogo": static("img/plex-logo.svg"),
+            "seerrLogo": static("img/seerr-logo.svg"),
+            "csrfToken": get_token(request),
+        }
+    return row
 
 
 @register.simple_tag(takes_context=True)
@@ -3089,6 +3285,14 @@ def collection_field_input_props(groups, values, form_id=None):
     }
 
 
+@register.simple_tag(takes_context=True)
+def detail_sidebar_props(context, kind, title=""):
+    """Return the data the shared React sidebar cards read on the media page."""
+    from app.detail_secondary_props import web_sidebar_payload
+
+    return web_sidebar_payload(context, kind, title)
+
+
 @register.simple_tag
 def collection_copy_form_props(form, collection_fields=None):
     """Return plain descriptors for the shared collection copy editor."""
@@ -3123,7 +3327,7 @@ def collection_copy_form_props(form, collection_fields=None):
         values[name] = "" if value is None else value
         if form.is_bound and form.errors.get(name):
             errors[name] = " ".join(str(message) for message in form.errors.get(name))
-        fields.append({
+        field_props = {
             "name": name,
             "label": str(field.label),
             "type": field_type,
@@ -3131,5 +3335,13 @@ def collection_copy_form_props(form, collection_fields=None):
             "required": bool(field.required),
             "help": str(field.help_text or ""),
             "placeholder": str(field.widget.attrs.get("placeholder") or ""),
-        })
+        }
+        platform_options = getattr(form, "game_platform_options", None)
+        if name == "resolution" and field_type == "select" and platform_options:
+            field_props["customOptions"] = [
+                {"value": value, "label": value} for value in platform_options
+            ]
+            field_props["customLabel"] = "Other Platforms…"
+            field_props["searchPlaceholder"] = "Search platforms"
+        fields.append(field_props)
     return {"fields": fields, "values": values, "errors": errors}

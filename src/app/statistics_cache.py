@@ -81,7 +81,7 @@ from app.templatetags import app_tags
 
 logger = logging.getLogger(__name__)
 
-STATISTICS_CACHE_VERSION = 19
+STATISTICS_CACHE_VERSION = 22
 STATISTICS_CACHE_PREFIX = f"statistics_page_v{STATISTICS_CACHE_VERSION}"
 STATISTICS_CACHE_TIMEOUT = 60 * 60 * 6  # 6 hours
 # Retain page snapshots between visits; freshness is checked independently.
@@ -351,151 +351,6 @@ def _collect_stale_reading_score_days(
                 break
 
     return stale_days
-
-
-def build_statistics_data(user, start_date, end_date):
-    """Build statistics data for a user and date range.
-
-    This extracts the computation logic from the statistics() view.
-    Returns a dictionary with all statistics data needed for the view.
-    """
-    # Get all user media data in a single operation
-    user_media, media_count = stats.get_user_media(
-        user,
-        start_date,
-        end_date,
-    )
-
-    # Handle season_enabled preference
-    if not user.season_enabled:
-        season_key = MediaTypes.SEASON.value
-        season_count = media_count.pop(season_key, 0)
-        if season_count:
-            media_count["total"] = max(media_count.get("total", 0) - season_count, 0)
-        user_media.pop(season_key, None)
-
-    # Calculate minutes per media type (used by multiple stats)
-    minutes_per_media_type = stats.calculate_minutes_per_media_type(
-        user_media,
-        start_date,
-        end_date,
-        user=user,
-    )
-    # Calculate all statistics from the retrieved data
-    media_type_distribution = stats.get_media_type_distribution(
-        media_count,
-        minutes_per_media_type,
-    )
-    score_distribution, top_rated, top_rated_by_type = stats.get_score_distribution(
-        user_media
-    )
-    status_distribution = stats.get_status_distribution(user_media)
-    status_pie_chart_data = stats.get_status_pie_chart_data(
-        status_distribution,
-    )
-    top_played = stats.get_top_played_media(user_media, start_date, end_date)
-    top_talent = _aggregate_top_talent(user, start_date, end_date)
-
-    # Calculate hours and detailed consumption summaries
-    hours_per_media_type = stats.get_hours_per_media_type(
-        user_media,
-        start_date,
-        end_date,
-        minutes_per_media_type,
-        duration_format=user.duration_format,
-    )
-    tv_consumption = stats.get_tv_consumption_stats(
-        user_media,
-        start_date,
-        end_date,
-        minutes_per_media_type,
-    )
-    movie_consumption = stats.get_movie_consumption_stats(
-        user_media,
-        start_date,
-        end_date,
-        minutes_per_media_type,
-    )
-    anime_consumption = stats.get_anime_consumption_stats(
-        user_media,
-        start_date,
-        end_date,
-        minutes_per_media_type,
-    )
-    music_consumption = stats.get_music_consumption_stats(
-        user_media,
-        start_date,
-        end_date,
-        minutes_per_media_type,
-    )
-    podcast_consumption = stats.get_podcast_consumption_stats(
-        user_media,
-        start_date,
-        end_date,
-        minutes_per_media_type,
-        user=user,
-    )
-    game_consumption = stats.get_game_consumption_stats(
-        user_media,
-        start_date,
-        end_date,
-        minutes_per_media_type,
-        user=user,
-    )
-    book_consumption = stats.get_reading_consumption_stats(
-        user_media,
-        start_date,
-        end_date,
-        MediaTypes.BOOK.value,
-    )
-    comic_consumption = stats.get_reading_consumption_stats(
-        user_media,
-        start_date,
-        end_date,
-        MediaTypes.COMIC.value,
-    )
-    manga_consumption = stats.get_reading_consumption_stats(
-        user_media,
-        start_date,
-        end_date,
-        MediaTypes.MANGA.value,
-    )
-
-    # Daily hours per media type (used by the Activity History-attached chart)
-    daily_hours_by_media_type = stats.get_daily_hours_by_media_type(
-        user_media,
-        start_date,
-        end_date,
-    )
-
-    activity_data = stats.get_activity_data(
-        user, start_date, end_date, daily_hours_data=daily_hours_by_media_type
-    )
-
-    return {
-        "media_count": media_count,
-        "activity_data": activity_data,
-        "media_type_distribution": media_type_distribution,
-        "score_distribution": score_distribution,
-        "top_rated": top_rated,
-        "top_rated_by_type": top_rated_by_type,
-        "top_played": top_played,
-        "top_talent": top_talent,
-        "status_distribution": status_distribution,
-        "status_pie_chart_data": status_pie_chart_data,
-        "minutes_per_media_type": minutes_per_media_type,
-        "hours_per_media_type": hours_per_media_type,
-        "tv_consumption": tv_consumption,
-        "movie_consumption": movie_consumption,
-        "anime_consumption": anime_consumption,
-        "music_consumption": music_consumption,
-        "podcast_consumption": podcast_consumption,
-        "game_consumption": game_consumption,
-        "book_consumption": book_consumption,
-        "comic_consumption": comic_consumption,
-        "manga_consumption": manga_consumption,
-        "daily_hours_by_media_type": daily_hours_by_media_type,
-    }
 
 
 def _get_empty_statistics_data():
@@ -1060,10 +915,15 @@ def get_statistics_minutes_by_type(user, start_date, end_date, range_name=None):
     return _custom_range_result("minutes", user, start_date, end_date, build)
 
 
-def _finalize_for_read(data):
+def _finalize_for_read(data, user=None):
     """Normalize a statistics payload for display without calling providers."""
+    from app.statistics_rankings import refresh_ranking_artwork
+    from app.statistics_trends import refresh_media_story
+
     _normalize_hours_per_media_type(data.get("hours_per_media_type"))
     normalize_highlight_images(data)
+    refresh_ranking_artwork(data)
+    refresh_media_story(data, user)
 
 
 def get_statistics_data(user, start_date, end_date, range_name=None):
@@ -1103,7 +963,7 @@ def get_statistics_data(user, start_date, end_date, range_name=None):
             )
 
         data = _custom_range_result("range", user, start_date, end_date, build)
-        _finalize_for_read(data)
+        _finalize_for_read(data, user)
         return data
 
     from app import statistics_sync
@@ -1114,7 +974,7 @@ def get_statistics_data(user, start_date, end_date, range_name=None):
         # Eager/test mode has no worker: rebuild inline so reads see changes.
         data = refresh_statistics_cache(user.id, range_name)
         if data is not None:
-            _finalize_for_read(data)
+            _finalize_for_read(data, user)
             return data
     if stale:
         # A never-built range is the one case the user is waiting on.
@@ -1124,7 +984,7 @@ def get_statistics_data(user, start_date, end_date, range_name=None):
         data["statistics_building"] = True
         return data
     data = entry.get("data", {})
-    _finalize_for_read(data)
+    _finalize_for_read(data, user)
     return data
 
 

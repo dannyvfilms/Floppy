@@ -267,3 +267,120 @@ class ConsumptionBatchTests(FloppyApiTestCase):
     def test_unauthenticated_is_rejected(self):
         response = self.call_api("post", "api_consumption_batch", payload={"items": []})
         self.assertIn(response.status_code, (401, 403))
+
+
+class ConsumptionBatchRetryTests(FloppyApiTestCase):
+    """Ownership and payload conflicts for consumption batch retries (#1614)."""
+
+    def setUp(self):
+        super().setUp()
+        patcher = patch(
+            "api.consumption_create.services.get_media_metadata",
+            side_effect=lambda media_type, media_id, *a, **kw: _metadata(media_id),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _post(self, payload):
+        return self.call_api(
+            "post",
+            "api_consumption_batch",
+            payload=payload,
+            headers=self.auth_headers,
+        )
+
+    def test_malformed_skip_filter_is_per_item(self):
+        before = (Item.objects.count(), Game.objects.count())
+        response = self._post(
+            {
+                "items": [
+                    _spec("ok", "1"),
+                    _spec("bad_string", "2", skip_if_existing="Completed"),
+                    _spec(
+                        "bad_key",
+                        "3",
+                        skip_if_existing={"within_days": 30},
+                    ),
+                    _spec(
+                        "bad_overlap",
+                        "4",
+                        skip_if_existing={"overlaps": "yes"},
+                    ),
+                ]
+            }
+        )
+        self.assertEqual(response.status_code, 200)
+        outcomes = {r["client_ref"]: r["outcome"] for r in response.json()["results"]}
+        self.assertEqual(
+            outcomes,
+            {
+                "ok": "would_create",
+                "bad_string": "invalid",
+                "bad_key": "invalid",
+                "bad_overlap": "invalid",
+            },
+        )
+        self.assertEqual((Item.objects.count(), Game.objects.count()), before)
+
+    def test_execute_fixes_the_item_set(self):
+        self._post(
+            {
+                "operation_id": "op-set",
+                "execute": True,
+                "items": [_spec("a", "10"), _spec("b", "11")],
+            }
+        )
+        dropped = self._post(
+            {"operation_id": "op-set", "execute": True, "items": [_spec("a", "10")]}
+        )
+        self.assertEqual(dropped.status_code, 409)
+        self.assertEqual(dropped.json()["code"], "operation_id_items_mismatch")
+        added = self._post(
+            {
+                "operation_id": "op-set",
+                "execute": True,
+                "items": [_spec("a", "10"), _spec("b", "11"), _spec("c", "12")],
+            }
+        )
+        self.assertEqual(added.status_code, 409)
+        self.assertEqual(added.json()["code"], "operation_id_items_mismatch")
+
+    def test_losing_task_payload_is_not_applied(self):
+        from api.consumption_batch import item_digest, run_batch
+
+        row = ConsumptionBatchItem.objects.create(
+            user=self.user1,
+            operation_id="op-payload",
+            client_ref="a",
+            payload_digest=item_digest(_spec("a", "99")),
+        )
+        run_batch(self.user1, "op-payload", [_spec("a", "10")])
+        row.refresh_from_db()
+        self.assertEqual(row.outcome, ConsumptionBatchItem.Outcome.PENDING)
+        self.assertFalse(Game.objects.filter(item__media_id="10").exists())
+
+    def test_reclaimed_claim_cannot_commit_a_consumption(self):
+        from uuid import uuid4
+
+        from api.consumption_batch import ClaimLostError, _apply, _claim, item_digest
+
+        spec = _spec("a", "40")
+        row = ConsumptionBatchItem.objects.create(
+            user=self.user1,
+            operation_id="op-claim",
+            client_ref="a",
+            payload_digest=item_digest(spec),
+        )
+        stale_token = _claim(row.pk)
+        self.assertIsNotNone(stale_token)
+        row.refresh_from_db()
+        # Another worker reclaims the stale row.
+        ConsumptionBatchItem.objects.filter(pk=row.pk).update(claim_token=uuid4())
+
+        with self.assertRaises(ClaimLostError):
+            _apply(self.user1, row, spec, stale_token)
+
+        row.refresh_from_db()
+        self.assertEqual(row.outcome, ConsumptionBatchItem.Outcome.RUNNING)
+        self.assertIsNone(row.consumption_id)
+        self.assertFalse(Game.objects.filter(item__media_id="40").exists())

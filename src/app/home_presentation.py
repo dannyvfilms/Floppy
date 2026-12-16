@@ -11,6 +11,7 @@ from django.utils.translation import gettext as _
 
 from app.card_surfaces import card_context
 from app.media_card_model import progress_changer_model
+from users.models import QuickSeasonUpdateChoices
 
 
 def _request_csrf(request):
@@ -61,7 +62,13 @@ def _entry_model(entry, row, user, request):
     if card is None:
         return None
     progress = None
-    if getattr(entry, "show_progress_controls", False) and media is not None:
+    # "Next Episode button only" keeps Home cards free of the +/- buttons and counts.
+    if (
+        getattr(entry, "show_progress_controls", False)
+        and media is not None
+        and getattr(user, "quick_season_update_mobile", "")
+        != QuickSeasonUpdateChoices.NEXT_EPISODE
+    ):
         progress = progress_changer_model(media, _request_csrf(request))
     return {
         "id": card.get("cardKey") or f"{media_type}-{getattr(item, 'id', '')}",
@@ -101,9 +108,16 @@ def row_presentation(row, user, request=None):
 
 
 def groups_presentation(groups, user, request=None):
-    """Return built groups with presentation-ready rows."""
+    """Return built groups with presentation-ready rows.
+
+    A group is one run of consecutive rows of a media type in the user's
+    global row order, so the same media type can appear in several groups;
+    `key` is unique per group (falling back to the media type for callers
+    that build groups without one).
+    """
     return [
         {
+            "key": group.get("key") or group.get("media_type"),
             "mediaType": group.get("media_type"),
             "label": group.get("label"),
             "rows": [
@@ -118,6 +132,7 @@ def deferred_groups_presentation(deferred_groups):
     """Return deferred group headers and their row ids."""
     return [
         {
+            "key": group.get("key") or group.get("media_type"),
             "mediaType": group.get("media_type"),
             "label": group.get("label"),
             "rowIds": [str(row_id) for row_id in group.get("row_ids", [])],
@@ -146,7 +161,7 @@ def home_labels():
         "emptyHint": str(
             _("Add or enable rows from the Home Screen settings page to populate this view."),
         ),
-        "openSettings": str(_("Open Home Screen Settings")),
+        "openSettings": str(_("Configure Home Screen")),
     }
 
 
@@ -169,6 +184,7 @@ def home_screen_payload(user, request=None, items_limit=14, deferred=True):
         )
         deferred_source = [
             {
+                "key": group.get("key"),
                 "media_type": group["media_type"],
                 "label": group["label"],
                 "row_ids": [row.id for row in group["rows"]],

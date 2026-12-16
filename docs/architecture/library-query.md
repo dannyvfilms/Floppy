@@ -16,20 +16,35 @@ It replaced four implementations, each with its own filters, sorts and
 pagination. Because of that, a performance fix in one (#691, #1004) missed
 the others (#1248), and their semantics drifted apart.
 
-Surfaces whose unit is not one item keep their own pipeline:
+The engine also pages separate entries by tracker row. Several specialized surfaces keep their own ordering or pagination:
 
-- separate-entry mode, which shows one card per tracker row;
-- TV's "time left" order, which is grouped and caches its own order. It ranks
-  the filtered library from grouped rows (`app.tv_show_facts`,
-  `app.tv_sort.build_time_left_records`), not from hydrated seasons and plays,
-  and hydrates one page. Its groups put a caught-up show after the shows
-  still in progress, where the API and Home (episodes left) put it first.
-  Shows with nothing known stay last in both directions;
+- TV's "time left" order, which is grouped and caches its own order. It takes
+  its filtered candidates from the engine as item ids and reads the menu
+  columns as `item_values_for_menu` rows, so a cold build does not hydrate a
+  tracker and item per show. It ranks those candidates from grouped rows
+  (`app.tv_show_facts`, `app.tv_sort.build_time_left_records`), not from
+  hydrated seasons and plays, reads each show's released breakdown once, and
+  reuses that ranking result for the page's progress annotation. Its groups put
+  a caught-up show after the shows still in progress, where the API and Home
+  (episodes left) put it first. Shows with nothing known stay last in both
+  directions;
 - the podcast show view;
 - the music artist and album views;
 - Home's "recently unrated" shelf, which is bounded by its time window.
 
 ## Contract
+
+- **Videos Title comparisons** use `title` and `title_mode` against the stored
+  title without regard to case. The results and Select all matching combine
+  Title with Channel and the other filters. The existing `search` parameter
+  still searches across titles and provider IDs.
+- **Video format is its own filter.** `video_format` matches the shared
+  item's canonical class (`short`, `regular`, `live`, `archive`) from
+  `app.services.video_format`; `unknown` matches videos with no class yet
+  (blank on the item), never other media types. It is separate from
+  `format`, which matches a collected copy's format, so the two never
+  cross-match. The filter is SQL, so it applies before pagination on the
+  web list, the API and smart-list membership alike.
 
 - **Alphabet selection is web view state.** The optional `initial` URL parameter
   selects an ASCII letter, `0-9`, or `other`; empty/invalid values mean All. SQL
@@ -49,6 +64,24 @@ Surfaces whose unit is not one item keep their own pipeline:
   (repeat viewings) it has.
   - `trackers.tracker_sources` is the one place that maps a library to its
     tracker model, including anime-library routing.
+- **Grouped video pages count title identities.** Apply viewer permissions,
+  library bucket and filters to physical Items first. In the requested ordering
+  the first qualifying Item represents each effective Floppy title. A descending
+  score, progress or last-watched sort therefore picks the highest score, most
+  progress or latest activity among the eligible source Items. Ascending picks
+  the lowest or earliest. The existing title, season, episode and Item ID ties
+  also select the representative when the sort values agree. SQL selects the
+  first row per identity before the page offset. Python ranks the qualifying
+  candidates in batches and reduces them in the same order. Only title links
+  affect this grouping. Edition and part relationships keep their own meaning.
+- **Separate entries retain their tracker and Item IDs.** Where supported, the
+  web and Expo gear save the same per-library preference. REST takes
+  `separate_entries=1`. Status, score and date ranges must fit one tracker's
+  record. The list returns its `entry_id` and original Item `id`. Use both to
+  edit that record with `.../history/<entry_id>/?tracker_item_id=<id>`. This
+  distinguishes a Movie tracker from a MoviePlay with the same integer ID.
+  Select-all returns the displayed physical Item IDs in either view. Smart-list
+  membership likewise continues to reference physical Items.
 - **Membership is an uncorrelated `pk IN (…)`.** A correlated `EXISTS` makes
   SQLite walk every user's items; on the real library that took 35 s instead
   of 0.05 s.
@@ -88,6 +121,16 @@ Surfaces whose unit is not one item keep their own pipeline:
     sorts by when it was last played. Custom list detail keeps `end_date` as
     the literal completion date because its label says "End Date". The API
     accepts both: `end_date` is unchanged, `last_watched` is opt-in.
+  - **"Activity & Releases" is the later of activity and release.** Its value
+    is the most recent of the Last Watched activity and the latest eligible
+    release that has already occurred: for a show, the latest released
+    episode past its watch progress (dropped seasons, future and undated
+    episodes never count, `attach_episode_queue`'s eligible set); for a
+    season, the same within the season; for other media, the item's release
+    date once released. Generic metadata writes are not activity, and a
+    future release cannot promote an item. Types that store their dates
+    compute it in SQL; shows and seasons price their episodes in the batched
+    scan, as the next-episode air date does.
 
 ## Two paths, derived rather than listed
 
@@ -223,6 +266,13 @@ reads and a Home shelf must show the same order, and the list, the API and
 a row. A surface that differs on purpose goes in its `EXEMPT` table with the
 reason.
 
+A ranking scan leaves behind `watch_providers` and every `Item` column stored
+after it (`_UNRANKED_ITEM_COLUMNS` in `executor.py`): SQLite walks that large
+value to reach them. A sort or filter that reads one of those columns must take
+it out of the list, or the scan reloads it row by row. Queries that narrow a
+list of item ids by type or source use `app/query_hints.py`, so the ids drive
+the query instead of the type index.
+
 ## Semantics that surfaces choose
 
 | Option | Meaning | Used by |
@@ -266,14 +316,70 @@ switched over. They are intentional:
   apply to every type,** for example author on the movie API.
 - **"No status" on its own means only statusless items** on every surface.
 
+## Child-list sorts (detail page episodes, issues, tracks)
+
+A detail page's children share the library's sort vocabulary through one
+catalog, `CHILD_SORTS` in `src/app/library_query/sorts.py` — the same
+place a library sort is registered, so a new sort is defined once.
+Keys reuse the library keys where the meaning is the same (`title`,
+`release_date`, `runtime`, `score`, …); `number` is the child's own
+number. Each entry carries its default direction; labels come from the
+`users.models` choice labels (with the library's per-type relabelling,
+for example podcast `end_date` reads "Last Listened").
+
+A surface declares the capabilities it can execute and advertises only
+those: catalog sorts (`number`, `title`, `release_date`, `runtime`)
+work untracked; viewer sorts (`score`, `status`, `plays`,
+`time_watched`, `date_added`, `start_date`, `end_date`) join only where
+the viewer's rows are joined. `child_sort_options()` generates the
+server-declared options web and native both consume;
+`resolve_child_sort()` validates a request against the capabilities
+and falls back to the surface default — an unsupported key never
+errors and never advertises. Unknown values sort last in either
+direction, then the number, the normalized title (the same
+`app.title_sort` key the library uses) and a stable final key, so
+paging a sorted list neither repeats nor drops a row. Sorting never
+changes canonical order: provider/alternate episode order and
+disc/track numbering still drive playback navigation; a requested
+sort only reorders browsing. With no sort requested, surfaces keep
+their existing default (podcasts newest first; TV/provider lists in
+provider order).
+
+Execution per surface, always applied before slicing:
+
+- **Podcast episodes** (SQL): `app.podcast_views.ordered_episodes`
+  orders `PodcastEpisode` rows in the database, shared by the detail
+  page's first page, the HTML infinite scroll and the JSON pages; the
+  fork API's limit/offset adapter passes the sort through and echoes
+  the resolved options. Viewer sorts annotate one bounded subquery
+  over the viewer's `Podcast` rows per episode (latest score/status,
+  play count, summed minutes, first/earliest/latest dates); untracked
+  episodes are unknown, not zero. Critic rating and popularity are
+  not advertised — episodes carry neither.
+- **TV season, flat anime and comic issues on the web** (provider
+  dicts): `app.activity_builders.sort_detail_episodes` orders the
+  dicts with `sort_child_dicts` before `_paginate_detail_episodes`;
+  the load-more querystring carries the sort to later batches.
+- **Season episodes, flat anime preview and comic issues APIs**:
+  the same dict sorter runs before pagination; responses echo
+  `sorts`/`sort`/`direction` (native consumes them in
+  `expo/app/data/detailTransport.js`).
+
+Not yet sorted this way: music album track lists and the native
+Music screen's podcast tab keep their canonical order (follow-ups);
+TV viewer sorts (score/status/watched) need the tracked-episode
+enrichment moved ahead of pagination on the web season page and the
+season API, and are likewise follow-ups — the catalog gains them by
+declaring the capability, with no new option lists to maintain.
+
 ## Still O(n)
 
 - Python predicates: provider availability, author, progress, and a season's
   effective status where it has to be derived.
 - Python sorts: time to beat, author, runtime, time watched, next episode air
-  date, time left, a show's dates, progress and plays, and Home's Up Next,
-  upcoming, completion and episodes-left orders. These scan the SQL-narrowed
-  candidates.
+  date, time left, a show's dates, progress and plays, a show's or season's
+  Activity & Releases value, and Home's Up Next, upcoming, completion and
+  episodes-left orders. These scan the SQL-narrowed candidates.
   - Time to beat and author read only the candidate items; movies' runtime
     and time watched read light rows; shows' runtime and time watched read
     facts.

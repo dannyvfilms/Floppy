@@ -182,6 +182,64 @@ def get_access_token(user=None):
     return access_token
 
 
+def external_games(external_ids, source=ExternalGameSource.STEAM):
+    """Find IGDB games for many external IDs in one request.
+
+    Args:
+        external_ids (list[str]): External IDs (e.g., Steam App IDs). Callers
+            send them in chunks, which keeps each query small.
+        source (ExternalGameSource): The external game source (defaults to Steam)
+
+    Returns:
+        dict: external ID -> list of ``{media_id, title, image}``. An ID IGDB
+        has no game for is absent. Failures raise, so absence is never a guess.
+    """
+    url = f"{base_url}/external_games"
+    uids = ",".join(f'"{external_id}"' for external_id in external_ids)
+    headers = {
+        "Client-ID": credentials.get("igdb", "client_id"),
+        "Authorization": f"Bearer {get_access_token()}",
+    }
+    matches = defaultdict(list)
+    page_size = 500
+    offset = 0
+
+    while True:
+        query = (
+            "fields uid,game.name,game.cover.image_id,game.artworks.image_id;"
+            f"where external_game_source = {source} & uid = ({uids});"
+            f"sort id asc;limit {page_size};offset {offset};"
+        )
+        try:
+            response = services.api_request(
+                Sources.IGDB.value,
+                "POST",
+                url,
+                data=query,
+                headers=headers,
+            )
+        except requests.exceptions.HTTPError as error:
+            error_resp = handle_error(error)
+            if error_resp and error_resp.get("retry"):
+                headers["Authorization"] = f"Bearer {get_access_token()}"
+                response = _retry_after_token_refresh(url, query, headers)
+
+        for row in response:
+            game_row = row.get("game")
+            if game_row and game_row.get("name"):
+                matches[row["uid"]].append(
+                    {
+                        "media_id": str(game_row["id"]),
+                        "title": game_row["name"],
+                        "image": get_image_url(game_row),
+                    },
+                )
+
+        if len(response) < page_size:
+            return dict(matches)
+        offset += page_size
+
+
 def external_game(external_id, source=ExternalGameSource.STEAM):
     """Find IGDB game by external ID using the external_game endpoint.
 
@@ -432,7 +490,7 @@ def game(media_id):
             "Non-numeric IDs cannot be looked up directly on IGDB."
         )
         raise ValueError(message)
-    cache_key = f"{Sources.IGDB.value}_{MediaTypes.GAME.value}_v4_{media_id}"
+    cache_key = f"{Sources.IGDB.value}_{MediaTypes.GAME.value}_v5_{media_id}"
     data = cache.get(cache_key)
     if data is None:
         access_token = get_access_token()
@@ -443,7 +501,7 @@ def game(media_id):
             "rating,rating_count,aggregated_rating,aggregated_rating_count,"
             "genres.name,themes.name,platforms.name,"
             "franchise.id,franchise.name,franchises.id,franchises.name,"
-            "collections.id,collections.name,"
+            "collection.id,collection.name,collections.id,collections.name,"
             "involved_companies.company.id,involved_companies.company.name,"
             "involved_companies.company.logo.image_id,"
             "parent_game.name,parent_game.cover.image_id,"
@@ -487,6 +545,12 @@ def game(media_id):
             )
 
         response = response[0]  # response is a list with a single element
+        franchise_id, franchise_name = get_group_field(
+            response, "franchise", "franchises"
+        )
+        collection_id, collection_name = get_group_field(
+            response, "collection", "collections"
+        )
         data = {
             "media_id": response["id"],
             "source": Sources.IGDB.value,
@@ -501,18 +565,16 @@ def game(media_id):
             "score_count": response.get("aggregated_rating_count"),
             "igdb_user_rating": get_user_rating(response),
             "igdb_user_rating_count": response.get("rating_count"),
-            "provider_franchise_id": get_group_field(
+            "provider_franchise_id": franchise_id,
+            "provider_franchise_name": franchise_name,
+            "provider_franchise_ids": get_group_fields(
                 response, "franchise", "franchises"
-            )[0],
-            "provider_franchise_name": get_group_field(
-                response, "franchise", "franchises"
-            )[1],
-            "provider_collection_id": get_group_field(
-                response, "collections"
-            )[0],
-            "provider_collection_name": get_group_field(
-                response, "collections"
-            )[1],
+            ),
+            "provider_collection_id": collection_id,
+            "provider_collection_name": collection_name,
+            "provider_collection_ids": get_group_fields(
+                response, "collection", "collections"
+            ),
             "details": {
                 "format": get_game_type(response["game_type"]),
                 "release_date": get_start_date(response),
@@ -534,7 +596,7 @@ def game(media_id):
                 "recommendations": get_related(response.get("similar_games")),
             },
         }
-        external_links = {}
+        external_links = get_steam_store_links(response)
         hltb_url = get_hltb_url(response)
         if hltb_url:
             external_links["HowLongToBeat"] = hltb_url
@@ -660,6 +722,111 @@ def company_profile(company_id):
                 "published_count": len(published_ids),
             },
             "games": game_entries,
+        }
+        cache.set(cache_key, data)
+    return data
+
+
+GAME_GROUP_ENDPOINTS = {"franchise": "franchises", "collection": "collections"}
+
+
+def game_group_profile(kind, group_id):
+    """Return an IGDB franchise/collection entity and its member games.
+
+    Membership comes from the entity's own ``games`` id list (the documented
+    association), hydrated in bounded 100-id chunks like company games. The
+    whole list is cached with the entity, so browsing a large franchise does
+    not re-query IGDB per page; callers paginate the returned rows.
+    """
+    endpoint = GAME_GROUP_ENDPOINTS.get(kind)
+    if not endpoint or not str(group_id).strip().isdigit():
+        return None
+
+    group_id = str(group_id).strip()
+    cache_key = f"{Sources.IGDB.value}_game_group_{kind}_{group_id}"
+    data = cache.get(cache_key)
+    if data is None:
+        access_token = get_access_token()
+        url = f"{base_url}/{endpoint}"
+        query = (
+            "fields name,slug,url,games;"
+            f"where id = {group_id};"
+        )
+        headers = {
+            "Client-ID": credentials.get("igdb", "client_id"),
+            "Authorization": f"Bearer {access_token}",
+        }
+
+        try:
+            response = services.api_request(
+                Sources.IGDB.value,
+                "POST",
+                url,
+                data=query,
+                headers=headers,
+            )
+        except requests.exceptions.HTTPError as error:
+            error_resp = handle_error(error)
+            if error_resp and error_resp.get("retry"):
+                headers["Authorization"] = f"Bearer {get_access_token()}"
+                response = _retry_after_token_refresh(url, query, headers)
+
+        if not response:
+            return None
+
+        response = response[0]
+        game_ids = [
+            str(game_id)
+            for game_id in response.get("games") or []
+            if str(game_id).strip().isdigit()
+        ]
+        game_rows = _fetch_games_by_ids(game_ids, access_token=access_token)
+        game_rows_by_id = {str(game["id"]): game for game in game_rows if game.get("id")}
+        games = []
+        for index, game_id in enumerate(game_ids):
+            game = game_rows_by_id.get(game_id)
+            if not game:
+                continue
+            games.append(
+                {
+                    "media_id": game_id,
+                    "source": Sources.IGDB.value,
+                    "media_type": MediaTypes.GAME.value,
+                    "title": game["name"],
+                    "image": get_image_url(game),
+                    "year": get_release_year(game),
+                    "release_date": get_start_date(game),
+                    "role": "",
+                    "department": "",
+                    "credit_type": "game",
+                    "sort_order": index,
+                },
+            )
+
+        games.sort(
+            key=lambda row: (
+                row.get("release_date") is None,
+                row.get("release_date") or "",
+                row.get("title", "").lower(),
+                row.get("media_id", ""),
+            ),
+        )
+        for index, game in enumerate(games):
+            game["sort_order"] = index
+
+        name = response.get("name") or ""
+        data = {
+            "media_id": group_id,
+            "kind": kind,
+            "source": Sources.IGDB.value,
+            "source_url": response.get("url") or "",
+            "title": name,
+            "name": name,
+            "slug": response.get("slug") or "",
+            "image": "",
+            "description": "",
+            "details": {"games_count": len(games)},
+            "games": games,
         }
         cache.set(cache_key, data)
     return data
@@ -864,6 +1031,33 @@ def get_group_field(response, *fields):
     return fallback_id, ""
 
 
+def get_group_fields(response, *fields):
+    """Return every group reference as ``[{"id": ..., "name": ...}]``.
+
+    A game can belong to several franchises/collections: IGDB gives the main
+    franchise as a dict and the rest as a list, and some responses carry bare
+    ids only. Duplicate ids keep their first (best-named) occurrence.
+    """
+    refs = []
+    seen = set()
+    for field in fields:
+        value = response.get(field)
+        for entry in value if isinstance(value, list) else [value]:
+            if isinstance(entry, dict):
+                group_id = str(entry.get("id") or "").strip()
+                name = str(entry.get("name") or "").strip()
+            elif entry not in (None, ""):
+                group_id = str(entry).strip()
+                name = ""
+            else:
+                continue
+            if not group_id or group_id in seen:
+                continue
+            seen.add(group_id)
+            refs.append({"id": group_id, "name": name})
+    return refs
+
+
 def get_list(response, field):
     """Return the list of names from a list of dictionaries."""
     # when no data of field, field is not present in the response
@@ -1003,6 +1197,30 @@ def get_hltb_search_url(title):
         return None
 
     return f"https://howlongtobeat.com/?q={quote_plus(query)}"
+
+
+def get_steam_store_links(response):
+    """Return Steam ecosystem links when IGDB provides a Steam AppID."""
+    steam_app_id = get_external_ids(response).get("steam_app_id")
+    return get_steam_links_for_app_id(steam_app_id)
+
+
+def get_steam_links_for_app_id(steam_app_id):
+    """Build Steam ecosystem links from a previously normalized AppID."""
+    if steam_app_id is None:
+        return {}
+    steam_app_id = str(steam_app_id).strip()
+    if not steam_app_id.isascii() or not steam_app_id.isdigit():
+        return {}
+    return {
+        "Steam": f"https://store.steampowered.com/app/{steam_app_id}/",
+        "SteamDB": f"https://steamdb.info/app/{steam_app_id}/",
+        "ProtonDB": f"https://www.protondb.com/app/{steam_app_id}",
+        "PCGamingWiki": (
+            "https://www.pcgamingwiki.com/api/appid.php?appid="
+            f"{steam_app_id}"
+        ),
+    }
 
 
 def get_external_ids(response, hltb_url=None):

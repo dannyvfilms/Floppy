@@ -40,7 +40,7 @@ class UpgradeReplayTests(unittest.TestCase):
                 "Old release",
             )
             old = git("rev-parse", "HEAD")
-            git("tag", "old-release")
+            git("tag", "--no-sign", "old-release")
             git(
                 "-c",
                 "user.name=Test",

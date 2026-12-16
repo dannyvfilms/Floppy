@@ -420,7 +420,7 @@ REGISTRY: dict[str, ProviderCredentialSpec] = {
             group=GROUP_ACCOUNTS,
             bundled_only=True,
             label="WeTrakr",
-            description="Sending your plays, statuses and ratings to WeTrakr.",
+            description="Import from WeTrakr and send your activity to it.",
             docs_url="https://api.wetrakr.com/",
             fields=(CredentialField("client_id", "App key", "WETRAKR_CLIENT_ID"),),
         ),

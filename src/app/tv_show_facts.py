@@ -69,6 +69,13 @@ class SeasonFacts:
     # ``Season.completed_episode_count``: distinct episodes watched in the
     # current pass.
     completed_episode_count: int = 0
+    # ``Season.rewatch_started_at``: when the open rewatch pass began, if any.
+    rewatch_started_at: datetime | None = None
+
+    @property
+    def is_rewatching(self):
+        """Return ``Season.is_rewatching``: whether a rewatch pass is open."""
+        return self.rewatch_started_at is not None
 
     @property
     def item(self):
@@ -172,6 +179,7 @@ def tv_show_facts(user, tv_ids=None):
             status,
             media_id=media_id,
             source=source,
+            rewatch_started_at=rewatch_started_at,
         )
         facts.setdefault(tv_id, ShowFacts()).seasons.append(season)
         if rewatch_started_at is not None:
@@ -405,6 +413,7 @@ _SEASON_FIELDS = (
     "source",
     "start_date",
     "completed_episode_count",
+    "rewatch_started_at",
 )
 
 
@@ -460,7 +469,16 @@ class SharedShows:
             from django.core.cache import cache
 
             cached = cache.get(self.key)
-            self._records = dict(cached) if isinstance(cached, dict) else {}
+            records = dict(cached) if isinstance(cached, dict) else {}
+            # A record written before a season field was added would rebuild
+            # the rest correctly but default the new field, silently. Drop
+            # those records so ``tracked`` recomputes them.
+            self._records = {
+                item_id: record
+                for item_id, record in records.items()
+                if record is None
+                or all(len(season) == len(_SEASON_FIELDS) for season in record[4])
+            }
         return self._records
 
     def tracked(self, items, *, released):

@@ -12,10 +12,10 @@ from app.models import MediaTypes, Status
 
 # Without a check-in, games add an entry for each play.
 ALWAYS_ADD_ENTRY = frozenset({MediaTypes.GAME.value, MediaTypes.BOARDGAME.value})
-# Once a finished entry exists, the next thing to do is another one. Videos keep
+# Once the entry is completed or dropped, another one can be added. Videos keep
 # one row per user (repeat watches are plays on it) and TV-backed anime one
 # tracker, so neither can take a second entry.
-ADD_ENTRY_WHEN_COMPLETED = frozenset(
+ADD_ENTRY_WHEN_FINISHED = frozenset(
     {
         MediaTypes.MOVIE.value,
         MediaTypes.ANIME.value,
@@ -23,6 +23,8 @@ ADD_ENTRY_WHEN_COMPLETED = frozenset(
         MediaTypes.COMIC.value,
     },
 )
+
+FINISHED = frozenset({Status.COMPLETED.value, Status.DROPPED.value})
 
 
 def track_actions(media_type, status, checkin_phase=None):
@@ -68,11 +70,11 @@ def track_actions(media_type, status, checkin_phase=None):
                 },
                 edit,
             ]
-        if status == Status.COMPLETED.value and media_type == MediaTypes.MOVIE.value:
+        if status in FINISHED and media_type == MediaTypes.MOVIE.value:
             return [start, add_entry, edit]
         return [start, edit]
     if media_type in ALWAYS_ADD_ENTRY or (
-        media_type in ADD_ENTRY_WHEN_COMPLETED and status == Status.COMPLETED.value
+        media_type in ADD_ENTRY_WHEN_FINISHED and status in FINISHED
     ):
         return [add_entry, edit]
     return [edit]
@@ -100,7 +102,7 @@ def _session_actions(media_type, status, checkin_phase, edit, add_entry):
             edit,
         ]
     if media_type in ALWAYS_ADD_ENTRY or (
-        media_type in ADD_ENTRY_WHEN_COMPLETED and status == Status.COMPLETED.value
+        media_type in ADD_ENTRY_WHEN_FINISHED and status in FINISHED
     ):
         return [add_entry, start, edit]
     return [start, edit]

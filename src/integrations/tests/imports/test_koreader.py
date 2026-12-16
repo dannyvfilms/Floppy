@@ -4,7 +4,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase
+from django.test import Client, SimpleTestCase, TestCase
 from django.utils import timezone
 
 from app.models import Book, Item, MediaTypes, Sources, Status
@@ -631,6 +631,63 @@ class KoreaderImporterTests(TestCase):
         self.assertFalse(account.skip_finished_books)
         self.assertTrue(account.verify_ssl)
         self.assertEqual(account.finished_threshold, 1.0)
+
+
+class KoreaderAuthorMatchingTests(SimpleTestCase):
+    """Validate author matching, including "Last, First" names (#2351)."""
+
+    def setUp(self):
+        # _classify_authors only uses pure helpers, so no DB or account
+        # setup is needed — same construction as the issue's repro snippet.
+        self.importer = object.__new__(KoreaderImporter)
+
+    def test_last_first_matches_first_last(self):
+        self.assertEqual(
+            self.importer._classify_authors(["Rowling, J.K."], ["J.K. Rowling"]),
+            "match",
+        )
+        self.assertEqual(
+            self.importer._classify_authors(
+                ["Sanderson, Brandon"],
+                ["Brandon Sanderson"],
+            ),
+            "match",
+        )
+
+    def test_identical_names_still_match(self):
+        self.assertEqual(
+            self.importer._classify_authors(
+                ["Brandon Sanderson"],
+                ["Brandon Sanderson"],
+            ),
+            "match",
+        )
+
+    def test_unrelated_names_still_conflict(self):
+        self.assertEqual(
+            self.importer._classify_authors(
+                ["Brandon Sanderson"],
+                ["Robert Jordan"],
+            ),
+            "conflict",
+        )
+
+    def test_name_with_two_commas_is_not_flipped(self):
+        # Suffixes such as "King, Jr., Martin Luther" must not be flipped.
+        self.assertEqual(
+            self.importer._normalize_author_name("King, Jr., Martin Luther"),
+            "king jr martin luther",
+        )
+
+    def test_normalize_author_name_flips_single_comma(self):
+        self.assertEqual(
+            self.importer._normalize_author_name("Rowling, J.K."),
+            "j k rowling",
+        )
+        self.assertEqual(
+            self.importer._normalize_author_name("J.K. Rowling"),
+            "j k rowling",
+        )
 
 
 class KoreaderViewTests(TestCase):

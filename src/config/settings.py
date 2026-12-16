@@ -47,6 +47,22 @@ RUNTIME_GUNICORN_THREADS = gunicorn_threads()
 RUNTIME_WEB_CONCURRENCY = web_concurrency()
 
 BASE_URL = config("BASE_URL", default=None)
+
+
+def prefix_base_url(url, base):
+    """Put the BASE_URL mount path in front of a site-relative URL.
+
+    urljoin("/track", "/accounts/login/") drops the base, so root-absolute
+    paths are prefixed by hand, once. Full URLs and values that already carry
+    the base are returned unchanged.
+    """
+    prefix = base.rstrip("/")
+    if urlparse(url).netloc or url == prefix or url.startswith(f"{prefix}/"):
+        return url
+    if url.startswith("/"):
+        return f"{prefix}{url}"
+    return urljoin(f"{prefix}/", url)
+
 if BASE_URL:
     FORCE_SCRIPT_NAME = BASE_URL
 
@@ -435,6 +451,8 @@ MIDDLEWARE = [
     # actually reach iOS Safari and the installed PWA (#442)
     "app.middleware.NoStoreHtmlMiddleware",
     "app.middleware.RequestPerformanceLoggingMiddleware",
+    # Before anything touches the database, so a held request costs only a thread
+    "app.request_lanes.RequestPriorityMiddleware",
     "app.middleware.DatabaseRetryMiddleware",
     "app.middleware.SessionInterruptedMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -505,7 +523,16 @@ WSGI_APPLICATION = "config.wsgi.application"
 # Database
 # https://docs.djangoproject.com/en/stable/ref/settings/#databases
 
-DB_HOST = config("DB_HOST", default=None)
+# Floppy (Bundled) image: its entrypoint exports these for the services it
+# starts, but a shell opened with `docker exec` does not inherit that, and would
+# silently use a new SQLite file instead of the embedded PostgreSQL. The image
+# sets FLOPPY_BUNDLED, so the same defaults apply there. An operator's own
+# DB_HOST / REDIS_URL always wins (docs/deployment-bundled.md).
+FLOPPY_BUNDLED = config("FLOPPY_BUNDLED", default=False, cast=bool)
+_BUNDLED_PG = FLOPPY_BUNDLED and not config("DB_HOST", default=None)
+DB_HOST = config("DB_HOST", default=None) or (
+    config("FLOPPY_BUNDLED_PGSOCKET", default="/run/floppy-pg") if _BUNDLED_PG else None
+)
 USING_SQLITE_DATABASE = not bool(DB_HOST)
 
 if DB_HOST:
@@ -520,7 +547,8 @@ if DB_HOST:
     # exceed the pool size (issue #341).
     DB_POOL_MAX = config(
         "DB_POOL_MAX",
-        default=max(RUNTIME_GUNICORN_THREADS + 1, DB_POOL_MIN + 1),
+        # +4: the page and feed lanes run beside the read budget.
+        default=max(RUNTIME_GUNICORN_THREADS + 4, DB_POOL_MIN + 1),
         cast=int,
     )
     DB_POOL_TIMEOUT = config("DB_POOL_TIMEOUT", default=30, cast=int)
@@ -536,16 +564,23 @@ if DB_HOST:
         "default": {
             "ENGINE": "django.db.backends.postgresql",
             "HOST": DB_HOST,
-            "NAME": config("DB_NAME", default=secret("DB_NAME_FILE")),
-            "USER": config("DB_USER", default=secret("DB_USER_FILE")),
-            "PASSWORD": config("DB_PASSWORD", default=secret("DB_PASSWORD_FILE")),
-            "PORT": config("DB_PORT"),
+            "NAME": config(
+                "DB_NAME", default="floppy" if _BUNDLED_PG else secret("DB_NAME_FILE")
+            ),
+            "USER": config(
+                "DB_USER", default="floppy" if _BUNDLED_PG else secret("DB_USER_FILE")
+            ),
+            "PASSWORD": config(
+                "DB_PASSWORD",
+                default="" if _BUNDLED_PG else secret("DB_PASSWORD_FILE"),
+            ),
+            "PORT": config("DB_PORT", default="5432" if _BUNDLED_PG else undefined),
             "OPTIONS": db_options,
             "CONN_HEALTH_CHECKS": True,
         },
     }
 
-    sslmode = config("DB_SSL_MODE", default=None)
+    sslmode = config("DB_SSL_MODE", default="disable" if _BUNDLED_PG else None)
     if sslmode:
         DATABASES["default"]["OPTIONS"]["sslmode"] = sslmode
 
@@ -658,7 +693,10 @@ else:
 # Cache
 # https://docs.djangoproject.com/en/stable/topics/cache/
 CACHE_TIMEOUT = 86400  # 24 hours
-REDIS_URL = config("REDIS_URL", default="redis://localhost:6379")
+REDIS_URL = config(
+    "REDIS_URL",
+    default="redis://127.0.0.1:6379" if FLOPPY_BUNDLED else "redis://localhost:6379",
+)
 REDIS_CACHE_URL = config("REDIS_CACHE_URL", default=None) or REDIS_URL
 REDIS_ADMIN_URL = config("REDIS_ADMIN_URL", default=None) or REDIS_CACHE_URL
 # Byte count or a redis.conf-style size ("256mb"). Unset means "derive one from
@@ -1190,6 +1228,21 @@ DB_OPTIMIZE_ENABLED = config("DB_OPTIMIZE_ENABLED", default=True, cast=bool)
 DB_WARM_ENABLED = config("DB_WARM_ENABLED", default=True, cast=bool)
 DB_WARM_MAX_MIB = config("DB_WARM_MAX_MIB", default=by_tier(0, 512, 8192), cast=int)
 DB_WARM_PAUSE_MS = config("DB_WARM_PAUSE_MS", default=20, cast=int)
+# The warm pauses while requests are running, for at most this long in total.
+DB_WARM_MAX_YIELD_SECONDS = config("DB_WARM_MAX_YIELD_SECONDS", default=600, cast=int)
+# Interactive work first (app.request_lanes, docs/architecture/request-priority.md).
+REQUEST_PRIORITY_ENABLED = config("REQUEST_PRIORITY_ENABLED", default=True, cast=bool)
+REQUEST_PAGE_LANE_SLOTS = config("REQUEST_PAGE_LANE_SLOTS", default=2, cast=int)
+REQUEST_FEED_LANE_SLOTS = config("REQUEST_FEED_LANE_SLOTS", default=1, cast=int)
+REQUEST_LANE_MAX_WAIT_SECONDS = config(
+    "REQUEST_LANE_MAX_WAIT_SECONDS", default=20, cast=int
+)
+# Where the cross-process activity locks live; empty means the temp directory.
+REQUEST_PRIORITY_DIR = config("REQUEST_PRIORITY_DIR", default="")
+# The longest a background task waits for requests to finish before it starts.
+BACKGROUND_TASK_MAX_YIELD_SECONDS = config(
+    "BACKGROUND_TASK_MAX_YIELD_SECONDS", default=30, cast=int
+)
 # Below this sequential read speed the warm logs a "slow_disk" warning.
 DB_SLOW_DISK_MIB_PER_SECOND = config("DB_SLOW_DISK_MIB_PER_SECOND", default=60, cast=int)
 DB_OPTIMIZE_ANALYSIS_LIMIT = config(
@@ -1308,6 +1361,13 @@ TMDB_API = config(
 TMDB_NSFW = config("TMDB_NSFW", default=False, cast=bool)
 TMDB_LANG = config("TMDB_LANG", default="en")
 
+# Rotten Tomatoes has no API: page links and Tomatometer scores are resolved by
+# searching and scraping rottentomatoes.com pages lazily (loaded after the
+# detail page renders, then cached for a week). Search results whose title
+# similarity (0-1) is below the threshold are ignored.
+ROTTEN_TOMATOES = config("ROTTEN_TOMATOES", default=True, cast=bool)
+RT_TITLE_MATCH_THRESHOLD = config("RT_TITLE_MATCH_THRESHOLD", default=0.75, cast=float)
+
 SEERR_GLOBAL_WEBHOOK_SECRET = config(
     "SEERR_GLOBAL_WEBHOOK_SECRET",
     default=secret("SEERR_GLOBAL_WEBHOOK_SECRET_FILE", ""),
@@ -1364,6 +1424,10 @@ WETRAKR_CLIENT_ID = config(
 MU_NSFW = config("MU_NSFW", default=False, cast=bool)
 
 MANGABAKA_NSFW = config("MANGABAKA_NSFW", default=False, cast=bool)
+
+# VNDB needs no credentials. This only controls explicit and unrated artwork and
+# sexual-content tags; adult titles are always searchable.
+VNDB_NSFW = config("VNDB_NSFW", default=False, cast=bool)
 
 IGDB_ID = config(
     "IGDB_ID",
@@ -1678,6 +1742,7 @@ else:
     CELERY_IMPORTS = (
         "app.tasks_game_groups",
         "integrations.tasks._change_log",
+        "integrations.tasks._jellyfin_collection",
         "integrations.tasks._jellyfin_pull",
         "integrations.tasks._koito",
         "integrations.tasks._lastfm",
@@ -1691,6 +1756,7 @@ else:
         "integrations.tasks._state_sync",
         "integrations.tasks._webhook",
         "integrations.tasks._wetrakr_export",
+        "integrations.tasks._simkl_export",
     )
 CELERY_REDIS_RETRY_ON_TIMEOUT = True
 
@@ -1811,6 +1877,10 @@ STATISTICS_CREDITS_MARK_SECONDS = config(
 
 CELERY_RESULT_EXTENDED = True
 CELERY_RESULT_BACKEND = config("CELERY_RESULT_BACKEND", default=None) or REDIS_URL
+if REDIS_PREFIX:
+    # Result, group and chord keys need the prefix too, or a Redis ACL limited to
+    # it rejects them (#2254). Celery adds "_" if the prefix has no separator.
+    CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {"global_keyprefix": REDIS_PREFIX}
 CELERY_CACHE_BACKEND = "default"
 CELERY_RESULT_EXPIRES = 60 * 60 * 24 * 7  # 7 days
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
@@ -1854,6 +1924,15 @@ CELERY_TASK_ROUTES = {
     # it stays off the single-slot interactive worker, but it must not queue
     # behind metadata backfills on the background worker.
     "Preview sync to MyAnimeList": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
+    # The game detail is visible while the viewer waits for these lookups.
+    "Backfill opened game's YouTube history": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
+    # A detail page does not wait on either of these, but the viewer is looking
+    # at the page while they run: the collection card polls for the fetch, and
+    # the genre counts appear on the next view once refreshed. Follow-up
+    # priority keeps them ahead of imports and backfills on the default queue
+    # without occupying the single-slot interactive worker (webhooks).
+    "Fetch collection metadata for item": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Refresh genre counts": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     # A per-item push is one quick API call that follows a watch or an edit.
     # At default priority it starved behind back-to-back statistics syncs.
     "Sync status to MyAnimeList": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
@@ -1961,10 +2040,14 @@ CELERY_TASK_ROUTES = {
         "priority": CELERY_TASK_PRIORITY_FOLLOWUP,
     },
     "Import from Kavita (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Import from BookOrbit (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Komga (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Hardcover Account": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from Pocket Casts (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
     "Import from GPodder (Recurring)": {"priority": CELERY_TASK_PRIORITY_FOLLOWUP},
+    "Import from YouTube History (Recurring)": {
+        "priority": CELERY_TASK_PRIORITY_FOLLOWUP,
+    },
     "Migrate TV shows to preferred metadata provider": {
         "priority": CELERY_TASK_PRIORITY_BACKGROUND,
     },
@@ -2105,6 +2188,16 @@ CELERY_BEAT_SCHEDULE = {
         "task": "Sweep pending watched state deliveries",
         "schedule": 60,
     },
+    # The start-up warm is not enough on a host whose other workloads churn the
+    # OS page cache: the database file drops out and a Home row or game page then
+    # costs seconds of random reads (the stall in a 16 s game detail request).
+    # Re-reading what is already cached is cheap, and touching it again keeps it
+    # in the active list so streaming I/O from other containers does not evict it.
+    "warm_database_page_cache": {
+        "task": "Warm database page cache",
+        "schedule": 60 * 10,
+        "options": {"expire_seconds": 60 * 10},
+    },
     "repair_celery_broker_bindings": {
         "task": "Repair Celery broker bindings",
         "schedule": 60 * 15,
@@ -2133,10 +2226,6 @@ CELERY_BEAT_SCHEDULE = {
     "optimize_database_statistics": {
         "task": "Optimize database planner statistics",
         "schedule": 60 * 60 * 24,
-    },
-    "warm_database_page_cache": {
-        "task": "Warm database page cache",
-        "schedule": 60 * 60,
     },
     "write_database_snapshot": {
         "task": "Write database snapshot",
@@ -2241,9 +2330,18 @@ CELERY_BEAT_SCHEDULE = {
         "task": "Sync IMDB ratings from datasets",
         "schedule": crontab(hour=5, minute=0),  # every day at 5 AM
     },
+    "reconcile_youtube_watch_durations": {
+        "task": "Reconcile YouTube watch durations",
+        "schedule": 60 * 2,
+    },
     "backfill_youtube_game_tags": {
         "task": "Backfill YouTube game tags",
         "schedule": 60 * 30,  # 20 videos per run keeps requests to YouTube slow
+    },
+    "backfill_youtube_video_runtimes": {
+        "task": "Backfill YouTube video runtimes",
+        # The task chains batches itself; Beat only recovers a lost chain.
+        "schedule": 300,
     },
     "sync_mal_ratings": {
         "task": "Sync MAL ratings from API",
@@ -2300,8 +2398,7 @@ SOCIALACCOUNT_FORMS = {
 
 if BASE_URL:
     # Join base only if relative URL
-    if not urlparse(ACCOUNT_LOGOUT_REDIRECT_URL).netloc:
-        ACCOUNT_LOGOUT_REDIRECT_URL = urljoin(BASE_URL, ACCOUNT_LOGOUT_REDIRECT_URL)
+    ACCOUNT_LOGOUT_REDIRECT_URL = prefix_base_url(ACCOUNT_LOGOUT_REDIRECT_URL, BASE_URL)
     # Cookie paths must match FORCE_SCRIPT_NAME exactly to ensure browsers
     # send session cookies with all requests under the base URL prefix
     SESSION_COOKIE_PATH = BASE_URL

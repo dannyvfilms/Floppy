@@ -199,6 +199,18 @@ SOURCES_CONFIG = {
         "name": "Plex",
         "logo": static("img/plex-logo.svg"),
     },
+    "jellyfin": {
+        "name": "Jellyfin",
+        "logo": static("img/jellyfin-logo.svg"),
+    },
+    "emby": {
+        "name": "Emby",
+        "logo": static("img/emby-logo.png"),
+    },
+    "seerr": {
+        "name": "Seerr",
+        "logo": static("img/seerr-logo.svg"),
+    },
     "audiobookshelf": {
         "name": "Audiobookshelf",
         "logo": static("img/audiobookshelf-logo.svg"),
@@ -210,6 +222,10 @@ SOURCES_CONFIG = {
     "kavita": {
         "name": "Kavita",
         "logo": static("img/kavita-logo.svg"),
+    },
+    "bookorbit": {
+        "name": "BookOrbit",
+        "logo": static("img/bookorbit-logo.svg"),
     },
     "komga": {
         "name": "Komga",
@@ -234,6 +250,10 @@ SOURCES_CONFIG = {
     "lastfm": {
         "name": "Last.fm",
         "logo": static("img/lastfm-logo.png"),
+    },
+    "tautulli": {
+        "name": "Tautulli",
+        "logo": static("img/tautulli-logo.svg"),
     },
     "koito": {
         "name": "Koito",
@@ -263,9 +283,13 @@ SOURCES_CONFIG = {
         "name": "Letterboxd",
         "logo": static("img/letterboxd-logo.png"),
     },
+    "listenbrainz": {
+        "name": "ListenBrainz",
+        "logo": static("img/listenbrainz-logo.svg"),
+    },
     "storygraph": {
         "name": "StoryGraph",
-        "logo": static("img/storygraph-logo.svg"),
+        "logo": static("img/storygraph-logo.png"),
     },
     "youtube": {
         "name": "YouTube",
@@ -281,11 +305,11 @@ SOURCES_CONFIG = {
     },
     "radarr": {
         "name": "Radarr",
-        "logo": static("img/plex-logo.svg"),
+        "logo": static("img/radarr-logo.svg"),
     },
     "sonarr": {
         "name": "Sonarr",
-        "logo": static("img/plex-logo.svg"),
+        "logo": static("img/sonarr-logo.svg"),
     },
     "mylar": {
         "name": "Mylar3",

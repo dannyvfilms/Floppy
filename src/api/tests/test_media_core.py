@@ -9,6 +9,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from app.models import (
+    TV,
     Episode,
     Item,
     MediaTypes,
@@ -17,6 +18,7 @@ from app.models import (
     Podcast,
     PodcastEpisode,
     PodcastShow,
+    Season,
     Sources,
     Status,
 )
@@ -108,6 +110,9 @@ class MediaCoreTests(FloppyApiTestCase):
                     "start_date",
                     "end_date",
                     "notes",
+                    "review_visibility",
+                    "review_contains_spoilers",
+                    "review_url",
                     "source",
                     "lists",
                     "next_episode",
@@ -2311,7 +2316,11 @@ class MediaCoreTests(FloppyApiTestCase):
                 "start_date",
                 "end_date",
                 "notes",
+                "review_visibility",
+                "review_contains_spoilers",
+                "review_url",
                 "source",
+                "criteria",
             },
         )
 
@@ -2947,6 +2956,71 @@ class MediaCoreTests(FloppyApiTestCase):
         movie_item.refresh_from_db()
         self.assertEqual(movie_item.title, "Movie 1 Synced")
         self.assertEqual(movie_item.image, "https://example.com/movie-1-synced.jpg")
+
+    @patch("app.history_cache.invalidate_history_cache")
+    @patch("api.views.enrich_synced_item", return_value=([], None))
+    @patch("app.models.Item.fetch_releases")
+    @patch("app.providers.tmdb.process_episodes")
+    @patch("api.views.services.get_media_metadata")
+    def test_media_sync_on_a_series_repairs_stored_episode_titles(
+        self,
+        mock_metadata,
+        mock_process_episodes,
+        _mock_fetch_releases,
+        _mock_enrich,
+        mock_invalidate_history_cache,
+    ):
+        """The app's series refresh rewrites episode titles saved as TBA."""
+        tv_item = Item.objects.create(
+            media_id="117488",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Yellowjackets",
+        )
+        tv = TV.objects.create(item=tv_item, user=self.user1)
+        season_item = Item.objects.create(
+            media_id="117488",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            season_number=4,
+            title="Yellowjackets",
+        )
+        season = Season.objects.create(item=season_item, user=self.user1, related_tv=tv)
+        episode_item = Item.objects.create(
+            media_id="117488",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.EPISODE.value,
+            season_number=4,
+            episode_number=1,
+            title="TBA",
+        )
+        Episode.objects.create(item=episode_item, related_season=season)
+
+        def metadata(media_type, *args, **kwargs):
+            if media_type == MediaTypes.SEASON.value:
+                return {
+                    "title": "Yellowjackets",
+                    "image": "https://example.com/season.jpg",
+                    "episodes": [{"episode_number": 1, "name": "Hivemind"}],
+                }
+            return {"title": "Yellowjackets", "image": "https://example.com/tv.jpg"}
+
+        mock_metadata.side_effect = metadata
+        mock_process_episodes.return_value = [
+            {"episode_number": 1, "title": "Hivemind", "image": "", "air_date": None},
+        ]
+
+        response = self.call_api(
+            "post",
+            "api_media_sync",
+            args=(MediaTypes.TV.value, Sources.TMDB.value, "117488"),
+            headers=self.auth_headers,
+        )
+
+        self.assertEqual(response.status_code, 202)
+        episode_item.refresh_from_db()
+        self.assertEqual(episode_item.title, "Hivemind")
+        mock_invalidate_history_cache.assert_called_once_with(self.user1.id, force=True)
 
     @patch("api.views.services.get_media_metadata", side_effect=Exception("boom"))
     def test_media_sync_invalid_media_id_returns_internal_server_error(

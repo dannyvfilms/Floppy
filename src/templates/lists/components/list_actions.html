@@ -1,0 +1,73 @@
+{% load i18n %}
+{% comment %} The split-button action row shared by regular and smart list detail.
+   One responsive row replaces the former desktop/mobile duplicates: the
+   split stretches on narrow screens and sizes to its label on wider ones.
+   The primary action follows the viewer's role (editors add or edit smart
+   rules, recommenders recommend or view recommendations); everything else
+lives in the shared alphabetical dropdown. {% endcomment %}
+<div class="mb-4 flex items-center gap-2">
+  {% if can_edit or custom_list.can_recommend %}
+    <div class="relative inline-flex flex-1 min-w-0 sm:flex-none"
+         x-data="{ open: false }"
+         @click.outside="open = false">
+      {% if can_edit and custom_list.is_smart %}
+        {% if smart_edit_mode %}
+          <a href="{% url 'list_detail' custom_list.public_reference %}"
+             class="h-10 inline-flex flex-1 sm:flex-none items-center justify-center sm:justify-start gap-2 px-4 bg-indigo-600 text-white rounded-l-md hover:bg-indigo-700 transition-colors cursor-pointer border-r border-indigo-500 whitespace-nowrap">
+            {% include "app/icons/checkmark.svg" with classes="w-4 h-4" %}
+            <span class="text-sm">{% translate "Done Editing" %}</span>
+          </a>
+        {% else %}
+          <a href="{% url 'list_detail' custom_list.public_reference %}?edit_smart_rules=1"
+             class="h-10 inline-flex flex-1 sm:flex-none items-center justify-center sm:justify-start gap-2 px-4 bg-indigo-600 text-white rounded-l-md hover:bg-indigo-700 transition-colors cursor-pointer border-r border-indigo-500 whitespace-nowrap">
+            {% include "app/icons/edit.svg" with classes="w-4 h-4" %}
+            <span class="text-sm">{% translate "Edit Smart Rules" %}</span>
+          </a>
+        {% endif %}
+      {% elif can_edit %}
+        <a href="{% url 'list_add_item' custom_list.id %}"
+           class="h-10 inline-flex flex-1 sm:flex-none items-center justify-center sm:justify-start gap-2 px-4 bg-indigo-600 text-white rounded-l-md hover:bg-indigo-700 transition-colors cursor-pointer border-r border-indigo-500 whitespace-nowrap">
+          {% include "app/icons/list-add.svg" with classes="w-4 h-4" %}
+          <span class="text-sm">{% translate "Add Item" %}</span>
+        </a>
+      {% elif recommendation_count > 0 %}
+        <a href="{% url 'list_recommendations' custom_list.id %}"
+           class="h-10 inline-flex flex-1 sm:flex-none items-center justify-center sm:justify-start gap-2 px-4 bg-indigo-600 text-white rounded-l-md hover:bg-indigo-700 transition-colors cursor-pointer border-r border-indigo-500 whitespace-nowrap">
+          {% include "app/icons/bell.svg" with classes="w-4 h-4" %}
+          <span class="text-sm">{% translate "View Recommendations" %}</span>
+        </a>
+      {% else %}
+        <a href="{% url 'recommend_item' custom_list.id %}"
+           class="h-10 inline-flex flex-1 sm:flex-none items-center justify-center sm:justify-start gap-2 px-4 bg-indigo-600 text-white rounded-l-md hover:bg-indigo-700 transition-colors cursor-pointer border-r border-indigo-500 whitespace-nowrap">
+          {% include "app/icons/list-add.svg" with classes="w-4 h-4" %}
+          <span class="text-sm">{% translate "Add Recommendation" %}</span>
+        </a>
+      {% endif %}
+      <button @click="open = !open"
+              class="h-10 inline-flex shrink-0 items-center px-3 sm:px-2 bg-indigo-600 text-white rounded-r-md hover:bg-indigo-700 transition-colors cursor-pointer"
+              aria-label="{% translate "More list actions" %}"
+              aria-haspopup="menu"
+              :aria-expanded="open.toString()"
+              type="button">{% include "app/icons/chevron-down.svg" with classes="w-4 h-4" %}</button>
+      <div class="absolute right-0 top-full mt-2 py-1 w-60 bg-[var(--color-surface-strong)] rounded-md shadow-lg overflow-hidden z-50 border border-gray-700"
+           role="menu"
+           x-cloak
+           x-show="open"
+           x-transition:enter="transition ease-out duration-100"
+           x-transition:enter-start="transform opacity-0 scale-95"
+           x-transition:enter-end="transform opacity-100 scale-100"
+           x-transition:leave="transition ease-in duration-75"
+           x-transition:leave-start="transform opacity-100 scale-100"
+           x-transition:leave-end="transform opacity-0 scale-95">
+        {% include "lists/components/list_actions_menu.html" %}
+      </div>
+    </div>
+    {% include "lists/components/bulk_select_button.html" %}
+  {% else %}
+    <a href="{% url 'list_export_csv' custom_list.public_reference %}"
+       class="h-10 inline-flex items-center gap-2 px-4 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors cursor-pointer whitespace-nowrap">
+      {% include "app/icons/export.svg" with classes="w-4 h-4" %}
+      <span class="text-sm">{% translate "Export CSV" %}</span>
+    </a>
+  {% endif %}
+</div>

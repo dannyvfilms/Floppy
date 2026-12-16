@@ -1,16 +1,19 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
 
 export function DetailTrackSplit({ primary, edit, palette, inline = false, menu = [], menuOpen = false, horizontalPadding, secondaryWidth, secondaryIconSize }) {
   return primary ? <View style={styles.trackRoot}><View style={[styles.primaryRow, inline ? styles.primaryRowInline : null]}>
-      <Pressable accessibilityRole="button" onPress={primary.onPress} disabled={primary.disabled}
+      <Pressable accessibilityRole="button" onPress={primary.onPress} disabled={primary.disabled || primary.busy}
+        accessibilityState={{ busy: Boolean(primary.busy), disabled: Boolean(primary.disabled || primary.busy) }} aria-busy={Boolean(primary.busy)}
         style={({ pressed, hovered }) => [styles.primary, inline ? { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' } : null, horizontalPadding ? { paddingHorizontal: horizontalPadding } : null, edit ? styles.primaryJoined : null, {
           backgroundColor: pressed || hovered ? (palette.hoveredAccent || palette.accent) : palette.accentStrong,
           opacity: primary.disabled ? 0.6 : 1,
         }]}>
-        {primary.icon ? <Icon spec={actionIcons[primary.icon === 'checkmark' ? 'check' : primary.icon]} size={20} color={palette.accentContrast} /> : null}
+        {/* The spinner takes the icon's 20px, so a pending request moves nothing. */}
+        {primary.busy ? <ActivityIndicator size={20} color={palette.accentContrast} />
+          : primary.icon ? <Icon spec={actionIcons[primary.icon === 'checkmark' ? 'check' : primary.icon]} size={20} color={palette.accentContrast} /> : null}
         <Text style={[styles.primaryText, { color: palette.accentContrast }]}>{primary.label}</Text>
       </Pressable>
       {edit ? <Pressable accessibilityRole="button" accessibilityLabel={edit.label} accessibilityState={edit.accessibilityState} onPress={edit.onPress}
