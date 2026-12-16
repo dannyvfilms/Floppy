@@ -145,3 +145,42 @@ def assign_title_terms(
         ordered = sorted(usable, key=lambda term: (document_frequency[term], term))
         rows[key]["titleTerms"] = [term.title() for term in ordered[:MAX_TERMS_PER_TITLE]]
     return len(kept)
+
+
+def _channel_shares(agg, channel_of):
+    shares = defaultdict(float)
+    for contributor in agg["contributors"].values():
+        shares[_fold(channel_of(contributor["key"]))] += contributor["minutes"]
+    total = sum(shares.values())
+    return {channel: minutes / total for channel, minutes in shares.items()} if total else {}
+
+
+def _similarity(left, right):
+    """Share of viewing the two subjects have in the same channels (0 to 1)."""
+    return sum(min(share, right.get(channel, 0.0)) for channel, share in left.items())
+
+
+def group_related_terms(aggs, channel_of, *, threshold, max_members):
+    """Group one period's title-term subjects that the same channels carry.
+
+    ``aggs`` maps a subject id to that period's aggregate. Two subjects are
+    related when their viewing is spread over the same channels in the same
+    proportions, so videos about Bitcoin and videos about Ethereum from the
+    same few creators group, while two subjects that merely share a creator do
+    not. Returns ``[(head_id, [member_ids])]``, largest subject first; only
+    groups with at least one member are returned.
+    """
+    ordered = sorted(aggs, key=lambda sid: (-aggs[sid]["minutes"], str(sid)))
+    shares = {sid: _channel_shares(aggs[sid], channel_of) for sid in ordered}
+    groups = []
+    for sid in ordered:
+        for group in groups:
+            if (
+                len(group) <= max_members
+                and _similarity(shares[sid], shares[group[0]]) >= threshold
+            ):
+                group.append(sid)
+                break
+        else:
+            groups.append([sid])
+    return [(group[0], group[1:]) for group in groups if len(group) > 1]

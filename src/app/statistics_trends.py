@@ -22,6 +22,7 @@ without a second aggregation.
 
 import calendar as _calendar
 import copy
+import itertools
 import logging
 import math
 import re
@@ -52,7 +53,7 @@ from app.statistics_rankings import (
     _read_studios,
 )
 from app.statistics_temporal import classify_year, seasonal_check
-from app.statistics_title_terms import assign_title_terms
+from app.statistics_title_terms import assign_title_terms, group_related_terms
 from app.stats_utils import (
     MEDIA_TYPE_HOURS_ORDER,
     _coerce_genre_list,
@@ -215,6 +216,11 @@ TREND_CONFIG = {
     # the library is a habit of speech, not an interest.
     "title_term_min_period_videos": 5,
     "title_term_channel_min_share": 0.10,
+    # Subjects whose viewing sits in the same channels in the same proportions
+    # (at least this much of it) are one interest in that period; a group
+    # holds at most this many subjects.
+    "title_term_group_similarity": 0.5,
+    "title_term_group_max_members": 8,
     "title_term_multi_creator_bonus": 1.25,
     "title_term_burst_ratio": 3.0,
     # A subject whose activity gathers in the same 3-month window in at least
@@ -1457,7 +1463,52 @@ def _generate_subjects(periods, period_buckets, enriched):
     for subject_id, aliases in concept_aliases.items():
         if subject_id in subjects:
             subjects[subject_id]["aliases"] = sorted(aliases)
+    _group_related_title_terms(subjects, period_buckets, enriched, len(periods))
     return subjects
+
+
+def _group_related_title_terms(subjects, period_buckets, enriched, period_count):
+    """Merge, per period, title-term subjects that the same channels carry.
+
+    The largest subject keeps the group: it takes the members' videos (each
+    counted once) and notes the member names, and the members leave that
+    period so one interest is not reported several times. Other periods are
+    untouched, so a subject only reads as a group where it was one.
+    """
+    ids_by_scope = defaultdict(list)
+    for subject_id, subject in subjects.items():
+        if subject["dimension"] == "title_term":
+            ids_by_scope[subject["scope_kind"]].append(subject_id)
+
+    def channel_of(key):
+        return (enriched.get(key) or {}).get("channel") or key
+
+    for index, ids in itertools.product(range(period_count), ids_by_scope.values()):
+        aggs = {
+            subject_id: subjects[subject_id]["periods"][index]
+            for subject_id in ids
+            if subjects[subject_id]["periods"][index]
+        }
+        for head, members in group_related_terms(
+            aggs,
+            channel_of,
+            threshold=float(TREND_CONFIG["title_term_group_similarity"]),
+            max_members=int(TREND_CONFIG["title_term_group_max_members"]),
+        ):
+            head_agg = aggs[head]
+            for member in members:
+                for key, contributor in aggs[member]["contributors"].items():
+                    head_agg["contributors"].setdefault(key, dict(contributor))
+                head_agg["kinds"].update(aggs[member]["kinds"])
+                subjects[member]["periods"][index] = None
+            contributors = head_agg["contributors"].values()
+            head_agg["minutes"] = sum(c["minutes"] for c in contributors)
+            head_agg["count"] = sum(c["count"] for c in contributors)
+            head_agg["units"] = sum(c["units"] for c in contributors)
+            head_agg["group"] = [subjects[head]["label"]] + [
+                subjects[member]["label"] for member in members
+            ]
+            head_agg["groupSize"] = 1 + len(members)
 
 
 def _relevant_totals(period_buckets, period_index, kinds, mode, unit):
@@ -2447,6 +2498,8 @@ def _build_candidates(
                         contrib["key"],
                     ),
                 )["title"]
+            if agg.get("group"):
+                subject_label = _join_names(agg["group"][:3])
             candidate = {
                 "period_index": index,
                 "dimension": dimension,
@@ -2498,6 +2551,8 @@ def _build_candidates(
                 and set(candidate["media_types"]) <= sparse_by_period[index]
             )
             candidate["_relevant_series"] = relevant_series
+            candidate["_group_size"] = agg.get("groupSize", 1)
+            candidate["_group_members"] = agg.get("group")
             candidate["_independent_channels"] = (
                 _independent_channels(
                     [
@@ -4814,6 +4869,8 @@ def _diagnostic_candidate(candidate, config):
         "playbackConfirmedShare": candidate.get("_playback_confirmed"),
         "inferredFromTitles": candidate["dimension"] == "title_term",
         "independentChannels": candidate.get("_independent_channels"),
+        "groupedSubjects": candidate.get("_group_size"),
+        "groupMembers": candidate.get("_group_members"),
 "concept": candidate.get("concept"),
 "recordedSparse": bool(candidate.get("_sparse")),
         "share": candidate.get("share"),
