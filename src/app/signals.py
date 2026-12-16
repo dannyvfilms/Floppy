@@ -1931,8 +1931,10 @@ def refresh_statistics_cache_on_anime_change(sender, instance, **kwargs):
     history_dates_may_have_moved = _history_dates_may_have_moved(instance, kwargs)
     if kwargs.get("signal") is post_delete:
         # History splits the entry into episodes dated by its change log, which
-        # the delete removes; the captured days are the ones it used to touch.
-        history_day_keys = captured_days
+        # the delete removes, so the days they were on are no longer known to
+        # History (which falls back to a broad rebuild). Statistics still gets
+        # the captured days below.
+        history_day_keys = []
         history_dates_may_have_moved = True
     else:
         history_day_keys = set(_collect_reading_history_day_keys(instance))
