@@ -71,7 +71,6 @@ export function ProviderImportPanel({
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const card = { ...palette, background: palette.surface ?? palette.background };
 
   async function run(kind, action) {
     if (pending) return;
@@ -90,7 +89,7 @@ export function ProviderImportPanel({
 
   const sections = [];
   if (connection.canSync) {
-    sections.push(<SettingsCard key="sync" title={copy.syncTitle} palette={card}>
+    sections.push(<SettingsCard key="sync" title={copy.syncTitle} palette={palette}>
       <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.syncCopy}</Text>
       <View style={styles.row}>
         <Button label={pending === 'sync' ? copy.syncing : copy.syncAction} busy={pending === 'sync'}
@@ -99,7 +98,7 @@ export function ProviderImportPanel({
     </SettingsCard>);
   }
   if (connection.canSchedule) {
-    sections.push(<SettingsCard key="import" title={copy.importTitle} palette={card}>
+    sections.push(<SettingsCard key="import" title={copy.importTitle} palette={palette}>
       <TextField id="import-username" name="user" label={USERNAME_LABELS[slug] || 'Username'}
         value={username} onChangeText={setUsername} palette={palette} />
       <View style={styles.row}>
@@ -117,7 +116,7 @@ export function ProviderImportPanel({
     {sections}
     {notice ? <Text accessibilityLiveRegion="polite" style={[styles.copy, { color: palette.success }]}>{notice}</Text> : null}
     {error ? <Text accessibilityRole="alert" style={[styles.copy, { color: palette.danger }]}>{error}</Text> : null}
-    {connection.canSchedule || schedules.length ? <SettingsCard title={copy.scheduleTitle} palette={card}>
+    {connection.canSchedule || schedules.length ? <SettingsCard title={copy.scheduleTitle} palette={palette}>
       {schedules.length ? schedules.map(row => <View key={row.task_name} style={styles.schedule}>
         <View style={styles.scheduleCopy}>
           <Text style={[styles.title, { color: palette.text }]} numberOfLines={2}>
@@ -147,16 +146,15 @@ export function ProviderImportPanel({
 /** Activity tab body: the provider's recent import runs and schedules. */
 export function ProviderActivityList({ activity = [], schedules = [], labels, palette = {} }) {
   const copy = { ...DEFAULT_LABELS, ...(labels || {}) };
-  const card = { ...palette, background: palette.surface ?? palette.background };
   return <View testID="provider-activity-list" style={styles.stack}>
-    <SettingsCard title={copy.activityTitle} palette={card}>
+    <SettingsCard title={copy.activityTitle} palette={palette}>
       {activity.length ? activity.map((row, index) => <View key={`${row.date}-${index}`} style={styles.activity}>
         <Text style={[styles.title, { color: palette.text }]}>{row.status}</Text>
         <Text style={[styles.copy, { color: palette.textMuted }]}>{formatWhen(row.date)}</Text>
         {row.summary ? <Text style={[styles.copy, { color: palette.textSecondary }]}>{row.summary}</Text> : null}
       </View>) : <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.noActivity}</Text>}
     </SettingsCard>
-    {schedules.length ? <SettingsCard title={copy.scheduleTitle} palette={card}>
+    {schedules.length ? <SettingsCard title={copy.scheduleTitle} palette={palette}>
       {schedules.map(row => <Text key={row.task_name} style={[styles.copy, { color: palette.textSecondary }]}>
         {[row.username, row.frequency, row.next_run ? formatWhen(row.next_run) : ''].filter(Boolean).join(' · ')}
       </Text>)}
