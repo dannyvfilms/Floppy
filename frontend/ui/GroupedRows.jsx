@@ -119,13 +119,30 @@ export function RowGroup({ title, accessory, intro, note, headingLevel = 4, test
   </View>;
 }
 
+// Explanatory text is at most two lines; anything longer waits behind More (C-ROW). The line
+// length is estimated from the measured width, so it works the same on web and native.
+export function Explanation({ style, moreColor, children, length = typeof children === 'string' ? children.length : 0, ...props }) {
+  const [width, setWidth] = useState(0);
+  const [open, setOpen] = useState(false);
+  const long = length > 2 * ((width || 320) / 6.5);
+  return <View style={styles.explanation} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+    <Text {...props} numberOfLines={long && !open ? 2 : undefined} style={style}>{children}</Text>
+    {long ? <Pressable accessibilityRole="button" aria-expanded={open} accessibilityState={{ expanded: open }}
+      hitSlop={10} onPress={() => setOpen(value => !value)}>
+      <Text style={[style, styles.explanationMore, { color: moreColor }]}>{open ? 'Less' : 'More'}</Text>
+    </Pressable> : null}
+  </View>;
+}
+
 // Explanatory text that belongs to a group but sits outside its card.
 export function GroupNote({ children, tone, palette: suppliedPalette }) {
   const palette = groupPalette(suppliedPalette);
   const color = tone === 'danger' ? palette.danger : tone === 'success' ? palette.success : palette.textMuted;
-  return <Text accessibilityRole={tone === 'danger' ? 'alert' : undefined}
-    accessibilityLiveRegion={tone ? 'polite' : undefined}
-    style={[styles.groupNote, groupedVariant() !== 'web' && styles.groupNoteNative, { color }]}>{children}</Text>;
+  const style = [styles.groupNote, groupedVariant() !== 'web' && styles.groupNoteNative, { color }];
+  // Messages (tone) are never cut off.
+  if (tone) return <Text accessibilityRole={tone === 'danger' ? 'alert' : undefined}
+    accessibilityLiveRegion="polite" style={style}>{children}</Text>;
+  return <Explanation style={style} moreColor={palette.accent}>{children}</Explanation>;
 }
 
 // A row whose content is not a label and a value: prose, steps, a form control.
@@ -376,6 +393,8 @@ export function BreakdownCard({ title, meta, segments = [], fill = 100, caption,
 
 const styles = StyleSheet.create({
   groupSection: { gap: 10, minWidth: 0 },
+  explanation: { gap: 2, alignItems: 'flex-start', alignSelf: 'stretch' },
+  explanationMore: { fontWeight: '600', paddingTop: 0 },
   headingLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   headingText: { flexShrink: 1, minWidth: 0 },
   groupNote: { fontSize: 13, lineHeight: 18 },

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native'
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Chip } from '../settings/Chip';
-import { GroupNote, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
+import { GroupNote, GroupedSelectRow, GroupedTextRow, GroupedRow, RowGroup } from '../ui/GroupedRows';
 import { isLightTheme, toneText } from '../settings/statusTones';
 
 const defaultPalette = {
@@ -45,8 +45,8 @@ const defaultLabels = {
   personalSaved: 'Personal key saved',
   personalRemoved: 'Personal key removed',
   personalError: 'Could not save the personal key. Try again.',
-  instanceHelp: 'These credentials are shared across the instance.',
-  personalHelp: 'Your key may avoid shared instance or bundled rate limits.',
+  instanceHelp: 'Shared by everyone. Blank keeps the fallback.',
+  personalHelp: 'Only for you. Avoids shared rate limits.',
   fallback: 'Leave a field blank to keep the current fallback.',
   getKey: 'Get a key from {name}',
   readOnly: 'Read-only',
@@ -102,6 +102,8 @@ export function ConnectionSettings({
   onOpenLink,
   onSetDefault,
   showKeyLink = true,
+  // `{ onPress, linkProps }` replaces the default way the key link opens (a setup dialog, a web anchor).
+  keyLink,
   palette = {},
   buttonPalette = {},
 }) {
@@ -168,34 +170,33 @@ export function ConnectionSettings({
 
   const keyLabel = (model.getKeyLabel || labels.getKey).replace('{name}', model.providerLabel || model.label || 'the provider');
 
-  return <>
+  return <View style={styles.settings}>
+    {/* The key link is its own row above both groups, not a chip over the status chip (C-LABEL), and
+        it leaves the two groups with matching rows so their buttons line up. */}
+    {showKeyLink && (model.getKeyUrl || model.getKeyLabel) ? <RowGroup palette={colors}>
+      <GroupedRow chevron palette={colors}
+        label={keyLabel} tone="accent"
+        linkProps={{ testID: 'provider-key-link', ...(model.linkProps || {}), ...(keyLink?.linkProps || {}) }}
+        onPress={keyLink?.onPress || (event => {
+          if (onOpenLink && model.getKeyUrl) {
+            event?.preventDefault?.();
+            onOpenLink(model.getKeyUrl);
+          }
+        })} />
+    </RowGroup> : null}
     <View style={styles.cardGrid}>
     <View style={styles.cardColumn}>
       <RowGroup title={model.title || 'Provider credentials'} palette={colors}
-        intro={[labels.instanceHelp, model.description].filter(Boolean).join(' ')}
         accessory={<Chip label={status} palette={badge} testID="settings-card-badge"
           onPress={!editable ? () => setHelpOpen(true) : undefined}
           accessibilityLabel={!editable ? labels.readOnlyHelp : undefined}
           hasPopup={!editable ? 'dialog' : undefined} />}
-        note={editable ? labels.fallback : model.readOnlyReason || labels.fallback}>
+        note={[editable ? labels.instanceHelp : model.readOnlyReason || labels.instanceHelp, model.description].filter(Boolean).join(' ')}>
         {(model.fields || []).map(field => <FieldRow key={field.name} field={field}
           value={instanceValues[field.name]} disabled={!editable || field.disabled}
           onChange={value => setField(setInstanceValues, field.name, value)}
           colors={colors} labels={labels} />)}
       </RowGroup>
-      {showKeyLink && (model.getKeyUrl || model.getKeyLabel) ? <Pressable
-        accessibilityRole="link"
-        accessibilityLabel={keyLabel}
-        {...(model.linkProps || {})}
-        onPress={event => {
-          if (onOpenLink && model.getKeyUrl) {
-            event?.preventDefault?.();
-            onOpenLink(model.getKeyUrl);
-          }
-        }}
-        style={styles.linkRow}>
-        <Text style={[styles.link, { color: colors.accent }]}>{keyLabel}</Text>
-      </Pressable> : null}
       {editable ? <View style={styles.actions}>
         <Button label={pending === 'instance' ? labels.saving : labels.save} busy={pending === 'instance'} width="full"
           disabled={Boolean(pending)} onPress={() => submit('instance')} palette={buttons} />
@@ -206,7 +207,7 @@ export function ConnectionSettings({
       {error?.kind === 'instance' ? <GroupNote tone="danger" palette={colors}>{error.text}</GroupNote> : null}
     </View>
     {model.personalFields?.length ? <View style={styles.cardColumn}>
-      <RowGroup title={model.personalTitle || 'Personal credentials'} palette={colors} intro={labels.personalHelp}>
+      <RowGroup title={model.personalTitle || 'Personal credentials'} palette={colors} note={labels.personalHelp}>
         {model.personalFields.map(field => <FieldRow key={field.name}
           field={{ ...field, label: `${labels.your || 'Your'} ${field.label}`, disabled: false,
             environment: false, usingDefault: false, fallback: false, help: undefined,
@@ -242,17 +243,16 @@ export function ConnectionSettings({
         </View>
       </View>
     </Modal>
-  </>;
+  </View>;
 }
 
 const styles = StyleSheet.create({
+  settings: { gap: 12 },
   cardGrid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 },
   cardColumn: { flexGrow: 1, flexBasis: 320, minWidth: 0, gap: 12 },
   defaults: { gap: 8 },
   defaultActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   copy: { fontSize: 12, lineHeight: 17 },
-  linkRow: { alignSelf: 'flex-start' },
-  link: { fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' },
   actions: { flexDirection: 'column', alignItems: 'stretch', gap: 8 },
   backdrop: { flex: 1, justifyContent: 'center', padding: 16, backgroundColor: 'rgba(0, 0, 0, 0.55)' },
   dialog: { gap: 12, borderWidth: 1, borderRadius: 10, padding: 16 },

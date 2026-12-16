@@ -196,10 +196,6 @@ export function ProviderMetadataView({
   const sourceTone = status.active ? 'info' : 'neutral';
 
   return <View testID="provider-metadata" style={styles.page}>
-    <Text role="heading" aria-level={3} style={[styles.heading, { color: colors.text }]}>
-      {t('Metadata settings')}
-    </Text>
-
     <View style={styles.cardGrid}>
       <View style={styles.cardColumn}><RowGroup title={t('Metadata sources')} palette={colors}
         accessory={<Chip label={t(status.active ? 'Active' : 'Inactive')} palette={chipPalette(colors, sourceTone)} />}>
@@ -208,8 +204,11 @@ export function ProviderMetadataView({
           {metadata.imported ? <Text style={[styles.copy, { color: colors.textMuted }]}>
             {t('This provider supplies metadata for its imported items; library defaults apply to new searches.')}
           </Text> : null}
-          <FeatureList items={metadata.contributions} palette={colors} />
         </GroupBody>
+        {/* One body per feature, so the group draws a divider between them (C-ROW). */}
+        {(metadata.contributions || []).map((item, index) => <GroupBody key={item.key || item.label || index}>
+          <FeatureList items={[item]} palette={colors} />
+        </GroupBody>)}
       </RowGroup></View>
 
       <View style={styles.cardColumn}>{metadata.proxy ? <>
@@ -222,7 +221,9 @@ export function ProviderMetadataView({
             value={proxyUrl} onChangeText={setProxyUrl} palette={colors} />
         </RowGroup>
         <Button label={t('Save')} width="full" onPress={() => onSaveProxy?.(proxyUrl)} palette={buttons} />
-      </> : <RowGroup title={t('Provider settings')} palette={colors} note={t('This provider has no additional settings.')} />}</View>
+      </> : <RowGroup title={t('Provider settings')} palette={colors}>
+        <GroupedRow label={t('No additional settings')} palette={colors} />
+      </RowGroup>}</View>
     </View>
 
     {metadata.fieldPreferencesUrl && onLoadFieldPreferences && onSaveFieldPreferences ? <MetadataFieldPreferences

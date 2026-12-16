@@ -4,7 +4,7 @@ import { Button } from '../ui/Button';
 import { FilePicker } from '../ui/controls/FilePicker';
 import { Form, useForm } from '../ui/controls/Form';
 import { Chip } from '../settings/Chip';
-import { GroupBody, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
+import { Explanation, GroupBody, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 
 const defaultPalette = {
   background: '#18181b',
@@ -177,7 +177,8 @@ function FileImportBody({
       <Chip label={model.oneTime.label} pill palette={chips}
         accessibilityHint={model.oneTime.title} />
     </View> : null}
-    <Text style={[styles.copy, { color: colors.textSecondary }]}>
+    <Explanation style={[styles.copy, { color: colors.textSecondary }]} moreColor={colors.link}
+      length={[model.intro, model.sourceLabel, model.description, model.docs?.label].filter(Boolean).join(' ').length}>
       {model.sourceLabel ? <>
         {model.intro ? `${model.intro} ` : ''}
         <Text
@@ -197,7 +198,7 @@ function FileImportBody({
           onPress={onOpenUrl && model.docs.url ? () => onOpenUrl(model.docs.url) : undefined}
           style={[styles.link, { color: colors.link }]}>{model.docs.label}</Text> : null}
       </>}
-    </Text>
+    </Explanation>
     </GroupBody>
     {inputs}
     <GroupBody>
