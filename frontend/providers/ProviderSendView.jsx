@@ -208,7 +208,7 @@ export function ProviderSendView({ send, request, palette, buttonPalette }) {
       {plan.writes.length ? action({
         label: fill(labels.send, { count }), busy, disabled: !count, onPress: () => setConfirming(true),
       }) : null}
-      {quiet(labels.back, () => setStage('setup'))}
+      <Button width="full" tone="surface" label={labels.back} palette={buttonPalette} onPress={() => setStage('setup')} />
       <ConfirmDialog visible={confirming} systemAlert title={labels.confirmTitle}
         message={fill(labels.confirm, { count, user: plan.target.title })}
         confirmLabel={labels.confirmAction} cancelLabel={labels.cancel}
@@ -226,15 +226,14 @@ export function ProviderSendView({ send, request, palette, buttonPalette }) {
       {status?.error ? <Text accessibilityRole="alert" style={[styles.note, { color: palette.danger }]}>{status.error}</Text> : null}
       {result?.stopped ? <Text accessibilityRole="alert" style={[styles.note, { color: palette.danger }]}>{result.stopped}</Text> : null}
       {result ? <>
-        <RowGroup title={status.user_title} palette={rows}>
-          <GroupedRow key="sent" label={labels.marked} value={String(result.sent.length)} palette={rows} />
-          {result.skipped.length ? <GroupedRow key="skipped" label={labels.notSent} value={String(result.skipped.length)} palette={rows} /> : null}
+        <Disclosure title={status.user_title} label={labels.marked} showEmpty
+          items={result.sent.map(title => ({ title }))} palette={rows} />
+        <Disclosure label={labels.notSent} items={result.skipped} palette={rows} />
+        {result.stale || result.failedLibraries.length ? <RowGroup palette={rows}>
           {result.stale ? <GroupedRow key="stale" label={labels.stale} value={String(result.stale)} palette={rows} /> : null}
           {result.failedLibraries.length ? <GroupedRow key="unread" multiline tone="danger" label={labels.unread}
             value={result.failedLibraries.join(', ')} palette={rows} /> : null}
-        </RowGroup>
-        <Disclosure label={labels.notSent} items={result.skipped} palette={rows} />
-        <Disclosure label={labels.marked} items={result.sent.map(title => ({ title }))} palette={rows} />
+        </RowGroup> : null}
       </> : null}
       {action({ label: labels.again, onPress: restart })}
     </>;
@@ -244,13 +243,13 @@ export function ProviderSendView({ send, request, palette, buttonPalette }) {
 }
 
 /** A closed group of titles, with the reason under each; nothing when empty. */
-function Disclosure({ label, items, palette }) {
+function Disclosure({ title, label, items, showEmpty = false, palette }) {
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(PAGE);
-  if (!items?.length) return null;
-  return <RowGroup palette={palette}>
+  if (!items?.length && !showEmpty) return null;
+  return <RowGroup title={title} palette={palette}>
     <GroupedRow key="head" label={label} value={String(items.length)} expanded={open} palette={palette}
-      onPress={() => setOpen(!open)} />
+      onPress={items.length ? () => setOpen(!open) : undefined} />
     {open ? items.slice(0, shown).map((item, index) => <View key={index} style={styles.item}>
       <Text style={[styles.title, { color: palette.text }]}>{item.title}</Text>
       {item.reason ? <Text style={[styles.note, { color: palette.textMuted }]}>{item.reason}</Text> : null}

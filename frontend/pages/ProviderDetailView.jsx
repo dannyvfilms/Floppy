@@ -339,8 +339,10 @@ export function ProviderDetailView({
       </React.Fragment>)}
     </View>,
     activity: <ProviderActivityList activity={activity} schedules={schedules} palette={palette} />,
+    // The native page card is `surface`, so grouped rows need the next step up to read as groups;
+    // the web rows carry their own border.
     sync: page.send ? <ProviderSendView send={page.send} request={onSendStep}
-      palette={palette} buttonPalette={buttonPalette} /> : connectionFormKeys('sync', detail.forms).length
+      palette={{ ...palette, surface: palette.surfaceStrong }} buttonPalette={buttonPalette} /> : connectionFormKeys('sync', detail.forms).length
       ? <View style={styles.stack}><FormStack tab="sync" {...formProps} /></View>
       : <SettingsCard title={copy.syncTitle} palette={{ ...palette, background: palette.surface ?? palette.background }}>
         <Text style={[styles.copy, { color: palette.textMuted }]}>{copy.syncCopy}</Text>

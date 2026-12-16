@@ -3293,11 +3293,11 @@
       "verification": {
         "web": {
           "status": "unverified",
-          "evidence": "Pending runtime check."
+          "evidence": "Chromium, 1280 and 390 px, dark: setup, review, confirm and result against a fake Plex; no console errors or sideways scroll."
         },
         "ios": {
           "status": "unverified",
-          "evidence": "Not verified."
+          "evidence": "iPhone 16 simulator, Expo Go, light: setup, review, system confirm alert and result against a fake Plex."
         },
         "android": {
           "status": "unverified",
