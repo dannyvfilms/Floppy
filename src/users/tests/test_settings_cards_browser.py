@@ -546,7 +546,7 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
         with self.page.expect_response(lambda response: "/settings/providers/pin" in response.url):
             pin.click()
         expect(self.page.get_by_role("button", name="Unpin Steam", exact=True)).to_have_attribute("aria-pressed", "true")
-        rows = self.page.locator('[data-testid="provider-directory"] [data-testid="row-group"]')
+        rows = self.page.locator('[data-testid="provider-grid"]')
         expect(rows.get_by_role("button", name=re.compile(r"^Open ")).first).to_have_accessible_name("Open Steam")
         self.page.reload()
         expect(self.page.get_by_role("button", name="Unpin Steam", exact=True)).to_be_visible()
@@ -785,8 +785,8 @@ class SettingsCardsBrowserTests(SerialStaticLiveServerTestCase):
             for path in ("/settings/providers", "/settings/providers/anilist?tab=overview"):
                 self.page.goto(self.live_server_url + path)
                 expect(self.page.locator(MOUNTED_ISLANDS)).to_have_count(1)
-                # The directory is a guided-setup group plus one list, or two columns when wide.
-                groups = 1 if "tab=" in path else (3 if width >= 1280 else 2)
+                # The directory is a guided-setup group plus one list; when wide, a grid of tiles.
+                groups = 1 if "tab=" in path or width >= 1280 else 2
                 if "tab=" in path or width != 1135:
                     expect(self.page.locator('[data-testid="row-group"]')).to_have_count(groups)
                 self.assertFalse(self.page.evaluate("document.documentElement.scrollWidth > innerWidth + 1"))

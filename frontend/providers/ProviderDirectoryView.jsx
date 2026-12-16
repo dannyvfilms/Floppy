@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Button } from '../ui/Button';
 import { Icon, SearchIcon } from '../ui/Icon';
-import { GroupedRow, RowGroup } from '../ui/GroupedRows';
+import { GroupedRow, GroupSurface, RowGroup } from '../ui/GroupedRows';
 import { StatusMark } from '../ui/controls/Catalog';
 import { IconButton } from '../ui/IconButton';
 import { FilterDropdown } from '../ui/controls/Menu';
@@ -83,15 +83,9 @@ function resolveLabels(defaults, model, labels, t) {
   return { ...translated, ...(model?.labels || {}), ...(labels || {}) };
 }
 
-// Short rows read as one stretched phone list on a desktop, so a wide list takes two columns (L-WIDTH).
-const TWO_COLUMN_WIDTH = 600;
-
-// Fills down the first column, then the second, so pinned and alphabetical order still read.
-function splitColumns(items, count) {
-  const size = Math.ceil(items.length / count);
-  return Array.from({ length: count }, (_, index) => items.slice(index * size, (index + 1) * size))
-    .filter(column => column.length);
-}
+// Short rows read as one stretched phone list on a desktop, so a wide list is a grid (L-WIDTH).
+const GRID_WIDTH = 600;
+const GRID_GAP = 12;
 
 /**
  * Universal provider directory. Filtering stays server-authoritative through
@@ -129,7 +123,7 @@ export function ProviderDirectoryView({
   const { width } = useWindowDimensions();
   const narrow = width < 768;
   // Estimate until the list is measured, so a desktop page does not start as one column.
-  const [listWidth, setListWidth] = useState(width >= 1024 ? TWO_COLUMN_WIDTH : 0);
+  const [listWidth, setListWidth] = useState(width >= 1024 ? GRID_WIDTH : 0);
   const [localFilters, setLocalFilters] = useState(() => ({
     ...DEFAULT_FILTERS,
     ...(model.filters || {}),
@@ -299,10 +293,12 @@ export function ProviderDirectoryView({
     </Text> : null}
 
     <View accessibilityState={{ busy: loading }}>
-      {items.length ? <View style={styles.columns} onLayout={event => setListWidth(event.nativeEvent.layout.width)}>
-        {splitColumns(items, listWidth >= TWO_COLUMN_WIDTH ? 2 : 1).map((column, index) => <View key={index} style={styles.column}>
-          <RowGroup palette={colors}>{column.map(renderRow)}</RowGroup>
-        </View>)}
+      {items.length ? <View onLayout={event => setListWidth(event.nativeEvent.layout.width)}>
+        {listWidth >= GRID_WIDTH ? <View testID="provider-grid" style={styles.grid}>
+          {items.map(item => <View key={item.slug} style={{ width: Math.floor((listWidth - GRID_GAP) / 2) }}>
+            <GroupSurface palette={colors} flushY fill>{renderRow(item)}</GroupSurface>
+          </View>)}
+        </View> : <RowGroup palette={colors}>{items.map(renderRow)}</RowGroup>}
       </View> : <Text accessibilityLiveRegion="polite"
         style={[styles.empty, { color: colors.textMuted }]}>{copy.empty}</Text>}
     </View>
@@ -311,8 +307,7 @@ export function ProviderDirectoryView({
 
 const styles = StyleSheet.create({
   container: { gap: 16, minWidth: 0 },
-  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
-  column: { flex: 1, minWidth: 0 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GRID_GAP },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   toolbarNarrow: { flexDirection: 'column', alignItems: 'stretch' },
   filterGroup: { flexDirection: 'row', alignItems: 'center', gap: 16 },

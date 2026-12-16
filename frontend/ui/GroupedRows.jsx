@@ -69,11 +69,12 @@ export function GroupSection({ title, palette, variant, children }) {
 }
 
 // Both collection cards use one surface; web retains its compact dialog treatment.
-function CardSurface({ children, footer, palette, variant, padded = true, contentRef, flushY = false }) {
+function CardSurface({ children, footer, palette, variant, padded = true, contentRef, flushY = false, fill = false }) {
   const resolved = groupedVariant(variant);
   return <View style={[styles.collectionSurface, padded && styles.collectionSurfacePadded,
     resolved === 'web' && styles.collectionSurfaceWeb,
     resolved === 'android' && styles.collectionSurfaceAndroid,
+    fill && styles.collectionSurfaceFill,
     { backgroundColor: palette.surface, borderColor: palette.border }]}>
     <View ref={contentRef} style={padded ? styles.collectionSurfaceContent : resolved === 'web'
       ? [styles.entryGroupWebContent, flushY && styles.entryGroupFlushY, footer && { paddingBottom: 0 }] : undefined}>{children}</View>
@@ -82,8 +83,8 @@ function CardSurface({ children, footer, palette, variant, padded = true, conten
 }
 
 // flushY: rows already carry their own 50 pt height, so web drops the card's top and bottom padding.
-export function GroupSurface({ children, footer, contentRef, flushY = false, palette: suppliedPalette, variant }) {
-  return <CardSurface palette={groupPalette(suppliedPalette)} variant={variant} padded={false} contentRef={contentRef} footer={footer} flushY={flushY}>{children}</CardSurface>;
+export function GroupSurface({ children, footer, contentRef, flushY = false, fill = false, palette: suppliedPalette, variant }) {
+  return <CardSurface palette={groupPalette(suppliedPalette)} variant={variant} padded={false} contentRef={contentRef} footer={footer} flushY={flushY} fill={fill}>{children}</CardSurface>;
 }
 
 // Grouped-card rows shared by Calendar Links and the Add Copy form: one card per
@@ -393,6 +394,8 @@ export function BreakdownCard({ title, meta, segments = [], fill = 100, caption,
 
 const styles = StyleSheet.create({
   groupSection: { gap: 10, minWidth: 0 },
+  // A tile in a grid takes the height of its row.
+  collectionSurfaceFill: { flexGrow: 1, justifyContent: 'center' },
   explanation: { gap: 2, alignItems: 'flex-start', alignSelf: 'stretch' },
   explanationMore: { fontWeight: '600', paddingTop: 0 },
   headingLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },

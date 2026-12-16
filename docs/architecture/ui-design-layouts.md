@@ -206,7 +206,7 @@ Builds on F-SPACE (`inner < between < section`).
 #### Card
 
 - Use: any responsive decision.
-- Must: a desktop page is not the phone list stretched. A list of short rows (a directory or collection) takes two columns from 600 of content width; a form stays one column, or two related groups side by side.
+- Must: a desktop page is not the phone list stretched. A list of short rows (a directory or collection) becomes a grid of wide items, two across and read left to right, from 600 of content width (never two separate lists with half the items each); a form stays one column, or two related groups side by side.
 - Must: classify by measured content width (after sidebar, safe areas and hinge), never by device name.
 - Default: compact below 600, medium 600–839, expanded 840–1199, wide from 1200; sheets and narrow panes are compact.
 - Default: maximums 680 reading, 720 forms, 1440 dashboards, 1280 detail.
