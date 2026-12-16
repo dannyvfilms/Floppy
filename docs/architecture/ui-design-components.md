@@ -428,6 +428,7 @@ current 24-radius native grouped container is the iOS 26 large-inset look; keep 
 #### Card
 
 - Use: any glyph, icon button or icon slot.
+- Must: a help or info trigger is clearly visible on light and dark surfaces (circle and letter in `textSecondary`).
 - Must: platform chrome glyphs (back, share, overflow, close, disclosure) follow F-PLAT.4; content icons are shared.
 - Must: an actionable icon has an accessible label; a status icon is paired with text or a label.
 - Default: icons take the colour of their text; sizes per F-ICON.2.
@@ -559,6 +560,7 @@ item's main purpose.
 
 - Use: choosing a value or filtering.
 - Choose: 2–4 short exclusive options that change the view, segmented control; 5 or more or long labels, select trigger with menu or picker; independent combining filters, filter chips; a filter with its own value, toolbar select; commands, overflow menu without checks.
+- Must: an empty filter shows what it filters ("Capabilities", "Media types"), never a truncated "All ...", and takes the same outline as the search field beside it.
 - Must: every selected state has a non-colour indicator and every trigger shows the current value.
 - Must: a trigger never looks like a primary button.
 - Default: segmented controls stop at 4 segments; menu destructive items last, after a divider.
@@ -603,8 +605,12 @@ between every item. Width: max(trigger width, 200), max 320.
 
 - Use: settings, forms and detail facts as short label and value pairs. Not media (C-CONTENT-ROW, C-MEDIA-CARD) and not one standalone fact.
 - Choose: info, navigation, value, switch, editable, management or expandable row (C-ROW.4).
+- Must: one heading per group. No section title sits over a group label; explanation is a footer under the group.
+- Must: rows are separated by dividers, and a group with nothing in it says so in a row ("No additional settings"), not in a subtitle.
+- Must: explanatory text is at most two lines on a phone (about 100 characters); longer text is cut to two lines with "More".
 - Must: all labels in a group start on the same x; the whole row is the target of a switch or navigation row.
 - Must: no card inside a group.
+- Default: groups that sit side by side have the same structure and footers of the same length, so their rows and buttons line up.
 - Default: Android shows values as supporting text and no chevrons; web labels sit above inputs; iOS keeps inset grouped rows.
 - Default: labels wrap and the value drops below the label when the label needs more than 60 % of the width.
 - Review: chevrons on Android, right-aligned inline inputs on web or Android, group headers at title size.
@@ -686,6 +692,7 @@ disclosure); reserve space so success or error does not push content.
 
 - Use: badges (read-only metadata) and chips (interactive filters and toggles).
 - Choose: badge when nothing happens on press; chip when it filters or toggles.
+- Must: never two chips stacked one above the other on adjacent lines. Keep the status chip on the heading and make the link or action a row.
 - Must: a badge has no press state unless it is a link; status never relies on colour alone.
 - Default: at most 3 badges on a card, then "+N"; one badge size per surface.
 - Review: accent-filled badges for neutral facts, badges that look pressable.
@@ -717,6 +724,7 @@ Sizes: `xs` 20 tall (11 label) for dense cards only; `sm` 22–24 (12) default; 
 
 - Use: page, section, rail, group and list headings.
 - Choose: the level first (C-HEADING table); it decides role, trailing action and spacing.
+- Must: a settings page does not repeat the selected menu destination as a second title and subtitle.
 - Must: one page title per page.
 - Default: sections at the same level use the same role, spacing and trailing treatment; a heading never sits in its own box.
 - Review: a subtitle acting as a second title.

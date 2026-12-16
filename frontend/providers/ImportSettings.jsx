@@ -3,9 +3,8 @@ import { StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { Button } from '../ui/Button';
 import { ComboField } from '../ui/controls/ComboField';
 import { Tooltip } from '../ui/controls/Tooltip';
-import { SelectField } from '../ui/SelectField';
-import { SettingsCard } from '../settings/SettingsCard';
-import { TextField } from '../ui/TextField';
+import { Chip } from '../settings/Chip';
+import { GroupBody, GroupNote, GroupedSelectRow, GroupedTextRow, RowGroup } from '../ui/GroupedRows';
 import { isLightTheme, toneText } from '../settings/statusTones';
 
 const defaultPalette = {
@@ -88,25 +87,15 @@ function statusPalette(colors, tone) {
   return { ...colors, badgeBackground: colors.surface };
 }
 
-function Select({ id, label, value, options, disabled, colors, onChange }) {
-  return <SelectField id={id} name={id} label={label} value={value} options={options}
+function Select({ id, label, value, options, disabled, colors, onChange, after }) {
+  return <GroupedSelectRow id={id} name={id} label={label} after={after} value={value} options={options}
     disabled={disabled} palette={colors} onChange={event => onChange(event.target.value)} />;
 }
 
-/** Legacy guidance row: visible caption plus an info trigger, the control follows unlabeled. */
-function GuidanceLabel({ label, helpLabel, helpText, colors }) {
-  return <View style={styles.helpHeading}>
-    <Text style={[styles.caption, { color: colors.textMuted }]}>{label}</Text>
-    {helpText ? <Tooltip label={helpLabel || label} text={helpText} palette={colors} /> : null}
-  </View>;
-}
-
-function GuidedSelect({ id, label, helpLabel, helpText, value, options, disabled, colors, onChange }) {
-  return <>
-    <GuidanceLabel label={label} helpLabel={helpLabel} helpText={helpText} colors={colors} />
-    <SelectField id={id} name={id} label={label} labelHidden value={value} options={options}
-      disabled={disabled} palette={colors} onChange={event => onChange(event.target.value)} />
-  </>;
+/** A select with an info trigger beside its label. */
+function GuidedSelect({ helpLabel, helpText, ...select }) {
+  return <Select {...select}
+    after={helpText ? <Tooltip label={helpLabel || select.label} text={helpText} palette={select.colors} /> : null} />;
 }
 
 /**
@@ -151,66 +140,66 @@ export function ImportPreferencesCard({
   const tone = fixed || !editable ? 'warning' : 'info';
   const badge = fixed || !editable ? labels.readOnly : labels.editable;
 
-  return <SettingsCard title={model.title || labels.preferences} badge={badge}
-    palette={statusPalette(colors, tone)}>
-    {fixed ? <View style={styles.fields}>
-      <Select id="import-mode" label={labels.mode} value="fixed" options={[{ value: 'fixed', label: fixed.mode }]}
-        disabled colors={colors} onChange={() => {}} />
-      <Select id="import-frequency" label={labels.frequency} value="fixed" options={[{ value: 'fixed', label: fixed.frequency }]}
-        disabled colors={colors} onChange={() => {}} />
+  const saveText = saveState === 'saving' ? labels.saving : saveState === 'saved' ? labels.saved
+    : saveState === 'error' ? labels.saveError : '';
+  const fixedRows = fixed ? [
+    <Select key="mode" id="import-mode" label={labels.mode} value="fixed" options={[{ value: 'fixed', label: fixed.mode }]}
+      disabled colors={colors} onChange={() => {}} />,
+    <Select key="frequency" id="import-frequency" label={labels.frequency} value="fixed" options={[{ value: 'fixed', label: fixed.frequency }]}
+      disabled colors={colors} onChange={() => {}} />,
+    <GroupBody key="why">
       <Text style={[styles.copy, { color: colors.textMuted }]}>{fixed.explanation}</Text>
       {fixed.status ? <Text style={[styles.copy, { color: colors.textMuted }]}>{fixed.status}</Text> : null}
-    </View> : <View style={styles.fields}>
-      {clz ? <GuidedSelect id="import-mode" label={labels.mode} helpLabel={labels.modeTitle} helpText={labels.clzModeHelp}
+    </GroupBody>,
+  ] : null;
+
+  return <View style={styles.stack}>
+    <RowGroup title={model.title || labels.preferences} palette={colors}
+      accessory={<Chip label={badge} palette={statusPalette(colors, tone)} />}
+      note={model.note || null}>
+      {fixedRows}
+      {fixed ? null : clz ? <GuidedSelect key="mode" id="import-mode" label={labels.mode} helpLabel={labels.modeTitle} helpText={labels.clzModeHelp}
         value="collection_wishlist" options={[{ value: 'collection_wishlist', label: labels.collectionWishlist }]}
         disabled colors={colors} onChange={() => {}} />
-        : <Select id="import-mode" label={labels.mode} value={history ? 'history' : values.mode}
+        : <Select key="mode" id="import-mode" label={labels.mode} value={history ? 'history' : values.mode}
           options={model.modeOptions || modeOptions} disabled={!editable} colors={colors}
           onChange={mode => save({ ...values, mode: mode === 'history' ? 'new' : mode })} />}
-      {history ? <GuidedSelect id="import-override" label={labels.override} helpLabel={labels.overrideTitle} helpText={labels.modeHelp}
+      {!fixed && history ? <GuidedSelect key="override" id="import-override" label={labels.override} helpLabel={labels.overrideTitle} helpText={labels.modeHelp}
         value={values.mode} options={model.overrideOptions || overrideOptions} disabled={!editable} colors={colors}
         onChange={mode => save({ ...values, mode })} /> : null}
-      {clz ? <>
-        <Select id="clz-wishlist-status" label={labels.wishlistItems} value={values.clzWishlistStatus}
-          options={model.statuses || []} disabled={!editable} colors={colors}
-          onChange={clzWishlistStatus => save({ ...values, clzWishlistStatus })} />
+      {!fixed && clz ? <Select key="wishlist" id="clz-wishlist-status" label={labels.wishlistItems} value={values.clzWishlistStatus}
+        options={model.statuses || []} disabled={!editable} colors={colors}
+        onChange={clzWishlistStatus => save({ ...values, clzWishlistStatus })} /> : null}
+      {!fixed && clz ? <GroupBody key="wishlist-tag">
         <ComboField id="clz-wishlist-tag" label={labels.wishlistTag} value={values.clzWishlistTag || ''}
           options={model.tagNames || []} placeholder={labels.wishlistTagPlaceholder} maxLength={50}
           disabled={!editable} palette={colors} createLabel={labels.createTag}
           onChange={clzWishlistTag => update({ ...values, clzWishlistTag })}
           onCommit={clzWishlistTag => save({ ...values, clzWishlistTag })} />
-      </> : null}
-      {values.mode === 'watchlist' ? <>
-        <Select id="watchlist-status" label={labels.watchlistStatus} value={values.watchlistStatus}
-          options={model.statuses || []} disabled={!editable} colors={colors}
-          onChange={watchlistStatus => save({ ...values, watchlistStatus })} />
-        <Select id="watchlist-tag" label={labels.watchlistTag} value={values.watchlistTag}
-          options={model.tags || []} disabled={!editable} colors={colors}
-          onChange={watchlistTag => save({ ...values, watchlistTag })} />
-      </> : null}
-      {model.fixedFrequency ? <GuidedSelect id="import-frequency" label={labels.frequency}
+      </GroupBody> : null}
+      {!fixed && values.mode === 'watchlist' ? <Select key="watchlist-status" id="watchlist-status" label={labels.watchlistStatus} value={values.watchlistStatus}
+        options={model.statuses || []} disabled={!editable} colors={colors}
+        onChange={watchlistStatus => save({ ...values, watchlistStatus })} /> : null}
+      {!fixed && values.mode === 'watchlist' ? <Select key="watchlist-tag" id="watchlist-tag" label={labels.watchlistTag} value={values.watchlistTag}
+        options={model.tags || []} disabled={!editable} colors={colors}
+        onChange={watchlistTag => save({ ...values, watchlistTag })} /> : null}
+      {fixed ? null : model.fixedFrequency ? <GuidedSelect key="frequency" id="import-frequency" label={labels.frequency}
         helpLabel={labels.frequencyTitle} helpText={model.fixedFrequencyHelp}
         value="once" options={[{ value: 'once', label: labels.oneTime }]}
-        disabled colors={colors} onChange={() => {}} /> : <>
-        <Select id="import-frequency" label={labels.frequency} value={values.frequency}
+        disabled colors={colors} onChange={() => {}} />
+        : <Select key="frequency" id="import-frequency" label={labels.frequency} value={values.frequency}
           options={model.frequencyOptions || frequencyOptions} disabled={!editable} colors={colors}
-          onChange={frequency => save({ ...values, frequency })} />
-        {values.frequency !== 'once' && !model.hideTime ? <TextField id="import-time" name="import-time" type="time"
-          label={labels.time} value={values.time} disabled={!editable} required palette={colors}
-          onChangeText={time => save({ ...values, time })} /> : null}
-      </>}
-    </View>}
-    {model.note ? <Text style={[styles.copy, { color: colors.textMuted }]}>{model.note}</Text> : null}
-    <Text accessibilityLiveRegion="polite" style={[styles.copy, { color: saveState === 'error' ? colors.danger : colors.textMuted }]}>
-      {saveState === 'saving' ? labels.saving : saveState === 'saved' ? labels.saved : saveState === 'error' ? labels.saveError : ''}
-    </Text>
+          onChange={frequency => save({ ...values, frequency })} />}
+      {!fixed && !model.fixedFrequency && values.frequency !== 'once' && !model.hideTime ? <GroupedTextRow key="time" id="import-time"
+        label={labels.time} value={values.time} editable={editable} palette={colors}
+        onChangeText={time => save({ ...values, time })} /> : null}
+    </RowGroup>
+    {saveText ? <GroupNote tone={saveState === 'error' ? 'danger' : saveState === 'saved' ? 'success' : undefined} palette={colors}>{saveText}</GroupNote> : null}
     {saveState === 'error' ? <Button label={labels.retry} tone="surface" onPress={() => save(values)} palette={buttons} /> : null}
-  </SettingsCard>;
+  </View>;
 }
 
 const styles = StyleSheet.create({
-  fields: { gap: 12 },
-  helpHeading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  caption: { fontSize: 12 },
-  copy: { fontSize: 12, lineHeight: 17 },
+  stack: { gap: 12, minWidth: 0 },
+  copy: { fontSize: 13, lineHeight: 19 },
 });
