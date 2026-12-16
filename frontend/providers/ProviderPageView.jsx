@@ -1,10 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
-import { CatalogGrid } from '../ui/controls/Catalog';
+import { GroupedRow, RowGroup } from '../ui/GroupedRows';
 import { Tabs } from '../ui/controls/Navigation';
 import { Chip } from '../settings/Chip';
 import { isLightTheme, toneText } from '../settings/statusTones';
-import { SettingsCard } from '../settings/SettingsCard';
 import { ProviderProvider, useProvider } from './ProviderContext';
 import { ProviderLogo } from '../ui/ProviderLogo';
 import { visibleTagCount } from './mediaTagFit';
@@ -48,30 +47,6 @@ const BODY_SLOTS = new Set(['connection', 'import', 'activity', 'metadata', 'tra
 function resolveSlot(slot, context) {
   if (typeof slot === 'function') return slot(context);
   return slot ?? null;
-}
-
-function tonePalette(colors, tone) {
-  if (tone === 'info') {
-    return {
-      ...colors,
-      border: colors.infoBorder,
-      background: colors.infoBackground,
-      badgeBorder: colors.infoBadgeBorder,
-      badgeBackground: colors.infoBadgeBackground,
-      badgeText: colors.infoBadgeText ?? toneText(colors, 'info'),
-    };
-  }
-  if (tone === 'warning') {
-    return {
-      ...colors,
-      border: colors.warningBorder,
-      background: colors.warningBackground,
-      badgeBorder: colors.warningBadgeBorder,
-      badgeBackground: colors.warningBadgeBackground,
-      badgeText: colors.warningBadgeText ?? toneText(colors, 'warning'),
-    };
-  }
-  return colors;
 }
 
 /**
@@ -209,29 +184,27 @@ function ProviderPageBody({ model, draft, slots, colors }) {
   </View>;
 }
 
+// One grouped list: a row per capability, its current state on the right.
 function Overview({ model, colors, onNavigate }) {
-  return <View testID="provider-overview"><CatalogGrid>
-    {(model.overviewCards || []).map(card => <Pressable key={card.key}
-      accessibilityRole={card.url ? 'link' : 'button'}
-      accessibilityLabel={card.title}
-      accessibilityHint={card.tooltip || undefined}
-      {...(card.linkProps || {})}
-      disabled={!onNavigate || !card.url}
-      onPress={onNavigate && card.url ? event => {
+  return <View testID="provider-overview"><RowGroup palette={colors}>
+    {(model.overviewCards || []).map(card => {
+      const target = onNavigate && card.url ? event => {
         event?.preventDefault?.();
         onNavigate(card.url, card);
-      } : undefined}
-      // No outline here: the card draws its own border, and the global
-      // :focus-visible rule in controls.css rings it for keyboard focus. An
-      // always-on outline showed as a square on top of the rounded card.
-      style={({ pressed }) => [styles.cardPressable, pressed && styles.pressed]}>
-      <SettingsCard title={card.title} badge={card.badge || undefined}
-        palette={tonePalette(colors, card.tone)}>
-        <Text style={[styles.cardText, { color: colors.textMuted }]}>{card.subtitle}</Text>
-        {card.detail ? <Text style={[styles.cardText, { color: colors.textMuted }]}>{card.detail}</Text> : null}
-      </SettingsCard>
-    </Pressable>)}
-  </CatalogGrid></View>;
+      } : undefined;
+      const tone = card.tone === 'warning' || card.tone === 'error' ? toneText(colors, 'warning') : colors.textSecondary;
+      return <GroupedRow key={card.key} label={card.title} multiline chevron={Boolean(target)}
+        linkProps={target ? card.linkProps : undefined} onPress={target} palette={colors}
+        accessibilityLabel={card.title}
+        detail={<>
+          {/* Under the title: a value beside it squeezes the label on phones. */}
+          <Text style={{ color: tone }}>{card.subtitle}</Text>
+          {card.detail ? `\n${card.detail}` : null}
+        </>}>
+        {card.badge ? <Chip label={card.badge} palette={colors} /> : null}
+      </GroupedRow>;
+    })}
+  </RowGroup></View>;
 }
 
 const styles = StyleSheet.create({
@@ -252,7 +225,5 @@ const styles = StyleSheet.create({
   description: { fontSize: 14, lineHeight: 21, marginTop: 4 },
   linkPressable: { alignSelf: 'flex-start', minWidth: 0 },
   link: { fontSize: 14, lineHeight: 21 },
-  cardPressable: { minWidth: 0, textDecorationLine: 'none', borderRadius: 18 },
-  cardText: { fontSize: 14, lineHeight: 21 },
   pressed: { opacity: 0.85 },
 });
