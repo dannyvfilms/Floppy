@@ -52,6 +52,7 @@ from app.statistics_rankings import (
     _read_studios,
 )
 from app.statistics_temporal import classify_year, seasonal_check
+from app.statistics_title_terms import assign_title_terms
 from app.stats_utils import (
     MEDIA_TYPE_HOURS_ORDER,
     _coerce_genre_list,
@@ -69,6 +70,9 @@ DIMENSION_WEIGHTS = {
     # A franchise or series ties titles together more specifically than a
     # genre, but a one-game series says little, so it sits below keywords.
     "franchise": 1.25,
+    # Inferred from video titles alone, so it counts for less than a stated
+    # keyword even after the corroboration it must pass.
+    "title_term": 1.0,
     # Individual titles and bare media-type surges are slightly discounted:
     # they describe consumption without much information of their own, while
     # an exceptional title remains a strong candidate on its own evidence.
@@ -93,6 +97,7 @@ GROUPED_DIMENSIONS = (
     "provider_keyword",
     "game_theme",
     "franchise",
+    "title_term",
     "tag",
     "studio",
     "decade",
@@ -116,6 +121,7 @@ INFORMATIVE_DIMENSIONS = (
     "provider_keyword",
     "game_theme",
     "franchise",
+    "title_term",
     "tag",
 )
 # Grouped dimensions eligible for the independent-contribution multiplier.
@@ -127,6 +133,7 @@ INDEPENDENT_CONTRIBUTION_DIMENSIONS = (
     "provider_keyword",
     "game_theme",
     "franchise",
+    "title_term",
     "tag",
     "artist",
     "album",
@@ -146,6 +153,7 @@ DISCOVERY_CLASSES = {
     "provider_keyword": "shared_interest",
     "game_theme": "shared_interest",
     "franchise": "shared_interest",
+    "title_term": "shared_interest",
     "tag": "shared_interest",
     "channel": "creator_interest",
     "artist": "creator_interest",
@@ -196,6 +204,19 @@ TREND_CONFIG = {
     "transition_min_relative_change": 1.50,
     "temporal_binge_month_share": 0.60,
     "temporal_pattern_bonus": 0.25,
+    # A word or phrase from video titles becomes a subject only when it names
+    # at least this many videos from at least this many channels, and no more
+    # than this share of the whole library (generic words are everywhere).
+    "title_term_min_videos": 8,
+    "title_term_min_channels": 3,
+    "title_term_max_share": 0.02,
+    # ...and cluster in time: some period holds at least this many of its
+    # videos at several times its usual rate. A word spread evenly through
+    # the library is a habit of speech, not an interest.
+    "title_term_min_period_videos": 5,
+    "title_term_channel_min_share": 0.10,
+    "title_term_multi_creator_bonus": 1.25,
+    "title_term_burst_ratio": 3.0,
     # A subject whose activity gathers in the same 3-month window in at least
     # this many comparable years (and most active years) is seasonal. Nothing
     # here names a holiday or a person's habit; it only reads the recurrence.
@@ -408,7 +429,7 @@ _CHART_MAX_DAY_SPAN = 31
 _CHART_MAX_BARS = 36
 
 # Dimensions whose labels are folded into shared concepts (media_concepts).
-CONCEPT_DIMENSIONS = {"genre", "provider_keyword"}
+CONCEPT_DIMENSIONS = {"genre", "provider_keyword", "title_term"}
 READING_KINDS = {"book", "comic", "manga"}
 COUNT_UNIT_BY_KIND = {
     "book": "pages",
@@ -837,6 +858,17 @@ def _read_album_soundtracks(album_ids):
     return soundtracks
 
 
+def _independent_channels(contributions, config):
+    """Count channels that each carry a real share of a subject's minutes."""
+    by_channel = defaultdict(float)
+    for channel, minutes in contributions:
+        if channel:
+            by_channel[channel.casefold()] += minutes
+    total = sum(by_channel.values())
+    floor = float(config["title_term_channel_min_share"])
+    return sum(1 for minutes in by_channel.values() if total and minutes / total >= floor)
+
+
 def _read_video_topics(item_ids):
     """Return ``{item id: [topic labels]}`` from YouTube API data still in date."""
     return youtube_api.fresh_topics(list(item_ids))
@@ -915,6 +947,7 @@ def _memberships():
         "provider_keyword": lambda act: act["keywords"],
         "game_theme": lambda act: act["themes"] if act["kind"] == "game" else [],
         "franchise": lambda act: act["franchises"],
+        "title_term": lambda act: act["titleTerms"],
         "tag": lambda act: act["tags"],
         "decade": lambda act: act["decades"],
         "studio": lambda act: act["studios"],
@@ -926,6 +959,22 @@ def _memberships():
         "country": lambda act: act["countries"],
         "language": lambda act: act["languages"],
     }
+
+
+def _derive_title_terms(enriched, period_buckets):
+    """Give each video row the subjects its title shares with the library."""
+    assign_title_terms(
+        enriched,
+        min_videos=int(TREND_CONFIG["title_term_min_videos"]),
+        min_channels=int(TREND_CONFIG["title_term_min_channels"]),
+        max_share=float(TREND_CONFIG["title_term_max_share"]),
+        periods=[
+            {act["key"] for act in bucket["titles"].values() if act["kind"] == "video"}
+            for bucket in period_buckets
+        ],
+        min_period_videos=int(TREND_CONFIG["title_term_min_period_videos"]),
+        burst_ratio=float(TREND_CONFIG["title_term_burst_ratio"]),
+    )
 
 
 def _enrich_activities(user, period_buckets):
@@ -1016,6 +1065,7 @@ def _enrich_activities(user, period_buckets):
             "genres": [],
             "keywords": [],
             "franchises": [],
+            "titleTerms": [],
             "playback": video_playback.get(activity.get("item_id")),
             "themes": [],
             "tags": [],
@@ -1123,6 +1173,7 @@ def _enrich_activities(user, period_buckets):
                             canonical[normalized] = normalized
                     row["canonicalSubjects"]["author"] = canonical
         enriched[key] = row
+    _derive_title_terms(enriched, period_buckets)
     return enriched
 
 
@@ -1957,6 +2008,12 @@ def _score_candidate(candidate, periods, series_amounts, shares, config=None):
         temporal_multiplier = float(config["temporal_concentrated_penalty"])
     if grouped and candidate.get("_sparse"):
         temporal_multiplier *= float(config["sparse_claim_penalty"])
+    if candidate.get("_independent_channels", 0) >= int(
+        config["title_term_min_channels"]
+    ):
+        # One subject several creators keep titling their videos about says
+        # more than any one of them; no creator alone carries it.
+        temporal_multiplier *= float(config["title_term_multi_creator_bonus"])
     weights_config = config["weights"]
     modifier_multiplier = 1.0 + sum(
         weights_config[name] * modifiers[name]
@@ -2441,6 +2498,25 @@ def _build_candidates(
                 and set(candidate["media_types"]) <= sparse_by_period[index]
             )
             candidate["_relevant_series"] = relevant_series
+            candidate["_independent_channels"] = (
+                _independent_channels(
+                    [
+                        (
+                            enriched.get(c["key"], {}).get("channel") or "",
+                            float(
+                                period_buckets[index]["titles"]
+                                .get(c["key"], {})
+                                .get("minutes")
+                                or 0
+                            ),
+                        )
+                        for c in candidate["contributors"]
+                    ],
+                    config,
+                )
+                if dimension == "title_term"
+                else 0
+            )
             candidate["_playback_confirmed"] = playback_confirmed_share(
                 [
                     (
@@ -3373,7 +3449,13 @@ def _choose_templates(candidate, config=None):
             headline_template = "title_month"
     elif dimension == "media_type":
         headline_template = "media_type_surge" if surge else "month_for_phrase"
-    elif dimension in {"genre", "provider_keyword", "game_theme", "franchise"}:
+    elif dimension in {
+        "genre",
+        "provider_keyword",
+        "game_theme",
+        "franchise",
+        "title_term",
+    }:
         pattern = (candidate.get("_temporal") or {}).get("pattern")
         if editorial is None:
             headline_template = "neutral"
@@ -3391,7 +3473,7 @@ def _choose_templates(candidate, config=None):
             headline_template = "interest_new_high"
         elif cross_media or surge:
             headline_template = "interest_month"
-        elif dimension in {"game_theme", "franchise"}:
+        elif dimension in {"game_theme", "franchise", "title_term"}:
             headline_template = "interest_phrase_subject"
         elif dimension == "provider_keyword":
             headline_template = "interest_subject"
@@ -3516,6 +3598,7 @@ def _choose_templates(candidate, config=None):
         "provider_keyword": "subject",
         "game_theme": "subject_phrase",
         "franchise": "subject",
+        "title_term": "subject_phrase",
         "genre": "subject_phrase",
         "media_type": "subject_phrase",
         "decade": "the_subject",
@@ -3629,6 +3712,7 @@ def _template_variables(candidate, period, periods, config=None):
         "subjectSpecificity": candidate.get("subject_specificity"),
         "recordedSparse": bool(candidate.get("_sparse")),
         "playbackConfirmedShare": candidate.get("_playback_confirmed"),
+        "inferredFromTitles": candidate["dimension"] == "title_term",
         "temporalPattern": (candidate.get("_temporal") or {}).get("pattern"),
         "activeMonths": (candidate.get("_temporal") or {}).get("activeMonths"),
         "seasonalYears": (candidate.get("_temporal") or {}).get("seasonalYears"),
@@ -3690,6 +3774,8 @@ def _subject_phrase(variables):
         return gettext("Titles featuring %(subject)s") % {"subject": subject}
     if dimension == "game_theme":
         return gettext("%(subject)s games") % {"subject": subject}
+    if dimension == "title_term":
+        return gettext("Videos mentioning %(subject)s") % {"subject": subject}
     if dimension == "franchise":
         return gettext("%(media)s in the %(subject)s franchise") % {
             "media": _media_group_noun(variables),
@@ -4726,6 +4812,8 @@ def _diagnostic_candidate(candidate, config):
 "baselineContext": candidate.get("baseline_context"),
 "temporal": candidate.get("_temporal"),
         "playbackConfirmedShare": candidate.get("_playback_confirmed"),
+        "inferredFromTitles": candidate["dimension"] == "title_term",
+        "independentChannels": candidate.get("_independent_channels"),
 "concept": candidate.get("concept"),
 "recordedSparse": bool(candidate.get("_sparse")),
         "share": candidate.get("share"),
@@ -4994,6 +5082,7 @@ def _snapshot_enriched(enriched):
             "genres": list(row.get("genres") or []),
             "keywords": list(row.get("keywords") or []),
             "franchises": list(row.get("franchises") or []),
+            "titleTerms": list(row.get("titleTerms") or []),
             "playback": dict(row["playback"]) if row.get("playback") else None,
             "themes": list(row.get("themes") or []),
             "tags": list(row.get("tags") or []),
@@ -5169,6 +5258,7 @@ def snapshot_inputs(snapshot):
             "genres": list(row.get("genres") or []),
             "keywords": list(row.get("keywords") or []),
             "franchises": list(row.get("franchises") or []),
+            "titleTerms": list(row.get("titleTerms") or []),
             "themes": list(row.get("themes") or []),
             "tags": list(row.get("tags") or []),
             "studios": list(row.get("studios") or []),
@@ -5183,6 +5273,10 @@ def snapshot_inputs(snapshot):
         }
         for key, row in (snapshot.get("enriched") or {}).items()
     }
+    if not any("titleTerms" in row for row in (snapshot.get("enriched") or {}).values()):
+        # A snapshot exported before title terms existed carries the titles and
+        # periods they are derived from, so derive them the same way.
+        _derive_title_terms(enriched, buckets)
     coverage_table = {}
     for row in snapshot.get("coverage") or []:
         coverage_table[
