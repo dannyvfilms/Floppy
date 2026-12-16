@@ -73,6 +73,30 @@ class CreateEntryViewTests(TestCase):
         self.assertEqual(movie.progress, 1)
         self.assertEqual(movie.user, self.user)
 
+    def test_create_entry_score_takes_a_decimal(self):
+        """The score input offers tenths (step/inputmode) and a decimal posts and stores."""
+        response = self.client.get(reverse("create_entry"))
+        soup = BeautifulSoup(response.content, "html.parser")
+        score_input = soup.find("input", attrs={"name": "score"})
+        self.assertEqual(score_input.get("step"), "0.1")
+        self.assertEqual(score_input.get("inputmode"), "decimal")
+
+        response = self.client.post(
+            reverse("create_entry"),
+            {
+                "title": "Decimal Movie",
+                "media_type": MediaTypes.MOVIE.value,
+                "status": Status.COMPLETED.value,
+                "score": "7.5",
+                "progress": 1,
+            },
+            follow=True,
+        )
+
+        self.assertRedirects(response, reverse("create_entry"))
+        movie = Movie.objects.get(item__title="Decimal Movie")
+        self.assertEqual(movie.score, 7.5)
+
     def test_create_entry_post_tv(self):
         """Test creating a TV show entry."""
         form_data = {
