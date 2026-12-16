@@ -9,7 +9,7 @@ from app.migration_operations import AddFieldIfNotExists
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("app", "0250_review_publication_fields"),
+        ("app", "0251_video_tag_provider_metadata"),
         ("integrations", "0021_importrun"),
     ]
 
