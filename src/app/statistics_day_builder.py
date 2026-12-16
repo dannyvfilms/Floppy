@@ -1811,9 +1811,20 @@ def build_stats_for_day(
             elif end_dt and day_start <= end_dt < day_end:
                 minutes_by_type[MediaTypes.GAME.value] += total_minutes
 
+            # One allocation per row and day feeds the headline total, the
+            # per-title ranking, the daily activity and the genre/decade
+            # splits, so none of them can disagree (see
+            # docs/architecture/statistics-sync.md, "Game time allocation").
+            # Exact interval (no recorded progress): the part of start..end
+            # inside this day. Recorded cumulative progress: attributed whole
+            # to the completion date, since it is not a session log and
+            # spreading it would invent history.
+            day_minutes = (
+                inferred_day_minutes
+                if inferred_day_minutes is not None
+                else total_minutes if end_dt and day_start <= end_dt < day_end else 0
+            )
             start_dt = row.get("start_date")
-            start_local = _localize_datetime(start_dt).date() if start_dt else None
-            end_local = _localize_datetime(end_dt).date() if end_dt else None
             entry_days = _get_entry_play_dates(
                 SimpleNamespace(
                     start_date=start_dt,
@@ -1821,11 +1832,10 @@ def build_stats_for_day(
                     created_at=row.get("created_at"),
                 )
             )
-            if (row.get("item_id") and day in entry_days) and row.get(
-                "item_id"
-            ) not in game_rollup_days_counted:
+            item_id = row.get("item_id")
+            if (item_id and day in entry_days) and item_id not in game_rollup_days_counted:
                 rollup = game_rollups.setdefault(
-                    row.get("item_id"),
+                    item_id,
                     {
                         "minutes_total": 0,
                         "days": 0,
@@ -1834,96 +1844,47 @@ def build_stats_for_day(
                     },
                 )
                 rollup["days"] += 1
-                game_rollup_days_counted.add(row.get("item_id"))
-            if (start_local and end_local) and start_local <= day <= end_local:
-                total_days = (end_local - start_local).days + 1
-                per_day = (inferred_day_minutes if inferred_day_minutes is not None
-                           else total_minutes / total_days if total_days else total_minutes)
-                daily_minutes_by_type[MediaTypes.GAME.value] += per_day
-                _update_top_played(
-                    MediaTypes.GAME.value,
-                    row.get("item_id"),
-                    row.get("id"),
-                    minutes=per_day,
-                    plays=1
-                    if activity_dt and _localize_datetime(activity_dt).date() == day
-                    else 0,
-                    episode_count=0,
-                    activity_dt=activity_dt,
-                )
-                if activity_dt and _localize_datetime(activity_dt).date() == day:
-                    rollup = game_rollups.setdefault(
-                        row.get("item_id"),
-                        {
-                            "minutes_total": 0,
-                            "days": 0,
-                            "activity_dt": None,
-                            "media_id": row.get("id"),
-                        },
-                    )
-                    rollup["minutes_total"] += total_minutes
-                    rollup["activity_dt"] = activity_dt
-                    rollup["media_id"] = row.get("id")
-                    if not _add_genres(
-                        game_genres, row.get("item__genres"), total_minutes
-                    ):
-                        missing_genres += 1
-                        item_id = row.get("item_id")
-                        if item_id:
-                            missing_genre_item_ids.add(item_id)
-                    game_id = row.get("item_id")
-                    if game_id:
-                        for genre in _coerce_genre_list(row.get("item__genres")):
-                            key = str(genre).title()
-                            game_genres[key]["game_ids"].add(game_id)
-                    _add_game_decade(
-                        game_decades,
-                        row.get("item__release_datetime"),
-                        total_minutes,
-                        game_id,
-                    )
+                game_rollup_days_counted.add(item_id)
+            if day_minutes <= 0:
                 continue
 
-            activity_local = _localize_datetime(activity_dt)
-            if activity_local and activity_local.date() == day:
-                daily_minutes_by_type[MediaTypes.GAME.value] += total_minutes
-                _update_top_played(
-                    MediaTypes.GAME.value,
-                    row.get("item_id"),
-                    row.get("id"),
-                    minutes=total_minutes,
-                    plays=1,
-                    episode_count=0,
-                    activity_dt=activity_dt,
-                )
-                rollup = game_rollups.setdefault(
-                    row.get("item_id"),
-                    {
-                        "minutes_total": 0,
-                        "days": 0,
-                        "activity_dt": None,
-                        "media_id": row.get("id"),
-                    },
-                )
-                rollup["minutes_total"] += total_minutes
-                rollup["activity_dt"] = activity_dt
-                rollup["media_id"] = row.get("id")
-                if not _add_genres(game_genres, row.get("item__genres"), total_minutes):
-                    missing_genres += 1
-                    item_id = row.get("item_id")
-                    if item_id:
-                        missing_genre_item_ids.add(item_id)
-                game_id = row.get("item_id")
-                if game_id:
-                    for genre in _coerce_genre_list(row.get("item__genres")):
-                        key = str(genre).title()
-                        game_genres[key]["game_ids"].add(game_id)
-                _add_game_decade(
-                    game_decades,
-                    row.get("item__release_datetime"),
-                    total_minutes,
-                    game_id,
-                )
+            daily_minutes_by_type[MediaTypes.GAME.value] += day_minutes
+            _update_top_played(
+                MediaTypes.GAME.value,
+                item_id,
+                row.get("id"),
+                minutes=day_minutes,
+                plays=1
+                if activity_dt and _localize_datetime(activity_dt).date() == day
+                else 0,
+                episode_count=0,
+                activity_dt=activity_dt,
+            )
+            rollup = game_rollups.setdefault(
+                item_id,
+                {
+                    "minutes_total": 0,
+                    "days": 0,
+                    "activity_dt": None,
+                    "media_id": row.get("id"),
+                },
+            )
+            rollup["minutes_total"] += day_minutes
+            rollup["activity_dt"] = activity_dt
+            rollup["media_id"] = row.get("id")
+            if not _add_genres(game_genres, row.get("item__genres"), day_minutes):
+                missing_genres += 1
+                if item_id:
+                    missing_genre_item_ids.add(item_id)
+            if item_id:
+                for genre in _coerce_genre_list(row.get("item__genres")):
+                    game_genres[str(genre).title()]["game_ids"].add(item_id)
+            _add_game_decade(
+                game_decades,
+                row.get("item__release_datetime"),
+                day_minutes,
+                item_id,
+            )
 
     if MediaTypes.BOARDGAME.value in active_media_types:
         BoardGame = apps.get_model("app", "BoardGame")
