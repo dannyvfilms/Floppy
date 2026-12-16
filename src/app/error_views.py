@@ -2,6 +2,7 @@ import traceback
 from http import HTTPStatus
 from urllib.parse import urlparse
 
+from django.utils.translation import gettext
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.views import redirect_to_login
@@ -311,7 +312,7 @@ def retry_startup_check(request: HttpRequest) -> HttpResponse:
     """
     messages.info(
         request,
-        "Floppy has already resumed; the startup check no longer needs a retry.",
+        gettext("Floppy has already resumed; the startup check no longer needs a retry."),
     )
     return redirect(_safe_return_url(request))
 
@@ -343,7 +344,7 @@ def csrf_failure(
         else:
             messages.info(
                 request,
-                "That action needed a quick refresh - please try again.",
+                gettext("That action needed a quick refresh - please try again."),
             )
             return redirect(return_url)
 

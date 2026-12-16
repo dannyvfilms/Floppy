@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
@@ -48,12 +49,12 @@ export function CopyField({
   help,
   copyLabel = 'Copy',
   copiedLabel = 'Copied!',
-  errorMessage = 'Could not copy automatically.',
-  manualLabel = 'How to copy manually',
-  retryLabel = 'Try again',
+  errorMessage = uiText('Could not copy automatically.'),
+  manualLabel = uiText('How to copy manually'),
+  retryLabel = uiText('Try again'),
   closeLabel = 'Close',
-  recoveryTitle = 'Copy manually',
-  recoveryMessage = 'Select the value above and copy it with your usual shortcut, or tap and hold the value and choose Copy.',
+  recoveryTitle = uiText('Copy manually'),
+  recoveryMessage = uiText('Select the value above and copy it with your usual shortcut, or tap and hold the value and choose Copy.'),
   onCopy,
   disabled = false,
   palette = {},
@@ -74,7 +75,7 @@ export function CopyField({
     setState('busy');
     try {
       const result = await onCopy?.(value);
-      if (result === false || result === undefined) throw new Error('copy unavailable');
+      if (result === false || result === undefined) throw new Error(uiText('copy unavailable'));
       setState('copied');
       timer.current = setTimeout(() => setState('idle'), 3000);
     } catch (error) {

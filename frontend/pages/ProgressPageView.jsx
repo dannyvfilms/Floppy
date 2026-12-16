@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button } from '../ui/Button';
@@ -8,17 +9,17 @@ import { PageHeading, PageState } from './PageChrome';
 import { progressSorts, progressStatuses } from './useProgressPage';
 
 export const progressPageLabels = {
-  title: 'Progress',
-  loadMore: 'Load more',
-  loading: 'Loading your shows…',
-  emptyTitle: 'Nothing left to watch',
-  emptyBody: 'Shows you are watching, with episodes left, appear here.',
-  errorTitle: 'Progress could not be loaded',
-  errorBody: 'Please try again.',
+  title: uiText('Progress'),
+  loadMore: uiText('Load more'),
+  loading: uiText('Loading your shows…'),
+  emptyTitle: uiText('Nothing left to watch'),
+  emptyBody: uiText('Shows you are watching, with episodes left, appear here.'),
+  errorTitle: uiText('Progress could not be loaded'),
+  errorBody: uiText('Please try again.'),
 };
 
 // Same labels the media list passes its toolbar, so the controls read alike.
-const filterLabels = { filters: 'Filters', status: 'Status', allStatuses: 'Status', statuses: 'Statuses', sort: 'Sort' };
+const filterLabels = { filters: uiText('Filters'), status: uiText('Status'), allStatuses: uiText('Status'), statuses: uiText('Statuses'), sort: uiText('Sort') };
 const filterOptions = { filters: false, statuses: progressStatuses, sorts: progressSorts };
 
 // One Progress page for web and native. It follows the media list's order: the

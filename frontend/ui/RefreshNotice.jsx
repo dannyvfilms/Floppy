@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
@@ -17,7 +18,7 @@ const DEFAULT_PALETTE = {
   radiusSmall: 6,
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   loading: 'Refreshing in the background...',
   stale: 'Showing saved data while it refreshes.',
   error: 'Refresh failed. Showing saved data.',
@@ -26,7 +27,7 @@ const DEFAULT_LABELS = {
   retry: 'Try again',
   offline: 'Waiting for a connection.',
   retrying: 'Retrying shortly.',
-};
+});
 
 const TONES = {
   loading: 'warning',

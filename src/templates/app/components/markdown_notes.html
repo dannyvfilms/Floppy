@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n ui_tags %}
 {% load widget_tweaks %}
 
 <div class="mb-5" data-markdown-editor>
@@ -46,12 +46,8 @@
                   title="{% translate "Code" %}">
             &lt;&gt;
           </button>
-          <button type="button"
-                  data-md-action="link"
-                  class="px-2 py-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] rounded"
-                  title="{% translate "Link" %}">
-            {% translate "Link" %}
-          </button>
+          {% translate "Link" context "markdown" as link_label %}
+          {% button link_label "surface" "sm" title=link_label data_md_action="link" %}
           <button type="button"
                   data-md-action="quote"
                   class="px-2 py-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] rounded"

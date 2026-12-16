@@ -4,6 +4,8 @@ Keep credential metadata in the existing registry; this module describes the
 other settings surfaces and their existing deep links.
 """
 
+from django.utils.translation import gettext as _
+
 from app.providers import credentials
 
 # Values are the import modal slug and the media tags used by that modal.
@@ -399,13 +401,16 @@ def catalog():
             DESCRIPTIONS.get(
                 slug,
                 IMPORT_DESCRIPTIONS.get(
-                    slug, f"Import your library and history from {item['label']}."
+                    slug,
+                    _("Import your library and history from %(provider)s.")
+                    % {"provider": item["label"]},
                 ),
             ),
         )
         if slug in DESCRIPTIONS and item.get("available", True):
             item["description"] = DESCRIPTIONS[slug]
-        item["card_description"] = CARD_DESCRIPTIONS.get(slug, item["description"])
+        item["card_description"] = _(CARD_DESCRIPTIONS.get(slug, item["description"]))
+        item["description"] = _(item["description"])
         item["activity"] = bool(
             item.get("import")
             or item.get("sync")
@@ -414,7 +419,7 @@ def catalog():
         item["capabilities"] = [key for key in CAPABILITIES if item.get(key)]
         item["tabs"] = [key for key in TAB_ORDER if key == "overview" or item.get(key)]
         item["media_labels"] = [
-            label for key, label in MEDIA_CHOICES if key in item["media_types"]
+            _(label) for key, label in MEDIA_CHOICES if key in item["media_types"]
         ]
     return sorted(result.values(), key=lambda item: item["label"].casefold())
 

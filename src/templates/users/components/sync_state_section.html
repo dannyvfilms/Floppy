@@ -7,8 +7,8 @@ Two things this section is careful about:
   * A capability the user approved that the provider cannot honour is shown as
     "unavailable", not hidden. Hiding it would read as though the direction
     were working.
-  * Direction is chosen with the Alpine dropdown pattern from preferences.html,
-    posting through a hidden input. No native <select> anywhere in settings.
+  * Direction is chosen with the shared SelectField. The form still posts
+    the provider's original value, regardless of the display language.
 {% endcomment %}
 <div class="bg-[var(--color-panel)] rounded-xl p-6 mb-6"
      x-show="activeIntegration === 'all' || activeIntegration === 'sync'">
@@ -24,12 +24,10 @@ Two things this section is careful about:
   {% if sync_conflicts %}
     <div class="mb-6 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4">
       <h3 class="text-sm font-semibold text-[var(--color-warning-text)] mb-2">
-        {{ sync_conflicts|length }} item{{ sync_conflicts|pluralize }}
-        need{{ sync_conflicts|pluralize:"s," }} your decision
+        {% blocktranslate with total=sync_conflicts|length %}Items awaiting your decision: {{ total }}{% endblocktranslate %}
       </h3>
       <p class="text-xs text-[var(--color-warning-text)] opacity-80 mb-3">
-        Both sides changed while they were out of contact. Sync is paused for
-        these items only. Everything else keeps flowing.
+        {% translate "Both sides changed while they were out of contact. Sync is paused for these items only. Everything else keeps flowing." %}
       </p>
       <ul class="space-y-2">
         {% for conflict in sync_conflicts %}
@@ -37,10 +35,10 @@ Two things this section is careful about:
             <div class="min-w-0">
               <p class="text-sm text-[var(--color-text)] truncate">{{ conflict.item }}</p>
               <p class="text-xs text-[var(--color-text-muted)]">
-                {{ conflict.binding.get_client_kind_display }} says
-                {% if conflict.remote_snapshot.watched %}watched{% else %}unwatched{% endif %};
-                Floppy says
-                {% if conflict.local_snapshot.watched %}watched{% else %}unwatched{% endif %}.
+                {% translate conflict.binding.get_client_kind_display as provider %}
+                {% if conflict.remote_snapshot.watched %}{% translate "watched" as remote_state %}{% else %}{% translate "unwatched" as remote_state %}{% endif %}
+                {% if conflict.local_snapshot.watched %}{% translate "watched" as local_state %}{% else %}{% translate "unwatched" as local_state %}{% endif %}
+                {% blocktranslate %}{{ provider }} says {{ remote_state }}. Floppy says {{ local_state }}.{% endblocktranslate %}
               </p>
             </div>
             <div class="flex gap-2 shrink-0">
@@ -50,7 +48,7 @@ Two things this section is careful about:
                 <input type="hidden" name="watched" value="true">
                 <button type="submit"
                         class="px-3 py-1 text-xs rounded bg-indigo-600 hover:bg-indigo-500 text-white">
-                  Watched
+                  {% translate "Watched" %}
                 </button>
               </form>
               <form method="post" action="{% url 'sync_resolve_conflict' %}">
@@ -59,7 +57,7 @@ Two things this section is careful about:
                 <input type="hidden" name="watched" value="false">
                 <button type="submit"
                         class="px-3 py-1 text-xs rounded bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text-secondary)]">
-                  Unwatched
+                  {% translate "Unwatched" %}
                 </button>
               </form>
             </div>
@@ -81,31 +79,31 @@ Two things this section is careful about:
           <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
             <div class="min-w-0">
               <div class="flex items-center gap-2">
-                <h3 class="text-base font-medium text-[var(--color-text)]">{{ row.label }}</h3>
+                <h3 class="text-base font-medium text-[var(--color-text)]">{% if row.binding.label %}{{ row.label }}{% else %}{% translate row.label %}{% endif %}</h3>
                 {% if row.kill_switch %}
-                  <span class="px-2 py-0.5 text-xs rounded bg-amber-500/20 text-[var(--color-warning-text)]">Paused</span>
+                  <span class="px-2 py-0.5 text-xs rounded bg-amber-500/20 text-[var(--color-warning-text)]">{% translate "Paused" %}</span>
                 {% elif row.is_operational %}
-                  <span class="px-2 py-0.5 text-xs rounded bg-emerald-500/10" style="color: var(--color-status-clean)">Active</span>
+                  <span class="px-2 py-0.5 text-xs rounded bg-emerald-500/10" style="color: var(--color-status-clean)">{% translate "Active" %}</span>
                 {% else %}
                   <span class="px-2 py-0.5 text-xs rounded bg-[var(--color-surface-muted)] text-[var(--color-text-secondary)]">
-                    {{ row.binding.get_status_display }}
+                    {% translate row.binding.get_status_display %}
                   </span>
                 {% endif %}
               </div>
               <p class="text-xs text-[var(--color-text-muted)] mt-1">
                 {% if row.last_reconciled_at %}
-                  Last checked {{ row.last_reconciled_at|user_datetime_format:user }}
+                  {% blocktranslate with date=row.last_reconciled_at|user_datetime_format:user %}Last checked {{ date }}{% endblocktranslate %}
                 {% else %}
-                  Not checked yet
+                  {% translate "Not checked yet" %}
                 {% endif %}
                 {% if row.pending_deliveries %}
-                  &middot; {{ row.pending_deliveries }} pending
+                  &middot; {% blocktranslate with total=row.pending_deliveries %}{{ total }} pending{% endblocktranslate %}
                 {% endif %}
                 {% if row.failed_deliveries %}
-                  &middot; <span class="text-[var(--color-warning-text)]">{{ row.failed_deliveries }} failed</span>
+                  &middot; <span class="text-[var(--color-warning-text)]">{% blocktranslate with total=row.failed_deliveries %}{{ total }} failed{% endblocktranslate %}</span>
                 {% endif %}
                 {% if row.open_conflicts %}
-                  &middot; <span class="text-[var(--color-warning-text)]">{{ row.open_conflicts }} to decide</span>
+                  &middot; <span class="text-[var(--color-warning-text)]">{% blocktranslate with total=row.open_conflicts %}{{ total }} to decide{% endblocktranslate %}</span>
                 {% endif %}
               </p>
             </div>
@@ -116,7 +114,7 @@ Two things this section is careful about:
               <input type="hidden" name="kill_switch" value="{% if row.kill_switch %}off{% else %}on{% endif %}">
               <button type="submit"
                       class="px-3 py-1 text-xs rounded bg-[var(--color-surface-strong)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text-secondary)]">
-                {% if row.kill_switch %}Resume{% else %}Pause{% endif %}
+                {% if row.kill_switch %}{% translate "Resume" %}{% else %}{% translate "Pause" %}{% endif %}
               </button>
             </form>
           </div>
@@ -132,49 +130,30 @@ Two things this section is careful about:
             {% csrf_token %}
             <input type="hidden" name="binding_id" value="{{ row.id }}">
 
-            <div class="relative w-64"
-                 x-data="{ open: false, selectedValue: '{{ row.direction }}', selectedLabel: '{{ row.direction_label }}' }">
-              <label class="block text-xs text-[var(--color-text-muted)] mb-1">Direction</label>
-              <button type="button" @click="open = !open" @click.outside="open = false"
-                      class="w-full flex items-center justify-between rounded-lg bg-[var(--color-surface-strong)] px-3 py-2 text-sm text-[var(--color-text)] border border-[var(--color-surface-border)]">
-                <span x-text="selectedLabel"></span>
-                <svg class="w-4 h-4 text-[var(--color-text-muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-                </svg>
-              </button>
-              <div x-show="open" x-cloak
-                   x-transition:enter="transition ease-out duration-100"
-                   class="absolute z-10 mt-1 w-full rounded-lg bg-[var(--color-surface-strong)] border border-[var(--color-surface-border)] shadow-lg">
-                {% for value, label in row.direction_choices %}
-                  <button type="button"
-                          @click="selectedValue='{{ value }}'; selectedLabel='{{ label }}'; open=false"
-                          class="block w-full px-3 py-2 text-left text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)]">
-                    {{ label }}
-                  </button>
-                {% endfor %}
-              </div>
-              <input type="hidden" name="direction" x-bind:value="selectedValue">
+            <div class="w-64">
+              <span class="block text-xs text-[var(--color-text-muted)] mb-1">{% translate "Direction" %}</span>
+              {% settings_field "direction" _("Direction") choices=row.direction_choices value=row.direction %}
             </div>
 
-            {% button "Save" "primary" "sm" submit=True %}
+            {% button _("Save") "primary" "sm" submit=True %}
           </form>
 
           <ul class="mt-3 space-y-1">
             {% for capability in row.capability_rows %}
               <li class="flex items-center gap-2 text-xs">
                 {% if capability.unavailable %}
-                  <span class="text-[var(--color-warning-text)]">Unavailable</span>
-                  <span class="text-[var(--color-text-muted)]">{{ capability.label }}</span>
-                  <span class="text-[var(--color-text-muted)]">(not verified for this provider yet)</span>
+                  <span class="text-[var(--color-warning-text)]">{% translate "Unavailable" %}</span>
+                  <span class="text-[var(--color-text-muted)]">{% translate capability.label %}</span>
+                  <span class="text-[var(--color-text-muted)]">{% translate "(not verified for this provider yet)" %}</span>
                 {% elif capability.approved %}
-                  <span style="color: var(--color-status-clean)">On</span>
-                  <span class="text-[var(--color-text-secondary)]">{{ capability.label }}</span>
+                  <span style="color: var(--color-status-clean)">{% translate "On" %}</span>
+                  <span class="text-[var(--color-text-secondary)]">{% translate capability.label %}</span>
                 {% elif capability.supported %}
-                  <span class="text-[var(--color-text-muted)]">Off</span>
-                  <span class="text-[var(--color-text-muted)]">{{ capability.label }}</span>
+                  <span class="text-[var(--color-text-muted)]">{% translate "Off" %}</span>
+                  <span class="text-[var(--color-text-muted)]">{% translate capability.label %}</span>
                 {% else %}
-                  <span class="text-[var(--color-text-muted)] opacity-60">Not supported</span>
-                  <span class="text-[var(--color-text-muted)] opacity-60">{{ capability.label }}</span>
+                  <span class="text-[var(--color-text-muted)] opacity-60">{% translate "Not supported" %}</span>
+                  <span class="text-[var(--color-text-muted)] opacity-60">{% translate capability.label %}</span>
                 {% endif %}
               </li>
             {% endfor %}

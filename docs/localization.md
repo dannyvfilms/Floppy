@@ -6,7 +6,8 @@ display labels at the presentation boundary.
 
 ## Refresh and compile
 
-With the project environment and GNU gettext tools installed:
+Install the project environment, GNU gettext and the frontend dependencies
+(`npm ci` at the repository root). To refresh German, run
 
 ```sh
 uv run --no-sync python scripts/update_translations.py -l de
@@ -24,6 +25,23 @@ uv run --project .. --no-sync python manage.py compilemessages -l de
 Repeat `-l` to refresh several languages. The commands use the normal Django
 environment, including its `SECRET` setting. Rebuild/restart the application to
 load compiled catalogs.
+
+## Shared UI and dynamic messages
+
+The update script uses Node and the project’s Babel parser to read the files
+under `frontend/`. It extracts literal `uiText` messages, the format string in
+`uiMessage`, nested defaults in `uiLabels` and both forms passed to `uiCount`.
+The parser never runs components or reads values supplied by users. Generated
+JavaScript exists only during extraction. Keep the labels static where possible
+and interpolate values after translation.
+
+Some labels come from provider metadata or are assembled at runtime. If they
+cannot be marked at the source, add the translator comment `# Runtime label.`
+above the entry in the appropriate PO file. After Django merges the catalog,
+`msggrep` and `msgattrib` retain those entries in that language and domain.
+Remove the comment when a label becomes extractable or is retired. Review these
+entries when the provider or the format changes. Unmarked obsolete entries
+and fuzzy flags still follow the normal gettext workflow.
 
 ## Inline JavaScript
 
@@ -64,7 +82,7 @@ uv run --no-sync python -m unittest discover -s scripts/tests -p test_update_tra
 ```
 
 The tests cover escaped quotes, HTML entities, plurals, contextual messages,
-ignored dynamic arguments, and cleanup after failure. When `xgettext` is
+ignored dynamic arguments, JSX, runtime markers and cleanup after failure. When `xgettext` is
 available they also extract a real temporary PO file. Application catalogs are
 not modified by these tests. After refreshing, check both domains for unexpected
-obsolete/fuzzy entries and smoke-test the affected screens in German and English.
+obsolete/fuzzy entries and smoke-test the affected screens in the affected language and English.

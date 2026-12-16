@@ -9,6 +9,7 @@ import json
 import secrets
 from urllib.parse import urlencode
 
+from django.utils.translation import gettext
 from django.contrib import messages
 from django.core import signing
 from django.http import JsonResponse
@@ -39,8 +40,7 @@ def mal_oauth(request):
     if not mal_sync.is_sync_configured(request.user):
         messages.error(
             request,
-            "MyAnimeList sync isn't configured. Add your own MyAnimeList "
-            "Client ID and Client secret under Settings > Metadata first.",
+            gettext("MyAnimeList sync isn't configured. Add your own MyAnimeList Client ID and Client secret under Settings > Metadata first."),
         )
         return _integration_redirect(request)
 
@@ -50,9 +50,7 @@ def mal_oauth(request):
         # an HTTP-only instance simply can't complete this flow.
         messages.error(
             request,
-            "MyAnimeList sync needs an HTTPS-accessible callback URL. This "
-            "instance is served over plain HTTP, and MyAnimeList doesn't "
-            "offer a device-code alternative the way Trakt does.",
+            gettext("MyAnimeList sync needs an HTTPS-accessible callback URL. This instance is served over plain HTTP, and MyAnimeList doesn't offer a device-code alternative the way Trakt does."),
         )
         return _integration_redirect(request)
 
@@ -86,7 +84,7 @@ def mal_callback(request):
     return_to = state_data.get("return_to")
     code = request.GET.get("code")
     if not code:
-        messages.error(request, "MyAnimeList authorization failed.")
+        messages.error(request, gettext("MyAnimeList authorization failed."))
         return _integration_redirect(request, next_url=return_to)
 
     try:
@@ -102,14 +100,13 @@ def mal_callback(request):
     except services.ProviderAPIError:
         messages.error(
             request,
-            "Couldn't reach MyAnimeList to finish connecting. Please try again.",
+            gettext("Couldn't reach MyAnimeList to finish connecting. Please try again."),
         )
         return _integration_redirect(request, next_url=return_to)
 
     messages.success(
         request,
-        "Connected to MyAnimeList. Status, progress and score changes on "
-        "MAL-tracked anime and manga will now sync automatically.",
+        gettext("Connected to MyAnimeList. Status, progress and score changes on MAL-tracked anime and manga will now sync automatically."),
     )
     return _integration_redirect(request, connected_slug="mal", next_url=return_to)
 
@@ -127,7 +124,7 @@ def mal_disconnect(request):
         _periodic_task_filter_for_user(request.user.id),
         task=tasks.MAL_FULL_SYNC_TASK_NAME,
     ).delete()
-    messages.success(request, "Disconnected from MyAnimeList.")
+    messages.success(request, gettext("Disconnected from MyAnimeList."))
     return _integration_redirect(request)
 
 
@@ -140,7 +137,7 @@ def mal_toggle(request):
         sync_enabled=request.POST.get("enabled") == "true",
     )
     if not updated:
-        messages.error(request, "Connect a MyAnimeList account first.")
+        messages.error(request, gettext("Connect a MyAnimeList account first."))
     return _integration_redirect(request)
 
 
@@ -157,7 +154,7 @@ def mal_per_item_sync_toggle(request):
         per_item_sync_enabled=request.POST.get("enabled") == "true",
     )
     if not updated:
-        messages.error(request, "Connect a MyAnimeList account first.")
+        messages.error(request, gettext("Connect a MyAnimeList account first."))
     return _integration_redirect(request)
 
 
@@ -166,7 +163,7 @@ def mal_sync_filters_save(request):
     """Save which statuses (and whether a rating is required) a full sync sends."""
     mal_account = getattr(request.user, "mal_account", None)
     if mal_account is None:
-        messages.error(request, "Connect a MyAnimeList account first.")
+        messages.error(request, gettext("Connect a MyAnimeList account first."))
         return redirect("mal_export")
 
     mal_account.sync_filter_completed = request.POST.get("completed") == "on"
@@ -192,7 +189,7 @@ def mal_sync_filters_save(request):
             "updated_at",
         ]
     )
-    messages.success(request, "MyAnimeList sync filters saved.")
+    messages.success(request, gettext("MyAnimeList sync filters saved."))
     return redirect("mal_export")
 
 
@@ -412,15 +409,15 @@ def mal_full_sync(request):
     """Trigger a one-off full sync of every MAL-backed anime/manga entry."""
     mal_account = getattr(request.user, "mal_account", None)
     if mal_account is None:
-        messages.error(request, "Connect a MyAnimeList account first.")
+        messages.error(request, gettext("Connect a MyAnimeList account first."))
     elif mal_account.connection_broken:
-        messages.error(request, "Reconnect your MyAnimeList account first.")
+        messages.error(request, gettext("Reconnect your MyAnimeList account first."))
     elif not mal_account.sync_enabled:
-        messages.error(request, "Turn sync back on before running a full sync.")
+        messages.error(request, gettext("Turn sync back on before running a full sync."))
     elif mal_sync.reconcile_stale_full_sync(mal_account).full_sync_is_active:
-        messages.info(request, "A full MyAnimeList sync is already in progress.")
+        messages.info(request, gettext("A full MyAnimeList sync is already in progress."))
     elif request.POST.get("confirmed") != "true":
-        messages.error(request, "Review the MyAnimeList changes before syncing.")
+        messages.error(request, gettext("Review the MyAnimeList changes before syncing."))
     else:
         from integrations.models import MALFullSyncStatus
 
@@ -438,7 +435,7 @@ def mal_full_sync(request):
             updated_at=timezone.now(),
         )
         if not queued:
-            messages.info(request, "A full MyAnimeList sync is already in progress.")
+            messages.info(request, gettext("A full MyAnimeList sync is already in progress."))
             return _integration_redirect(request)
         # The review form always posts `selective`; without it (older pages,
         # scripts) every entry syncs as before.
@@ -466,13 +463,12 @@ def mal_full_sync(request):
             )
             messages.error(
                 request,
-                "Could not queue the sync. Check the background worker and Redis.",
+                gettext("Could not queue the sync. Check the background worker and Redis."),
             )
             return _integration_redirect(request)
         messages.success(
             request,
-            "Full sync to MyAnimeList started in the background. This can "
-            "take a while for large libraries.",
+            gettext("Full sync to MyAnimeList started in the background. This can take a while for large libraries."),
         )
     return _integration_redirect(request)
 
@@ -482,18 +478,17 @@ def mal_full_sync_retry_failed(request):
     """Retry only the entries marked failed on the last full MyAnimeList sync."""
     mal_account = getattr(request.user, "mal_account", None)
     if mal_account is None:
-        messages.error(request, "Connect a MyAnimeList account first.")
+        messages.error(request, gettext("Connect a MyAnimeList account first."))
     elif mal_account.connection_broken:
-        messages.error(request, "Reconnect your MyAnimeList account first.")
+        messages.error(request, gettext("Reconnect your MyAnimeList account first."))
     elif not mal_account.sync_enabled:
-        messages.error(request, "Turn sync back on before retrying.")
+        messages.error(request, gettext("Turn sync back on before retrying."))
     elif mal_sync.reconcile_stale_full_sync(mal_account).full_sync_is_active:
-        messages.info(request, "A MyAnimeList sync is already in progress.")
+        messages.info(request, gettext("A MyAnimeList sync is already in progress."))
     elif not mal_sync.retryable_failures(mal_account):
         messages.error(
             request,
-            "No failed MyAnimeList entries to retry. If the whole sync failed, "
-            "run a full sync again.",
+            gettext("No failed MyAnimeList entries to retry. If the whole sync failed, run a full sync again."),
         )
     else:
         from integrations.models import MALFullSyncStatus
@@ -506,7 +501,7 @@ def mal_full_sync_retry_failed(request):
             updated_at=timezone.now(),
         )
         if not queued:
-            messages.info(request, "A MyAnimeList sync is already in progress.")
+            messages.info(request, gettext("A MyAnimeList sync is already in progress."))
             return _integration_redirect(request)
         try:
             tasks.retry_failed_mal_status.delay(user_id=request.user.pk, queued=True)
@@ -516,12 +511,12 @@ def mal_full_sync_retry_failed(request):
             ).update(full_sync_status=previous_status, updated_at=timezone.now())
             messages.error(
                 request,
-                "Could not queue the retry. Check the background worker and Redis.",
+                gettext("Could not queue the retry. Check the background worker and Redis."),
             )
             return _integration_redirect(request)
         messages.success(
             request,
-            "Retrying failed MyAnimeList entries in the background.",
+            gettext("Retrying failed MyAnimeList entries in the background."),
         )
     return _integration_redirect(request)
 
@@ -601,7 +596,7 @@ def mal_export_schedule_save(request):
 
     mal_account = getattr(request.user, "mal_account", None)
     if mal_account is None or not mal_account.is_connected:
-        messages.error(request, "Connect a MyAnimeList account first.")
+        messages.error(request, gettext("Connect a MyAnimeList account first."))
         return redirect("mal_export")
 
     frequency = request.POST.get("frequency", "daily")
@@ -610,7 +605,7 @@ def mal_export_schedule_save(request):
     try:
         parsed_time = dt.datetime.strptime(export_time, "%H:%M").time()  # noqa: DTZ007  # date-only value; no timezone applies
     except ValueError:
-        messages.error(request, "Invalid schedule time.")
+        messages.error(request, gettext("Invalid schedule time."))
         return redirect("mal_export")
 
     if frequency == "daily":
@@ -620,7 +615,7 @@ def mal_export_schedule_save(request):
     elif frequency == "weekly":
         day_of_week = "0"  # Sunday
     else:
-        messages.error(request, "Invalid schedule frequency.")
+        messages.error(request, gettext("Invalid schedule frequency."))
         return redirect("mal_export")
 
     crontab, _ = CrontabSchedule.objects.get_or_create(
@@ -655,7 +650,7 @@ def mal_export_schedule_save(request):
             enabled=True,
         )
 
-    messages.success(request, "MyAnimeList export schedule saved.")
+    messages.success(request, gettext("MyAnimeList export schedule saved."))
     return redirect("mal_export")
 
 
@@ -669,7 +664,7 @@ def mal_export_schedule_delete(request):
         task=tasks.MAL_FULL_SYNC_TASK_NAME,
     ).delete()
     if deleted:
-        messages.success(request, "MyAnimeList export schedule deleted.")
+        messages.success(request, gettext("MyAnimeList export schedule deleted."))
     else:
-        messages.error(request, "MyAnimeList export schedule not found.")
+        messages.error(request, gettext("MyAnimeList export schedule not found."))
     return redirect("mal_export")

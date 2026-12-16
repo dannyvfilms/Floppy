@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from './uiText';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArtworkPicker as SharedArtworkPicker, EditionPicker as SharedEditionPicker } from './ArtworkPicker.jsx';
 import { rootStyle } from './rootStyle.web';
@@ -91,17 +92,17 @@ function EditionRows(payload, pickerType) {
   if (pickerType === 'music') {
     return rows.map(release => {
       const meta = [];
-      const first = [release.release_date || 'Date unknown', release.country, release.status]
+      const first = [release.release_date || uiText('Date unknown'), release.country, release.status]
         .filter(Boolean).join(' · ');
       if (first) meta.push(first);
       const second = [
-        release.format || 'Format unknown',
+        release.format || uiText('Format unknown'),
         release.packaging,
         release.label,
-        release.track_count ? `${release.track_count} tracks` : '',
+        release.track_count ? uiMessage("%(value_1)s tracks", release.track_count) : '',
       ].filter(Boolean).join(' · ');
       if (second) meta.push(second);
-      if (release.barcode) meta.push(`Barcode: ${release.barcode}`);
+      if (release.barcode) meta.push(uiMessage("Barcode: %(value_1)s", release.barcode));
       return {
         id: release.release_id,
         uri: release.image,
@@ -270,7 +271,7 @@ export function ArtworkPicker({ host, props }) {
         .then(response => { window.location.assign(response.url || nextInput?.value || props.nextUrl || '/'); })
         .catch(() => {
           setSaving(false);
-          setError(props.labels?.saveError || 'Could not save that cover.');
+          setError(props.labels?.saveError || uiText('Could not save that cover.'));
         });
       return;
     }

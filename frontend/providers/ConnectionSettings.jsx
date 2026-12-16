@@ -1,6 +1,7 @@
+import { uiLabels, uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
-import { Modal } from '../ui/Modal';
+import { Dialog } from '../ui/controls/Dialog';
 import { Button } from '../ui/Button';
 import { SelectField } from '../ui/SelectField';
 import { SettingsCard } from '../settings/SettingsCard';
@@ -31,11 +32,10 @@ const defaultPalette = {
 const defaultButtonPalette = {
   primary: { background: '#4f46e5', pressed: '#4338ca', hovered: '#4338ca', text: '#ffffff', border: 'transparent' },
   surface: { background: '#3f3f46', pressed: '#52525b', hovered: '#52525b', text: '#fafafa', border: '#3f3f46' },
-  'danger-solid': { background: '#dc2626', pressed: '#b91c1c', hovered: '#b91c1c', text: '#ffffff', border: 'transparent' },
   radius: 6,
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   save: 'Save',
   saving: 'Saving…',
   saved: 'Credentials saved',
@@ -60,7 +60,7 @@ const defaultLabels = {
   your: 'Your',
   environment: 'Environment',
   bundled: 'Bundled default',
-};
+});
 
 function statusPalette(colors, tone) {
   if (tone === 'success') return { ...colors, badgeBorder: colors.success, badgeBackground: 'rgba(16, 185, 129, 0.15)', badgeText: toneText(colors, 'success') };
@@ -189,7 +189,7 @@ export function ConnectionSettings({
   return <>
     <View style={styles.cardGrid}>
     <View style={styles.cardColumn}><SettingsCard
-      title={model.title || 'Provider credentials'}
+      title={model.title || uiText('Provider credentials')}
       badge={status}
       palette={badge}
       info_label={!editable ? labels.readOnlyHelp : undefined}
@@ -199,7 +199,7 @@ export function ConnectionSettings({
       {model.description ? <Text style={[styles.copy, { color: colors.textMuted }]}>{model.description}</Text> : null}
       {showKeyLink && (model.getKeyUrl || model.getKeyLabel) ? <Pressable
         accessibilityRole="link"
-        accessibilityLabel={(model.getKeyLabel || labels.getKey).replace('{name}', model.providerLabel || model.label || 'the provider')}
+        accessibilityLabel={(model.getKeyLabel || labels.getKey || defaultLabels.getKey).replace('{name}', model.providerLabel || model.label || uiText('the provider'))}
         {...(model.linkProps || {})}
         onPress={event => {
           if (onOpenLink && model.getKeyUrl) {
@@ -209,7 +209,7 @@ export function ConnectionSettings({
         }}
         style={styles.linkRow}>
         <Text style={[styles.link, { color: colors.accent }]}>
-          {(model.getKeyLabel || labels.getKey).replace('{name}', model.providerLabel || model.label || 'the provider')}
+          {(model.getKeyLabel || labels.getKey || defaultLabels.getKey).replace('{name}', model.providerLabel || model.label || uiText('the provider'))}
         </Text>
       </Pressable> : null}
       <View style={styles.fields}>
@@ -219,20 +219,20 @@ export function ConnectionSettings({
           colors={colors} labels={labels} />)}
       </View>
       {editable ? <View style={styles.actions}>
-        <Button label={pending === 'instance' ? labels.saving : labels.save} busy={pending === 'instance'} width="full"
+        <Button label={labels.save} pendingLabel={labels.saving} busy={pending === 'instance'} width="full"
           disabled={Boolean(pending)} onPress={() => submit('instance')} palette={buttons} />
-        {model.canClear ? <Button label={labels.remove} tone="danger-solid" width="full"
+        {model.canClear ? <Button label={labels.remove} tone="ghost-danger" width="full" busy={pending === 'clear'}
           disabled={Boolean(pending)} onPress={clear} palette={buttons} /> : null}
       </View> : <Text style={[styles.copy, { color: colors.textMuted }]}>{model.readOnlyReason || labels.fallback}</Text>}
       {editable ? <Text style={[styles.copy, { color: colors.textMuted }]}>{labels.fallback}</Text> : null}
       {notice?.kind === 'instance' ? <Text accessibilityLiveRegion="polite" style={[styles.copy, { color: colors.success }]}>{notice.text}</Text> : null}
       {error?.kind === 'instance' ? <Text accessibilityRole="alert" style={[styles.copy, { color: colors.danger }]}>{error.text}</Text> : null}
     </SettingsCard></View>
-    {model.personalFields?.length ? <View style={styles.cardColumn}><SettingsCard title={model.personalTitle || 'Personal credentials'} palette={cards}>
+    {model.personalFields?.length ? <View style={styles.cardColumn}><SettingsCard title={model.personalTitle || uiText('Personal credentials')} palette={cards}>
       <Text style={[styles.copy, { color: colors.textSecondary }]}>{labels.personalHelp}</Text>
       <View style={styles.fields}>
         {model.personalFields.map(field => <FieldControl key={field.name}
-          field={{ ...field, label: `${labels.your || 'Your'} ${field.label}`, disabled: false,
+          field={{ ...field, label: `${labels.your || defaultLabels.your} ${field.label}`, disabled: false,
             environment: false, usingDefault: false, fallback: false, help: undefined,
             placeholder: field.placeholder === labels.fallback ? undefined : field.placeholder }}
           value={personalValues[field.name]} disabled={false}
@@ -240,7 +240,7 @@ export function ConnectionSettings({
           colors={colors} labels={labels} />)}
       </View>
       <View style={styles.actions}>
-        <Button label={pending === 'personal' ? labels.personalSaving : labels.personalSave} width="full"
+        <Button label={labels.personalSave} pendingLabel={labels.personalSaving} width="full"
           busy={pending === 'personal'} disabled={Boolean(pending)} onPress={() => submit('personal')}
           palette={buttons} />
       </View>
@@ -255,17 +255,10 @@ export function ConnectionSettings({
           onPress={() => onSetDefault?.(item)} palette={buttons} />)}
       </View>
     </View> : null}
-    <Modal transparent visible={helpOpen} animationType="fade" accessibilityViewIsModal
-      onRequestClose={() => setHelpOpen(false)}>
-      <View style={styles.backdrop}>
-        <View role="dialog" accessibilityLabel={labels.readOnlyDialogTitle || 'Instance credential access'}
-          style={[styles.dialog, { borderColor: colors.surfaceMuted, backgroundColor: colors.surface }]}>
-          <Text role="heading" aria-level={2} style={[styles.dialogTitle, { color: colors.text }]}>{labels.readOnlyDialogTitle || 'Instance credential access'}</Text>
-          <Text style={[styles.copy, { color: colors.textSecondary }]}>{model.readOnlyReason}</Text>
-          <Button label={labels.close} tone="surface" onPress={() => setHelpOpen(false)} palette={buttons} />
-        </View>
-      </View>
-    </Modal>
+    <Dialog open={helpOpen} title={labels.readOnlyDialogTitle || uiText('Instance credential access')}
+      closeLabel={labels.close} onClose={() => setHelpOpen(false)} palette={colors}>
+      <Text style={[styles.copy, { color: colors.textSecondary }]}>{model.readOnlyReason}</Text>
+    </Dialog>
   </>;
 }
 
@@ -279,7 +272,4 @@ const styles = StyleSheet.create({
   link: { fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' },
   fields: { gap: 12 },
   actions: { flexDirection: 'column', alignItems: 'stretch', gap: 8 },
-  backdrop: { flex: 1, justifyContent: 'center', padding: 16, backgroundColor: 'rgba(0, 0, 0, 0.55)' },
-  dialog: { gap: 12, borderWidth: 1, borderRadius: 10, padding: 16 },
-  dialogTitle: { fontSize: 16, fontWeight: '600' },
 });

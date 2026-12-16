@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Modal as NativeModal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { DialogHost as SharedDialogHost } from './Modal.jsx';
 
 const RailModalContext = createContext(null);
 const RailModalActiveContext = createContext(null);
@@ -52,6 +53,10 @@ export function Modal({ visible = true, children, onRequestClose, onShow, ...pro
   useLayoutEffect(() => () => { if (enabled && visible) unregister(id); }, [enabled, visible, id, unregister]);
   useEffect(() => { if (enabled && visible) onShow?.(); }, [enabled, visible, onShow]);
   return enabled ? null : <NativeModal {...props} visible={visible} onRequestClose={onRequestClose} onShow={onShow}>{children}</NativeModal>;
+}
+
+export function DialogHost(props) {
+  return <SharedDialogHost {...props} presentation={Modal} />;
 }
 
 export function ModalCloseButton(props) {

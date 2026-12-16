@@ -1,5 +1,7 @@
+import { uiMessage, uiText } from './uiText';
 import React, { useEffect, useMemo, useState } from 'react';
 import { mountRoot } from '../settings/root';
+import { ConfirmDialog } from '../settings/ConfirmDialog';
 import { TagsPageView } from '../pages/TagsPageView';
 import {
   TagAssignmentDialog,
@@ -91,6 +93,9 @@ export function readTags(parsed) {
 function TagIndexAdapter({ props }) {
   const [tags, setTags] = useState(props.tags || []);
   const [sort, setSort] = useState(props.sort || 'name');
+  const [deleting, setDeleting] = useState(null);
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState('');
 
   const visible = useMemo(() => {
     return [...tags].sort((left, right) => sort === 'count'
@@ -109,32 +114,44 @@ function TagIndexAdapter({ props }) {
     window.history.replaceState({}, '', url);
   }
 
-  function remove(tag) {
-    if (!window.confirm(tag.confirmMessage || `Delete the "${tag.name}" tag from your library? This removes it from every item.`)) return;
-    window.fetch(props.urls.delete, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'X-CSRFToken': props.csrfToken || '' },
-      body: body({ tag_id: tag.id }),
-    }).then((response) => {
-      if (!response.ok) throw new Error('Delete failed');
-      setTags((current) => current.filter((entry) => entry.id !== tag.id));
-    }).catch(() => {
-      window.alert('The tag could not be deleted. Try again.');
-    });
+  async function remove() {
+    if (!deleting || pending) return;
+    setPending(true);
+    setFailure('');
+    try {
+      const response = await window.fetch(props.urls.delete, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'X-CSRFToken': props.csrfToken || '' },
+        body: body({ tag_id: deleting.id }),
+      });
+      if (!response.ok) throw new Error(uiText('Delete failed'));
+      setTags(current => current.filter(entry => entry.id !== deleting.id));
+      setDeleting(null);
+    } catch {
+      setFailure(uiText('The tag could not be deleted. Try again.'));
+    } finally {
+      setPending(false);
+    }
   }
 
-  return <TagsPageView
-    variant="web"
-    title={props.title}
-    subtitle={props.subtitle}
-    tags={visible}
-    sort={sort}
-    labels={{ ...(props.labels || {}), empty: props.emptyText || props.labels?.empty }}
-    palette={palette}
-    onSortChange={changeSort}
-    onDelete={remove}
-    onOpenType={openType} />;
+  return <>
+    <TagsPageView
+      variant="web"
+      title={props.title}
+      subtitle={props.subtitle}
+      tags={visible}
+      sort={sort}
+      labels={{ ...(props.labels || {}), empty: props.emptyText || props.labels?.empty }}
+      palette={palette}
+      onSortChange={changeSort}
+      onDelete={tag => { setFailure(''); setDeleting(tag); }}
+      onOpenType={openType} />
+    {deleting ? <ConfirmDialog visible title={uiText('Delete tag')} palette={palette}
+      message={deleting.confirmMessage || uiMessage('Delete the "%(value_1)s" tag from your library? This removes it from every item.', deleting.name)}
+      confirmLabel={uiText('Delete')} cancelLabel={uiText('Cancel')}
+      error={failure} busy={pending} onConfirm={remove} onCancel={() => { if (!pending) setDeleting(null); }} /> : null}
+  </>;
 }
 
 function TagAssignmentAdapter({ host, props }) {
@@ -158,7 +175,7 @@ function TagAssignmentAdapter({ host, props }) {
       headers: { 'X-CSRFToken': props.csrfToken || '' },
       body: body({ ...previewFields(), ...values }),
     });
-    if (!response.ok) throw new Error('Request failed');
+    if (!response.ok) throw new Error(uiText('Request failed'));
     return applyPreviewRefresh(await response.text());
   }
 
@@ -171,13 +188,13 @@ function TagAssignmentAdapter({ host, props }) {
         ? { ...entry, hasTag: !entry.hasTag }
         : entry));
     }).catch(() => {
-      setError('The tag could not be updated. Try again.');
+      setError(uiText('The tag could not be updated. Try again.'));
     }).finally(() => setBusy(false));
   }
 
   function create(name) {
     if (tags.some((tag) => tag.name.toLowerCase() === name.toLowerCase())) {
-      setError(`Tag "${name}" already exists.`);
+      setError(uiMessage("Tag \"%(value_1)s\" already exists.", name));
       return false;
     }
     setBusy(true);
@@ -185,12 +202,12 @@ function TagAssignmentAdapter({ host, props }) {
     post(props.urls.create, { name }).then((parsed) => {
       const next = readTags(parsed);
       if (!next.some((tag) => tag.name.toLowerCase() === name.toLowerCase())) {
-        setError(`Tag "${name}" already exists.`);
+        setError(uiMessage("Tag \"%(value_1)s\" already exists.", name));
         return;
       }
       setTags(next);
     }).catch(() => {
-      setError('The tag could not be created. Try again.');
+      setError(uiText('The tag could not be created. Try again.'));
     }).finally(() => setBusy(false));
     return true;
   }
@@ -202,7 +219,7 @@ function TagAssignmentAdapter({ host, props }) {
     post(props.urls.delete, { tag_id: tag.id }).then((parsed) => {
       setTags(readTags(parsed));
     }).catch(() => {
-      setError('The tag could not be deleted. Try again.');
+      setError(uiText('The tag could not be deleted. Try again.'));
     }).finally(() => setBusy(false));
   }
 
@@ -243,7 +260,7 @@ function TagMediaFilterAdapter({ host, props }) {
     options={options}
     active={active}
     allLabel={host.dataset.allLabel || 'All'}
-    prompt={host.dataset.prompt || 'Browse by media type:'}
+    prompt={host.dataset.prompt || uiText('Browse by media type:')}
     summary={host.dataset.summary === 'true'}
     palette={palette}
     onSelect={select} />;

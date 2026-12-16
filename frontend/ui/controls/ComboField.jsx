@@ -1,3 +1,4 @@
+import { uiMessage } from '../uiText';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -14,7 +15,7 @@ const defaultPalette = {
 };
 
 const defaultLabels = {
-  create: name => `Create "${name}"`,
+  create: name => uiMessage("Create \"%(value_1)s\"", name),
 };
 
 // A press on a suggestion must beat the input blur that precedes it. Closing on

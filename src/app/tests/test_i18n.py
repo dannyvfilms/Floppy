@@ -251,3 +251,83 @@ class ItalianPlaceholderTests(SimpleTestCase):
                     rendered = localized % values
                     for value in expected:
                         self.assertIn(value, rendered)
+
+
+class RussianPresentationTests(SimpleTestCase):
+    """Cover both the Russian plural rule and labels that depend on context."""
+
+    def test_token_lifetime_translates_labels_and_keeps_form_values(self):
+        from users.templatetags.ui_tags import settings_field
+
+        with translation.override("ru"):
+            markup = settings_field("expires_in_days", "Срок действия", value="30")
+        for value, label in (("", "Никогда"), ("30", "30 дней"), ("90", "90 дней"), ("365", "1 год")):
+            with self.subTest(value=value):
+                self.assertIn(f'value="{value}"', markup)
+                self.assertIn(label, markup)
+        self.assertRegex(markup, r'value="30"[^>]* checked')
+        self.assertEqual(markup.count('name="expires_in_days"'), 4)
+
+    def test_one_time_value_is_escaped_and_rendered_once(self):
+        from users.templatetags.ui_tags import credential_input
+
+        markup = credential_input("copy-me", "Код", 'example"<tag>')
+        self.assertEqual(markup.count("example"), 1)
+        self.assertIn("example&quot;&lt;tag&gt;", markup)
+        self.assertIn("readonly", markup)
+        self.assertNotIn("<tag>", markup)
+
+    def test_progress_units_and_import_counts(self):
+        from users.templatetags.user_tags import translate_import_summary
+
+        cases = (
+            (1, "серия", "фильм"),
+            (2, "серии", "фильма"),
+            (5, "серий", "фильмов"),
+            (11, "серий", "фильмов"),
+            (12, "серий", "фильмов"),
+            (21, "серия", "фильм"),
+            (22, "серии", "фильма"),
+            (111, "серий", "фильмов"),
+        )
+        with translation.override("ru"):
+            for count, episodes, movies in cases:
+                with self.subTest(count=count):
+                    self.assertEqual(progress_unit_label(MediaTypes.SEASON, count), episodes)
+                    name = "Movie" if count == 1 else "Movies"
+                    self.assertEqual(
+                        translate_import_summary(f"Imported {count} {name}."),
+                        f"Импортировано {count} {movies}.",
+                    )
+
+    def test_context_and_media_labels(self):
+        with translation.override("ru"):
+            self.assertEqual(media_type_readable_plural(MediaTypes.TV), "Сериалы")
+            self.assertEqual(media_type_readable_plural(MediaTypes.SEASON), "Сезоны")
+            self.assertEqual(media_status_readable(Status.PLANNING), "В планах")
+            self.assertEqual(translation.gettext("Track Episode"), "Отметить серию")
+            self.assertEqual(translation.pgettext("podcast", "Track Episode"), "Отметить выпуск")
+            self.assertEqual(translation.pgettext("confirmation instruction", "Type"), "Введите")
+            self.assertEqual(translation.gettext("Type"), "Тип")
+        self.assertEqual(Status.PLANNING.value, "Planning")
+
+
+class RussianPreferencesTests(TestCase):
+    """A saved language must control both server-rendered and interactive labels."""
+
+    def test_saved_russian_overrides_an_english_browser(self):
+        user = get_user_model().objects.create_user(username="russian-test")
+        self.client.force_login(user)
+        response = self.client.post(reverse("preferences"), {"ui_language": "ru"})
+        self.assertEqual(response.status_code, 302)
+        user.refresh_from_db()
+        self.assertEqual(user.ui_language, "ru")
+        response = self.client.get(reverse("preferences"), HTTP_ACCEPT_LANGUAGE="en")
+        self.assertContains(response, '<html lang="ru"')
+        self.assertContains(response, "Настройки")
+        catalog = self.client.get(reverse("javascript-catalog"), HTTP_ACCEPT_LANGUAGE="en")
+        messages = json.loads(
+            re.search(r"const newcatalog = (\{.*?\});", catalog.text, re.DOTALL)[1],
+        )
+        self.assertEqual(messages["Today"], "Сегодня")
+        self.assertEqual(messages["All Types"], "Все типы")

@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useEffect, useMemo, useState } from 'react';
 import { mountRoot } from '../settings/root';
 import { StatisticsView } from '../pages/StatisticsView';
@@ -223,7 +224,7 @@ function Adapter({ props }) {
       headers: { 'X-CSRFToken': form.csrf },
       body: new URLSearchParams({ [key]: value }),
       keepalive: true,
-    }).catch(failure => console.warn('Statistics choice could not be saved', failure));
+    }).catch(failure => console.warn(uiText('Statistics choice could not be saved'), failure));
   }
   return <StatisticsView
     title=""

@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import { RailTitle } from './RailTitle';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -66,15 +67,15 @@ export function Rail({
   sortLabel,
   onTitlePress,
   onLoadMore,
-  loadingLabel = 'Loading more',
+  loadingLabel = uiText('Loading more'),
   emptyLabel,
   collapsible = false,
   collapsed,
   defaultCollapsed = false,
   onCollapsedChange,
-  collapseLabel = 'Toggle section',
-  scrollLeftLabel = 'Scroll left',
-  scrollRightLabel = 'Scroll right',
+  collapseLabel = uiText('Toggle section'),
+  scrollLeftLabel = uiText('Scroll left'),
+  scrollRightLabel = uiText('Scroll right'),
   // Removed, not hidden, when false so the header keeps no empty space. The native app
   // passes false (see WindowedRail): touch devices swipe the row; web keeps mouse arrows.
   showArrows = true,

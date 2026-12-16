@@ -107,7 +107,7 @@
                 </p>
                 <p class="text-sm text-[var(--color-error-text)] font-medium mb-4">{% translate "This action cannot be undone." %}</p>
                 <label class="block text-sm text-[var(--color-text-secondary)] mb-2">
-                  {% translate "Type" %} <strong>DELETE</strong> {% translate "to confirm." %}
+                  {% translate "Type" context "confirmation instruction" %} <strong>DELETE</strong> {% translate "to confirm." %}
                 </label>
                 <input type="text"
                        x-model="deleteConfirmation"

@@ -1,8 +1,11 @@
+import { uiLabels, uiMessage, uiText } from '../ui/uiText';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Icon } from '../ui/Icon';
+import { IconButton } from '../ui/IconButton';
 import { FormSaveBar } from '../ui/FormSaveBar';
 import { SelectField } from '../ui/SelectField';
+import { TextField } from '../ui/TextField';
 import { ToggleChip } from '../ui/ToggleChip';
 
 const defaultPalette = {
@@ -26,7 +29,7 @@ const defaultButtonPalette = {
   radius: 6,
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   title: 'Appearance',
   theme: 'Theme',
   themeHelp: 'Choose a starting point, then make it yours.',
@@ -50,7 +53,7 @@ const defaultLabels = {
   saveError: 'Check the highlighted settings and try again.',
   validationError: 'Some appearance settings need attention.',
   invalidColor: 'Enter a color like #10141f.',
-};
+});
 
 const presetSwatches = {
   system: '#d4d4d8',
@@ -67,6 +70,12 @@ const presetSwatches = {
   video_store: '#ef4444',
   custom: '#10b981',
 };
+
+// Only the server's fixed appearance labels are translated. Keys and palette
+// values must round-trip unchanged when the editor saves.
+function settingLabel(definition, key) {
+  return definition.label ? uiText(definition.label) : key;
+}
 
 const hexColor = /^#[0-9a-fA-F]{6}$/;
 
@@ -123,7 +132,7 @@ export function AppearanceEditor({
 }) {
   const copy = { ...defaultLabels, ...labels };
   const colors_ = { ...defaultPalette, ...palette };
-  const { width } = useWindowDimensions();
+  const icons = { ...colors_, surfaceHover: colors_.surfaceHover || colors_.surfaceMuted };
   const [saving, setSaving] = useState(false);
   const [localErrors, setLocalErrors] = useState({});
   const [localError, setLocalError] = useState('');
@@ -194,13 +203,13 @@ export function AppearanceEditor({
       Object.entries(colors).forEach(([key, definition]) => {
         const color = paletteValues[key] ?? definition.default;
         if (!hexColor.test(String(color || ''))) {
-          problems[`color:${key}`] = `${definition.label || key}: ${copy.invalidColor}`;
+          problems[`color:${key}`] = `${settingLabel(definition, key)}: ${copy.invalidColor}`;
         }
       });
       Object.entries(effects).forEach(([key, definition]) => {
         const value = Number(paletteValues[key] ?? definition.default ?? 0);
         if (!Number.isFinite(value) || value < (definition.min ?? 0) || value > (definition.max ?? 100)) {
-          problems[`effect:${key}`] = `${definition.label || key} is out of range.`;
+          problems[`effect:${key}`] = uiMessage("%(value_1)s is out of range.", settingLabel(definition, key));
         }
       });
     }
@@ -227,11 +236,17 @@ export function AppearanceEditor({
     }
   }
 
-  const themeOptions = Object.entries(presets);
+  const themeOptions = Object.entries(presets).map(([value, preset]) => ({
+    value,
+    label: settingLabel(preset, value),
+    icon: <View style={[styles.swatch, { backgroundColor: presetSwatches[value] || colors_.accent, borderColor: colors_.border }]}>
+      {swatches[value] ? <Icon spec={swatches[value]} size={16} /> : null}
+    </View>,
+  }));
   const colorEntries = Object.entries(colors);
   const effectEntries = Object.entries(effects);
   const family = activeFamily ? families[activeFamily] : null;
-  const familyOptions = familyKeys.map(key => ({ value: key, label: families[key].label || key }));
+  const familyOptions = familyKeys.map(key => ({ value: key, label: settingLabel(families[key], key) }));
 
   return <View style={styles.form}>
     <View style={[styles.section, colors_.pageCards && { padding: 16, backgroundColor: colors_.surface, borderRadius: 8, gap: 16 }]}>
@@ -245,86 +260,50 @@ export function AppearanceEditor({
         <Text style={[styles.help, { color: colors_.textMuted }, colors_.pageCards && { fontSize: 11.2, lineHeight: 16.8 }]}>{copy.themeHelp}</Text>
         </View>
       </View>
-      <View style={[styles.themeGrid, colors_.pageCards && { gap: 12 }]}>
-        {themeOptions.map(([value, preset]) => {
-          const selected = theme === value;
-          return <Pressable
-            key={value}
-            accessibilityRole="radio"
-            aria-checked={selected}
-            accessibilityLabel={preset.label || value}
-            accessibilityState={{ checked: selected, disabled }}
-            disabled={disabled}
-            onPress={() => setTheme(value)}
-            style={({ pressed }) => [styles.themeOption, {
-              borderColor: selected ? colors_.accent : colors_.surfaceBorder || colors_.border,
-              backgroundColor: colors_.pageCards ? colors_.surface : colors_.background,
-              ...(colors_.pageCards ? { flexBasis: width < 640 ? '100%' : '45%', padding: 16, gap: 12, borderRadius: 12 } : {}),
-            }, pressed && !disabled && { backgroundColor: colors_.surfaceStrong }]}>
-            <View style={[styles.swatch, { backgroundColor: presetSwatches[value] || colors_.accent }, colors_.pageCards && { width: 44, height: 44, borderRadius: 12, borderWidth: 1, borderColor: colors_.border, overflow: 'hidden' }]}>
-              {swatches[value] ? <Icon spec={swatches[value]} size={44} /> : null}
-            </View>
-            <Text style={[styles.themeLabel, { color: colors_.text }, colors_.pageCards && { fontSize: 16, fontWeight: '500' }]}>{preset.label || value}</Text>
-            {selected && !colors_.pageCards ? <Text style={[styles.selectedMark, { color: colors_.accent }]}>✓</Text> : null}
-          </Pressable>;
-        })}
-      </View>
+      {themeOptions.length ? <SelectField id="appearance-theme" label={copy.theme} labelHidden
+        options={themeOptions} value={theme} disabled={disabled} palette={colors_}
+        filter leadingIcon={themeOptions.find(option => option.value === theme)?.icon}
+        onChange={event => setTheme(event.target.value)} /> : null}
 
       {theme === 'custom' ? <View style={[styles.panel, { borderColor: colors_.border, backgroundColor: colors_.surface }]}>
         <Text style={[styles.panelTitle, { color: colors_.text }]}>{copy.customPalette}</Text>
         <View style={styles.colorGrid}>
           {colorEntries.map(([key, definition]) => {
             const value = String(paletteValues[key] ?? definition.default ?? '');
-            const invalid = Boolean(localErrors[`color:${key}`]);
+            const label = settingLabel(definition, key);
             return <View key={key} style={[styles.colorField, { backgroundColor: colors_.background }]}>
-              <Text style={[styles.label, { color: colors_.textSecondary }]}>{definition.label || key}</Text>
-              <View style={styles.colorRow}>
-                <View style={[styles.colorSwatch, { backgroundColor: hexColor.test(value) ? value : colors_.surfaceMuted, borderColor: colors_.border }]} />
-                <TextInput
-                  accessibilityLabel={`${definition.label || key} color`}
-                  value={value}
-                  editable={!disabled}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  onChangeText={next => setPalette(key, next)}
-                  style={[styles.colorInput, {
-                    borderColor: invalid ? colors_.danger : colors_.border,
-                    backgroundColor: colors_.surface,
-                    color: colors_.textSecondary,
-                    opacity: disabled ? 0.5 : 1,
-                  }]} />
-              </View>
-              {invalid ? <Text accessibilityRole="alert" style={[styles.help, { color: colors_.danger }]}>{localErrors[`color:${key}`]}</Text> : null}
+              <TextField label={label} accessibilityLabel={uiMessage('%(value_1)s color', label)}
+                value={value} disabled={disabled} palette={colors_}
+                onChangeText={next => setPalette(key, next)} error={localErrors[`color:${key}`]}
+                trailing={<View style={[styles.colorSwatch, {
+                  backgroundColor: hexColor.test(value) ? value : colors_.surfaceMuted, borderColor: colors_.border,
+                }]} />} trailingWidth={36} />
             </View>;
           })}
         </View>
         <View style={styles.effectGrid}>
           {effectEntries.map(([key, definition]) => {
             const value = Number(paletteValues[key] ?? definition.default ?? 0);
-            const invalid = Boolean(localErrors[`effect:${key}`]);
+            const label = settingLabel(definition, key);
+            const error = localErrors[`effect:${key}`];
+            const atMin = disabled || value <= (definition.min ?? 0);
+            const atMax = disabled || value >= (definition.max ?? 100);
             return <View key={key} style={[styles.effectField, { backgroundColor: colors_.background }]}>
-              <Text style={[styles.label, { color: colors_.textSecondary }]}>{definition.label || key}</Text>
+              <Text style={[styles.label, { color: colors_.textSecondary }]}>{label}</Text>
               <View style={styles.effectRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Decrease ${definition.label || key}`}
-                  disabled={disabled || value <= (definition.min ?? 0)}
-                  onPress={() => stepEffect(key, -1)}
-                  style={({ pressed }) => [styles.stepButton, { borderColor: colors_.border }, pressed && { backgroundColor: colors_.surfaceStrong }]}>
-                  <Text style={[styles.stepText, { color: colors_.text }]}>−</Text>
-                </Pressable>
-                <Text style={[styles.effectValue, { color: invalid ? colors_.danger : colors_.textMuted }]}>
+                <IconButton label={uiMessage('Decrease %(value_1)s', label)} palette={icons}
+                  disabled={atMin} dimmed={atMin} onPress={() => stepEffect(key, -1)} size={48}>
+                  <Text accessible={false} style={[styles.stepText, { color: colors_.text }]}>−</Text>
+                </IconButton>
+                <Text style={[styles.effectValue, { color: error ? colors_.danger : colors_.textMuted }]}>
                   {value}{definition.unit || ''}
                 </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Increase ${definition.label || key}`}
-                  disabled={disabled || value >= (definition.max ?? 100)}
-                  onPress={() => stepEffect(key, 1)}
-                  style={({ pressed }) => [styles.stepButton, { borderColor: colors_.border }, pressed && { backgroundColor: colors_.surfaceStrong }]}>
-                  <Text style={[styles.stepText, { color: colors_.text }]}>+</Text>
-                </Pressable>
+                <IconButton label={uiMessage('Increase %(value_1)s', label)} palette={icons}
+                  disabled={atMax} dimmed={atMax} onPress={() => stepEffect(key, 1)} size={48}>
+                  <Text accessible={false} style={[styles.stepText, { color: colors_.text }]}>+</Text>
+                </IconButton>
               </View>
+              {error ? <Text accessibilityRole="alert" style={[styles.help, { color: colors_.danger }]}>{error}</Text> : null}
             </View>;
           })}
         </View>
@@ -350,15 +329,18 @@ export function AppearanceEditor({
         const order = enabledKeys(layouts, activeFamily, zoneKey);
         const sections = orderedSections(zone.sections || [], order);
         return <View key={zoneKey} style={[styles.zone, { borderColor: colors_.surfaceBorder || colors_.border, backgroundColor: colors_.panel || colors_.surface }, colors_.pageCards && { padding: 16, borderRadius: 12, gap: 8 }]}>
-          <Text role="heading" aria-level={4} style={[styles.zoneTitle, { color: colors_.text }]}>{zone.label || zoneKey}</Text>
+          <Text role="heading" aria-level={4} style={[styles.zoneTitle, { color: colors_.text }]}>{settingLabel(zone, zoneKey)}</Text>
           {sections.map(section => {
             const enabled = order.includes(section.key);
+            const label = settingLabel(section, section.key);
+            const upDisabled = disabled || !enabled || !canMove(order, section.key, -1);
+            const downDisabled = disabled || !enabled || !canMove(order, section.key, 1);
             return <View key={section.key} style={[styles.sectionRow, colors_.pageCards && { flexDirection: 'row', alignItems: 'center', backgroundColor: colors_.surface, borderRadius: 8, padding: 12, gap: 12 }]}>
               <View style={[styles.sectionToggle, colors_.pageCards && { flex: 1 }]}>
                 <ToggleChip
                   checkbox={Boolean(colors_.pageCards)}
                   value={enabled}
-                  label={section.label || section.key}
+                  label={label}
                   offLabel={copy.hidden}
                   onLabel={copy.shown}
                   disabled={disabled}
@@ -367,22 +349,14 @@ export function AppearanceEditor({
                 />
               </View>
               <View style={styles.moveRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${copy.moveUp}: ${section.label || section.key}`}
-                  disabled={disabled || !enabled || !canMove(order, section.key, -1)}
-                  onPress={() => moveSection(activeFamily, zoneKey, section.key, -1)}
-                  style={({ pressed }) => [styles.moveButton, { borderColor: colors_.border }, colors_.pageCards && { width: 24, height: 36, borderWidth: 0, opacity: !enabled || !canMove(order, section.key, -1) ? 0.25 : 1 }, pressed && { backgroundColor: colors_.surfaceStrong }]}>
-                  <Text style={[styles.moveText, { color: colors_.textMuted }]}>↑</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${copy.moveDown}: ${section.label || section.key}`}
-                  disabled={disabled || !enabled || !canMove(order, section.key, 1)}
-                  onPress={() => moveSection(activeFamily, zoneKey, section.key, 1)}
-                  style={({ pressed }) => [styles.moveButton, { borderColor: colors_.border }, colors_.pageCards && { width: 24, height: 36, borderWidth: 0, opacity: !enabled || !canMove(order, section.key, 1) ? 0.25 : 1 }, pressed && { backgroundColor: colors_.surfaceStrong }]}>
-                  <Text style={[styles.moveText, { color: colors_.textMuted }]}>↓</Text>
-                </Pressable>
+                <IconButton label={`${copy.moveUp}: ${label}`} palette={icons} size={48}
+                  disabled={upDisabled} dimmed={upDisabled} onPress={() => moveSection(activeFamily, zoneKey, section.key, -1)}>
+                  <Text accessible={false} style={[styles.moveText, { color: colors_.textMuted }]}>↑</Text>
+                </IconButton>
+                <IconButton label={`${copy.moveDown}: ${label}`} palette={icons} size={48}
+                  disabled={downDisabled} dimmed={downDisabled} onPress={() => moveSection(activeFamily, zoneKey, section.key, 1)}>
+                  <Text accessible={false} style={[styles.moveText, { color: colors_.textMuted }]}>↓</Text>
+                </IconButton>
               </View>
             </View>;
           })}
@@ -411,23 +385,16 @@ const styles = StyleSheet.create({
   sectionHeading: { gap: 2 },
   sectionTitle: { fontSize: 15, fontWeight: '700' },
   help: { fontSize: 12, lineHeight: 17 },
-  themeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  themeOption: { flexGrow: 1, flexBasis: 140, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 10, padding: 10 },
-  swatch: { width: 18, height: 18, borderRadius: 5 },
-  themeLabel: { flexShrink: 1, fontSize: 13, fontWeight: '600' },
-  selectedMark: { fontSize: 13, fontWeight: '700' },
+  swatch: { width: 16, height: 16, borderRadius: 4, borderWidth: 1, overflow: 'hidden' },
   panel: { gap: 14, borderWidth: 1, borderRadius: 10, padding: 12 },
   panelTitle: { fontSize: 14, fontWeight: '600' },
   colorGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   colorField: { flexGrow: 1, flexBasis: 150, gap: 6, borderRadius: 8, padding: 8 },
   label: { fontSize: 12, fontWeight: '600' },
-  colorRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   colorSwatch: { width: 22, height: 22, borderRadius: 5, borderWidth: 1 },
-  colorInput: { flex: 1, borderWidth: 1, borderRadius: 7, paddingHorizontal: 8, paddingVertical: 6, fontSize: 13 },
   effectGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  effectField: { flexGrow: 1, flexBasis: 150, gap: 6, borderRadius: 8, padding: 8 },
+  effectField: { flexGrow: 1, flexBasis: 180, gap: 6, borderRadius: 8, padding: 8 },
   effectRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  stepButton: { width: 30, height: 30, borderWidth: 1, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   stepText: { fontSize: 16, fontWeight: '700' },
   effectValue: { flex: 1, textAlign: 'center', fontSize: 12 },
   zone: { gap: 10, borderWidth: 1, borderRadius: 10, padding: 12 },
@@ -435,6 +402,5 @@ const styles = StyleSheet.create({
   sectionRow: { gap: 8, borderRadius: 8, paddingVertical: 2 },
   sectionToggle: { minWidth: 0 },
   moveRow: { flexDirection: 'row', gap: 6, justifyContent: 'flex-end' },
-  moveButton: { width: 32, height: 30, borderWidth: 1, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   moveText: { fontSize: 14, fontWeight: '700' },
 });

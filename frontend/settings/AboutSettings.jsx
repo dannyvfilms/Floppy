@@ -1,9 +1,13 @@
+import { uiLabels, uiText } from '../ui/uiText';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
-import { Modal } from '../ui/Modal';
+import { Dialog } from '../ui/controls/Dialog';
+import { GroupedRow } from '../ui/GroupedRows';
+import { IconButton } from '../ui/IconButton';
+import { actionIcons } from '../ui/actionIcons';
 import { Spinner } from '../ui/Spinner';
 import { CopyBlock } from '../ui/CopyBlock';
 
@@ -37,7 +41,7 @@ const defaultButtonPalette = {
   focusStyle: {},
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   banner: {
     updated: 'Floppy was updated to {tag}.',
     whatsNew: "See what's new",
@@ -121,7 +125,7 @@ const defaultLabels = {
     commit: 'Commit:',
     unavailable: 'Unavailable',
   },
-};
+});
 
 function format(template, values) {
   return String(template || '').replace(/\{(\w+)\}/g, (match, key) =>
@@ -227,10 +231,7 @@ export function ReleaseUpdateBanner({
   }]}>
     <Text style={[styles.bannerText, { color: colors.textSecondary }]}>{format(copy.updated, { tag: releaseTag })}</Text>
     <InlineLink label={copy.whatsNew} onPress={onViewWhatsNew} colors={colors} />
-    <Pressable accessibilityRole="button" accessibilityLabel={copy.dismiss}
-      onPress={onDismiss} style={({ pressed }) => pressed && styles.pressed}>
-      <Text style={[styles.dismissText, { color: colors.textMuted }]}>×</Text>
-    </Pressable>
+    <IconButton icon={actionIcons.x} label={copy.dismiss} onPress={onDismiss} palette={colors} />
   </View>;
 }
 
@@ -248,7 +249,7 @@ export function AboutOverviewCard({
     <Text style={[styles.bodyCopy, { color: colors.textSecondary }]}>{description || copy.description}</Text>
     <Text style={[styles.metaCopy, { color: colors.textMuted }]}>{copy.support}{' '}
       <InlineLink label={copy.supportLink} onPress={() => onOpenUrl?.(sponsorUrl)}
-        accessibilityLabel={`${copy.supportLink} (opens in a new tab)`} colors={colors} />.
+        accessibilityLabel={`${copy.supportLink} ${uiText('(opens in a new tab)')}`} colors={colors} />.
     </Text>
   </Section>;
 }
@@ -267,17 +268,15 @@ export function WhatsNewCard({ releases = [], releasesUrl, onOpenUrl, loading = 
       {releases.map(release => {
         const open = openTag === release.tag;
         return <View key={release.tag} style={styles.release}>
-          <Pressable accessibilityRole="button" accessibilityLabel={format(copy.releaseNotes, { tag: release.tag })}
-            accessibilityState={{ expanded: open }}
-            onPress={() => setOpenTag(open ? '' : release.tag)}
-            style={({ pressed }) => [styles.releaseSummary, pressed && styles.pressed]}>
-            <Text aria-hidden="true" style={[styles.releaseChevron, { color: colors.textMuted },
-              open && { transform: [{ rotate: '90deg' }] }]}>▸</Text>
-            <Text style={[styles.releaseTag, { color: colors.text }]}>{release.tag}</Text>
+          <GroupedRow label={release.tag} accessibilityLabel={format(copy.releaseNotes, { tag: release.tag })}
+            expanded={open} palette={colors} wrap onPress={() => setOpenTag(open ? '' : release.tag)}>
             {release.published ? <Text style={[styles.releaseDate, { color: colors.textMuted }]}>{release.published}</Text> : null}
             {release.installed ? <Badge label={copy.installed} size="sm" tone="green-soft" nowrap /> : null}
             {release.newer ? <Badge label={copy.newer} size="sm" tone="indigo-soft" nowrap /> : null}
-          </Pressable>
+            <View style={open ? { transform: [{ rotate: '180deg' }] } : undefined}>
+              <Icon spec={actionIcons.chevronDown} size={16} color={colors.textMuted} />
+            </View>
+          </GroupedRow>
           {open ? <View style={styles.releaseBody}>
             {release.highlights?.length ? <View style={styles.bulletList}>
               {release.highlights.map((item, index) => <View key={index} style={styles.bulletRow}>
@@ -350,12 +349,12 @@ export function InstallCard({
     {showGuideNote ? <Text style={[styles.metaCopy, { color: colors.textMuted }]}>
       {copy.guidePrefix}{' '}
       <InlineLink label={copy.guideLink} onPress={() => onOpenUrl?.(guideUrl)}
-        accessibilityLabel={`${copy.guideLink} (opens in a new tab)`} colors={colors} />{' '}
+        accessibilityLabel={`${copy.guideLink} ${uiText('(opens in a new tab)')}`} colors={colors} />{' '}
       {copy.guideSuffix}
     </Text> : null}
     <Text style={[styles.metaCopy, { color: colors.textMuted }]}>{copy.noControl}{' '}
       <InlineLink label={copy.guideLabel} onPress={() => onOpenUrl?.(guideUrl)}
-        accessibilityLabel={`${copy.guideLabel} (opens in a new tab)`} colors={colors} />
+        accessibilityLabel={`${copy.guideLabel} ${uiText('(opens in a new tab)')}`} colors={colors} />
     </Text>
   </Section>;
 }
@@ -377,7 +376,7 @@ export function ProjectResourcesCard({ resources = [], onOpenUrl, palette = {}, 
       <Text style={[styles.rowMeta, { color: colors.textMuted }]}>{item.description}</Text>,
       <TableLink label={item.action || defaultLabels.links.open} url={item.url}
         onOpenUrl={onOpenUrl} colors={colors} icons={suppliedIcons}
-        accessibilityLabel={`${item.action || defaultLabels.links.open} (opens in a new tab)`} />,
+        accessibilityLabel={`${item.action || defaultLabels.links.open} ${uiText('(opens in a new tab)')}`} />,
     ],
   }));
   return <Section icon={suppliedIcons.externalLink} title={copy.title} colors={colors}>
@@ -396,33 +395,17 @@ function FormatBadge({ label, colors }) {
 }
 
 function SpecActions({ spec, copy, colors, onOpenUrl, onPreview, onDownload, icons }) {
-  const open = onOpenUrl ? () => onOpenUrl(spec.url) : undefined;
   const preview = onPreview && spec.downloadName ? () => onPreview(spec) : undefined;
   const download = onDownload && spec.downloadName ? () => onDownload(spec) : undefined;
   if (!preview && !download) {
-    return <Pressable accessibilityRole="link" accessibilityLabel={spec.actionLabel || copy.openDocs || copy.open}
-      onPress={open} style={({ pressed }) => [styles.actionButton, {
-        backgroundColor: colors.surfaceStrong, borderColor: colors.border,
-      }, pressed && styles.pressed]}>
-      <Text style={[styles.actionButtonText, { color: colors.text }]}>{spec.actionLabel || copy.openDocs || copy.open}</Text>
-    </Pressable>;
+    return <TableLink label={spec.actionLabel || copy.openDocs || copy.open}
+      url={spec.url} onOpenUrl={onOpenUrl} colors={colors} icons={icons} />;
   }
   return <View style={styles.specActions}>
-    {preview ? <Pressable accessibilityRole="button" accessibilityLabel={format(copy.previewLabel, { label: spec.label })}
-      onPress={preview} style={({ pressed }) => [styles.actionButton, {
-        backgroundColor: colors.surfaceStrong, borderColor: colors.border,
-      }, pressed && styles.pressed]}>
-      <Text style={[styles.actionButtonText, { color: colors.text }]}>{copy.preview}</Text>
-    </Pressable> : null}
-    {download ? <Pressable accessibilityRole="link" accessibilityLabel={format(copy.downloadLabel, { label: spec.label })}
-      onPress={download} style={({ pressed }) => [styles.actionButton, {
-        backgroundColor: colors.surfaceStrong, borderColor: colors.border,
-      }, pressed && styles.pressed]}>
-      {icons.download ? <View style={[styles.actionIcon, { fontSize: 14, color: colors.text }]}>
-        <Icon spec={icons.download} />
-      </View> : null}
-      <Text style={[styles.actionButtonText, { color: colors.text }]}>{copy.download}</Text>
-    </Pressable> : null}
+    {preview ? <Button label={copy.preview} accessibilityLabel={format(copy.previewLabel, { label: spec.label })}
+      onPress={preview} tone="surface" palette={colors} /> : null}
+    {download ? <Button label={copy.download} accessibilityLabel={format(copy.downloadLabel, { label: spec.label })}
+      icon={icons.download} onPress={download} tone="surface" palette={colors} /> : null}
   </View>;
 }
 
@@ -456,30 +439,25 @@ export function DeveloperSpecsCard({ specs = [], onOpenUrl, onPreview, onDownloa
   </Section>;
 }
 
-export function AboutSpecificationPreview({ model, onClose, onRetry, onCopy, onDownload, copyLabel = 'Copy', copiedLabel = 'Copied!', palette = {}, buttonPalette = {} }) {
+export function AboutSpecificationPreview({ model, onClose, onRetry, onCopy, onDownload,
+  copyLabel = uiText('Copy'), copiedLabel = uiText('Copied!'), palette = {}, buttonPalette = {} }) {
   const colors = useColors(palette);
-  return <Modal transparent visible={Boolean(model)} animationType="fade" onRequestClose={onClose}>
-    <View style={{ flex: 1, padding: 16, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.overlay }}>
-      <View accessibilityViewIsModal style={{ width: '100%', maxWidth: 900, maxHeight: '90%', flexShrink: 1, backgroundColor: colors.surface, borderRadius: colors.radius, padding: 16, gap: 16 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <Text role="heading" aria-level={2} style={{ color: colors.text, fontSize: 18, fontWeight: '600', flex: 1 }}>{model?.spec.label}</Text>
-          <Button label="Close" tone="surface" onPress={onClose} palette={buttonPalette} />
-        </View>
-        {model?.loading ? <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Spinner color={colors.accent} size={18} /><Text style={{ color: colors.textMuted }}>Loading...</Text>
-        </View> : model?.error ? <View style={{ gap: 12 }}>
-          <Text accessibilityRole="alert" style={{ color: colors.danger }}>{model.error}</Text>
-          <Button label="Retry" onPress={onRetry} palette={buttonPalette} />
-        </View> : <ScrollView style={{ flexShrink: 1, minHeight: 0 }}>
-          <CopyBlock text={model?.text || ''} palette={colors} />
-        </ScrollView>}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 }}>
-          <Button label={model?.copied ? copiedLabel : copyLabel} tone="surface" disabled={model?.loading || Boolean(model?.error)} onPress={onCopy} palette={buttonPalette} />
-          <Button label="Download" disabled={model?.loading || Boolean(model?.error)} onPress={onDownload} palette={buttonPalette} />
-        </View>
-      </View>
-    </View>
-  </Modal>;
+  const unavailable = model?.loading || Boolean(model?.error);
+  return <Dialog open={Boolean(model)} title={model?.spec.label} closeLabel={uiText('Close')}
+    onClose={onClose} maxWidth={900} palette={{ ...colors, surfaceStrong: colors.surface }}
+    actions={[
+      <Button key="copy" label={model?.copied ? copiedLabel : copyLabel} tone="surface"
+        disabled={unavailable} onPress={onCopy} palette={buttonPalette} />,
+      <Button key="download" label={uiText('Download')} disabled={unavailable}
+        onPress={onDownload} palette={buttonPalette} />,
+    ]}>
+    {model?.loading ? <View style={{ flexDirection: 'row', gap: 8 }}>
+      <Spinner color={colors.accent} size={18} /><Text style={{ color: colors.textMuted }}>{uiText('Loading...')}</Text>
+    </View> : model?.error ? <>
+      <Text accessibilityRole="alert" style={{ color: colors.danger }}>{model.error}</Text>
+      <Button label={uiText('Retry')} onPress={onRetry} palette={buttonPalette} />
+    </> : <CopyBlock text={model?.text || ''} palette={colors} />}
+  </Dialog>;
 }
 
 export function AttributionsCard({ attributions = [], onOpenUrl, palette = {}, labels = {},
@@ -493,7 +471,7 @@ export function AttributionsCard({ attributions = [], onOpenUrl, palette = {}, l
       <Text style={[styles.rowMeta, { color: colors.textMuted }]}>{item.media}</Text>,
       <TableLink label={item.action || copy.open} url={item.url} onOpenUrl={onOpenUrl}
         colors={colors} icons={suppliedIcons}
-        accessibilityLabel={`${item.action || copy.open} (opens in a new tab)`} />,
+        accessibilityLabel={`${item.action || copy.open} ${uiText('(opens in a new tab)')}`} />,
     ],
   }));
   return <Section icon={suppliedIcons.page} title={copy.title} colors={colors}>
@@ -514,7 +492,7 @@ export function LicenseCard({ licenses = [], onOpenUrl, palette = {}, labels = {
       <Text style={[styles.rowMeta, { color: colors.textMuted }]}>{item.terms}</Text>,
       <TableLink label={item.action || copy.open} url={item.url} onOpenUrl={onOpenUrl}
         colors={colors} icons={suppliedIcons}
-        accessibilityLabel={`${item.action || copy.open} (opens in a new tab)`} />,
+        accessibilityLabel={`${item.action || copy.open} ${uiText('(opens in a new tab)')}`} />,
     ],
   }));
   return <Section icon={suppliedIcons.page} title={copy.title} colors={colors}>
@@ -548,13 +526,9 @@ const styles = StyleSheet.create({
   inlineLink: { fontSize: 14, lineHeight: 21, textDecorationLine: 'underline' },
   banner: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 },
   bannerText: { flexGrow: 1, flexShrink: 1, fontSize: 14, lineHeight: 20 },
-  dismissText: { fontSize: 18, fontWeight: '600', paddingHorizontal: 4 },
   pressed: { opacity: 0.75 },
   whatsNewBody: { gap: 24, paddingBottom: 16 },
   release: { gap: 8 },
-  releaseSummary: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  releaseChevron: { fontSize: 12, lineHeight: 16 },
-  releaseTag: { fontFamily: 'Courier', fontSize: 16, lineHeight: 24 },
   releaseDate: { fontSize: 12, lineHeight: 16 },
   releaseBody: { gap: 8, paddingTop: 8 },
   bulletList: { gap: 4, paddingLeft: 20 },
@@ -593,9 +567,6 @@ const styles = StyleSheet.create({
   formatBadge: { alignSelf: 'flex-start', borderWidth: 1, borderRadius: 4, paddingHorizontal: 8, paddingVertical: 2 },
   formatBadgeText: { fontSize: 12, lineHeight: 16, fontFamily: 'Courier' },
   specActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end' },
-  actionButton: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 4, paddingHorizontal: 10, paddingVertical: 4 },
-  actionButtonText: { fontSize: 12, lineHeight: 16, fontWeight: '500' },
-  actionIcon: { width: 14, height: 14, alignItems: 'center', justifyContent: 'center' },
   version: { borderTopWidth: 1, paddingTop: 16 },
   mono: { fontFamily: 'Courier' },
 });

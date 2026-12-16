@@ -188,6 +188,37 @@ Native screen adapters omit empty headers and read heading/section colors at ren
 
 ### FORM-CONTROLS — Fields, popovers, dialogs and feedback
 
+- `DialogHost` keeps one platform modal per `Dialog`. It passes close requests
+  through the busy guard and uses the existing browser Escape and native rail
+  hosts. The shared content covers provider permissions, documentation,
+  confirmation, artwork and series graphs. `ConfirmDialog` retains the typed
+  phrase and retry state. The browser tag adapter submits only on confirmation.
+- `CheckboxField` and `ChoiceSegments` in `SelectField` own checkbox and exclusive
+  selection semantics for custom fields, sort order and filters. `GroupedSwitchRow`
+  accepts compact labels and accessibility hints in `ToggleChip`. The measured
+  `Button` trigger preserves the selection anchor, checked state and keyboard focus.
+- `TextField` owns the combobox and the device, phrase and colour inputs.
+  `DropdownItem` carries the search option id and shortcut. The web adapter
+  `mountSettingsField` uses `TextField` and `SelectField` for token/device names,
+  token lifetime and sync direction. The server fallback keeps ordinary form
+  submission and the original option values. `CopyField` retains the original
+  credential input. The secret never enters the component props.
+- `EditorActions` and `FormSaveBar` own staged actions in onboarding, provider
+  linking, device approval and mapping. `DetailActionBar` owns music commands.
+  The shared button and icon controls serve retry, loading, rating bounds,
+  server help, artwork previews and pinning. Existing Django buttons, labels
+  and form fallbacks coexist until all hosts use the shared renderer.
+- Browser checks cover Chromium with a keyboard and narrow / wide windows.
+  React rendering tests cover the shared code. No iOS or Android runtime
+  acceptance is claimed for this localization.
+
+- `uiText`, `uiLabels`, `uiMessage` and `uiCount` in `frontend/ui/uiText.js` translate
+  fixed interface labels and counted messages with the active catalog. Components
+  keep the caller's labels and fall back to their English defaults when gettext
+  is unavailable. Identifiers, media titles and user input pass through unchanged.
+  Activity charts use the same catalog for menu options, time units and chart
+  descriptions. They keep the internal period and media keys for filtering.
+
 - `DropdownItem` exposes its checked state to accessibility for checkbox rows, including Calendar and existing multi-select consumers. Browser Calendar filter inspected; iOS and Android runtime verification pending.
 
 - Modal presentation is React-owned through shared `Modal` and `ModalCloseButton`, with `RailModalProvider` and `RailModalHost` in the Duo shell. Existing shared dialogs, action hosts, pickers, filters, calendar/statistics sheets, sidebar menus, media/collection/history/list forms, bulk menus, tooltips, the barcode scanner and music dialogs consume this boundary. On a supported iOS rail device, dialogs stay inside the app canvas, the rail menu action becomes Close for the topmost dialog, and their header X is hidden. Other iOS devices, Android and web retain RN Modal and their inline close controls. Existing body ownership and retirement conditions remain unchanged; this does not port missing forms or transport. Runtime verification for the new modal path is pending.

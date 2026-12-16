@@ -138,7 +138,7 @@ def _ordinary_rows(acc, items, tags, studios, authors):
 
 
 def _decade(year):
-    return f"{year // 10 * 10}s"
+    return gettext("%(year)ss") % {"year": year // 10 * 10}
 
 
 def _read_studios(item_ids):

@@ -9,6 +9,7 @@ A helper used by one subject stays in that subject's views module.
 import logging
 from http import HTTPStatus
 
+from django.utils.translation import gettext
 from django.conf import settings
 from django.contrib import messages
 from django.db import transaction
@@ -88,7 +89,7 @@ def _consume_oauth_state(request, provider):
         logger.warning("%s OAuth callback missing state parameter", provider)
         messages.error(
             request,
-            f"Invalid or expired {provider} authorization request.",
+            gettext("Invalid or expired %(value_1)s authorization request.") % {"value_1": provider},
         )
         return None
 
@@ -97,7 +98,7 @@ def _consume_oauth_state(request, provider):
         logger.warning("%s OAuth callback state not found in session", provider)
         messages.error(
             request,
-            f"Invalid or expired {provider} authorization request.",
+            gettext("Invalid or expired %(value_1)s authorization request.") % {"value_1": provider},
         )
         return None
 

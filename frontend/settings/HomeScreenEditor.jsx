@@ -1,3 +1,4 @@
+import { uiLabels } from '../ui/uiText';
 import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SelectField } from '../ui/SelectField';
@@ -29,7 +30,7 @@ const defaultButtonPalette = {
   radius: 6,
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   title: 'Home screen',
   copy: 'These are the rows on the home screen, in order. Drag to reorder, click to edit.',
   reorderRow: 'Reorder row',
@@ -57,7 +58,7 @@ const defaultLabels = {
   labelAppearance: 'Label appearance', save: 'Save Home Screen', apply: 'Apply',
   colorError: 'Enter a six-digit hex color.', saveError: 'Check the highlighted rows and try again.',
   listError: 'Choose a list for each List row.',
-};
+});
 
 const MENU_WIDTHS = { filter: 240, sort: 192, recent: 224, add: 208, addList: 208 };
 const CARET_DOWN = { viewBox: '0 0 20 20', root: { fill: 'currentColor' }, children: [{ tag: 'path', attrs: { d: 'M10 14 L4.5 7 H15.5 Z' }, children: [] }] };

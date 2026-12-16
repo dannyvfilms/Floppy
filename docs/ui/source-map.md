@@ -128,6 +128,8 @@ Issue #2477: `Modal.web.jsx` renders the react-native-web Modal only once it has
 - `src/static/js/i18n/de.js`
 - `src/static/js/i18n/en.js`
 - `src/static/js/i18n/fr.js`
+- `src/static/js/i18n/ru.js`
+- `frontend/ui/uiText.js`
 - `src/static/js/keepPopupsOnScreen.js`
 - `src/static/js/libraries/jquery-3.7.1.min.js`
 - `src/static/js/libraries/select2-4.1.0.min.js`
@@ -197,7 +199,10 @@ Portable Button presentation also supports opt-in palette sizing for native prov
 - `frontend/ui/Button.native.jsx`
 - `frontend/ui/Button.web.jsx`
 
-- `frontend/ui/mountButton.jsx`
+- `frontend/ui/mountSettingsField.jsx` and `src/templates/users/components/settings_field.html`
+  (settings and provider form controls, with form values owned by Django)
+- `src/users/templatetags/ui_tags.py` (Django button, settings field and credential fallbacks)
+- `frontend/ui/mountButton.jsx` (shared actions, including markdown link, podcast tracking and sidebar reordering)
 - `src/templates/users/components/button.html`
 - `src/users/templatetags/ui_tags.py` (`{% button %}`)
 - Consumers (22 templates, 65 sites): `users/account.html`, `users/cards.html`, `users/_reading_server_modal.html`, `users/components/provider_import.html`, `provider_instance_credentials.html`, `provider_personal_credentials.html`, `tmdb_proxy.html`, `media_type_provider_modal.html`, `users/providers/integrations/jellyfin.html`, `users/providers/mal_sync.html`, `users/onboarding/media_types.html`, `metadata.html`, `import_status.html`, `components/connect_trakt.html`, `lists/custom_lists.html`, `integrations/oauth_device.html`, `integrations/match_fix.html`, `app/components/collection_modal.html`, `collection_entry_summary.html`, `music_track_notes.html`, `history_day.html`, `fill_track_song.html`.
@@ -1685,7 +1690,7 @@ Track dialog layout restore: `TrackForm.jsx`, `TrackFormTabs.jsx`, `SelectField.
 - `frontend/ui/Spinner.jsx`
 - `frontend/ui/SpinnerTheme.web.jsx`
 - `frontend/ui/StatisticsActivity.jsx` (the activity row below Your Media Story on web and Expo: Activity Trends and Activity Overview, using the shared section heading and dropdown)
-- `frontend/ui/statisticsActivityData.js` (its data shaping: media-type combining, trend takeaways, daily-hour grouping, calendar captions)
+- `frontend/ui/statisticsActivityData.js` (its data shaping: media-type combining, trend takeaways, daily-hour grouping, localized counts and calendar captions)
 - `frontend/ui/StatisticsCharts.jsx`
   - Shared Statistics bar charts size their vertical axis to its labels and bound the number of scale ticks for large totals; bars narrow with their slot so neighbours never overlap. Web islands and Expo `StatisticsView` consume the same presentation; the web Chart.js fallback remains until the fallback retirement conditions in the component register are met.
 - `frontend/ui/StatisticsSections.jsx`

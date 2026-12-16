@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from './uiText';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SettingsCard } from '../settings/SettingsCard';
@@ -25,7 +26,7 @@ const FALLBACK_PALETTE = {
   focusStyle: {},
 };
 
-const FALLBACK_LABELS = {
+const FALLBACK_LABELS = uiLabels({
   requests: 'Requests',
   notRequested: 'Not requested in Seerr.',
   requestInSeerr: 'Request in Seerr',
@@ -55,7 +56,7 @@ const FALLBACK_LABELS = {
   noLibraryPanels: 'No Radarr or Sonarr instances have this title.',
   openIn: 'Open in %s',
   notFound: 'Not in %s',
-};
+});
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -457,14 +458,14 @@ export function RequestPanel({ plex, seerr, refreshKey = 0, labels, palette, var
 
   return <RowGroup palette={colors} variant={variant}>
     {plex ? <RequestRow key="plex" error={watch.error} colors={colors}>
-      <GroupedRow image={plex.logo} label="Plex" palette={colors}
+      <GroupedRow image={plex.logo} label={uiText("Plex")} palette={colors}
         link={platformLink(watch.data?.url, 'Plex', copy, linkProps, onOpenUrl)}>
         {/* The button sets its own cross-axis position, so a row view keeps it centred. */}
         <View style={styles.requestEnd}>{plexAction}</View>
       </GroupedRow>
     </RequestRow> : null}
     {seerr ? <RequestRow key="seerr" error={media.error} colors={colors}>
-      <ExpandableRow image={seerr.logo} label="Seerr" palette={colors} action={seerrAction}
+      <ExpandableRow image={seerr.logo} label={uiText("Seerr")} palette={colors} action={seerrAction}
         link={platformLink(summary?.seerr_url, 'Seerr', copy, linkProps, onOpenUrl)}>
         {(summary?.seasons || []).map(season => <GroupedRow key={season.number} label={season.name} palette={colors}>
           <View style={styles.requestEnd}>

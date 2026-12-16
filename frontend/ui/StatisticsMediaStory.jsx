@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SHELF_CARD_WIDTHS } from './HomeShelves';
@@ -41,12 +42,12 @@ export function HighlightCard({ item, palette, onSelectHighlight, onOpen, highli
   </View>;
 }
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   title: 'Your Media Story',
   copy: 'Patterns in what held your attention over time.',
   emptyPeriod: 'No activity',
   showPeriod: 'Show story for',
-};
+});
 
 function scopeObservations(story, selectedTypes) {
   const byScope = story?.byScope || {};

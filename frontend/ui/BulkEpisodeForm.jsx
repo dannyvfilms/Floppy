@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from './uiText';
 import React, { useMemo } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from './Button';
@@ -22,7 +23,7 @@ const DEFAULT_PALETTE = {
   focusStyle: {},
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   startDate: 'Start date',
   endDate: 'End date',
   playHandling: 'Play handling',
@@ -52,7 +53,7 @@ const DEFAULT_LABELS = {
   justFinished: 'Just Finished',
   lastPlay: 'Last Play',
   dateTime: {},
-};
+});
 
 export function formatBulkTemplate(template, replacements) {
   return String(template || '').replace(/%\(([^)]+)\)s/g, (match, key) => (
@@ -220,7 +221,7 @@ export function BulkEpisodeForm({
     const name = side === 'first' ? 'start_date' : 'end_date';
     const suggestion = selectedEpisode(side)?.air_date || '';
     const quickActions = [
-      { id: 'just-finished', label: labels.justFinished || 'Just Finished' },
+      { id: 'just-finished', label: labels.justFinished || uiText('Just Finished') },
     ];
     if (domain.dateShortcutLabel) {
       quickActions.push({

@@ -1,3 +1,4 @@
+import { uiLabels, uiMessage } from './uiText';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ArtworkImage } from './ArtworkImage';
@@ -6,7 +7,7 @@ import { COMPACT_CARD_WIDTH } from './mediaCardSizing';
 import { ProgressBar, progressFallbackPalette } from './ProgressBar';
 import { DisclosureChevron } from './ProgressBreakdown';
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   watched: 'watched',
   toggleSeasons: 'Show seasons',
   loadingSeasons: 'Loading seasons…',
@@ -14,7 +15,7 @@ const defaultLabels = {
   season: 'Season',
   openProgress: 'Open the season and episode breakdown',
   caughtUp: 'Caught up',
-};
+});
 
 const GAP = 16;
 // The row needs the poster, a text column and the horizontal episode card; narrower than this a
@@ -50,7 +51,7 @@ export function ProgressShowCard({
   const wide = width >= WIDE;
   const episode = row.next_episode_card;
   const title = row.year ? `${row.title} (${row.year})` : row.title;
-  const left = row.left > 0 ? `${row.left} remaining (${row.time_left})` : text.caughtUp;
+  const left = row.left > 0 ? uiMessage("%(value_1)s remaining (%(value_2)s)", row.left, row.time_left) : text.caughtUp;
   // The card's title and subtitle sit on a dark scrim over the artwork, so their text stays light in
   // every theme.
   const cardPalette = {

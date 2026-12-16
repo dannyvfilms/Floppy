@@ -1,4 +1,6 @@
+import { uiText } from './uiText';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Button } from './Button.web';
 import { DetailView } from '../pages/DetailView';
 import { rootStyle } from './rootStyle.web';
 
@@ -55,7 +57,7 @@ const DETAIL_CSS = `
   }
 `;
 
-const SYNOPSIS_SUFFIX = ' Read more';
+const SYNOPSIS_SUFFIX = uiText(' Read more');
 
 function collapsed(value) {
   return (value || '').replace(/\s+/g, ' ').trim();
@@ -124,7 +126,6 @@ function WebSynopsis({ text, previewLines = 3, labels, mobile }) {
 
   if (!body) return null;
 
-  const toggleClass = 'text-[13px] font-medium text-[var(--color-link)] hover:text-[var(--color-link-hover)] transition-colors cursor-pointer';
   return <div ref={rootRef} className="mb-6">
     <div ref={measureRef} aria-hidden="true"
       className="pointer-events-none invisible absolute inset-x-0 top-0"
@@ -134,23 +135,20 @@ function WebSynopsis({ text, previewLines = 3, labels, mobile }) {
         style={{ fontSize: 16, lineHeight: '24px' }}>
         {expanded ? collapsed(body) : measured.preview}
         {!expanded && measured.clamped
-          ? <>... <button type="button" onClick={() => setExpanded(true)}
-            className={`inline whitespace-nowrap align-baseline ml-1 ${toggleClass}`}>
-            {labels.readMore || 'Read more'}
-          </button></>
+          ? <>... <Button presentation="inlineLink" expanded={false} onPress={() => setExpanded(true)}>
+            {labels.readMore || uiText('Read more')}
+          </Button></>
           : null}
       </p>
-      {expanded && measured.clamped ? <button type="button" onClick={() => setExpanded(false)}
-        className={`mt-2 inline-flex ${toggleClass}`}>
-        {labels.showLess || 'Show less'}
-      </button> : null}
+      {expanded && measured.clamped ? <Button presentation="compactLink" expanded onPress={() => setExpanded(false)}>
+        {labels.showLess || uiText('Show less')}
+      </Button> : null}
     </> : <>
       <p className={`text-[var(--color-text-secondary)] text-pretty${measured.clamped && !expanded ? ' line-clamp-3' : ''}`}
         style={{ fontSize: 16, lineHeight: '24px', whiteSpace: 'pre-line' }}>{body}</p>
-      {measured.clamped ? <button type="button" onClick={() => setExpanded(value => !value)}
-        className="mt-2 inline-flex text-sm font-medium text-[var(--color-link)] hover:text-[var(--color-link-hover)] transition-colors cursor-pointer">
-        {expanded ? labels.showLess || 'Show less' : labels.readMore || 'Read more'}
-      </button> : null}
+      {measured.clamped ? <Button presentation="blockLink" expanded={expanded} onPress={() => setExpanded(value => !value)}>
+        {expanded ? labels.showLess || uiText('Show less') : labels.readMore || uiText('Read more')}
+      </Button> : null}
     </>}
   </div>;
 }

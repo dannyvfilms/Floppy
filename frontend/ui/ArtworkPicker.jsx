@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useState } from 'react';
 import {
   Image,
@@ -33,7 +34,7 @@ const defaultPalette = {
   },
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   choose: 'Choose an image',
   drag: 'drag and drop',
   urlToggle: 'Enter a URL',
@@ -55,7 +56,7 @@ const defaultLabels = {
   editionsError: 'Editions could not load.',
   noEditions: 'No editions found.',
   noEditionsQuery: 'No editions match this search.',
-};
+});
 
 function candidateId(candidate, index) {
   return candidate.id ?? candidate.uri ?? candidate.image ?? `candidate-${index}`;

@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n ui_tags %}
 {% load user_tags %}
 {% load app_tags %}
 {% comment %}
@@ -33,11 +33,8 @@ and `user` in context; renders into a form that also submits
   {% for media_type in media_types %}
     <div class="flex items-center justify-between p-3 bg-[var(--color-surface-strong)] rounded-md" data-sidebar-media-type="{{ media_type }}">
       <div class="flex items-center text-[var(--color-text-muted)]">
-        <button type="button"
-                class="sidebar-drag-handle cursor-grab touch-none mr-2 text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]"
-                aria-label="Reorder {{ media_type|media_type_readable_plural }}">
-          {% include "app/icons/drag-handle.svg" with classes="w-4 h-4" %}
-        </button>
+        {% blocktranslate with name=media_type|media_type_readable_plural asvar reorder_label %}Reorder {{ name }}{% endblocktranslate %}
+        {% button reorder_label icon="grip" %}
         {% icon media_type is_active=False %}
         <span class="text-[var(--color-text-secondary)] text-sm ml-2">{{ media_type|media_type_readable_plural }}</span>
       </div>

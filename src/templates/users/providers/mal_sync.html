@@ -491,7 +491,7 @@
           </label>
         </form>
         <p class="text-xs text-[var(--color-text-muted)] mb-3">
-          {% translate "Turning this off only stops the automatic per-item push. \"Sync All Now\" and the scheduled sync below still run." %}
+          {% blocktranslate %}Turning this off only stops the automatic per-item push. "Sync All Now" and the scheduled sync below still run.{% endblocktranslate %}
         </p>
 
         <div class="flex gap-2 mb-2">
@@ -615,7 +615,7 @@
           <h2 class="text-xl font-semibold">{% translate "Sync Filters" %}</h2>
         </div>
         <p class="text-[var(--color-text-muted)] mb-5 text-sm">
-          {% translate "Choose which entries \"Sync All Now\" and the scheduled sync send to MyAnimeList. Entries left unchecked here are skipped. This doesn't affect the automatic sync that fires when you edit an entry - that always sends its current status." %}
+          {% blocktranslate %}Choose which entries "Sync All Now" and the scheduled sync send to MyAnimeList. Entries left unchecked here are skipped. This doesn't affect the automatic sync that fires when you edit an entry - that always sends its current status.{% endblocktranslate %}
         </p>
 
         <form method="post"

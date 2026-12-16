@@ -1,8 +1,11 @@
+import { uiMessage, uiText } from '../ui/uiText';
 import React from 'react';
 import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Chip } from '../settings/Chip';
 import { SettingsCard } from '../settings/SettingsCard';
 import { Button } from '../ui/Button';
+import { GroupedSwitchRow, RowGroup } from '../ui/GroupedRows';
+import { EditorActions, FormError } from '../ui/MediaCardFormControls';
 import { SelectField } from '../ui/SelectField';
 import { SetupGuide } from '../ui/SetupGuide';
 import { TextField } from '../ui/TextField';
@@ -43,17 +46,17 @@ const defaultButtons = {
 };
 
 const statusLabels = {
-  not_started: 'Not started',
-  in_progress: 'In progress',
-  completed: 'Completed',
+  not_started: uiText('Not started'),
+  in_progress: uiText('In progress'),
+  completed: uiText('Completed'),
 };
 
 const runLabels = {
-  queued: 'Queued',
-  running: 'Importing…',
-  completed: 'Done',
-  failed: 'Failed',
-  cancelled: 'Cancelled',
+  queued: uiText('Queued'),
+  running: uiText('Importing…'),
+  completed: uiText('Done'),
+  failed: uiText('Failed'),
+  cancelled: uiText('Cancelled'),
 };
 
 function resolveColors(palette) {
@@ -111,29 +114,6 @@ function SourceIdentity({ source, colors }) {
   </View>;
 }
 
-function CheckRow({ checked, label, description, onPress, colors }) {
-  return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }} onPress={onPress}
-    style={({ pressed }) => [
-      styles.optionRow,
-      {
-        borderColor: checked ? colors.accent : colors.border,
-        backgroundColor: checked ? 'rgba(99, 102, 241, 0.12)' : colors.surfaceStrong,
-      },
-      pressed && { opacity: 0.82 },
-    ]}>
-    <View style={[styles.checkbox, {
-      borderColor: checked ? colors.accent : colors.surfaceMuted,
-      backgroundColor: checked ? colors.accent : 'transparent',
-    }]}>
-      {checked ? <Text style={styles.checkboxMark}>✓</Text> : null}
-    </View>
-    <View style={styles.optionCopy}>
-      <Text style={[styles.optionLabel, { color: colors.text }]}>{label}</Text>
-      {description ? <Text style={[styles.optionDescription, { color: colors.textMuted }]}>{description}</Text> : null}
-    </View>
-  </Pressable>;
-}
-
 export function OnboardingNotice({ tone = 'info', title, children, palette }) {
   const colors = resolveColors(palette);
   const color = tone === 'error' ? colors.danger : tone === 'success' ? colors.success : colors.accent;
@@ -142,7 +122,7 @@ export function OnboardingNotice({ tone = 'info', title, children, palette }) {
     : tone === 'success'
       ? 'rgba(16, 185, 129, 0.12)'
       : 'rgba(99, 102, 241, 0.12)';
-  const fallbackTitle = tone === 'error' ? 'Could not continue' : tone === 'success' ? 'Saved' : 'Setup status';
+  const fallbackTitle = tone === 'error' ? uiText('Could not continue') : tone === 'success' ? uiText('Saved') : uiText('Setup status');
   return <View accessibilityLiveRegion="polite" style={[styles.notice, { borderColor: color, backgroundColor: background }]}>
     <Text style={[styles.noticeTitle, { color }]}>{title || fallbackTitle}</Text>
     {children ? <Text style={[styles.noticeCopy, { color: colors.textSecondary }]}>{children}</Text> : null}
@@ -162,7 +142,7 @@ export function OnboardingWizard({
   blockedTitle,
   blockedMessage,
   notice,
-  saveLabel = 'Save & finish later',
+  saveLabel = uiText('Save & finish later'),
   onSaveAndFinish,
   palette,
   buttonPalette,
@@ -175,9 +155,9 @@ export function OnboardingWizard({
   const { width } = useWindowDimensions();
 
   if (blocked) {
-    return <SettingsCard title={blockedTitle || 'Guided setup unavailable'} badge="Blocked" palette={toneChip(colors, 'warning')}>
+    return <SettingsCard title={blockedTitle || uiText('Guided setup unavailable')} badge={uiText("Blocked")} palette={toneChip(colors, 'warning')}>
       <Text style={[styles.body, { color: colors.textSecondary }]}>
-        {blockedMessage || 'Guided setup is not available for this account.'}
+        {blockedMessage || uiText('Guided setup is not available for this account.')}
       </Text>
     </SettingsCard>;
   }
@@ -193,9 +173,9 @@ export function OnboardingWizard({
           {index < steps.length - 1 && progressArrowIcon ? <Icon spec={progressArrowIcon} color={colors.textMuted} size={10} /> : null}
         </View>)}
       </View>
-      {onSaveAndFinish && status !== 'completed' ? <Pressable accessibilityRole="link" onPress={onSaveAndFinish} style={{ alignSelf: 'flex-start' }}>
-        <Text style={{ color: colors.textMuted, fontSize: 12, lineHeight: 16, textDecorationLine: 'underline' }}>{saveLabel}</Text>
-      </Pressable> : null}
+      {onSaveAndFinish && status !== 'completed'
+        ? <Button label={saveLabel} tone="surface" onPress={onSaveAndFinish} palette={buttons} />
+        : null}
     </View>
     {notice ? <OnboardingNotice tone={notice.tone} title={notice.title} palette={colors}>{notice.text}</OnboardingNotice> : null}
     <View style={{ backgroundColor: colors.surface, borderRadius: colors.radius, padding: width >= 768 ? 32 : 24,
@@ -271,15 +251,14 @@ export function OnboardingMediaTypesStep({
         </View>
         <ToggleChip label={option.label} labelHidden value={selected.includes(option.value)} onChange={() => onToggle?.(option.value)}
           disabled={busy} palette={{ ...colors, pageCards: true }} />
-      </View>} /> : <View style={styles.optionList}>
-      {options.map(option => <CheckRow key={option.value} checked={selected.includes(option.value)}
-        label={option.label} onPress={() => onToggle?.(option.value)} colors={colors} />)}
-    </View>}
-    {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
-    <View style={styles.actions}>
-      <Button label="I'll choose later" tone="surface" disabled={busy} onPress={onSkip} palette={buttons} />
-      <Button label="Continue" busy={busy} onPress={onContinue} palette={buttons} />
-    </View>
+      </View>} /> : <RowGroup palette={colors}>
+      {options.map(option => <GroupedSwitchRow key={option.value} label={option.label}
+        value={selected.includes(option.value)} onValueChange={() => onToggle?.(option.value)}
+        disabled={busy} palette={colors} />)}
+    </RowGroup>}
+    <FormError message={error} palette={colors} />
+    <EditorActions label={uiText("Continue")} cancelLabel={uiText("I'll choose later")}
+      onSubmit={onContinue} onCancel={onSkip} busy={busy} palette={{ ...colors, ...buttons }} />
   </View>;
 }
 
@@ -302,9 +281,9 @@ export function OnboardingMetadataStep({
     {suggestions.length ? suggestions.map(suggestion => <SettingsCard key={suggestion.slug}
       title={suggestion.label} badge={suggestion.badge} palette={nested}>
       <Text style={[styles.body, { color: colors.textSecondary }]}>{suggestion.why}</Text>
-      <Pressable accessibilityRole="link" accessibilityLabel={`Get a ${suggestion.label} key`}
+      <Pressable accessibilityRole="link" accessibilityLabel={uiMessage("Get a %(value_1)s key", suggestion.label)}
         onPress={() => onOpenDocs?.(suggestion)} style={styles.textLink}>
-        <Text style={[styles.linkText, { color: colors.accent }]}>Get a key</Text>
+        <Text style={[styles.linkText, { color: colors.accent }]}>{uiText("Get a key")}</Text>
       </Pressable>
       <View style={styles.fields}>
         {(suggestion.fields || []).map(field => {
@@ -314,12 +293,10 @@ export function OnboardingMetadataStep({
             onChangeText={text => onChange?.(key, text)} palette={colors} />;
         })}
       </View>
-    </SettingsCard>) : <Text style={[styles.body, { color: colors.textMuted }]}>Nothing to add for the media types you picked.</Text>}
-    {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
-    <View style={styles.actions}>
-      <Button label="Skip for now" tone="surface" disabled={busy} onPress={onSkip} palette={buttons} />
-      <Button label="Continue" busy={busy} onPress={onContinue} palette={buttons} />
-    </View>
+    </SettingsCard>) : <Text style={[styles.body, { color: colors.textMuted }]}>{uiText("Nothing to add for the media types you picked.")}</Text>}
+    <FormError message={error} palette={colors} />
+    <EditorActions label={uiText("Continue")} cancelLabel={uiText("Skip for now")}
+      onSubmit={onContinue} onCancel={onSkip} busy={busy} palette={{ ...colors, ...buttons }} />
   </View>;
 }
 
@@ -340,21 +317,17 @@ export function OnboardingServicesStep({
   const buttons = resolveButtons(buttonPalette);
   return <View style={styles.section}>
     <Text style={[styles.meta, { color: colors.textMuted }]}>
-      {`Step ${stepNumber} of ${stepTotal} · ${mediaTypeLabel}`}
+      {uiMessage("Step %(value_1)s of %(value_2)s · %(value_3)s", stepNumber, stepTotal, mediaTypeLabel)}
     </Text>
-    <View style={styles.optionList}>
-      {candidates.length ? candidates.map(source => <CheckRow key={source.slug}
-        checked={selected.includes(source.slug)} label={source.name}
-        description={source.description} onPress={() => onToggle?.(source.slug)} colors={colors} />)
-        : <Text style={[styles.body, { color: colors.textMuted }]}>
-          {`No dedicated services yet for ${String(mediaTypeLabel).toLowerCase()}. You can always bring in existing data with a backup or CSV import later.`}
-        </Text>}
-    </View>
-    <Text style={[styles.hint, { color: colors.textMuted }]}>Shared services stay selected across media types.</Text>
-    <View style={styles.actions}>
-      <View />
-      <Button label={isLast ? 'Continue' : 'Next'} busy={busy} onPress={onNext} palette={buttons} />
-    </View>
+    {candidates.length ? <RowGroup palette={colors}>
+      {candidates.map(source => <GroupedSwitchRow key={source.slug} label={source.name} help={source.description}
+        value={selected.includes(source.slug)} onValueChange={() => onToggle?.(source.slug)}
+        disabled={busy} palette={colors} />)}
+    </RowGroup> : <Text style={[styles.body, { color: colors.textMuted }]}>
+      {uiMessage("No dedicated services yet for %(value_1)s. You can always bring in existing data with a backup or CSV import later.", String(mediaTypeLabel).toLowerCase())}
+    </Text>}
+    <Text style={[styles.hint, { color: colors.textMuted }]}>{uiText("Shared services stay selected across media types.")}</Text>
+    <EditorActions label={isLast ? uiText('Continue') : uiText('Next')} busy={busy} onSubmit={onNext} palette={{ ...colors, ...buttons }} />
   </View>;
 }
 
@@ -373,16 +346,12 @@ export function OnboardingSummaryStep({
     {selectedSources.length ? <View style={styles.optionList}>
       {selectedSources.map(source => <View key={source.slug} style={[styles.sourceRow, { borderColor: colors.border, backgroundColor: colors.surfaceStrong }]}>
         <SourceIdentity source={source} colors={colors} />
-        <Chip label={connectedSources.includes(source.slug) ? 'Connected' : 'Selected'}
+        <Chip label={connectedSources.includes(source.slug) ? uiText('Connected') : uiText('Selected')}
           palette={toneChip(colors, connectedSources.includes(source.slug) ? 'success' : 'neutral')} />
       </View>)}
-    </View> : <Text style={[styles.body, { color: colors.textMuted }]}>
-      You didn't pick any services to connect, that's fine, you can add them anytime from Settings &gt; Import.
-    </Text>}
-    <View style={styles.actions}>
-      <Button label="Set up later" tone="surface" onPress={onLater} palette={buttons} />
-      <Button label="Set up now" disabled={!selectedSources.length} onPress={onSetupNow} palette={buttons} />
-    </View>
+    </View> : <Text style={[styles.body, { color: colors.textMuted }]}>{uiText("You didn't pick any services to connect, that's fine, you can add them anytime from Settings > Import.")}</Text>}
+    <EditorActions label={uiText("Set up now")} cancelLabel={uiText("Set up later")} disabled={!selectedSources.length}
+      onSubmit={onSetupNow} onCancel={onLater} palette={{ ...colors, ...buttons }} />
   </View>;
 }
 
@@ -419,14 +388,14 @@ export function OnboardingServiceSetupStep({
           : 'form';
   const fieldPalette = colors;
   const traktOptions = [
-    { value: 'public', label: 'Public profile', disabled: !traktConfigured },
-    { value: 'private', label: 'Private profile (OAuth)', disabled: !traktConfigured },
-    { value: 'csv', label: 'Data export file' },
+    { value: 'public', label: uiText('Public profile'), disabled: !traktConfigured },
+    { value: 'private', label: uiText('Private profile (OAuth)'), disabled: !traktConfigured },
+    { value: 'csv', label: uiText('Data export file') },
   ];
 
   return <View style={styles.section}>
     {showRemainingCount ? <Text style={[styles.meta, { color: colors.textMuted }]}>
-      {`${remainingCount} ${remainingCount === 1 ? 'service' : 'services'} left to connect.`}
+      {uiMessage("Services left to connect: %(value_1)s.", remainingCount)}
     </Text> : null}
     <View style={[styles.setupPanel, { borderColor: colors.border, backgroundColor: colors.surfaceStrong }]}>
       <SourceIdentity source={source} colors={colors} />
@@ -436,63 +405,54 @@ export function OnboardingServiceSetupStep({
           label={field.label} name={field.name} type={field.type === 'password' ? 'password' : 'text'}
           value={values[field.name] || ''} onChangeText={text => onChange?.(field.name, text)}
           palette={fieldPalette} />)}
-        <Button label="Connect" busy={busy} onPress={onConnect} palette={buttons} />
+        <Button label={uiText("Connect")} busy={busy} onPress={onConnect} palette={buttons} />
       </View> : null}
       {variant === 'oauth' ? oauthContent || <View style={styles.fields}>
-        <Button label={`Connect ${source.name}`} busy={busy} width="full" onPress={onConnect} palette={buttons} />
+        <Button label={uiMessage("Connect %(value_1)s", source.name)} busy={busy} width="full" onPress={onConnect} palette={buttons} />
         <Text style={[styles.hint, { color: colors.textMuted }]}>
-          {`You will be sent to ${source.name} to sign in, then brought right back here.`}
+          {uiMessage("You will be sent to %(value_1)s to sign in, then brought right back here.", source.name)}
         </Text>
       </View> : null}
       {variant === 'upload' ? <View style={styles.fields}>
-        <Button label={uploadName ? `Selected ${uploadName}` : 'Select File'} busy={busy} onPress={onConnect} palette={buttons} />
-        <Text style={[styles.hint, { color: colors.textMuted }]}>{`Accepted file: ${source.uploadAccept || '.csv'}`}</Text>
+        <Button label={uploadName ? uiMessage("Selected %(value_1)s", uploadName) : uiText('Select File')} busy={busy} onPress={onConnect} palette={buttons} />
+        <Text style={[styles.hint, { color: colors.textMuted }]}>{uiMessage("Accepted file: %(value_1)s", source.uploadAccept || '.csv')}</Text>
       </View> : null}
       {variant === 'trakt' ? <View style={styles.fields}>
-        <SelectField id="trakt-profile" label="Profile" options={traktOptions} value={traktProfile}
+        <SelectField id="trakt-profile" label={uiText("Profile")} options={traktOptions} value={traktProfile}
           onChange={event => onTraktProfileChange?.(event.target.value)} palette={fieldPalette} />
-        {!traktConfigured ? <Text style={[styles.hint, { color: colors.warning }]}>
-          Profile imports need TRAKT_API configured (VIP-only). Use a data export instead.
-        </Text> : null}
+        {!traktConfigured ? <Text style={[styles.hint, { color: colors.warning }]}>{uiText("Profile imports need TRAKT_API configured (VIP-only). Use a data export instead.")}</Text> : null}
         {traktProfile === 'public' ? <View style={styles.fields}>
-          <TextField id="trakt-public-user" label="Public Trakt username" name="user"
+          <TextField id="trakt-public-user" label={uiText("Public Trakt username")} name="user"
             value={values.user || ''} onChangeText={text => onChange?.('user', text)} palette={fieldPalette} />
-          <Button label="Import" busy={busy} onPress={onConnect} palette={buttons} />
+          <Button label={uiText("Import")} busy={busy} onPress={onConnect} palette={buttons} />
         </View> : null}
-        {traktProfile === 'private' ? oauthContent || <Button label="Connect with Trakt" busy={busy} width="full"
+        {traktProfile === 'private' ? oauthContent || <Button label={uiText("Connect with Trakt")} busy={busy} width="full"
           onPress={onConnect} palette={buttons} /> : null}
         {traktProfile === 'csv' ? <View style={styles.fields}>
-          <Button label={uploadName ? `Selected ${uploadName}` : 'Select Export File'} busy={busy}
+          <Button label={uploadName ? uiMessage("Selected %(value_1)s", uploadName) : uiText('Select Export File')} busy={busy}
             onPress={onConnect} palette={buttons} />
-          <Text style={[styles.hint, { color: colors.textMuted }]}>Accepted files: .zip, .json, .csv</Text>
+          <Text style={[styles.hint, { color: colors.textMuted }]}>{uiText("Accepted files: .zip, .json, .csv")}</Text>
         </View> : null}
       </View> : null}
       {variant === 'device' ? deviceContent || <View style={styles.fields}>
         {!device.started ? <View style={styles.fields}>
-          <TextField id="device-server-url" label="Server URL" name="server_url"
+          <TextField id="device-server-url" label={uiText("Server URL")} name="server_url"
             type="url" value={values.server_url || ''} onChangeText={text => onChange?.('server_url', text)}
             palette={fieldPalette} />
-          <Button label="Start device login" busy={busy} onPress={onStartDevice} palette={buttons} />
-          <Text style={[styles.hint, { color: colors.textMuted }]}>
-            This service uses a device-code login rather than a one-step form.
-          </Text>
+          <Button label={uiText("Start device login")} busy={busy} onPress={onStartDevice} palette={buttons} />
+          <Text style={[styles.hint, { color: colors.textMuted }]}>{uiText("This service uses a device-code login rather than a one-step form.")}</Text>
         </View> : <View style={styles.devicePanel}>
-          <Text style={[styles.body, { color: colors.textSecondary }]}>Enter this code on your server:</Text>
+          <Text style={[styles.body, { color: colors.textSecondary }]}>{uiText("Enter this code on your server:")}</Text>
           <Text style={[styles.deviceCode, { color: colors.text, borderColor: colors.border }]}>{device.code}</Text>
           <Text selectable style={[styles.hint, { color: colors.textMuted }]}>{device.verificationUri}</Text>
-          <Text style={[styles.body, { color: colors.warning }]}>{device.status || 'Waiting for approval…'}</Text>
-          <View style={styles.actions}>
-            <Button label="Check again" busy={busy} onPress={onCheckDevice} palette={buttons} />
-            <Button label="Open Import setup instead" tone="surface" onPress={onOpenImport} palette={buttons} />
-          </View>
+          <Text style={[styles.body, { color: colors.warning }]}>{device.status || uiText('Waiting for approval…')}</Text>
+          <EditorActions label={uiText("Check again")} cancelLabel={uiText("Open Import setup instead")}
+            onSubmit={onCheckDevice} onCancel={onOpenImport} busy={busy} palette={{ ...colors, ...buttons }} />
         </View>}
       </View> : null}
     </View>
-    {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
-    <View style={styles.actions}>
-      <Button label="Skip for now" tone="surface" disabled={busy} onPress={onSkip} palette={buttons} />
-      <View />
-    </View>
+    <FormError message={error} palette={colors} />
+    <Button label={uiText("Skip for now")} tone="surface" disabled={busy} onPress={onSkip} palette={buttons} />
   </View>;
 }
 
@@ -514,15 +474,13 @@ export function OnboardingIntegrationStep({
     <View style={[styles.setupPanel, { borderColor: colors.border, backgroundColor: colors.surfaceStrong }]}>
       <SourceIdentity source={source} colors={colors} />
       <Text style={[styles.body, { color: colors.textSecondary }]}>
-        {`You imported ${source?.name || 'this service'}'s history, but that only covers what already happened. Set up a webhook so new plays are tracked as they happen.`}
+        {uiMessage("You imported %(value_1)s's history, but that only covers what already happened. Set up a webhook so new plays are tracked as they happen.", source?.name || uiText('this service'))}
       </Text>
       {guide ? <SetupGuide guide={guide} copy={copy} onCopy={onCopy} onOpenLink={onOpenLink}
         palette={colors} buttonPalette={buttons} /> : null}
     </View>
-    <View style={styles.actions}>
-      <Button label="Skip for now" tone="surface" disabled={busy} onPress={onSkip} palette={buttons} />
-      <Button label="I’ve added the webhook" busy={busy} onPress={onContinue} palette={buttons} />
-    </View>
+    <EditorActions label={uiText("I’ve added the webhook")} cancelLabel={uiText("Skip for now")}
+      onSubmit={onContinue} onCancel={onSkip} busy={busy} palette={{ ...colors, ...buttons }} />
   </View>;
 }
 
@@ -537,22 +495,16 @@ export function OnboardingImportStatusStep({
   const colors = resolveColors(palette);
   const buttons = resolveButtons(buttonPalette);
   return <View style={styles.section}>
-    <Text style={[styles.body, { color: colors.textSecondary }]}>
-      Your connected services are queued to import. This can take a few minutes depending on how much history they have.
-    </Text>
+    <Text style={[styles.body, { color: colors.textSecondary }]}>{uiText("Your connected services are queued to import. This can take a few minutes depending on how much history they have.")}</Text>
     {sources.length ? <View style={styles.optionList}>
       {sources.map(item => <View key={item.source.slug} style={[styles.sourceRow, { borderColor: colors.border, backgroundColor: colors.surfaceStrong }]}>
         <SourceIdentity source={item.source} colors={colors} />
-        <Chip label={runLabels[item.run?.status] || 'Queued'} palette={toneChip(colors, runTone(item.run?.status))} />
+        <Chip label={runLabels[item.run?.status] || runLabels.queued} palette={toneChip(colors, runTone(item.run?.status))} />
         {item.run?.error ? <Text style={[styles.error, { color: colors.danger }]}>{item.run.error}</Text> : null}
       </View>)}
-    </View> : <Text style={[styles.body, { color: colors.textMuted }]}>
-      No services connected yet. You can connect one anytime from Settings &gt; Import.
-    </Text>}
-    <View style={styles.actions}>
-      <Button label="Refresh progress" tone="surface" busy={refreshing} onPress={onRefresh} palette={buttons} />
-      <Button label="Continue" onPress={onContinue} palette={buttons} />
-    </View>
+    </View> : <Text style={[styles.body, { color: colors.textMuted }]}>{uiText("No services connected yet. You can connect one anytime from Settings > Import.")}</Text>}
+    <Button label={uiText("Refresh progress")} tone="surface" busy={refreshing} onPress={onRefresh} palette={buttons} />
+    <EditorActions label={uiText("Continue")} onSubmit={onContinue} palette={{ ...colors, ...buttons }} />
   </View>;
 }
 
@@ -566,27 +518,22 @@ export function OnboardingCompleteStep({
   const colors = resolveColors(palette);
   const buttons = resolveButtons(buttonPalette);
   return <View style={styles.section}>
-    <Text style={[styles.body, { color: colors.textSecondary }]}>
-      Your setup is saved. You can change media types, services and metadata keys anytime in Settings.
-    </Text>
+    <Text style={[styles.body, { color: colors.textSecondary }]}>{uiText("Your setup is saved. You can change media types, services and metadata keys anytime in Settings.")}</Text>
     <View style={[styles.summaryPanel, { borderColor: colors.border, backgroundColor: colors.surfaceStrong }]}>
       <Text style={[styles.summaryLine, { color: colors.text }]}>
-        {`${mediaTypeCount} media ${mediaTypeCount === 1 ? 'type' : 'types'} tracked`}
+        {uiMessage("Media types tracked: %(value_1)s", mediaTypeCount)}
       </Text>
       <Text style={[styles.summaryLine, { color: colors.text }]}>
-        {`${connectedSources.length} ${connectedSources.length === 1 ? 'service' : 'services'} connected`}
+        {uiMessage("Connected services: %(value_1)s", connectedSources.length)}
       </Text>
     </View>
     {connectedSources.length ? <View style={styles.optionList}>
       {connectedSources.map(source => <View key={source.slug} style={[styles.sourceRow, { borderColor: colors.border, backgroundColor: colors.surfaceStrong }]}>
         <SourceIdentity source={source} colors={colors} />
-        <Chip label="Connected" palette={toneChip(colors, 'success')} />
+        <Chip label={uiText("Connected")} palette={toneChip(colors, 'success')} />
       </View>)}
     </View> : null}
-    <View style={styles.actions}>
-      <Button label="Run guided setup again" tone="surface" onPress={onRestart} palette={buttons} />
-      <View />
-    </View>
+    <Button label={uiText("Run guided setup again")} tone="surface" onPress={onRestart} palette={buttons} />
   </View>;
 }
 
@@ -606,13 +553,6 @@ const styles = StyleSheet.create({
   error: { fontSize: 12, lineHeight: 17 },
   section: { gap: 12, minWidth: 0 },
   optionList: { gap: 8 },
-  optionRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, borderWidth: 1, borderRadius: 8, padding: 10 },
-  optionCopy: { flexShrink: 1, gap: 2 },
-  optionLabel: { fontSize: 14, fontWeight: '500' },
-  optionDescription: { fontSize: 12, lineHeight: 17 },
-  checkbox: { alignItems: 'center', justifyContent: 'center', width: 18, height: 18, borderRadius: 4, borderWidth: 1, marginTop: 1 },
-  checkboxMark: { color: '#ffffff', fontSize: 11, fontWeight: '700', lineHeight: 14 },
-  actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
   footer: { borderTopWidth: 1, paddingTop: 12 },
   fields: { gap: 8, minWidth: 0 },
   textLink: { alignSelf: 'flex-start', paddingVertical: 2 },

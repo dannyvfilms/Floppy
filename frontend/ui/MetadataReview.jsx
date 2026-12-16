@@ -1,3 +1,4 @@
+import { uiLabels, uiMessage, uiText } from './uiText';
 import React, { useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
@@ -33,7 +34,7 @@ const FALLBACK_PALETTE = {
   focusStyle: {},
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   title: 'Episode ordering',
   lead: 'Choose how this series is numbered in your library. Your viewing history is reviewed before anything changes.',
   currentOrder: 'Current order:',
@@ -90,7 +91,7 @@ const DEFAULT_LABELS = {
   saving: 'Saving...',
   loading: 'Reading the match results...',
   error: 'The change could not be completed.',
-};
+});
 
 function mergePalette(palette) {
   return { ...FALLBACK_PALETTE, ...(palette || {}) };
@@ -581,11 +582,11 @@ export function FloppyIdentityControls({ model, palette, onCopy, onAction, onSav
     ? model.field_selection.title.value : model.unavailable_title;
   const editions = model.editions || [];
   const scopes = [
-    ...(actions.personal_link ? [{ value: 'personal', label: 'Only me' }] : []),
-    ...(actions.shared_link ? [{ value: 'shared', label: 'Shared catalog' }] : []),
+    ...(actions.personal_link ? [{ value: 'personal', label: uiText('Only me') }] : []),
+    ...(actions.shared_link ? [{ value: 'shared', label: uiText('Shared catalog') }] : []),
   ];
-  const relationOptions = [{ value: 'title', label: 'Same title' }, { value: 'edition', label: 'Edition' },
-    { value: 'version', label: 'Same edition' }, { value: 'part', label: 'Part' }];
+  const relationOptions = [{ value: 'title', label: uiText('Same title') }, { value: 'edition', label: uiText('Edition') },
+    { value: 'version', label: uiText('Same edition') }, { value: 'part', label: uiText('Part') }];
   const targetId = parseFloppyRef(target);
   const needsEdition = editions.length > 1;
   const selectedEdition = needsEdition && editions.some(row => row.floppy_id === edition) ? edition : '';
@@ -597,16 +598,16 @@ export function FloppyIdentityControls({ model, palette, onCopy, onAction, onSav
     setNotice('');
     try {
       await onAction(command, payload);
-      setNotice(command === 'watch' ? 'Watch recorded.' : payload.relationship === 'source' ? 'Source record updated.' : 'Record links updated.');
+      setNotice(command === 'watch' ? uiText('Watch recorded.') : payload.relationship === 'source' ? uiText('Source record updated.') : uiText('Record links updated.'));
     } catch (cause) {
-      setError(cause?.message || 'The change could not be saved.');
+      setError(cause?.message || uiText('The change could not be saved.'));
     } finally {
       setPending(false);
     }
   }
 
   if (model.record_choices?.length) return <View style={styles.identityGroup}>
-    <SectionHeading level={1} palette={colors}>Choose a record</SectionHeading>
+    <SectionHeading level={1} palette={colors}>{uiText("Choose a record")}</SectionHeading>
     <View role="list" style={styles.identityGroup}>
       {model.record_choices.map(choice => <View role="listitem" key={choice.floppy_id}>
         <Pressable role="link" {...linkProps?.(choice.url)} onPress={() => onOpen?.(choice.url)}>
@@ -618,62 +619,62 @@ export function FloppyIdentityControls({ model, palette, onCopy, onAction, onSav
   return <View style={styles.identityRoot} testID="floppy-identity-controls">
     {archived ? <>
       {archivedTitle ? <SectionHeading level={1} palette={colors}>{archivedTitle}</SectionHeading> : null}
-      <Text style={{ color: colors.textSecondary }}>The original catalog record is no longer available.</Text>
+      <Text style={{ color: colors.textSecondary }}>{uiText("The original catalog record is no longer available.")}</Text>
       {model.unavailable_title && archivedTitle !== model.unavailable_title
-        ? <Text style={{ color: colors.textSecondary }}>Original title: {model.unavailable_title}</Text> : null}
+        ? <Text style={{ color: colors.textSecondary }}>{uiText("Original title:")} {model.unavailable_title}</Text> : null}
       {model.watches?.length ? <View style={styles.identityGroup}>
-        <SectionHeading level={2} palette={colors}>Your watches ({model.watch_count})</SectionHeading>
+        <SectionHeading level={2} palette={colors}>{uiText("Your watches (")}{model.watch_count})</SectionHeading>
         <View role="list" style={styles.identityGroup}>
           {model.watches.map(watch => <View key={`${watch.play_type}-${watch.play_id}`} role="listitem">
-            <Text style={{ color: colors.text }}>Watch #{watch.play_id} · {watch.date_label || 'Date unavailable'}</Text>
+            <Text style={{ color: colors.text }}>{uiText("Watch #")}{watch.play_id} · {watch.date_label || uiText('Date unavailable')}</Text>
           </View>)}
         </View>
         {model.watches.length < model.watch_count ? <Text style={{ color: colors.textSecondary }}>
-          Showing the most recent {model.watches.length}.
+          {uiMessage('Showing the most recent %(value_1)s.', model.watches.length)}
         </Text> : null}
       </View> : null}
     </> : null}
     {heading ? <GroupHeading title={heading} palette={colors} variant={variant} /> : null}
     <RowGroup palette={colors} variant={variant}>
-      <DisclosureRow icon={actionIcons.link} label="Floppy ID" open={open}
+      <DisclosureRow icon={actionIcons.link} label={uiText("Floppy ID")} open={open}
         onPress={() => setOpen(!open)} palette={colors}>
-        <CopyField label="Permanent link" value={model.canonical_url} palette={colors} buttonPalette={buttons} onCopy={onCopy} />
+        <CopyField label={uiText("Permanent link")} value={model.canonical_url} palette={colors} buttonPalette={buttons} onCopy={onCopy} />
         {actions.watch ? <View style={styles.identityGroup}>
-          {needsEdition ? <GroupedSelectRow label="Edition" value={selectedEdition} filter popover
+          {needsEdition ? <GroupedSelectRow label={uiText("Edition")} value={selectedEdition} filter popover
             options={floppyEditionOptions(editions)} onChange={({ target: input }) => setEdition(input.value)} palette={colors} /> : null}
           <View style={styles.identityActions}>
-            <Button label="Record a watch" palette={buttons} disabled={pending || (needsEdition && !selectedEdition)}
+            <Button label={uiText("Record a watch")} palette={buttons} disabled={pending || (needsEdition && !selectedEdition)}
               onPress={() => submit('watch', { ...(selectedEdition ? { edition: selectedEdition } : {}), operation_id: model.watch_operation_id })} />
           </View>
         </View> : null}
         {model.relationships?.map(row => <GroupedRow key={`${row.scope}-${row.relationship}-${row.target}`} multiline
           label={row.title} palette={colors}
-          value={`${relationOptions.find(option => option.value === row.relationship)?.label} · ${row.scope === 'shared' ? 'Shared catalog' : 'Only me'}`} />)}
+          value={`${relationOptions.find(option => option.value === row.relationship)?.label} · ${row.scope === 'shared' ? uiText('Shared catalog') : uiText('Only me')}`} />)}
         {scopes.length ? <View style={styles.identityGroup}>
-          <GroupHeading title="Link records" palette={colors} variant={variant} />
-          <GroupedTextRow label="Other Floppy link or ID" value={target} onChangeText={setTarget} placeholder="Paste here" palette={colors} />
-          <GroupedSelectRow label="Relationship" value={relationship} options={relationOptions} filter popover
+          <GroupHeading title={uiText("Link records")} palette={colors} variant={variant} />
+          <GroupedTextRow label={uiText("Other Floppy link or ID")} value={target} onChangeText={setTarget} placeholder={uiText("Paste here")} palette={colors} />
+          <GroupedSelectRow label={uiText("Relationship")} value={relationship} options={relationOptions} filter popover
             onChange={({ target: input }) => setRelationship(input.value)} palette={colors} />
-          {scopes.length > 1 ? <GroupedSelectRow label="Applies to" value={scope} options={scopes} filter popover
+          {scopes.length > 1 ? <GroupedSelectRow label={uiText("Applies to")} value={scope} options={scopes} filter popover
             onChange={({ target: input }) => setScope(input.value)} palette={colors} />
-            : <GroupedRow label="Applies to" value={scopes[0].label} palette={colors} />}
+            : <GroupedRow label={uiText("Applies to")} value={scopes[0].label} palette={colors} />}
           <View style={styles.identityActions}>
-            {actions.unlink ? <Button label="Unlink" tone="surface" palette={buttons} disabled={!targetId || pending}
+            {actions.unlink ? <Button label={uiText("Unlink")} tone="surface" palette={buttons} disabled={!targetId || pending}
               onPress={() => submit('unlink', { target: targetId, relationship, scope })} /> : null}
-            <Button label="Link" palette={buttons} disabled={!targetId || pending}
+            <Button label={uiText("Link")} palette={buttons} disabled={!targetId || pending}
               onPress={() => submit('link', { target: targetId, relationship, scope })} />
           </View>
         </View> : null}
         {actions.source_link ? <View style={styles.identityGroup}>
-          <GroupHeading title="Source records" palette={colors} variant={variant} />
+          <GroupHeading title={uiText("Source records")} palette={colors} variant={variant} />
           {(model.source_records || []).map(row => <GroupedRow key={row.id} label={`${row.integration} · #${row.id}`}
             value={row.review_status} palette={colors} />)}
-          {model.source_records_more ? <Text style={{ color: colors.textMuted }}>Showing the first 50 source records.</Text> : null}
-          <GroupedTextRow label="Source record number" keyboardType="number-pad" value={reference}
-            onChangeText={setReference} placeholder="Number" palette={colors} />
+          {model.source_records_more ? <Text style={{ color: colors.textMuted }}>{uiText("Showing the first 50 source records.")}</Text> : null}
+          <GroupedTextRow label={uiText("Source record number")} keyboardType="number-pad" value={reference}
+            onChangeText={setReference} placeholder={uiText("Number")} palette={colors} />
           <View style={styles.identityActions}>
             {['link', ...(actions.source_unlink ? ['unlink'] : [])].reverse().map(command => <Button key={command}
-              label={command === 'link' ? 'Attach source' : 'Detach source'} tone={command === 'link' ? undefined : 'surface'}
+              label={command === 'link' ? uiText('Attach source') : uiText('Detach source')} tone={command === 'link' ? undefined : 'surface'}
               palette={buttons} disabled={pending || !/^[1-9]\d*$/.test(reference.trim())}
               onPress={() => submit(command, { relationship: 'source', scope: 'personal', source_reference_id: Number(reference) })} />)}
           </View>

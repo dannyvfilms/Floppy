@@ -1,3 +1,4 @@
+import { uiLabels, uiMessage } from './uiText';
 import { Modal } from './Modal';
 import React, { useState } from 'react';
 import {
@@ -42,7 +43,7 @@ const DEFAULT_PALETTE = {
   menuBorder: '#4b5563',
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   comparisonTitle: 'Comparison',
   comparisonCopy: 'Your activity against another period.',
   compareTo: 'Compare to:',
@@ -68,7 +69,7 @@ const DEFAULT_LABELS = {
   plays: 'Plays',
   titles: 'Titles',
   selectSort: 'Sort',
-};
+});
 
 function mergeLabels(labels) {
   return { ...DEFAULT_LABELS, ...(labels || {}) };
@@ -165,7 +166,7 @@ export function StatisticsComparison({
   const options = model.options || [];
   const summary = rows.map(row => (
     `${row.label}: ${row.currentLabel || row.current || ''}`
-    + (row.comparisonLabel ? ` versus ${row.comparisonLabel}` : '')
+    + (row.comparisonLabel ? uiMessage(" versus %(value_1)s", row.comparisonLabel) : '')
     + (row.deltaLabel ? `, ${row.deltaLabel}` : '')
   )).join('. ');
   if (model.loading || model.error || model.empty) {

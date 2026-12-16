@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from '../uiText';
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Spinner } from '../Spinner';
@@ -22,10 +23,10 @@ const defaultPalette = {
   radiusSmall: 6,
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   loading: 'Loading activity…',
   empty: 'No activity yet.',
-};
+});
 
 function toneColor(tone, palette) {
   if (tone === 'danger' || tone === 'failure') return palette.danger;
@@ -68,7 +69,7 @@ export function ActivityList({
       <Text accessibilityLiveRegion="polite" style={[styles.stateText, { color: palette.textMuted }]}>{copy.loading}</Text>
     </View> : error ? <View accessibilityRole="alert" style={styles.state}>
       <Text style={[styles.stateText, { color: palette.danger }]}>
-        {typeof error === 'string' ? error : 'Could not load activity.'}
+        {typeof error === 'string' ? error : uiText('Could not load activity.')}
       </Text>
       {typeof error === 'string' ? null : error}
     </View> : !hasRows ? <Text style={[styles.stateText, { color: palette.textMuted }]}>{copy.empty}</Text> : <>

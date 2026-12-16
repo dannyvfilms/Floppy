@@ -1,10 +1,11 @@
+import { uiLabels } from './uiText';
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { MediaCard } from './MediaCard';
 import { dlcCardModel } from './cardModels';
 import { RatingStars } from './RatingStars';
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   showMore: 'Show more',
   showLess: 'Show less',
   dlcs: 'DLCs',
@@ -15,7 +16,7 @@ const DEFAULT_LABELS = {
   noStatus: 'No Status',
   rate: 'Rate',
   close: 'Close',
-};
+});
 
 const DEFAULT_PALETTE = {
   card: '#27272a',

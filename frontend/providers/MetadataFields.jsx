@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from '../ui/uiText';
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { actionIcons } from '../ui/actionIcons';
@@ -33,7 +34,7 @@ export function MetadataFieldPreferences({ colors, buttons, load, save }) {
     setOpen(!open);
     if (open || preferences) return;
     setError('');
-    try { setPreferences(await load()); } catch (cause) { setError(cause.message || 'Could not load preferences.'); }
+    try { setPreferences(await load()); } catch (cause) { setError(cause.message || uiText('Could not load preferences.')); }
   }
   async function apply(update) {
     setNotice('');
@@ -55,31 +56,31 @@ export function MetadataFieldPreferences({ colors, buttons, load, save }) {
       }
       return { ...current, rating_visibility: ratingVisibility };
     });
-    setNotice('Preferences saved.');
+    setNotice(uiText('Preferences saved.'));
   }
   const order = (target === 'default' ? preferences?.default_order : preferences?.field_orders?.[target]) || [];
-  const options = [{ value: '', label: 'None' }, ...CATALOGS.map(value => ({ value, label: PROVIDERS[value] }))];
+  const options = [{ value: '', label: uiText('None') }, ...CATALOGS.map(value => ({ value, label: PROVIDERS[value] }))];
   const orderForm = {
     id: `field-order-${target}`, submit: 'Save provider order',
-    intro: target === 'default' ? 'Floppy tries these providers in order.' : 'Leave all positions empty to use your default order.',
-    fields: RANKS.map((label, index) => ({ name: String(index), type: 'select', label: `${label} provider`, options, value: order[index] || '' })),
+    intro: target === 'default' ? uiText('Floppy tries these providers in order.') : uiText('Leave all positions empty to use your default order.'),
+    fields: RANKS.map((label, index) => ({ name: String(index), type: 'select', label: uiMessage("%(value_1)s provider", label), options, value: order[index] || '' })),
   };
   const ratingsForm = {
-    id: 'rating-visibility', title: 'Provider ratings', submit: 'Save rating visibility',
+    id: 'rating-visibility', title: uiText('Provider ratings'), submit: 'Save rating visibility',
     fields: RATING_PROVIDERS.map(name => ({ name, label: PROVIDERS[name], type: 'toggle', value: preferences?.rating_visibility?.[name] !== false })),
   };
   return <View style={styles.section}>
-    <Disclosure label="Metadata field preferences" open={open} onPress={toggle} colors={colors} />
+    <Disclosure label={uiText("Metadata field preferences")} open={open} onPress={toggle} colors={colors} />
     {open ? <View style={styles.section}>
-      {!preferences && !error ? <Text style={{ color: colors.textSecondary }}>Loading preferences…</Text> : null}
+      {!preferences && !error ? <Text style={{ color: colors.textSecondary }}>{uiText("Loading preferences…")}</Text> : null}
       {preferences ? <>
-        <SelectField id="metadata-order-field" label="Provider order for" value={target}
-          options={[{ value: 'default', label: 'Default order' }, ...FIELD_OPTIONS]} palette={colors}
+        <SelectField id="metadata-order-field" label={uiText("Provider order for")} value={target}
+          options={[{ value: 'default', label: uiText('Default order') }, ...FIELD_OPTIONS]} palette={colors}
           onChange={event => { setTarget(event.target.value); setError(''); setNotice(''); }} />
         <ProviderSettingsFormView key={`${target}/${order.join('/')}`} form={orderForm} palette={colors} buttonPalette={buttons}
           onSubmitError={cause => setError(cause.message)} onSubmit={async ({ values }) => {
             const ordered = RANKS.map((_, index) => values[index]).filter(Boolean);
-            if (new Set(ordered).size !== ordered.length) throw new Error('Choose each provider only once.');
+            if (new Set(ordered).size !== ordered.length) throw new Error(uiText('Choose each provider only once.'));
             await apply(target === 'default' ? { default_order: ordered } : { field_orders: { [target]: ordered } });
           }} />
         <ProviderSettingsFormView form={ratingsForm} palette={colors} buttonPalette={buttons}
@@ -98,8 +99,8 @@ export function MetadataFieldPreferences({ colors, buttons, load, save }) {
 
 function originLabel(selection, key, kind) {
   const names = { manual: 'Your override', shared: 'Shared value', unknown: 'Source unknown', unavailable: 'Unavailable' };
-  const origin = names[selection.origin] || PROVIDERS[selection.provider] || selection.provider || 'Source unknown';
-  const source = selection.source_kind === 'show' && kind !== 'show' && ['backdrop', 'logo', 'episode_thumbnail', 'poster'].includes(key) ? 'Show artwork' : '';
+  const origin = names[selection.origin] || PROVIDERS[selection.provider] || selection.provider || uiText('Source unknown');
+  const source = selection.source_kind === 'show' && kind !== 'show' && ['backdrop', 'logo', 'episode_thumbnail', 'poster'].includes(key) ? uiText('Show artwork') : '';
   return [origin, selection.language, source].filter(Boolean).join(' · ');
 }
 
@@ -110,19 +111,19 @@ function FieldOverride({ field, selection, archived, colors, buttons, onSave }) 
   const [notice, setNotice] = useState('');
   async function submit(clear) {
     setBusy(true); setError(''); setNotice('');
-    try { await onSave(field, clear ? null : value); setNotice(clear ? 'Override cleared.' : 'Override saved.'); }
-    catch (cause) { setError(cause.message || 'Could not save this field.'); }
+    try { await onSave(field, clear ? null : value); setNotice(clear ? uiText('Override cleared.') : uiText('Override saved.')); }
+    catch (cause) { setError(cause.message || uiText('Could not save this field.')); }
     finally { setBusy(false); }
   }
   return <View style={styles.section}>
-    {!archived ? <><GroupedTextRow label="Your value" value={value} onChangeText={setValue} palette={colors}
+    {!archived ? <><GroupedTextRow label={uiText("Your value")} value={value} onChangeText={setValue} palette={colors}
       multiline={field === 'description'} maxLength={field === 'description' ? 50000 : 2000}
       placeholder={field === 'release_date' ? 'YYYY-MM-DD' : undefined} />
-    <Text style={{ color: colors.textSecondary }}>Save an empty value to leave this field blank.</Text>
+    <Text style={{ color: colors.textSecondary }}>{uiText("Save an empty value to leave this field blank.")}</Text>
     </> : null}
     <View style={styles.actions}>
-      {!archived ? <Button label="Save override" disabled={busy} onPress={() => submit(false)} palette={buttons} /> : null}
-      {selection?.origin === 'manual' ? <Button label={archived ? 'Clear override' : 'Use provider value'} tone="surface"
+      {!archived ? <Button label={uiText("Save override")} disabled={busy} onPress={() => submit(false)} palette={buttons} /> : null}
+      {selection?.origin === 'manual' ? <Button label={archived ? uiText('Clear override') : uiText('Use provider value')} tone="surface"
         disabled={busy} onPress={() => submit(true)} palette={buttons} /> : null}
     </View>
     {error ? <Text role="alert" style={{ color: colors.danger }}>{error}</Text> : null}
@@ -144,7 +145,7 @@ export function MetadataFieldDetails({ model, colors, buttons, onSave, variant =
   const canEdit = Boolean(field && model.metadata_field_url_template && onSave);
   if (!Object.keys(fields).length && !ratings.length && !canEdit) return null;
   return <RowGroup palette={colors} variant={variant}>
-    <DisclosureRow icon={actionIcons.list} label="Metadata fields" open={open}
+    <DisclosureRow icon={actionIcons.list} label={uiText("Metadata fields")} open={open}
       onPress={() => setOpen(!open)} palette={colors}>
       {applicableFields.filter(row => fields[row.value]).map(({ value: key, label }) => {
         const selected = fields[key];
@@ -156,22 +157,22 @@ export function MetadataFieldDetails({ model, colors, buttons, onSave, variant =
         const image = selected.image_url || selected.value;
         return <View key={key} style={styles.field}>
           <GroupedRow label={label} multiline palette={colors}
-            value={`${originLabel(selected, key, model.floppy_kind)}${blank ? ' · Intentionally blank' : ''}`} />
+            value={`${originLabel(selected, key, model.floppy_kind)}${blank ? uiText(' · Intentionally blank') : ''}`} />
           {value ? <Text numberOfLines={3} style={{ color: colors.textMuted }}>{String(value)}</Text> : null}
           {(inheritedBackdrop || selectedPoster) && selected.value && /^(?:https?:\/\/|\/(?!\/))/i.test(image)
-            ? <Image source={{ uri: image }} accessibilityLabel={inheritedBackdrop ? 'Show backdrop' : 'Selected poster'}
+            ? <Image source={{ uri: image }} accessibilityLabel={inheritedBackdrop ? uiText('Show backdrop') : uiText('Selected poster')}
               resizeMode="cover" style={inheritedBackdrop ? styles.backdrop : styles.poster} /> : null}
         </View>;
       })}
       {ratings.length ? <View style={styles.field}>
-        <Text role="heading" aria-level={3} style={[styles.label, { color: colors.text }]}>Provider ratings</Text>
+        <Text role="heading" aria-level={3} style={[styles.label, { color: colors.text }]}>{uiText("Provider ratings")}</Text>
         {ratings.map(([provider, rating]) => <Text key={provider} style={{ color: colors.textSecondary }}>
           {PROVIDERS[provider] || provider} · {rating.score}/{rating.scale} · {rating.vote_count == null
-            ? 'Vote count unavailable' : `${rating.vote_count} ${rating.vote_count === 1 ? 'vote' : 'votes'}`}
+            ? uiText('Vote count unavailable') : `${rating.vote_count} ${rating.vote_count === 1 ? 'vote' : 'votes'}`}
         </Text>)}
       </View> : null}
       {canEdit ? <>
-        <GroupedSelectRow label="Field to edit" value={field} options={editableFields} filter popover
+        <GroupedSelectRow label={uiText("Field to edit")} value={field} options={editableFields} filter popover
           palette={colors} onChange={event => setField(event.target.value)} />
         <FieldOverride key={`${field}:${fields[field]?.origin}:${fields[field]?.value}`}
           field={field} selection={fields[field]} archived={archived} colors={colors} buttons={buttons} onSave={onSave} />

@@ -1,4 +1,6 @@
+import { uiCount, uiLabels, uiMessage } from './uiText';
 import { Dialog } from './controls/Dialog';
+import { ChoiceSegments } from './SelectField';
 import { DropdownBackItem, DropdownField, DropdownHeading, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -30,7 +32,7 @@ const defaultPalette = {
   overlay: 'rgba(0, 0, 0, 0.55)',
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   filters: 'Filters',
   allFilters: 'All',
   allTypes: 'All types',
@@ -79,7 +81,7 @@ const defaultLabels = {
   defaultSavedHere: 'Saved for this list',
   defaultInherited: 'Using your global default',
   defaultFromList: "Own list order",
-};
+});
 
 function mergeLabels(labels) {
   return { ...defaultLabels, ...(labels || {}) };
@@ -94,7 +96,7 @@ function typeSummary(filters, options, copy = defaultLabels) {
     const match = availableValues(options.mediaTypes).find((item) => item.value === selected[0]);
     return match ? match.label : selected[0];
   }
-  return `${selected.length} ${copy.types}`;
+  return uiCount('%(count)s type', '%(count)s types', selected.length);
 }
 
 function statusSummary(filters, options, copy = defaultLabels) {
@@ -106,7 +108,7 @@ function statusSummary(filters, options, copy = defaultLabels) {
     const match = (options.statuses || []).find((item) => item.value === selected[0]);
     return match ? match.label : selected[0];
   }
-  return `${selected.length} ${copy.statuses}`;
+  return uiCount('%(count)s status', '%(count)s statuses', selected.length);
 }
 
 function rangeSummary(range, value) {
@@ -115,13 +117,13 @@ function rangeSummary(range, value) {
   }
   if (value.within) {
     const unit = (range.units || []).find((item) => item.value === value.unit);
-    return `Last ${value.within} ${unit ? unit.label.toLowerCase() : value.unit || 'days'}`;
+    return uiMessage("Last %(value_1)s %(value_2)s", value.within, unit ? unit.label.toLowerCase() : value.unit || 'days');
   }
   if (value.from && value.to) {
     return `${value.from} – ${value.to}`;
   }
   if (value.from) {
-    return `From ${value.from}`;
+    return uiMessage("From %(value_1)s", value.from);
   }
   if (value.to) {
     return `To ${value.to}`;
@@ -221,7 +223,7 @@ function filterSummary(filters, options, copy = defaultLabels) {
     }
   }
   if (!parts.length) {
-    return 'All';
+    return copy.all;
   }
   return parts.length === 1 ? parts[0] : `${parts[0]} +${parts.length - 1}`;
 }
@@ -634,7 +636,7 @@ export function FilterBar({
       {busy ? <><ActivityIndicator size="small" color={colors.accent} />
         <Text style={styles.metaText}>{copy.updating}</Text></> : null}
       {typeof resultCount === 'number' && !busy ? <Text style={styles.metaText}>
-        {resultCount} {copy.items}
+        {labels?.items ? `${resultCount} ${copy.items}` : uiCount('%(count)s item', '%(count)s items', resultCount)}
       </Text> : null}
     </View>}
 
@@ -672,7 +674,7 @@ export function FilterBar({
           })()}
           {rootRanges.length ? <DropdownSeparator palette={menuPalette} /> : null}
           {rootRanges.map((range) => <DropdownItem key={range.key} palette={menuPalette}
-            label={sections.some((section) => section.label === range.label) ? `${range.label} range` : range.label}
+            label={sections.some((section) => section.label === range.label) ? uiMessage("%(value_1)s range", range.label) : range.label}
             chevron detail={rangeSummary(range, (filters.ranges || {})[range.key])} onPress={() => openRange(range)} />)}
           <DropdownSeparator palette={menuPalette} />
           <DropdownItem label={copy.clearAll} palette={menuPalette} onPress={clearAll} />
@@ -846,6 +848,7 @@ export function FilterBar({
 
         {activeRange && rangeDraft ? <RangeSheet
           range={activeRange}
+          palette={menuPalette}
           draft={rangeDraft}
           copy={copy}
           styles={styles}
@@ -957,17 +960,8 @@ function SectionSheet({ section, value, mode, copy, styles, palette, placeholder
   const hasClearOption = options.some((option) => String(option.value) === String(clearValue));
   const selectedValues = isMulti ? (Array.isArray(value) ? value : []) : [];
   return <View style={styles.sheetStack}>
-    {section.modes?.length ? <View style={styles.segments}>
-      {section.modes.map((item) => <Pressable
-        key={item.value}
-        accessibilityRole="button"
-        accessibilityLabel={item.label}
-        accessibilityState={{ selected: mode === item.value }}
-        onPress={() => onMode(item.value)}
-        style={({ pressed }) => [styles.segment, mode === item.value && styles.segmentSelected, pressed && styles.pressed]}>
-        <Text style={[styles.segmentText, mode === item.value && styles.segmentTextSelected]}>{item.label}</Text>
-      </Pressable>)}
-    </View> : null}
+    {section.modes?.length ? <ChoiceSegments label={section.label} options={section.modes}
+      value={mode} onChange={onMode} palette={palette} /> : null}
 
     {section.searchable && options.length > 8 ? <TextInput
       accessibilityLabel={copy.searchOptions}
@@ -1046,24 +1040,11 @@ function SortSheet({ filters, options, copy, styles, palette, sortDefault, saved
       onPress={() => onChoose(option.value)}
       palette={palette} />)}
     <Section title={copy.direction} styles={styles}>
-      <View style={styles.segments}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Sort ${copy.ascending}`}
-          accessibilityState={{ selected: filters.direction === 'asc' }}
-          onPress={() => onDirection('asc')}
-          style={({ pressed }) => [styles.segment, filters.direction === 'asc' && styles.segmentSelected, pressed && styles.pressed]}>
-          <Text style={[styles.segmentText, filters.direction === 'asc' && styles.segmentTextSelected]}>A–Z</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Sort ${copy.descending}`}
-          accessibilityState={{ selected: filters.direction !== 'asc' }}
-          onPress={() => onDirection('desc')}
-          style={({ pressed }) => [styles.segment, filters.direction !== 'asc' && styles.segmentSelected, pressed && styles.pressed]}>
-          <Text style={[styles.segmentText, filters.direction !== 'asc' && styles.segmentTextSelected]}>Z–A</Text>
-        </Pressable>
-      </View>
+      <ChoiceSegments label={copy.direction} value={filters.direction === 'asc' ? 'asc' : 'desc'}
+        options={[
+          { value: 'asc', label: 'A–Z', accessibilityLabel: uiMessage('Sort %(value_1)s', copy.ascending) },
+          { value: 'desc', label: 'Z–A', accessibilityLabel: uiMessage('Sort %(value_1)s', copy.descending) },
+        ]} onChange={onDirection} palette={palette} />
     </Section>
     {sortDefault ? <Section title={copy.saveAsDefault} styles={styles}>
       <OptionRow label={copy.saveForThisList} selected={pairMatchesCurrent(sortDefault.override)}
@@ -1100,7 +1081,7 @@ function ViewSheet({ filters, options, copy, styles, palette, savedViews, onChoo
   </View>;
 }
 
-function RangeSheet({ range, draft, copy, styles, placeholderColor, onChange, onApply, onClear }) {
+function RangeSheet({ range, draft, copy, styles, palette, placeholderColor, onChange, onApply, onClear }) {
   return <View style={styles.sheetStack}>
     {range.relative ? <View style={styles.field}>
       <Text style={styles.fieldLabel}>{copy.within}</Text>
@@ -1112,17 +1093,8 @@ function RangeSheet({ range, draft, copy, styles, placeholderColor, onChange, on
         placeholder="7"
         placeholderTextColor={placeholderColor}
         style={styles.input} />
-      <View style={styles.segments}>
-        {(range.units || []).map((unit) => <Pressable
-          key={unit.value}
-          accessibilityRole="button"
-          accessibilityLabel={unit.label}
-          accessibilityState={{ selected: draft.unit === unit.value }}
-          onPress={() => onChange('unit', unit.value)}
-          style={({ pressed }) => [styles.segment, draft.unit === unit.value && styles.segmentSelected, pressed && styles.pressed]}>
-          <Text style={[styles.segmentText, draft.unit === unit.value && styles.segmentTextSelected]}>{unit.label}</Text>
-        </Pressable>)}
-      </View>
+      <ChoiceSegments label={range.label} options={range.units || []} value={draft.unit}
+        onChange={value => onChange('unit', value)} palette={palette} />
     </View> : null}
 
     <View style={styles.field}>
@@ -1269,11 +1241,6 @@ function createStyles(colors, compact) {
     check: { color: colors.accentText, fontSize: 14, fontWeight: '700' },
     clearAll: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: colors.border },
     clearAllText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
-    segments: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-    segment: { minHeight: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: colors.surfaceStrong },
-    segmentSelected: { backgroundColor: colors.accentStrong },
-    segmentText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
-    segmentTextSelected: { color: colors.accentText },
     field: { gap: 6 },
     fieldLabel: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
     input: {

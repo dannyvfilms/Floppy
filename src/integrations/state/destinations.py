@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 from cryptography.fernet import InvalidToken
+from django.utils.translation import gettext
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -206,7 +207,7 @@ class PushDestination:
             return back
         existing = self.account_for(request.user)
         if existing is not None and existing.is_connected:
-            messages.error(request, f"{self.label} is already connected.")
+            messages.error(request, gettext("%(value_1)s is already connected.") % {"value_1": self.label})
             return back
         try:
             flow = self.api.start_device_flow(client_id)
@@ -235,7 +236,7 @@ class PushDestination:
             return JsonResponse({"state": "idle"})
         if account.device_expires_at and account.device_expires_at <= timezone.now():
             self._clear_device_flow(account)
-            messages.error(request, "The code expired. Start again.")
+            messages.error(request, gettext("The code expired. Start again."))
             return JsonResponse({"state": "failed"})
         pace = max(account.device_interval, MIN_POLL_SECONDS)
         if not cache.add(f"{self.slug}_poll:{request.user.pk}", 1, timeout=pace - 1):
@@ -251,7 +252,7 @@ class PushDestination:
             self._finish_connection(request.user, account, payload)
             messages.success(
                 request,
-                f"{self.label} connected. Choose what Floppy sends to it.",
+                gettext("%(value_1)s connected. Choose what Floppy sends to it.") % {"value_1": self.label},
             )
             return JsonResponse({"state": "approved"})
         if state == "failed":
@@ -282,7 +283,7 @@ class PushDestination:
                 self.binding_for(account) if account and account.is_connected else None
             )
             if binding is None:
-                messages.error(request, f"Connect your {self.label} account first.")
+                messages.error(request, gettext("Connect your %(value_1)s account first.") % {"value_1": self.label})
                 return back
             capabilities = [
                 capability
@@ -304,7 +305,7 @@ class PushDestination:
             schedule = request.POST.get("schedule", "")
             if schedule in SyncDeliverySchedule.values:
                 outbound.set_delivery_schedule(binding, schedule)
-        messages.success(request, f"Updated {self.label} sync.")
+        messages.success(request, gettext("Updated %(value_1)s sync.") % {"value_1": self.label})
         return back
 
     def disconnect(self, request):
@@ -335,9 +336,9 @@ class PushDestination:
             except AdapterError:
                 messages.warning(
                     request,
-                    f"Disconnected locally. {self.label} could not confirm the logout.",
+                    gettext("Disconnected locally. %(value_1)s could not confirm the logout.") % {"value_1": self.label},
                 )
-        messages.success(request, f"{self.label} disconnected.")
+        messages.success(request, gettext("%(value_1)s disconnected.") % {"value_1": self.label})
         return redirect(self.page_url("connection"))
 
     def export_library(self, request):
@@ -353,12 +354,12 @@ class PushDestination:
         ).exists():
             messages.error(
                 request,
-                f"Switch on {self.label} sync before sending your library.",
+                gettext("Switch on %(value_1)s sync before sending your library.") % {"value_1": self.label},
             )
             return back
         getattr(tasks, self.export_task).delay(request.user.pk)
         messages.success(
             request,
-            f"Sending queued. Results will appear under {self.label}.",
+            gettext("Sending queued. Results will appear under %(value_1)s.") % {"value_1": self.label},
         )
         return back

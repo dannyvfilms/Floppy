@@ -1,3 +1,4 @@
+import { uiLabels, uiMessage, uiText } from './uiText';
 import { actionIcons } from './actionIcons';
 import { Button } from './Button';
 import { Icon } from './Icon';
@@ -31,11 +32,11 @@ const CHEVRON_DOWN = {
   children: [{ tag: 'path', attrs: { d: 'm6 9 6 6 6-6' }, children: [] }],
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   placeholder: 'Select an option',
   close: 'Close options',
   closeAction: 'Close',
-};
+});
 
 /**
  * Shared preference dropdown. The caller owns the value and receives the same
@@ -71,9 +72,9 @@ export function SelectField({
   // behind a search field. Choosing one sets the field to that actual value;
   // the expansion row itself is never a value. Other selects are unchanged.
   customOptions = [],
-  customLabel = 'More…',
-  searchPlaceholder = 'Search',
-  emptyLabel = 'No results',
+  customLabel = uiText('More…'),
+  searchPlaceholder = uiText('Search'),
+  emptyLabel = uiText('No results'),
   // Drawn in the icon slot of a row that has no `icon` while a peer row has one (identity-logo selectors).
   fallbackIcon,
 }) {
@@ -135,35 +136,23 @@ export function SelectField({
   return <View style={styles.field} testID={testID}>
     {!labelHidden && <Text nativeID={labelId} style={[styles.label, { color: colors.textMuted }, colors.preferenceCards && { fontSize: 14, lineHeight: 19 }, labelStyle]}>{label}</Text>}
     {help ? <Text style={[styles.help, { color: colors.textMuted }]}>{help}</Text> : null}
-    <Pressable ref={trigger}
-      accessibilityRole="button"
+    <Button buttonRef={trigger} selectTrigger={{ filter, invalid: Boolean(error), triggerStyle }}
+      palette={colors} tone="surface" expanded={open}
       accessibilityLabel={triggerLabel}
-      accessibilityState={{ expanded: open, disabled }}
-      accessibilityHint={labelHidden ? undefined : `Opens ${label} choices`}
+      accessibilityHint={labelHidden ? undefined : uiMessage("Opens %(value_1)s choices", label)}
       disabled={disabled}
       onPress={() => {
         if (popover && trigger.current?.measureInWindow) {
           trigger.current.measureInWindow((x, y, width, height) => { setAnchor({ x, y, width, height }); setOpen(true); });
         } else { setAnchor(null); setOpen(true); }
-      }}
-      style={({ pressed }) => [
-        styles.trigger,
-        filter && styles.filterTrigger,
-        {
-          backgroundColor: filter ? colors.surfaceStrong : colors.surface,
-          borderColor: error ? colors.danger : colors.fieldBorder || colors.border,
-          opacity: disabled ? 0.5 : 1,
-        },
-        pressed && !disabled && { backgroundColor: filter ? colors.surfaceMuted : colors.surfaceStrong },
-        triggerStyle,
-      ]}>
+      }}>
       {filter && leadingIcon ? <View style={styles.filterIcon}>{leadingIcon}</View> : null}
       <Text numberOfLines={colors.preferenceCards ? undefined : 1} style={[styles.triggerText, { color: filter ? colors.text : colors.textSecondary }, colors.preferenceCards && { lineHeight: 20, textAlign: 'center' }, triggerTextStyle]}>{displayValue ?? (selectedLabel || placeholder)}</Text>
       {indicator || (filter ? <View style={styles.filterChevron}><Icon spec={CHEVRON_DOWN} color={colors.textMuted} size={16} /></View>
         : iconChevron
           ? <View style={styles.chevron}><Icon spec={actionIcons.chevronDown} color={colors.textMuted} size={16} style={{ color: colors.textMuted, fontSize: 14 }}>{'▾'}</Icon></View>
           : <Text style={[styles.chevron, { color: colors.textMuted }]}>▾</Text>)}
-    </Pressable>
+    </Button>
     {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
     {/* A long list needs the menu's second level and search field, so such a field always uses the menu. */}
     {popover || hasCustom ? <DropdownMenu open={open} anchor={anchor} closeLabel={defaultLabels.close}
@@ -200,21 +189,68 @@ export function SelectField({
   </View>;
 }
 
+// A short, mutually exclusive choice stays visible in the filter sheet.
+export function ChoiceSegments({ label, options = [], value, onChange, palette }) {
+  return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.segments}>
+    {options.map(option => {
+      const checked = option.value === value;
+      return <Pressable key={option.value} accessibilityRole="radio"
+        accessibilityLabel={option.accessibilityLabel || option.label}
+        accessibilityState={{ checked, disabled: !!option.disabled }} aria-checked={checked}
+        disabled={option.disabled} onPress={() => onChange(option.value)}
+        style={({ pressed, hovered, focused }) => [styles.segment, {
+          backgroundColor: checked ? palette.accentStrong : hovered ? palette.surfaceMuted : palette.surfaceStrong,
+          opacity: option.disabled ? 0.5 : pressed ? 0.7 : 1,
+        }, focused && palette.focusStyle]}>
+        <Text style={[styles.segmentText, { color: checked ? palette.accentText : palette.textSecondary },
+          checked && styles.segmentChecked]}>{option.label}</Text>
+      </Pressable>;
+    })}
+  </View>;
+}
+
+// A single, independent value. When a form field already labels the row,
+// display its yes/no value but keep the field name on the accessible control.
+export function CheckboxField({ label, valueLabel, help, value, disabled = false, onChange, palette }) {
+  const checked = Boolean(value);
+  const accent = palette.accent || palette.accentStrong;
+  return <Pressable accessibilityRole="checkbox" accessibilityLabel={label} aria-checked={checked}
+    accessibilityState={{ checked, disabled }} disabled={disabled} onPress={() => onChange?.(!checked)}
+    style={({ pressed, focused }) => [styles.checkbox, valueLabel ? [styles.checkboxField, {
+      borderColor: checked ? accent : palette.border,
+      backgroundColor: checked ? `${accent}22` : palette.surfaceStrong,
+    }] : styles.checkboxOption, { opacity: disabled ? 0.5 : pressed ? 0.7 : 1 }, focused && palette.focusStyle]}>
+    <View style={[styles.box, valueLabel && styles.fieldBox, {
+      borderColor: checked ? accent : palette.surfaceBorder || palette.border,
+      backgroundColor: checked ? accent : palette.surface,
+    }]}>
+      {checked ? <Text accessible={false} style={[styles.checkMark,
+        { color: palette.accentContrast || palette.accentText || palette.text }]}>✓</Text> : null}
+    </View>
+    <View style={styles.checkboxCopy}>
+      <Text style={[{ color: palette.textSecondary || palette.text, fontFamily: palette.fontFamily, fontSize: 14 },
+        valueLabel && styles.valueLabel]}>{valueLabel || label}</Text>
+      {help ? <Text style={[styles.help, { color: palette.textMuted }]}>{help}</Text> : null}
+    </View>
+  </Pressable>;
+}
+
 const styles = StyleSheet.create({
+  segments: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  segment: { minHeight: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
+  segmentText: { fontSize: 13, fontWeight: '600' },
+  segmentChecked: { textDecorationLine: 'underline' },
+  checkbox: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  checkboxField: { gap: 10, borderWidth: 1, borderRadius: 8, minHeight: 44, paddingHorizontal: 10 },
+  checkboxOption: { flex: 1 },
+  box: { width: 16, height: 16, borderRadius: 4, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  fieldBox: { width: 18, height: 18 },
+  checkMark: { fontSize: 12, fontWeight: '700' },
+  checkboxCopy: { flex: 1, gap: 2 },
+  valueLabel: { fontSize: 13, fontWeight: '600' },
   field: { gap: 4 },
   label: { fontSize: 12, fontWeight: '600' },
   help: { fontSize: 12, lineHeight: 17 },
-  trigger: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-  },
-  filterTrigger: { minHeight: 40, paddingLeft: 16, paddingRight: 40, borderRadius: 6 },
   filterIcon: { width: 16, height: 16, alignItems: 'center', justifyContent: 'center' },
   filterChevron: { position: 'absolute', right: 12 },
   triggerText: { flexShrink: 1, fontSize: 14 },

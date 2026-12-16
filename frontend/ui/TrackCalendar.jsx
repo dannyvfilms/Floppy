@@ -1,3 +1,4 @@
+import { uiText } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from './Icon';
@@ -53,8 +54,8 @@ export function TrackCalendar({ date, onSelect, palette, renderMonthYear, locale
         </Pressable>
         : <Text style={[styles.titleText, { color: palette.text }]}>{title}</Text>}
       <View style={styles.arrows}>
-        {arrow(-1, actionIcons.chevronLeft, 'Previous month')}
-        {arrow(1, actionIcons.chevronRight, 'Next month')}
+        {arrow(-1, actionIcons.chevronLeft, uiText('Previous month'))}
+        {arrow(1, actionIcons.chevronRight, uiText('Next month'))}
       </View>
     </View>
     {wheels && renderMonthYear ? <View style={styles.wheels}>

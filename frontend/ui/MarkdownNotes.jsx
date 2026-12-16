@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { applyMarkdownAction, normalizeSelection } from './markdown';
@@ -20,7 +21,7 @@ const DEFAULT_PALETTE = {
   codeBackground: '#1f2328',
 };
 
-const DEFAULT_LABELS = {
+const DEFAULT_LABELS = uiLabels({
   write: 'Write',
   preview: 'Preview',
   hint: 'Markdown supported',
@@ -37,7 +38,7 @@ const DEFAULT_LABELS = {
   italicPlaceholder: 'italic text',
   codePlaceholder: 'code',
   linkPlaceholder: 'link text',
-};
+});
 
 const TOOLBAR = [
   { action: 'heading', glyph: 'H', label: 'heading' },

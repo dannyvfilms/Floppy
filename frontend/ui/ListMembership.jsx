@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from './uiText';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Badge } from './Badge';
@@ -18,7 +19,7 @@ const FALLBACK_PALETTE = {
   backdrop: 'rgba(0, 0, 0, 0.6)',
 };
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   title: 'Members & visibility',
   close: 'Close',
   visibility: 'Visibility',
@@ -43,12 +44,12 @@ const defaultLabels = {
   sonarr: 'Sonarr',
   exportCsv: 'Export CSV',
   smart: 'Smart',
-};
+});
 
 const VISIBILITY_OPTIONS = [
-  { value: 'public', label: 'public' },
-  { value: 'unlisted', label: 'unlisted' },
-  { value: 'private', label: 'private' },
+  { value: 'public', label: uiText('public') },
+  { value: 'unlisted', label: uiText('unlisted') },
+  { value: 'private', label: uiText('private') },
 ];
 
 function mergePalette(palette) {

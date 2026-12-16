@@ -1,11 +1,12 @@
+import { uiLabels } from '../ui/uiText';
 import React, { useEffect, useState } from 'react';
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   copy: 'Copy',
   copied: 'Copied',
   traceback: 'Traceback',
   reportNote: 'Copy this block when opening a ticket so the traceback and request details are preserved.',
-};
+});
 
 /** Browser traceback panel. It reproduces the release server markup: a surface
  * card with the copy control in the header and a fixed-height, horizontally

@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { View } from 'react-native';
 import {
@@ -9,7 +10,7 @@ import {
 import { SettingsPage } from './SettingsView';
 
 export const settingsAdvancedCopy = {
-  title: 'Advanced',
+  title: uiText('Advanced'),
   copy: '',
 };
 

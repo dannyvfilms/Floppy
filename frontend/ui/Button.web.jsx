@@ -1,6 +1,19 @@
 import React from 'react';
+import { Button as SharedButton } from './Button.jsx';
 import { Icon } from './Icon';
 import { Spinner } from './Spinner';
+
+const disclosure = 'font-medium text-[var(--color-link)] hover:text-[var(--color-link-hover)] transition-colors cursor-pointer';
+const webPresentations = {
+  inlineLink: `inline whitespace-nowrap align-baseline ml-1 text-[13px] ${disclosure}`,
+  compactLink: `mt-2 inline-flex text-[13px] ${disclosure}`,
+  blockLink: `mt-2 inline-flex text-sm ${disclosure}`,
+  toolbarLink: 'ui-bulk-deselect',
+  status: 'media-quick-status-button',
+  grip: 'sidebar-drag-handle cursor-grab touch-none mr-2 text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]',
+  eye: 'p-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full transition duration-300 cursor-pointer',
+  eyeClosed: 'p-2 bg-gray-600 hover:bg-gray-500 text-white rounded-full transition duration-300 cursor-pointer',
+};
 
 function buttonClasses({ tone, small, auto, flat, danger, secondary }) {
   let classes = 'ui-button';
@@ -24,6 +37,7 @@ export function Button({
   small = false,
   auto = false,
   flat = false,
+  presentation,
   danger = false,
   secondary = false,
   href,
@@ -36,18 +50,26 @@ export function Button({
   width,
   size,
   accessibilityLabel,
+  accessibilityHint,
+  buttonRef,
   palette,
   icon,
   expanded,
+  selected,
+  selectTrigger,
   iconOnly = false,
   ...props
 }) {
+  // SelectField measures its trigger in window coordinates on all platforms.
+  // Keep the RNW ref and field layout, including the compact grouped variant.
+  if (selectTrigger) return <SharedButton {...{ buttonRef, selectTrigger, palette, disabled, busy, onPress,
+    expanded, accessibilityLabel, accessibilityHint }}>{children}</SharedButton>;
   const shared = width !== undefined || size !== undefined || onPress !== undefined || busy;
-  const className = buttonClasses({
+  const className = webPresentations[presentation] || buttonClasses({
     tone,
     small: shared ? size !== 'base' && size !== 'lg' : small,
     auto: shared ? width !== 'full' : auto,
-    flat,
+    flat: flat || presentation === 'form',
     danger,
     secondary,
   });
@@ -71,15 +93,20 @@ export function Button({
       // Mirror the native editor scale while retaining the browser theme and focus ring.
       ...(size === 'lg' ? { minHeight: 48, fontSize: '1rem', lineHeight: 1.5, padding: '0.625rem 1rem' } : {}),
       ...(tone === 'surface' && !iconOnly ? { borderColor: 'var(--color-surface-border)' } : {}),
+      ...(tone === 'ghost' && iconOnly ? { borderColor: 'transparent' } : {}),
       ...(palette?.radius ? { borderRadius: palette.radius } : {}),
     }
     : undefined;
   const common = {
+    ref: buttonRef,
     className: classes,
     style: sharedStyle,
     'aria-label': accessibilityLabel || (busy && typeof content === 'string' ? content : undefined),
     'aria-busy': busy || undefined,
     'aria-expanded': expanded,
+    'aria-pressed': selected,
+    role: selected === undefined ? undefined : 'button',
+    'aria-description': accessibilityHint,
     onClick,
     ...attrs,
     ...rest,

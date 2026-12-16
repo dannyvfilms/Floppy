@@ -11,6 +11,7 @@ import secrets
 from http import HTTPStatus
 from urllib.parse import urlsplit
 
+from django.utils.translation import gettext
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
 from django.core.cache import cache
@@ -67,7 +68,7 @@ def tautulli_connect(request):
     api_key = request.POST.get("api_key", "").strip()
     parts = urlsplit(base_url)
     if parts.scheme not in {"http", "https"} or not parts.netloc or not api_key:
-        messages.error(request, "A Tautulli URL (http or https) and API key are required.")
+        messages.error(request, gettext("A Tautulli URL (http or https) and API key are required."))
         return _redirect(request)
 
     client = TautulliClient(base_url, api_key)
@@ -81,8 +82,7 @@ def tautulli_connect(request):
     except TautulliError as error:
         messages.error(
             request,
-            f"{error} If Floppy runs in Docker, localhost is the Floppy container: "
-            "use the Tautulli service name or your server's network address.",
+            gettext("%(value_1)s If Floppy runs in Docker, localhost is the Floppy container: use the Tautulli service name or your server's network address.") % {"value_1": error},
         )
         return _redirect(request)
 
@@ -115,11 +115,11 @@ def tautulli_connect(request):
     account = _run_with_lock_retry("connect Tautulli", _connect)
     if account.tautulli_user_id:
         tasks.ensure_tautulli_schedule(request.user)
-        messages.success(request, "Connected Tautulli.")
+        messages.success(request, gettext("Connected Tautulli."))
     else:
         messages.success(
             request,
-            "Connected Tautulli. Now choose which Tautulli user is you.",
+            gettext("Connected Tautulli. Now choose which Tautulli user is you."),
         )
     return _redirect(request, connected_slug="tautulli")
 
@@ -134,10 +134,10 @@ def tautulli_user(request):
         None,
     )
     if chosen is None:
-        messages.error(request, "Choose a Tautulli user from the list.")
+        messages.error(request, gettext("Choose a Tautulli user from the list."))
         return _redirect(request)
     if account.tautulli_user_id == user_id:
-        messages.info(request, "That user is already selected.")
+        messages.info(request, gettext("That user is already selected."))
         return _redirect(request)
 
     account.tautulli_user_id = user_id
@@ -161,7 +161,7 @@ def tautulli_user(request):
     ):
         messages.success(
             request,
-            f"Importing the Tautulli history of {account.tautulli_username}.",
+            gettext("Importing the Tautulli history of %(value_1)s.") % {"value_1": account.tautulli_username},
         )
     return _redirect(request)
 
@@ -171,7 +171,7 @@ def import_tautulli(request):
     """Sync new history now, or rescan all of it."""
     account = _account(request)
     if not account or not account.tautulli_user_id:
-        messages.error(request, "Connect Tautulli and choose a user first.")
+        messages.error(request, gettext("Connect Tautulli and choose a user first."))
         return _redirect(request)
     full = request.POST.get("full") == "on"
     if (
@@ -183,7 +183,7 @@ def import_tautulli(request):
         )
         is not False
     ):
-        messages.info(request, "Tautulli import queued.")
+        messages.info(request, gettext("Tautulli import queued."))
     return _redirect(
         request,
         next_url=request.POST.get("next")
@@ -203,7 +203,7 @@ def tautulli_webhook_reset(request):
         )
         messages.success(
             request,
-            "New webhook URL created. Update it in Tautulli; the old one no longer works.",
+            gettext("New webhook URL created. Update it in Tautulli; the old one no longer works."),
         )
     return _redirect(request)
 
@@ -217,7 +217,7 @@ def tautulli_disconnect(request):
         TautulliAccount.objects.filter(user=request.user).delete()
 
     _run_with_lock_retry("disconnect Tautulli", _disconnect)
-    messages.info(request, "Disconnected Tautulli.")
+    messages.info(request, gettext("Disconnected Tautulli."))
     return _redirect(request)
 
 

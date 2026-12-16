@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from '../ui/uiText';
 import React from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
@@ -6,8 +7,8 @@ import { ReorderList } from '../ui/ReorderList';
 import { ToggleChip } from '../ui/ToggleChip';
 
 export const sidebarCopy = {
-  title: 'Sidebar',
-  description: 'Choose which media types appear and how they are ordered.',
+  title: uiText('Sidebar'),
+  description: uiText('Choose which media types appear and how they are ordered.'),
   typesTitle: 'Media Types',
   typesCopy: 'Control which media types are visible throughout the app (sidebar, search, calendar, notifications). Use the arrows to set their sidebar order.',
   discover: 'Discover',
@@ -18,11 +19,11 @@ function Row({ label, icon, enabled, onToggle, onUp, onDown, upDisabled, downDis
   return <View style={[styles.row, { backgroundColor: palette.surfaceStrong, borderRadius: drag ? 6 : palette.radius ?? 6 }]}>
     <View style={styles.label}>
       {handle || (onUp ? <View style={styles.arrows}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Move ${label} up`} disabled={upDisabled}
+        <Pressable accessibilityRole="button" accessibilityLabel={uiMessage("Move %(value_1)s up", label)} disabled={upDisabled}
           onPress={onUp} style={[styles.arrow, upDisabled && styles.dim]}>
           <Icon spec={arrows.up} color={palette.textMuted} size={16} />
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Move ${label} down`} disabled={downDisabled}
+        <Pressable accessibilityRole="button" accessibilityLabel={uiMessage("Move %(value_1)s down", label)} disabled={downDisabled}
           onPress={onDown} style={[styles.arrow, downDisabled && styles.dim]}>
           <Icon spec={arrows.down} color={palette.textMuted} size={16} />
         </Pressable>
@@ -68,7 +69,7 @@ export function SettingsSidebarView({
     {error ? <Text accessibilityRole="alert" style={[styles.copy, { color: palette.danger }]}>{error}</Text> : null}
     {success ? <Text role="status" style={[styles.copy, { color: palette.success }]}>{success}</Text> : null}
     <View style={styles.save}>
-      <Button label={saving ? 'Saving…' : copy.save} busy={saving} onPress={onSave} palette={buttonPalette} />
+      <Button label={saving ? uiText('Saving…') : copy.save} busy={saving} onPress={onSave} palette={buttonPalette} />
     </View>
   </View>;
 }

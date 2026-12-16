@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.utils.timesince import timesince
-from django.utils.translation import gettext, gettext_noop
+from django.utils.translation import gettext, gettext_noop, npgettext
 from django.views.decorators.http import require_GET, require_POST
 
 from app import config, statistics_cache, stats_cast_crew
@@ -148,9 +148,9 @@ STATISTICS_COMPARE_PREVIOUS_PERIOD = "previous_period"
 STATISTICS_COMPARE_LAST_YEAR = "last_year"
 STATISTICS_COMPARE_NONE = "none"
 STATISTICS_COMPARE_LABELS = {
-    STATISTICS_COMPARE_PREVIOUS_PERIOD: "Previous period",
-    STATISTICS_COMPARE_LAST_YEAR: "Last year",
-    STATISTICS_COMPARE_NONE: "No comparison",
+    STATISTICS_COMPARE_PREVIOUS_PERIOD: gettext_noop("Previous period"),
+    STATISTICS_COMPARE_LAST_YEAR: gettext_noop("Last year"),
+    STATISTICS_COMPARE_NONE: gettext_noop("No comparison"),
 }
 STATISTICS_CARD_LAST_YEAR_LABELS = {
     "This Year": gettext_noop("last year"),
@@ -226,6 +226,15 @@ def _statistics_activity_period_label(range_name, compare_mode):
     if compare_mode != STATISTICS_COMPARE_PREVIOUS_PERIOD:
         return gettext(STATISTICS_COMPARE_LABELS[compare_mode]).lower()
     if range_name and range_name.lower().startswith("last "):
+        previous = {
+            "Last 7 Days": gettext("previous 7 days"),
+            "Last 30 Days": gettext("previous 30 days"),
+            "Last 90 Days": gettext("previous 90 days"),
+            "Last 6 Months": gettext("previous 6 months"),
+            "Last 12 Months": gettext("previous 12 months"),
+        }
+        if range_name in previous:
+            return previous[range_name]
         return gettext("previous %(period)s") % {"period": range_name[5:].lower()}
     return {
         "Today": gettext("yesterday"),
@@ -518,6 +527,7 @@ def _statistics_comparison(badge_data, period_label):
 
 def _statistics_summary_model(media_type, row, comparison, period_label):
     total_minutes = float(row.get("total_minutes") or 0)
+    type_label = STATISTICS_TYPE_LABELS.get(media_type, "titles")
     start = row.get("longest_streak_start")
     end = row.get("longest_streak_end")
     streak_dates = ""
@@ -549,8 +559,10 @@ def _statistics_summary_model(media_type, row, comparison, period_label):
         "longestStreak": row.get("longest_streak", 0),
         "longestStreakStart": start or "",
         "longestStreakDates": streak_dates,
-        "typeLabel": STATISTICS_TYPE_LABELS.get(media_type, "titles"),
-        "typeFlavor": STATISTICS_TYPE_FLAVORS.get(media_type, "stories, ideas, and worlds"),
+        "typeLabel": npgettext(
+            "statistics total", type_label.removesuffix("s"), type_label, row.get("total", 0),
+        ),
+        "typeFlavor": gettext(STATISTICS_TYPE_FLAVORS.get(media_type, "stories, ideas, and worlds")),
         "comparison": _statistics_comparison(comparison, period_label),
     }
 
@@ -645,15 +657,17 @@ def _statistics_heatmap_model(activity_data, media_type):
             })
         weeks.append({"days": days})
     months = [
-        {"label": label, "span": span}
+        {"label": app_tags.month_abbreviation(label), "span": span}
         for label, span in activity_data.get("months", [])
         if label
     ]
     return {
         "weeks": weeks,
         "monthLabels": months,
-        "weekdayLabels": activity_data.get("weekday_labels") or [
-            "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"
+        "weekdayLabels": [
+            gettext(day) for day in (
+                activity_data.get("weekday_labels") or ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+            )
         ],
     }
 
@@ -707,7 +721,7 @@ def _build_statistics_react_props(user, context, statistics_data):
             matrix = [[0 for _ in range(24)] for _ in range(7)]
         return {
             "matrix": matrix,
-            "weekdayLabels": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+            "weekdayLabels": [gettext(day) for day in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")],
         }
 
     def chart_model(media_type=None):
@@ -858,7 +872,7 @@ def _statistics_comparison_section(user, context, statistics_data):
         copy = gettext("Hours in this range. Choose a period to compare.")
     else:
         copy = gettext("Hours in this range compared with %(period)s.") % {
-            "period": comparison_label.lower(),
+            "period": gettext(comparison_label).lower(),
         }
     return {
         "title": gettext("Comparison"),

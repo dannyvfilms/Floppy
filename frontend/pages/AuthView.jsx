@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import {
@@ -13,16 +14,16 @@ import { AuthEntrance } from '../auth/AuthEntrance';
 
 const authModes = {
   login: {
-    title: 'Sign In',
-    copy: 'Credentials go straight to your Floppy server. This device keeps only the server session in secure storage.',
+    title: uiText('Sign In'),
+    copy: uiText('Credentials go straight to your Floppy server. This device keeps only the server session in secure storage.'),
   },
   signup: {
-    title: 'Create Account',
-    copy: 'Create an account on this Floppy server. Your tracking data stays on the server.',
+    title: uiText('Create Account'),
+    copy: uiText('Create an account on this Floppy server. Your tracking data stays on the server.'),
   },
   recovery: {
-    title: 'Recover Password',
-    copy: 'Enter your username to start password recovery for this server.',
+    title: uiText('Recover Password'),
+    copy: uiText('Enter your username to start password recovery for this server.'),
   },
 };
 

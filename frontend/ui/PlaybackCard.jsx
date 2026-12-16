@@ -1,3 +1,4 @@
+import { uiLabels } from './uiText';
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button } from './Button';
@@ -6,7 +7,7 @@ import { IconButton } from './IconButton';
 import { MediaCard } from './MediaCard';
 import { RailTitle } from './RailTitle';
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   nowPlaying: 'Now Playing',
   playing: 'Playing',
   paused: 'Paused',
@@ -21,7 +22,7 @@ const defaultLabels = {
   session: 'Check-in running',
   pausedState: 'Check-in paused',
   elapsed: 'elapsed',
-};
+});
 
 const fallbackPalette = {
   surface: '#27272a',

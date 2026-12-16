@@ -1,3 +1,4 @@
+import { uiText } from '../ui/uiText';
 import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../ui/Button';
@@ -10,11 +11,11 @@ import { CollectionBrowser } from '../ui/CollectionBrowser';
 // adapter never has to duplicate presentation.
 
 export const collectionLabels = {
-  title: 'Collection',
-  subtitle: 'Every copy you own, grouped and labelled',
-  loading: 'Loading collection…',
-  retry: 'Try again',
-  error: 'The collection could not be loaded.',
+  title: uiText('Collection'),
+  subtitle: uiText('Every copy you own, grouped and labelled'),
+  loading: uiText('Loading collection…'),
+  retry: uiText('Try again'),
+  error: uiText('The collection could not be loaded.'),
   notice: '',
 };
 

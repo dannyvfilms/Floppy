@@ -1,3 +1,4 @@
+import { uiLabels, uiText } from '../ui/uiText';
 import React, { useEffect, useState } from 'react';
 import {
   Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View,
@@ -41,49 +42,49 @@ const defaultButtonPalette = {
 
 const defaultCacheCopy = {
   search: {
-    title: 'Clear Search Cache?',
-    message: 'This is the one shared cache here. Clearing it affects every user on this Floppy instance, not just you.',
+    title: uiText('Clear Search Cache?'),
+    message: uiText('This is the one shared cache here. Clearing it affects every user on this Floppy instance, not just you.'),
     warning: 'No data is lost. The next search anyone makes will be a bit slower while it re-fetches from TMDB, TVDB, and the other providers.',
   },
   history: {
-    title: 'Clear History Cache?',
-    message: 'Only affects your own account. Your watch history itself is not touched. This only clears the cached, day-by-day rendering of it.',
+    title: uiText('Clear History Cache?'),
+    message: uiText('Only affects your own account. Your watch history itself is not touched. This only clears the cached, day-by-day rendering of it.'),
     warning: 'The History page will rebuild itself the next time you open it, which may take a moment the first time.',
   },
   statistics: {
-    title: 'Clear Statistics Cache?',
-    message: 'Only affects your own account. No underlying data is touched, only the cached charts and totals.',
+    title: uiText('Clear Statistics Cache?'),
+    message: uiText('Only affects your own account. No underlying data is touched, only the cached charts and totals.'),
     warning: 'Statistics rebuild in the background rather than on your next page load. Expect placeholder values for a bit until that finishes.',
   },
   discover: {
-    title: 'Clear Discover Cache?',
-    message: 'Only affects your own account. Your recommendation rows and taste profile get recomputed from scratch.',
+    title: uiText('Clear Discover Cache?'),
+    message: uiText('Only affects your own account. Your recommendation rows and taste profile get recomputed from scratch.'),
     warning: 'Rows may look different or take a moment to repopulate. Shared provider data other users draw on is not affected.',
   },
   all: {
-    title: 'Clear All Caches?',
-    message: 'This runs all four clears at once: Search (instance-wide) plus your History, Statistics, and Discover caches.',
+    title: uiText('Clear All Caches?'),
+    message: uiText('This runs all four clears at once: Search (instance-wide) plus your History, Statistics, and Discover caches.'),
     warning: 'Search results go stale for every user until re-fetched. History and Discover rebuild as you browse, and Statistics shows placeholders until a background task finishes. No watch history, ratings, lists, or tracked media is deleted.',
   },
 };
 
 const defaultCacheRows = [
-  { key: 'search', title: 'Search Cache', description: 'Provider search results (shared instance-wide)' },
-  { key: 'history', title: 'History Cache', description: 'Your cached History page (just you)' },
-  { key: 'statistics', title: 'Statistics Cache', description: 'Your cached Statistics page (just you)' },
-  { key: 'discover', title: 'Discover Cache', description: 'Your recommendation rows & taste profile (just you)' },
+  { key: 'search', title: uiText('Search Cache'), description: uiText('Provider search results (shared instance-wide)') },
+  { key: 'history', title: uiText('History Cache'), description: uiText('Your cached History page (just you)') },
+  { key: 'statistics', title: uiText('Statistics Cache'), description: uiText('Your cached Statistics page (just you)') },
+  { key: 'discover', title: uiText('Discover Cache'), description: uiText('Your recommendation rows & taste profile (just you)') },
 ];
 
 const defaultCacheConfirms = Object.fromEntries(
   Object.entries(defaultCacheCopy).map(([key, value]) => [key, {
     ...value,
     confirmLabel: key === 'all'
-      ? 'Clear All Caches'
+      ? uiText('Clear All Caches')
       : `Clear ${key.charAt(0).toUpperCase()}${key.slice(1)} Cache`,
   }]),
 );
 
-const defaultLabels = {
+const defaultLabels = uiLabels({
   working: 'Working…',
   logs: {
     title: 'Logs & Bug Reports',
@@ -166,7 +167,7 @@ const defaultLabels = {
       '• The private application hop remains internal and is not changed by this setting.',
     ],
   },
-};
+});
 
 function format(template, values) {
   return String(template || '').replace(/\{(\w+)\}/g, (match, key) =>

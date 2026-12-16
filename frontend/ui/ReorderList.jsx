@@ -1,3 +1,4 @@
+import { uiMessage, uiText } from './uiText';
 import React, { useMemo, useRef, useState } from 'react';
 import { PanResponder, StyleSheet, View } from 'react-native';
 import { Icon } from './Icon';
@@ -34,8 +35,8 @@ function ReorderRow({ children, label, index, count, positions, onMove, icon, pa
     }
   };
   const handle = <View {...responder.panHandlers} hitSlop={8}
-    accessible accessibilityRole="adjustable" accessibilityLabel={`Reorder ${label}`}
-    accessibilityHint="Drag to reorder, use the move up and move down accessibility actions, or press the up and down arrow keys."
+    accessible accessibilityRole="adjustable" accessibilityLabel={uiMessage("Reorder %(value_1)s", label)}
+    accessibilityHint={uiText("Drag to reorder, use the move up and move down accessibility actions, or press the up and down arrow keys.")}
     accessibilityState={{ disabled }}
     accessibilityValue={{ min: 1, max: count, now: index + 1 }}
     aria-valuemin={1} aria-valuemax={count} aria-valuenow={index + 1}
@@ -49,8 +50,8 @@ function ReorderRow({ children, label, index, count, positions, onMove, icon, pa
       move(index + (key === 'ArrowUp' ? -1 : 1));
     }}
     accessibilityActions={disabled ? [] : [
-      ...(index > 0 ? [{ name: 'decrement', label: 'Move up' }] : []),
-      ...(index < count - 1 ? [{ name: 'increment', label: 'Move down' }] : []),
+      ...(index > 0 ? [{ name: 'decrement', label: uiText('Move up') }] : []),
+      ...(index < count - 1 ? [{ name: 'increment', label: uiText('Move down') }] : []),
     ]}
     onAccessibilityAction={event => {
       if (disabled) return;

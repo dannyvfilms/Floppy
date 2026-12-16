@@ -94,7 +94,7 @@ def song_track_form(context, album, track, music):
             else ""
         )
         swap = "outerHTML"
-        title = str(gettext("Track Episode"))
+        title = str(pgettext("podcast", "Track Episode"))
         date_label = str(gettext("Play Date"))
         submit_label = str(gettext("Add play"))
         suggestion = _iso_date(getattr(track, "published", None))
