@@ -5,9 +5,9 @@ See docs/integrations/youtube-history.md.
 
 import logging
 
-from django.utils.translation import gettext
 from django.contrib import messages
 from django.urls import reverse
+from django.utils.translation import gettext
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_POST
 

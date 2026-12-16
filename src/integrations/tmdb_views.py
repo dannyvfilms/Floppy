@@ -4,7 +4,6 @@ import secrets
 from http import HTTPStatus
 from urllib.parse import urlencode
 
-from django.utils.translation import gettext
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
@@ -15,6 +14,7 @@ from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_POST
 
 from integrations import pending_auth

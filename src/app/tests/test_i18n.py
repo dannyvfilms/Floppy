@@ -304,7 +304,7 @@ class RussianPresentationTests(SimpleTestCase):
         with translation.override("ru"):
             self.assertEqual(media_type_readable_plural(MediaTypes.TV), "Сериалы")
             self.assertEqual(media_type_readable_plural(MediaTypes.SEASON), "Сезоны")
-            self.assertEqual(media_status_readable(Status.PLANNING), "В планах")
+            self.assertEqual(media_status_readable(Status.PLANNING), "В планах")  # noqa: RUF001 — expected Cyrillic text
             self.assertEqual(translation.gettext("Track Episode"), "Отметить серию")
             self.assertEqual(translation.pgettext("podcast", "Track Episode"), "Отметить выпуск")
             self.assertEqual(translation.pgettext("confirmation instruction", "Type"), "Введите")
@@ -330,4 +330,4 @@ class RussianPreferencesTests(TestCase):
             re.search(r"const newcatalog = (\{.*?\});", catalog.text, re.DOTALL)[1],
         )
         self.assertEqual(messages["Today"], "Сегодня")
-        self.assertEqual(messages["All Types"], "Все типы")
+        self.assertEqual(messages["All Types"], "Все типы")  # noqa: RUF001 — expected Cyrillic text

@@ -9,13 +9,13 @@ import json
 import secrets
 from urllib.parse import urlencode
 
-from django.utils.translation import gettext
 from django.contrib import messages
 from django.core import signing
 from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from kombu.exceptions import OperationalError as BrokerOperationalError
 

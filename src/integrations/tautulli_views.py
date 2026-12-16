@@ -11,13 +11,13 @@ import secrets
 from http import HTTPStatus
 from urllib.parse import urlsplit
 
-from django.utils.translation import gettext
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
 from django.core.cache import cache
 from django.http import HttpResponse
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 

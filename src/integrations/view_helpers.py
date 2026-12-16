@@ -9,7 +9,6 @@ A helper used by one subject stays in that subject's views module.
 import logging
 from http import HTTPStatus
 
-from django.utils.translation import gettext
 from django.conf import settings
 from django.contrib import messages
 from django.db import transaction
@@ -17,6 +16,7 @@ from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.urls import reverse
+from django.utils.translation import gettext
 
 from app import helpers as app_helpers
 from app.db_retry import run_retryable_db_operation

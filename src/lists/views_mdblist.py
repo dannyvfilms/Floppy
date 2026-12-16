@@ -8,12 +8,12 @@ registers a per-user recurring sync via django-celery-beat.
 import json
 import logging
 
-from django.utils.translation import gettext
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.shortcuts import redirect
 from django.utils import timezone
+from django.utils.translation import gettext
 from django.views.decorators.http import require_POST
 
 from integrations.imports import helpers as import_helpers
