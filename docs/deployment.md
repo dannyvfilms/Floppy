@@ -1295,9 +1295,37 @@ integrations with an identity provider such as Authelia:
   /api/  /webhook/  /health/  /static/  /accounts/oidc/  /serviceworker.js
   ```
 
-  Also exempt any public list, RSS or share paths you rely on. If everyone who
+  Also exempt the paths shared lists need (next section). If everyone who
   reaches Floppy is already trusted, turning registration off after creating
   the accounts is often enough without forward auth.
+
+### Sharing lists through an access gateway
+
+If you put Cloudflare Zero Trust (Access), Authelia forward auth or similar in
+front of Floppy and want only shared lists to be public, allow these paths
+without sign-in. Allowing only `/list/` serves the page without its CSS,
+scripts or cover art:
+
+| Path | What it serves |
+|---|---|
+| `/list/` | The list page and its `/rss` and `/json` feeds |
+| `/static/` | CSS, JavaScript, icons and the logo |
+| `/jsi18n/` | Translation script loaded in the page head |
+| `/image-cache/` | Cached cover art |
+| `/covers/` | Covers uploaded to this server |
+| `/serviceworker.js` | Service worker |
+
+Print the current list from your own install, so it matches the version you run:
+
+```bash
+docker exec floppy python manage.py floppy_public_paths
+```
+
+In Cloudflare, add one Access application per path (or a single application
+with several paths) with a **Bypass** policy for **Everyone**, and keep your
+sign-in policy on the rest of the hostname. Only lists whose visibility is
+public or link-shared are readable this way; Floppy still checks that on every
+request.
 
 ## Troubleshooting: I updated and my login is gone
 
