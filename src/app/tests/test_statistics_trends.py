@@ -160,6 +160,7 @@ class MediaStoryCase(SimpleTestCase):
                 return_value={},
             ),
             patch("app.statistics_trends._read_video_playback", return_value={}),
+            patch("app.statistics_trends._read_video_topics", return_value={}),
             patch("app.statistics_trends._read_album_years", return_value={}),
             patch("app.statistics_trends._read_artist_countries", return_value={}),
             patch("app.statistics_trends.attach_list_art", lambda days: None),

@@ -55,6 +55,7 @@ stripped. Last.fm is the only family below without a `_FILE` input.
 | BoardGameGeek | `BGG_API_TOKEN` | `BGG_API_TOKEN_FILE` | non-empty shared token |
 | Hardcover | `HARDCOVER_API` | `HARDCOVER_API_FILE` | empty (metered per account, so no shared default; see #1025) |
 | Google Books | `GOOGLE_BOOKS_API_KEY` | `GOOGLE_BOOKS_API_KEY_FILE` | empty |
+| YouTube | `YOUTUBE_API_KEY` | `YOUTUBE_API_KEY_FILE` | empty |
 | Comic Vine | `COMICVINE_API` | `COMICVINE_API_FILE` | non-empty shared key |
 | Grand Comics Database | `GCD_USERNAME` | `GCD_USERNAME_FILE` | empty (account login; anonymous is 30 requests/hour) |
 | Grand Comics Database | `GCD_PASSWORD` | `GCD_PASSWORD_FILE` | empty; operator/user supplied |
@@ -127,6 +128,7 @@ the later resolver and direct-read contract test must preserve.
 | `BGG_API_TOKEN` | `app.providers.bgg.search`, `._fetch_thumbnails`, `.boardgame`; `app.discover.provider_candidates._bgg_hot_candidates` | BGG bearer header for metadata and Discover |
 | `HARDCOVER_API` | `app.providers.hardcover._authorization_header` | normalized Hardcover authorization header used by provider calls |
 | `GOOGLE_BOOKS_API_KEY` | `app.providers.googlebooks.search`, `.book` | Google Books `key` request parameter for book search and volume metadata |
+| `YOUTUBE_API_KEY` | `app.services.youtube_api.refresh_for_user` | YouTube Data API `key` request parameter for video topics and languages |
 | `COMICVINE_API` | `app.providers.comicvine.search`, `.comic`, `.get_volume_issues`, `.get_publisher_comics`, `.search_issues`, `.comic_issue`, `.issue`, `.person_profile`; `app.discover.provider_candidates._comicvine_volume_candidates`, `._comicvine_coming_soon_volume_candidates` | Comic Vine API parameter for metadata, people, issue, and Discover requests |
 | `LASTFM_API_KEY` | `integrations.lastfm_api._make_api_request`; `app.discover.provider_candidates._lastfm_top_tracks_candidates` | Last.fm integration calls and Discover top tracks; configured-state check is part of each symbol |
 | `TRAKT_API` | `app.providers.trakt.is_configured`, `._headers`; `app.discover.providers.trakt_adapter.TraktDiscoverAdapter._cache_request`; `integrations.views.trakt_oauth`; `integrations.imports.trakt.handle_oauth_callback`, `.get_username_from_oauth`, `.get_access_token`, `.TraktImporter._make_api_request`; `lists.imports.trakt._make_trakt_request`; `users.views.import_data`; `users.onboarding_views.onboarding_service_setup` | instance Trakt configured state, metadata/Discover headers, OAuth start/exchange/refresh, profile/list imports, and UI inference |

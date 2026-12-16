@@ -34,7 +34,7 @@ from django.utils.translation import gettext, ngettext
 from app import media_concepts
 from app.history_artwork import attach_list_art
 from app.models import MediaTypes, VideoPlay
-from app.services import youtube_game_inference
+from app.services import youtube_api, youtube_game_inference
 from app.statistics_baselines import (
     baseline_sets,
     combine_scores,
@@ -800,6 +800,11 @@ def _name_list(value):
     return names
 
 
+def _read_video_topics(item_ids):
+    """Return ``{item id: [topic labels]}`` from YouTube API data still in date."""
+    return youtube_api.fresh_topics(list(item_ids))
+
+
 def _read_video_playback(user_id, item_ids):
     """Count how each video's plays were timed: observed, reported or estimated.
 
@@ -913,6 +918,9 @@ def _enrich_activities(user, period_buckets):
         if video_ids and user is not None
         else {}
     )
+    video_topics = (
+        _read_video_topics(video_ids) if video_ids and user is not None else {}
+    )
     video_playback = (
         _read_video_playback(user.pk, video_ids)
         if video_ids and user is not None
@@ -1023,6 +1031,14 @@ def _enrich_activities(user, period_buckets):
                     authors.get(item["id"], []) if kind in READING_KINDS else []
                 )
                 row["keywords"] = _name_list(item.get("provider_keywords"))
+                # A video's own YouTube topics read like its keywords. They
+                # are added only for a video, deduplicated by case.
+                known = {name.casefold() for name in row["keywords"]}
+                row["keywords"] += [
+                    label
+                    for label in video_topics.get(item["id"], [])
+                    if label.casefold() not in known
+                ]
                 row["franchises"] = _franchise_names(item) or video_games.get(
                     item["id"], []
                 )

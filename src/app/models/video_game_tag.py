@@ -64,6 +64,29 @@ class VideoGameTag(models.Model):
         return f"{self.item_id}: {self.status} {self.game_title}"
 
 
+class YouTubeApiMetadata(models.Model):
+    """What the official YouTube Data API says about a video, when a key is set.
+
+    Kept apart from the watch-page fields because YouTube's developer policies
+    limit how long API data may be stored: ``fetched_at`` is refreshed within
+    20 days or the row is deleted after 30 (app.services.youtube_api). Topics
+    are the video's own; a channel's topics are never copied onto its videos.
+    """
+
+    item = models.OneToOneField(
+        Item, on_delete=models.CASCADE, related_name="youtube_api_metadata"
+    )
+    # One entry per topic: its label and its Wikipedia URL.
+    topics = models.JSONField(default=list, blank=True)
+    default_language = models.CharField(max_length=16, blank=True, default="")
+    default_audio_language = models.CharField(max_length=16, blank=True, default="")
+    fetched_at = models.DateTimeField(db_index=True)
+
+    def __str__(self):
+        """Return the item and its topic count."""
+        return f"{self.item_id}: {len(self.topics)} topics"
+
+
 class VideoGameLink(models.Model):
     """A viewer's own choice of game for a video, over what YouTube's tag suggests.
 
