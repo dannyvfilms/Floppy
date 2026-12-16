@@ -197,6 +197,8 @@ Native screen adapters omit empty headers and read heading/section colors at ren
   selection semantics for custom fields, sort order and filters. `GroupedSwitchRow`
   accepts compact labels and accessibility hints in `ToggleChip`. The measured
   `Button` trigger preserves the selection anchor, checked state and keyboard focus.
+- `BulkActionBar` reports the number of selected items with the full plural
+  message. Chromium tests check the English singular and three Russian forms.
 - `TextField` owns list search in the home screen editor, the global search
   field and the device, phrase and colour inputs. The editor cancels any
   pending close before scheduling a new one when focus moves through a menu.

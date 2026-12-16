@@ -14462,3 +14462,11 @@ msgid_plural "titles"
 msgstr[0] "запись"
 msgstr[1] "записи"
 msgstr[2] "записей"
+
+#: ../frontend/ui/BulkActionBar.native.jsx ../frontend/ui/BulkActionBar.web.jsx
+#, python-format
+msgid "%(count)s item selected"
+msgid_plural "%(count)s items selected"
+msgstr[0] "Выбрана %(count)s запись"
+msgstr[1] "Выбраны %(count)s записи"
+msgstr[2] "Выбрано %(count)s записей"

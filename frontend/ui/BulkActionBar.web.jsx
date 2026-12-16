@@ -1,4 +1,4 @@
-import { uiMessage, uiText } from './uiText';
+import { uiCount, uiText } from './uiText';
 import React from 'react';
 import { Button } from './Button';
 import { ActionMenu } from './controls/Menu';
@@ -43,7 +43,7 @@ export function BulkActionBar({ count, actions = [], disabled = false, deselectD
   return <div className="ui-bulk-bar" role="toolbar" aria-label={uiText("Bulk actions")}>
     <div className="ui-bulk-count">
       {glyphs.check}
-      <span>{uiMessage('%(value_1)s selected', count.toLocaleString())}</span>
+      <span>{uiCount('%(count)s item selected', '%(count)s items selected', count)}</span>
     </div>
     <div className="ui-bulk-buttons" style={actions.some(action => action.showLabel) ? { flexWrap: 'wrap' } : undefined}>
       {actions.map(action => action.items

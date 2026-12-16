@@ -1,4 +1,4 @@
-import { uiMessage, uiText } from './uiText';
+import { uiCount, uiText } from './uiText';
 import { Button } from './Button';
 import { DropdownHeading, DropdownItem, DropdownMenu, DropdownSeparator } from './DropdownMenu';
 import { Icon } from './Icon';
@@ -63,7 +63,7 @@ export function BulkActionBar({ count, actions = [], disabled = false, deselectD
       <View style={styles.count}>
         <Icon spec={actionIcons.checkmark} size={16} color={colors.accent} />
         <Text style={[styles.countText, { color: colors.textSecondary }]}>
-          {uiMessage('%(value_1)s selected', count.toLocaleString())}
+          {uiCount('%(count)s item selected', '%(count)s items selected', count)}
         </Text>
       </View>
       <View style={styles.links}>

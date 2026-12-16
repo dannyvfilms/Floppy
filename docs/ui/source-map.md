@@ -199,6 +199,8 @@ Portable Button presentation also supports opt-in palette sizing for native prov
 - `frontend/ui/Button.native.jsx`
 - `frontend/ui/Button.web.jsx`
 
+- `frontend/ui/BulkActionBar.web.jsx` and `frontend/ui/BulkActionBar.native.jsx`
+  use `uiCount` for the item selection message.
 - `frontend/settings/HomeScreenEditor.jsx` uses `TextField` for list search.
   The editor owns the query, focus changes and suggestion selection.
 - `frontend/ui/mountStatisticsSummary.jsx` localizes combined counts and weekdays
