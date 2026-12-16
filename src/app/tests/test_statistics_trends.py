@@ -16,6 +16,7 @@ from app.statistics_trends import (
     build_periods,
     export_media_story_snapshot,
     format_observation_text,
+    playback_confirmed_share,
     refresh_media_story,
     replay_media_story_snapshot,
 )
@@ -158,6 +159,7 @@ class MediaStoryCase(SimpleTestCase):
                 "app.statistics_trends.youtube_game_inference.associated_game_franchises",
                 return_value={},
             ),
+            patch("app.statistics_trends._read_video_playback", return_value={}),
             patch("app.statistics_trends._read_album_years", return_value={}),
             patch("app.statistics_trends._read_artist_countries", return_value={}),
             patch("app.statistics_trends.attach_list_art", lambda days: None),
@@ -2108,3 +2110,22 @@ class MediaStoryFranchiseTests(MediaStoryCase):
         self.assertTrue(rows)
         self.assertEqual(max(r["amount"]["amount"] for r in rows), 1800)
         self.assertEqual(len(rows[0]["contributors"]), 3)
+
+
+class PlaybackConfirmedShareTests(SimpleTestCase):
+    def test_share_weights_each_video_by_its_minutes_and_how_it_was_timed(self):
+        enriched = {
+            "a": {"playback": {"observed": 1, "reported": 1, "estimated": 0}},
+            "b": {"playback": {"observed": 0, "reported": 0, "estimated": 2}},
+            "c": {},
+        }
+
+        share = playback_confirmed_share(
+            [("a", 60.0), ("b", 60.0), ("c", 600.0)], enriched
+        )
+
+        self.assertEqual(share, 0.5)
+
+    def test_no_video_plays_means_no_claim(self):
+        self.assertIsNone(playback_confirmed_share([("c", 30.0)], {"c": {}}))
+

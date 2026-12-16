@@ -33,7 +33,7 @@ from django.utils.translation import gettext, ngettext
 
 from app import media_concepts
 from app.history_artwork import attach_list_art
-from app.models import MediaTypes
+from app.models import MediaTypes, VideoPlay
 from app.services import youtube_game_inference
 from app.statistics_baselines import (
     baseline_sets,
@@ -800,6 +800,50 @@ def _name_list(value):
     return names
 
 
+def _read_video_playback(user_id, item_ids):
+    """Count how each video's plays were timed: observed, reported or estimated.
+
+    ``observed`` is a measured watch time, ``reported`` a player position,
+    ``estimated`` a guess from the video's length. This describes the stored
+    history as it is; nothing here excludes or rewrites a play. The counts are
+    over all of the viewer's plays of the video, not one period.
+    """
+    counts = defaultdict(lambda: {"observed": 0, "reported": 0, "estimated": 0})
+    for batch in _batches(item_ids):
+        plays = VideoPlay.objects.filter(
+            video__user_id=user_id, video__item_id__in=batch
+        ).values_list(
+            "video__item_id", "progress", "observed_seconds", "duration_evidence"
+        )
+        for item_id, position, observed, evidence in plays.iterator():
+            if observed is not None:
+                kind = "observed"
+            elif position and (not evidence or "position" in evidence):
+                kind = "reported"
+            else:
+                kind = "estimated"
+            counts[item_id][kind] += 1
+    return dict(counts)
+
+
+def playback_confirmed_share(contributors, enriched):
+    """Return the share of video minutes backed by a measured or reported time.
+
+    ``contributors`` is a list of ``(row key, minutes)``. Videos with no play
+    data are left out. None means no contributor was a video with plays.
+    """
+    confirmed = 0.0
+    total = 0.0
+    for key, minutes in contributors:
+        playback = (enriched.get(key) or {}).get("playback")
+        plays = sum((playback or {}).values())
+        if not plays or minutes <= 0:
+            continue
+        total += minutes
+        confirmed += minutes * (playback["observed"] + playback["reported"]) / plays
+    return round(confirmed / total, 4) if total > 0 else None
+
+
 def _franchise_names(item):
     """Franchise and series names for an item, one per distinct name."""
     names = []
@@ -869,6 +913,11 @@ def _enrich_activities(user, period_buckets):
         if video_ids and user is not None
         else {}
     )
+    video_playback = (
+        _read_video_playback(user.pk, video_ids)
+        if video_ids and user is not None
+        else {}
+    )
     reading_ids = list(
         {
             activity["item_id"]
@@ -905,6 +954,7 @@ def _enrich_activities(user, period_buckets):
             "genres": [],
             "keywords": [],
             "franchises": [],
+            "playback": video_playback.get(activity.get("item_id")),
             "themes": [],
             "tags": [],
             "studios": [],
@@ -2313,6 +2363,17 @@ def _build_candidates(
                 and set(candidate["media_types"]) <= sparse_by_period[index]
             )
             candidate["_relevant_series"] = relevant_series
+            candidate["_playback_confirmed"] = playback_confirmed_share(
+                [
+                    (
+                        c["key"],
+                        float(period_buckets[index]["titles"][c["key"]].get("minutes") or 0),
+                    )
+                    for c in candidate["contributors"]
+                    if c["key"] in period_buckets[index]["titles"]
+                ],
+                enriched,
+            )
             candidate["_temporal"] = _temporal_shape(
                 candidate, period_buckets, index, relevant_kinds, relevant_series, config
             )
@@ -3489,6 +3550,7 @@ def _template_variables(candidate, period, periods, config=None):
         "historicalPrevalence": candidate.get("historical_prevalence"),
         "subjectSpecificity": candidate.get("subject_specificity"),
         "recordedSparse": bool(candidate.get("_sparse")),
+        "playbackConfirmedShare": candidate.get("_playback_confirmed"),
         "temporalPattern": (candidate.get("_temporal") or {}).get("pattern"),
         "activeMonths": (candidate.get("_temporal") or {}).get("activeMonths"),
         "seasonalYears": (candidate.get("_temporal") or {}).get("seasonalYears"),
@@ -4585,6 +4647,7 @@ def _diagnostic_candidate(candidate, config):
         "baselineAmount": candidate.get("baseline_amount"),
 "baselineContext": candidate.get("baseline_context"),
 "temporal": candidate.get("_temporal"),
+        "playbackConfirmedShare": candidate.get("_playback_confirmed"),
 "concept": candidate.get("concept"),
 "recordedSparse": bool(candidate.get("_sparse")),
         "share": candidate.get("share"),
@@ -4853,6 +4916,7 @@ def _snapshot_enriched(enriched):
             "genres": list(row.get("genres") or []),
             "keywords": list(row.get("keywords") or []),
             "franchises": list(row.get("franchises") or []),
+            "playback": dict(row["playback"]) if row.get("playback") else None,
             "themes": list(row.get("themes") or []),
             "tags": list(row.get("tags") or []),
             "studios": list(row.get("studios") or []),

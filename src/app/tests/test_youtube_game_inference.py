@@ -12,6 +12,7 @@ from app.models import (
     Video,
     VideoGameLink,
     VideoGameTag,
+    VideoPlay,
 )
 from app.services import youtube_game
 from app.services import youtube_game_inference as inference
@@ -268,4 +269,33 @@ class AssociatedFranchiseTests(InferenceTests):
         self.assertEqual(
             inference.associated_game_franchises(self.user.pk, [video.item_id]),
             {video.item_id: ["Minecraft"]},
+        )
+
+
+class VideoPlaybackReaderTests(TestCase):
+    def test_plays_are_classified_by_how_their_time_was_recorded(self):
+        from app.statistics_trends import _read_video_playback
+
+        user = get_user_model().objects.create_user("v", password="x")
+        item = Item.objects.create(
+            media_id="abcdefghijk", source=Sources.YOUTUBE.value,
+            media_type=MediaTypes.VIDEO.value, title="T",
+        )
+        video = Video.objects.create(user=user, item=item)
+        now = timezone.now()
+        for number, fields in enumerate(
+            (
+                {"observed_seconds": 600},
+                {"progress": 300},
+                {"progress": 0, "duration_evidence": ["runtime"]},
+            )
+        ):
+            VideoPlay.objects.create(
+                video=video, external_id=f"youtube:x:{number}", end_date=now,
+                **{"progress": 0, **fields},
+            )
+
+        self.assertEqual(
+            _read_video_playback(user.pk, [item.pk]),
+            {item.pk: {"observed": 1, "reported": 1, "estimated": 1}},
         )
