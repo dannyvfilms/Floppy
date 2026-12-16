@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import * as ExpoLinking from 'expo-linking';
-import { AppState, Linking, Text } from 'react-native';
+import { AppState, Linking, Text, View } from 'react-native';
 import { ProviderDetailView } from '../../../frontend/pages/ProviderDetailView';
 import { Button } from '../../../frontend/ui/Button';
 import { copyText, pickImportFile } from '../data/fileFlows';
@@ -84,6 +84,10 @@ export default function ProviderDetailScreen({ params, onBack, navigate }) {
   }
 
   return <SettingsSurface navigate={navigate}>
+    {/* The web provider page links to the review under its upload card. */}
+    {slug === 'netflix' ? <View style={{ marginBottom: 12 }}>
+      <Button label="Review unmatched rows" tone="surface" palette={buttons} onPress={() => navigate?.('NetflixReview')} />
+    </View> : null}
     <ProviderDetailView detail={detail} tab={tab} palette={colors} buttonPalette={buttons}
       stremioInstallContent={slug === 'stremio' && tab === 'tracking'
         ? <CatalogGrantsSlot palette={colors} buttonPalette={buttons} /> : null}
