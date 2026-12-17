@@ -9,3 +9,10 @@ export function Modal({ children, label }) {
 export const Pressable = 'button';
 export const View = 'div';
 export const StyleSheet = { create: styles => styles, absoluteFill: {} };
+// Modal.web now imports the read-only sheet card, which reads these. The test never renders it.
+export const Text = 'span';
+export const ScrollView = 'div';
+export const useWindowDimensions = () => ({ width: 1024, height: 768, fontScale: 1 });
+export const AccessibilityInfo = { isReduceMotionEnabled: () => Promise.resolve(false), addEventListener: () => ({ remove() {} }) };
+export const Easing = { out: f => f, in: f => f, cubic: t => t, bezier: () => t => t, ease: t => t };
+export const Animated = { Value: class { setValue() {} }, timing: () => ({ start() {} }), View: 'div' };
