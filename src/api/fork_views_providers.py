@@ -713,6 +713,34 @@ class ProviderSyncView(drf_views.APIView):
         return _call(request, view, post=post)
 
 
+# /api/v1/providers/<slug>/send/<step>/
+class ProviderSendStepView(drf_views.APIView):
+    """Send watched history: targets and status read, preview and send post."""
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request, slug, step):
+        """Return the targets to choose from, or the running send's status."""
+        return self._step(request, slug, step, "GET", {"targets", "status"})
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request, slug, step):
+        """Preview with {user_uuid, machine_identifier, pin}; send adds writes."""
+        return self._step(request, slug, step, "POST", {"preview", "send"})
+
+    def _step(self, request, slug, step, method, steps):
+        from users.provider_catalog import SEND_WATCHED
+
+        prefix = SEND_WATCHED.get(slug)
+        if prefix is None or step not in steps:
+            return Response({"detail": "Not found."}, status=HTTP.NOT_FOUND)
+        name = f"{prefix}_{step}"
+        denied = _demo_blocked(request, name)
+        if denied:
+            return denied
+        post = _json_body(request) if method == "POST" else None
+        return _delegate(request, _view_for(name), post=post, method=method)
+
+
 # /api/v1/providers/<slug>/import/
 class ProviderImportView(drf_views.APIView):
     """Run a username import once, or create/replace its recurring schedule."""

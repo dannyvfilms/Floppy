@@ -7,6 +7,7 @@
 // Modal.native.jsx implements for iOS and Android. Outside a host the
 // behaviour is the plain React Native Web Modal, as before.
 import React, { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { SheetCard } from './SheetCard';
 import { Modal as NativeModal, Pressable, StyleSheet, View } from 'react-native';
 
 const RailModalContext = createContext(null);
@@ -41,6 +42,8 @@ export function Modal({ visible, onRequestClose, singleEscape = false, children,
   const unregister = rail?.unregister;
   const closeRef = useRef(onRequestClose);
   closeRef.current = onRequestClose;
+  const everVisible = useRef(false);
+  if (visible) everVisible.current = true;
   const stableClose = useCallback(() => closeRef.current?.(), []);
   useEffect(() => {
     if (!visible || typeof onRequestClose !== 'function') return undefined;
@@ -62,11 +65,22 @@ export function Modal({ visible, onRequestClose, singleEscape = false, children,
   // React Native Web also closes on Escape's keyup. A caller that steps back one
   // level per press asks for the keydown handler above to be the only one.
   if (enabled) return null;
+  // React Native Web appends a fixed, z-index 9999 portal to document.body when a Modal first renders, even
+  // hidden, so sibling modals stack by mount order. Create the portal on first open so a modal opened from
+  // inside another (a select in the Track dialog) is always appended after, and paints over, its opener.
+  if (!visible && !everVisible.current) return null;
   return <NativeModal visible={visible} onRequestClose={singleEscape ? undefined : onRequestClose} onShow={onShow} {...props}>{children}</NativeModal>;
 }
 export function ModalCloseButton(props) {
   const rail = useContext(RailModalContext);
   return rail?.enabled ? null : <Pressable {...props} />;
+}
+
+// The read-only sheet presentation (A-EDITOR, C-SHEET-NAV): the shared card, hosted in this platform's Modal.
+export function ModalSheet({ open, onClose, ...card }) {
+  return <Modal visible={Boolean(open)} transparent animationType="fade" onRequestClose={onClose}>
+    <SheetCard open={open} onClose={onClose} CloseButton={ModalCloseButton} {...card} />
+  </Modal>;
 }
 export function RailModalHost() {
   const active = useContext(RailModalActiveContext);
