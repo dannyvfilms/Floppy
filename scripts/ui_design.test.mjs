@@ -14,7 +14,7 @@ const { index, contracts } = loaded;
 const cli = (...args) => spawnSync(process.execPath, ['scripts/ui_patterns.mjs', ...args], { encoding: 'utf8' });
 const find = query => execFileSync(process.execPath, ['scripts/ui_patterns.mjs', ...query.split(' ')], { encoding: 'utf8' });
 const layouts = ['detail', 'browse', 'dashboard', 'reading', 'settings', 'editor'];
-const sections = ['S-HEAD', 'S-HEAD-SELECT', 'S-SHELF', 'S-IDENTITY', 'S-INSIGHT', 'S-ROWS', 'S-FACTS', 'S-OPTIONAL'];
+const sections = ['S-HEAD', 'S-HEAD-SELECT', 'S-SHELF', 'S-IDENTITY', 'S-INSIGHT', 'S-METRIC-DETAIL', 'S-ROWS', 'S-FACTS', 'S-OPTIONAL'];
 
 test('every contract has one definition and a card, and every cited identifier resolves', () => {
   const top = [...contracts.keys()].filter(id => !id.includes('.'));
@@ -186,4 +186,10 @@ test('review guidance follows the changed files and never changes acceptance', (
     assert.deepEqual(reviewScope(registry, registry, [file], '', ''), ['policy'], file);
   }
   assert.deepEqual(reviewScope(registry, registry, ['frontend/ui/SomethingNew.jsx'], '', ''), []);
+});
+
+test('the proposed sheet navigation and metric contracts are found by the planning tools', () => {
+  assert.match(find('S-METRIC-DETAIL'), /primary metric/);
+  assert.match(find('C-SHEET-NAV'), /Back pops one level/);
+  assert.match(find('sheet'), /C-SHEET-NAV/);
 });
