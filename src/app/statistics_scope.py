@@ -162,14 +162,20 @@ def _summary_row(
         "most_active_day": None,
         "most_active_day_percentage": 0,
         "current_streak": 0,
+        "current_streak_start": None,
+        "current_streak_end": None,
         "longest_streak": 0,
         "longest_streak_start": None,
         "longest_streak_end": None,
+        "latest_activity": None,
+        "active_day_count": 0,
         "score_count": int(score_dataset.get("score_count") or 0),
         "score_sum": float(score_dataset.get("score_sum") or 0),
         "weekday_minutes": [0, 0, 0, 0, 0, 0, 0],
         "active_runs": [],
+        "streak_live": False,
         "streak_end_day": None,
+        "streak_range_end_day": None,
     }
 
 
@@ -256,6 +262,48 @@ def _scope_daily_hours(chart, media_type, label):
     ]
     scoped = dict(chart)
     scoped["datasets"] = datasets
+    return scoped
+
+
+def _scope_streaks(streaks, media_type):
+    """Keep one media type's streak rankings and overall streak."""
+    if not isinstance(streaks, dict) or not streaks:
+        return {}
+    by_type = streaks.get("by_type") or {}
+    type_entry = by_type.get(media_type)
+    scoped = dict(streaks)
+    if not type_entry:
+        overall = dict(streaks.get("overall") or {})
+        for key in (
+            "current_streak",
+            "longest_streak",
+            "active_days",
+        ):
+            overall[key] = 0
+        for key in (
+            "current_streak_start",
+            "current_streak_end",
+            "longest_streak_start",
+            "longest_streak_end",
+            "latest_activity",
+        ):
+            overall[key] = None
+        overall["runs"] = []
+        scoped["overall"] = overall
+        scoped["by_type"] = {}
+        scoped["top_content"] = []
+        return scoped
+    group = type_entry.get("grouping") or ""
+    rankings = type_entry.get("rankings") or {}
+    default_rows = rankings.get(group) or []
+    top_content = [
+        row for row in streaks.get("top_content") or [] if row.get("kind") == media_type
+    ]
+    if not top_content and default_rows:
+        top_content = [dict(default_rows[0], grouping=group)]
+    scoped["overall"] = type_entry.get("streak") or {}
+    scoped["by_type"] = {media_type: type_entry}
+    scoped["top_content"] = top_content
     return scoped
 
 
@@ -346,6 +394,7 @@ def scope_statistics_data(data, media_type):
     )
     scoped["top_played"] = _scope_top_played(data.get("top_played"), media_type)
     scoped["rankings"] = _scope_rankings(data.get("rankings"), media_type)
+    scoped["streaks"] = _scope_streaks(data.get("streaks"), media_type)
 
     scoped["activity_data"] = _scope_activity(
         data.get("activity_data"), media_type, summary

@@ -172,9 +172,16 @@ function summaryModel(row, mediaType, comparison = {}) {
     mostActiveDayLabel: row?.most_active_day || '',
     mostActiveDayPercentage: Math.round(numberValue(row?.most_active_day_percentage)),
     currentStreak: numberValue(row?.current_streak),
+    currentStreakStart: row?.current_streak_start || '',
+    currentStreakEnd: row?.current_streak_end || '',
     longestStreak: numberValue(row?.longest_streak),
     longestStreakStart: start,
+    longestStreakEnd: end,
     longestStreakDates: start && end ? (start === end ? start : `${start} - ${end}`) : '',
+    latestActivity: row?.latest_activity || '',
+    activeDayCount: numberValue(row?.active_day_count),
+    streakLive: Boolean(row?.streak_live),
+    streakRangeEndDay: row?.streak_range_end_day ?? null,
     typeLabel: TYPE_LABELS[mediaType] || 'titles',
     typeFlavor: TYPE_FLAVORS[mediaType] || 'stories, ideas, and worlds',
     comparison,
@@ -183,6 +190,8 @@ function summaryModel(row, mediaType, comparison = {}) {
     weekdayMinutes: row?.weekday_minutes || [],
     activeRuns: row?.active_runs || [],
     streakEndDay: row?.streak_end_day,
+    streakRangeEndDay: row?.streak_range_end_day,
+    streakLive: Boolean(row?.streak_live),
   };
 }
 
