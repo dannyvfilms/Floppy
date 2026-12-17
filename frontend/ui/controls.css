@@ -311,6 +311,10 @@ a.ui-badge[data-tone="genre"]:hover { background-color: var(--color-genre-badge-
 .ui-button.ui-button-tone-danger-deep:hover:not(:disabled) { background: var(--color-red-800, oklch(44.4% 0.177 26.899)); }
 .ui-button.ui-button-tone-surface { background: var(--color-surface); color: var(--color-text); transition-property: transform, box-shadow, border-color, background-color; }
 .ui-button.ui-button-tone-surface:hover:not(:disabled) { background: var(--color-surface-strong); }
+/* A square icon trigger (menu buttons) sits on the stronger surface, as the native button does. */
+.ui-button.ui-button-icon-only { display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; padding: 0; }
+.ui-button.ui-button-tone-surface.ui-button-icon-only { background: var(--color-surface-strong); border-color: var(--color-surface-muted); }
+.ui-button.ui-button-tone-surface.ui-button-icon-only:hover:not(:disabled) { background: var(--color-surface-muted); }
 /* The hand-written surface button was translucent in Glass and custom themes through its class name. */
 html:is(.glass, .custom) .ui-button.ui-button-tone-surface:not(:hover) { background: color-mix(in srgb, var(--color-surface) var(--theme-surface-opacity), transparent); backdrop-filter: blur(var(--theme-blur)) saturate(145%); -webkit-backdrop-filter: blur(var(--theme-blur)) saturate(145%); }
 .ui-button.ui-button-tone-ghost { background: transparent; color: var(--color-text-secondary); border-color: var(--color-border); }

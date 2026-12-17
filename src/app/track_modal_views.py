@@ -43,6 +43,7 @@ from app.models import (
 )
 from app.providers import hardcover, services, tmdb
 from app.services import bulk_episode_tracking, library_migration, metadata_resolution
+from app.services import reviews as review_service
 from app.services.floppy_identity import record_key, source_identities
 from app.services.metadata_fallback import stored_metadata_fallback
 from users import rating_scales
@@ -481,6 +482,7 @@ def _track_form_labels():
         "required": str(gettext("%s is required.")),
         "invalidNumber": str(gettext("Enter a number.")),
         "minimum": str(gettext("Must be at least %s.")),
+        "review": review_service.form_labels(),
         "maximum": str(gettext("Must be at most %s.")),
         "dateOrder": str(gettext("End date must be on or after the start date.")),
         "general": str(gettext("General")),
@@ -768,6 +770,11 @@ def track_form_presentation(
                     "label": str(notes_field.label),
                     "help": str(notes_field.help_text or ""),
                 }
+                if notes_field is not None
+                else None
+            ),
+            "review": (
+                review_service.form_payload(media)
                 if notes_field is not None
                 else None
             ),

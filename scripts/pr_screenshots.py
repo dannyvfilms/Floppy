@@ -44,6 +44,7 @@ PR_PAGES = {
     1375: ("home",),
     1372: ("music-track",),
     1311: ("music-artist", "music-album", "music-track"),
+    2378: ("every-type-list",),
 }
 MARK_START, MARK_END = "<!-- pr-screenshots:start -->", "<!-- pr-screenshots:end -->"
 

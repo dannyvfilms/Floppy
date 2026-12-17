@@ -91,6 +91,96 @@ def catalog_sync_payload(media_type, media_id, source, *args, user, item, langua
     return localized
 
 
+def refresh_series_episode_titles(series, user, *, language):
+    """Rewrite stored episode titles for each season of a refreshed series.
+
+    Episode titles are saved when an episode is first tracked, so one watched
+    while the provider still called it "TBA" keeps that name. History reads the
+    stored title, and a series payload carries no episode names, so a series
+    refresh fetches each season that has episode rows. A season that cannot be
+    fetched is skipped; the series refresh itself has already succeeded.
+    """
+    from app import history_cache
+    from app.models import Episode
+    from app.providers import tmdb
+
+    if series.source not in {Sources.TMDB.value, Sources.TVDB.value}:
+        return
+    seasons = Item.objects.filter(
+        source=series.source,
+        media_id=series.media_id,
+        media_type=MediaTypes.SEASON.value,
+    )
+    if series.library_media_type == MediaTypes.ANIME.value:
+        seasons = seasons.filter(library_media_type=MediaTypes.ANIME.value)
+    else:
+        seasons = seasons.exclude(library_media_type=MediaTypes.ANIME.value)
+
+    changed_ids = set()
+    for season in seasons.order_by("season_number", "pk"):
+        existing = {ep.episode_number: ep for ep in season_sync_episode_items(season)}
+        if not existing:
+            continue
+        cache.delete_many(
+            metadata_utils.provider_metadata_cache_keys(
+                season.source,
+                MediaTypes.SEASON.value,
+                season.media_id,
+                season_number=season.season_number,
+                language=language,
+            ),
+        )
+        try:
+            metadata = catalog_sync_payload(
+                MediaTypes.SEASON.value,
+                season.media_id,
+                season.source,
+                [season.season_number],
+                item=season,
+                user=user,
+                language=language,
+            )
+            episodes = tmdb.process_episodes(metadata, [])
+        except Exception as exc:
+            logger.warning(
+                "series_episode_titles_season_skipped media_id=%s source=%s season=%s error=%s",
+                season.media_id,
+                season.source,
+                season.season_number,
+                exception_summary(exc),
+            )
+            continue
+
+        to_update = []
+        for episode_data in episodes:
+            episode_item = existing.get(episode_data.get("episode_number"))
+            if episode_item is None:
+                continue
+            fields = Item.title_fields_from_episode_metadata(episode_data)
+            if not fields["title"]:
+                continue
+            if any(getattr(episode_item, name) != value for name, value in fields.items()):
+                for name, value in fields.items():
+                    setattr(episode_item, name, value)
+                to_update.append(episode_item)
+        if to_update:
+            Item.objects.bulk_update(
+                to_update,
+                ["title", "original_title", "localized_title"],
+                batch_size=100,
+            )
+            changed_ids.update(episode_item.pk for episode_item in to_update)
+
+    if changed_ids:
+        user_ids = (
+            Episode.objects.filter(item_id__in=changed_ids)
+            .values_list("related_season__user_id", flat=True)
+            .distinct()
+        )
+        for user_id in user_ids:
+            history_cache.invalidate_history_cache(user_id, force=True)
+
+
 def enrich_synced_item(
     item,
     metadata,

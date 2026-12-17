@@ -35,6 +35,7 @@ const defaultLabels = {
   applyTag: 'Apply Tag',
   addPlays: 'Add Plays to History',
   assignGame: 'Assign game',
+  deleteSelected: 'Delete selected',
   working: 'Working…',
   close: 'Close',
   cancelAction: 'Cancel',
@@ -105,6 +106,7 @@ export function BulkToolbar({
   onApplyTag,
   onAddPlays,
   onAssignGame,
+  onDeleteSelected,
 }) {
   const colors = mergePalette(palette);
   const copy = mergeLabels(labels);
@@ -116,6 +118,7 @@ export function BulkToolbar({
     { key: 'tag', label: copy.applyTag, onPress: onApplyTag },
     { key: 'game', label: copy.assignGame, onPress: onAssignGame },
     { key: 'plays', label: copy.addPlays, onPress: onAddPlays },
+    { key: 'delete', label: copy.deleteSelected, onPress: onDeleteSelected, tone: 'danger-solid' },
   ].filter(action => typeof action.onPress === 'function');
   return <View style={[styles.toolbar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
     <View style={styles.countRow}>
@@ -133,7 +136,7 @@ export function BulkToolbar({
     {busy ? <Text style={[styles.hint, { color: colors.accent }]}>{copy.working}</Text> : null}
     {actions.length > 0 ? <View style={styles.actionRow}>
       {actions.map(action => <Button key={action.key} label={action.label}
-        tone={action.key === 'status' ? 'primary' : 'surface'} disabled={locked}
+        tone={action.tone || (action.key === 'status' ? 'primary' : 'surface')} disabled={locked}
         onPress={action.onPress} palette={buttonPalette(colors)} />)}
     </View> : null}
   </View>;

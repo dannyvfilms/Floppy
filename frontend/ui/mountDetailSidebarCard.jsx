@@ -2,9 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { mountRoot } from '../settings/root';
 import { actionIcons } from './actionIcons';
-import { CollectionGroup, CollectionRow, CollectionSectionHeading } from './CollectionCopies';
+import { RowGroup, GroupedRow, GroupHeading } from './GroupedRows';
 import { palette } from './mountCollectionCopyFields';
-import { DetailGenres, DetailMetadata, DetailStudios, DetailWatchProviders } from './DetailSecondary';
+import { DetailGameGroups, DetailGenres, DetailMetadata, DetailStudios, DetailWatchProviders } from './DetailSecondary';
 import { detailSecondaryModel } from './detailSecondaryModel';
 
 // The legacy CSS hides promoted facts and the genre card once the hero carousel shows them.
@@ -40,7 +40,7 @@ function Card({ props }) {
   const common = { palette, variant: 'web', onOpenLink: openLink };
   switch (props.kind) {
     case 'heading':
-      return <CollectionSectionHeading title={props.title} palette={palette} variant="web" />;
+      return <GroupHeading title={props.title} palette={palette} variant="web" />;
     case 'details': {
       const providers = model.watchProviderRegion !== 'UNSET' && Array.isArray(model.watchProviders)
         ? <DetailWatchProviders providers={model.watchProviders} region={model.watchProviderRegion}
@@ -53,11 +53,14 @@ function Card({ props }) {
       return carousel && wide && !model.publicView ? null : <DetailGenres genres={model.genres} title={titles.genres} {...common} />;
     case 'studios':
       return <DetailStudios studios={model.studios} title={titles.studios} {...common} />;
+    case 'game_groups':
+      return <DetailGameGroups franchises={model.franchises} collections={model.collections}
+        franchiseTitle={model.labels?.franchises} collectionTitle={model.labels?.series || model.labels?.collections} {...common} />;
     case 'collection':
-      return <CollectionGroup palette={palette} variant="web">
-        {props.payload.collection_rows.map(row => <CollectionRow key={row.key} icon={row.key === 'seasons' ? actionIcons.fourSquare : actionIcons.list}
+      return <RowGroup palette={palette} variant="web">
+        {props.payload.collection_rows.map(row => <GroupedRow key={row.key} icon={row.key === 'seasons' ? actionIcons.fourSquare : actionIcons.list}
           label={row.label} value={row.value} palette={palette} />)}
-      </CollectionGroup>;
+      </RowGroup>;
     default:
       return null;
   }
@@ -71,7 +74,7 @@ export function mountDetailSidebarCard(host, props) {
   const hooks = LEGACY_HOOKS.filter(name => wrapper?.classList.contains(name));
   hooks.forEach(name => wrapper.classList.remove(name));
   // The replaced headings carried the gap between sidebar cards (mt-6).
-  const spaced = ['genres', 'studios'].includes(props.kind);
+  const spaced = ['genres', 'studios', 'game_groups'].includes(props.kind);
   if (spaced) host.style.marginTop = '1.5rem';
   const dispose = mountRoot(host, <Card props={props} />);
   return () => { dispose(); hooks.forEach(name => wrapper.classList.add(name)); if (spaced) host.style.marginTop = ''; };

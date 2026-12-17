@@ -64,6 +64,11 @@ def _read_metadata(user, item_ids):
             "country",
             "languages",
             "provider_external_ids",
+            # Your Media Story subjects (statistics_trends) read these from
+            # the same batched metadata pass instead of a second query.
+            "provider_keywords",
+            "themes",
+            "platforms",
         )
         items.update((row["id"], row) for row in rows)
         for item_id, name in ItemTag.objects.filter(

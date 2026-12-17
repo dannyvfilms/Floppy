@@ -11,6 +11,7 @@ from django.urls import Resolver404, get_script_prefix, resolve, reverse
 from django.utils.translation import gettext as _
 
 from app.models import FloppyIdentity, MoviePlay, Status
+from app.services import reviews as review_service
 from app.services.floppy_identity import (
     can_view_identity,
     edition_identities,
@@ -135,9 +136,13 @@ def save_addressed_form(request, form, identity):
                 operation_id=operation,
                 entry=entry,
             )
+            target = play.movie if isinstance(play, MoviePlay) else play
+            if created and review_service.assign_submitted(target, request.POST):
+                target.save(
+                    update_fields=["review_visibility", "review_contains_spoilers"]
+                )
             result = getattr(form, "_criteria_result", None)
             if created and result:
-                target = play.movie if isinstance(play, MoviePlay) else play
                 rating_scales.save_entry_rating(
                     request.user,
                     target,

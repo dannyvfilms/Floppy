@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}
+  {{ tag.name }} - {% translate "People" %} - Floppy
+{% endblock title %}
+
+{% block content %}
+  <div class="mb-6">
+    <a href="{% url 'tag_index' %}" class="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text)]">{% translate "Tags" %}</a>
+    <h1 class="text-3xl font-bold mt-1">{{ tag.name }}</h1>
+    <p class="text-[var(--color-text-muted)]">{% translate "People you have given this tag. Titles tagged the same way are listed under Tags." %}</p>
+  </div>
+  {% if list_people %}
+    {% include "lists/components/list_people.html" %}
+  {% else %}
+    <p class="text-[var(--color-text-secondary)]" data-tag-people-empty>
+      {% translate "No people have this tag yet. Add it from a person's page." %}
+    </p>
+  {% endif %}
+{% endblock content %}
