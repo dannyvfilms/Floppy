@@ -17,7 +17,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from app import views
-from app.models import FloppyIdentity, Item
+from app.models import FloppyIdentity, Item, Season
 from app.services import metadata_resolution
 from app.services.floppy_identity import (
     PUBLIC_DETAIL_SOURCES,
@@ -30,6 +30,7 @@ from app.services.floppy_identity import (
     source_identities,
 )
 from app.services.identity_watches import (
+    LEGACY_SEASON_BUCKETS,
     IdentityWatchError,
     record_addressed_watch,
     watch_summary,
@@ -70,6 +71,53 @@ def _redirect_detail(request, identity):
     response = redirect(_detail_url(request, identity))
     add_never_cache_headers(response)
     return response
+
+
+def _one_season_record(identities, viewer):
+    """Collapse one season stored in both its "tv" and "season" buckets.
+
+    `season_for_address` used to add a "season"-bucket copy of a season
+    already stored under the legacy "tv" bucket, and merging that copy away
+    leaves its identity detached. Every such identity names the same catalog
+    season, so open the live one the viewer tracks (else the oldest) instead
+    of asking them to choose. Genuinely different records, such as a switched
+    provider or an episode order, still get the picker.
+    """
+    live = [identity for identity in identities if identity.item_id]
+    if (
+        not live
+        or any(identity.order_key for identity in identities)
+        or {identity.library_media_type for identity in identities}
+        - set(LEGACY_SEASON_BUCKETS)
+        or any(
+            (
+                identity.item.source,
+                str(identity.item.media_id),
+                identity.item.season_number,
+                identity.item.episode_order_id,
+                identity.item.library_media_type,
+            )
+            != (
+                identity.source,
+                str(identity.media_id),
+                identity.season_number,
+                None,
+                identity.library_media_type,
+            )
+            for identity in live
+        )
+    ):
+        return identities
+    if viewer is not None:
+        tracked = set(
+            Season.objects.filter(
+                user=viewer, item_id__in=[identity.item_id for identity in live]
+            ).values_list("item_id", flat=True)
+        )
+        for identity in live:
+            if identity.item_id in tracked:
+                return [identity]
+    return live[:1]
 
 
 def _legacy_detail(request, renderer, media_type, arguments):
@@ -120,6 +168,8 @@ def _legacy_detail(request, renderer, media_type, arguments):
         for identity in identities
         if identity and can_view_identity(identity, viewer, public_list=public_list)
     ]
+    if len(visible) > 1 and bucket != "anime" and media_type == "season":
+        visible = _one_season_record(visible, viewer)
     if len(visible) == 1:
         if request.GET.get("fragment") and visible[0].item_id:
             request.floppy_identity = visible[0]
