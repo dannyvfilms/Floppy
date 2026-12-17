@@ -4,7 +4,7 @@ import { Icon } from './Icon';
 import { Button } from './Button';
 import { FormError, FormStatus, FormTextField } from './MediaCardFormControls';
 import { SelectField } from './SelectField';
-import { GroupedTabBody } from './TrackTabsGrouped';
+import { GroupedTabBody, useMetadataEditor } from './TrackTabsGrouped';
 
 const DEFAULT_LABELS = {
   general: 'General',
@@ -23,6 +23,11 @@ const DEFAULT_LABELS = {
   saveArtwork: 'Save artwork',
   artworkFailed: "Couldn't save the artwork.",
   artworkUnavailable: 'Save this item before changing its artwork.',
+  editMetadata: 'Edit metadata',
+  editMetadataHelp: 'Changes apply on top of the provider; unchanged fields keep following it.',
+  saveMetadata: 'Save metadata',
+  metadataSaved: 'Metadata saved.',
+  metadataFailed: "Couldn't save metadata.",
   collection: 'Collection',
   noCollection: 'No owned copies recorded.',
   plays: 'Plays',
@@ -153,16 +158,8 @@ function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => { setImageUrl(tab.imageUrl || ''); }, [tab.imageUrl]);
-  const editorFields = tab.canEditMetadata && onMetadataSave ? (tab.editorFields || []) : [];
-  const [drafts, setDrafts] = useState(() => Object.fromEntries(
-    editorFields.map(field => [field.name, field.value || '']),
-  ));
-  const [metaBusy, setMetaBusy] = useState(false);
-  const [metaError, setMetaError] = useState('');
-  const [metaNotice, setMetaNotice] = useState('');
-  useEffect(() => {
-    setDrafts(Object.fromEntries((tab.editorFields || []).map(field => [field.name, field.value || ''])));
-  }, [tab.editorFields]);
+  const editor = useMetadataEditor(tab, onMetadataSave, labels);
+  const editing = editor.editorFields.length > 0;
   return <View style={styles.stack}>
     {(tab.fields || []).map(field => <View key={field.label} style={styles.detailRow}>
       <Text style={[styles.detailLabel, { color: palette.textMuted }]}>{field.label}</Text>
@@ -173,7 +170,8 @@ function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave }) {
         <FormTextField label={labels.artwork} value={imageUrl} editable={Boolean(tab.canEditArtwork)}
           onChangeText={value => { setImageUrl(value); setError(''); }} palette={palette} />
       </View>
-      <Button label={labels.saveArtwork} busy={busy} disabled={busy || !tab.canEditArtwork}
+      <Button label={labels.saveArtwork} tone={editing ? 'surface' : 'primary'} busy={busy}
+        disabled={busy || !tab.canEditArtwork}
         onPress={async () => {
           setBusy(true);
           setError('');
@@ -187,34 +185,25 @@ function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave }) {
     </View>
     {!tab.canEditArtwork ? <Text style={[styles.help, { color: palette.textMuted }]}>{labels.artworkUnavailable}</Text> : null}
     {error ? <FormError message={error} palette={palette} /> : null}
-    {editorFields.length ? <View style={styles.stack}>
+    {editing ? <View style={styles.stack}>
       <Text style={[styles.detailLabel, { color: palette.textMuted }]}>{labels.editMetadata || 'Edit metadata'}</Text>
-      {editorFields.map(field => <FormTextField key={field.name} label={field.label}
-        value={drafts[field.name] ?? ''} placeholder={field.placeholder || undefined}
+      {editor.editorFields.map(field => <FormTextField key={field.name} label={field.label}
+        value={editor.drafts[field.name] ?? ''} placeholder={field.placeholder || undefined}
         multiline={field.widget === 'textarea'}
         keyboardType={field.widget === 'number' ? 'decimal-pad' : 'default'}
         help={field.help || undefined}
         palette={palette}
-        onChangeText={value => { setDrafts(current => ({ ...current, [field.name]: value })); setMetaError(''); setMetaNotice(''); }} />)}
+        onChangeText={value => editor.update(field.name, value)} />)}
       <Text style={[styles.help, { color: palette.textMuted }]}>
-        {labels.editMetadataHelp || 'Your edits stay applied on top of the provider; fields you leave unchanged keep following it.'}
+        {labels.editMetadataHelp || 'Changes apply on top of the provider; unchanged fields keep following it.'}
       </Text>
       <View style={styles.inline}>
         <View style={styles.grow} />
-        <Button label={labels.saveMetadata || 'Save metadata'} busy={metaBusy} disabled={metaBusy}
-          onPress={async () => {
-            setMetaBusy(true); setMetaError(''); setMetaNotice('');
-            try {
-              await onMetadataSave?.({ ...drafts });
-              setMetaNotice(labels.metadataSaved || 'Metadata saved.');
-            } catch (cause) {
-              setMetaError(cause.message || labels.metadataFailed || 'Could not save this metadata.');
-            }
-            setMetaBusy(false);
-          }} palette={palette} />
+        <Button label={labels.saveMetadata || 'Save metadata'} busy={editor.busy} disabled={editor.busy}
+          onPress={editor.save} palette={palette} />
       </View>
-      {metaError ? <FormError message={metaError} palette={palette} /> : null}
-      {metaNotice ? <Text accessibilityLiveRegion="polite" style={[styles.help, { color: palette.success || palette.text }]}>{metaNotice}</Text> : null}
+      {editor.error ? <FormError message={editor.error} palette={palette} /> : null}
+      {editor.notice ? <Text accessibilityLiveRegion="polite" style={[styles.help, { color: palette.success || palette.text }]}>{editor.notice}</Text> : null}
     </View> : null}
   </View>;
 }

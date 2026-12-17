@@ -518,6 +518,16 @@ def track_tab_labels(context):
             "artworkUnavailable": str(
                 gettext("Save this item before changing its artwork."),
             ),
+            "editMetadata": str(gettext("Edit metadata")),
+            "editMetadataHelp": str(
+                gettext(
+                    "Changes apply on top of the provider; unchanged fields keep "
+                    "following it.",
+                ),
+            ),
+            "saveMetadata": str(gettext("Save metadata")),
+            "metadataSaved": str(gettext("Metadata saved.")),
+            "metadataFailed": str(gettext("Couldn't save metadata.")),
         })
     if context.get("collection_tab_available"):
         labels.update({

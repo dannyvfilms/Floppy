@@ -258,9 +258,8 @@ def _custom(ctx):
     return {
         "title": _("Custom Metadata"),
         "help": _(
-            "Correct or complete this title's metadata. Your edits stay applied "
-            "on top of the provider shown above; fields you leave unchanged "
-            "keep following that provider."
+            "Edits stay on top of the provider shown above; unchanged fields "
+            "keep following it."
         ),
         "rows": [_form_row(field) for field in form],
         "submit": {

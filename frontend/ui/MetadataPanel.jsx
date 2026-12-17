@@ -1,8 +1,8 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { actionIcons } from './actionIcons';
 import { Button } from './Button';
-import { RowGroup, GroupedRow, GroupHeading, GroupedSelectRow, GroupedTextRow } from './GroupedRows';
+import { RowGroup, GroupedRow, GroupHeading, GroupedSelectRow, GroupedTextRow, GroupNote, Explanation } from './GroupedRows';
 import { DateTimePicker } from './DateTimePicker';
 
 // One section of the Tracking window's Metadata tab, built from the same grouped-card rows as
@@ -41,26 +41,25 @@ export function MetadataSection({
     if (!spec.help) return React.cloneElement(control, { key });
     return <View key={key}>
       {control}
-      <Text style={[styles.rowHelp, muted]}>{spec.help}</Text>
+      <Explanation style={[styles.rowHelp, muted]} moreColor={palette.accent}>{spec.help}</Explanation>
     </View>;
   }
 
   return <View style={styles.section}>
     <View style={styles.intro}>
       <GroupHeading title={model.title} palette={palette} variant={variant} />
-      {model.help ? <Text style={[styles.help, muted]}>{model.help}</Text> : null}
-      {(model.paragraphs || []).map(text => <Text key={text}
-        style={[styles.help, { color: palette.textSecondary }]}>{text}</Text>)}
+      {model.help ? <GroupNote palette={palette}>{model.help}</GroupNote> : null}
+      {(model.paragraphs || []).map(text => <GroupNote key={text} palette={palette}>{text}</GroupNote>)}
     </View>
     {model.rows?.length ? <RowGroup palette={palette} variant={variant}>
       {model.rows.map(row)}
     </RowGroup> : null}
-    {model.note ? <Text style={[styles.help, muted]}>{model.note}</Text> : null}
+    {model.note ? <GroupNote palette={palette}>{model.note}</GroupNote> : null}
     {model.submit ? <View style={styles.actions}>
       <Button label={model.submit.label} busy={busy} disabled={busy} palette={palette} onPress={onSubmit} />
     </View> : null}
     {model.search ? <>
-      {model.search.help ? <Text style={[styles.help, muted]}>{model.search.help}</Text> : null}
+      {model.search.help ? <GroupNote palette={palette}>{model.search.help}</GroupNote> : null}
       <RowGroup palette={palette} variant={variant}>
         <GroupedTextRow label={model.search.label || 'Search'} value={query} onChangeText={onQuery}
           onFocus={onSearchFocus} placeholder={model.search.placeholder} palette={palette} />
@@ -73,7 +72,6 @@ export function MetadataSection({
 const styles = StyleSheet.create({
   section: { gap: 10, width: '100%' },
   intro: { gap: 4 },
-  help: { fontSize: 13, lineHeight: 19 },
   rowHelp: { fontSize: 13, lineHeight: 18, paddingBottom: 10, marginTop: -6 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end' },
 });

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
-import { RowGroup, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow } from './GroupedRows';
+import { RowGroup, GroupedRow, GroupedSelectRow, GroupedSwitchRow, GroupedTextRow, GroupNote } from './GroupedRows';
 import { FormError } from './MediaCardFormControls';
 
 // The Tracking tabs in the iOS grouped-list layout the Collection modal and the Media Details
@@ -54,33 +54,60 @@ function TagsBody({ tab, palette, labels, onTagToggle, onTagCreate }) {
   </View>;
 }
 
+// Shared by the grouped and compact Metadata bodies so both keep the same draft,
+// label and retry behavior. The draft is only replaced when the server sends new
+// editor fields, so a failed save leaves every typed value in place.
+export function useMetadataEditor(tab, onMetadataSave, labels) {
+  const editorFields = tab.canEditMetadata && onMetadataSave ? (tab.editorFields || []) : [];
+  const [drafts, setDrafts] = useState(() => Object.fromEntries(
+    editorFields.map(field => [field.name, field.value || '']),
+  ));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    setDrafts(Object.fromEntries((tab.editorFields || []).map(field => [field.name, field.value || ''])));
+  }, [tab.editorFields]);
+  const update = (name, value) => {
+    setDrafts(current => ({ ...current, [name]: value }));
+    setError('');
+    setNotice('');
+  };
+  const save = async () => {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await onMetadataSave?.({ ...drafts });
+      setNotice(labels.metadataSaved || 'Metadata saved.');
+    } catch (cause) {
+      setError(cause.message || labels.metadataFailed || "Couldn't save metadata.");
+    }
+    setBusy(false);
+  };
+  return { editorFields, drafts, update, save, busy, error, notice };
+}
+
 function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave }) {
   const [imageUrl, setImageUrl] = useState(tab.imageUrl || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => { setImageUrl(tab.imageUrl || ''); }, [tab.imageUrl]);
-  const editorFields = tab.canEditMetadata && onMetadataSave ? (tab.editorFields || []) : [];
-  const [drafts, setDrafts] = useState(() => Object.fromEntries(
-    editorFields.map(field => [field.name, field.value || '']),
-  ));
-  const [metaBusy, setMetaBusy] = useState(false);
-  const [metaError, setMetaError] = useState('');
-  const [metaNotice, setMetaNotice] = useState('');
-  useEffect(() => {
-    setDrafts(Object.fromEntries((tab.editorFields || []).map(field => [field.name, field.value || ''])));
-  }, [tab.editorFields]);
+  const editor = useMetadataEditor(tab, onMetadataSave, labels);
+  const editing = editor.editorFields.length > 0;
   return <View style={styles.stack}>
     {(tab.fields || []).length ? <RowGroup variant="inset" title={labels.metadata} palette={palette}>
       {tab.fields.map(field => <GroupedRow key={field.label} label={field.label} value={field.value}
         multiline palette={palette} />)}
     </RowGroup> : null}
-    <RowGroup variant="inset" palette={palette}>
+    <RowGroup variant="inset" palette={palette}
+      note={!tab.canEditArtwork ? labels.artworkUnavailable : undefined}>
       <GroupedTextRow label={labels.artwork} value={imageUrl} editable={Boolean(tab.canEditArtwork)}
         placeholder="https://" palette={palette} onChangeText={value => { setImageUrl(value); setError(''); }} />
     </RowGroup>
-    {!tab.canEditArtwork ? <Text style={[styles.detail, { color: palette.textMuted }]}>{labels.artworkUnavailable}</Text> : null}
     <View style={styles.actions}>
-      <Button label={labels.saveArtwork} busy={busy} disabled={busy || !tab.canEditArtwork} palette={palette}
+      <Button label={labels.saveArtwork} tone={editing ? 'surface' : 'primary'} busy={busy}
+        disabled={busy || !tab.canEditArtwork} palette={palette}
         onPress={async () => {
           setBusy(true);
           setError('');
@@ -93,34 +120,23 @@ function MetadataBody({ tab, palette, labels, onArtworkSave, onMetadataSave }) {
         }} />
     </View>
     {error ? <FormError message={error} palette={palette} /> : null}
-    {editorFields.length ? <View style={styles.stack}>
-      <CollectionGroup title={labels.editMetadata || 'Edit metadata'} palette={palette}>
-        {editorFields.map(field => <CollectionTextRow key={field.name} label={field.label}
-          value={drafts[field.name] ?? ''} placeholder={field.placeholder || undefined}
+    {editing ? <View style={styles.stack}>
+      <RowGroup variant="inset" title={labels.editMetadata || 'Edit metadata'} palette={palette}
+        note={labels.editMetadataHelp || 'Changes apply on top of the provider; unchanged fields keep following it.'}>
+        {editor.editorFields.map(field => <GroupedTextRow key={field.name} label={field.label}
+          value={editor.drafts[field.name] ?? ''} placeholder={field.placeholder || undefined}
           multiline={field.widget === 'textarea'}
           keyboardType={field.widget === 'number' ? 'decimal-pad' : undefined}
+          help={field.help || undefined}
           palette={palette}
-          onChangeText={value => { setDrafts(current => ({ ...current, [field.name]: value })); setMetaError(''); setMetaNotice(''); }} />)}
-      </CollectionGroup>
-      <Text style={[styles.detail, { color: palette.textMuted }]}>
-        {labels.editMetadataHelp || 'Your edits stay applied on top of the provider; fields you leave unchanged keep following it.'}
-      </Text>
+          onChangeText={value => editor.update(field.name, value)} />)}
+      </RowGroup>
       <View style={styles.actions}>
-        <Button label={labels.saveMetadata || 'Save metadata'} busy={metaBusy} disabled={metaBusy}
-          palette={palette}
-          onPress={async () => {
-            setMetaBusy(true); setMetaError(''); setMetaNotice('');
-            try {
-              await onMetadataSave?.({ ...drafts });
-              setMetaNotice(labels.metadataSaved || 'Metadata saved.');
-            } catch (cause) {
-              setMetaError(cause.message || labels.metadataFailed || 'Could not save this metadata.');
-            }
-            setMetaBusy(false);
-          }} />
+        <Button label={labels.saveMetadata || 'Save metadata'} busy={editor.busy} disabled={editor.busy}
+          palette={palette} onPress={editor.save} />
       </View>
-      {metaError ? <FormError message={metaError} palette={palette} /> : null}
-      {metaNotice ? <Text accessibilityLiveRegion="polite" style={[styles.detail, { color: palette.success || palette.text }]}>{metaNotice}</Text> : null}
+      {editor.error ? <FormError message={editor.error} palette={palette} /> : null}
+      {editor.notice ? <GroupNote tone="success" palette={palette}>{editor.notice}</GroupNote> : null}
     </View> : null}
   </View>;
 }
@@ -160,7 +176,7 @@ function DiscoverBody({ tab, palette, labels, onDiscoverToggle, renderSelectPick
           { value: 'hidden', label: labels.discoverHiddenOption || 'Hidden' }]}
         onChange={event => setValue(event.target.value)} />
     </RowGroup>
-    {labels.discoverHelp ? <Text style={[styles.detail, { color: palette.textMuted }]}>{labels.discoverHelp}</Text> : null}
+    {labels.discoverHelp ? <GroupNote palette={palette}>{labels.discoverHelp}</GroupNote> : null}
     <View style={styles.actions}>
       <Button label={labels.save || 'Save'} tone={changed ? 'primary' : 'surface'} busy={busy} palette={palette}
         disabled={busy || !tab.canToggle || !changed} onPress={async () => {
