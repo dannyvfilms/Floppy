@@ -19,6 +19,7 @@ from app.models import (
     VideoPlay,
 )
 from app.services.youtube_game_watch import cached_watched_for_game
+from integrations.models import IntegrationToken
 
 from .base import FloppyApiTestCase
 
@@ -780,6 +781,21 @@ class VideoGameLinkApiTests(FloppyApiTestCase):
         self.assertEqual(response.data["state"], "unlinked")
         self.assertIsNone(response.data["game"])
         self.assertEqual(Item.objects.filter(media_type="game").count(), games)
+
+    def test_detail_hides_game_controls_from_public_and_read_only_views(self):
+        """A read-only token or public view never receives personal game controls."""
+        self.client.put(self.video_url, {"source": self.game.source, "mediaId": self.game.media_id},
+                        format="json", **self.auth_headers)
+        url = reverse("api_media_detail_page", kwargs={
+            "media_type": "video", "source": "youtube", "media_id": "dQw4w9WgXcQ",
+        })
+        _, raw = IntegrationToken.generate(user=self.user1, name="reader", scopes=["watchlist:read"])
+        owner = self.client.get(url, **self.auth_headers)
+        self.assertIsNotNone(owner.data["secondary"]["video_game"])
+        for response in (self.client.get(url + "?public_view=1", **self.auth_headers),
+                         self.client.get(url, HTTP_X_API_KEY=raw)):
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertIsNone(response.data["secondary"]["video_game"])
 
     def test_unknown_game_is_not_created(self):
         """A game Floppy has no row for is a 404, not a fabricated item."""
