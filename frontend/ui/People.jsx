@@ -242,6 +242,14 @@ export function CreditCard({ entry = {}, palette, onOpen }) {
     onOpen={onOpen ? () => onOpen(entry) : undefined} />;
 }
 
+export function PersonalMediaList({ items = [], palette, variant, onOpen }) {
+  if (!items.length) return null;
+  return <RowGroup title="Personal Media" palette={palette} variant={variant}>
+    {items.map(item => <GroupedRow key={item.association_id} label={item.title} detail={item.channel}
+      palette={palette} onPress={onOpen ? () => onOpen(item) : undefined} chevron={!!onOpen} />)}
+  </RowGroup>;
+}
+
 export function MediaGallery({ items = [], labels, palette, onPlay, onOpenLightbox }) {
   const copy = mergeLabels(labels);
   const colors = mergePalette(palette);

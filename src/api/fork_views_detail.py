@@ -339,9 +339,15 @@ def _secondary_detail(
         if media_type == "game"
         else {"franchise": [], "collection": []}
     )
+    from app.services.media_associations import (
+        personal_media_for_item,
+        related_media_detail,
+    )
     from app.services.video_game_associations import video_game_detail
 
     return {
+        "related_media": related_media_detail(viewer, item),
+        "personal_media": personal_media_for_item(viewer, item) if not getattr(viewer, "is_demo", False) else [],
         "video_game": video_game_detail(viewer, item),
         "details": _primitive(details),
         "display_details": display_details,

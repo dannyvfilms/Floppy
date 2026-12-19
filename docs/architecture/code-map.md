@@ -122,6 +122,11 @@ Django apps live under `src/`. Paths below are repository-relative.
   and, after a removal, checks which of a title's other versions are gone.
   Stream values become the edit form's labels in `collection_av_labels`
   (`src/app/collection_helpers.py`), the mapping other servers should reuse.
+- **Personal media associations.** `src/app/models/media_association.py` stores
+  viewer owned links to titles and people. `src/app/services/media_associations.py`
+  owns reads and writes; `src/api/fork_views_media_associations.py` adapts
+  them for the web and native clients. See
+  [Media associations](media-associations.md).
 - **YouTube history sync.** `src/integrations/youtube_history_api.py` (session
   cookie client and page parser), `src/integrations/imports/youtube_history.py`
   (plays, backfill and back-off) and `src/integrations/youtube_views.py`

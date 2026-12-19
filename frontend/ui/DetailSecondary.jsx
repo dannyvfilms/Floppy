@@ -5,11 +5,12 @@ import { ExpandableRow, RowGroup, GroupedRow } from './GroupedRows';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { actionIcons } from './actionIcons';
-import { MediumExtras } from './People';
+import { MediumExtras, PersonalMediaList } from './People';
 import { detailSecondaryOrder } from './detailSecondaryModel';
 import { BulkGameDialog } from './BulkActions';
 import { Dialog } from './controls/Dialog';
 import { IconButton } from './IconButton';
+import { TextField } from './TextField';
 
 function Value({ value, palette, onOpenLink, onOpenPerson }) {
   const text = <Text style={[styles.factValue, styles.endText, { color: palette.textSecondary }]}>{value.text}</Text>;
@@ -60,14 +61,16 @@ function FoldedRow({ fact, palette, onOpenLink, onOpenPerson }) {
 
 export function DetailMetadata({ facts = [], title = 'Details', emptyLabel = 'No details available',
   palette, onOpenLink, onOpenPerson, promoted = false, variant, collectedPlatforms = [], platformCounts = {},
-  videoGame, onVideoGameSearch, onVideoGameChange, onOpenGame, children }) {
+  videoGame, onVideoGameSearch, onVideoGameChange, onOpenGame, relatedMedia, onPersonalAction, children }) {
   const rows = promoted ? facts.filter(fact => !fact.promoted) : facts;
-  if (promoted && !rows.length && !children && !videoGame) return null;
+  if (promoted && !rows.length && !children && !videoGame && !relatedMedia) return null;
   return <View style={styles.stack}>
     {children}
-    {rows.length || !promoted || videoGame ? <RowGroup title={title} palette={palette} variant={variant}>
+    {rows.length || !promoted || videoGame || relatedMedia ? <RowGroup title={title} palette={palette} variant={variant}>
       {videoGame ? <VideoGameRow key={videoGame.video.media_id} initial={videoGame} palette={palette}
         onSearch={onVideoGameSearch} onChange={onVideoGameChange} onOpenGame={onOpenGame || onOpenLink} /> : null}
+      {relatedMedia && onPersonalAction ? <RelatedMediaRow key={`${relatedMedia.source.source}:${relatedMedia.source.media_id}`}
+        initial={relatedMedia} palette={palette} onAction={onPersonalAction} /> : null}
       {rows.length ? rows.map(fact => fact.key === 'platforms' && (fact.values || []).length
         ? <PlatformsRow key={fact.key} names={fact.values.map(value => value.text)} collected={collectedPlatforms} counts={platformCounts} palette={palette} />
         : FOLDED_FACTS[fact.key] && (fact.values || []).length
@@ -81,6 +84,65 @@ export function DetailMetadata({ facts = [], title = 'Details', emptyLabel = 'No
       </GroupedRow>) : <GroupedRow key="empty" icon={actionIcons.info} label={emptyLabel} palette={palette} />}
     </RowGroup> : null}
   </View>;
+}
+
+// The editor retains its search and existing links if a write fails.
+export function RelatedMediaRow({ initial, palette, onAction }) {
+  const [rows, setRows] = React.useState(initial.rows || []);
+  const [open, setOpen] = React.useState(false);
+  const [query, setQuery] = React.useState('');
+  const [results, setResults] = React.useState([]);
+  const [searching, setSearching] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const source = initial.source;
+  React.useEffect(() => {
+    let current = true;
+    setResults([]);
+    if (!open || query.trim().length < 2) {
+      setSearching(false);
+      return () => { current = false; };
+    }
+    setSearching(true);
+    const timer = setTimeout(() => {
+      Promise.all(['item', 'person'].map(type => onAction('search', source, { type, query: query.trim() })))
+        .then(values => { if (current) setResults(values.flatMap(value => value.results || [])); })
+        .catch(cause => { if (current) setError(cause.detail || cause.message || 'Search failed.'); })
+        .finally(() => { if (current) setSearching(false); });
+    }, 250);
+    return () => { current = false; clearTimeout(timer); };
+  }, [open, query, onAction, source]);
+  async function change(action, data) {
+    setBusy(true); setError('');
+    try {
+      const result = await onAction(action, source, data);
+      setRows(old => action === 'add' ? [...old, result] : old.filter(row => row.id !== data.id));
+      if (action === 'add') { setQuery(''); setResults([]); }
+    } catch (cause) { setError(cause.detail || cause.message || 'Could not update related media.'); }
+    finally { setBusy(false); }
+  }
+  const label = row => row.target_item?.title || row.target_person?.name || 'Unknown';
+  return <>
+    <GroupedRow icon={actionIcons.link || actionIcons.info} label="Related Media" value={rows.length ? String(rows.length) : 'None'}
+      palette={palette} onPress={() => { setError(''); setOpen(true); }} chevron />
+    {open ? <Dialog open title="Related Media" palette={palette} onClose={busy ? undefined : () => setOpen(false)}>
+      <RowGroup title="Linked to this media" palette={palette}>
+        {rows.length ? rows.map(row => <GroupedRow key={row.id} label={label(row)} palette={palette}
+          accessory={<Button label="Remove" tone="surface" disabled={busy} palette={palette} onPress={() => change('remove', row)} />} />)
+          : <GroupedRow label="No related media" palette={palette} />}
+      </RowGroup>
+      <TextField label="Search titles or people" value={query} maxLength={120} palette={palette}
+        onChangeText={value => { setError(''); setQuery(value); }} />
+      {searching ? <Text style={{ color: palette.textMuted }}>Searching…</Text>
+        : query.trim().length >= 2 && !results.length && !error ? <Text style={{ color: palette.textMuted }}>No matching titles or people.</Text> : null}
+      {results.length ? <RowGroup title="Search results" palette={palette}>
+        {results.map(row => <GroupedRow key={`${row.target_type}:${row.target_item?.source || row.target_person?.source}:${row.target_item?.media_id || row.target_person?.source_person_id}`}
+          label={label(row)} detail={row.target_type === 'person' ? 'Person' : row.target_item?.media_type}
+          palette={palette} accessory={<Button label="Add" tone="surface" disabled={busy} palette={palette} onPress={() => change('add', row)} />} />)}
+      </RowGroup> : null}
+      {error ? <Text accessibilityRole="alert" style={{ color: palette.danger }}>{error}</Text> : null}
+    </Dialog> : null}
+  </>;
 }
 
 // A single metadata row owns its changes, so saving never reloads the detail page.
@@ -231,19 +293,20 @@ export function DetailTrackingHistory({ entries = [], count = entries.length + 1
 /** Section slots keep requests, permissions and editable content in their adapters. */
 export function DetailSecondary({ model = {}, sections = {}, layout = model.layout,
   palette, onOpenLink, onOpenPerson, onOpenStudio, onOpenGameGroup, onOpenGame, onVideoGameSearch,
-  onVideoGameChange, onOpenItem, promote = false, variant, collectedPlatforms = [] }) {
+  onVideoGameChange, onPersonalAction, onOpenItem, promote = false, variant, collectedPlatforms = [] }) {
   const { width } = useWindowDimensions();
   const wide = width >= 768;
   const promoted = promote && width >= 600 && model.promoted?.length > 0;
   const providers = model.watchProviderRegion !== 'UNSET' && Array.isArray(model.watchProviders)
     ? <DetailWatchProviders providers={model.watchProviders} region={model.watchProviderRegion}
       title={model.labels?.streaming} emptyLabel={model.labels?.noWatchProviders} palette={palette} variant={variant} /> : null;
-  const showDetails = !promoted || (model.facts || []).some(fact => !fact.promoted) || (wide && providers) || model.videoGame;
+  const showDetails = !promoted || (model.facts || []).some(fact => !fact.promoted) || (wide && providers) || model.videoGame || model.relatedMedia;
   const slots = {
     details: showDetails ? <DetailMetadata facts={model.facts} title={model.labels?.details} emptyLabel={model.labels?.noDetails}
       palette={palette} onOpenLink={onOpenLink} onOpenPerson={onOpenPerson} promoted={promoted} variant={variant} collectedPlatforms={collectedPlatforms}
       platformCounts={model.platformCounts} videoGame={model.videoGame} onVideoGameSearch={onVideoGameSearch}
-      onVideoGameChange={onVideoGameChange} onOpenGame={onOpenGame}>{wide ? providers : null}</DetailMetadata> : null,
+      onVideoGameChange={onVideoGameChange} onOpenGame={onOpenGame} relatedMedia={model.relatedMedia}
+      onPersonalAction={onPersonalAction}>{wide ? providers : null}</DetailMetadata> : null,
     genres: model.genres?.length && !(wide && promote && !model.publicView)
       ? <DetailGenres genres={model.genres} palette={palette} onOpenLink={onOpenLink} variant={variant} /> : null,
     studios: model.studios?.length ? <DetailStudios studios={model.studios} palette={palette} onOpenLink={onOpenLink} onOpenStudio={onOpenStudio} variant={variant} /> : null,
@@ -268,6 +331,8 @@ export function DetailSecondary({ model = {}, sections = {}, layout = model.layo
       railSections.includes(key) && railSections.includes(keys[index - 1]) ? { marginTop: 12 - gap } : undefined,
     ]}>{slots[key]}</View>);
   return <View style={styles.secondary}>
+    {model.personalMedia?.length ? <PersonalMediaList items={model.personalMedia} palette={palette} variant={variant}
+      onOpen={onOpenItem} /> : null}
     {promoted && sidebar.includes('details') ? <DetailPromotedFacts facts={model.promoted} palette={palette} /> : null}
     <View style={[styles.columns, wide && styles.columnsWide]}>
       {!wide ? providers : null}

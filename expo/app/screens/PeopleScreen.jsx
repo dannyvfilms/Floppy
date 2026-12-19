@@ -299,6 +299,8 @@ export default function PeopleScreen({ navigate, onBack, params, transport: inje
       labels={labels}
       watched={data.watched || []}
       filmography={data.filmography || []}
+      personalMedia={data.personalMedia || []}
+      onOpenPersonalMedia={item => navigate?.('Detail', { href: item.href })}
       watchedTotal={data.watchedTotal}
       filmographyTotal={data.filmographyTotal}
       loadingMore={loadingMore}
