@@ -535,6 +535,9 @@ Status: `Partial / coexisting`
 - `frontend/ui/PlaybackCard.jsx`, `frontend/ui/PlaybackTheme.web.jsx`, `frontend/ui/mountPlaybackCard.jsx` (shared presentation, browser adapter and server-fragment fallback; Now Playing renders a 16:9 MediaCard with its section heading and controls above it, using the standard MediaCard indigo for both playing and paused/stale progress fills)
 - `expo/app/surfaces/PlaybackSlot.jsx`, `expo/app/data/playbackTransport.js`, `expo/app/data/settingsTransport.js`, `frontend/ui/mediaCardSizing.js` (native Now Playing follows the server's web detail destination; cards span up to three 110 pt cards plus two 16 pt gaps on compact mobile, two 168 pt cards plus a 12 pt gap on comfortable mobile, and two on desktop; narrow layouts shrink to fit)
 - `src/api/fork_views_playback.py` (`/api/v1/playback/home-cards/`, session-only cards and server-resolved Pause/Stop or Stop/Cancel actions)
+- `expo/modules/now-playing/widget/NowPlayingWidget.swift`, `expo/modules/now-playing/ios/PlaybackSurfaceIntent.swift` (iOS Lock Screen, Dynamic Island and direct actions)
+- `expo/modules/now-playing/android/src/main/java/app/floppy/nowplaying/SurfaceNotification.kt`, `SurfaceReceiver.kt` (Android ongoing notification and actions)
+- `expo/app/data/useNowPlayingSurface.native.js`, `src/app/services/playback_surface.py` (native registration and current-card projection). Web keeps its existing Home card.
 - `src/templates/app/components/_scrollable_row_js.html` (browser playback width measures an ordinary Home media-grid card and spans three on compact mobile, two on comfortable mobile, or two on desktop)
 - `src/templates/app/components/active_playback_card.html`
 - `src/templates/app/components/detail_checkin_state.html`

@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.floppy.nowplaying'
+version = '1.0.0'
+
+android {
+  namespace 'app.floppy.nowplaying'
+}
+
+dependencies {
+  implementation 'com.google.firebase:firebase-messaging:24.1.2'
+}

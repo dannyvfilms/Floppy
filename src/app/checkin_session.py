@@ -234,6 +234,8 @@ def start(user, source, media_type, media_id):
         slot=media_type,
     )
     cache.set(_key(user.id, media_type), record, timeout=end_ts - now_ts + SETTLE_DELAY_SECONDS * 2)
+    # The playback writer runs before the session record exists.
+    live_playback._queue_system_surfaces(user.id)
 
     from app.tasks import settle_checkin_session
 
