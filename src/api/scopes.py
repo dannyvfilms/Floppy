@@ -224,6 +224,7 @@ VIEW_SCOPES: dict[str, dict[str, str]] = {
     "api.fork_views_playback_surface.SurfaceRegistrationView": {"POST": NEVER},
     "api.fork_views_playback_surface.SurfaceDeviceView": {"GET": NEVER, "POST": NEVER, "PATCH": NEVER, "DELETE": NEVER},
     "api.fork_views_playback_surface.SurfaceActionView": {"POST": NEVER},
+    "api.fork_views_playback_surface.SurfaceArtworkView": {"GET": NEVER},
     "api.fork_views_podcast.PodcastShowsView": {
         "GET": "podcasts:read",
         "POST": "podcasts:write",

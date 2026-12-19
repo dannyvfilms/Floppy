@@ -9,6 +9,8 @@ from django.http import HttpResponse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import authentication, exceptions, serializers, views
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import IsAuthenticated
@@ -89,6 +91,36 @@ class SurfaceAction(serializers.Serializer):
     action = serializers.ChoiceField(choices=("pause", "finish", "stop", "cancel"))
 
 
+class SurfaceState(serializers.Serializer):
+    """The selected playing card exposed to a registered device."""
+
+    sessionId = serializers.CharField()  # noqa: N815
+    title = serializers.CharField()
+    episode = serializers.CharField(allow_blank=True)
+    offsetSeconds = serializers.IntegerField()  # noqa: N815
+    durationSeconds = serializers.IntegerField()  # noqa: N815
+    updatedAt = serializers.IntegerField()  # noqa: N815
+    staleAt = serializers.IntegerField()  # noqa: N815
+    actions = serializers.ListField(child=serializers.CharField())
+    actionRef = serializers.CharField(allow_blank=True)  # noqa: N815
+    actionTarget = serializers.DictField(allow_null=True)  # noqa: N815
+    source = serializers.CharField()
+    mediaType = serializers.CharField()  # noqa: N815
+    mediaId = serializers.CharField()  # noqa: N815
+    href = serializers.CharField(allow_blank=True)
+    artworkKey = serializers.CharField(allow_blank=True)  # noqa: N815
+
+
+class SurfaceSnapshot(serializers.Serializer):
+    """A device registration or current playback snapshot."""
+
+    deviceId = serializers.UUIDField()  # noqa: N815
+    pushEnabled = serializers.BooleanField()  # noqa: N815
+    state = SurfaceState(allow_null=True)
+    revision = serializers.IntegerField()
+    credential = serializers.CharField(required=False)
+
+
 def _apply_tokens(device, data):
     fields = {"startToken": "start_token", "fcmToken": "fcm_token", "activityToken": "activity_token"}
     for key, field in fields.items():
@@ -122,6 +154,7 @@ class SurfaceRegistrationView(views.APIView):
     authentication_classes = (BearerAuthentication, SessionAuthentication)
     permission_classes = (IsAuthenticated, FirstPartyCredential)
 
+    @extend_schema(operation_id="registerPlaybackSurface", request=DeviceRegistration, responses={200: SurfaceSnapshot})
     def post(self, request):
         """Create or renew a device credential for this account."""
         form = DeviceRegistration(data=request.data)
@@ -150,12 +183,14 @@ class SurfaceDeviceView(views.APIView):
     authentication_classes = (SurfaceDeviceAuthentication,)
     permission_classes = (IsAuthenticated,)
 
+    @extend_schema(operation_id="getPlaybackSurface", responses={200: SurfaceSnapshot})
     def get(self, request, device_id):
         """Return the current selected card."""
         if request.auth.pk != device_id:
             raise exceptions.NotFound
         return _snapshot(request.auth)
 
+    @extend_schema(operation_id="updatePlaybackSurface", request=DeviceUpdate, responses={200: SurfaceSnapshot})
     def patch(self, request, device_id):
         """Update tokens and report system dismissal."""
         if request.auth.pk != device_id:
@@ -174,10 +209,12 @@ class SurfaceDeviceView(views.APIView):
         playback_surface.queue_refresh(device.user_id)
         return _snapshot(device)
 
+    @extend_schema(operation_id="updatePlaybackSurfaceTokens", request=DeviceUpdate, responses={200: SurfaceSnapshot})
     def post(self, request, device_id):
         """Allow Android's HTTP client to report token rotation without PATCH."""
         return self.patch(request, device_id)
 
+    @extend_schema(operation_id="revokePlaybackSurface", responses={204: None})
     def delete(self, request, device_id):
         """Revoke this device immediately."""
         if request.auth.pk != device_id:
@@ -193,6 +230,7 @@ class SurfaceActionView(views.APIView):
     authentication_classes = (SurfaceDeviceAuthentication,)
     permission_classes = (IsAuthenticated,)
 
+    @extend_schema(operation_id="actOnPlaybackSurface", request=SurfaceAction, responses={200: SurfaceSnapshot})
     def post(self, request, device_id):
         """Reject stale references and actions before touching tracking data."""
         if request.auth.pk != device_id:
@@ -218,6 +256,15 @@ class SurfaceArtworkView(views.APIView):
     authentication_classes = (SurfaceDeviceAuthentication,)
     permission_classes = (IsAuthenticated,)
 
+    @extend_schema(
+        operation_id="getPlaybackSurfaceArtwork",
+        parameters=[
+            OpenApiParameter("session", str, OpenApiParameter.QUERY, required=True),
+            OpenApiParameter("key", str, OpenApiParameter.QUERY, required=True),
+            OpenApiParameter("variant", str, OpenApiParameter.QUERY, enum=["display"]),
+        ],
+        responses={(200, "image/jpeg"): OpenApiTypes.BINARY},
+    )
     def get(self, request, device_id):
         """Fetch a bounded thumbnail without exposing the artwork source URL."""
         if request.auth.pk != device_id:
