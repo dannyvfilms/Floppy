@@ -518,6 +518,16 @@ def track_tab_labels(context):
             "artworkUnavailable": str(
                 gettext("Save this item before changing its artwork."),
             ),
+            "editMetadata": str(gettext("Edit metadata")),
+            "editMetadataHelp": str(
+                gettext(
+                    "Changes apply on top of the provider; unchanged fields keep "
+                    "following it.",
+                ),
+            ),
+            "saveMetadata": str(gettext("Save metadata")),
+            "metadataSaved": str(gettext("Metadata saved.")),
+            "metadataFailed": str(gettext("Couldn't save metadata.")),
         })
     if context.get("collection_tab_available"):
         labels.update({
@@ -1477,10 +1487,17 @@ def _render_standard_track_modal(
                 )
 
     manual_metadata_form = None
+    # The editor is available on any display provider for an owned title:
+    # saved corrections overlay the provider instead of replacing it (see
+    # ``custom_metadata.build_provider_overlay_metadata``). Custom display
+    # keeps its shared-snapshot behaviour in ``save_metadata_form_for_viewer``.
     can_edit_custom_metadata = bool(
         metadata_item is not None
-        and display_provider == Sources.MANUAL.value
         and custom_metadata.supports_custom_metadata(metadata_item)
+        and (
+            media is not None
+            or cover_views.user_has_item(request.user, metadata_item)
+        )
     )
     if can_edit_custom_metadata:
         manual_metadata_form = custom_metadata.ManualMetadataForm(

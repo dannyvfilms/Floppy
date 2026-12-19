@@ -151,6 +151,12 @@ def _enrich_comic_issues(issues, user, source):
         media_id = str(entry["media_id"])
         entry["history"] = history_by_media_id.get(media_id, [])
         entry["item"] = item_by_media_id.get(media_id)
+        if entry["item"] is not None:
+            # An issue title edited on top of the provider display wins over
+            # the provider's missing placeholder name in this list.
+            edited = custom_metadata.edited_title(entry["item"])
+            if edited:
+                entry["title"] = edited
         enriched.append(entry)
     return enriched
 

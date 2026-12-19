@@ -3,8 +3,10 @@ import datetime
 from http import HTTPStatus as HTTP  # noqa: N814
 from unittest.mock import patch
 
+from app import custom_metadata
 from app.models import (
     TV,
+    Comic,
     Episode,
     Item,
     MediaTypes,
@@ -149,6 +151,41 @@ class ItemMetadataTests(FloppyApiTestCase):
         self.assertEqual(response.status_code, HTTP.OK)
         self.manual_item.refresh_from_db()
         self.assertEqual(self.manual_item.title, "Renamed Movie")
+
+    def test_editor_payload_and_patch_mark_provider_edits(self):
+        """Tracked provider items expose editable specs and PATCH marks edits."""
+        comic = Item.objects.create(
+            media_id="editor-comic-1",
+            source=Sources.COMICVINE.value,
+            media_type=MediaTypes.COMIC.value,
+            title="Fabulas",
+            synopsis="Spanish publication.",
+        )
+        Comic.objects.create(item=comic, user=self.user1, status=Status.PLANNING.value)
+        response = self.client.get(
+            f"/api/v1/metadata/items/{comic.id}/", **self.auth_headers
+        )
+        self.assertEqual(response.status_code, HTTP.OK)
+        editor = response.json()["editor"]
+        fields = {row["name"]: row for row in editor["fields"]}
+        self.assertEqual(fields["title"]["value"], "Fabulas")
+        self.assertEqual(fields["synopsis"]["value"], "Spanish publication.")
+        self.assertIn("genres", fields)
+
+        patched = self.call_api(
+            "patch",
+            "api_item_metadata",
+            args=(comic.id,),
+            payload={"title": "Fables: Deluxe"},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(patched.status_code, HTTP.OK)
+        comic.refresh_from_db()
+        self.assertEqual(comic.title, "Fables: Deluxe")
+        self.assertEqual(
+            comic.manual_metadata[custom_metadata.PROVIDER_EDIT_FIELDS_KEY],
+            ["title"],
+        )
 
     def test_unsupported_item_rejected(self):
         """Provider-sourced items without custom support return 400."""

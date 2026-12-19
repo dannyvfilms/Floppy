@@ -765,7 +765,12 @@ def _get_item_field_value(item, spec: CustomMetadataFieldSpec):
             image = getattr(item, "image", "") or ""
             value = "" if image == settings.IMG_NONE else image
     elif spec.name == "synopsis":
-        value = _manual_metadata_map(item).get("synopsis") or ""
+        value = _manual_metadata_map(item).get("synopsis")
+        if value in (None, ""):
+            value = getattr(item, "synopsis", "") or ""
+    elif spec.name == "genres":
+        manual = _manual_metadata_map(item)
+        value = manual["genres"] if "genres" in manual else getattr(item, "genres", None)
     elif spec.top_level_key:
         value = _manual_metadata_map(item).get(spec.top_level_key)
         if _is_empty_value(value) and spec.item_attr:
@@ -853,6 +858,100 @@ def detail_value_for_item(item, field_name: str, fallback_details: dict | None =
         except (TypeError, ValueError):
             return None
     return str(value).strip() if value not in (None, "") else ""
+
+
+PROVIDER_EDIT_FIELDS_KEY = "_provider_edit_fields"
+
+
+def provider_edit_fields(item) -> list[str]:
+    """Return the field names explicitly edited while a provider was displayed."""
+    payload = _manual_metadata_map(item)
+    marked = payload.get(PROVIDER_EDIT_FIELDS_KEY)
+    if not isinstance(marked, list):
+        return []
+    allowed = {spec.name for spec in field_specs_for_media_type(item.media_type)}
+    return [name for name in marked if name in allowed]
+
+
+def edited_title(item):
+    """Return this item's provider-overlay title, or None when it has none."""
+    if "title" not in provider_edit_fields(item):
+        return None
+    value = _manual_metadata_map(item).get("title")
+    return value or None
+
+
+def build_provider_overlay_metadata(base_metadata: dict, item) -> dict:
+    """Overlay only the fields edited on top of a provider display.
+
+    Fields the user never touched keep following the provider, so opening the
+    editor and saving without changes freezes nothing. A marked field the
+    user cleared (empty value, no stored key) hides the provider value.
+    Marked values are read from the manual payload directly, so a later
+    provider sync rewriting the Item columns cannot clobber an edit.
+    """
+    marked = provider_edit_fields(item)
+    if not marked:
+        return dict(base_metadata or {})
+    merged = dict(base_metadata or {})
+    details = merged.get("details")
+    details = dict(details) if isinstance(details, dict) else {}
+    payload = _manual_metadata_map(item)
+    manual_details = _manual_detail_map(item)
+    for name in marked:
+        spec = FIELD_SPECS[name]
+        if spec.top_level_key:
+            if spec.top_level_key in payload:
+                value = _normalize_stored_value(payload[spec.top_level_key], spec)
+            elif name == IMAGE_FIELD_NAME:
+                value = settings.IMG_NONE
+            else:
+                value = [] if spec.list_value else ""
+            merged[spec.top_level_key] = value
+            if name in {"season_title", "episode_title"}:
+                merged["title"] = value
+        elif name == "genres":
+            if "genres" in payload:
+                merged["genres"] = _normalize_stored_value(payload["genres"], spec)
+            else:
+                merged["genres"] = []
+        if spec.detail_key:
+            if spec.detail_key in manual_details:
+                value = _normalize_stored_value(manual_details[spec.detail_key], spec)
+                if _is_empty_value(value):
+                    details.pop(spec.detail_key, None)
+                else:
+                    details[spec.detail_key] = value
+            else:
+                details.pop(spec.detail_key, None)
+    merged["details"] = details
+    marked_names = set(marked)
+    if marked_names & {"episode_count", "season_count", "chapter_count", "issue_count"}:
+        merged["max_progress"] = manual_max_progress(
+            item,
+            details,
+            fallback_max_progress=merged.get("max_progress"),
+        )
+    return merged
+
+
+def editor_payload(item) -> dict:
+    """Return the editable field specs and current values for API clients."""
+    fields = []
+    for spec in field_specs_for_media_type(item.media_type):
+        value = initial_value_for_field(item, spec.name)
+        fields.append(
+            {
+                "name": spec.name,
+                "label": spec.label,
+                "widget": spec.widget,
+                "value": "" if value is None else str(value),
+                "placeholder": spec.placeholder,
+                "help": spec.help_text,
+                "required": spec.required,
+            }
+        )
+    return {"fields": fields}
 
 
 def build_manual_detail_payload(
@@ -981,6 +1080,8 @@ def snapshot_custom_metadata(item) -> list[str]:
                     payload[spec.top_level_key] = value
                 if spec.detail_key:
                     payload["details"][spec.detail_key] = value
+                if spec.name == "genres":
+                    payload["genres"] = value
         if Item.objects.filter(pk=stored.pk, manual_metadata={}).update(
             manual_metadata=payload
         ):
@@ -1065,8 +1166,13 @@ class ManualMetadataForm(forms.Form):
         )
         self._assign_item_value("runtime_minutes", runtime_minutes, update_fields)
 
-    def save(self, *, field_names=None):
-        """Merge only the supplied shared fields into the current catalog snapshot."""
+    def save(self, *, field_names=None, provider_edit=False):
+        """Merge only the supplied shared fields into the current catalog snapshot.
+
+        With ``provider_edit``, the saved names are also recorded in the
+        payload marker so the provider display can overlay exactly those
+        fields (see ``build_provider_overlay_metadata``).
+        """
         if not self.item or not supports_custom_metadata(self.item):
             return []
         if field_names is None:
@@ -1091,6 +1197,13 @@ class ManualMetadataForm(forms.Form):
                         values.pop(key, None)
                     else:
                         values[key] = value
+            if name == "genres":
+                # Genres have no top-level or detail key; keep them in the
+                # payload so a provider sync cannot clobber the edit.
+                if _is_empty_value(value):
+                    payload.pop("genres", None)
+                else:
+                    payload["genres"] = value
             if name == IMAGE_FIELD_NAME:
                 self._assign_item_value(
                     "image", value or settings.IMG_NONE, update_fields
@@ -1100,6 +1213,12 @@ class ManualMetadataForm(forms.Form):
 
         if details or "details" in payload:
             payload["details"] = details
+        if provider_edit:
+            marked = payload.get(PROVIDER_EDIT_FIELDS_KEY)
+            marked = marked if isinstance(marked, list) else []
+            payload[PROVIDER_EDIT_FIELDS_KEY] = sorted(
+                set(marked) | set(field_names)
+            )
         self._assign_item_value("manual_metadata", payload, update_fields)
         if any(
             FIELD_SPECS[name].detail_key in RELEASE_DATE_DETAIL_KEYS
@@ -1127,18 +1246,23 @@ def save_metadata_form_for_viewer(form, viewer):
         item = Item.objects.select_for_update().get(pk=form.item.pk)
         form.item = item
         identity = identity_for_item(item)
-        if (
-            (
-                not identity
-                and item.media_type not in {"movie", "tv", "season", "episode", "anime"}
-            )
-            or item.source == Sources.MANUAL.value
-            or MetadataProviderPreference.objects.filter(
+        custom_display = item.source == Sources.MANUAL.value or (
+            MetadataProviderPreference.objects.filter(
                 item=item,
                 user=viewer,
                 provider=Sources.MANUAL.value,
             ).exists()
-        ):
+        )
+
+        def submitted_changed(name):
+            spec = FIELD_SPECS[name]
+            cleaned = form._clean_field_value(spec)
+            current = _normalize_stored_value(
+                _get_item_field_value(item, spec), spec
+            )
+            return cleaned != current
+
+        def require_shared_title():
             if (
                 "title" in form.fields
                 and form.add_prefix("title") in form.data
@@ -1146,6 +1270,29 @@ def save_metadata_form_for_viewer(form, viewer):
             ):
                 message = "Enter a title for shared metadata."
                 raise ValidationError(message)
+
+        if not identity and item.media_type not in {
+            "movie",
+            "tv",
+            "season",
+            "episode",
+            "anime",
+        }:
+            # Non-video titles have no permanent address for private
+            # overrides, so every field is shared. On a provider display
+            # only the fields actually changed are saved and marked, so
+            # the rest keep following the provider.
+            require_shared_title()
+            if custom_display:
+                return form.save()
+            shared = [
+                name
+                for name in form.fields
+                if form.add_prefix(name) in form.data and submitted_changed(name)
+            ]
+            return form.save(field_names=shared, provider_edit=True)
+        if custom_display:
+            require_shared_title()
             return form.save()
 
         private_names = {
@@ -1166,6 +1313,10 @@ def save_metadata_form_for_viewer(form, viewer):
         for name in form.fields:
             if form.add_prefix(name) not in form.data:
                 continue
+            if not submitted_changed(name):
+                # Provider-backed edit: an untouched field must not freeze
+                # the provider value into a private override or the marker.
+                continue
             if field := private_names.get(name):
                 if identity is None:
                     message = "A permanent title address is needed to save a private display field."
@@ -1176,6 +1327,6 @@ def save_metadata_form_for_viewer(form, viewer):
                 changed.append(field)
             else:
                 shared.append(name)
-        return changed + form.save(field_names=shared)
+        return changed + form.save(field_names=shared, provider_edit=True)
 
     return run_catalog_write(save, "save scoped metadata fields")

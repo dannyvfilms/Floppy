@@ -346,6 +346,7 @@ export function GroupedTextRow({ icon, label, value, onChangeText, onFocus, plac
       placeholderTextColor={palette.textMuted} selectionColor={palette.accent}
       value={value == null ? '' : String(value)}
       style={[styles.rowArea, { color: palette.textSecondary, opacity: editable ? 1 : 0.6 }]} />
+    {help ? <Text style={[styles.switchHelp, { color: palette.textMuted }]}>{help}</Text> : null}
     {error ? <Text accessibilityLiveRegion="polite" style={[styles.rowError, { color: palette.danger }]}>{error}</Text> : null}
   </View>;
   return <View>

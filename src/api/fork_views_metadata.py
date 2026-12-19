@@ -404,7 +404,12 @@ class ItemMetadataView(drf_views.APIView):
         viewer = request.user if request.query_params.get("public_view") != "1" else None
         if not _visible_metadata_item(item, viewer, request.query_params.get("public_list")):
             return Response({"detail": "Item not found."}, status=HTTP.NOT_FOUND)
-        return Response(_project_fields(request, item, viewer), status=HTTP.OK, headers=PRIVATE_METADATA_HEADERS)
+        payload = _project_fields(request, item, viewer)
+        if custom_metadata.supports_custom_metadata(item):
+            # The editable specs and current values behind PATCH on this route,
+            # for clients (the apps' Metadata tab) that edit in place.
+            payload["editor"] = custom_metadata.editor_payload(item)
+        return Response(payload, status=HTTP.OK, headers=PRIVATE_METADATA_HEADERS)
 
     def patch(self, request, item_id):
         """Apply custom-metadata overrides (mirrors update_manual_item_metadata)."""
