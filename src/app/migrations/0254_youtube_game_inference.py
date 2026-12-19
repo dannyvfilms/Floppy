@@ -7,7 +7,7 @@ from app.migration_operations import AddFieldIfNotExists
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("app", "0252_studio_credit_role"),
+        ("app", "0253_studio_credit_role"),
     ]
 
     operations = [

@@ -7,7 +7,7 @@ from app.migration_operations import AddFieldIfNotExists
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("app", "0251_video_tag_provider_metadata"),
+        ("app", "0252_playback_surface"),
     ]
 
     operations = [

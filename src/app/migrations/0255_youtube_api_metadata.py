@@ -8,7 +8,7 @@ from app.migration_operations import CreateModelIfNotExists
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("app", "0253_youtube_game_inference"),
+        ("app", "0254_youtube_game_inference"),
     ]
 
     operations = [

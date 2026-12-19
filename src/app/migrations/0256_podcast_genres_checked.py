@@ -7,7 +7,7 @@ from app.migration_operations import AddFieldIfNotExists
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("app", "0254_youtube_api_metadata"),
+        ("app", "0255_youtube_api_metadata"),
     ]
 
     operations = [
