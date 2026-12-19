@@ -363,6 +363,7 @@ def web_sidebar_payload(context, kind, title=""):
     media_type = context.get("media_type")
     viewer = context.get("user")
     viewer = viewer if getattr(viewer, "is_authenticated", False) else None
+    from app.services.video_game_associations import video_game_detail
     details, display_details, promotion = project_details(
         media.get("details"), media_type, viewer,
     )
@@ -430,6 +431,8 @@ def web_sidebar_payload(context, kind, title=""):
         "identity": {"media_type": media_type},
         "public_view": bool(context.get("public_view")),
         "secondary": {
+            "video_game": video_game_detail(viewer if not context.get("public_view") else None,
+                                             context.get("match_item")) if kind == "details" else None,
             "details": details,
             "display_details": display_details,
             "labels": sidebar_labels(),

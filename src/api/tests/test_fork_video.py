@@ -9,7 +9,15 @@ from django.utils import timezone
 
 from app import history_cache
 from app.history_cache_day_builder import build_history_day
-from app.models import Item, MediaTypes, Status, Video, VideoGameLink, VideoPlay
+from app.models import (
+    Item,
+    MediaTypes,
+    Status,
+    Video,
+    VideoGameLink,
+    VideoGameTag,
+    VideoPlay,
+)
 from app.services.youtube_game_watch import cached_watched_for_game
 
 from .base import FloppyApiTestCase
@@ -789,3 +797,39 @@ class VideoGameLinkApiTests(FloppyApiTestCase):
         """Another viewer's video is not reachable."""
         url = reverse("api_video_game", kwargs={"source": "youtube", "media_id": "x"})
         self.assertEqual(self.client.get(url, **self.auth_headers).status_code, 404)
+
+    def test_tag_override_rejection_and_reset(self):
+        """Automatic evidence survives a manual override and explicit rejection."""
+        video = Video.objects.get()
+        VideoGameTag.objects.create(item=video.item, status=VideoGameTag.Status.FOUND,
+                                    game_title=self.game.title, checked_at=timezone.now())
+        result = self.client.get(self.video_url, **self.auth_headers).data
+        self.assertEqual((result["source"], result["game"]["id"]), ("youtube", self.game.pk))
+        VideoGameLink.objects.create(video=video, game_item=self.game, source=VideoGameLink.Source.INFERRED)
+        result = self.client.put(self.video_url, {"source": self.game.source, "media_id": self.game.media_id},
+                                 format="json", **self.auth_headers)
+        self.assertEqual(result.data["source"], "manual")
+        self.assertEqual(VideoGameLink.objects.get(video=video).source, VideoGameLink.Source.MANUAL)
+        result = self.client.delete(self.video_url, **self.auth_headers)
+        self.assertEqual(result.data["lookup_status"], "rejected")
+        result = self.client.patch(self.video_url, {"mode": "auto"}, format="json", **self.auth_headers)
+        self.assertEqual(result.data["source"], "youtube")
+        self.assertFalse(VideoGameLink.objects.filter(video=video).exists())
+
+    def test_conflicting_tags_do_not_attribute_time(self):
+        """Two provider games are not silently treated as one."""
+        VideoGameTag.objects.create(item=Video.objects.get().item, status=VideoGameTag.Status.FOUND,
+            game_title=self.game.title, checked_at=timezone.now(), game_signals=[
+                {"title": "Minecraft", "game_id": "one"}, {"title": "Pong", "game_id": "two"},
+            ])
+        result = self.client.get(self.video_url, **self.auth_headers).data
+        self.assertEqual(result["lookup_status"], "ambiguous")
+        self.assertIsNone(result["game"])
+        self.assertIsNone(cached_watched_for_game(self.user1, self.game))
+
+    def test_private_manual_game_is_not_selectable(self):
+        """A manual catalogue item outside this viewer's library stays private."""
+        Item.objects.create(media_id="private", source="manual", media_type="game", title="Private")
+        result = self.client.put(self.video_url, {"source": "manual", "media_id": "private"},
+                                 format="json", **self.auth_headers)
+        self.assertEqual(result.status_code, 404)

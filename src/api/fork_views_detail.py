@@ -339,7 +339,10 @@ def _secondary_detail(
         if media_type == "game"
         else {"franchise": [], "collection": []}
     )
+    from app.services.video_game_associations import video_game_detail
+
     return {
+        "video_game": video_game_detail(viewer, item),
         "details": _primitive(details),
         "display_details": display_details,
         "labels": sidebar_labels(),
@@ -651,9 +654,11 @@ class DetailPageView(drf_views.APIView):
             youtube_watch_pending = (
                 can_show_youtube_watch and youtube_game_watch.request_game_backfill(viewer, item)
             )
+            watch = youtube_game_watch.cached_watched_for_game(viewer, item) if can_show_youtube_watch else None
+            if watch:
+                watch = {**watch, "items": youtube_game_watch.watched_video_rows(viewer, item)}
             response = Response({
-                "youtube_watch": youtube_game_watch.cached_watched_for_game(viewer, item)
-                if can_show_youtube_watch else None,
+                "youtube_watch": watch,
                 "youtube_watch_pending": youtube_watch_pending,
             })
             response["Cache-Control"] = "private, no-store"
@@ -958,6 +963,8 @@ class DetailPageView(drf_views.APIView):
         if can_show_youtube_watch and watch_mode != "deferred":
             try:
                 youtube_watch = youtube_game_watch.watched_for_game(viewer, item)
+                if youtube_watch:
+                    youtube_watch["items"] = youtube_game_watch.watched_video_rows(viewer, item)
             except Exception:
                 logger.exception("Unable to build game YouTube activity for %s/%s", source, media_id)
         book_formats = [] if public_view else build_book_formats(viewer, item)

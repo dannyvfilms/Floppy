@@ -10,7 +10,9 @@ from uuid import uuid4
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.text import slugify
 
 from app.cache_safety import cache_add
 from app.helpers import minutes_to_hm
@@ -116,25 +118,31 @@ def cached_watched_for_games(user, games):
     return {pk: stored[key]["watch"] for pk, key in keys.items()}
 
 
-def _tagged_games(games):
+def _tagged_games(games, user):
+    from app.services.video_game_associations import resolve_tag_game
+
     by_title = defaultdict(list)
     by_identity = defaultdict(list)
     for game in games:
         by_title[normalize_title(game.title)].append(game)
         by_identity[game.source, game.media_id].append(game)
-    tags = VideoGameTag.objects.filter(status=VideoGameTag.Status.FOUND).values_list(
-        "item_id", "game_title", "release_year", "game_id",
-    )
-    for item_id, title, year, game_id in tags.iterator():
-        identity = YOUTUBE_GAME_IDENTITIES.get(game_id)
-        candidates = by_identity.get(identity, ()) if identity else by_title.get(normalize_title(title), ())
-        for game in candidates:
-            if tag_matches_game(title, year, game, youtube_game_id=game_id):
-                yield item_id, game.pk
+    tags = VideoGameTag.objects.filter(status=VideoGameTag.Status.FOUND)
+    resolved = {}
+    for tag in tags.iterator():
+        identity = YOUTUBE_GAME_IDENTITIES.get(tag.game_id)
+        candidates = by_identity.get(identity, ()) if identity else by_title.get(normalize_title(tag.game_title), ())
+        if not candidates:
+            continue
+        key = (tag.game_id, tag.game_title, tag.release_year, str(tag.game_signals))
+        if key not in resolved:
+            resolved[key] = resolve_tag_game(tag, user)[0]
+        game = resolved[key]
+        if game and any(candidate.pk == game.pk for candidate in candidates):
+            yield tag.item_id, game.pk
 
 
-def _tagged_item_ids(game_item):
-    return [item_id for item_id, _ in _tagged_games([game_item])]
+def _tagged_item_ids(game_item, user):
+    return [item_id for item_id, _ in _tagged_games([game_item], user)]
 
 
 def _game_backfill_key(user_id, game_id):
@@ -166,7 +174,7 @@ def request_game_backfill(user, game_item):
 def game_backfill_candidates(user_id, game, limit=GAME_BACKFILL_BATCH):
     """Select eligible watches for runtime fill or tag discovery."""
     now = timezone.now()
-    tags = _tagged_item_ids(game)
+    tags = _tagged_item_ids(game, user_id)
     # A title finds candidates only. The tag written from the watch page
     # decides whether they count for this game.
     is_minecraft = game.source == Sources.IGDB.value and game.media_id in {"121", "135400", "204910"}
@@ -217,6 +225,31 @@ def watched_for_game(user, game_item):
     return _watched_for_games(user, [game_item])[game_item.pk]
 
 
+def watched_video_rows(user, game_item, limit=50):
+    """Return the viewer's most recent videos contributing to this game's time."""
+    tagged = _tagged_item_ids(game_item, user)
+    videos = list(Video.objects.filter(user=user).filter(
+        Q(game_link__game_item=game_item) | Q(item_id__in=tagged, game_link__isnull=True),
+    ).select_related("item", "item__video_game_tag", "game_link").order_by("-end_date", "-pk")[:limit])
+    seconds = defaultdict(int)
+    lengths = {video.pk: video.length_seconds or getattr(getattr(video.item, "video_game_tag", None), "runtime_seconds", 0) or 0
+               for video in videos}
+    for video_id, position, observed, estimated, evidence in VideoPlay.objects.filter(video_id__in=lengths).values_list(
+        "video_id", "progress", "observed_seconds", "estimated_seconds", "duration_evidence",
+    ):
+        seconds[video_id] += video_play_seconds(position, lengths[video_id], observed=observed,
+                                               estimated=estimated, evidence=evidence) or 0
+    return [{
+        "source": video.item.source, "media_id": video.item.media_id, "title": video.item.title,
+        "href": reverse("media_details", kwargs={"source": video.item.source, "media_type": "video",
+                        "media_id": video.item.media_id, "title": slugify(video.item.title)}),
+        "channel": video.channel, "when": video.end_date.date().isoformat() if video.end_date else None,
+        "seconds": seconds[video.pk],
+        "label": minutes_to_hm(seconds[video.pk] // SECONDS_PER_MINUTE) if seconds[video.pk] >= SECONDS_PER_MINUTE
+        else f"{seconds[video.pk]}s" if seconds[video.pk] else "",
+    } for video in videos]
+
+
 def _watched_for_games(user, games):
     rows_by_game = {game.pk: [] for game in games}
     videos = Video.objects.filter(user=user)
@@ -227,7 +260,7 @@ def _watched_for_games(user, games):
     # Start from the (few) found tags, not the user's whole video table: walking
     # every video row to reach its tag is one random read per row on a cold disk.
     games_by_item = defaultdict(list)
-    for item_id, game_id in _tagged_games(games):
+    for item_id, game_id in _tagged_games(games, user):
         games_by_item[item_id].append(game_id)
     if games_by_item:
         tagged = videos.filter(item_id__in=games_by_item, game_link__isnull=True)

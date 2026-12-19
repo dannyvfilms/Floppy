@@ -539,6 +539,8 @@ Shared MediaCard preserves the accepted status-specific icon shapes and colors, 
 
 ### BULK — Multi-item selection and actions
 
+- `BulkGameDialog` also serves the video detail game picker. Both callers use the same search results, edition labels and retry behavior; web and native supply their own transport.
+
 - Videos provides Assign game in the browser bulk bar and native `BulkToolbar`. Both use the React-owned `BulkGameDialog` to pick a known edition and confirm the selection. The web bar remains a browser adapter for the existing menu and Alpine selection. Retire that bridge when React owns browser selection across library and list pages.
 - `BulkGameDialog` is fully React-owned on web, iOS and Android. Each result shows its release year and the viewer's recorded video watch time. Search reads the same cached summaries as game detail and leaves backfill to the detail and scheduled paths.
 - Videos verification: desktop and phone Chromium verified the watch-time subtitles with a seeded account. The iOS Simulator rendered the subtitles with fixture data. The Android Emulator verified the subtitles and picker selection with fixture data.
@@ -672,6 +674,11 @@ HomeView forwards optional card/progress renderers and row-title callbacks; the 
 ## Detail, tracking and ownership
 
 ### DETAIL — Detail composition and metadata
+
+`DetailMetadata` owns the tracked YouTube Game row on web, iOS and Android.
+The row shows stored provenance, opens the resolved game and manages a personal
+choice through `BulkGameDialog`. Public and read-only details omit the row.
+The web adapter and Expo transport update only the row after a write.
 
 Grouped anime and TV shows use the existing season rail. Expo's `DetailFeatures`
 supplies the season cards to `DetailView` on iOS and Android. Flat anime keeps
@@ -1009,6 +1016,10 @@ Song and podcast episode tracking uses the shared TrackDialog and TrackForm, wit
 - Deferrals: none.
 
 ### PEOPLE — People/studios, credits and medium extras
+
+`MediumExtras` also lists the viewer's videos contributing to a game's watched
+time. Web and native open the video detail or reject its association and refresh
+the time summary. The list shows the most recent 50 videos.
 
 - Person favorites and tags (#1319, design pass): the person page has no layout of its own. `PersonHero` is retired; `PersonIntro` in `frontend/pages/PeopleView.jsx` feeds the person into `DetailView`, the media detail page's composition, so the portrait beside name and facts (`DetailHeader`, Known for, Born, Died, Place of Birth), the quick row (`DetailQuickRow` with `favoriteAction()`: Favorite, Tags, Lists, History; no Track or rating), the biography (`DetailSynopsis`, shared truncation and Read more) and spacing are the media page's, and a change there changes people too. Person-only parts stay in the adapter: the viewer's tag chips (`TagPreview`) and the source row (`RowGroup`/`GroupedRow`). Studios keep `StudioHero`. `TagAssignmentDialog` is one multiple-selection list: a single search-or-create field, one "Create tag" row when the name is new, and tag rows that toggle membership at once (trailing checkmark, `Spinner` while pending, input kept on failure). Deleting a tag from the library is not an inline button: each row has a "⋯" menu (`DropdownMenu`) whose one item opens `ConfirmDialog`; the Tags index uses the same menu. The sheet is `RatingSheet` on web and `AdaptivePresentationSheet` on Expo; there is no Save step because every change writes at once. `ListPeople` (a tag's people, list people) draws the shared `PersonCard` in the measured credit grid instead of its own card. State lives in `createPersonTagStore` (`usePersonTags`), kept per person in `mountPeople.jsx`; Expo uses `PeopleScreen` and `TagPeopleScreen`. Shared fixes: the native dialog host (`RailModalHost` in `Modal.native.jsx`) no longer sizes dialogs from a whole window below a half-height sheet, which put a nested confirmation's buttons off screen. Status: React-owned with a server fallback (coexisting). Browser: verified at desktop and phone widths. iOS: verified on a simulator (person page, tag sheet, create/remove, row menu, nested delete confirmation, tagged people, Tags index, native media heart). Android: see the PR for the latest attempt; not verified unless stated there.
 

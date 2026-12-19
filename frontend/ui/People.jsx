@@ -363,6 +363,33 @@ export function LightboxDialog({
   </Modal>;
 }
 
+function WatchedVideos({ items, total, palette, variant, onOpen, onReject, refresh }) {
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  async function reject(item) {
+    setBusy(item.media_id);
+    setError('');
+    try {
+      await onReject(item, 'reject');
+      refresh?.();
+    } catch (cause) {
+      setError(cause?.message || 'Could not update the game.');
+    } finally {
+      setBusy('');
+    }
+  }
+  if (!items.length) return null;
+  return <RowGroup title="Videos about this game" palette={palette} variant={variant}>
+    {items.map(item => <GroupedRow key={`${item.source}-${item.media_id}`} label={item.title}
+      detail={[item.channel, item.when].filter(Boolean).join(' · ')} value={item.label ? `~${item.label}` : ''}
+      palette={palette} wrap onPress={onOpen ? () => onOpen(item) : undefined}
+      accessory={onReject ? <Button label="Not this game" tone="surface" palette={palette}
+        disabled={Boolean(busy)} onPress={() => reject(item)} /> : null} />)}
+    {total > items.length ? <Text style={[styles.cardCopy, { color: palette.textMuted }]}>Showing the {items.length} most recent videos.</Text> : null}
+    {error ? <Text accessibilityRole="alert" style={{ color: palette.danger }}>{error}</Text> : null}
+  </RowGroup>;
+}
+
 export function MediumExtras({
   gameLengths,
   youtubeWatch,
@@ -371,6 +398,7 @@ export function MediumExtras({
   palette,
   onOpenSource,
   onOpenItem,
+  onRejectVideo,
   playedLabel,
   variant,
 }) {
@@ -430,6 +458,10 @@ export function MediumExtras({
       {youtubeWatch?.seconds ? note('watch-basis', copy.youtubeWatchBasis) : null}
       {youtubeWatch?.seconds && youtubeWatch.videosWithoutTime ? note('missing-time', copy.youtubeMissingTime) : null}
     </View>);
+  }
+  if (youtubeWatch?.items?.length) {
+    sections.push(<WatchedVideos key="videos" items={youtubeWatch.items} total={youtubeWatch.videos}
+      palette={colors} variant={variant} onOpen={onOpenItem} onReject={onRejectVideo} refresh={youtubeWatch.refresh} />);
   }
 
   if (reading) {

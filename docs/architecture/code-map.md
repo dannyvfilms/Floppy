@@ -134,6 +134,9 @@ Django apps live under `src/`. Paths below are repository-relative.
   [YouTube history](../integrations/youtube-history.md#watch-time-and-evidence).
 - **YouTube game watch time.** `src/app/services/youtube_game.py` reads and
   backfills the tag and published runtime from the watch page.
+  `src/app/services/video_game_associations.py` resolves stored evidence and
+  writes viewer choices for the detail and bulk APIs, including reset and
+  Media Story invalidation.
   `src/app/services/youtube_game_watch.py` matches that tag to a game and
   totals credited time from the viewer's dated `VideoPlay` rows.
   The PWA and Expo use `frontend/ui/useDeferredYoutubeWatch.js` to request the

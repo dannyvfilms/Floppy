@@ -22,8 +22,6 @@ import unicodedata
 from collections import Counter, defaultdict
 
 from app.models import (
-    Item,
-    MediaTypes,
     Sources,
     Video,
     VideoGameLink,
@@ -87,18 +85,11 @@ def _explicit_identity(tag):
     return _identity(tag)
 
 
-def resolve_game_item(tag):
+def resolve_game_item(tag, user_id=None):
     """Return the existing Floppy game this tag names, or None. Never creates."""
-    identity = youtube_game_watch.YOUTUBE_GAME_IDENTITIES.get(tag.game_id)
-    games = Item.objects.filter(media_type=MediaTypes.GAME.value)
-    if identity is not None:
-        return games.filter(source=identity[0], media_id=identity[1]).first()
-    for game in games.filter(title__iexact=tag.game_title)[:5]:
-        if youtube_game_watch.tag_matches_game(
-            tag.game_title, tag.release_year, game, youtube_game_id=tag.game_id,
-        ):
-            return game
-    return None
+    from app.services.video_game_associations import resolve_tag_game
+
+    return resolve_tag_game(tag, user_id)[0]
 
 
 def decide(videos_by_series_member, target_key):
@@ -155,7 +146,7 @@ def infer_series(user_id, channel, key):
         link = getattr(video, "game_link", None)
         members[video.item_id] = (tag, link, video)
     verdict = decide({i: (t, link) for i, (t, link, _) in members.items()}, key)
-    game = resolve_game_item(verdict[0]) if verdict else None
+    game = resolve_game_item(verdict[0], user_id) if verdict else None
     changed = 0
     for tag, link, video in members.values():
         if link is not None and link.source != VideoGameLink.Source.INFERRED:
@@ -220,8 +211,14 @@ def associated_game_franchises(user_id, item_ids):
         .select_related("game_link__game_item")
         if getattr(video, "game_link", None) is not None
     }
+    from app.services.video_game_associations import visible_games
+
+    manual_ids = {link.game_item_id for link in links.values()
+                  if link.game_item and link.game_item.source == Sources.MANUAL.value}
+    visible_manual = set(visible_games(user_id).filter(pk__in=manual_ids).values_list("pk", flat=True)) if manual_ids else set()
     games = {
-        item_id: link.game_item for item_id, link in links.items() if link.game_item
+        item_id: link.game_item for item_id, link in links.items()
+        if link.game_item and (link.game_item.source != Sources.MANUAL.value or link.game_item_id in visible_manual)
     }
     unlinked = {item_id for item_id, link in links.items() if link.game_item is None}
     resolved = {}
@@ -233,7 +230,7 @@ def associated_game_franchises(user_id, item_ids):
             continue
         identity = _identity(tag)
         if identity not in resolved:
-            resolved[identity] = resolve_game_item(tag)
+            resolved[identity] = resolve_game_item(tag, user_id)
         if resolved[identity] is not None:
             games[tag.item_id] = resolved[identity]
     result = {}

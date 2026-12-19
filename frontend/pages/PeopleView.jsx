@@ -201,6 +201,8 @@ export function PeopleView({
   onPlayGallery,
   onOpenLightbox,
   onOpenExtra,
+  onOpenVideo,
+  onRejectVideo,
   toolbar,
   children,
 }) {
@@ -317,7 +319,7 @@ export function PeopleView({
       {/* Each extras card carries its own grouped heading. */}
       <MediumExtras gameLengths={gameLengths} youtubeWatch={youtubeWatch} reading={reading} variant={variant} playedLabel={playedLabel}
         labels={labels} palette={colors}
-        onOpenSource={onOpenSource} onOpenItem={onOpenExtra} />
+        onOpenSource={onOpenSource} onOpenItem={onOpenVideo || onOpenExtra} onRejectVideo={onRejectVideo} />
     </View> : null}
     {children || null}
   </View>;
