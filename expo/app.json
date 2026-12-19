@@ -1,12 +1,13 @@
 {
   "expo": {
-    "name": "Floppy Native Proof",
+    "name": "Floppy",
     "slug": "floppy-expo",
     "scheme": "floppy-expo",
     "version": "1.0.0",
+    "icon": "./assets/floppy-app-icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "app.floppy.nativeproof",
+      "bundleIdentifier": "app.floppy",
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Floppy searches your local network for Floppy servers you can connect to.",
         "NSBonjourServices": ["_http._tcp."]
