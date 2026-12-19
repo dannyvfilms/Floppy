@@ -247,7 +247,7 @@ _primitive = primitive
 
 
 def _secondary_detail(
-    metadata, item, source, media_type, route_media_type, viewer, book_formats, *, language,
+    metadata, item, source, media_type, route_media_type, viewer, book_formats, *, language, can_write,
 ):
     """Project the web detail sidebar without rendering HTML or doing writes."""
     authors = []
@@ -346,9 +346,10 @@ def _secondary_detail(
     from app.services.video_game_associations import video_game_detail
 
     return {
-        "related_media": related_media_detail(viewer, item),
-        "personal_media": personal_media_for_item(viewer, item) if not getattr(viewer, "is_demo", False) else [],
-        "video_game": video_game_detail(viewer, item),
+        "related_media": related_media_detail(viewer, item) if can_write else None,
+        "personal_media": personal_media_for_item(viewer, item)
+        if can_write and not getattr(viewer, "is_demo", False) else [],
+        "video_game": video_game_detail(viewer, item) if can_write else None,
         "details": _primitive(details),
         "display_details": display_details,
         "labels": sidebar_labels(),
@@ -1130,7 +1131,7 @@ class DetailPageView(drf_views.APIView):
             },
             "secondary": _secondary_detail(
                 metadata, item, source, detail_type, media_type,
-                scope_viewer, book_formats, language=preference_language,
+                scope_viewer, book_formats, language=preference_language, can_write=can_write,
             ),
             "sections": sections,
             "score_chips": _primitive(score_chips),
