@@ -104,7 +104,13 @@ WORKDIR /floppy
 # silently creates an empty database.
 RUN ln -s /floppy /yamtrack
 
-RUN apk add --no-cache --upgrade busybox busybox-binsh ssl_client krb5-libs nginx shadow sqlite-libs zlib\
+# Require patched revisions on every architecture. Alpine's aarch64 repository
+# can lag behind x86_64; an unconstrained upgrade may publish vulnerable images.
+# CVE-2026-38754 (BusyBox and its subpackages), CVE-2026-119586 (SQLite).
+# Minimums, not exact pins: future security updates remain installable.
+RUN apk add --no-cache --upgrade \
+    'busybox>=1.37.0-r33' 'busybox-binsh>=1.37.0-r33' 'ssl_client>=1.37.0-r33' \
+    'sqlite-libs>=3.54.1-r1' krb5-libs nginx shadow zlib \
     # Dependency installation happens in builder; do not ship a second,
     # unused installer (or ensurepip's bundled copy) from the Python base.
     && python -m pip uninstall --yes pip \
