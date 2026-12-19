@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import App from '../../App';
 import { subscribeTheme } from '../themeState';
 import RailPreview from './rail-preview';
@@ -14,6 +15,7 @@ import MediaStoryPreview from './media-story-preview';
 import GameGroupPreview from './game-group-preview';
 
 export default function Index() {
+  const { playbackSession } = useLocalSearchParams();
   // A theme change re-renders the whole app in place (new element, same
   // component instance), so navigation state is kept.
   const [, setVersion] = useState(0);
@@ -28,5 +30,5 @@ export default function Index() {
   if (process.env.EXPO_PUBLIC_STATISTICS_PREVIEW === '1') return <StatisticsPreview />;
   if (process.env.EXPO_PUBLIC_MEDIA_STORY_PREVIEW === '1') return <MediaStoryPreview />;
   if (process.env.EXPO_PUBLIC_GAME_GROUP_PREVIEW) return <GameGroupPreview scene={process.env.EXPO_PUBLIC_GAME_GROUP_PREVIEW} />;
-  return process.env.EXPO_PUBLIC_RAIL_PREVIEW === '1' ? <RailPreview /> : <App />;
+  return process.env.EXPO_PUBLIC_RAIL_PREVIEW === '1' ? <RailPreview /> : <App playbackSession={playbackSession} />;
 }

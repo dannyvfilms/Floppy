@@ -318,6 +318,14 @@ else:
         "drf_spectacular",
     ]
 
+NOW_PLAYING_APNS_TEAM_ID = config("NOW_PLAYING_APNS_TEAM_ID", default="")
+NOW_PLAYING_APNS_KEY_ID = config("NOW_PLAYING_APNS_KEY_ID", default="")
+NOW_PLAYING_APNS_KEY_FILE = config("NOW_PLAYING_APNS_KEY_FILE", default="")
+NOW_PLAYING_APNS_BUNDLE_ID = config("NOW_PLAYING_APNS_BUNDLE_ID", default="")
+NOW_PLAYING_APNS_ENVIRONMENT = config("NOW_PLAYING_APNS_ENVIRONMENT", default="production")
+NOW_PLAYING_FCM_PROJECT_ID = config("NOW_PLAYING_FCM_PROJECT_ID", default="")
+NOW_PLAYING_FCM_CREDENTIALS_FILE = config("NOW_PLAYING_FCM_CREDENTIALS_FILE", default="")
+
 REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
@@ -1892,6 +1900,8 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_RESULT_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_ROUTES = {
+    "Refresh playback surfaces": {"priority": CELERY_TASK_PRIORITY_INTERACTIVE},
+    "Reconcile playback surfaces": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "app.tasks.populate_*": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "app.tasks.reconcile_*": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "Cleanup task results": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
@@ -2161,6 +2171,11 @@ def _scaled(value: int) -> int:
 
 
 CELERY_BEAT_SCHEDULE = {
+    "reconcile_playback_surfaces": {
+        "task": "Reconcile playback surfaces",
+        "schedule": 60,
+        "options": {"expire_seconds": 60},
+    },
     "cleanup_task_results": {
         "task": "Cleanup task results",
         "schedule": 60 * 15,
