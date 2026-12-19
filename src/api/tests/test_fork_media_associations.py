@@ -12,6 +12,7 @@ from app.models import (
     VideoGameLink,
 )
 from app.services import media_associations as service
+from integrations.models import IntegrationToken
 
 from .base import FloppyApiTestCase
 
@@ -69,6 +70,24 @@ class MediaAssociationApiTests(FloppyApiTestCase):
             format="json",
             **(headers or self.auth_headers),
         )
+
+    def test_detail_hides_personal_links_from_public_and_read_only_views(self):
+        """Neither source controls nor reverse links appear in read-only detail."""
+        self.assertEqual(self._associate_show().status_code, 201)
+        _, raw = IntegrationToken.generate(user=self.user1, name="reader", scopes=["watchlist:read"])
+        for media_type, source, media_id, field, empty in (
+            ("video", "youtube", "dQw4w9WgXcQ", "related_media", None),
+            (self.show.media_type, self.show.source, self.show.media_id, "personal_media", []),
+        ):
+            url = reverse("api_media_detail_page", kwargs={
+                "media_type": media_type, "source": source, "media_id": media_id,
+            })
+            owner = self.client.get(url, **self.auth_headers)
+            self.assertTrue(owner.data["secondary"][field])
+            for response in (self.client.get(url + "?public_view=1", **self.auth_headers),
+                             self.client.get(url, HTTP_X_API_KEY=raw)):
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertEqual(response.data["secondary"][field], empty)
 
     def test_associate_video_with_show_and_actor_then_remove_one(self):
         """Both targets link; removing the actor leaves the show link intact."""
