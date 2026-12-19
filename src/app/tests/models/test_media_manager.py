@@ -927,6 +927,56 @@ class MediaManagerTests(TestCase):
         )
         self.assertEqual(sorted_list, [watched, unstarted])
 
+    def test_sort_in_progress_media_recent_puts_unplayed_planning_last(self):
+        """Regression for #1797: a just-added planned row keeps its creation
+        progress time in the database, and must not outrank a row that was
+        actually progressed days ago.
+        """
+        manager = MediaManager()
+
+        watched_item = Item.objects.create(
+            media_id="1797-watched",
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.ANIME.value,
+            title="Watched Days Ago",
+        )
+        watched = Anime.objects.create(
+            item=watched_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+            progress=5,
+        )
+        watched.progressed_at = timezone.now() - timedelta(days=5)
+        watched.created_at = timezone.now() - timedelta(days=10)
+        watched.max_progress = 10
+        watched.next_event = None
+
+        # A new planned row: nothing recorded against it, so the field
+        # default leaves progressed_at at its creation time (now).
+        planned_item = Item.objects.create(
+            media_id="1797-planned",
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.ANIME.value,
+            title="Just Added To Planning",
+        )
+        planned = Anime.objects.create(
+            item=planned_item,
+            user=self.user,
+            status=Status.PLANNING.value,
+            progress=0,
+        )
+        planned.max_progress = 10
+        planned.next_event = None
+        # The field default really does leave a creation progress time;
+        # without it this test would pass against the old code too.
+        self.assertIsNotNone(planned.progressed_at)
+        self.assertGreater(planned.progressed_at, watched.progressed_at)
+
+        sorted_list = manager._sort_in_progress_media(
+            [planned, watched], sort_by="recent"
+        )
+        self.assertEqual(sorted_list, [watched, planned])
+
     def test_sort_in_progress_media_completion_uses_completed_count_for_tv(self):
         """Regression for #527: completion sort should use watched count, not position."""
         manager = MediaManager()
